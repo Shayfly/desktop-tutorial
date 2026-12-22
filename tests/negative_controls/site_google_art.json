@@ -722,7 +722,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            if planner_usd + price * len(wanted) > MAX_BUILD_USD:",
+     "old": "            if price * len(wanted) > MAX_BUILD_USD:",
      "new": "            if False:"
     }
    ],
@@ -1427,7 +1427,7 @@
   },
   {
    "id": "S81",
-   "what": "the planner spend is ignored (always 0, 0)",
+   "what": "the planner spend is ignored by site_art (always 0, 0)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
@@ -1436,36 +1436,21 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_pr4_the_planner_pictures_of_the_build_count_in_the_build_cap_and_a_spent_cap_stops_the_hero",
+    "tests/test_site_art.py::test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
+    "tests/test_site_art.py::test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
     "tests/test_site_art.py::test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
     "tests/test_site_art.py::test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once"
    ],
    "expect_failed": [
-    "test_pr4_the_planner_pictures_of_the_build_count_in_the_build_cap_and_a_spent_cap_stops_the_hero",
+    "test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
+    "test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
     "test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
     "test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once"
    ]
   },
   {
    "id": "S82",
-   "what": "the price x roles check forgets the planner spend",
-   "mutations": [
-    {
-     "file": "omni_prod/site_art.py",
-     "old": "            if planner_usd + price * len(wanted) > MAX_BUILD_USD:",
-     "new": "            if price * len(wanted) > MAX_BUILD_USD:"
-    }
-   ],
-   "targets": [
-    "tests/test_site_art.py::test_pr4_the_planner_pictures_of_the_build_count_in_the_build_cap_and_a_spent_cap_stops_the_hero"
-   ],
-   "expect_failed": [
-    "test_pr4_the_planner_pictures_of_the_build_count_in_the_build_cap_and_a_spent_cap_stops_the_hero"
-   ]
-  },
-  {
-   "id": "S83",
-   "what": "the planner spend is not added to what the build spent before",
+   "what": "the planner USD is not added to what the build spent before",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
@@ -1474,16 +1459,20 @@
     }
    ],
    "targets": [
+    "tests/test_site_art.py::test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
+    "tests/test_site_art.py::test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
     "tests/test_site_art.py::test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
     "tests/test_site_art.py::test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once"
    ],
    "expect_failed": [
+    "test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
+    "test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
     "test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
     "test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once"
    ]
   },
   {
-   "id": "S84",
+   "id": "S83",
    "what": "an unreadable planner spend is taken as zero (fail open)",
    "mutations": [
     {
@@ -1493,14 +1482,14 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_nothing_is_asked"
+    "tests/test_site_art.py::test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown"
    ],
    "expect_failed": [
-    "test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_nothing_is_asked"
+    "test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown"
    ]
   },
   {
-   "id": "S85",
+   "id": "S84",
    "what": "the planner picture count is not validated",
    "mutations": [
     {
@@ -1510,7 +1499,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed"
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer0]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer6]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer7]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer8]"
    ],
    "expect_failed": [
     "test_pr4_an_unusable_planner_answer_fails_closed[answer0]",
@@ -1520,7 +1512,7 @@
    ]
   },
   {
-   "id": "S86",
+   "id": "S85",
    "what": "the planner amount is not validated",
    "mutations": [
     {
@@ -1530,7 +1522,11 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed"
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer1]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer2]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer3]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer4]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer5]"
    ],
    "expect_failed": [
     "test_pr4_an_unusable_planner_answer_fails_closed[answer1]",
@@ -1541,7 +1537,7 @@
    ]
   },
   {
-   "id": "S87",
+   "id": "S86",
    "what": "the planner spend is read before the owner check",
    "mutations": [
     {
@@ -1558,7 +1554,7 @@
    ]
   },
   {
-   "id": "S88",
+   "id": "S87",
    "what": "the planner picture count is subtracted from the thirty (a gallery of 50 stops the hero)",
    "mutations": [
     {
@@ -1575,25 +1571,142 @@
    ]
   },
   {
-   "id": "S89",
-   "what": "a priced but never sent requirement counts as sent",
+   "id": "S88",
+   "what": "the build bound says a number when the planner was not read",
    "mutations": [
     {
-     "file": "omni_prod/capability_repository.py",
-     "old": "IMAGE_NOT_SENT = frozenset({'PLANNED', 'QUOTED', 'BLOCKED', 'SKIPPED', 'NOT_CONFIGURED'})",
-     "new": "IMAGE_NOT_SENT = frozenset({'PLANNED', 'BLOCKED', 'SKIPPED', 'NOT_CONFIGURED'})"
+     "file": "omni_prod/site_art.py",
+     "old": "    known = 'planner' in rep and rep['planner'].get('read', True) is not False",
+     "new": "    known = True"
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_pr4_the_image_spend_of_a_build_counts_what_was_sent_conservatively"
+    "tests/test_site_art.py::test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown"
    ],
    "expect_failed": [
-    "test_pr4_the_image_spend_of_a_build_counts_what_was_sent_conservatively"
+    "test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown"
+   ]
+  },
+  {
+   "id": "S89",
+   "what": "the build cap is crossed at exactly 3.00 (<= becomes <)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return earlier + quoted + price <= MAX_BUILD_USD",
+     "new": "    return earlier + quoted + price < MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it"
+   ],
+   "expect_failed": [
+    "test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it"
    ]
   },
   {
    "id": "S90",
-   "what": "a requirement with no recorded cost counts as free",
+   "what": "the up-front check needs room for every picture (the hero alone no longer decides)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if price * len(wanted) > MAX_BUILD_USD:",
+     "new": "            if planner_usd + price * len(wanted) > MAX_BUILD_USD:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
+    "tests/test_site_art.py::test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it"
+   ],
+   "expect_failed": [
+    "test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
+    "test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it"
+   ]
+  },
+  {
+   "id": "S91",
+   "what": "the five never-sent statuses are counted",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "IMAGE_NOT_SENT = frozenset({'PLANNED', 'QUOTED', 'BLOCKED', 'SKIPPED', 'NOT_CONFIGURED'})",
+     "new": "IMAGE_NOT_SENT = frozenset()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[PLANNED]",
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[QUOTED]",
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[BLOCKED]",
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[SKIPPED]",
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[NOT_CONFIGURED]"
+   ],
+   "expect_failed": [
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[PLANNED]",
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[QUOTED]",
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[BLOCKED]",
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[SKIPPED]",
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[NOT_CONFIGURED]"
+   ]
+  },
+  {
+   "id": "S92",
+   "what": "a picture in flight (RUNNING) is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "row.get('status') in IMAGE_NOT_SENT:",
+     "new": "row.get('status') in IMAGE_NOT_SENT or row.get('status') == 'RUNNING':"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_picture_in_flight_counts"
+   ],
+   "expect_failed": [
+    "test_pr4_a_picture_in_flight_counts"
+   ]
+  },
+  {
+   "id": "S93",
+   "what": "the maximum is not the fallback when no actual cost was kept",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "            cost = row.get('maximum_cost_usd')",
+     "new": "            cost = None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept"
+   ],
+   "expect_failed": [
+    "test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept"
+   ]
+  },
+  {
+   "id": "S94",
+   "what": "the actual and the maximum cost swap places",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "None if unpriced(row.get('pricing_version')) else row.get('actual_cost_usd')",
+     "new": "None if unpriced(row.get('pricing_version')) else row.get('maximum_cost_usd')"
+    },
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "            cost = row.get('maximum_cost_usd')",
+     "new": "            cost = row.get('actual_cost_usd')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_the_actual_cost_wins_over_the_maximum"
+   ],
+   "expect_failed": [
+    "test_pr4_the_actual_cost_wins_over_the_maximum"
+   ]
+  },
+  {
+   "id": "S95",
+   "what": "a picture with no recorded cost counts as free",
    "mutations": [
     {
      "file": "omni_prod/capability_repository.py",
@@ -1602,15 +1715,108 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_pr4_the_image_spend_of_a_build_counts_what_was_sent_conservatively"
+    "tests/test_site_art.py::test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap",
+    "tests/test_site_art.py::test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder",
+    "tests/test_site_art.py::test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count"
    ],
    "expect_failed": [
-    "test_pr4_the_image_spend_of_a_build_counts_what_was_sent_conservatively"
+    "test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap",
+    "test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder",
+    "test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count"
    ]
   },
   {
-   "id": "S91",
-   "what": "an unknown requirement status is not counted",
+   "id": "S96",
+   "what": "the quantity of a requirement is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "        count = max(int(row.get('quantity') or 1), 1)",
+     "new": "        count = 1"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap"
+   ],
+   "expect_failed": [
+    "test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap"
+   ]
+  },
+  {
+   "id": "S97",
+   "what": "another capability is counted as a picture",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "row.get('capability_key') != IMAGE_CAPABILITY_KEY or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_another_capability_is_not_a_picture_even_when_it_was_sent"
+   ],
+   "expect_failed": [
+    "test_pr4_another_capability_is_not_a_picture_even_when_it_was_sent"
+   ]
+  },
+  {
+   "id": "S98",
+   "what": "an unusable cost is accepted (negative, NaN, infinite)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "        if not cost.is_finite() or cost < 0:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_an_unusable_cost_is_an_error_not_a_number[-0.01]",
+    "tests/test_site_art.py::test_pr4_an_unusable_cost_is_an_error_not_a_number[NaN]",
+    "tests/test_site_art.py::test_pr4_an_unusable_cost_is_an_error_not_a_number[Infinity]"
+   ],
+   "expect_failed": [
+    "test_pr4_an_unusable_cost_is_an_error_not_a_number[-0.01]",
+    "test_pr4_an_unusable_cost_is_an_error_not_a_number[NaN]",
+    "test_pr4_an_unusable_cost_is_an_error_not_a_number[Infinity]"
+   ]
+  },
+  {
+   "id": "S99",
+   "what": "an unpriced picture counts its zero placeholder",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "    from .provider_contracts import unpriced",
+     "new": "    unpriced = lambda version: False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder"
+   ],
+   "expect_failed": [
+    "test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder"
+   ]
+  },
+  {
+   "id": "S100",
+   "what": "a rate limited (never made, never paid) picture is counted",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "        if row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count"
+   ],
+   "expect_failed": [
+    "test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count"
+   ]
+  },
+  {
+   "id": "S101",
+   "what": "an unknown status is not counted",
    "mutations": [
     {
      "file": "omni_prod/capability_repository.py",
@@ -1619,15 +1825,55 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_pr4_the_image_spend_of_a_build_counts_what_was_sent_conservatively"
+    "tests/test_site_art.py::test_pr4_an_unknown_status_counts_and_a_retry_is_a_row_of_its_own"
    ],
    "expect_failed": [
-    "test_pr4_the_image_spend_of_a_build_counts_what_was_sent_conservatively"
+    "test_pr4_an_unknown_status_counts_and_a_retry_is_a_row_of_its_own"
    ]
   },
   {
-   "id": "S92",
-   "what": "the worker passes a planner spend of zero",
+   "id": "S102",
+   "what": "the worker asks for a picture cap of zero",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "picture_cap=site_art.MAX_IMAGE_USD)",
+     "new": "picture_cap=0)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap",
+    "tests/test_site_art.py::test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder"
+   ],
+   "expect_failed": [
+    "test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap",
+    "test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder"
+   ]
+  },
+  {
+   "id": "S103",
+   "what": "the worker helper always answers 0, 0",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    return build_image_spend(repository, build_id, picture_cap=site_art.MAX_IMAGE_USD)",
+     "new": "    return 0, site_art.Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept",
+    "tests/test_site_art.py::test_pr4_the_actual_cost_wins_over_the_maximum",
+    "tests/test_site_art.py::test_pr4_the_real_worker_helper_reads_the_pool_of_the_build"
+   ],
+   "expect_failed": [
+    "test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept",
+    "test_pr4_the_actual_cost_wins_over_the_maximum",
+    "test_pr4_the_real_worker_helper_reads_the_pool_of_the_build"
+   ]
+  },
+  {
+   "id": "S104",
+   "what": "the worker no longer passes the planner spend",
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",

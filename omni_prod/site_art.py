@@ -45,10 +45,9 @@ SITE_ART_MODES = ('off', 'owner')
 ROLES = ('hero', 'symbol', 'share', 'story')
 # The cap of this module, per build: at most MAX_SITE_IMAGES pictures. A site on main asks today, per build, one default hero on a content site
 # (media_pipeline.DEFAULT_HERO_PROMPT), an icon only when a logo is asked, and the gallery or the items when the customer names them (all under
-# capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). KNOWN LIMIT (not proven otherwise): this
-# module counts and prices ONLY its own pictures (the keys `<build>:site-art:<role>`); the planner's pictures are a separate count, so the two together
-# can pass 30 pictures / 3 USD. One counter per build in the provider's journal would join them; it is not built (it needs the planner's keys read
-# there, which no test here exercises).
+# capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). The build cap of USD is ONE cap for the
+# whole build: `planner_spend` (passed in by the worker, read only, owner account only) says what the planner's own pictures of this build already
+# cost and that sum counts as earlier spend. The picture COUNT of 30 stays on this module's own pictures; the planner's count is only reported.
 MAX_SITE_IMAGES = 30
 PLANNER_SOURCE = 'capability_repository.requirements: image requirements of this build, any status but PLANNED/QUOTED/BLOCKED/SKIPPED/NOT_CONFIGURED; cost = actual, else maximum, else the picture cap'
 # Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner, 2026-12-21: up to 3 USD a
@@ -294,7 +293,7 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
     fresh = role not in spend.get('earlier_roles', ())  # a role an earlier attempt paid (or may have paid) is already in `earlier`
     if fresh and not build_cap_allows(spend['earlier'], spend['quoted'], price):
         raise SiteArtError(f'{role} refused before any request: {spend["earlier"] + spend["quoted"]} USD of this build so far (earlier attempts '
-                           f'included) plus {price} is over the {MAX_BUILD_USD} USD cap of the site pictures of one build')
+                           f'and the planner pictures included) plus {price} is over the {MAX_BUILD_USD} USD cap of the pictures of one build')
     note['source'] = 'provider'
     if fresh:
         spend['quoted'] += price                     # counted BEFORE the request (fail closed): a request that was sent, paid and then failed
@@ -658,9 +657,9 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             # subtracting it from 30 would stop the hero of such a site).
             planner_images, planner_usd = read_planner_spend(planner_spend, build_id)
             rep['planner'] = {'images': planner_images, 'usd': str(planner_usd), 'source': PLANNER_SOURCE}
-            if planner_usd + price * len(wanted) > MAX_BUILD_USD:
-                stop = (f'price x roles exceeds the build cap: {planner_usd} USD of the planner pictures plus {len(wanted)} pictures at up to {price} USD '
-                        f'is over the {MAX_BUILD_USD} USD cap of the pictures of one build')
+            if price * len(wanted) > MAX_BUILD_USD:
+                stop = (f'price x roles exceeds the build cap: {len(wanted)} pictures at up to {price} USD is over the {MAX_BUILD_USD} USD cap '
+                        'of the site pictures of one build')
             # every role an earlier attempt paid or may have paid, whatever THIS attempt wants, each at the picture cap: an upper bound of what
             # the build spent before this attempt (the price actually paid is not kept; MAX_IMAGE_USD is the most any one picture can cost)
             spend['earlier_roles'] = {r for r in ROLES if already_spent(provider, idempotency_key(build_id, r))}
@@ -725,9 +724,10 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
         rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
     rep['seconds'] = round(clock() - started, 3)
     build = spend['earlier'] + spend['quoted']
+    known = 'planner' in rep and rep['planner'].get('read', True) is not False        # the planner's spend was read: the bound is a number
     rep['cost'] = {'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0', 'calls': spend['calls'],
                    # the whole build: the planner's pictures (rep['planner']), earlier attempts' pictures at the picture cap (an UPPER BOUND, the price paid is not kept) plus this attempt
-                   'build_upper_bound_usd': str(build) if build else '0',
+                   'build_upper_bound_usd': ((str(build) if build else '0') if known else 'unknown'),
                    'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     return out
 

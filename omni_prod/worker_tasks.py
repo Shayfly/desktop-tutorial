@@ -2477,11 +2477,13 @@ class BuildGates:
 install_build_gates = BuildGates.install
 
 
-def _site_planner_spend(app, build_id):
-    """(pictures, USD) the capability planner's image requirements of `build_id` already cost: site_art's build cap counts them. Read only."""
+def _site_planner_spend(app, build_id, *, repository=None):
+    """(pictures, USD) the capability planner's image requirements of `build_id` already cost: site_art's build cap counts them. Read only.
+    `repository` is for tests (rows in the shape PostgreSQL returns); the worker passes none and the build's own pool is used."""
     from . import site_art
     from .capability_repository import PostgresCapabilityRepository, build_image_spend
-    return build_image_spend(PostgresCapabilityRepository(getattr(app, '_v28_pool', None)), build_id, picture_cap=site_art.MAX_IMAGE_USD)
+    repository = repository if repository is not None else PostgresCapabilityRepository(getattr(app, '_v28_pool', None))
+    return build_image_spend(repository, build_id, picture_cap=site_art.MAX_IMAGE_USD)
 
 
 def _run_live_build_job_with_components(build_id: str, *, jobs, workspace, components_factory,

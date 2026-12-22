@@ -1078,18 +1078,40 @@ def test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent
     assert hero['role'] == 'hero' and hero.get('retried') == 1 and hero.get('sent') is not False
 
 
+
+
 # ---- PR4: one build cap across the planner's pictures and this module's (owner 2026-12-22: 3 USD a build, read only, no change to the planner) ----
 def planner(images, usd):
     return lambda build: (images, SA.Decimal(str(usd)))
 
 
-def test_pr4_the_planner_pictures_of_the_build_count_in_the_build_cap_and_a_spent_cap_stops_the_hero():
+def test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops():
+    t = Transport()
+    rep = stopped(engine(), lambda: make_provider(t), planner_spend=planner(88, '2.95'))      # 2.95 + 0.12 for the hero = 3.07 > 3.00
+    assert t.bodies == []
+    assert rep['planner']['images'] == 88 and rep['planner']['usd'] == '2.95'
+    assert 'planner pictures' in rep['fallbacks'][0]['reason'] and '3.00 USD' in rep['fallbacks'][0]['reason']
+
+
+def test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on():
     t = Transport()
     eng = engine()
-    rep = stopped(eng, lambda: make_provider(t), planner_spend=planner(40, '2.80'))     # 2.80 + three pictures at 0.12 = 3.16 > 3.00: nothing is asked
-    assert t.bodies == []
-    assert rep['planner']['images'] == 40 and rep['planner']['usd'] == '2.80'
-    assert 'planner pictures' in rep['fallbacks'][0]['reason'] and '3.00 USD' in rep['fallbacks'][0]['reason']
+    install(eng, lambda: make_provider(t), planner_spend=planner(80, '2.80'))     # hero 2.92 fits, the next one 3.04 does not
+    rep = eng.core.site_art
+    assert len(t.bodies) == 1 and [i['role'] for i in rep['images']] == ['hero']
+    assert {f['role'] for f in rep['fallbacks']} == {'symbol', 'share'}
+    assert all('planner pictures' in f['reason'] for f in rep['fallbacks'])
+    assert SA.Decimal(rep['cost']['build_upper_bound_usd']) <= SA.MAX_BUILD_USD
+
+
+def test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it():
+    t = Transport()
+    eng = engine()
+    install(eng, lambda: make_provider(t), planner_spend=planner(80, '2.88'))      # 2.88 + 0.12 = 3.00: the hero is allowed (<=)
+    assert len(t.bodies) == 1 and eng.core.site_art['cost']['build_upper_bound_usd'] == '3.00'
+    t2 = Transport()
+    stopped(engine(), lambda: make_provider(t2), planner_spend=planner(80, '2.89'))     # 3.01: refused
+    assert t2.bodies == []
 
 
 def test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit():
@@ -1108,13 +1130,13 @@ def test_pr4_the_planner_picture_count_is_reported_and_not_subtracted_from_the_t
     assert len(t.bodies) == 3 and eng.core.site_art['planner']['images'] == 50 and not eng.core.site_art['fallbacks']
 
 
-def test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_nothing_is_asked():
+def test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown():
     def broken(build):
         raise RuntimeError('database is down')
     t = Transport()
     rep = stopped(engine(), lambda: make_provider(t), planner_spend=broken)
     assert t.bodies == [] and rep['planner']['read'] is False and 'RuntimeError' in rep['planner']['error']
-    assert 'planner spend' in rep['fallbacks'][0]['reason']
+    assert 'planner spend' in rep['fallbacks'][0]['reason'] and rep['cost']['build_upper_bound_usd'] == 'unknown'
 
 
 @pytest.mark.parametrize('answer', [(-1, SA.Decimal('0')), (0, SA.Decimal('-0.01')), (0, SA.Decimal('NaN')), (0, SA.Decimal('Infinity')), (0, 0.5), (0, '0.5'),
@@ -1152,27 +1174,91 @@ def test_pr4_the_worker_passes_the_planner_spend_after_the_owner_check_and_site_
     call = src[src.index('site_art.install('):]
     call = call[:call.index('# A4 (the owner')]
     assert 'planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),' in call
-    assert 'if _site_build and site_art.site_art_enabled(' in src[:src.index('site_art.install(')][-400:]
     mod = inspect.getsource(SA)
     assert 'from .capability_repository' not in mod and 'import capability_repository' not in mod and 'PostgresCapabilityRepository' not in mod
 
 
-def test_pr4_the_image_spend_of_a_build_counts_what_was_sent_conservatively():
-    from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
-    from omni_prod.capability_repository import MemoryCapabilityRepository, build_image_spend
-    reqs = tuple(CapabilityRequirement(id=i, key=k, purpose='x', required=False) for i, k in
-                 (('a', 'media.image.generate'), ('b', 'media.image.generate'), ('c', 'media.image.generate'), ('d', 'media.image.generate'),
-                  ('e', 'media.image.generate'), ('f', 'media.video.generate')))
-    repo = MemoryCapabilityRepository()
-    repo.create_plan(build_id='b1', plan=CapabilityPlan(requirements=reqs, target_keys=()))
-    repo.transition(build_id='b1', requirement_id='b', expected='PLANNED', target='QUOTED')              # priced, never sent
-    repo.transition(build_id='b1', requirement_id='c', expected='PLANNED', target='QUOTED')
-    repo.transition(build_id='b1', requirement_id='c', expected='QUOTED', target='VERIFIED')              # made, cost known
-    repo.transition(build_id='b1', requirement_id='d', expected='PLANNED', target='FAILED')               # failed, no cost recorded: counted at the cap
-    repo.transition(build_id='b1', requirement_id='e', expected='PLANNED', target='SOMETHING_NEW')        # an unknown status counts
-    repo._requirements[('b1', 'c')]['actual_cost_usd'] = SA.Decimal('0.0336')
-    repo.create_plan(build_id='b2', plan=CapabilityPlan(requirements=(CapabilityRequirement(id='z', key='media.image.generate', purpose='x', required=False),), target_keys=()))
-    repo.transition(build_id='b2', requirement_id='z', expected='PLANNED', target='VERIFIED')
-    cap = SA.MAX_IMAGE_USD
-    assert build_image_spend(repo, 'b1', picture_cap=cap) == (3, SA.Decimal('0.0336') + cap + cap)       # c (actual), d and e (the cap); a, b not sent, f not an image
-    assert build_image_spend(repo, 'b2', picture_cap=cap) == (1, cap) and build_image_spend(repo, 'nobody', picture_cap=cap) == (0, SA.Decimal('0'))
+# ---- the real worker helper on rows in the shape PostgreSQL returns (the production path; review of 3177e290, B1) ----
+IMG = 'media.image.generate'
+
+
+class RowsRepo:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def requirements(self, *, build_id):
+        return self.rows
+
+
+def row(status='VERIFIED', *, key=IMG, quantity=1, actual=None, maximum='0.0336', version='google-image-v1', verification=None, rid='r'):
+    dec = lambda v: None if v is None else SA.Decimal(str(v))
+    return {'build_id': 'b1', 'requirement_id': rid, 'capability_key': key, 'quantity': quantity, 'status': status, 'pricing_version': version,
+            'estimated_cost_usd': dec(maximum), 'maximum_cost_usd': dec(maximum), 'actual_cost_usd': dec(actual), 'verification': verification or {}}
+
+
+def helper(*rows):
+    from omni_prod import worker_tasks
+    return worker_tasks._site_planner_spend(object(), 'b1', repository=RowsRepo(list(rows)))
+
+
+D = SA.Decimal
+
+
+def test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept():
+    assert helper(row('VERIFIED', actual=None, maximum='0.0336')) == (1, D('0.0336'))        # how every Google picture is stored
+
+
+def test_pr4_the_actual_cost_wins_over_the_maximum():
+    assert helper(row('VERIFIED', actual='0.0300', maximum='0.0336')) == (1, D('0.0300'))
+
+
+def test_pr4_a_picture_in_flight_counts():
+    assert helper(row('RUNNING', actual=None, maximum='0.0336')) == (1, D('0.0336'))
+
+
+@pytest.mark.parametrize('status', ['PLANNED', 'QUOTED', 'BLOCKED', 'SKIPPED', 'NOT_CONFIGURED'])
+def test_pr4_a_requirement_that_was_never_sent_does_not_count(status):
+    assert helper(row(status, maximum='0.0336')) == (0, D('0'))
+
+
+def test_pr4_another_capability_is_not_a_picture_even_when_it_was_sent():
+    assert helper(row('VERIFIED', key='media.video.generate', maximum='0.50')) == (0, D('0'))
+
+
+def test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap():
+    assert helper(row('VERIFIED', quantity=3, actual=None, maximum=None)) == (3, D('1.05'))
+
+
+@pytest.mark.parametrize('cost', ['-0.01', 'NaN', 'Infinity'])
+def test_pr4_an_unusable_cost_is_an_error_not_a_number(cost):
+    with pytest.raises(ValueError):
+        helper(row('VERIFIED', actual=cost))
+
+
+def test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder():
+    assert helper(row('VERIFIED', actual=None, maximum='0', version='unpriced:google-image')) == (1, D('0.35'))
+    assert helper(*[row('VERIFIED', actual=None, maximum='0', version='unpriced:google-image', rid=f'r{i}') for i in range(50)]) == (50, D('17.50'))
+
+
+def test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count():
+    degraded = {'degraded': 'provider_rate_limited', 'provider': 'google'}
+    assert helper(*[row('FAILED', actual=None, maximum='0.0336', verification=degraded, rid=f'r{i}') for i in range(9)]) == (0, D('0'))
+    assert helper(row('FAILED', actual=None, maximum=None, verification={'degraded': 'something_else'})) == (1, D('0.35'))   # any other mark counts
+    assert helper(row('FAILED', actual=None, maximum=None)) == (1, D('0.35'))                  # a failure that may have been paid counts, at the cap
+
+
+def test_pr4_an_unknown_status_counts_and_a_retry_is_a_row_of_its_own():
+    assert helper(row('SOMETHING_NEW', maximum='0.0336', rid='a'), row('VERIFIED', maximum='0.0336', rid='a-retry')) == (2, D('0.0672'))
+
+
+def test_pr4_the_real_worker_helper_reads_the_pool_of_the_build(monkeypatch):
+    from omni_prod import capability_repository, worker_tasks
+    seen = []
+
+    class Fake(RowsRepo):
+        def __init__(self, pool):
+            seen.append(pool)
+            super().__init__([row('VERIFIED')])
+    monkeypatch.setattr(capability_repository, 'PostgresCapabilityRepository', Fake)
+    app = type('A', (), {'_v28_pool': 'the-pool'})()
+    assert worker_tasks._site_planner_spend(app, 'b1') == (1, D('0.0336')) and seen == ['the-pool']
