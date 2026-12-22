@@ -858,25 +858,9 @@ _TAIL = r'(?:\s*(?:[,،.!;]|$)|\s+(?:אבל|רק|ו(?:נ|ת)?וסי[פף]|ואח
 _FOLLOW = (r'(?:ו?(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|ואין בעיה|אין בעיה|תבנו|תבנה|בנו|תתחילו|נמשיך|ו?תמשי(?:ך|כי|כו)|'
            r'and\b|now\b|thanks\b|later\b|please\b|no problem\b|go on\b|continue\b|build\b|شكرا|شكرًا)')
 _WHOLE = re.compile(r'(?:(?:כן|ok|okay|yes|نعم)[,،.! ]+)?(?:(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)\s+)?' + _CUE +
-                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that|هذا|هذه|ذلك))?\s*(?:[,،.!]\s*)?(?P<tail>(?P<follow>' + _FOLLOW + r').*)?[.!]*\s*', re.I)
+                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that|هذا|هذه|ذلك))?\s*(?:[,،.!]\s*)?(?P<tail>' + _FOLLOW + r'.*)?[.!]*\s*', re.I)
 _NEGATED = re.compile(r'(?:אל|לא|don\'t|do not|never)\s+(?:\S+\s+){0,2}$', re.I)
 _LATER_RX = re.compile(r'אחר כך|אחר-כך|בנפרד|מאוחר יותר|\blater\b|\bseparately\b', re.I)
-_COURTESY = re.compile(r'(?:עכשיו|בבקשה|תודה|now|thanks|please|شكرا|شكرًا)(?!\w)', re.I)
-_SECOND_THOUGHT = re.compile(r'(?<![א-ת\w])[ושה]{0,2}(?:לא|אי|אין|אסור|חייב|חייבת|חייבים|חובה|סוגר|סוגרת|סוגרים|עוזב|עוזבת|עוזבים|מבטל|מבטלת|מבטלים)(?![א-ת\w])|'
-                             r'\b(?:not|no|never|cannot|useless|must|leave|leaving|quit|cancel|(?:do|does|did|is|are|was|ca|wo|would|should|could)n[\'\u2019]?t)\b', re.I)
-
-
-def _says_without(text: str) -> bool:
-    """The WHOLE reply is "build without it", with a courtesy or "we will add it later" after it. "Without it now the site is useless" and "בלי זה תודה
-    רבה אבל לא מתאים לי" begin the same way and are no such answer (the third review of #753)."""
-    from ..semantic_capabilities import courtesies_only
-    m = _WHOLE.fullmatch(text)
-    if not m:
-        return False
-    tail = m.group('tail') or ''
-    return courtesies_only(tail) or not (_SECOND_THOUGHT.search(tail) or (_COURTESY.match(tail) and len(tail.split()) > 4))
-
-
 def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str], bool]:
     """(items, later) the customer declined in this chat message; ([], False) when it is not such an answer."""
     from .. import build_readiness as R
@@ -886,7 +870,7 @@ def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str
     if not asked_unavailable or not pending or not text or len(text) > 120 or '?' in text or '؟' in text:
         return [], False
     later = bool(_LATER_RX.search(text))
-    if _says_without(text):
+    if _WHOLE.fullmatch(text):
         return pending, later
     named = []
     for key in pending:
@@ -907,50 +891,24 @@ _BLOCKED_CAP = {'integration: payments': 'integration.payment', 'integration: ma
                 'integration: email': 'integration.email', 'integration: sms': 'integration.messaging'}
 _YES_WITHOUT = re.compile(r'(?:כן|אוקיי|אוקי|בסדר|סבבה|מאשר|מאשרת|yes|ok|okay|sure|نعم|موافق|حسنا|حسنًا|تمام)(?:[,،\s]+(?:תודה|בבקשה|תבנה|תבנו|תמשיך|תמשיכו|thanks|please|go on))?[.! ]*', re.I)
 _SPOKEN_OPENING = re.compile(r'^(?:(?:טוב|אז|נו|די|אוקיי|אוקי|בסדר|סבבה|כבר אמרתי|אמרתי(?: כבר)?|well|fine|ok|okay|so)[,.!\s]+)+(?=\S)', re.I)
+_BUILD_IT = re.compile(r'^(?:כן[,\s]+)?(?:פשוט\s+)?(?:תבנה|תבנו|תמשיך|תמשיכו|build|go\s+on|continue)\s+(?=(?:בלי|ללא|without)\s)', re.I)
 
 
 def _blocked_declines(message: str, pending, *, alone: bool) -> tuple[list[str], bool]:
-    """(capabilities, later): what the reply to "this is not available yet; build without it?" declines. A yes counts when nothing else was asked
-    (`alone`); a refusal counts when it is the WHOLE reply, or comes with its reason (_refuses). Everything else decides nothing and is asked again."""
-    from ..semantic_capabilities import REFUSED_WORDS
-    text = _SPOKEN_OPENING.sub('', (message or '').strip())
-    keys = [k for k in pending if k in REFUSED_WORDS]
-    if not keys or not text or len(text) > 160 or '?' in text or '؟' in text:
+    """(capabilities, later): what the reply to "this is not available yet; build without it?" declines. Only a reply that is a refusal from end to end,
+    with thanks, "go on" or "we will add it later" around it; a yes counts when nothing else was asked (`alone`). A reason, a condition, a second wish
+    ("לא רוצה סליקה, רוצה שישלמו באתר") decides nothing and is asked again with the two buttons: asking once more costs a tap, dropping what was wanted costs
+    the build. Four reviews of #753 each found such a sentence in every reader that guessed."""
+    from ..semantic_capabilities import REFUSED_WORDS, courtesies_only, plain_refusal
+    said = (message or '').strip()
+    text = _SPOKEN_OPENING.sub('', said)
+    if not pending or not text or len(text) > 160 or '?' in text or '؟' in text:
         return [], False
-    if _says_without(text) or (alone and (_YES_WITHOUT.fullmatch(text) or _YES_WITHOUT.fullmatch((message or '').strip()))):
-        return list(pending), bool(_LATER_RX.search(text))
-    return [k for k in keys if _refuses(text, k)], bool(_LATER_RX.search(text))
-
-
-# A refusal with its reason ("לא צריך מפה, יש לנו קישור לוויז", "בלי מפה כי אין לנו מקום קבוע", "בלי מפה אבל עם כתובת"). "בלי X, ..." alone is no reason: it opens
-# a condition as often ("בלי מפה, אין לי עסק"), so after a bare comma only "I do not need it" counts, and only when nothing after it denies or takes back.
-_REASON = re.compile(r'\s*,?\s+(?P<why>כי|בגלל|מכיוון|because|since)\s|\s*,?\s+(?P<with>אבל\s+עם|but\s+with)\s|\s*[,،]\s*', re.I)
-_NO_NEED = re.compile(r'(?:אני|אנחנו|i|we)?\s*(?:ש?לא\s+(?:צריך|צריכה|צריכים|צריכות|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים)|ש?אין\s+צורך|no\s+need|(?:do\s+not|don[\'\u2019]?t)\s+(?:want|need))(?!\w)', re.I)
-_IT = re.compile(r'(?<![א-ת\w])[ושה]?(?:אותו|אותה|אותם|אותן|it|them|instead|במקום)(?![א-ת\w])', re.I)
-
-
-def _refuses(text: str, key: str) -> bool:
-    from ..semantic_capabilities import REFUSED_WORDS, plain_refusal, takes_back
-    if plain_refusal(text, key):
-        return True
-    m = _REASON.search(text)
-    if not m or not plain_refusal(text[:m.start()], key):
-        return False
-    rest = text[m.end():]
-    if re.search(REFUSED_WORDS[key], rest, re.I) or _IT.search(rest) or takes_back(rest):
-        return False
-    return bool(m.group('why') or not _SECOND_THOUGHT.search(rest) and (m.group('with') or _NO_NEED.match(text)))
-
-
-def _in_doubt(message: str, items: list[str]) -> set[str]:
-    """What a reply names without refusing it: "תבנה בלי ותוסיפו תשלום", "אי אפשר בלי המפה", "בלי תשלום, אין לי עסק, נדבר אחר כך". It is never dropped by
-    such a reply; the question is asked again with its two buttons."""
-    from ..semantic_capabilities import REFUSED_WORDS, courtesies_only
-    text = _SPOKEN_OPENING.sub('', message.strip())
-    whole = _WHOLE.fullmatch(text)
-    if whole and courtesies_only(whole.group('tail') or ''):      # "build without it, we will add the map later"
-        return set()
-    return {k for k in items if k in REFUSED_WORDS and re.search(REFUSED_WORDS[k], message, re.I) and not _refuses(text, k)}
+    later, whole = bool(_LATER_RX.search(text)), _WHOLE.fullmatch(text)
+    if (whole and courtesies_only(whole.group('tail') or '')) or (alone and (_YES_WITHOUT.fullmatch(text) or _YES_WITHOUT.fullmatch(said))):
+        return list(pending), later
+    text = _BUILD_IT.sub('', text)
+    return [k for k in pending if k in REFUSED_WORDS and plain_refusal(text, k, reply=True)], later
 
 
 _WANTS = re.compile(r'(?<![א-ת\w])[ושכ]{0,2}(?:רוצה|רוצים|רוצות|צריך|צריכה|צריכים|צריכות|חייב|חייבת|חייבים|חייבות|תחזיר|תחזירי|תחזירו|החזר|החזירו|תוסיף|תוסיפי|תוסיפו|להוסיף|להחזיר|שיהיה|שיהיו|אשמח|נשמח)(?![א-ת\w])|^\s*(?:כן\s+)?עם\s|(?<!لا )(?:أريد|نريد|أحتاج|نحتاج)|'
@@ -1493,10 +1451,9 @@ class ConversationSupervisor:
             items, later = _chat_declines(row, message, asked)
             meta = (prev[-1].get('interpretation') or {}) if prev else {}
             if asked and meta.get('blocked'):      # #753: the reply to "payments are not available yet; build without them?"
-                more, more_later = _blocked_declines(message, d.pending_unavailable(row.brief), alone=list(meta.get('asked') or ()) == ['unavailable'])
-                items, later = list(dict.fromkeys(items + more)), later or more_later
-                doubt = _in_doubt(message, items)
-                items = [k for k in items if k not in doubt]
+                clear, more_later = _blocked_declines(message, d.pending_unavailable(row.brief), alone=list(meta.get('asked') or ()) == ['unavailable'])
+                items = list(dict.fromkeys([k for k in items if k not in _BLOCKED_CAP.values()] + clear))
+                later = later or more_later
             if items:
                 answers = {'unavailable': ('add_later' if later else 'build_without') + '@' + ','.join(items)}
                 intent = 'answer'

@@ -61,8 +61,8 @@
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "            if not courtesies_only(clause):",
-     "new": "            if False and not courtesies_only(clause):"
+     "old": "        elif named.search(clause):\n            return False\n",
+     "new": "        elif named.search(clause):\n            continue  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -168,8 +168,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                items, later = list(dict.fromkeys(items + more)), later or more_later\n",
-     "new": "                items, later = items, later  # NEGATIVE CONTROL\n"
+     "old": "if k not in _BLOCKED_CAP.values()] + clear))",
+     "new": "if k not in _BLOCKED_CAP.values()]))"
     }
    ],
    "targets": [
@@ -188,12 +188,12 @@
   },
   {
    "id": "NC10",
-   "what": "A reply that names an item and does not plainly refuse it drops it",
+   "what": "The older, looser reader still decides about a payment, a map, mail and messages",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                items = [k for k in items if k not in doubt]\n",
-     "new": "                items = list(items)\n"
+     "old": "[k for k in items if k not in _BLOCKED_CAP.values()] + clear",
+     "new": "items + clear"
     }
    ],
    "targets": [
@@ -363,8 +363,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "    return {k for k in items if k in REFUSED_WORDS and",
-     "new": "    return {k for k in items if k == 'integration.payment' and"
+     "old": "[k for k in items if k not in _BLOCKED_CAP.values()] + clear",
+     "new": "[k for k in items if k != 'integration.payment'] + clear"
     }
    ],
    "targets": [
@@ -380,8 +380,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "    return courtesies_only(tail) or not (",
-     "new": "    return True or not ("
+     "old": "    if (whole and courtesies_only(whole.group('tail') or '')) or (alone",
+     "new": "    if whole or (alone"
     }
    ],
    "targets": [
@@ -397,8 +397,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    return bool('integration.email' in declined and",
-     "new": "    return bool(False and"
+     "old": "    if 'integration.email' not in declined or",
+     "new": "    if True or"
     }
    ],
    "targets": [
@@ -465,8 +465,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "    return {k for k in items if k in REFUSED_WORDS and",
-     "new": "    return {k for k in items if not _LATER_RX.search(message) and k in REFUSED_WORDS and"
+     "old": "    if (whole and courtesies_only(whole.group('tail') or '')) or (alone",
+     "new": "    if (whole and (later or courtesies_only(whole.group('tail') or ''))) or (alone"
     }
    ],
    "targets": [
@@ -482,8 +482,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "_MESSAGE_CHANNEL.search(c) and _SENDS.search(c) and",
-     "new": "_MESSAGE_CHANNEL.search(c) and"
+     "old": "_MESSAGE_CHANNEL.search(s) and _SENDS.search(s) for s",
+     "new": "_MESSAGE_CHANNEL.search(s) for s"
     }
    ],
    "targets": [
@@ -495,36 +495,37 @@
   },
   {
    "id": "NC28",
-   "what": "A refusal with its reason is asked again",
+   "what": "\"We will add the map later\" beside the refusal is asked again",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "    if not m or not plain_refusal(text[:m.start()], key):",
-     "new": "    if True or not plain_refusal(text[:m.start()], key):"
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "        elif reply and courtesies_only(clause):",
+     "new": "        elif False:"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_refusal_with_its_reason_ends_the_question"
+    "test_thanks_and_later_may_stand_beside_a_refusal"
    ]
   },
   {
    "id": "NC29",
-   "what": "What follows the refusal is not read: \"only at the cart\", \"put it at the end\"",
+   "what": "\"Without paypal\" is read as refusing every payment",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": " or _IT.search(rest) or takes_back(rest):",
-     "new": " or False:"
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "(?!(?:stripe|paypal)\\b)(?:' + REFUSED_WORDS[key]",
+     "new": "(?:' + REFUSED_WORDS[key]"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_refusal_with_its_reason_ends_the_question"
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
+    "test_a_second_wish_beside_the_refusal_drops_nothing"
    ]
   },
   {

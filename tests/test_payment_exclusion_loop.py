@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from omni_prod import capability_dismissal, discovery, investor_app, product_architect
+from omni_prod import capability_dismissal, discovery, investor_app, product_architect, semantic_capabilities
 from omni_prod.capability_dismissal import with_dismissed
 from omni_prod.conversation import chat_removal, supervisor
 from omni_prod.conversation.supervisor import ConversationSupervisor
@@ -336,17 +336,35 @@ class WithTheAppsOwnPlan(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertEqual(self._after(wish, said), ([], [item]))
 
-    def test_a_refusal_with_its_reason_ends_the_question(self):
-        for said in ('לא צריך מפה, יש לנו קישור לוויז', 'בלי מפה כי אין לנו מקום קבוע', 'בלי מפה אבל עם כתובת', 'לא צריך את המפה הזאת', 'בלי זה תודה רבה ושיהיה לך יום טוב',
-                     'תבנה בלי ואין בעיה', 'without it now, no problem', 'תבנה בלי, נוסיף מפה אחר כך', 'بدون هذا، شكرا', 'نعم بدون هذا', 'بدون خريطة'):
+    def test_thanks_and_later_may_stand_beside_a_refusal(self):
+        for said in ('לא צריך את המפה הזאת', 'בלי זה תודה רבה ושיהיה לך יום טוב', 'תבנה בלי ואין בעיה', 'without it now, no problem', 'תבנה בלי, נוסיף מפה אחר כך',
+                     'בלי המפה, אחר כך נוסיף אותה', 'without the map, we will add it later', 'بدون هذا، شكرا', 'نعم بدون هذا', 'بدون خريطة'):
             with self.subTest(said=said):
                 self.assertEqual(self._after('צריך מפה אינטראקטיבית.', said), ([self.MAP], []))
-        for said in ('לא צריך מפה, אותה תשים בסוף', 'לא רוצה מפה, אני רוצה שתי מפות', 'בלי מפה, האתר חסר ערך'):       # a reason that takes it back
+
+    def test_a_second_wish_beside_the_refusal_drops_nothing(self):
+        """The fifth review of #753: a reader that accepted a refusal with its reason dropped the payment asked for in the same sentence."""
+        for said in ('לא רוצה סליקה, רוצה שהלקוחות ישלמו באתר', 'לא צריך stripe, יש לנו PayMe', 'בלי paypal אבל עם אשראי', 'without stripe but with visa',
+                     'תוריד את התשלום כי הוא מופיע פעמיים', 'לא צריך תשלום באתר, רק בסל', 'בלי סליקה, תוסיפו תשלום באתר בנפרד', 'בלי paypal'):
+            with self.subTest(said=said):
+                self.assertEqual(self._after('התשלום על ההזמנה באשראי.', said), ([], ['integration: payments']))
+        for said in ('לא צריך מפה, אותה תשים בסוף', 'לא רוצה מפה, אני רוצה שתי מפות', 'בלי מפה, האתר חסר ערך', 'לא צריך מפה, יש לנו קישור לוויז'):
             with self.subTest(said=said):
                 self.assertEqual(self._after('צריך מפה אינטראקטיבית.', said), ([], ['integration: maps']))
-        for said in ('לא צריך תשלום באתר, רק בסל', 'לא צריך תשלום באתר, תחבר לטרנזיל'):
-            with self.subTest(said=said):
-                self.assertEqual(self._after('התשלום על ההזמנה באשראי.', said)[0], [])
+                self.assertEqual(self._after('צריך מפה אינטראקטיבית.', said, 'בלי מפה'), ([self.MAP], []))      # and a plain no ends it at once
+
+    def test_a_brand_alone_refuses_no_payment_in_the_first_message(self):
+        decided = [{'key': PAYMENT, 'decision': 'not_required', 'reason': 'x'}]
+        for wish in ('Build without paypal. Customers use checkout.', 'בלי paypal. הלקוחות משלמים באשראי.', 'בלי סליקה, תוסיפו תשלום באתר בנפרד.', "Don't add paypal, we will add checkout separately."):
+            with self.subTest(wish=wish):
+                self.assertNotIn(PAYMENT, semantic_capabilities.overrides(decided, prompt=wish))
+        self.assertIn(PAYMENT, semantic_capabilities.overrides(decided, prompt='אתר למספרה, בלי תשלום באתר.'))
+
+    def test_a_message_the_product_sends_is_asked_about(self):
+        for wish in ('לשלוח לי הודעת וואטסאפ על כל הזמנה.', 'הודעת וואטסאפ אוטומטית ללקוח אחרי הזמנה.', 'לשלוח ללקוח אישור במייל, בוואטסאפ.', 'לעדכן את הלקוח בוואטסאפ.',
+                     'Notify the customer on WhatsApp.'):
+            with self.subTest(wish=wish):
+                self.assertEqual(self._after('שליחת מייל אישור ללקוח. ' + wish, 'בלי מיילים'), ([self.MAIL], ['integration: sms']))
 
     def test_a_newsletter_goes_with_the_mail(self):
         for said in ('בלי מיילים', 'תבנה בלי'):

@@ -143,7 +143,7 @@ REFUSED_WORDS = {
     'integration.maps': r'(?:interactive\s+)?maps?|מפות|מפה|(?:ال)?خريطة',
     'integration.email': r'(?:(?:שליחת|לשלוח|to\s+send)\s+)?(?:אימיילים|אימייל|מיילים|מייל|דוא["\u05f4]?ל|דואר\s+אלקטרוני|ניוזלטרים|ניוזלטר|e-?mails?|newsletters?)|(?:ال)?بريد',
     'integration.messaging': r'(?:(?:שליחת|לשלוח|to\s+send)\s+)?(?:הודעות|הודעת|הודעה)(?:\s+(?:sms|טקסט|וואטסאפ|ווטסאפ))?|text\s+messages?|sms|ווטסאפ|וואטסאפ|whatsapp|(?:ال)?رسائل'}
-_SUBJECT = r'(?:(?:אני|אנחנו|אנו|האתר|באתר|the\s+site|i|we|פשוט|please|בבקשה|תבנה|תבנו|תמשיכו|build|go)\s+)*'
+_SUBJECT = r'(?:(?:אני|אנחנו|אנו|האתר|באתר|the\s+site|i|we|פשוט|please|בבקשה)\s+)*'
 _REFUSE = (r'(?:ש?(?:בלי|ללא)|without|no(?:\s+need\s+for)?|ש?אין(?:\s+צורך)?|ש?לא\s+(?:צריך|צריכה|צריכים|צריכות|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים|'
            r'לבנות|להוסיף|לחבר|לשים|לכלול|תבנה|תבנו|תוסיף|תוסיפו|תחבר|תחברו|יכלול|תכלול|יהיה|תהיה|יהיו)|'
            r'אל\s+ת(?:בנה|בני|בנו|וסיף|וסיפי|וסיפו|חבר|חברי|חברו|שים|שימי|שימו|כלול|כללי|כללו)|תוריד[יו]?|תסיר[יו]?|תוותר[יו]?\s+על|'
@@ -167,36 +167,35 @@ _GO_ON = (r'(?:(?:פשוט\s+)?(?:תבנה|תבנו|תתחיל|תתחילו|תמ
           r'(?:go\s+on|continue|build\s+(?:it|the\s+(?:site|game|app))))')
 _KIND = (r'(?:תודה(?:\s+רבה)?(?:\s+לך|\s+לכם)?|שיהיה\s+(?:לך|לכם)\s+(?:יום|ערב|לילה|שבוע)\s+טוב|(?:יום|ערב|לילה)\s+טוב|אין\s+בעיה|הכל\s+(?:טוב|בסדר)|בסדר|סבבה|מעולה|אחלה|'
          r'עכשיו|כרגע|בינתיים|בבקשה|no\s+problem|that.?s\s+(?:fine|ok)|fine|great|for\s+now|now|thanks(?:\s+a\s+lot)?|thank\s+you|please|شكرا|شكرًا|من\s+فضلك)')
-_LATER = r'(?:אחר\s+כך|מאוחר\s+יותר|בהמשך|בנפרד|later|separately)'
+_LATER = r'(?:אחר\s+כך|מאוחר\s+יותר|בהמשך|later)'
 _ADD_LATER = (r'(?:(?:נוסיף|אוסיף|תוסיף|תוסיפו)(?:\s+(?:את\s+)?\S+){0,3}?\s+' + _LATER + r'|' + _LATER + r'\s+(?:נוסיף|אוסיף|תוסיף|תוסיפו)(?:\s+(?:את\s+)?\S+){0,3}|'
               r'(?:we.?ll|we\s+will|i.?ll|i\s+will)\s+add\s+(?:\S+\s+){0,3}?' + _LATER + r'|(?:maybe\s+)?' + _LATER + r')')
 _COURTESIES = re.compile(r'(?:(?:' + _GO_ON + r'|' + _KIND + r'|' + _ADD_LATER + r')(?:\s+|$))+', re.I)
 
 
 def courtesies_only(tail: str) -> bool:
-    """What follows a refusal is only thanks, "go on" or "we will add it later", clause by clause."""
+    """What stands beside a refusal is only thanks, "go on" or "we will add it later", clause by clause. For a reply to our question only: in a first message
+    a clause that names a payment is a request, however it goes on."""
     clauses = [re.sub(r'^(?:ו(?=[א-ת]{2})|and\s+|but\s+|אבל\s+)', '', c.strip(), flags=re.I) for c in re.split(r'[,،.;!]|\s(?=ו(?:שיהיה|אין\s+בעיה|תמשי|נמשיך|נוסיף|תוסיפ|תודה)|and\s)', tail)]
     return all(_COURTESIES.fullmatch(c) for c in clauses if c)
 
 
-def takes_back(rest: str) -> bool:
-    return bool(_TAKES_BACK.match(rest) or _PROCESSOR.search(rest))
-
-
-def plain_refusal(sentence: str, key: str, *, after_a_description: bool = False) -> bool:
+def plain_refusal(sentence: str, key: str, *, after_a_description: bool = False, reply: bool = False) -> bool:
     """True only when `sentence` is a refusal of `key` from end to end: every clause refuses something or is a courtesy, and one refuses `key`.
     `after_a_description`: the request itself may come first ("אתר עם מחירון, בלי תשלום באתר"): a clause before the refusal that denies nothing and
-    does not name `key`."""
-    this = re.compile(_SUBJECT + _REFUSE + _THING + r'(?:' + REFUSED_WORDS[key] + r')' + _WHERE, re.I)
+    does not name `key`. `reply`: it answers our own question, so thanks, "go on" and "we will add it later" may stand beside it.
+    A brand alone refuses nothing: "without paypal" may still mean payment by card."""
+    this = re.compile(_SUBJECT + _REFUSE + _THING + r'(?!(?:stripe|paypal)\b)(?:' + REFUSED_WORDS[key] + r')' + _WHERE, re.I)
     named = re.compile(r'(?:' + REFUSED_WORDS[key] + r')', re.I)
     found = False
     for clause in _clauses(sentence.strip().rstrip('.!')):
         if this.fullmatch(clause):
             found = True
+        elif reply and courtesies_only(clause):       # "we will add the map later" names it and asks for nothing now
+            continue
         elif named.search(clause):
-            if not courtesies_only(clause):       # "we will add the map later" names it and asks for nothing now
-                return False
-        elif not (_POLITE.fullmatch(clause) or courtesies_only(clause) or _OTHER_REFUSAL.fullmatch(clause)
+            return False
+        elif not (_POLITE.fullmatch(clause) or _OTHER_REFUSAL.fullmatch(clause)
                   or (after_a_description and not found and not _DENIES.search(clause))):
             return False
     return found
