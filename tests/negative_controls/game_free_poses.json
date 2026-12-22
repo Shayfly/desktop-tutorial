@@ -652,6 +652,23 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "P34",
+   "what": "the model is told to pass the answer of poseRole straight to drawSprite in every build, sheets or not",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if GA.sheets_mode() == 'on':          # only a build that asks for animation sheets is told this",
+     "new": "    if True:          # only a build that asks for animation sheets is told this"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_note_says_to_give_the_answer_of_poseRole_straight_to_drawSprite_only_when_the_sheets_are_on"
+   ],
+   "expect_failed": [
+    "test_the_note_says_to_give_the_answer_of_poseRole_straight_to_drawSprite_only_when_the_sheets_are_on"
+   ]
   }
  ]
 }

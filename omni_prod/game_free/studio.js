@@ -222,7 +222,7 @@
     // The animation sheets (game_studio_art.draw_sheets): per role, the frames of its walk (and its action) that Google drew, four pictures each. g.drawSprite plays them BY ITSELF, with
     // no call from the game: the same role drawn at a place that changes between frames is walking (the frames change at SHEET_FPS), drawn at the same place it stands (the idle picture).
     // The direction is the sign of its last x change unless the game passes o.face. No frame is ever drawn by the code; a role with no sheet draws exactly as before.
-    var SHEET_FPS = 8, sheetImgs = {}, walkTrack = {}, callIdx = {}, passive = false;
+    var SHEET_FPS = 8, ACTION_FPS = 16, ACTION_GAP = 12, sheetImgs = {}, walkTrack = {}, callIdx = {}, passive = false;
     Object.keys(ART.sheets || {}).forEach(function (r) { sheetImgs[r] = {}; Object.keys(ART.sheets[r]).forEach(function (a) {
       sheetImgs[r][a] = ART.sheets[r][a].map(function (src) { var im = new Image(); im.__sheetRole = r; im.src = src; return im; }); }); });
     function sheetReady(r, a) { var f = sheetImgs[r] && sheetImgs[r][a]; return !!f && f.length > 0 && f.every(ready) ? f : null; }
@@ -241,13 +241,49 @@
       }
       var face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, frames, at;
       if (mode === 'action') {
-        if (!passive && tr.aStep !== g.steps) { if (tr.aStep === undefined || g.steps - tr.aStep > 1) tr.aAt = g.time; tr.aStep = g.steps; }
+        // an action starts from its first frame when it was not drawn as an action in the last ACTION_GAP steps (a hero drawn every second step, or every third by the probe's sample(), is
+        // still in the same action) and whenever the track was drawn in another state in between (a new action after one step of standing starts again)
+        if (!passive && tr.aStep !== g.steps) { if (tr.aStep === undefined || g.steps - tr.aStep > ACTION_GAP) tr.aAt = g.time; tr.aStep = g.steps; }
         frames = sheetReady(role, 'action'); at = tr.aAt === undefined ? g.time : tr.aAt;
-        return { frames: frames, index: frames ? Math.floor((g.time - at) * SHEET_FPS) % frames.length : 0, face: face };
+        return { frames: frames, action: 'action', stand: !frames, index: frames ? Math.floor((g.time - at) * ACTION_FPS) % frames.length : 0, face: face };      // 16 a second: the strike (frame 2 of 4) shows by the 4th step
       }
+      if (!passive) tr.aStep = undefined;
       var walking = mode === 'still' ? false : mode === 'walk' ? true : g.time - tr.moved < 0.2;
       frames = walking ? sheetReady(role, 'walk') : null;
-      return { frames: frames, index: frames ? Math.floor(g.time * SHEET_FPS) % frames.length : 0, face: face }; }
+      return { frames: frames, action: 'walk', stand: !frames, index: frames ? Math.floor(g.time * SHEET_FPS) % frames.length : 0, face: face }; }
+    // The body, not the picture, keeps its size from one state to the next. Google draws the standing hero, the walk sheet and the action sheet each in its own box (an empty margin round the
+    // standing one; a sheet is cut to the union of its four frames, so a raised hand makes its box taller and the body in it smaller), and g.drawSprite's height h means the height of the box.
+    // With a role's sheets loaded, the pictures are therefore measured once (alpha above 40: the box of the figure and its area) and drawn so that the area of the figure on the screen is the
+    // same in every state (the area of a figure barely moves with an arm or a foot; its box does), the standing picture cut to its figure so that its feet are on y and the frames cut to the
+    // union of their figures. No picture is changed on disk, nothing is asked of Google, and a picture that cannot be measured (a tainted canvas) is drawn as before.
+    function measure(im) {
+      if (im.__m !== undefined) return im.__m;
+      var m = null;
+      try {
+        var w = im.naturalWidth, hh = im.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+        var cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); var d = cx.getImageData(0, 0, w, hh).data, x0 = w, y0 = hh, x1 = -1, y1 = -1, n = 0, X, Y;
+        for (Y = 0; Y < hh; Y++) for (X = 0; X < w; X++) if (d[(Y * w + X) * 4 + 3] > 40) { n++; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+        if (n) m = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, area: n };
+      } catch (e) { m = null; }
+      im.__m = m; return m; }
+    function bodyOf(role, action) {      // { im: the frames' union box set on each of them, k: the draw height of this state over the standing one's } or null
+      var frames = sheetReady(role, action), idle = spriteImgs[role];
+      if (!frames || !ready(idle)) return null;
+      var key = '__b_' + action, cached = idle[key]; if (cached !== undefined) return cached;
+      var mi = measure(idle), ms = frames.map(measure), out = null;
+      if (mi && ms.every(function (m) { return !!m; })) {
+        var x0 = Math.min.apply(null, ms.map(function (m) { return m.x; })), y0 = Math.min.apply(null, ms.map(function (m) { return m.y; })),
+            x1 = Math.max.apply(null, ms.map(function (m) { return m.x + m.w; })), y1 = Math.max.apply(null, ms.map(function (m) { return m.y + m.h; })),
+            area = ms.reduce(function (a, m) { return a + m.area; }, 0) / ms.length;
+        frames.forEach(function (f) { f.bbox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; });
+        out = { k: ((y1 - y0) / mi.h) * Math.sqrt(mi.area / area), idle: mi };
+      }
+      idle[key] = out; return out; }
+    function drawIdle(c, role, im, x, y, h, o) {      // the standing picture, cut to its figure when the role's sheets are in (so its feet are on y), as before otherwise
+      var b = bodyOf(role, 'walk') || bodyOf(role, 'action');
+      if (!b) return window.StudioArt.sprite(c, im, x, y, h, o);
+      im.bbox = { x: b.idle.x, y: b.idle.y, w: b.idle.w, h: b.idle.h };
+      try { return window.StudioArt.sprite(c, im, x, y, h, o); } finally { delete im.bbox; } }
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
     g.drawSprite = function (c, role, x, y, h, o, fallback) {
       var pm = poseMark(role), mode;
@@ -257,7 +293,8 @@
         else role = pm[2];                                                                                                                  // exactly the role poseRole gave before the sheets
       }
       var im = g.sprite(role);
-      if (im && sheetImgs[role]) { var w = walkFrame(role, x, y, o, mode); o = Object.assign({}, o || {}, { face: w.face }); if (w.frames) { use(role).animated += 1; return window.StudioArt.sprite(c, w.frames[w.index], x, y, h, o); } }
+      if (im && sheetImgs[role]) { var w = walkFrame(role, x, y, o, mode); o = Object.assign({}, o || {}, { face: w.face }); if (w.frames) { use(role).animated += 1; var bd = bodyOf(role, w.action); return window.StudioArt.sprite(c, w.frames[w.index], x, y, bd ? h * bd.k : h, o); }
+        if (w.stand) return drawIdle(c, role, im, x, y, h, o); }
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
       if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
@@ -266,6 +303,7 @@
     var POSE_STATES = { idle: 1, walk: 1, jump: 1, action: 1 };
     g.poseRole = function (base, state, t) {
       if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
+      var pm = poseMark(base); if (pm) base = pm[0];      // the answer of an earlier g.poseRole is a base role too
       var role = state === 'idle' ? base : state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
       role = ready(spriteImgs[role]) ? role : base;
       return sheetImgs[base] ? base + '@' + state + '@' + role : role; };      // a role with sheets: the state goes with the answer, g.drawSprite plays the sheet of that state or draws the role it would have been

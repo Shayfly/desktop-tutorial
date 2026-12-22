@@ -194,6 +194,13 @@ class TheProbeNamesASheetThatNeverPlayed(unittest.TestCase):
         r, info = self.info(SMALL.replace('__FACE__', ''))               # it stands until the probe presses a key: only a play that draws while it moves shows the walk
         self.assertEqual(info, [], r['findings'])
 
+    def test_a_hero_stuck_at_the_left_wall_whose_left_key_changes_the_picture_is_not_listed(self):
+        wall = (SMALL.replace('__FACE__', '').replace("g.state.x = g.W * 0.5;", "g.state.x = 0;")
+                .replace("c.fillStyle = '#000000'; c.fillRect(", "c.fillStyle = g.state.dir < 0 ? '#202020' : '#000000'; c.fillRect("))       # left changes the picture and moves nothing
+        r, info = self.info(wall)
+        self.assertIn('left', r['measures']['computer']['inputs_that_change_the_picture'])
+        self.assertEqual(info, [], r['findings'])
+
     def test_a_game_that_draws_the_picture_itself_is_listed_too(self):
         r, info = self.info(game(True, draw="c.drawImage(g.sprite('walker'), g.state.x, g.H * 0.5, g.H * 0.3, g.H * 0.3);"))
         self.assertEqual(len(info), 1, (info, r['findings']))
@@ -337,25 +344,33 @@ POSE_ART = {'sprites': POSE_SPRITES, 'sheets': {'hero': {'walk': HERO_WALK, 'act
 POSE_ART_NO_SHEETS = {'sprites': POSE_SPRITES}
 # The hero as the model writes it (builder.py: g.drawSprite(c, g.poseRole(hero, state, t), x, feetY, h, {face}, fallback)): 50 steps each walking right, standing, acting, jumping (still
 # moving right) and acting again.
-POSE_GAME = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
-             "theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, controls: { pointer: 'drag' }, init: function (g) { g.state.x = g.W * 0.2; g.state.n = 0; g.state.st = 'walk'; }, "
-             "update: function (g, dt, input) { var n = g.state.n++; g.state.st = ['walk', 'idle', 'action', 'jump', 'action'][Math.floor(n / 50) % 5]; if (g.state.st === 'walk' || g.state.st === 'jump') g.state.x += 3; }, "
-             "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
-             "g.drawSprite(c, g.poseRole('hero', g.state.st, g.time), g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false }, null); } });")
+_ST_DEFAULT = "['walk', 'idle', 'action', 'jump', 'action'][Math.floor(n / 50) % 5]"
+
+
+def pose_game(state=_ST_DEFAULT, nest=False):
+    """The hero as the model writes it, its state given by the expression `state` of the step n (and g.state.x moves right in walk and jump)."""
+    return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
+            "theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, controls: { pointer: 'drag' }, init: function (g) { g.state.x = g.W * 0.2; g.state.n = 0; g.state.st = 'walk'; }, "
+            "update: function (g, dt, input) { var n = g.state.n++; g.state.st = " + state + "; if (g.state.st === 'walk' || g.state.st === 'jump') g.state.x += 3; }, "
+            "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
+            "g.drawSprite(c, " + ("g.poseRole(g.poseRole('hero', 'idle', g.time), g.state.st, g.time)" if nest else "g.poseRole('hero', g.state.st, g.time)") + ", g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false }, null); } });")
+
+
+POSE_GAME = pose_game()
 _CLASSES = [('idle', IDLE), ('walk-a', (0, 100, 0)), ('walk-b', (0, 0, 120)), ('jump', (255, 255, 255)), ('action-pose', (128, 128, 128)),
             *[(f'walk-sheet-{i}', c) for i, c in enumerate(COLORS)], *[(f'action-sheet-{i}', c) for i, c in enumerate(ACTION_COLORS)]]
-_POSE_RUN = """(classes) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = [];
+_POSE_RUN = """([classes, step, total]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = [];
   S.freeze(true); S.persist(false); S.start();
-  for (let i = 0; i < 250; i++) { S.advance(1); const d = x.getImageData(0, 0, cv.width, cv.height).data, n = classes.map(() => 0);
+  for (let i = 0; i < total; i += step) { S.advance(step); const d = x.getImageData(0, 0, cv.width, cv.height).data, n = classes.map(() => 0);
     for (let p = 0; p < d.length; p += 4) for (let k = 0; k < classes.length; k++) { const q = classes[k][1]; if (Math.abs(d[p] - q[0]) < 30 && Math.abs(d[p + 1] - q[1]) < 30 && Math.abs(d[p + 2] - q[2]) < 30 && d[p + 3] > 200) n[k]++; }
     let best = -1, top = 400; n.forEach((v, k) => { if (v > top) { top = v; best = k; } }); out.push(best < 0 ? 'none' : classes[best][0]); }
   return out; }"""
 
 
-def poses(art, files=None, extra=None):
-    files = {**POSE_FILES, **(HERO_SHEETS if files is None else files)}
+def poses(art, files=None, game=None, step=1, total=250, classes=None, base=None, script=None):
+    files = {**(POSE_FILES if base is None else base), **(HERO_SHEETS if files is None else files)}
     from playwright.sync_api import sync_playwright
-    html = page(POSE_GAME, art=art)
+    html = page(game or POSE_GAME, art=art)
     with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
         for name, data in files.items():
@@ -371,7 +386,7 @@ def poses(art, files=None, extra=None):
             pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
             pg.click('#screen-btn')
             pg.wait_for_timeout(500)
-            return pg.evaluate(_POSE_RUN, [[n, list(c)] for n, c in _CLASSES])
+            return pg.evaluate(script or _POSE_RUN, [[[n, list(c)] for n, c in (classes or _CLASSES)], step, total])
         finally:
             browser.close()
             server.shutdown()
@@ -444,3 +459,106 @@ _STANDER = """() => { const S = window.__studio, cv = document.getElementById('g
     const hit = [[255, 0, 0], [0, 255, 255], [255, 255, 0], [255, 0, 255], [255, 128, 0]].map(q => { let n = 0; for (let p = 0; p < d.length; p += 4) if (Math.abs(d[p] - q[0]) < 30 && Math.abs(d[p + 1] - q[1]) < 30 && Math.abs(d[p + 2] - q[2]) < 30 && d[p + 3] > 200) n++; return n; });
     hit.forEach((n, k) => { if (n > 400) seen.add(k); }); }
   frames = S.stats().art.sprites.roles.walker.animated; return { seen: Array.from(seen).sort(), walkerFrames: frames }; }"""
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheActionPlaysWhateverTheRateOfDraws(unittest.TestCase):
+    """The probe's sample() draws every 3rd step and a slow phone every 2nd: the action goes on from where it was, and starts again only when it is a new action."""
+
+    def frames(self, state, step, total):
+        return poses(POSE_ART, game=pose_game(state), step=step, total=total)
+
+    def test_a_long_action_plays_all_its_frames_at_every_rate_of_draws(self):
+        for step in (1, 2, 3):
+            got = self.frames("'action'", step, 60)
+            seen = {c for c in got if c.startswith('action-sheet-')}
+            self.assertGreaterEqual(len(seen), 3, (step, got))                      # not stuck on the first frame
+
+    def test_a_new_action_after_one_step_of_something_else_starts_from_its_first_frame(self):
+        got = self.frames("n < 26 ? 'action' : n === 26 ? 'idle' : 'action'", 1, 50)
+        self.assertEqual(got[26], 'idle', got)
+        self.assertEqual(got[27], 'action-sheet-0', got)
+        self.assertNotEqual(got[25], 'action-sheet-0', got)                          # the first action had gone on (an action that went on would be at its 4th frame here, not its first)
+
+    def test_an_action_not_drawn_for_more_than_a_dozen_steps_starts_again(self):
+        got = self.frames("'action'", 20, 100)
+        self.assertEqual(set(got), {'action-sheet-0'}, got)
+
+    def test_the_strike_shows_by_the_fourth_step_of_an_action(self):
+        got = self.frames("n < 20 ? 'idle' : 'action'", 1, 40)
+        self.assertEqual(got[20], 'action-sheet-0', got)
+        self.assertIn('action-sheet-1', got[20:25], got)
+
+    def test_the_answer_of_poseRole_given_to_poseRole_again_still_plays_the_walk(self):
+        got = poses(POSE_ART, game=pose_game("'walk'", nest=True), total=40)
+        self.assertTrue(all(c.startswith('walk-sheet-') for c in got), got)
+
+
+def figure(size, boxes) -> bytes:
+    """A synthetic character: a transparent picture of `size` with the coloured rectangles `boxes` [(x0, y0, x1, y1, colour)]."""
+    im = Image.new('RGBA', size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for x0, y0, x1, y1, colour in boxes:
+        d.rectangle((x0, y0, x1 - 1, y1 - 1), fill=colour + (255,))
+    out = io.BytesIO()
+    im.save(out, format='PNG')
+    return out.getvalue()
+
+
+TORSO, ARM, FOOT = (255, 0, 0), (0, 255, 0), (0, 0, 255)
+# One body (a torso 60 x 120, an arm 20 x 60 hanging beside it, a foot 30 x 10 that sticks out in two walk frames, the same arm raised above the head in the action frames), drawn by Google at a
+# different size in each picture (the walk sheet at 85%, the action sheet at 115% of the standing picture): the standing picture keeps a margin of 10% all round, the frames of a sheet are cut
+# to the union of their figures.
+def _body(f, arm, foot=False, wide=False):
+    t = (round(60 * f), round(120 * f)); a = (round(20 * f), round(60 * f)); ft = (round(30 * f), round(10 * f))
+    if arm == 'raised':
+        boxes = [(0, a[1], t[0], a[1] + t[1], TORSO), (round(20 * f), 0, round(20 * f) + a[0], a[1], ARM)]
+        return (t[0], a[1] + t[1]), boxes
+    ax = a[0]
+    boxes = [(ax, 0, ax + t[0], t[1], TORSO), (0, round(10 * f), ax, round(10 * f) + a[1], ARM)]
+    size = (ax + t[0] + (ft[0] if (foot or wide) else 0), t[1])
+    if foot:
+        boxes.append((ax + t[0], t[1] - ft[1], ax + t[0] + ft[0], t[1], FOOT))
+    return size, boxes
+
+
+def _pad(size, boxes, share):      # a margin of `share` of the figure's size on every side
+    mx, my = round(size[0] * share), round(size[1] * share)
+    return (size[0] + 2 * mx, size[1] + 2 * my), [(x0 + mx, y0 + my, x1 + mx, y1 + my, c) for x0, y0, x1, y1, c in boxes]
+
+
+BODY_FILES = {
+    'assets/148ai-sprite-hero.png': figure(*_pad(*_body(1.0, 'down'), 0.10)),
+    **{f'assets/148ai-sheet-hero-walk-{i}.png': figure(*_body(0.85, 'down', foot=(i % 2 == 0), wide=True)) for i in range(4)},
+    **{f'assets/148ai-sheet-hero-action-{i}.png': figure(*_body(1.15, 'raised')) for i in range(4)}}
+BODY_ART = {'sprites': {'hero': 'assets/148ai-sprite-hero.png'}, 'sheets': {'hero': {'walk': [f'assets/148ai-sheet-hero-walk-{i}.png' for i in range(4)],
+                                                                                     'action': [f'assets/148ai-sheet-hero-action-{i}.png' for i in range(4)]}}}
+_BODY_RUN = """([classes, step, total]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = [];
+  S.freeze(true); S.persist(false); S.start();
+  for (let i = 0; i < total; i += step) { S.advance(step); const w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data; let top = -1, bottom = -1;
+    for (let y = 0; y < h; y++) { let n = 0; for (let X = 0; X < w; X++) { const p = (y * w + X) * 4; if (d[p] > 200 && d[p + 1] < 60 && d[p + 2] < 60) n++; } if (n > 3) { if (top < 0) top = y; bottom = y; } }
+    out.push([top, bottom]); }
+  return out; }"""
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheBodyKeepsItsSizeFromOneStateToTheNext(unittest.TestCase):
+    """The standing picture has a margin, a walk frame a foot out, an action frame a hand raised above the head: the body (the torso here) is drawn as tall in all three and its feet
+    are on the same row, whatever the box of each picture."""
+
+    @classmethod
+    def setUpClass(cls):
+        got = poses(BODY_ART, files=BODY_FILES, base={}, game=pose_game("n < 40 ? 'walk' : n < 80 ? 'idle' : 'action'"), total=120, script=_BODY_RUN)
+        cls.states = {name: [g for g in got[a:b] if g[0] >= 0] for name, (a, b) in {'walk': (5, 40), 'idle': (45, 80), 'action': (85, 120)}.items()}
+
+    def height(self, name):
+        return sorted(b - t + 1 for t, b in self.states[name])[len(self.states[name]) // 2]
+
+    def test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent(self):
+        hs = {n: self.height(n) for n in self.states}
+        self.assertTrue(all(h > 100 for h in hs.values()), hs)
+        self.assertLessEqual((max(hs.values()) - min(hs.values())) / max(hs.values()), 0.03, hs)
+
+    def test_the_feet_are_on_the_same_row_in_all_three(self):
+        feet = {n: sorted(b for _, b in self.states[n])[len(self.states[n]) // 2] for n in self.states}
+        self.assertLessEqual(max(feet.values()) - min(feet.values()), 2, feet)

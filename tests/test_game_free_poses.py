@@ -177,6 +177,18 @@ def test_the_note_to_the_model_names_the_series_and_the_floor():
     assert 'pose' in B._sprite_note(s)['answer']                                   # the kind is in the list of kinds the model may name
 
 
+def test_the_note_says_to_give_the_answer_of_poseRole_straight_to_drawSprite_only_when_the_sheets_are_on(monkeypatch):
+    s = B.FreeState(build_id='b0')
+    s.art_plan = type('P', (), {'provider': provider(Transport())})()
+    s.art = art_for(s.art_plan.provider)
+    monkeypatch.setenv('OMNI_GAME_SHEETS', 'off')
+    off = B._sprite_note(s)['poses']
+    monkeypatch.setenv('OMNI_GAME_SHEETS', 'on')
+    on = B._sprite_note(s)['poses']
+    assert 'straight to g.drawSprite' in on and 'straight to g.drawSprite' not in off
+    assert on.startswith(off)                                   # nothing else of the note changes
+
+
 def test_a_build_without_an_art_plan_is_the_same_as_on_main_the_model_hears_nothing_of_poses_and_no_account_but_the_owners_has_a_plan():
     s = B.FreeState(build_id='b0')
     out = B._user(s, {'customer_request': 'a game'})

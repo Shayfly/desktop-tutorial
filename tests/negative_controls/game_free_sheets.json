@@ -602,8 +602,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "Math.floor((g.time - at) * SHEET_FPS)",
-     "new": "Math.floor(g.time * SHEET_FPS)"
+     "old": "Math.floor((g.time - at) * ACTION_FPS)",
+     "new": "Math.floor(g.time * ACTION_FPS)"
     }
    ],
    "targets": [
@@ -658,19 +658,19 @@
   },
   {
    "id": "SH36",
-   "what": "the second action does not start from its first frame",
+   "what": "an action not drawn for more than a dozen steps goes on from where it was instead of starting again",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (tr.aStep === undefined || g.steps - tr.aStep > 1) tr.aAt = g.time;",
-     "new": "if (tr.aStep === undefined) tr.aAt = g.time;"
+     "old": "g.steps - tr.aStep > ACTION_GAP",
+     "new": "g.steps - tr.aStep > 1000000"
     }
    ],
    "targets": [
-    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_a_second_action_plays_from_its_first_frame_again"
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_an_action_not_drawn_for_more_than_a_dozen_steps_starts_again"
    ],
    "expect_failed": [
-    "test_a_second_action_plays_from_its_first_frame_again"
+    "test_an_action_not_drawn_for_more_than_a_dozen_steps_starts_again"
    ],
    "envs": [
     "browser"
@@ -731,6 +731,166 @@
    ],
    "expect_failed": [
     "test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH40",
+   "what": "a track is not marked as drawn in another state, so a new action after one step of standing goes on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (!passive) tr.aStep = undefined;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_a_new_action_after_one_step_of_something_else_starts_from_its_first_frame"
+   ],
+   "expect_failed": [
+    "test_a_new_action_after_one_step_of_something_else_starts_from_its_first_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH41",
+   "what": "any gap of more than one step between two draws of an action starts it again (a hero drawn every second step is stuck on the first frame)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "ACTION_GAP = 12,",
+     "new": "ACTION_GAP = 1,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_a_long_action_plays_all_its_frames_at_every_rate_of_draws"
+   ],
+   "expect_failed": [
+    "test_a_long_action_plays_all_its_frames_at_every_rate_of_draws"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH42",
+   "what": "a sheet's frames are drawn at the height of the standing picture's box and not at the height of the body",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "bd ? h * bd.k : h",
+     "new": "h"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent"
+   ],
+   "expect_failed": [
+    "test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH43",
+   "what": "the standing picture keeps its empty margin (the hero floats and is smaller standing than walking)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var b = bodyOf(role, 'walk') || bodyOf(role, 'action');",
+     "new": "var b = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_feet_are_on_the_same_row_in_all_three"
+   ],
+   "expect_failed": [
+    "test_the_feet_are_on_the_same_row_in_all_three"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH44",
+   "what": "the body is not measured: a sheet is scaled by its box only (a raised hand shrinks the body)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": " * Math.sqrt(mi.area / area)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent"
+   ],
+   "expect_failed": [
+    "test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH45",
+   "what": "the action plays at the walk's eight frames a second (the strike shows at the eighth step)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "ACTION_FPS = 16,",
+     "new": "ACTION_FPS = 8,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_the_strike_shows_by_the_fourth_step_of_an_action"
+   ],
+   "expect_failed": [
+    "test_the_strike_shows_by_the_fourth_step_of_an_action"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH46",
+   "what": "g.poseRole does not take its own answer as a base role",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var pm = poseMark(base); if (pm) base = pm[0];",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_the_answer_of_poseRole_given_to_poseRole_again_still_plays_the_walk"
+   ],
+   "expect_failed": [
+    "test_the_answer_of_poseRole_given_to_poseRole_again_still_plays_the_walk"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH47",
+   "what": "the probe plays only the left key when the left key changed the picture (a hero at the left wall never walks)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "[n for n in ('right', 'left') if n in changed] or",
+     "new": "[n for n in ('left',) if n in changed] or"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_hero_stuck_at_the_left_wall_whose_left_key_changes_the_picture_is_not_listed"
+   ],
+   "expect_failed": [
+    "test_a_hero_stuck_at_the_left_wall_whose_left_key_changes_the_picture_is_not_listed"
    ],
    "envs": [
     "browser"
