@@ -5,7 +5,7 @@
  "reason": "One line of the browser-tests job changes: timeout-minutes 16 becomes 20 (with a comment), because the job gains the step node tests/site_motion_browser.cjs (about 2.5 minutes measured in this container, its own step limit 6). No other job or step changes; a longer limit weakens no check.",
  "pr": "#886",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 397b7283 (2026-12-22)."
 }

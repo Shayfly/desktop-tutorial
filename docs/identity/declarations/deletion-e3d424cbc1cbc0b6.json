@@ -5,7 +5,7 @@
  "reason": "Four edited lines of page() and its helpers, all for the owner-only motion pack (OMNI_SITE_MOTION=owner), each a no-op without the pack: (1) the hero panel's merged row (panel-stats, elegant direction) gets a counter marker on each <dd>: the line gains {_count(c, v)}, which is empty without the pack; (2) the same for the numbers strip's <dd> in stats(); (3) the line that marks the sections after the hero data-reveal moves under else: and a pack branch (site_motion.mark_sections) is added above it, same text; (4) the <style> line is split in two so the pack's CSS is appended after the crew CSS, same text without the pack. The sha256 of the pages main builds is unchanged (tests/fixtures/site_motion_main_pages.json, tests/test_site_motion.py).",
  "pr": "#886",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 397b7283 (2026-12-22)."
 }

@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/site_content/agents.py",
  "deleted_sha256": "7bc5d05708e132344534fdd2585ea6d922d82bc9e04fe12a4f3cfcc4eb07c64c",
- "reason": "Three call lines of the library renders (the generator's single-page render, the multi-page render_site call, the repair re-render), which #887 changed to hero_art=hero_art_of(route), are edited only to carry the keyword **_pack(route): an empty dict unless the owner's flagged route asked for the motion pack (OMNI_SITE_MOTION=owner). Two lines gain it at their end or on the line before; one is split in two. No argument, order or other text of the calls changes. tests/test_site_motion.py (TheWiring) runs two of the paths and reads all three in the source.",
+ "reason": "Three call lines of the library renders (the generator's single-page render and the multi-page render_site call, which carry the hero_art=hero_art_of(route) argument #887 added, and the repair re-render, which does not carry it) are edited only to carry the keyword **_pack(route): an empty dict unless the owner's flagged route asked for the motion pack (OMNI_SITE_MOTION=owner). Two lines gain it at their end or on the line before; one is split in two. No argument, order or other text of the calls changes. tests/test_site_motion.py (TheWiring) runs two of the paths and reads all three in the source.",
  "pr": "#886",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 397b7283 (2026-12-22)."
 }
