@@ -89,7 +89,7 @@ class TheWiring(unittest.TestCase):
 
     def test_the_art_file_travels_to_the_probe_on_both_roads_so_the_floor_can_be_measured(self):
         with self.with_flag('owner'):
-            repo = dict(self.repo(), **{B.ART_FILE: '{"stages": []}'})
+            repo = dict(self.repo(), **{B.ART_FILE: '{"stages": [], "roles": []}'})
             seen = {}
 
             def probe(page, files=None, **kw):
@@ -111,7 +111,7 @@ class TheWiring(unittest.TestCase):
             self.assertNotIn(B.ART_FILE, seen['local'])                    # a game without generated art sends nothing new
 
     def test_the_art_file_travels_only_when_the_playtest_is_on(self):
-        repo = dict(self.repo(), **{B.ART_FILE: '{"stages": []}'})
+        repo = dict(self.repo(), **{B.ART_FILE: '{"stages": [], "roles": []}'})
         for value, owner, expect in (('owner', True, True), ('owner', False, False), ('off', True, False)):
             seen = {}
 
@@ -318,10 +318,6 @@ class TheFloorMeasure(unittest.TestCase):
             self.assertIsNone(P._read_art(d))
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class ThePassNeverBreaksTheProbe(unittest.TestCase):
     """The pass is information only: what it raises is one information line, and the probe returns what it would have without the pass."""
 
@@ -340,3 +336,7 @@ class ThePassNeverBreaksTheProbe(unittest.TestCase):
         done = {'status': 'done', 'info': [], 'measures': {}}
         with mock.patch.object(P, 'playtest', lambda browser, url, art=None: done):
             self.assertIs(P._playtest_safely(object(), 'http://x', None), done)
+
+
+if __name__ == '__main__':
+    unittest.main()

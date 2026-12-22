@@ -187,10 +187,6 @@ class TheFeetAgainstTheDeclaredFloor(unittest.TestCase):
         self.assertNotIn('floor', r['measures']['playtest']['measures'])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
     def played(self, patch):
@@ -213,3 +209,7 @@ class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
         self.assertEqual((asked['ok'], asked['findings']), (plain['ok'], plain['findings']))
         self.assertEqual(asked['measures']['playtest']['status'], 'NOT_RUN')
         self.assertEqual(asked['measures']['playtest']['info'][0]['kind'], 'playtest_error')
+
+
+if __name__ == '__main__':
+    unittest.main()
