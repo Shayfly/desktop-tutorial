@@ -5,7 +5,7 @@
  "reason": "the parts that differ between video and music became small methods, so that google_music.py extends this class instead of copying it; no check is removed, and a stored manifest of the older code is still read (control GM26)",
  "pr": "game-music-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 820211d5 (2026-12-22)."
 }

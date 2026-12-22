@@ -5,7 +5,7 @@
  "reason": "earlier_runs takes the workflow and the paid step as parameters whose defaults are the old constants, so the music sample uses the same guard",
  "pr": "game-music-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 820211d5 (2026-12-22)."
 }
