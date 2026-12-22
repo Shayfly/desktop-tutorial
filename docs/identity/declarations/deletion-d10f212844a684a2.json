@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "a18a90ef76e4d499e52d06bcc0058a08b1373cb88c9b9ddd2f7928f7d45d2fe1",
+ "reason": "Test lines replaced for four roles and the 0.125 picture cap: the test env price 0.15 -> 0.12 (so four pictures fit), the engine() helper gains the story slot, the fourth-picture test is renamed fifth-picture (3 -> 4), expected counts, costs and quoted totals recomputed (0.45, 0.30, 0.47, 0.46, 0.48 became the 4-role equivalents), and the p16 test renamed from at_016 to at_the_picture_cap. No assertion was removed without an equivalent for the new numbers; the story tests are new.",
+ "pr": "882",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8d229839 (2026-12-21)."
+}

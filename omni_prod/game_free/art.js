@@ -153,11 +153,11 @@
     o = o || {}; var bb = img.bbox || { x: 0, y: 0, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height }, s = h / bb.h, w = bb.w * s, face = o.face === -1 ? -1 : 1;
     c.save(); c.translate(x, o.center ? y + h / 2 : y); c.scale(face * (o.sx || 1), o.sy || 1); if (o.rot) c.rotate(o.rot); if (o.shadow !== false && !o.center) shadow(c, 0, 0, w * 0.5, h * 0.06, 0.28);
     c.drawImage(img, bb.x, bb.y, bb.w, bb.h, -w / 2, -h, w, h); c.restore(); return true; }
-  // an illustrated background covering the whole screen (cover fit), panning sideways with the camera at `parallax` of its speed
+  // an illustrated background covering the whole screen (cover fit, anchored to the BOTTOM so the walkway band stays in view), panning sideways with the camera at `parallax` of its speed
   function backdrop(c, g, img, o) {
     if (!img) return;      // g.stage(i) is null until it loads
     o = o || {}; var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, s = Math.max(g.H / ih, g.W / iw), w = iw * s, h = ih * s;
-    var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), x0 = -(((pan % w) + w) % w), y0 = (g.H - h) / 2;
+    var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), x0 = -(((pan % w) + w) % w), y0 = g.H - h;
     c.drawImage(img, x0, y0, w, h); if (x0 + w < g.W) c.drawImage(img, x0 + w, y0, w, h); }
   window.StudioArt = {
     sprite: sprite, backdrop: backdrop, INK: INK, shade: shade, mix: mix, lin: lin, shadow: shadow, ball: ball, character: character, tree: tree, cloud: cloud, coin: coin, star: star, block: block, flag: flag, blob: blob,

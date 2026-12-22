@@ -11,6 +11,9 @@ the spend kill switch model_policy.external_spend_enabled, and the unknown-price
           library shows it in place of its line-art panel (section_library.ARTS) and the code model is given it instead of drawing an SVG hero.
   symbol  a site with no logo kit and no uploaded logo: a simple brand mark, from which brand_logo.kit.from_upload makes the favicons, the
           apple-touch icon and the app icons (the kit's own code, no second icon maker).
+  story   a site whose "our story" section has no picture of the customer's (no upload placed there, no Unsplash pick, the customer did not say
+          "no pictures"): an original photograph of the business, bound like the hero but placed by the asset plan in the story section
+          (a4.STORY_PURPOSE), so the section library shows it beside the about text and the code model is told where it goes.
   share   the 1200x630 link-preview picture: a generated scene of the business, with the REAL logo (the kit's lockup, or the symbol above)
           composited on top in code, so no letter is drawn by the model.
 
@@ -33,22 +36,23 @@ import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from .a4 import STORY_PURPOSE
 from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
 
 _LOG = logging.getLogger(__name__)
 SITE_ART_MODES = ('off', 'owner')
-ROLES = ('hero', 'symbol', 'share')
+ROLES = ('hero', 'symbol', 'share', 'story')
 # The cap of this module, per build (named in the PR): one of each role. A site on main asks today, per build, one default hero on a content site
 # (media_pipeline.DEFAULT_HERO_PROMPT), an icon only when a logo is asked, and the gallery or the items when the customer names them (all under
-# capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). This module adds at most 3.
-MAX_SITE_IMAGES = 3
+# capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). This module adds at most 4.
+MAX_SITE_IMAGES = 4
 # Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner's account is exempt
-# from the 2 USD build cap and keeps only the runaway bound (pricing.FOUNDER_SAFETY_*), so these are this module's own: 0.16 a picture, 0.50 a build.
+# from the 2 USD build cap and keeps only the runaway bound (pricing.FOUNDER_SAFETY_*), so these are this module's own: 0.125 a picture (0.16 until the story role made four roles), 0.50 a build.
 # The cap holds per BUILD by construction (fifth review of 383b5ce7): a role is paid at most once per build (the provider's journal refuses a
-# second request for the same key), there are MAX_SITE_IMAGES roles, and MAX_SITE_IMAGES x MAX_IMAGE_USD (0.48) is within MAX_BUILD_USD, whatever
-# the roles each attempt wants and whatever the price does between attempts. A quote over 0.16 is refused loudly, never trimmed. The worker's
+# second request for the same key), there are MAX_SITE_IMAGES roles, and MAX_SITE_IMAGES x MAX_IMAGE_USD (0.50) is within MAX_BUILD_USD, whatever
+# the roles each attempt wants and whatever the price does between attempts. A quote over 0.125 is refused loudly, never trimmed. The worker's
 # configured price is 0.0336 a picture (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, infra/worker-host/write-env.sh); the tests use 0.15.
-MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.16'), Decimal('0.50')
+MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.125'), Decimal('0.50')
 
 
 def caps_hold() -> bool:
@@ -65,6 +69,7 @@ OG_PATH = f'{ART_DIR}/og-image.jpg'
 KIT_OG = 'assets/brand/og-image.png'
 HERO_PURPOSE = 'hero/brand visual'
 HERO_REQUIREMENT = 'site-art-hero'
+STORY_REQUIREMENT = 'site-art-story'
 SUBJECT_REQUIREMENT = 'site-art-subject'        # the durable English line of a build (image_prompt.english_for's store key)
 GENERIC_SUBJECT = 'a welcoming local business'  # the symbol's subject when no business type can be named safely; never the customer's sentence
 MAX_TYPE_WORDS = 6
@@ -107,6 +112,7 @@ _TYPE_RX = re.compile(r'[a-z]+(?: [a-z]+){0,%d}' % (MAX_TYPE_WORDS - 1))
 FALLBACK = {
     'hero': "today's hero: the section library's line-art panel, or the code model's own hero",
     'symbol': 'no favicon, apple-touch icon or app icon (as on main)',
+    'story': 'no picture in the story section (as on main)',
     'share': "the logo kit's share image (the logo on a flat colour), or no share image without a kit (as on main)",
 }
 _NO_PICTURES = re.compile(r'(?:בלי|ללא|אין)\s+(?:אף\s+)?(?:תמונות|תמונה|צילומים)|no (?:images|pictures|photos)|without (?:images|pictures|photos)', re.I)
@@ -230,6 +236,12 @@ def hero_prompt(english: str) -> str:
 def symbol_prompt(english: str) -> str:
     return (f'A simple, bold brand symbol for this business: {english.rstrip(".")}. One centred emblem, flat colours (two or three), clean '
             'geometric shapes that stay readable at 16 pixels, generous empty margin, on a plain flat white background. ' + NEGATIVE)
+
+
+def story_prompt(english: str) -> str:
+    return (f'An original, warm editorial photograph for the "our story" section of the website of this business: {english.rstrip(".")}. '
+            'A real detail of the place or the craft at its best, natural light, a calm composition with one clear subject, no people\'s faces, '
+            'no copyrighted logos or characters. ' + NEGATIVE)
 
 
 def share_prompt(english: str) -> str:
@@ -483,10 +495,19 @@ class Needs:
     hero: bool
     symbol: bool
     share: bool
+    story: bool = False                # the "our story" picture (a4.STORY_PURPOSE); False unless needs_for finds the slot empty
     lockup: object = None              # the kit's light lockup as RGBA (PIL), when the site carries a kit
     icon: bytes | None = None          # the logo icon the capability plan already made: the symbol, so no second mark is asked
     panel: str = '#ffffff'             # the panel colour behind the mark: the kit's light background
     skipped: list = field(default_factory=list)
+
+
+def _story_taken(core, prompt: str) -> bool:
+    """Does the "our story" section already have a picture: an upload the customer placed there, or an Unsplash photo they chose for it."""
+    from . import photo_picker as PP
+    if any(getattr(i, 'place', None) == 'story' for i in getattr(core, 'uploaded_images', None) or ()):
+        return True
+    return 'story' in PP.picks_from_prompt(prompt)
 
 
 def needs_for(core, *, prompt: str) -> Needs:
@@ -494,9 +515,9 @@ def needs_for(core, *, prompt: str) -> Needs:
     skipped = []
     generated = list(getattr(core, 'generated_images', None) or ())
     uploaded = list(getattr(core, 'uploaded_images', None) or ())
-    from .a4 import GALLERY_PURPOSE, ITEM_PURPOSE
+    from .a4 import GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE
     # a picture of one item or of the gallery is not a main picture (a4.plan places them in products and the gallery)
-    has_hero = any(_kind(getattr(i, 'purpose', '')) == 'hero' and getattr(i, 'purpose', '') not in (GALLERY_PURPOSE, ITEM_PURPOSE) for i in generated)
+    has_hero = any(_kind(getattr(i, 'purpose', '')) == 'hero' and getattr(i, 'purpose', '') not in (GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE) for i in generated)
     has_hero = has_hero or any(getattr(i, 'place', None) == 'hero' for i in uploaded)
     from . import photo_picker as PP
     has_hero = has_hero or 'hero' in PP.picks_from_prompt(prompt)
@@ -525,7 +546,12 @@ def needs_for(core, *, prompt: str) -> Needs:
     share = not uploaded_logo
     if uploaded_logo:
         skipped.append({'role': 'share', 'reason': 'the customer uploaded a logo: the share picture is left as on main'})
-    return Needs(hero=hero, symbol=symbol, share=share, lockup=lockup, panel=panel, skipped=skipped,
+    story = not no_pictures and not _story_taken(core, prompt)
+    if no_pictures:
+        skipped.append({'role': 'story', 'reason': 'the customer asked for no pictures'})
+    elif not story:
+        skipped.append({'role': 'story', 'reason': 'the story section already has a picture'})
+    return Needs(hero=hero, symbol=symbol, share=share, story=story, lockup=lockup, panel=panel, skipped=skipped,
                  icon=icon if not kit_files and not uploaded_logo else None)
 
 
@@ -541,7 +567,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
     'report': {...}}. Every failure is in report['failed'] and report['fallbacks'] with its reason; nothing replaces a missing picture."""
     rep = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'fallbacks': [],
            'skipped': list(needs.skipped), 'cap': {'images': MAX_SITE_IMAGES, 'image_usd': str(MAX_IMAGE_USD), 'build_usd': str(MAX_BUILD_USD)}}
-    out = {'hero': None, 'files': {}, 'report': rep}
+    out = {'hero': None, 'story': None, 'files': {}, 'report': rep}
     spend = {'quoted': Decimal('0'), 'calls': 0, 'earlier': Decimal('0')}
     wanted = [r for r in ROLES if getattr(needs, r)]
     started = clock()
@@ -580,7 +606,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
         except Exception as exc:  # noqa: BLE001 -- no price, or the store/journal cannot be read: nothing new is asked (fail closed)
             stop = f'the price or the earlier spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}'
     jobs = {'hero': (HERO_PURPOSE, hero_prompt, '16:9', 'hero'), 'symbol': ('brand symbol', symbol_prompt, '1:1', 'icon'),
-            'share': ('link preview scene', share_prompt, '16:9', 'hero')}
+            'share': ('link preview scene', share_prompt, '16:9', 'hero'), 'story': (STORY_PURPOSE, story_prompt, '4:3', 'story')}
     from .capability_executor import CapabilityOutcomeUnknown
     rep['subject'] = kind
     for role in wanted:
@@ -608,6 +634,8 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
             data, mime, w, h = checked(data, mime, role=role, place=place)
             if role == 'hero':
                 out['hero'] = (data, mime, w, h)
+            elif role == 'story':
+                out['story'] = (data, mime, w, h)
             elif role == 'symbol':
                 symbol_png = _png_of(data)
                 out['files'].update({p: (b, 'image/png') for p, b in icons_from_symbol(symbol_png).items()})
@@ -652,7 +680,7 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, reason)
         return prompt
     provider, unavailable = None, None
-    if any((needs.hero, needs.symbol, needs.share)):
+    if any((needs.hero, needs.symbol, needs.share, needs.story)):
         try:
             provider = provider_factory()
             if provider is None:
@@ -675,6 +703,14 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
                               sha256=hashlib.sha256(data).hexdigest(), alt=alt_text(prompt, HERO_PURPOSE, subject=subject_of(prompt)), data=data)
         prompt = add_generated(engine, [hero], prompt)
         made['report']['hero'] = {'marker': hero.marker, 'file': hero.uri}
+    if made['story'] is not None:
+        from .generated_images import GeneratedImage, add_generated, alt_text
+        data, mime, w, h = made['story']
+        index = 1 + max((getattr(i, 'index', 0) for i in getattr(core, 'generated_images', None) or ()), default=0)
+        story = GeneratedImage(index=index, requirement_id=STORY_REQUIREMENT, purpose=STORY_PURPOSE, mime=mime, width=w, height=h,
+                               sha256=hashlib.sha256(data).hexdigest(), alt=alt_text(prompt, STORY_PURPOSE, subject=subject_of(prompt)), data=data)
+        prompt = add_generated(engine, [story], prompt)
+        made['report']['story'] = {'marker': story.marker, 'file': story.uri}
     _LOG.info('SITE_ART build=%s images=%d failed=%d files=%d', build_id, len(made['report'].get('images', ())),
               len(made['report'].get('failed', ())), len(made['files']))
     return prompt

@@ -34,3 +34,23 @@ def edit_enabled(account_id, env=None) -> bool:
         return False
     from ..pricing import owner_account
     return bool(owner_account(account_id))
+
+
+# OMNI_GAME_PLAYTEST: the playtest pass of the free game's probe (probe.playtest): the game turned mid-play, tapped fast and pinched on a phone, in a real
+# Chromium. Its findings are INFORMATION in the build's evidence (measures['playtest']); they refuse nothing and start no repair round. `off` (default) or
+# `owner` (the owner's own account, pricing.owner_account). Any other value raises (CLAUDE.md section 3).
+PLAYTEST_MODES = ('off', 'owner')
+
+
+def playtest_mode(env=None) -> str:
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_PLAYTEST') or 'off').strip().lower()
+    if raw not in PLAYTEST_MODES:
+        raise ValueError(f'OMNI_GAME_PLAYTEST must be one of {list(PLAYTEST_MODES)}, not {raw!r}')
+    return raw
+
+
+def playtest_enabled(is_owner: bool, env=None) -> bool:
+    """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
+    if playtest_mode(env) == 'off':
+        return False
+    return bool(is_owner)

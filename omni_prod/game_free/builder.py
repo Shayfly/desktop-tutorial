@@ -94,6 +94,7 @@ class FreeState(GameState):
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
+        self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
         self.code = ''
         self.title = ''
         self.lang = 'he'
@@ -239,11 +240,19 @@ if __name__ == '__main__':
 
 
 def art_paths(repository: dict) -> dict:
-    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}}."""
+    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
     hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
     stages = [p for p in repository if re.match(r'^assets/148ai-stage-[0-9]+\.(png|jpg|webp)$', p)]
     sprites = {m[1]: p for p in sorted(repository) if (m := re.fullmatch(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png', p))}
-    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites}
+    try:
+        rows = json.loads(repository['.omni/art.json'])['roles'] if '.omni/art.json' in repository else []
+        if not isinstance(rows, list):
+            raise TypeError('roles is not a list')
+    except (ValueError, KeyError, TypeError) as exc:
+        # no silent default (CLAUDE.md section 3): empty kinds would turn every critical role into a warning. The page is not rebuilt; the probe step fails and says why.
+        raise ValueError(f'.omni/art.json is not readable ({type(exc).__name__}: {str(exc)[:120]}): the kind of every role is unknown') from exc
+    kinds = {r['role']: r['kind'] for r in rows if isinstance(r, dict) and r.get('role') and r.get('kind')}
+    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites, 'kinds': kinds}
 
 
 def _req(state: 'FreeState', text: str) -> str:
@@ -319,7 +328,7 @@ def _files(state: FreeState) -> dict[str, str]:
     server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
-    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites)} if state.art else None
+    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites), 'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}} if state.art else None
     return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
@@ -354,7 +363,7 @@ def art_file(state: FreeState) -> dict:
     rows = art_rows(state)
     return {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
             'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback'], 'dropped': [r['role'] for r in rows if r['source'] == 'dropped'],
-            'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS} for p in state.art.stages]}
+            'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS, 'stage_ratio': GA.STAGE_RATIO} for p in state.art.stages]}
 
 
 def _patch(state: FreeState, got: tuple[str, str, str, str]):
@@ -412,7 +421,7 @@ def _sprite_note(state: FreeState) -> dict:
     note['world_rule'] = ('GENERATED ART IS ON: every thing the player sees in the world is a picture from the art studio, not a drawing of yours. The ground is part of each stage background (g.stage(i): a continuous '
                           f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
                           'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
-                          'Text, the HUD and the buttons stay the kit\'s.')
+                          'A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. Text, the HUD and the buttons stay the kit\'s.')
     note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '
                         f'what is left goes to the hero\'s poses (at least {GA.MIN_POSES}). A plan over that is cut in this order, and the cut roles are reported as dropped: they are not drawn at all.')
     if state.dropped:
@@ -490,7 +499,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
-            return self._play_in_sandbox(page, {p: repository[p] for p in assets})
+            return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
         if probe is None:
             try:
                 probe = P.probe_html
@@ -502,13 +511,28 @@ class FreeProbeExecutor(GameProbeExecutor):
             from ..repository_assets import AssetCarryError, decode
             try:
                 files = {p: decode(p, repository[p]) for p in assets}
+                if ART_FILE in repository and self._art_for_playtest():
+                    files[ART_FILE] = repository[ART_FILE].encode('utf-8')            # the playtest reads it (probe._read_art); the page itself does not
             except AssetCarryError as exc:
                 return failed(f'a customer picture is not what it says: {exc}')
-            result = probe(page, files=files) if files else probe(page)
+            extra = {'play': True} if self._playtest_on() else {}          # OMNI_GAME_PLAYTEST: information only (probe.playtest)
+            result = probe(page, files=files, **extra) if files else probe(page, **extra)
         except Exception as exc:       # noqa: BLE001 -- a probe that could not run is a failed probe, never a pass
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return failed(f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
         return self._report(result)
+
+    def _art_for_playtest(self) -> bool:
+        """The art file travels only when the playtest is on, so a build with the flag off sends exactly what it sent before. A bad flag value is not raised here: it raises where the pass is asked for."""
+        try:
+            return self._playtest_on()
+        except ValueError:
+            return False
+
+    def _playtest_on(self) -> bool:
+        """OMNI_GAME_PLAYTEST=owner and this build is the owner's (FreeState.owner). A bad value raises, here and now."""
+        from .flag import playtest_enabled
+        return playtest_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False)))
 
     def check(self, *, repository, spec, report):
         out = super().check(repository=repository, spec=spec, report=report)
@@ -529,9 +553,53 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_behavior = dict(self.last_behavior, art_warning=warning, summary=str(self.last_behavior.get('summary', '')) + ' ' + warning)
         return out
 
+    _kept_shots: dict | None = None        # {name: JPEG bytes} of the playtest's pictures (sandbox: parsed from stdout)
+
+    def _keep_shots(self, result: dict) -> None:
+        """The playtest's pictures go to the build's evidence through visual QA's own sink (worker_tasks.install_visual_sink: object storage, never a third party), and
+        only their keys stay in the measures. Evidence only: whatever goes wrong here is written in measures['playtest'] and never decides the build."""
+        import base64
+        import hashlib
+        pt = (result.get('measures') or {}).get('playtest')
+        local = pt.pop('shots', None) if isinstance(pt, dict) else None
+        shots, self._kept_shots = dict(self._kept_shots or {}), None
+        for name, text in (local or {}).items():                  # the browser ran on this machine: the pictures came in the result itself
+            try:
+                shots.setdefault(name, base64.b64decode(text, validate=True))
+            except ValueError:
+                pass
+        if not isinstance(pt, dict) or not shots:
+            return
+        try:
+            from ..behavior_acceptance import find_in_chain
+            from ..visual_qa import VisualQAExecutor
+            chain = getattr(getattr(self, 'core', None), 'executor', None)
+            visual = find_in_chain(chain, VisualQAExecutor) if chain is not None else None
+            sink = getattr(visual, 'screenshot_sink', None)
+        except Exception as exc:        # noqa: BLE001
+            sink, pt['shots_error'] = None, f'{type(exc).__name__}: {str(exc)[:120]}'
+        rows = {}
+        for name in P.PLAYTEST_SHOTS:
+            data = shots.get(name)
+            if data is None:
+                continue
+            rows[name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()[:16]}
+            if sink is None:
+                continue
+            try:
+                rows[name]['key'] = sink(f'playtest-{name}', data)
+            except Exception as exc:        # noqa: BLE001 -- storage must not change the outcome
+                rows[name]['error'] = type(exc).__name__
+        pt['shots'] = rows
+        if sink is None:
+            pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
+
     def _report(self, result: dict) -> ExecutionReport:
+        self._keep_shots(result)
         extra = P.missing_move_control(getattr(getattr(self, 'state', None), 'request', '') or '', result)      # the brief's own words against what a phone shows
         extra = extra + P.missing_save(getattr(getattr(self, 'state', None), 'request', '') or '', result)       # and against what the game saves
+        if getattr(getattr(self, 'state', None), 'edit', False):                                                   # a change after the build (edit.py): a role with no picture and no kind is invisible
+            extra = extra + P.unknown_art_roles(result)
         if extra:
             result = dict(result, ok=False, findings=[*result['findings'], *extra])
         self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'], 'measures': result.get('measures')}
@@ -548,7 +616,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         def failed(message):
             return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
         try:
-            files, argv = staged_script({PAGE_FILE: page, **(assets or {})}, 'free_game_probe', P.sandbox_script())
+            files, argv = staged_script({PAGE_FILE: page, **(assets or {})}, 'free_game_probe', P.sandbox_script(), *(('playtest',) if self._playtest_on() else ()))
             result, out, notes = {}, None, []
             for attempt in range(1, PROBE_ATTEMPTS + 1):
                 why = self._no_time_for_a_probe()
@@ -573,6 +641,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         if int(result.get('returncode', 0) or 0) != 0:
             self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}"}
             return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
+        self._kept_shots = P.parse_shots(str(result.get('stdout', '')))
         return self._report(out)
 
 

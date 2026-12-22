@@ -15,10 +15,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_the_per_build_cap_refuses_the_fourth_picture_before_any_request"
+    "tests/test_site_art.py::test_the_per_build_cap_refuses_the_fifth_picture_before_any_request"
    ],
    "expect_failed": [
-    "test_the_per_build_cap_refuses_the_fourth_picture_before_any_request"
+    "test_the_per_build_cap_refuses_the_fifth_picture_before_any_request"
    ]
   },
   {
@@ -412,7 +412,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "not in (GALLERY_PURPOSE, ITEM_PURPOSE) for i in generated)",
+     "old": "not in (GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE) for i in generated)",
      "new": "!= GALLERY_PURPOSE for i in generated)"
     }
    ],
@@ -831,11 +831,11 @@
   },
   {
    "id": "S47",
-   "what": "the picture cap is back at 0.20: three pictures can cross the build cap across attempts (p16, p17)",
+   "what": "the picture cap is back at 0.20: four pictures can cross the build cap across attempts (p16, p17)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.16'), Decimal('0.50')",
+     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.125'), Decimal('0.50')",
      "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('0.50')"
     }
    ],
@@ -912,10 +912,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
+    "tests/test_site_art.py::test_p16_at_the_picture_cap_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
    ],
    "expect_failed": [
-    "test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
+    "test_p16_at_the_picture_cap_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
    ]
   },
   {
@@ -933,6 +933,161 @@
    ],
    "expect_failed": [
     "test_the_pictures_of_earlier_attempts_count_in_the_build_total"
+   ]
+  },
+  {
+   "id": "S53",
+   "what": "a story picture is placed in the gallery (the asset plan has no story branch)",
+   "mutations": [
+    {
+     "file": "omni_prod/a4/__init__.py",
+     "old": "        elif getattr(img, 'purpose', '') == STORY_PURPOSE:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_an_empty_story_section_gets_a_google_picture_placed_in_the_story_section_not_the_hero",
+    "tests/test_site_art.py::test_story_the_section_library_shows_the_story_picture_beside_the_about_text"
+   ],
+   "expect_failed": [
+    "test_story_an_empty_story_section_gets_a_google_picture_placed_in_the_story_section_not_the_hero",
+    "test_story_the_section_library_shows_the_story_picture_beside_the_about_text"
+   ]
+  },
+  {
+   "id": "S54",
+   "what": "a picture the customer placed in the story section does not stop a second one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    story = not no_pictures and not _story_taken(core, prompt)",
+     "new": "    story = not no_pictures"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_a_picture_the_customer_placed_in_the_story_gets_no_second_one[core0-the story section already has a picture]"
+   ],
+   "expect_failed": [
+    "test_story_a_picture_the_customer_placed_in_the_story_gets_no_second_one[core0-the story section already has a picture]"
+   ]
+  },
+  {
+   "id": "S55",
+   "what": "a generated story picture counts as the page's main picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "not in (GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE) for i in generated)",
+     "new": "not in (GALLERY_PURPOSE, ITEM_PURPOSE) for i in generated)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_a_story_picture_is_never_taken_for_the_main_picture"
+   ],
+   "expect_failed": [
+    "test_story_a_story_picture_is_never_taken_for_the_main_picture"
+   ]
+  },
+  {
+   "id": "S56",
+   "what": "the customer's \"no pictures\" does not stop the story picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    story = not no_pictures and not _story_taken(core, prompt)",
+     "new": "    story = not _story_taken(core, prompt)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_a_customer_who_asked_for_no_pictures_gets_none"
+   ],
+   "expect_failed": [
+    "test_story_a_customer_who_asked_for_no_pictures_gets_none"
+   ]
+  },
+  {
+   "id": "S57",
+   "what": "the story is no longer the last of ROLES (the constant, not the budget behaviour)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "ROLES = ('hero', 'symbol', 'share', 'story')",
+     "new": "ROLES = ('story', 'hero', 'symbol', 'share')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_the_story_is_the_last_of_the_roles_and_the_caps_hold_for_all_four"
+   ],
+   "expect_failed": [
+    "test_story_the_story_is_the_last_of_the_roles_and_the_caps_hold_for_all_four"
+   ]
+  },
+  {
+   "id": "S58",
+   "what": "no provider is built for a site that lacks only the story picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "any((needs.hero, needs.symbol, needs.share, needs.story))",
+     "new": "any((needs.hero, needs.symbol, needs.share))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_a_site_whose_only_missing_picture_is_the_story_still_gets_a_provider"
+   ],
+   "expect_failed": [
+    "test_story_a_site_whose_only_missing_picture_is_the_story_still_gets_a_provider"
+   ]
+  },
+  {
+   "id": "S59",
+   "what": "an Unsplash photo the customer chose for the story does not stop the Google story picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return 'story' in PP.picks_from_prompt(prompt)",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_an_unsplash_photo_the_customer_chose_for_the_story_gets_no_second_one"
+   ],
+   "expect_failed": [
+    "test_story_an_unsplash_photo_the_customer_chose_for_the_story_gets_no_second_one"
+   ]
+  },
+  {
+   "id": "S60",
+   "what": "the story picture is checked for the hero place, not the story place",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "'story': (STORY_PURPOSE, story_prompt, '4:3', 'story')",
+     "new": "'story': (STORY_PURPOSE, story_prompt, '4:3', 'hero')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ],
+   "expect_failed": [
+    "test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ]
+  },
+  {
+   "id": "S61",
+   "what": "the story prompt no longer names the story section",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "for the \"our story\" section of the website of this business",
+     "new": "for the website of this business"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ],
+   "expect_failed": [
+    "test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
    ]
   }
  ]
