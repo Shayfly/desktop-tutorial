@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "752542d598215cd441ee14d11dd94fce4e1990b270aff7c98a3e232f7e31e82f",
+ "reason": "Nineteen lines removed for the owner's caps (3 USD a build, 0.35 a picture, up to 30 pictures); no test is deleted without a replacement and no assertion is loosened to pass: (a) two tests gain a monkeypatch parameter and a line that sets the old constant (MAX_SITE_IMAGES to 4 in the fifth-picture test, MAX_BUILD_USD to 0.50 in test_p13) so they still test the same refusal at the old numbers; (b) numbers and expected texts follow the new caps: earlier 0.24 becomes 2.70 and match '0.50 USD cap' becomes '3.00 USD cap' (two tests), the quote 0.25 and match '0.125 USD cap of one picture' become 0.40 and '0.35 USD cap', build_upper_bound 0.370 becomes 0.82 and 0.125 becomes 0.35, price 0.125 becomes 0.35 with the paid total 0.375 becoming 1.05; (c) test_the_picture_cap_times_the_roles_stays_within_the_build_cap (it asserts caps_hold(), removed from omni_prod/site_art.py in this change) is replaced by test_the_build_cap_is_a_running_total_not_a_product and a second new test, test_the_build_stops_at_the_request_that_would_cross_the_cap_whatever_the_picture_count; (d) test_story_the_story_is_the_last_of_the_roles_and_the_caps_hold_for_all_four is renamed test_story_the_story_is_the_last_of_the_roles and asserts MAX_SITE_IMAGES >= len(ROLES) instead of caps_hold() and == len(ROLES); (e) in test_p16 (roles change between attempts) the asserted stop of the hero at 0.20 (stopped(...)) becomes install(...) because 0.20 is under the new 0.35 cap, so the hero is made; in test_p17 len(t2.bodies) == 3 becomes == 1 because at the new cap attempt 1 pays the symbol and the share, so only the hero is asked.",
+ "pr": "890",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 64db608d (2026-12-22)."
+}
