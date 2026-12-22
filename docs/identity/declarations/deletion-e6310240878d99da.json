@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "e641f6521a5a35eb9831f99b7dece819a4cc4ead901d28bf80605789ad5b228e",
+ "reason": "the retry loop reads a local retries (0 for a single-request task: game_playtest never repeats a request) instead of self.transient_retries (B2 of the review of #900), and one 429 of such a task is not recorded as RATE_LIMITED for every build (F2); tests/test_game_free_playtest_review.py TheMoneyOnTheRealGateway",
+ "pr": "900",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head d169f030 (2026-12-22)."
+}

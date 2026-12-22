@@ -609,6 +609,8 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             self._keep_shots_unsafe(result)
         except Exception as exc:        # noqa: BLE001 -- evidence only: a shape that is not understood is written down, never raised into the build
+            from ..verification_verdict import reraise_control
+            reraise_control(exc)        # the owner's stop, the build's time limit and the job timeout are not a shape error (the review of #900, S2)
             self._kept_shots = None
             pt = (result.get('measures') or {}).get('playtest') if isinstance(result.get('measures'), dict) else None
             if isinstance(pt, dict):
@@ -652,6 +654,35 @@ class FreeProbeExecutor(GameProbeExecutor):
         pt['shots'] = rows
         if sink is None:
             pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
+        self._review_shots(pt, shots)
+
+    review_journal = None          # the durable journal of the call slots (playtest_review): None means the worker's own pool, taken when the review runs
+    review_gateway = None          # a gateway tagged game_playtest: set by free_game_engine for the owner's build ONLY (None: no picture is ever sent to a model)
+    _reviewer = None
+
+    def _review_shots(self, pt: dict, shots: dict) -> None:
+        """The owner, 2026-12-21: one vision look at the three pictures, information only (playtest_review). It runs only with the flag on AND a gateway that
+        free_game_engine gave the owner's build; whatever happens is written in pt['review'] and never reaches a finding, a failure or a repair round."""
+        if self.review_gateway is None or not self._playtest_on():
+            return
+        try:
+            from .flag import playtest_review_enabled
+            if not playtest_review_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False))):        # OMNI_GAME_PLAYTEST_REVIEW, its own flag, off by default (a bad value is NOT_RUN below)
+                return
+            from .playtest_review import PlaytestReviewer
+            if self._reviewer is None:
+                state = getattr(self, 'state', None)
+                request = getattr(state, 'request', '') or ''
+                if state is not None and hasattr(state, 'art_plan'):
+                    request = _req(state, request)           # the same text the model that wrote the game saw: the upload binding lines are a plain note, not the customer's file names
+                self._reviewer = PlaytestReviewer(self.review_gateway, request_text=request, journal=self.review_journal or _review_journal(),
+                                                  build_id=getattr(state, 'build_id', '') or '', time_left=getattr(self.review_gateway, 'time_left', None))
+            pt['review'] = self._reviewer.review(shots)
+        except Exception as exc:        # noqa: BLE001 -- the review never decides the build, but a stop of the owner or a time limit of the build is not the review's to swallow
+            from .playtest_review import reraise_control_but_budget
+            reraise_control_but_budget(exc)       # a refused model budget is "the review did not run", not a failed game (review of #900, F1)
+            from ..secret_redaction import redact
+            pt['review'] = {'status': 'NOT_RUN', 'reason': redact(f'{type(exc).__name__}: {str(exc)[:200]}'), 'information_only': True}
 
     def _report(self, result: dict) -> ExecutionReport:
         self._keep_shots(result)
@@ -716,14 +747,29 @@ class FreeProbeExecutor(GameProbeExecutor):
         return self._report(out)
 
 
+def _review_journal():
+    """The submission journal on the worker's pool (the one site_art's pictures use), or None when this process has no database pool: then the picture review makes no call."""
+    import sys
+    app = sys.modules.get('omni_prod.investor_app')
+    pool = getattr(app, '_v28_pool', None)
+    if pool is None:
+        return None
+    from ..providers.image_provider import PostgresSubmissionJournal
+    return PostgresSubmissionJournal(pool)
+
+
 def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repair_rounds: int = 3, probe=None, sandbox=None,
-                     verification=None, photos: tuple = (), art_plan=None, owner: bool = False) -> AutonomousProductEngine:
+                     verification=None, photos: tuple = (), art_plan=None, owner: bool = False, nightly: bool | None = None) -> AutonomousProductEngine:
     """The engine of a free-form game build; the same shape as game_kit.builder.game_engine. A game with a sandbox and no verification chain
     RAISES: that is the road on which stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
+    from ..intelligence.task_policy import GAME_PLAYTEST_TASK
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))))
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
+    # nightly: the build's quote says the nightly self-test admitted it (stage_routing.quote_nightly_selftest). None = the caller did not say: no picture review (fail closed, S4 of the review of #900)
+    if owner and nightly is False and gateway is not None:        # the owner's build only (OMNI_GAME_PLAYTEST=owner is read again where the pictures are taken): the one gateway the picture review may use
+        executor.review_gateway = TaskTaggedGateway(gateway, GAME_PLAYTEST_TASK)
     if verification is None and sandbox is not None:
         raise ValueError('a game build needs its verification chain (verification=...): the probe alone leaves the other stages unrun')
     chain = verification(executor.attach) if verification is not None else executor
