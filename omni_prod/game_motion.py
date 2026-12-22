@@ -39,6 +39,7 @@ class Motion:
     loop: bool
     src_h: int              # the height in the video's own pixels of the box every frame was cut to: the game draws one motion against another by this (the same scale in every clip)
     report: dict
+    hit: int | None = None  # a strike: the index (in this strip) of the first frame where the arm or leg is at 97.5% of its farthest reach (the frame the opponent reacts to); None for the others
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,12 @@ class LiveBackground:
 # ---- limits (estimates, not measured on a real Google video: tuned after the first one) ----------------------------------------------------------------
 MOTION_MIN_FRAMES, MOTION_MAX_FRAMES = 8, 10     # frames kept of a motion's active part, evenly spread: about 8 a second of the clip, at least 8, at most 16
 MOTION_FRAMES_PER_SECOND = 8
+MOTION_CYCLE_FRAMES = 12               # frames taken from ONE cycle of a walk or an idle (about 0.6-1.3 s): 10-15 a second
+CYCLE_SECONDS = (0.6, 1.3)           # the cycle looked for, in seconds of the clip
+CYCLE_MAX_DIFF = 0.03                # two frames one period apart differ by at most this (mean over the picture, 0-1)
+CYCLE_HALF_RATIO = 2.0               # and the frames half a period apart differ at least this many times as much: the figure really moves
+STRIKE_MOTIONS = frozenset({'strike-a', 'strike-b', 'attack', 'special'})
+HIT_SHARE = 0.975                    # the frame of the hit: the first where the reach is this share of the farthest
 MOTION_FRAMES = MOTION_MIN_FRAMES    # kept for callers that ask for a fixed number
 MOTION_FPS = 10                      # the default of make_motion(fps=): draw_videos plays a motion at the clip's real speed (frames / seconds of its active part)
 MOTION_MIME = 'image/webp'           # a strip is a lossy WebP with a clean alpha (PNG was 4 times as large: the repository's 8,000,000 characters, repository_patch.apply_patch, hold it all)
@@ -61,6 +68,7 @@ STRIP_SIDES = (256, 224, 192)        # the tallest side of a frame, tried in ord
 RESERVE_CHARS = 900_000              # the page, the server, the manifest, the tests and the report of a game: ESTIMATE (not measured on a real build), kept out of the video's room
 REPOSITORY_MAX_CHARS = 8_000_000     # repository_patch.apply_patch(max_total_chars=): a build that exceeds it dies after the money is spent (test: tests/test_game_motion.py)
 CHARACTER_RATIO = '16:9'             # the clips of characters: wide, with a wide empty margin at each side (the punch of a 9:16 clip was cut at the edge; #904 moved to 16:9 for that reason)
+SECOND_BODY_SHARE = 0.2              # a detached component at least this share of the figure's is a second body
 ACTIVE_EPSILON = 0.004               # a frame differs from the first (or the last) by more than this share of the picture: the motion has begun (or has not ended)
 FRAME_MAX_SIDE = 256                 # the tallest side of a frame in the strip (a phone draws a character at most this tall)
 EDGE = 2                             # pixels: a figure within this of the frame's edge is a figure cut off
@@ -187,6 +195,97 @@ def _alpha_box(im):
     return alpha, alpha.getbbox()
 
 
+def _small(frame_png: bytes, side: int = 64):
+    """A frame as a small float array (grey, 0-1): the picture the cycle and the clean-frame checks compare."""
+    import numpy as np
+    from PIL import Image
+    return np.asarray(Image.open(io.BytesIO(frame_png)).convert('L').resize((side, side)), dtype='float32') / 255.0
+
+
+def find_cycle(frames: list, seconds: float):
+    """(start, length) in frames of ONE clear cycle of a looping motion (a walk step, a breath), or None. A period p (0.6-1.3 s of the clip) is clear when the frames p apart differ by at most
+    CYCLE_MAX_DIFF and the frames p/2 apart differ at least CYCLE_HALF_RATIO times as much (the figure moves; a still picture has no cycle). The best period is the one with the smallest
+    difference. No clear cycle: None, and the caller keeps the old way (the whole clip, which must close) and says so."""
+    import numpy as np
+    n = len(frames)
+    if n < 8 or seconds <= 0:
+        return None
+    fps = n / seconds
+    lo, hi = max(4, int(np.ceil(CYCLE_SECONDS[0] * fps))), int(CYCLE_SECONDS[1] * fps)
+    if hi >= n - 1 or lo > hi:
+        return None
+    a = [_small(f) for f in frames]
+
+    def gap(p):
+        return float(np.mean([np.abs(a[i] - a[i + p]).mean() for i in range(n - p)]))
+    best = min(range(lo, hi + 1), key=gap)
+    d, half = gap(best), gap(best // 2)
+    if d > CYCLE_MAX_DIFF or half < CYCLE_HALF_RATIO * max(d, 1e-4):
+        return None
+    return 0, best
+
+
+def _clean(frame_png: bytes):
+    """(touches_edge, large_second_body) of a frame on the flat green, measured on a small copy. The green is read from the frame's own four corners (it is about 009010 or 10F010, not a constant)."""
+    import numpy as np
+    from PIL import Image
+    im = np.asarray(Image.open(io.BytesIO(frame_png)).convert('RGB').resize((96, 96)), dtype='int16')
+    g = np.median(np.stack([im[:3, :3].reshape(-1, 3), im[:3, -3:].reshape(-1, 3), im[-3:, :3].reshape(-1, 3), im[-3:, -3:].reshape(-1, 3)]).reshape(-1, 3), axis=0)
+    mask = np.abs(im - g).sum(axis=2) > 90
+    edge = bool(mask[0, :].sum() >= 2 or mask[:, 0].sum() >= 2 or mask[:, -1].sum() >= 2)        # the bottom row is the ground: only the three others
+    seen = np.zeros_like(mask)
+    sizes = []
+    for y, x in zip(*np.nonzero(mask)):
+        if seen[y, x]:
+            continue
+        stack, size = [(y, x)], 0
+        seen[y, x] = True
+        while stack:
+            cy, cx = stack.pop()
+            size += 1
+            for ny, nx in ((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1), (cy + 1, cx + 1), (cy - 1, cx - 1), (cy + 1, cx - 1), (cy - 1, cx + 1)):
+                if 0 <= ny < 96 and 0 <= nx < 96 and mask[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    stack.append((ny, nx))
+        sizes.append(size)
+    sizes.sort(reverse=True)
+    return edge, len(sizes) > 1 and sizes[1] >= SECOND_BODY_SHARE * sizes[0] and sizes[1] >= 12
+
+
+def _clean_start(frames: list, label: str) -> int:
+    """The first frame of a motion that plays once: frames at the start where something touches the edge of the picture or a second body is in it (a blow comes in from the side) are cut;
+    the motion begins at the first clean frame. A frame like that AFTER the first clean one rejects the motion, with the reason."""
+    marks = [_clean(f) for f in frames]
+    first = next((i for i, (edge, second) in enumerate(marks) if not edge and not second), None)
+    if first is None:
+        raise VideoError(f'{label}: no frame of the clip is clean (something touches the edge of the picture or a second body is in it in all {len(frames)})')
+    for i in range(first, len(frames)):
+        if marks[i][0] or marks[i][1]:
+            raise VideoError(f'{label}: frame {i + 1} of {len(frames)} has {"a second body" if marks[i][1] else "something at the edge of the picture"} after the clean frame {first + 1}')
+    return first
+
+
+def _hit_index(keyed: list):
+    """The first picked frame where the strike is at HIT_SHARE of its farthest reach: the horizontal distance from the body's middle (the legs, as the strip is centred) to the farthest figure pixel,
+    measured without the white, colourless pixels (the speed lines and the spark Google draws are part of the picture and are kept in it, but they are not the arm)."""
+    import numpy as np
+    reach = []
+    for im, box, alpha in keyed:
+        px = np.asarray(im.resize((max(1, im.width // 4), max(1, im.height // 4))), dtype='int16')
+        figure = (px[:, :, 3] > 40) & ~((px[:, :, :3].min(axis=2) > 200) & (px[:, :, :3].max(axis=2) - px[:, :, :3].min(axis=2) < 30))
+        cols = np.nonzero(figure.any(axis=0))[0]
+        rows = np.nonzero(figure.any(axis=1))[0]
+        if len(cols) == 0:
+            reach.append(0)
+            continue
+        low = figure[int(rows[0] + (rows[-1] - rows[0]) * 0.7):, :]
+        lc = np.nonzero(low.any(axis=0))[0]
+        mid = (lc[0] + lc[-1]) / 2 if len(lc) else (cols[0] + cols[-1]) / 2
+        reach.append(max(abs(cols[0] - mid), abs(cols[-1] - mid)))
+    top = max(reach)
+    return next(i for i, r in enumerate(reach) if r >= HIT_SHARE * top) if top > 0 else None
+
+
 def _active_range(frames: list) -> tuple:
     """(first, last) index of the part of a clip where something moves: the standing frames at the start (the same picture as the first) and at the end (the same as the last) are not part of
     a strike that takes one second of a three-second clip. A clip that never settles is whole."""
@@ -209,18 +308,22 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     decoded = decode_frames(mp4)
     seconds = probe_seconds(mp4)
     per = seconds / len(decoded)                       # the time of one decoded frame
-    if loop:                                           # a loop must close: the clip was asked with the same picture first and last
+    cycle = find_cycle(decoded, seconds) if loop else None
+    if cycle:                                          # ONE cycle of the walk or the breath, 12 frames of it: 10-15 a second, not 3
+        usable = decoded[cycle[0]:cycle[0] + cycle[1]]
+    elif loop:                                         # no clear cycle: the old way, the whole clip, which must close (the clip was asked with the same picture first and last)
         gap = _mean_diff(decoded[0], decoded[-1])
         if gap > LOOP_MAX_DIFF:
             raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%}, at most {LOOP_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
         usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
     else:
-        a, b = _active_range(decoded)
-        usable = decoded[a:b + 1]
+        c0 = _clean_start(decoded, label)              # the frames at the start where a blow comes in from the side are cut
+        a, b = _active_range(decoded[c0:])
+        usable = decoded[c0 + a:c0 + b + 1]
     if len(usable) < MOTION_MIN_FRAMES:
         raise VideoError(f'{label}: the video has {len(usable)} usable frames, {MOTION_MIN_FRAMES} are needed')
     span = per * len(usable)                           # seconds the picked frames cover: the motion plays at this speed, not faster
-    frames = min(frames or min(MOTION_MAX_FRAMES, max(MOTION_MIN_FRAMES, round(span * MOTION_FRAMES_PER_SECOND))), len(usable))
+    frames = min(frames or (MOTION_CYCLE_FRAMES if cycle else min(MOTION_MAX_FRAMES, max(MOTION_MIN_FRAMES, round(span * MOTION_FRAMES_PER_SECOND)))), len(usable))
     fps = fps or max(1, round(frames / span))
     picked = _pick(usable, frames)
     keyed = []
@@ -279,8 +382,9 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     if len(data) > STRIP_MAX_BYTES:
         raise VideoError(f'{label}: the strip is {len(data)} bytes at the smallest size ({STRIP_SIDES[-1]} px) and the lowest quality ({STRIP_WEBP_QUALITIES[-1]}) tried, at most {STRIP_MAX_BYTES}')
     src_h = union[3] - union[1]
-    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h,
-                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
+    hit = _hit_index(keyed) if motion in STRIKE_MOTIONS and not loop else None
+    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, hit=hit,
+                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1]} if cycle else None), 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
 
 
 def _mean_diff(a_png: bytes, b_png: bytes) -> float:
@@ -592,7 +696,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
             art.files[path] = (value.strip, MOTION_MIME)
-            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h}
+            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, **({'hit': value.hit} if value.hit is not None else {})}
             rep['motions'].append({**value.report, 'path': path, **facts})
         else:
             path = LIVE_PATH.format(n=key)
@@ -634,7 +738,7 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
             raise ValueError(f'.omni/art.json motions entries are {{role, motion, path, frames, fw, fh, fps, src_h}}, not {m!r}')
         if m['path'] not in repository:
             raise ValueError(f'.omni/art.json names the motion file {m["path"]!r} and the repository does not hold it')
-        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h']}
+        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {})}
     stages: dict = {}
     for x in doc.get('live') or []:
         if not isinstance(x, dict) or 'stage' not in x or 'path' not in x:

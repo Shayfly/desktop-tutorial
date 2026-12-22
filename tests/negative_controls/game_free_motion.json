@@ -416,7 +416,7 @@
     {
      "file": "omni_prod/game_motion.py",
      "old": "fps = fps or max(1, round(frames / span))",
-     "new": "fps = fps or 10"
+     "new": "fps = fps or 30"
     }
    ],
    "targets": [
@@ -512,6 +512,125 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "GV42",
+   "what": "a walk is cut from the whole clip, three frames a second, not one cycle",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "cycle = find_cycle(decoded, seconds) if loop else None",
+     "new": "cycle = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+   ],
+   "expect_failed": [
+    "test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+   ]
+  },
+  {
+   "id": "GV43",
+   "what": "a blow that comes in from the side at the start of a strike is kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "c0 = _clean_start(decoded, label)",
+     "new": "c0 = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_frames_at_the_start_where_a_blow_comes_in_from_the_side_are_cut_and_the_hit_is_marked"
+   ],
+   "expect_failed": [
+    "test_frames_at_the_start_where_a_blow_comes_in_from_the_side_are_cut_and_the_hit_is_marked"
+   ]
+  },
+  {
+   "id": "GV44",
+   "what": "a second body in the middle of a strike is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if marks[i][0] or marks[i][1]:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_second_body_or_an_edge_touch_after_the_clean_frame_rejects_the_motion"
+   ],
+   "expect_failed": [
+    "test_a_second_body_or_an_edge_touch_after_the_clean_frame_rejects_the_motion"
+   ]
+  },
+  {
+   "id": "GV45",
+   "what": "the speed lines of the picture are measured as the arm",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "& ~((px[:, :, :3].min(axis=2) > 200) & (px[:, :, :3].max(axis=2) - px[:, :, :3].min(axis=2) < 30))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_hit_is_the_first_frame_at_97_percent_of_the_reach_and_speed_lines_are_not_the_arm"
+   ],
+   "expect_failed": [
+    "test_the_hit_is_the_first_frame_at_97_percent_of_the_reach_and_speed_lines_are_not_the_arm"
+   ]
+  },
+  {
+   "id": "GV46",
+   "what": "the hit is marked far too early",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "HIT_SHARE = 0.975 ",
+     "new": "HIT_SHARE = 0.1 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_hit_is_the_first_frame_at_97_percent_of_the_reach_and_speed_lines_are_not_the_arm"
+   ],
+   "expect_failed": [
+    "test_the_hit_is_the_first_frame_at_97_percent_of_the_reach_and_speed_lines_are_not_the_arm"
+   ]
+  },
+  {
+   "id": "GV47",
+   "what": "a refused video step is not in the summary the customer reads",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if notes:           # the customer reads",
+     "new": "    if False:           # the customer reads"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads"
+   ],
+   "expect_failed": [
+    "test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads"
+   ]
+  },
+  {
+   "id": "GV48",
+   "what": "any number is accepted as the repository limit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if not REPOSITORY_MAX_CHARS <= value <= 14_000_000:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_limit_the_guard_counts_against_is_one_parameter_with_the_repositorys_default"
+   ],
+   "expect_failed": [
+    "test_the_limit_the_guard_counts_against_is_one_parameter_with_the_repositorys_default"
    ]
   }
  ]

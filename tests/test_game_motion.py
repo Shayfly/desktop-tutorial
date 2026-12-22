@@ -270,7 +270,7 @@ def test_other_kinds_get_no_video_in_this_step(monkeypatch):
 def test_a_character_is_asked_wide_with_its_own_first_picture_on_green_with_wide_margins_and_three_seconds(monkeypatch):
     art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
     GM.draw_videos('studio', art, looks={}, backgrounds=[])
-    c = p.calls[0]
+    c = [x for x in p.calls if x['role'] == 'pilot-idle'][0]          # the calls arrive in any order: three are in flight at once
     assert c['ratio'] == '16:9' and c['seconds'] == 3 and c['refs'] == 0 and c['last'] is True and c['person'] is False      # idle is a loop: asked with the same picture first and last
     im = Image.open(io.BytesIO(c['first'][0])).convert('RGB')
     assert im.size == (1280, 720) and im.getpixel((0, 0)) == (0, 255, 0) and im.getpixel((1279, 719)) == (0, 255, 0)
@@ -408,8 +408,9 @@ def test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_spe
     with pytest.raises(GM.VideoError, match='does not meet the first'):
         GM.make_motion(mp4_of(walking(n=24, drift=3)), role='pilot', motion='walk')
     m = GM.make_motion(mp4_of(frames, fps=12), role='pilot', motion='walk')
-    played = m.frames / m.fps
-    assert abs(played - 24 / 12) < 0.6 and m.report['clip_seconds_played'] > 1.5          # frames / fps is the seconds the clip lasts: not four times as fast
+    assert m.report['cycle'] is not None and 10 <= m.fps <= 15 and 8 <= m.frames <= 12          # ONE step of the walk, 10-15 frames a second
+    assert abs(m.frames / m.fps - 8 / 12) < 0.25 and abs(m.report['clip_seconds_played'] - 8 / 12) < 0.1          # the cycle is 8 frames of a 12 fps clip: 0.67 s, played at its real speed
+    assert GM.find_cycle([Image_png(f) for f in frames[:24]], 2.0) == (0, 8) and GM.find_cycle([Image_png(frame())] * 24, 2.0) is None          # a still picture has no cycle
 
 
 def test_a_loop_is_asked_with_the_same_first_and_last_picture_and_a_strike_with_a_first_only(monkeypatch):
@@ -486,3 +487,60 @@ def test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads():
     text = B._art_warning(SimpleNamespace(art=art))
     assert 'VIDEO WARNING' in text and 'no clip was asked' in text and '1 motion(s)' in text
     assert B._art_warning(SimpleNamespace(art=art_of(('pilot', 'hero'), stages=0))) == ''
+
+
+def Image_png(im):
+    out = io.BytesIO()
+    im.save(out, format='PNG')
+    return out.getvalue()
+
+
+def test_a_loop_with_no_clear_cycle_keeps_the_whole_clip_at_its_real_speed_and_says_so():
+    n = 24
+    sweep = [frame(box=(100, 60, 156, 200), extra=lambda d, i=i: d.rectangle((90, 160, 166 - 0, 160 + 10 + int(30 * __import__('math').sin(3.14159 * i / n)), ), fill=(40, 40, 160))) for i in range(n)]
+    m = GM.make_motion(mp4_of(sweep + [sweep[0]], fps=12), role='pilot', motion='walk')
+    assert m.report['cycle'] is None and abs(m.frames / m.fps - 2.0) < 0.7          # one slow sweep of 2 s: the old way
+
+
+def _blow_in(i, last=4, second=False):
+    def draw(d):
+        if i < last:
+            d.rectangle((0, 100, 20 + i * 4, 112), fill=(30, 30, 30))                   # an arm from the side, touching the edge
+            if second:
+                d.rectangle((20, 40, 70, 150), fill=(20, 20, 20))                    # a second body
+    return draw
+
+
+def _strike(n=24, reach=lambda i: min(i * 6, 80) if i < 14 else max(0, 80 - (i - 14) * 20), blow=None, speed_line=False):
+    out = []
+    for i in range(n):
+        def extra(d, i=i):
+            d.rectangle((156, 100, 156 + max(4, reach(i)), 112), fill=(220, 120, 40))
+            if speed_line:
+                d.rectangle((160, 60, 250, 63), fill=(255, 255, 255))
+            if blow:
+                blow(i)(d)
+        out.append(frame(box=(100, 60, 156, 200), extra=extra))
+    return out
+
+
+def test_frames_at_the_start_where_a_blow_comes_in_from_the_side_are_cut_and_the_hit_is_marked():
+    m = GM.make_motion(mp4_of(_strike(blow=lambda i: _blow_in(i, 4, second=True))), role='rival', motion='strike-a', loop=False, in_place=False)
+    plain = GM.make_motion(mp4_of(_strike()), role='rival', motion='strike-a', loop=False, in_place=False)
+    assert m.report['frames'] >= GM.MOTION_MIN_FRAMES and m.hit is not None and 0 <= m.hit < m.frames and plain.hit is not None
+    first = Image.open(io.BytesIO(m.strip)).convert('RGBA').crop((0, 0, m.fw, m.fh))
+    assert first.getchannel('A').getbbox() is not None          # no side blow in the first frame: the figure is whole and its arm is small
+
+
+def test_a_second_body_or_an_edge_touch_after_the_clean_frame_rejects_the_motion():
+    def late(i):
+        return _blow_in(0, 1, second=True) if i == 12 else (lambda d: None)
+    with pytest.raises(GM.VideoError, match='after the clean frame'):
+        GM.make_motion(mp4_of(_strike(blow=late)), role='rival', motion='strike-a', loop=False, in_place=False)
+
+
+def test_the_hit_is_the_first_frame_at_97_percent_of_the_reach_and_speed_lines_are_not_the_arm():
+    plain = GM.make_motion(mp4_of(_strike()), role='rival', motion='strike-a', loop=False, in_place=False)
+    lines = GM.make_motion(mp4_of(_strike(speed_line=True)), role='rival', motion='strike-a', loop=False, in_place=False)
+    assert plain.hit is not None and plain.hit >= plain.frames // 3 and lines.hit == plain.hit          # the white line is as far as the arm in every frame, and is not measured
+    assert GM.make_motion(mp4_of(_strike()), role='rival', motion='hit', loop=False, in_place=True).hit is None          # only a strike has a hit frame
