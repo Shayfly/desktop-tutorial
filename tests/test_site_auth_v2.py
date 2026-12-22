@@ -93,8 +93,14 @@ class Identity(unittest.TestCase):
 
 
 # ------------------------------------------------------------------ a real product with sign-in (stdlib only)
+# The sign-in product of these tests hashes with the production strength (n=2**16, what the skill tells the generator to write)
+# unless a test asks for less: 12 hashes cost 1.7 s of one test, and a test of the runner's checks (cookie flags, rate limit,
+# forwarded address) says nothing about the strength. ONE test keeps the real cost: test_the_stored_password_string_carries_its_parameters.
+FAST_SCRYPT_N = 2 ** 10
+
+
 def make_app(*, httponly=True, rotate=True, uniform=True, rate_limit=True, trust_xff=True, server_logout=True,
-             xff_leftmost=False):
+             xff_leftmost=False, scrypt_n=2 ** 16):
     import ipaddress
     users, sessions, hits = {}, {}, {}
     trusted = [ipaddress.ip_network('127.0.0.1/32'), ipaddress.ip_network('::1/128')]
@@ -107,8 +113,8 @@ def make_app(*, httponly=True, rotate=True, uniform=True, rate_limit=True, trust
 
     def hash_password(pw):
         salt = os.urandom(16)
-        h = hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 16, r=8, p=1, dklen=64, maxmem=128 * 1024 * 1024)
-        return f'scrypt$65536$8$1${salt.hex()}${h.hex()}'
+        h = hashlib.scrypt(pw.encode(), salt=salt, n=scrypt_n, r=8, p=1, dklen=64, maxmem=128 * 1024 * 1024)
+        return f'scrypt${scrypt_n}$8$1${salt.hex()}${h.hex()}'
 
     def verify(pw, stored):
         # the parameters are read FROM the stored string, never from the code (Michael fix 5)
@@ -226,7 +232,7 @@ CONTRACT = {'acceptance': [{'id': 'A1', 'text': 'sign-in'}]}
 
 def hardening(**app_kwargs) -> dict:
     from omni_prod.web_saas_auth_hardening import HardenedAcceptanceRunner
-    server = make_app(**app_kwargs)
+    server = make_app(**{'scrypt_n': FAST_SCRYPT_N, **app_kwargs})
     try:
         runner = HardenedAcceptanceRunner(required_kinds=('auth',), build_contract=None)
         report = runner.verify({'preview_url': f'http://127.0.0.1:{server.server_port}'}, CONTRACT, PLAN)
@@ -278,7 +284,7 @@ class HardenedAcceptance(unittest.TestCase):
 
     def test_a_peer_that_is_not_a_trusted_proxy_cannot_choose_its_address(self):
         import types
-        server = make_app()
+        server = make_app(scrypt_n=FAST_SCRYPT_N)
         try:
             handler = server.RequestHandlerClass
             fake = types.SimpleNamespace(client_address=('203.0.113.9', 1), headers={'X-Forwarded-For': '1.2.3.4'})
@@ -316,7 +322,7 @@ class HardenedAcceptance(unittest.TestCase):
         from omni_prod.web_saas_auth_hardening import HardenedAcceptanceRunner
         contract = {'prompt': 'מערכת תורים עם התחברות ללקוחות ולמנהלת, לקוחה מבטלת ומעדכנת תור', 'roles': ['user', 'admin'],
                     'infrastructure': []}
-        server = make_app()
+        server = make_app(scrypt_n=FAST_SCRYPT_N)
         try:
             url = {'preview_url': f'http://127.0.0.1:{server.server_port}'}
             base = WebSaaSAcceptanceRunner(build_contract=contract).verify(url, CONTRACT, PLAN)
@@ -331,7 +337,7 @@ class HardenedAcceptance(unittest.TestCase):
     def test_secure_host_cookie_is_returned_on_loopback(self):
         """__Host-/Secure on http://127.0.0.1: browsers treat loopback as secure; the checker does the same, so a
         correct product does not fail on environment."""
-        app = make_app()
+        app = make_app(scrypt_n=FAST_SCRYPT_N)
         try:
             from omni_prod.web_saas_auth_hardening import HardenedSessionTransport
             t = HardenedSessionTransport()
@@ -348,7 +354,7 @@ class HardenedAcceptance(unittest.TestCase):
 
     def test_a_plan_without_a_login_step_cannot_pass(self):
         from omni_prod.web_saas_auth_hardening import HardenedAcceptanceRunner
-        server = make_app()
+        server = make_app(scrypt_n=FAST_SCRYPT_N)
         try:
             plan = [{'id': 'v', 'steps': [PLAN[0]['steps'][0]]}]
             report = HardenedAcceptanceRunner(required_kinds=('auth',)).verify(
@@ -367,7 +373,7 @@ class HardenedAcceptance(unittest.TestCase):
         mod.__dict__['__name__'] = 'wsa'
         sys.modules['wsa'] = mod
         exec(compile(src, 'web_saas_acceptance.py', 'exec'), mod.__dict__)
-        server = make_app(rate_limit=False)
+        server = make_app(rate_limit=False, scrypt_n=FAST_SCRYPT_N)
         try:
             report = mod.HardenedAcceptanceRunner(required_kinds=('auth',)).verify(
                 {'preview_url': f'http://127.0.0.1:{server.server_port}'}, CONTRACT, PLAN)
@@ -469,8 +475,23 @@ class SourceIdentity(unittest.TestCase):
     # ---- the tool catches what it must (mutations of the identity check itself, one interpreter)
     @classmethod
     def setUpClass(cls):
-        from omni_prod.pipeline_identity import source_manifest
-        cls.BASE = source_manifest()
+        # Every test below recomputes the manifest of the whole closure (about 6 s each) with ONE file changed. `_imports` and
+        # `named_files` are pure functions of (source text, path) while the repository files stay as they are (`stripped`
+        # is already kept per text by the module itself), so they are kept per (text, path) for this class only: an
+        # unchanged file is analysed once, a changed byte is a different key and is analysed again by the real function.
+        from omni_prod import pipeline_identity as pi
+        cls._real = {name: getattr(pi, name) for name in ('_imports', 'named_files')}
+        for name, real in cls._real.items():
+            seen: dict = {}
+
+            def kept(source, path, _real=real, _seen=seen):
+                key = (source, path)
+                if key not in _seen:
+                    _seen[key] = _real(source, path)
+                return set(_seen[key])        # a copy: no caller can change what is kept
+            setattr(pi, name, kept)
+        cls.addClassCleanup(lambda: [setattr(pi, n, f) for n, f in cls._real.items()])
+        cls.BASE = pi.source_manifest()
 
     def test_no_flag_only_name_leaks_today(self):
         self.assertEqual(self.BASE['leaked_flag_only'], [])

@@ -26,8 +26,12 @@ def _pattern(term: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![a-z0-9]){body}(?:s|es)?(?![a-z0-9])")
 
 
-def has_term(text: str, *terms: str) -> bool:
-    low = " ".join(str(text).lower().split())
+_CACHED_TEXT_MAX = 20_000      # characters: a longer text goes straight to the computation and is never kept
+_CACHE_SIZE = 2048             # (text, terms) pairs: a measured conversation asks 958 different ones
+
+
+def _has_term(text: str, terms: tuple[str, ...]) -> bool:
+    low = " ".join(text.lower().split())
     for term in terms:
         if not term:
             continue
@@ -37,6 +41,19 @@ def has_term(text: str, *terms: str) -> bool:
         elif term.lower() in low:
             return True
     return False
+
+
+_has_term_kept = lru_cache(maxsize=_CACHE_SIZE)(_has_term)
+
+
+def has_term(text: str, *terms: str) -> bool:
+    """True when any term is in the text. The answer is a pure function of the text and the terms, so the pairs of one
+    conversation (the same few thousand questions asked of the same text again and again) are kept in a bounded cache;
+    a text over _CACHED_TEXT_MAX characters is computed and not kept, so the memory of the process stays bounded."""
+    text = str(text)
+    if len(text) > _CACHED_TEXT_MAX:
+        return _has_term(text, terms)
+    return _has_term_kept(text, terms)
 
 
 # The explicit "<kind> app" phrases the planner treats as mobile. Intake (intake/families.py) keeps its own,

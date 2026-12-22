@@ -42,6 +42,10 @@ STAGE = 'assets/148ai-stage-1.webp'
 JPG, PNG = 'assets/148ai-hero.jpg', 'assets/148ai-hero.png'
 
 
+def _address_in_use(output):
+    return any(text in output for text in ('Address already in use', 'address already in use', 'EADDRINUSE', 'Errno 98', 'Errno 48'))
+
+
 def _free_port():
     s = socket.socket()
     s.bind(('127.0.0.1', 0))
@@ -63,6 +67,7 @@ class _Sandbox:
                 with open(full, 'wb') as f:
                     f.write(content if isinstance(content, bytes) else content.encode('latin-1' if path.endswith(('.webp', '.png', '.jpg')) else 'utf-8'))
             p = subprocess.run(list(argv), cwd=d, capture_output=True, text=True, timeout=90)
+            self.last_output = p.stdout + p.stderr           # kept so that a failure can say why the server did not come up
             return {'returncode': p.returncode, 'stdout': p.stdout, 'stderr': p.stderr}
 
 
@@ -85,6 +90,27 @@ def _prepare(files, extra, no_system_types):
     return files
 
 
+def _smoke(files, sandbox=None):
+    """The real smoke on a repository. _free_port() binds port 0, closes the socket and hands the number over: another process
+    can take it before the server does (the likely cause of a CI failure of 2026-12-21, not proven: the server's stderr was
+    not in the log). Only "address already in use" is retried, at most 3 runs in all, each with a new port; any other failure
+    is never retried, and the output of the last run is printed when the smoke fails."""
+    sandbox = sandbox or _Sandbox()
+    attempts = 0
+    while True:
+        attempts += 1
+        ex = PreviewReadyExecutor(sandbox)
+        report = ex.execute(repository=files, spec=None)
+        if report.passed or attempts >= 3 or not _address_in_use(getattr(sandbox, 'last_output', '')):
+            break
+        manifest = json.loads(files['.omni/project.json'])
+        manifest['port'] = _free_port()
+        files = dict(files, **{'.omni/project.json': json.dumps(manifest)})
+    if not report.passed:
+        print('SMOKE-OUTPUT', getattr(sandbox, 'last_output', '')[-3000:])
+    return report, ex, attempts
+
+
 def _page_with(files, *names):
     """The game's own page, with the pictures it would show written in (the smoke resolves each reference the way a browser does)."""
     files = dict(files)
@@ -94,8 +120,7 @@ def _page_with(files, *names):
 
 class TheServedGameKeepsItsPictureTypes(unittest.TestCase):
     def smoke(self, files):
-        ex = PreviewReadyExecutor(_Sandbox())
-        report = ex.execute(repository=files, spec=None)
+        report, ex, _ = _smoke(files)
         return report, ex
 
     def test_the_real_smoke_passes_a_webp_stage_in_a_process_without_system_types(self):
@@ -216,6 +241,31 @@ def _kit_sample():
 
 
 KIT_SAMPLE = _kit_sample()
+
+class TheRetryIsOnlyForAPortTakenByAnotherProcess(unittest.TestCase):
+    class _Taken(_Sandbox):
+        def __init__(self, outputs):
+            self.outputs, self.runs, self.ports = list(outputs), 0, []
+
+        def _run(self, repository, argv, build_id):
+            self.runs += 1
+            self.ports.append(json.loads(repository['.omni/project.json'])['port'])
+            self.last_output = self.outputs.pop(0) if self.outputs else 'OSError: [Errno 98] Address already in use'
+            return {'returncode': 1, 'stdout': '', 'stderr': self.last_output}
+
+    def test_a_taken_port_is_retried_with_a_new_port_and_at_most_three_runs(self):
+        box = self._Taken([])
+        report, _, attempts = _smoke(_free_repo(), box)
+        self.assertFalse(report.passed)
+        self.assertEqual(attempts, 3)
+        self.assertEqual(len(set(box.ports)), 3, box.ports)
+
+    def test_any_other_failure_is_not_retried(self):
+        box = self._Taken(['Traceback: NameError: nothing to do with a port'])
+        report, _, attempts = _smoke(_free_repo(), box)
+        self.assertFalse(report.passed)
+        self.assertEqual((attempts, box.runs), (1, 1))
+
 
 if __name__ == '__main__':
     unittest.main()
