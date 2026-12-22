@@ -6,6 +6,7 @@
   "omni_prod/conversation/supervisor.py",
   "omni_prod/product_architect.py",
   "omni_prod/conversation/chat_removal.py",
+  "tests/test_capability_dismissal_chat.py",
   "tests/test_payment_exclusion_loop.py"
  ],
  "controls": [
@@ -287,6 +288,58 @@
    ],
    "expect_failed": [
     "test_the_approved_contract_reads_the_customers_words_not_our_note"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "'Build without it' leaves out only what the question named; the rest blocks again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if row and (not answers or items) and message and not attachments:",
+     "new": "        if row and not answers and message and not attachments:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "Mail the customer gave up comes back as a sending service that must stay",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "            text = _DECLINED_CHANNEL[key].sub(' ', text)",
+     "new": "            pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_giving_up_the_mail_does_not_give_up_another_way_of_sending",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "An approval is promised while something is still open",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            reading = replace(reading, still=list(dict.fromkeys(reading.still + open_items)))",
+     "new": "            pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_a_named_removal_removes_only_that_capability"
    ]
   },
   {

@@ -300,7 +300,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "or not row.complete or not CR.candidate(message):",
+     "old": "or not (row.complete or open_items) or not CR.candidate(message):",
      "new": "or not CR.candidate(message):  # NEGATIVE CONTROL"
     }
    ],

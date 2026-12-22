@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from omni_prod import capability_dismissal, discovery, investor_app
+from omni_prod import capability_dismissal, discovery, investor_app, product_architect
 from omni_prod.capability_dismissal import with_dismissed
 from omni_prod.conversation import chat_removal
 from omni_prod.conversation.supervisor import ConversationSupervisor
@@ -239,19 +239,47 @@ class WithTheAppsOwnPlan(unittest.TestCase):
                     turn = say(answers={q.id: CHAT_ANSWERS.get(q.id, discovery.DELEGATE) for q in turn.questions})
             return turn, h.repo.latest('prj_1').brief
 
-    def test_each_thing_is_named_and_left_out_by_its_own_answer(self):
-        """Payment is said first and matchmaking, blocked by its price, after it. Before #753 only the second could ever be answered."""
-        for first in ('תבנה בלי', 'אני לא צריך תשלום באתר'):
-            with self.subTest(first=first), Harness() as h:
-                _turn, brief = self.chat(h, 'התשלום על ההזמנה באשראי.', first)
-                self.assertEqual(discovery.customer_exclusions(brief), [PAYMENT])
-                self.assertEqual(capability_dismissal.dismissed_keys(brief), [])            # not named yet, so not removed
-            with self.subTest(first=first, then='תבנה בלי'), Harness() as h:
-                _turn, brief = self.chat(h, 'התשלום על ההזמנה באשראי.', first, 'תבנה בלי')
-                self.assertEqual(discovery.customer_exclusions(brief), [PAYMENT])
-                self.assertEqual(capability_dismissal.dismissed_keys(brief), ['game.matchmaking'])
+    def test_a_named_refusal_leaves_out_only_what_it_names(self):
+        """Payment is asked about first; matchmaking, blocked by its price, is not named by the customer, so it stays until they say so."""
+        with Harness() as h:
+            _turn, brief = self.chat(h, 'התשלום על ההזמנה באשראי.', 'אני לא צריך תשלום באתר')
+            self.assertEqual(discovery.customer_exclusions(brief), [PAYMENT])
+            self.assertEqual(capability_dismissal.dismissed_keys(brief), [])
+        with Harness() as h:
+            self._everything_is_gone(h, *self.chat(h, 'התשלום על ההזמנה באשראי.', 'אני לא צריך תשלום באתר', 'תבנה בלי'))
+
+    def test_build_without_it_leaves_out_everything_that_blocks_at_once(self):
+        """The owner, 2026-12-21: "in an ordinary chat I tell it to build without, and that is it"."""
+        for said in ('תבנה בלי', 'תבנו בלי זה', 'build without it'):
+            with self.subTest(said=said), Harness() as h:
+                self._everything_is_gone(h, *self.chat(h, 'התשלום על ההזמנה באשראי.', said))
+
+    def _everything_is_gone(self, h, turn, brief):
+        self.assertEqual(discovery.customer_exclusions(brief), [PAYMENT])
+        self.assertEqual(capability_dismissal.dismissed_keys(brief), ['game.matchmaking'])
+        self.assertIn('הסרתי מהתוכנית: שידוך שחקנים', turn.reply)
+        self.assertNotIn('חסומה', turn.reply)
+        h.complete()
+        self.assertTrue(h.plan()['can_build'])
+
+    def test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay(self):
+        for wish, said, key in (('שליחת מייל אישור אוטומטי לאורח.', 'בלי מיילים', 'integration.email'),
+                                ('לשלוח לאורח הודעת sms לפני ההגעה.', 'תבנה בלי', 'integration.messaging')):
+            with self.subTest(wish=wish), Harness() as h:
+                _turn, brief = self.chat(h, wish, said)
+                self.assertEqual(discovery.customer_exclusions(brief), [key])
+                if not capability_dismissal.dismissed_keys(brief):
+                    h.dismiss('game.matchmaking')
                 h.complete()
-                self.assertTrue(h.plan()['can_build'])
+                plan = h.plan()
+                self.assertTrue(plan['can_build'], plan['blockers'])
+
+    def test_giving_up_the_mail_does_not_give_up_another_way_of_sending(self):
+        text = 'שליחת מייל אישור לאורח, וגם לשלוח לו הודעת sms.'
+        kinds = lambda declined: {r.kind for r in product_architect._infer_infrastructure(text, (), no_login=True, declined=declined)}
+        self.assertIn('outbound', kinds(()))
+        self.assertIn('outbound', kinds(('integration.email',)))
+        self.assertNotIn('outbound', kinds(('integration.email', 'integration.messaging')))
 
     def test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal(self):
         """On main "no emails" ended the customer's turn with KeyError: unknown capability key: outbound."""

@@ -32,7 +32,7 @@ import os
 import re
 import uuid
 from types import SimpleNamespace
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from .. import discovery as d
@@ -1447,6 +1447,7 @@ class ConversationSupervisor:
         # the owner's live test, 2026-11-30: a customer who answers the "can't be built" question IN CHAT ("בלי זה", "תבנו בלי
         # המפה") gets the same effect as the button -- the chat is the editor, nothing to edit. It is recorded as the
         # customer's own answer for the item(s) the gate named, and the summary that follows says it.
+        items: list[str] = []
         if row and not answers and message:
             prev = [m for m in self.store.messages_for(project_id, limit=6) if m.get('role') == 'assistant']
             asked = bool(prev) and 'unavailable' in ((prev[-1].get('interpretation') or {}).get('asked') or ())
@@ -1471,11 +1472,12 @@ class ConversationSupervisor:
         # the owner, 2026-12-21: "תבנה בלי" in the chat is the plan screen's "I did not ask for this" button (chat_removal.py): the same removal,
         # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
         removal_said = None
-        if row and not answers and message and not attachments:
-            removed = self._chat_removal(project_id, account_id, row, message, lang)
+        if row and (not answers or items) and message and not attachments:
+            removed = self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
             if removed is not None:
                 row, removal_said = removed
-                answers, message, intent = {'unavailable': 'wait'}, '', 'answer'     # 'wait' decides nothing: the turn goes on as the spec of the new revision
+                if not items:
+                    answers, message, intent = {'unavailable': 'wait'}, '', 'answer'     # 'wait' decides nothing: the turn goes on as the spec of the new revision
         if attachments and not message and not answers:
             intent = 'attachment'
         led_alone = intent == 'attachment' and self._led_typed(project_id, message, answers, attachments, alone=True)    # a picture alone, led
@@ -3338,15 +3340,23 @@ class ConversationSupervisor:
         return {'he': 'בחרו למטה, או כתבו כאן "בלי זה".', 'ar': 'اختاروا في الأسفل، أو اكتبوا هنا "بدون هذا".'}.get(
             lang, 'Choose below, or write "without it" here.')
 
-    def _chat_removal(self, project_id, account_id, row, message, lang):
+    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None):
         """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
-        screen's button (capability_dismissal.with_dismissed); a model is never called."""
+        screen's button (capability_dismissal.with_dismissed); a model is never called. While "build without it?" is open (#753) the plan is read as
+        it will be once that is answered; `decided`: this very message answered it, so only what else it removes is added here."""
         from . import chat_removal as CR
         from .. import capability_dismissal as CD
-        if self.admission is None or not row.complete or not CR.candidate(message):      # no plan to remove from yet, or not this kind of sentence: no plan is computed
+        open_items = d.pending_unavailable(row.brief)
+        if self.admission is None or not (row.complete or open_items) or not CR.candidate(message):      # no plan to remove from yet, or not this kind of sentence: no plan is computed
             return None
+        view = row
+        if open_items:
+            brief = d.answer(d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict()))), decided or {'unavailable': 'build_without'})
+            if not (d.complete(brief) or d.catalog_complete(brief)):      # the same moment the question itself is asked (_waiting_without)
+                return None
+            view = SimpleNamespace(**{**vars(row), 'brief': brief, 'complete': True})
         try:
-            preview = self.admission(project_id, row, lang) or {}
+            preview = self.admission(project_id, view, lang) or {}
         except Exception:      # a bug here never silences the conversation
             logging.getLogger(__name__).warning('chat removal check failed for %s', project_id, exc_info=True)
             return None
@@ -3355,8 +3365,10 @@ class ConversationSupervisor:
         plan_keys = [c['key'] for c in preview.get('capabilities') or [] if c.get('key')]
         have = CD.dismissed_keys(row.brief)
         reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have)
-        if reading is None:
+        if reading is None or (open_items and not reading.keys):
             return None
+        if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised
+            reading = replace(reading, still=list(dict.fromkeys(reading.still + open_items)))
         if reading.keys:
             keys = have + reading.keys if reading.action == 'remove' else [k for k in have if k not in reading.keys]
             row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys),

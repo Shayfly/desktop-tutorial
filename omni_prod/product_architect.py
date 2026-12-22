@@ -250,7 +250,20 @@ def content_only_approved(prompt: str) -> bool:
     return all(t in block for t in _CONTENT_ONLY_PROMPT)
 
 
-def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None) -> tuple[InfrastructureRequirement, ...]:
+# What the customer said to build WITHOUT ("build without it" on sending mail, #753): their request still says "send a confirmation by mail", and read
+# again it brought the sending service back as a need nobody can remove. Only that channel's words go; another channel they still ask for stays.
+_DECLINED_CHANNEL = {'integration.email': re.compile(r"(?:e-?mails?|אימיילים|אימייל|מיילים|מייל|דוא[\"\u05f4]ל|דואל|דואר אלקטרוני)", re.I),
+                     'integration.messaging': re.compile(r"(?:sms|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס)", re.I)}
+
+
+def _without_declined_channels(text: str | None, declined) -> str | None:
+    for key in declined:
+        if text and key in _DECLINED_CHANNEL:
+            text = _DECLINED_CHANNEL[key].sub(' ', text)
+    return text
+
+
+def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None, declined=()) -> tuple[InfrastructureRequirement, ...]:
     """Infrastructure the product needs, in the canonical managed-profile order.
 
     Persistence and sessions are always needed (every contract has data and the
@@ -268,7 +281,8 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
         "scheduled_http": wants(_SCHEDULE_TERMS),
-        "outbound": _requires_outbound_delivery(prompt, lined) or bool({"email", "webhook"} & integration_keys),
+        "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
+                     or bool({"email", "webhook"} & integration_keys)),
     }
     embedded = {r.kind: r for r in SELF_CONTAINED_WEB_V1.requirements}
     out = []
@@ -453,7 +467,8 @@ class ProductArchitect:
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
         pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
-        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined)
+        declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
+        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined, declined=declined)
         # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
         # canvas_game_v1 is one page and its progress stays on the device). Its words "נשמרת במכשיר" are no storing cue: read as one they made
         # that platform decision STALE, the contract asked "האם האתר שומר מידע?" -- a question for which a game has no card, no field
@@ -478,7 +493,7 @@ class ProductArchitect:
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
-            no_login=(no_login_early and not operator_login_required), lined=lined)
+            no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
