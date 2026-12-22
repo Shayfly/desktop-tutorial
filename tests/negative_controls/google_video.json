@@ -1,0 +1,242 @@
+{
+ "pr": "google-video-1",
+ "sha256": [
+  "tests/test_google_video.py",
+  "omni_prod/providers/google_video.py",
+  "omni_prod/game_video.py",
+  "tests/test_game_free_sprites_cap_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "GV1",
+   "what": "a role already paid for is sent to Google again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "        handle = provider.stored(key)\n",
+     "new": "        handle = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_role_is_paid_once_across_repairs_and_attempts_even_with_another_description"
+   ],
+   "expect_failed": [
+    "test_a_role_is_paid_once_across_repairs_and_attempts_even_with_another_description"
+   ]
+  },
+  {
+   "id": "GV2",
+   "what": "a request whose outcome is unknown is cleared and sent again",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            if exc.definite:\n",
+     "new": "            if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_an_answer_that_does_not_say_whether_it_was_paid_is_never_sent_again"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_does_not_say_whether_it_was_paid_is_never_sent_again[answer0]",
+    "test_an_answer_that_does_not_say_whether_it_was_paid_is_never_sent_again[answer2]"
+   ]
+  },
+  {
+   "id": "GV3",
+   "what": "the one cap of pictures and video is not applied",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "        if spent + usd > self.cap_usd:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_pictures_and_video_share_one_cap_and_nothing_is_sent_over_it"
+   ],
+   "expect_failed": [
+    "test_pictures_and_video_share_one_cap_and_nothing_is_sent_over_it"
+   ]
+  },
+  {
+   "id": "GV4",
+   "what": "the video already bought is not in the sum",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": " + sum((Decimal(k.rpartition(self.MARK)[2]) for k in keys if k.startswith(self.video_prefix)), Decimal('0'))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_pictures_and_video_share_one_cap_and_nothing_is_sent_over_it"
+   ],
+   "expect_failed": [
+    "test_pictures_and_video_share_one_cap_and_nothing_is_sent_over_it"
+   ]
+  },
+  {
+   "id": "GV5",
+   "what": "a resolution without a price is sent",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        if price is None or not",
+     "new": "        price = price or PRICES['4k']\n        if not"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_an_unknown_price_makes_no_request"
+   ],
+   "expect_failed": [
+    "test_an_unknown_price_makes_no_request"
+   ]
+  },
+  {
+   "id": "GV6",
+   "what": "a person is sent without a consent",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        if c.get('shows_person') and not str(c.get('consent') or '').strip():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_real_person_is_sent_only_with_a_consent"
+   ],
+   "expect_failed": [
+    "test_a_real_person_is_sent_only_with_a_consent"
+   ]
+  },
+  {
+   "id": "GV7",
+   "what": "the key follows a redirect",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        return request.Request(newurl, headers={'User-Agent': '148AI-google-video/1'}, method='GET')",
+     "new": "        return request.Request(newurl, headers=dict(req.header_items()), method='GET')"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_key_follows_a_redirect_nowhere_and_another_host_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_key_follows_a_redirect_nowhere_and_another_host_is_refused"
+   ]
+  },
+  {
+   "id": "GV8",
+   "what": "every account gets video when the flag is on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "    return owner_account(account_id)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_flag_has_two_values_and_only_the_owner_gets_it"
+   ],
+   "expect_failed": [
+    "test_the_flag_has_two_values_and_only_the_owner_gets_it"
+   ]
+  },
+  {
+   "id": "GV9",
+   "what": "the video wiring runs with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        with_video = GV.video_enabled(request.get('user_id'))",
+     "new": "        with_video = True"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_with_the_flag_off_the_build_is_mains"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_the_build_is_mains"
+   ]
+  },
+  {
+   "id": "GV10",
+   "what": "the difference between asked and received is silent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "problems=tuple(problems))",
+     "new": "problems=())"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_default_is_1080p_and_the_same_picture_twice_asks_for_a_loop"
+   ],
+   "expect_failed": [
+    "test_the_default_is_1080p_and_the_same_picture_twice_asks_for_a_loop"
+   ]
+  },
+  {
+   "id": "GV11",
+   "what": "the sample does not check its three dollars before the first call",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "    if planned > CAP_USD:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_sample_refuses_before_any_call"
+   ],
+   "expect_failed": [
+    "test_the_sample_refuses_before_any_call[over4]"
+   ]
+  },
+  {
+   "id": "GV12",
+   "what": "the kill switches are not read before the paid request",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            if not external_spend_enabled(self.env):\n                raise ModelPolicyViolation(SPEND_DISABLED)\n            self._put(",
+     "new": "            self._put("
+    },
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            if not external_spend_enabled(self.env):\n                raise ModelPolicyViolation(SPEND_DISABLED)\n            attempt += 1",
+     "new": "            attempt += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_kill_switches_stop_the_request"
+   ],
+   "expect_failed": [
+    "test_the_kill_switches_stop_the_request[switch0]",
+    "test_the_kill_switches_stop_the_request[switch1]"
+   ]
+  },
+  {
+   "id": "GV13",
+   "what": "the one money cap is summed and written without the advisory lock",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "                    cur.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', (prefix,))",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_cap_pg.py::TheOneMoneyCapOnPostgres"
+   ],
+   "expect_failed": [
+    "test_two_workers_paused_between_the_sum_and_the_insert_cannot_both_pass_the_cap"
+   ],
+   "envs": [
+    "pg"
+   ]
+  }
+ ]
+}

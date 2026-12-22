@@ -5,7 +5,7 @@ import os
 import sys
 import threading
 
-from omni_prod.providers.image_provider import CappedJournal, PostgresSubmissionJournal, SubmissionCapReached
+from omni_prod.providers.image_provider import BuildBudgetJournal, CappedJournal, PostgresSubmissionJournal, SubmissionCapReached
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_intake_budget_pg import PG   # noqa: E402
@@ -101,7 +101,7 @@ class _Cursor:
 
     def execute(self, query, args=()):
         out = self.cur.execute(query, args)
-        if query.startswith('SELECT count(*)'):
+        if query.startswith(('SELECT count(*)', 'SELECT idempotency_key')):
             import time
             time.sleep(self.pause)
         return out
@@ -136,3 +136,44 @@ class TheLockIsWhatHoldsTheCap(PG):
         [t.join() for t in threads]
         self.assertEqual((len(won), len(refused)), (1, 1))
         self.assertEqual(len(PostgresSubmissionJournal(self.pool).keys_with_prefix(prefix)), 20)
+
+
+class TheOneMoneyCapOnPostgres(PG):
+    """Pictures and video of one game under one cap (the owner 2026-12-22): begin_admitted reads the build's keys and writes the new one in one transaction."""
+    pool_size = 8
+
+    def budget(self, pool, build, cap='1.00'):
+        return BuildBudgetJournal(PostgresSubmissionJournal(pool), build_prefix=f'{build}:', picture_prefix=f'{build}:game-free-art:', picture_cap=40,
+                                  picture_usd='0.10', video_prefix=f'{build}:game-video:', cap_usd=cap)
+
+    def test_a_video_row_keeps_its_price_and_is_found_recorded_and_cleared_by_its_plain_key(self):
+        j = self.budget(self.pool, 'bld_m1')
+        self.assertFalse(j.begin_priced('bld_m1:game-video:punch', provider='google_video', usd='0.312').preexisting)
+        j.record_task('bld_m1:game-video:punch', 'int-1')
+        again = self.budget(self.pool, 'bld_m1').begin_priced('bld_m1:game-video:punch', provider='google_video', usd='0.9')      # another attempt
+        self.assertEqual((again.preexisting, again.provider_task_id, str(j.spent_usd())), (True, 'int-1', '0.312'))
+        j.begin('bld_m1:game-free-art:hero', provider='gemini-image-x')
+        self.assertEqual(str(j.spent_usd()), '0.412')
+        with self.assertRaises(SubmissionCapReached):
+            j.begin_priced('bld_m1:game-video:kick', provider='google_video', usd='0.60')
+        j.begin_priced('bld_m1:game-video:kick', provider='google_video', usd='0.50')
+        j.clear('bld_m1:game-video:kick')                       # Google refused it: not charged, not counted
+        j.clear('bld_m1:game-video:punch')                      # it has Google's id: a paid row is never cleared
+        self.assertEqual((j.find('bld_m1:game-video:kick'), j.find('bld_m1:game-video:punch').provider_task_id, str(j.spent_usd())), (None, 'int-1', '0.412'))
+
+    def test_two_workers_paused_between_the_sum_and_the_insert_cannot_both_pass_the_cap(self):
+        won, refused, barrier = [], [], threading.Barrier(2)
+
+        def worker(n):
+            j = self.budget(_SlowCount(self.pool, 0.6), 'bld_m3')
+            barrier.wait()
+            try:
+                j.begin_priced(f'bld_m3:game-video:clip-{n}', provider='google_video', usd='0.60')
+                won.append(n)
+            except SubmissionCapReached:
+                refused.append(n)
+        threads = [threading.Thread(target=worker, args=(n,)) for n in range(2)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual((len(won), len(refused)), (1, 1))
+        self.assertEqual(str(self.budget(self.pool, 'bld_m3').spent_usd()), '0.60')

@@ -246,6 +246,12 @@ class MemorySubmissionJournal:
         row = self._rows.get(key)
         return None if row is None else SubmissionRecord(key, row['provider'], row['state'], row['provider_task_id'], True)
 
+    def begin_admitted(self, prefix: str, admit, *, provider: str) -> SubmissionRecord:
+        """begin() of the key that `admit` returns for the keys already written under `prefix`; an exception of `admit` writes nothing.
+        The reading and the write are one step under the journal's lock."""
+        with self._lock:
+            return self._begin(admit({k for k in self._rows if k.startswith(prefix)}), provider=provider)
+
     def begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
         with self._lock:
             return self._begin(idempotency_key, provider=provider)
@@ -307,6 +313,17 @@ class PostgresSubmissionJournal:
                         if cur.fetchone()[0] >= cap:
                             raise SubmissionCapReached(f'{cap} submissions of {prefix!r} are already in the journal')
                     row, preexisting = self._insert(cur, idempotency_key, provider)
+        return self._record(row, provider, preexisting)
+
+    def begin_admitted(self, prefix: str, admit, *, provider: str) -> SubmissionRecord:
+        """begin() of the key that `admit` returns for the keys already written under `prefix`; an exception of `admit` writes nothing.
+        ONE transaction holds an advisory lock on the prefix while it reads and inserts (as begin_capped)."""
+        with self._pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', (prefix,))
+                    cur.execute("SELECT idempotency_key FROM media_provider_submissions WHERE idempotency_key LIKE %s ESCAPE '\\'", (_like_prefix(prefix),))
+                    row, preexisting = self._insert(cur, admit({r[0] for r in cur.fetchall()}), provider)
         return self._record(row, provider, preexisting)
 
     def begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
@@ -394,6 +411,91 @@ class CappedJournal:
 
     def clear(self, idempotency_key: str) -> None:
         self.inner.clear(idempotency_key)
+
+
+class BuildBudgetJournal:
+    """ONE money cap for everything one game build buys from Google, pictures and video together (the owner 2026-12-22: 20 USD a game,
+    omni_prod/game_video.py). Counted from the durable journal in the same step that writes the row, so a re-queued attempt and a second
+    worker see the same sum. No migration: a video's row carries its quoted amount in its own key (`<key>|usd=<amount>`), and a picture's
+    row, whose amount the journal is not given, counts as `picture_usd`, the most a picture of this build may be quoted at.
+    `pictures_before` are pictures of this game paid for outside its keys (the hero approved in the preview). The cap on the NUMBER of
+    pictures (`picture_cap`) is the one CappedJournal keeps. A row that was cleared (Google refused, nothing charged) does not count."""
+
+    MARK = '|usd='
+
+    def __init__(self, inner, *, build_prefix: str, picture_prefix: str, picture_cap: int, picture_usd, video_prefix: str, cap_usd,
+                 pictures_before: int = 0) -> None:
+        if not build_prefix or not all(p.startswith(build_prefix) and p != build_prefix for p in (picture_prefix, video_prefix)):
+            raise ValueError('the picture and video prefixes must lie under the prefix of the build')
+        self.inner, self.prefix, self.picture_prefix, self.video_prefix = inner, build_prefix, picture_prefix, video_prefix
+        self.cap, self.picture_usd, self.cap_usd = int(picture_cap), Decimal(picture_usd), Decimal(cap_usd)
+        self.pictures_before = int(pictures_before)
+        if self.cap < 1 or self.pictures_before < 0 or not (self.picture_usd.is_finite() and self.picture_usd > 0 and self.cap_usd.is_finite() and self.cap_usd > 0):
+            raise ValueError('a build budget needs a positive picture price, picture cap and money cap')
+        self.durable = getattr(inner, 'durable', False)
+
+    def _sum(self, keys) -> Decimal:
+        pictures = sum(1 for k in keys if k.startswith(self.picture_prefix)) + self.pictures_before
+        return self.picture_usd * pictures + sum((Decimal(k.rpartition(self.MARK)[2]) for k in keys if k.startswith(self.video_prefix)), Decimal('0'))
+
+    def spent_usd(self) -> Decimal:
+        return self._sum(self.inner.keys_with_prefix(self.prefix))
+
+    def _room(self, keys, usd: Decimal, what: str) -> None:
+        spent = self._sum(keys)
+        if spent + usd > self.cap_usd:
+            raise SubmissionCapReached(f'{what} at {usd} USD would pass the {self.cap_usd} USD cap of this build ({spent} USD used): nothing was sent')
+
+    def begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
+        if idempotency_key.startswith(self.video_prefix):
+            raise ValueError('a video is begun with its price (begin_priced)')
+        if not idempotency_key.startswith(self.picture_prefix):
+            return self.inner.begin(idempotency_key, provider=provider)
+
+        def admit(keys):
+            if idempotency_key not in keys:
+                if sum(1 for k in keys if k.startswith(self.picture_prefix)) >= self.cap:
+                    raise SubmissionCapReached(f'{self.cap} pictures of this build are already in the journal')
+                self._room(keys, self.picture_usd, 'a picture')
+            return idempotency_key
+        return self.inner.begin_admitted(self.prefix, admit, provider=provider)
+
+    def begin_priced(self, idempotency_key: str, *, provider: str, usd) -> SubmissionRecord:
+        usd = Decimal(usd)
+        if not idempotency_key.startswith(self.video_prefix) or self.MARK in idempotency_key:
+            raise ValueError(f'a video key of this build starts with {self.video_prefix!r} and does not hold {self.MARK!r}')
+        if not usd.is_finite() or usd <= 0:
+            raise ValueError('a video is begun only with a positive price')
+
+        def admit(keys):
+            written = [k for k in keys if k.startswith(idempotency_key + self.MARK)]
+            if written:
+                return written[0]           # the row it already has, at the price it was begun with: never a second one
+            self._room(keys, usd, 'a video')
+            return f'{idempotency_key}{self.MARK}{usd}'
+        return self.inner.begin_admitted(self.prefix, admit, provider=provider)
+
+    def _key(self, key: str) -> str:
+        if not key.startswith(self.video_prefix):
+            return key
+        return next(iter(self.inner.keys_with_prefix(key + self.MARK)), key)
+
+    def priced_at(self, key: str) -> Decimal | None:
+        """What a video key was begun at, or None when it has no row."""
+        found = self._key(key)
+        return Decimal(found.rpartition(self.MARK)[2]) if self.MARK in found else None
+
+    def keys_with_prefix(self, prefix: str) -> set:
+        return self.inner.keys_with_prefix(prefix)
+
+    def find(self, key):
+        return self.inner.find(self._key(key))
+
+    def record_task(self, idempotency_key: str, provider_task_id: str) -> None:
+        self.inner.record_task(self._key(idempotency_key), provider_task_id)
+
+    def clear(self, idempotency_key: str) -> None:
+        self.inner.clear(self._key(idempotency_key))
 
 
 # --------------------------------------------------------------------------

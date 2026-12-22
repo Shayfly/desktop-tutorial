@@ -1,0 +1,48 @@
+name: google-video-sample
+# The first sample of Google's video for games (the owner 2026-12-22: about 3 USD): one fighter (stand, walk, punch, hit) and one
+# looping background. A person starts it by hand, on main only, and types the confirmation text; every start is a new spend of at
+# most 3 USD in quotes (hard cap in scripts/google_video_sample.py), and "Re-run" is refused by the script.
+# The key is a repository secret given to the one step that needs it: no Claude session sees it.
+# The result is the artifact google-video-sample: the clips, the two drawings, sample.json and index.html (open it to watch).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type: SPEND UP TO 3 USD'
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: google-video-sample
+  cancel-in-progress: false
+jobs:
+  sample:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: One fighter and one background through the real providers
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OMNI_GOOGLE_IMAGE_MODEL: gemini-nano-banana-2.1
+          OMNI_GOOGLE_IMAGE_MAXIMUM_USD: '0.0336'
+          OMNI_GOOGLE_IMAGE_PRICE_SOURCE: https://ai.google.dev/gemini-api/docs/pricing
+          GOOGLE_VIDEO_SAMPLE_CONFIRM: ${{ inputs.confirm }}
+          GOOGLE_VIDEO_SAMPLE_DIR: google-video-sample
+        run: python scripts/google_video_sample.py
+      - name: The clips, for the owner to see
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: google-video-sample
+          path: google-video-sample/
+          if-no-files-found: warn
+          retention-days: 30

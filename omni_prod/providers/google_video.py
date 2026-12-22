@@ -1,0 +1,481 @@
+"""Google video (gemini-omni-1.2-flash) behind `media.video.generate`: one clip per request, a first frame always given.
+
+The owner 2026-12-22: "מאשר לך תחבר את הוידאו של הגוגל" (games of his account only; the caller is omni_prod/game_video.py).
+
+The API, read on 2026-12-22 in Google's own sources: the cookbook notebook quickstarts/Get_started_Omni.ipynb, the package
+google-genai 3.12.0 (google/genai/_gaos/interactions.py and types/interactions/*) and the v1beta discovery document:
+  POST /v1beta/interactions            {model, input: [image..., text], response_format: {type: video, duration: "3s".."15s",
+                                        resolution: 360p|720p|1080p|4k, aspect_ratio: 16:9|9:16, delivery: uri}}
+  GET  /v1beta/interactions/{id}       -> {id, status, steps: [{type: model_output, content: [{type: video, uri | data}]}], usage}
+  GET  /v1beta/files/{id}              -> {state: PROCESSING | ACTIVE | FAILED}
+  GET  /v1beta/files/{id}:download?alt=media
+First + last frame: 3 to 10 seconds. At most 6 reference images. The roles of the pictures are said in words (the notebook: words
+first, the `task` field only as a fallback). There is no transparent video in the request.
+NOT verified live: `background: true` with this model (the package documents it for every model; the notebook does not use it here),
+a last frame together with reference images, and every price below.
+
+Money, fail closed: a price is needed before anything is sent, the kill switches are read before the paid POST, and a row is
+written in the durable journal, with the quoted amount, before it (`begin_priced`: the build's one cap is checked in the same
+step). Google's interaction id is recorded the moment it arrives, so a crash, a timeout or a repeat RESUMES that interaction and
+never pays again. Only the POST costs money; asking for the status and downloading do not.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import http.client
+import json
+import re
+import struct
+import time
+from dataclasses import dataclass
+from decimal import Decimal
+from urllib import error, parse, request
+
+from ..model_policy import SPEND_DISABLED, ModelPolicyViolation, external_spend_enabled
+from ..provider_contracts import (CapabilityArtifact, ProviderArtifactPayload, ProviderCapability, ProviderExecutionResult,
+                                  ProviderQuote, ProviderTaskHandle, ProviderTaskState)
+
+CAPABILITY = 'media.video.generate'
+NAME = 'google_video'
+MODEL = 'gemini-omni-1.2-flash'
+API = 'https://generativelanguage.googleapis.com/v1beta/'
+RESOLUTIONS = {'360p': 360, '720p': 720, '1080p': 1080, '4k': 2160}      # the short side of the picture
+DEFAULT_RESOLUTION = '1080p'
+RATIOS = ('16:9', '9:16')
+MIN_SECONDS, MAX_SECONDS, MAX_SECONDS_TO_LAST_FRAME = 3, 15, 10
+MAX_REFERENCES = 6
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_PROMPT_BYTES = 16_000
+MAX_JSON_BYTES = 200 * 1024 * 1024        # an inline answer carries the whole clip in base64
+MAX_VIDEO_BYTES = 128 * 1024 * 1024
+POST_TIMEOUT, GET_TIMEOUT = 600, 120
+FILE_WAITS, FILE_WAIT_SECONDS = 30, 5.0
+
+
+@dataclass(frozen=True)
+class VideoPrice:
+    """USD per second of finished video. `verified` is True only when the number was read on Google's own price page."""
+    usd_per_second: Decimal
+    source: str
+    read_at: str
+    verified: bool
+
+
+# NOT verified against Google: third-party pages only (Google's price page was not read). A resolution that is not here is
+# refused before any request. 360p is left out: nobody asked for it.
+_THIRD_PARTY = 'https://www.oflight.co.jp/en/columns/gemini-omni-1-2-flash-pricing-video-api-2026'
+PRICES = {
+    '720p': VideoPrice(Decimal('0.07'), _THIRD_PARTY, '2026-12-22', False),
+    '1080p': VideoPrice(Decimal('0.104'), _THIRD_PARTY, '2026-12-22', False),
+    '4k': VideoPrice(Decimal('0.209'), _THIRD_PARTY, '2026-12-22', False),
+}
+# Added to every quote. The same pages say text, thinking and input pictures are billed apart from the seconds, so the
+# seconds alone are not a maximum. 0 until the owner answers whether to add a margin (asked 2026-12-22).
+OVERHEAD_USD = Decimal('0')
+
+
+class GoogleVideoRefused(RuntimeError):
+    """A named reason this clip was not made. `definite`: nothing was created or charged, so the same request may be asked again;
+    otherwise the request may have been paid for and is never sent again."""
+
+    def __init__(self, message: str, *, definite: bool) -> None:
+        super().__init__(message)
+        self.definite = definite
+
+    def as_capability_error(self):
+        from ..capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+        return (CapabilityProviderFailure if self.definite else CapabilityOutcomeUnknown)(str(self))
+
+
+class _GoogleRedirect(request.HTTPRedirectHandler):
+    """A download may be redirected only to Google's own https hosts, and the key never follows it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        to = parse.urlsplit(newurl)
+        host = (to.hostname or '').lower()
+        if req.get_method() != 'GET' or to.scheme != 'https' or not host.endswith(('.googleapis.com', '.googleusercontent.com')):
+            raise GoogleVideoRefused('Google video: a redirect to another host was refused', definite=False)
+        return request.Request(newurl, headers={'User-Agent': '148AI-google-video/1'}, method='GET')
+
+
+def readiness(env) -> dict:
+    if not str(env.get('GEMINI_API_KEY', '')).strip():
+        return {'status': 'NOT_CONFIGURED', 'reason': 'Google video configuration is incomplete: GEMINI_API_KEY not set'}
+    return {'status': 'PARTIAL', 'reason': 'Configured; generation and price are not live verified'}
+
+
+def probe_mp4(data: bytes) -> dict:
+    """{'seconds', 'width', 'height', 'audio'} read from the file's own boxes (moov/mvhd, trak/tkhd/hdlr). ValueError when the bytes
+    are not a readable MP4 with a picture track. It measures what Google returned; it is not a decoder and proves no frame."""
+    def boxes(start, end):
+        while start + 8 <= end:
+            size, kind = struct.unpack('>I4s', data[start:start + 8])
+            head = 8
+            if size == 1:
+                size, head = struct.unpack('>Q', data[start + 8:start + 16])[0], 16
+            elif size == 0:
+                size = end - start
+            if size < head or start + size > end:
+                raise ValueError('a box of the MP4 is cut short')
+            yield kind, start + head, start + size
+            start += size
+
+    def inside(span, name):
+        return next(((a, b) for k, a, b in boxes(*span) if k == name), None)
+    try:
+        if data[4:8] != b'ftyp':
+            raise ValueError('not an MP4 (no ftyp box)')
+        moov = inside((0, len(data)), b'moov')
+        mvhd = inside(moov, b'mvhd') if moov else None
+        if mvhd is None:
+            raise ValueError('the MP4 has no moov/mvhd box')
+        a = mvhd[0]
+        scale, length = struct.unpack('>IQ', data[a + 20:a + 32]) if data[a] == 1 else struct.unpack('>II', data[a + 12:a + 20])
+        size, audio = None, False
+        for kind, start, end in boxes(*moov):
+            if kind != b'trak':
+                continue
+            mdia, tkhd = inside((start, end), b'mdia'), inside((start, end), b'tkhd')
+            hdlr = inside(mdia, b'hdlr') if mdia else None
+            handler = data[hdlr[0] + 8:hdlr[0] + 12] if hdlr else b''
+            audio = audio or handler == b'soun'
+            if handler == b'vide' and tkhd and size is None:
+                w, h = struct.unpack('>II', data[tkhd[1] - 8:tkhd[1]])
+                size = (w >> 16, h >> 16)
+    except struct.error:
+        raise ValueError('a box of the MP4 is cut short') from None
+    if size is None or min(size) < 1:
+        raise ValueError('the MP4 has no picture track')
+    if scale < 1 or length < 1:
+        raise ValueError('the MP4 states no length')
+    return {'seconds': round(length / scale, 3), 'width': size[0], 'height': size[1], 'audio': audio}
+
+
+class GoogleVideoProvider:
+    name = NAME
+    execution_idempotency_namespace = 'google-direct-video'
+    paid_external = True
+    durable_idempotency = True
+    durable_result_retrieval = True
+
+    def __init__(self, env, *, journal, artifact_store, urlopen=None, sleep=None):
+        if readiness(env)['status'] != 'PARTIAL':
+            raise ValueError(readiness(env)['reason'])
+        self.env = dict(env)
+        self.model = MODEL
+        self.journal = journal
+        self.store = artifact_store
+        self.urlopen = urlopen or request.build_opener(_GoogleRedirect()).open
+        self.sleep = sleep or time.sleep
+
+    def capabilities(self):
+        return (ProviderCapability(CAPABILITY, ('video/mp4',),
+                                   str(self.env.get('OMNI_GOOGLE_VIDEO_COMMERCIAL_USE', '')).lower() == 'true'),)
+
+    def health(self):
+        return 'DEGRADED'       # configured; no live probe is claimed
+
+    # ---- what is asked ------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _picture(value, label):
+        """(base64, mime, sha256) of {'mime', 'data' (base64)}; anything else raises."""
+        from .image_provider import sniff_image
+        if not isinstance(value, dict) or set(value) != {'mime', 'data'}:
+            raise ValueError(f"{label} is {{'mime', 'data'}}")
+        try:
+            raw = base64.b64decode(value['data'], validate=True)
+            mime, _w, _h = sniff_image(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f'{label} is not a PNG, JPEG or WebP image') from None
+        if mime != value['mime'] or len(raw) > MAX_IMAGE_BYTES:
+            raise ValueError(f'{label} does not match its type or is over {MAX_IMAGE_BYTES} bytes')
+        return value['data'], mime, hashlib.sha256(raw).hexdigest()
+
+    def _plan(self, requirement) -> dict:
+        """The checked request. Every value is refused here, before a quote and before any call."""
+        if requirement.key != CAPABILITY:
+            raise LookupError(f'capability {requirement.key} is not supported by {self.name}')
+        if requirement.quantity != 1:
+            raise ValueError('one clip per request')
+        c = requirement.constraints
+        known = {'prompt', 'first_frame', 'last_frame', 'references', 'seconds', 'resolution', 'aspect_ratio', 'shows_person', 'consent'}
+        if set(c) - known:
+            raise ValueError(f'unknown video constraints {sorted(set(c) - known)}')
+        text = str(c.get('prompt') or '').strip()
+        if not text or len(text.encode('utf-8')) > MAX_PROMPT_BYTES:
+            raise ValueError(f'a video needs a description of 1 to {MAX_PROMPT_BYTES} UTF-8 bytes')
+        resolution = c.get('resolution', DEFAULT_RESOLUTION)
+        if resolution not in RESOLUTIONS:
+            raise ValueError(f'video resolution {resolution!r} is not one of {list(RESOLUTIONS)}')
+        ratio = c.get('aspect_ratio', '16:9')
+        if ratio not in RATIOS:
+            raise ValueError(f'video aspect ratio {ratio!r} is not one of {list(RATIOS)}')
+        last = c.get('last_frame')
+        seconds, longest = c.get('seconds'), MAX_SECONDS if last is None else MAX_SECONDS_TO_LAST_FRAME
+        if type(seconds) is not int or not MIN_SECONDS <= seconds <= longest:
+            raise ValueError(f'video seconds must be a whole number from {MIN_SECONDS} to {longest}, not {seconds!r}')
+        pictures = [self._picture(c.get('first_frame'), 'the first frame')]
+        if last is not None:
+            pictures.append(self._picture(last, 'the last frame'))
+        references = list(c.get('references') or ())
+        if len(references) > MAX_REFERENCES:
+            raise ValueError(f'at most {MAX_REFERENCES} reference images, not {len(references)}')
+        pictures += [self._picture(r, f'reference image {i}') for i, r in enumerate(references, 1)]
+        if c.get('shows_person') and not str(c.get('consent') or '').strip():
+            raise PermissionError('a picture that shows a person is sent to Google only with a recorded consent')
+        # the notebook binds each picture to its role in words, by its position
+        if last is None:
+            roles = 'Use the first image as the literal starting frame.'
+        elif pictures[0][2] == pictures[1][2]:
+            roles = ('Use the first image as the starting frame and the second image as the ending frame. They are the same picture: '
+                     'make one seamless loop that ends exactly where it began.')
+        else:
+            roles = 'Use the first image as the starting frame and the second image as the ending frame.'
+        if references:
+            start = len(pictures) - len(references) + 1
+            which = f'Image {start} is' if len(references) == 1 else f'Images {start} to {len(pictures)} are'
+            roles += f' {which} only a reference for how the character and the objects look; never use a reference as a frame.'
+        prompt = f'{roles}\n{text}\nIn a single unbroken scene, no scene cuts. No text overlay on screen.'
+        return {'prompt': prompt, 'pictures': pictures, 'seconds': seconds, 'resolution': resolution, 'aspect_ratio': ratio,
+                'digest': hashlib.sha256(json.dumps([self.model, prompt, [p[2] for p in pictures], seconds, resolution, ratio]).encode()).hexdigest(),
+                'consent': str(c.get('consent'))[:300] if c.get('shows_person') else None}
+
+    def quote(self, requirement):
+        plan = self._plan(requirement)
+        price = PRICES.get(plan['resolution'])
+        if price is None or not price.usd_per_second.is_finite() or price.usd_per_second <= 0 or not price.source.startswith('https://'):
+            raise GoogleVideoRefused(f'the price of a {plan["resolution"]} video is unknown: refused before any request', definite=True)
+        usd = price.usd_per_second * plan['seconds'] + OVERHEAD_USD
+        return ProviderQuote(self.name, CAPABILITY, usd, usd,
+                             f'{self.model}:{plan["resolution"]}:{price.usd_per_second}/s:{"verified" if price.verified else "UNVERIFIED"}:'
+                             f'{price.source}:{price.read_at}', 'second', Decimal(plan['seconds']))
+
+    # ---- the network --------------------------------------------------------------------------------------------------
+    def _send(self, method, url, *, body=None, limit=MAX_JSON_BYTES) -> bytes:
+        """One exchange with Google. HTTPError leaves as it is; a broken connection and an oversized answer are named."""
+        headers = {'User-Agent': '148AI-google-video/1'}
+        if body is not None:
+            headers['Content-Type'] = 'application/json'
+        req = request.Request(url, data=body, method=method, headers=headers)
+        req.add_unredirected_header('x-goog-api-key', self.env['GEMINI_API_KEY'])
+        try:
+            with self.urlopen(req, timeout=POST_TIMEOUT if method == 'POST' else GET_TIMEOUT) as response:
+                raw = response.read(limit + 1)
+        except error.HTTPError:
+            raise
+        except (OSError, http.client.HTTPException) as exc:
+            raise GoogleVideoRefused(f'Google video {method} did not complete ({type(exc).__name__})', definite=False) from None
+        if len(raw) > limit:
+            raise GoogleVideoRefused(f'Google video answer is over {limit} bytes', definite=False)
+        return raw
+
+    @staticmethod
+    def _said(exc) -> str:
+        """Google's own error message, bounded and redacted; '' when there is none."""
+        from ..secret_redaction import redact
+        try:
+            return redact(str(json.loads(exc.read(20_000))['error']['message']))[:240]
+        except Exception:       # noqa: BLE001 -- an unreadable error body adds nothing; the HTTP code is always reported
+            return ''
+
+    @staticmethod
+    def _json(raw) -> dict:
+        try:
+            out = json.loads(raw)
+        except ValueError:
+            out = None
+        if not isinstance(out, dict):
+            raise GoogleVideoRefused('Google video answer was not a JSON object', definite=False)
+        return out
+
+    def _get_json(self, path) -> dict:
+        try:
+            return self._json(self._send('GET', API + path))
+        except error.HTTPError as exc:
+            raise GoogleVideoRefused(f'Google video status could not be read (HTTP {exc.code}) {self._said(exc)}'.strip(), definite=False) from None
+
+    def _create(self, plan) -> dict:
+        """The ONE paid request. Repeated only when Google refused it before creating anything: a 429 (bounded backoff), and once
+        without `background` when a 400 names that field."""
+        from . import image_provider as ip
+        body = {'model': self.model, 'store': True, 'background': True,
+                'input': [{'type': 'image', 'data': d, 'mime_type': m} for d, m, _s in plan['pictures']] + [{'type': 'text', 'text': plan['prompt']}],
+                'response_format': {'type': 'video', 'duration': f'{plan["seconds"]}s', 'resolution': plan['resolution'],
+                                    'aspect_ratio': plan['aspect_ratio'], 'delivery': 'uri'}}
+        attempt, waited = 0, 0.0
+        while True:
+            if not external_spend_enabled(self.env):
+                raise ModelPolicyViolation(SPEND_DISABLED)
+            attempt += 1
+            try:
+                return self._json(self._send('POST', API + 'interactions', body=json.dumps(body).encode()))
+            except error.HTTPError as exc:
+                said = self._said(exc)
+                if exc.code == 400 and 'background' in said.lower() and 'background' in body:
+                    del body['background']
+                    continue
+                if exc.code == 429:
+                    after = ip.parse_retry_after_seconds(exc.headers.get('Retry-After') if exc.headers else None)
+                    wait = max(float(after), 1.0) if after is not None else ip.RATE_LIMIT_BACKOFF_SECONDS * 2 ** (attempt - 1)
+                    if attempt >= ip.RATE_LIMIT_ATTEMPTS or waited + wait > ip.RATE_LIMIT_BUDGET_SECONDS:
+                        raise ip.ProviderRateLimited(f'Google video rate limited (HTTP 429: quota) after {attempt} tries. {said}'.strip(),
+                                                     retry_after_seconds=after) from None
+                    self.sleep(wait)
+                    waited += wait
+                    continue
+                # 408, 409 and 425: the request may have been taken, so they are not a definite refusal
+                definite = 400 <= exc.code < 500 and exc.code not in (408, 409, 425)
+                raise GoogleVideoRefused(f'Google {"refused" if definite else "failed"} the video request (HTTP {exc.code}) {said}'.strip()
+                                         + ('' if definite else '; whether it was charged is unknown, so it is not sent again'), definite=definite) from None
+
+    # ---- the provider contract ---------------------------------------------------------------------------------------
+    def _prefix(self, key) -> str:
+        return 'provider-results/google-video/' + hashlib.sha256((self.name + '\0' + key).encode()).hexdigest() + '/'
+
+    def _stored(self, name):
+        from ..media_store import _absent
+        try:
+            return self.store.get_bytes(name)
+        except Exception as exc:        # noqa: BLE001 -- only "absent" is an answer; anything else is a storage failure and is raised
+            if isinstance(exc, (KeyError, FileNotFoundError)) or _absent(exc):
+                return None
+            raise
+
+    def _put(self, name, data) -> None:
+        if self._stored(name) is None:      # the store is immutable: the same bytes are not written twice
+            self.store.put_bytes(name, data)
+
+    def submit(self, requirement, *, idempotency_key):
+        from .image_provider import AmbiguousSubmission, ProviderRateLimited
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            raise ValueError('a nonempty video idempotency key is required')
+        if self.store is None or not getattr(self.journal, 'durable', False) or not callable(getattr(self.journal, 'begin_priced', None)):
+            raise RuntimeError('Google video needs durable storage and a durable journal that checks the money cap')
+        plan, quote = self._plan(requirement), self.quote(requirement)
+        prefix = self._prefix(idempotency_key)
+        if self.journal.find(idempotency_key) is None:
+            if not external_spend_enabled(self.env):
+                raise ModelPolicyViolation(SPEND_DISABLED)
+            self._put(prefix + 'request-' + plan['digest'] + '.json', json.dumps(
+                {'quoted_usd': str(quote.maximum_cost_usd), 'pricing': quote.pricing_version, 'seconds': plan['seconds'], 'resolution': plan['resolution'],
+                 'pictures_sha256': [p[2] for p in plan['pictures']], 'consent': plan['consent']}).encode())
+        record = self.journal.begin_priced(idempotency_key, provider=self.name, usd=quote.maximum_cost_usd)
+        if record.preexisting:
+            if self._stored(prefix + 'request-' + plan['digest'] + '.json') is None:
+                raise ValueError('video idempotency key reused for a different request')
+            if not record.provider_task_id:
+                raise AmbiguousSubmission('a previous Google video request may have been paid for and its id is unknown: not sent again')
+            return ProviderTaskHandle(self.name, record.provider_task_id, requirement.id, idempotency_key)
+        try:
+            answer = self._create(plan)
+        except GoogleVideoRefused as exc:
+            if exc.definite:
+                self.journal.clear(idempotency_key)
+            raise exc.as_capability_error() from None
+        except (ProviderRateLimited, ModelPolicyViolation):
+            self.journal.clear(idempotency_key)         # refused before anything was created
+            raise
+        task = answer.get('id')
+        if not isinstance(task, str) or not task.strip() or len(task) > 1024:
+            raise GoogleVideoRefused('Google accepted the video request without an id; it may have been charged and is not sent again',
+                                     definite=False).as_capability_error()
+        self.journal.record_task(idempotency_key, task)
+        return ProviderTaskHandle(self.name, task, requirement.id, idempotency_key)
+
+    def stored(self, idempotency_key: str):
+        """The handle of the clip this key already paid for, WHATEVER request made it, or None. Nothing is sent. A key whose request
+        left without an answer raises AmbiguousSubmission."""
+        from .image_provider import AmbiguousSubmission
+        record = self.journal.find(idempotency_key)
+        if record is None:
+            return None
+        if not record.provider_task_id:
+            raise AmbiguousSubmission('a previous Google video request may have been paid for and its id is unknown: not sent again')
+        return ProviderTaskHandle(self.name, record.provider_task_id, 'stored', idempotency_key)
+
+    def _check(self, handle) -> str:
+        record = self.journal.find(handle.idempotency_key)
+        if handle.provider != self.name or record is None or record.provider_task_id != handle.provider_task_id:
+            raise ValueError('Google video handle does not match the journal')
+        return self._prefix(handle.idempotency_key)
+
+    def _interaction(self, handle) -> dict:
+        return self._get_json('interactions/' + parse.quote(handle.provider_task_id, safe=''))
+
+    def poll(self, handle):
+        prefix = self._check(handle)
+        if self._stored(prefix + 'manifest.json') is not None:
+            return ProviderTaskState('SUCCEEDED', 1.0)
+        answer = self._interaction(handle)
+        status = answer.get('status')
+        if status == 'completed':
+            return ProviderTaskState('SUCCEEDED', 1.0)
+        if status in ('queued', 'in_progress'):
+            return ProviderTaskState('QUEUED' if status == 'queued' else 'RUNNING')
+        from ..secret_redaction import redact
+        said = '; '.join(str(e.get('message')) for e in answer.get('errors') or [] if isinstance(e, dict) and e.get('message'))
+        return ProviderTaskState('CANCELLED' if status == 'cancelled' else 'FAILED', error_code=str(status)[:60],
+                                 error_message=redact(said)[:300] or f'Google ended the video as {str(status)[:60]}')
+
+    def _download(self, video) -> bytes:
+        if video.get('data'):
+            try:
+                return base64.b64decode(video['data'], validate=True)
+            except (TypeError, ValueError):
+                raise GoogleVideoRefused('Google returned a video that could not be read', definite=False) from None
+        found = re.fullmatch(r'https://generativelanguage\.googleapis\.com/(?:download/)?v1beta/files/([a-z0-9-]{1,64})(?::download)?(?:\?alt=media)?',
+                             str(video.get('uri') or ''))
+        if not found:       # the key is sent only to this one address
+            raise GoogleVideoRefused('Google returned a video at an address that is not its file service', definite=False)
+        path = 'files/' + found[1]
+        for _ in range(FILE_WAITS):
+            state = self._get_json(path).get('state')
+            if state == 'FAILED':
+                raise GoogleVideoRefused('Google could not finish the video file', definite=False)
+            if state != 'PROCESSING':
+                break
+            self.sleep(FILE_WAIT_SECONDS)
+        else:
+            raise GoogleVideoRefused('the video file is still being processed; ask again with the same key (nothing is paid again)', definite=False)
+        try:
+            return self._send('GET', API + path + ':download?alt=media', limit=MAX_VIDEO_BYTES)
+        except error.HTTPError as exc:
+            raise GoogleVideoRefused(f'the finished video could not be downloaded (HTTP {exc.code}); ask again with the same key '
+                                     '(nothing is paid again)', definite=False) from None
+
+    def collect(self, handle):
+        """The clip, from our own storage when it is there, else downloaded once and stored. A failure here never costs a second request."""
+        prefix = self._check(handle)
+        raw = self._stored(prefix + 'manifest.json')
+        if raw is None:
+            answer = self._interaction(handle)
+            if answer.get('status') != 'completed':
+                raise RuntimeError(f'the Google video is not finished ({str(answer.get("status"))[:60]})')
+            videos = [part for step in answer.get('steps') or [] if isinstance(step, dict) and step.get('type') == 'model_output'
+                      for part in step.get('content') or [] if isinstance(part, dict) and part.get('type') == 'video']
+            if not videos:
+                raise GoogleVideoRefused('Google finished without a video (a safety block looks like this)', definite=False)
+            data = self._download(videos[-1])
+            try:
+                facts = probe_mp4(data)
+            except ValueError as exc:
+                raise GoogleVideoRefused(f'Google returned a file that is not a usable MP4: {exc}', definite=False) from None
+            sha = hashlib.sha256(data).hexdigest()
+            self._put(prefix + sha + '.mp4', data)
+            raw = json.dumps({**facts, 'sha256': sha, 'model': self.model, 'usage': answer.get('usage') or {}}).encode()
+            self._put(prefix + 'manifest.json', raw)
+        manifest = json.loads(raw)
+        name = prefix + manifest['sha256'] + '.mp4'
+        data = self._stored(name)
+        if data is None or hashlib.sha256(data).hexdigest() != manifest['sha256']:
+            raise RuntimeError('the stored Google video is missing or damaged')
+        facts = {k: manifest[k] for k in ('seconds', 'width', 'height', 'audio')}
+        provenance = {'provider': 'google', 'model': manifest['model'], 'source': 'direct Google API', 'request_id': handle.provider_task_id}
+        return ProviderExecutionResult(
+            (CapabilityArtifact(name, 'video/mp4', manifest['sha256'], len(data), self.name, CAPABILITY, facts, provenance),),
+            None, manifest['usage'], {'model': manifest['model'], 'cost_basis': 'provider_cost_not_reported'},
+            (ProviderArtifactPayload('video/mp4', data, 'clip.mp4', facts, provenance),))
+
+    def cancel(self, handle):
+        return None         # nothing here promises that a cancelled clip is not charged, so none is claimed

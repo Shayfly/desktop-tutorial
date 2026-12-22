@@ -1,0 +1,436 @@
+"""Google video for games (the owner 2026-12-22). The real provider, journal, registry, worker branch and sample script talk over real HTTP to a
+local server that answers as Google's own sources say (the notebook Get_started_Omni.ipynb, google-genai 3.12.0). No live call, no spend.
+What this cannot prove: that the live service answers the same way."""
+import base64
+import http.server
+import json
+import threading
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from urllib import request
+
+import pytest
+
+from omni_prod import game_studio_art as GA
+from omni_prod import game_video as GV
+from omni_prod.intelligence import media_providers as M
+from omni_prod.memory_adapters import MemoryArtifactStore
+from omni_prod.providers import google_video as V
+from omni_prod.providers.image_provider import BuildBudgetJournal, CappedJournal, SubmissionCapReached
+from tests.test_game_free_art import GAME, OWNER, Durable, png, worker_engine
+from tests.test_media_provider_layer import assert_media_contract
+
+FIXTURES = Path(__file__).parent / 'fixtures' / 'hero_video'
+OK, SOUND = (FIXTURES / 'ok.mp4').read_bytes(), (FIXTURES / 'audio_first.mp4').read_bytes()       # 1280x720 4.0 s; 320x240 4.0 s with sound
+GOOGLE = 'https://generativelanguage.googleapis.com/'
+KEY = 'test-secret-key'
+ENV = {'GEMINI_API_KEY': KEY, 'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1', 'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video',
+       'OMNI_GOOGLE_IMAGE_MODEL': 'gemini-nano-banana-2.1', 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.0336',
+       'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': 'https://ai.google.dev/gemini-api/docs/pricing'}
+A, B, C = png('red'), png('blue'), png('green')
+
+
+class Google:
+    """The documented endpoints. `posts` = scripted answers of POST /interactions before the normal one: (code, body, headers)."""
+
+    def __init__(self):
+        self.seen, self.posts, self.statuses, self.video = [], [], [], OK
+        self.files, self.inline, self.redirect, self.uri, self.download_code, self.steps = ['ACTIVE'], False, None, None, 200, None
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def send(self, code, body, headers=()):
+                raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+                self.send_response(code)
+                for k, v in headers:
+                    self.send_header(k, v)
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                outer.seen.append(('POST', self.path, body, self.headers.get('x-goog-api-key')))
+                if self.path.endswith(':generateContent'):
+                    return self.send(200, {'candidates': [{'content': {'parts': [{'inlineData': {'mimeType': 'image/png', 'data': base64.b64encode(A).decode()}}]}}]})
+                if outer.posts:
+                    return self.send(*outer.posts.pop(0))
+                self.send(200, {'id': f'int-{len(outer.paid())}', 'status': 'in_progress'})
+
+            def do_GET(self):
+                outer.seen.append(('GET', self.path, None, self.headers.get('x-goog-api-key')))
+                if self.path.startswith('/v1beta/interactions/'):
+                    status = outer.statuses.pop(0) if outer.statuses else 'completed'
+                    if isinstance(status, int):
+                        return self.send(status, {'error': {'code': status, 'message': 'busy'}})
+                    part = ({'type': 'video', 'mime_type': 'video/mp4', 'data': base64.b64encode(outer.video).decode()} if outer.inline else
+                            {'type': 'video', 'mime_type': 'video/mp4', 'uri': outer.uri or GOOGLE + 'v1beta/files/clip-1:download?alt=media'})
+                    steps = [{'type': 'thought', 'content': []}, {'type': 'model_output', 'content': [part]}] if outer.steps is None else outer.steps
+                    return self.send(200, {'id': self.path.rpartition('/')[2], 'status': status, 'steps': steps if status == 'completed' else [],
+                                           'errors': [{'message': 'the clip was blocked'}] if status == 'failed' else [], 'usage': {'total_output_tokens': 7}})
+                if self.path == '/v1beta/files/clip-1':
+                    return self.send(200, {'state': outer.files.pop(0) if len(outer.files) > 1 else outer.files[0]})
+                if self.path == '/v1beta/files/clip-1:download?alt=media':
+                    if outer.redirect:
+                        return self.send(302, b'', [('Location', outer.redirect)])
+                    return self.send(outer.download_code, outer.video)
+                if self.path == '/moved/clip.mp4':
+                    return self.send(200, outer.video)
+                self.send(404, {'error': {'code': 404, 'message': 'no such path'}})
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
+
+    def paid(self):
+        return [s for s in self.seen if s[0] == 'POST' and s[1] == '/v1beta/interactions']
+
+    def urlopen(self, req, timeout=None):
+        """Only the host is changed on the way out; the redirect rule is the provider's own."""
+        base = f'http://127.0.0.1:{self.server.server_port}/'
+        outer = self
+
+        class ToLocal(request.HTTPSHandler):
+            def https_open(self, r):
+                outer.seen.append(('HOST', r.host, None, r.get_header('X-goog-api-key')))
+                local = request.Request(base + r.full_url.split('/', 3)[3], data=r.data, headers=dict(r.header_items()), method=r.get_method())
+                local.timeout = 10
+                return request.HTTPHandler.http_open(plain, local)
+        plain = request.HTTPHandler()
+        opener = request.build_opener(request.ProxyHandler({}), ToLocal(), V._GoogleRedirect())
+        plain.parent = opener
+        return opener.open(req, timeout=10)
+
+
+@pytest.fixture
+def google():
+    g = Google()
+    yield g
+    g.server.shutdown()
+    g.server.server_close()
+
+
+def desk(google, *, inner=None, store=None, build='b1', cap=GV.MAX_BUILD_USD, env=ENV, slept=None):
+    """A build's studio, with the real budget journal over `inner` (kept between two desks = a new attempt of the same build)."""
+    journal = GV.budget_journal(inner if inner is not None else Durable(), build_id=build, env=env, picture_cap=40, cap_usd=cap)
+    return GV.open_studio(build, env=env, journal=journal, artifact_store=store if store is not None else MemoryArtifactStore(), urlopen=google.urlopen,
+                          sleep=(slept.append if slept is not None else lambda s: None))
+
+
+def clip(studio, role='punch', **kw):
+    return GV.make_clip(studio, **{'role': role, 'first_frame': (A, 'image/png'), 'description': 'one fast punch', 'seconds': 4, 'resolution': '720p', **kw})
+
+
+# ---- what is sent and what comes back ---------------------------------------------------------------------------------------------
+def test_one_clip_is_asked_as_google_documents_it_and_comes_back_whole(google):
+    google.statuses = ['queued', 'in_progress', 'completed']
+    google.files = ['PROCESSING', 'ACTIVE']
+    c = clip(desk(google), last_frame=(B, 'image/png'), references=[(C, 'image/png')])
+    (_, _, body, key), = google.paid()
+    assert key == KEY and body['model'] == 'gemini-omni-1.2-flash' and body['background'] is True and body['store'] is True
+    assert body['response_format'] == {'type': 'video', 'duration': '4s', 'resolution': '720p', 'aspect_ratio': '16:9', 'delivery': 'uri'}
+    assert [base64.b64decode(p['data']) for p in body['input'][:-1]] == [A, B, C]
+    text = body['input'][-1]['text']
+    assert 'first image as the starting frame and the second image as the ending frame' in text and 'Image 3 is only a reference' in text and 'one fast punch' in text
+    assert (c.data, c.seconds, c.width, c.height, c.audio) == (OK, 4.0, 1280, 720, False)
+    assert (c.quoted_usd, c.price_verified, c.request_id, c.reused, c.problems) == (Decimal('0.28'), False, 'int-1', False, ())
+    assert c.price_source.startswith('https://')
+
+
+def test_the_default_is_1080p_and_the_same_picture_twice_asks_for_a_loop(google):
+    c = GV.make_clip(desk(google), role='sky', first_frame=(A, 'image/png'), last_frame=(A, 'image/png'), description='clouds drift', seconds=10)
+    body = google.paid()[0][2]
+    assert body['response_format']['resolution'] == '1080p' and 'seamless loop' in body['input'][-1]['text']
+    assert c.quoted_usd == Decimal('1.04')
+    assert c.problems == ('10 seconds were asked and the file has 4.0', '1080p was asked and the file is 1280x720')      # said, never silent
+
+
+def test_the_clip_is_read_from_the_answer_itself_when_google_sends_it_inline(google):
+    google.inline, google.video = True, SOUND
+    c = clip(desk(google))
+    assert c.data == SOUND and c.audio is True
+
+
+def test_the_contract_of_every_media_provider_holds_for_the_real_one(google):
+    studio = desk(google)
+    picture = {'mime': 'image/png', 'data': base64.b64encode(A).decode()}
+    assert_media_contract(studio.provider, 'video', key='b1:game-video:k1', constraints={'prompt': 'x', 'first_frame': picture, 'seconds': 3})
+    assert len(google.paid()) == 1
+
+
+@pytest.mark.parametrize('bad', [{'seconds': 2}, {'seconds': 16}, {'seconds': 4.5}, {'seconds': 11, 'last_frame': (B, 'image/png')}, {'description': ' '},
+                                 {'resolution': '8k'}, {'aspect_ratio': '1:1'}, {'first_frame': None}, {'first_frame': (b'x', 'image/png')},
+                                 {'references': [(C, 'image/png')] * 7}, {'role': 'Bad Role'}, {'role': 'a|usd=0'}])
+def test_a_request_outside_the_documented_limits_is_refused_before_any_call(google, bad):
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google), **bad)
+    assert e.value.code == 'input' and google.seen == []
+
+
+def test_a_real_person_is_sent_only_with_a_consent(google):
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google), shows_person=True)
+    assert e.value.code == 'consent' and google.seen == []
+    assert clip(desk(google), shows_person=True, consent='the owner agreed').data == OK
+
+
+# ---- money ------------------------------------------------------------------------------------------------------------------------
+def test_an_unknown_price_makes_no_request(google):
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google), resolution='360p')
+    assert e.value.code == 'no_price' and google.seen == []
+
+
+def test_no_price_is_called_verified_while_it_was_not_read_at_google():
+    assert set(V.PRICES) == {'720p', '1080p', '4k'}
+    assert all(p.verified is False and p.source.startswith('https://') and p.read_at for p in V.PRICES.values())
+
+
+@pytest.mark.parametrize('switch', [{'OMNI_ZERO_COST_MODE': '1'}, {'OMNI_ALLOW_EXTERNAL_FALLBACK': '0'}])
+def test_the_kill_switches_stop_the_request(google, switch):
+    inner = Durable()
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google, inner=inner, env={**ENV, **switch}))
+    assert e.value.code == 'spend_disabled' and google.seen == [] and inner._rows == {}
+
+
+def test_a_role_is_paid_once_across_repairs_and_attempts_even_with_another_description(google):
+    inner, store = Durable(), MemoryArtifactStore()
+    first = clip(desk(google, inner=inner, store=store))
+    again = clip(desk(google, inner=inner, store=store), description='another text', first_frame=(B, 'image/png'))
+    assert len(google.paid()) == 1 and again.data == first.data
+    assert (again.reused, again.quoted_usd, again.request_id) == (True, first.quoted_usd, first.request_id)
+
+
+def test_a_clip_that_was_not_ready_in_time_is_received_later_without_paying_again(google):
+    inner, store = Durable(), MemoryArtifactStore()
+    google.statuses = ['in_progress'] * 3
+    slow = desk(google, inner=inner, store=store)
+    ticks = iter([0, 1, 2, GV.WAIT_SECONDS + 1])
+    with pytest.raises(GV.VideoError) as e:
+        clip(GV.Studio(slow.provider, 'b1', sleep=lambda s: None, clock=lambda: next(ticks)))
+    assert e.value.code == 'timeout'
+    assert clip(desk(google, inner=inner, store=store)).data == OK and len(google.paid()) == 1
+
+
+def test_a_status_that_cannot_be_read_is_asked_again_and_only_so_many_times(google):
+    google.statuses = [503, 503, 'completed']
+    assert clip(desk(google)).data == OK
+    google.statuses = [503] * 50
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google), role='other')
+    assert e.value.code == 'timeout' and len(google.statuses) == 50 - GV.STATUS_FAILURES
+
+
+@pytest.mark.parametrize('answer', [(500, {'error': {'code': 500, 'message': 'internal'}}), (200, {'status': 'in_progress'}), (200, b'not json')])
+def test_an_answer_that_does_not_say_whether_it_was_paid_is_never_sent_again(google, answer):
+    inner, google.posts = Durable(), [answer]
+    for _ in range(2):
+        with pytest.raises(GV.VideoError) as e:
+            clip(desk(google, inner=inner))
+        assert e.value.code == 'unknown_outcome'
+    assert len(google.paid()) == 1 and desk(google, inner=inner).provider.journal.spent_usd() == Decimal('0.28')       # it stays counted
+
+
+def test_a_definite_refusal_is_not_counted_and_the_role_may_be_asked_again(google):
+    inner, google.posts = Durable(), [(400, {'error': {'code': 400, 'message': 'the prompt was refused'}})]
+    with pytest.raises(GV.VideoError, match='the prompt was refused') as e:
+        clip(desk(google, inner=inner))
+    assert e.value.code == 'refused' and inner._rows == {}
+    assert clip(desk(google, inner=inner)).data == OK
+
+
+def test_a_rate_limit_waits_as_told_and_then_goes_through(google):
+    slept, google.posts = [], [(429, {'error': {'code': 429, 'message': 'quota'}}, [('Retry-After', '3')])]
+    assert clip(desk(google, slept=slept)).data == OK
+    assert slept[0] == 3.0 and len(google.paid()) == 2
+
+
+def test_when_google_does_not_take_background_the_request_goes_once_without_it(google):
+    google.posts = [(400, {'error': {'code': 400, 'message': 'Unknown name "background"'}})]
+    assert clip(desk(google)).data == OK
+    assert ['background' in p[2] for p in google.paid()] == [True, False]
+
+
+def test_a_clip_google_ended_as_failed_closes_the_role(google):
+    inner = Durable()
+    for _ in range(2):
+        google.statuses = ['failed']
+        with pytest.raises(GV.VideoError, match='the clip was blocked') as e:
+            clip(desk(google, inner=inner))
+        assert e.value.code == 'failed'
+    google.statuses = ['a-new-status']
+    with pytest.raises(GV.VideoError, match='a-new-status'):
+        clip(desk(google), role='other')
+    assert len(google.paid()) == 2
+
+
+# ---- the file ---------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('broken', ['bytes', 'cut', 'none', 'elsewhere', 'file_failed'])
+def test_a_missing_or_broken_file_is_named_and_can_be_fetched_again_without_paying(google, broken):
+    inner, store = Durable(), MemoryArtifactStore()
+    if broken == 'bytes':
+        google.video = b'<html>not a video</html>'
+    elif broken == 'cut':
+        google.video = OK[:200]
+    elif broken == 'none':
+        google.steps = [{'type': 'model_output', 'content': [{'type': 'text', 'text': 'no'}]}]
+    elif broken == 'elsewhere':
+        google.uri = 'https://evil.example/v1beta/files/clip-1:download?alt=media'
+    else:
+        google.files = ['FAILED']
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google, inner=inner, store=store))
+    assert e.value.code == 'unusable' and not any(s[0] == 'HOST' and 'evil' in s[1] for s in google.seen)
+    google.video, google.steps, google.uri, google.files = OK, None, None, ['ACTIVE']
+    assert clip(desk(google, inner=inner, store=store)).data == OK and len(google.paid()) == 1
+
+
+def test_the_key_follows_a_redirect_nowhere_and_another_host_is_refused(google):
+    google.redirect = 'https://storage.googleapis.com/moved/clip.mp4'
+    assert clip(desk(google)).data == OK
+    assert [s[3] for s in google.seen if s[1] == 'storage.googleapis.com'] == [None]
+    google.redirect = 'https://googleapis.com.evil.example/moved/clip.mp4'
+    with pytest.raises(GV.VideoError, match='another host'):
+        clip(desk(google), role='other')
+    assert not any('evil' in s[1] for s in google.seen)
+
+
+def test_the_key_is_in_no_error(google):
+    google.posts = [(403, {'error': {'code': 403, 'message': f'API key {KEY} AIzaSyA1234567890abcdefghijklmnopqrstuvw is not allowed'}})]
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google))
+    assert 'AIzaSyA1234567890' not in str(e.value)
+
+
+# ---- one cap for pictures and video -----------------------------------------------------------------------------------------------
+def test_pictures_and_video_share_one_cap_and_nothing_is_sent_over_it(google):
+    inner = Durable()
+    studio = desk(google, inner=inner, cap=Decimal('0.60'))
+    clip(studio)                                                                            # 0.28
+    journal = studio.provider.journal
+    for i in range(9):
+        journal.begin(f'{GA.art_prefix("b1")}p{i}', provider='gemini-image-x')              # 9 x 0.0336 = 0.3024: 0.5824 in all
+    with pytest.raises(SubmissionCapReached, match='0.60 USD cap'):
+        journal.begin(f'{GA.art_prefix("b1")}p9', provider='gemini-image-x')
+    assert journal.begin(f'{GA.art_prefix("b1")}p3', provider='gemini-image-x').preexisting  # a picture already paid for is not refused
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google, inner=inner, cap=Decimal('0.60')), role='kick')                   # a new attempt sees the same sum
+    assert e.value.code == 'cap' and len(google.paid()) == 1
+    assert journal.spent_usd() == Decimal('0.5824')
+
+
+def test_the_budget_counts_the_hero_of_the_preview_and_keeps_the_picture_count():
+    j = BuildBudgetJournal(Durable(), build_prefix='b:', picture_prefix='b:p:', picture_cap=2, picture_usd='0.2', video_prefix='b:v:', cap_usd='20', pictures_before=1)
+    assert j.spent_usd() == Decimal('0.2')
+    j.begin('b:p:1', provider='g'), j.begin('b:p:2', provider='g')
+    with pytest.raises(SubmissionCapReached, match='2 pictures'):
+        j.begin('b:p:3', provider='g')
+    with pytest.raises(ValueError, match='begin_priced'):
+        j.begin('b:v:1', provider='g')
+    for usd in ('0', '-1', 'NaN'):
+        with pytest.raises(ValueError):
+            j.begin_priced('b:v:1', provider='g', usd=usd)
+
+
+def test_the_cap_is_the_owners_twenty_dollars_and_an_unpriced_picture_counts_at_its_most():
+    assert GV.MAX_BUILD_USD == Decimal('20')
+    j = GV.budget_journal(Durable(), build_id='b', env={}, picture_cap=40)
+    assert (j.cap_usd, j.picture_usd) == (Decimal('20'), GA.MAX_IMAGE_USD)
+    assert GA.build_cap(SimpleNamespace(journal=j)) == Decimal('20') and GA.build_cap(SimpleNamespace(journal=Durable())) == GA.MAX_BUILD_USD
+
+
+# ---- who gets it: the flag and the worker -----------------------------------------------------------------------------------------
+def test_the_flag_has_two_values_and_only_the_owner_gets_it():
+    assert GV.video_mode({}) == 'off' and GV.video_enabled(OWNER, {}) is False
+    on = {'OMNI_GAME_VIDEO': 'owner'}
+    assert GV.video_enabled(OWNER, on) is True and GV.video_enabled('usr_other', on) is False and GV.video_enabled(None, on) is False
+    with pytest.raises(ValueError, match='OMNI_GAME_VIDEO'):
+        GV.video_enabled('usr_other', {'OMNI_GAME_VIDEO': 'all'})
+
+
+def worker(monkeypatch, env):
+    """The real game branch of the worker (worker_engine); returns what the builder got."""
+    from omni_prod import investor_app
+    monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=MemoryArtifactStore()))), raising=False)
+    for k, v in {'GEMINI_API_KEY': KEY, 'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner', **env}.items():
+        monkeypatch.setenv(k, v)
+    return worker_engine(monkeypatch, GAME, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]
+
+
+def test_with_the_flag_off_the_build_is_mains(monkeypatch):
+    """Off or unset: the journal is main's CappedJournal, the plan carries no video and its other fields are main's, and no video code is opened."""
+    opened, journals = [], []
+    monkeypatch.setattr(GV, 'open_studio', lambda *a, **k: opened.append(1))
+    monkeypatch.setattr(GV, 'budget_journal', lambda *a, **k: opened.append(1))
+    monkeypatch.setattr('omni_prod.providers.image_provider.CappedJournal', lambda *a, **k: journals.append(CappedJournal(*a, **k)) or journals[-1])
+    for env in ({}, {'OMNI_GAME_VIDEO': 'off'}):
+        plan = worker(monkeypatch, env)['art_plan']
+        assert plan.video is None and opened == []
+        assert (journals[-1].prefix, journals[-1].cap) == (GA.art_prefix('b1'), GA.MAX_IMAGES)
+        assert {f for f in plan.__dataclass_fields__ if getattr(plan, f) is not None} == {'provider', 'translate'}
+    assert GA.build_cap(SimpleNamespace(journal=journals[-1])) == GA.MAX_BUILD_USD == Decimal('1.50')
+
+
+def test_with_the_flag_on_the_owners_build_gets_a_studio_under_the_one_cap(monkeypatch):
+    plan = worker(monkeypatch, {'OMNI_GAME_VIDEO': 'owner', 'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video'})['art_plan']
+    journal = plan.video.provider.journal
+    assert isinstance(plan.video.provider, V.GoogleVideoProvider) and plan.video.build_id == 'b1'
+    assert isinstance(journal, BuildBudgetJournal) and (journal.cap_usd, journal.cap) == (Decimal('20'), GA.MAX_IMAGES)
+
+
+def test_a_half_configured_video_stops_the_build_loudly(monkeypatch):
+    with pytest.raises(M.MediaProviderNotConfigured, match='OMNI_MEDIA_PROVIDER_VIDEO'):
+        worker(monkeypatch, {'OMNI_GAME_VIDEO': 'owner'})
+    with pytest.raises(RuntimeError, match='needs OMNI_GAME_FREE_ART'):
+        worker(monkeypatch, {'OMNI_GAME_VIDEO': 'owner', 'OMNI_GAME_FREE_ART': 'off'})
+    with pytest.raises(ValueError, match='OMNI_GAME_VIDEO'):
+        worker(monkeypatch, {'OMNI_GAME_VIDEO': 'on'})
+
+
+def test_no_environment_file_turns_it_on():
+    root = Path(__file__).resolve().parents[1]
+    assert 'OMNI_GAME_VIDEO' not in (root / 'infra/worker-host/write-env.sh').read_text(encoding='utf-8')
+
+
+# ---- the first sample -------------------------------------------------------------------------------------------------------------
+def sample_env(tmp_path, **over):
+    from scripts import google_video_sample as S
+    return S, {**ENV, 'GOOGLE_VIDEO_SAMPLE_CONFIRM': S.CONFIRM, 'GOOGLE_VIDEO_SAMPLE_DIR': str(tmp_path / 'out'), **over}
+
+
+def test_the_sample_makes_the_fighter_and_the_background_under_three_dollars(google, tmp_path):
+    S, env = sample_env(tmp_path)
+    assert S.run(env, urlopen=google.urlopen, sleep=lambda s: None, out=lambda s: None) == 0
+    report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
+    assert [f['name'] for f in report['files']] == ['fighter', 'background', 'fighter-stand', 'fighter-walk', 'fighter-punch', 'fighter-hit', 'background-loop']
+    assert report['spent_quoted_usd'] == report['planned_usd'] == '2.5632' and S.CAP_USD == Decimal('3') and report['video_price_verified'] is False
+    assert len(google.paid()) == 5 and all((tmp_path / 'out' / f['file']).stat().st_size for f in report['files'])
+    assert '<video src="fighter-punch.mp4"' in (tmp_path / 'out/index.html').read_text(encoding='utf-8')
+    assert KEY not in ''.join(p.read_text(encoding='utf-8') for p in (tmp_path / 'out').glob('*.[jh]*') if p.suffix in ('.json', '.html'))
+
+
+def test_the_sample_goes_on_after_a_failed_clip_never_asks_it_again_and_ends_red(google, tmp_path):
+    S, env = sample_env(tmp_path)
+    google.posts = [(500, {'error': {'code': 500, 'message': 'internal'}})]
+    assert S.run(env, urlopen=google.urlopen, sleep=lambda s: None, out=lambda s: None) == 1
+    report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
+    assert [f['name'] for f in report['failed']] == ['fighter-stand'] and len(google.paid()) == 5 and report['spent_quoted_usd'] == '2.5632'
+
+
+@pytest.mark.parametrize('over', [{'GOOGLE_VIDEO_SAMPLE_CONFIRM': 'yes'}, {'GITHUB_RUN_ATTEMPT': '2'}, {'GEMINI_API_KEY': ''}, {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': ''},
+                                  {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.30'}])
+def test_the_sample_refuses_before_any_call(google, tmp_path, over):
+    S, env = sample_env(tmp_path, **over)
+    with pytest.raises(SystemExit, match='no call was made'):
+        S.run(env, urlopen=google.urlopen, sleep=lambda s: None, out=lambda s: None)
+    assert google.seen == []
+
+
+def test_the_sample_is_started_only_by_hand_on_main():
+    text = (Path(__file__).resolve().parents[1] / '.github/workflows/google-video-sample.yml').read_text(encoding='utf-8')
+    triggers = text.split('\non:\n')[1].split('\npermissions:')[0]
+    assert triggers.strip().startswith('workflow_dispatch:') and not any(t in triggers for t in ('push', 'schedule', 'pull_request', 'workflow_run'))
+    assert "if: github.ref == 'refs/heads/main'" in text and text.count('secrets.') == 1
