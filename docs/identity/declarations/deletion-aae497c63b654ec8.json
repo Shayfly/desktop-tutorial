@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/contract.py",
+ "deleted_sha256": "145802791c974878e6910998fe03d3aad6e9c1b52f6a5a39989e2223c7e355f6",
+ "reason": "one import line now also brings in still_sends_messages, which keeps a wish to send messages after another channel was given up; nothing is removed (#753)",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
