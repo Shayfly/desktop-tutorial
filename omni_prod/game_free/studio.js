@@ -205,7 +205,7 @@
     g.stageCount = stageImgs.length;
     // The ground of a stage picture: the art manifest declares, per stage, walk_top and walk_bottom (0..1 of the picture's height from the top; declared by the request to the painter, never measured: window.__art.walk[i]).
     // g.groundY(i, frac, fallback) is the world y of the line at frac (0 = the far edge of that band, 1 = the near edge) for the picture of stage i, laid out the way Studio.art.backdrop lays it out on THIS screen
-    // (cover fit, anchored to the BOTTOM; it ignores the camera, so keep g.cam at 0 and zoom 1 on a stage picture; call it every update or draw, never store it), so after a turn or at another size the feet stay on the drawn floor. Without the declaration, while the picture loads, or for a frac that is not a number it returns fallback (the game's own line), else null.
+    // (cover fit, anchored to the BOTTOM; it ignores the camera, so keep g.cam.y at 0 and g.cam.zoom at 1 on a stage picture; call it every update or draw, never store it), so after a turn or at another size the feet stay on the drawn floor. Without the declaration, while the picture loads, or for a frac that is not a number it returns fallback (the game's own line), else null.
     g.groundY = function (i, frac, fallback) {
       var w = (ART.walk || [])[i], im = stageImgs[i], f = frac === undefined ? 1 : frac, fb = typeof fallback === 'number' ? fallback : null;
       if (!w || typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im) || typeof f !== 'number' || !isFinite(f)) return fb;

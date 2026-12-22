@@ -789,6 +789,66 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NRZ40",
+   "what": "the formula for a touch screen is the one that floats the feet (min only)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GROUND_FORMULA = 'Math.max(g.groundY(i, 0, yourLine), Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom))'",
+     "new": "GROUND_FORMULA = 'Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_formula_written_for_the_model_keeps_the_feet_on_the_floor_on_a_phone_held_sideways"
+   ],
+   "expect_failed": [
+    "test_the_formula_written_for_the_model_keeps_the_feet_on_the_floor_on_a_phone_held_sideways"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ41",
+   "what": "the formula takes the near edge and ignores the buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GROUND_FORMULA = 'Math.max(g.groundY(i, 0, yourLine), Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom))'",
+     "new": "GROUND_FORMULA = 'g.groundY(i, 1, yourLine)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_formula_written_for_the_model_keeps_the_feet_on_the_floor_on_a_phone_held_sideways"
+   ],
+   "expect_failed": [
+    "test_the_formula_written_for_the_model_keeps_the_feet_on_the_floor_on_a_phone_held_sideways"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ42",
+   "what": "the formula swaps max and min",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GROUND_FORMULA = 'Math.max(g.groundY(i, 0, yourLine), Math.min(",
+     "new": "GROUND_FORMULA = 'Math.min(g.groundY(i, 0, yourLine), Math.max("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_formula_written_for_the_model_keeps_the_feet_on_the_floor_on_a_phone_held_sideways"
+   ],
+   "expect_failed": [
+    "test_the_formula_written_for_the_model_keeps_the_feet_on_the_floor_on_a_phone_held_sideways"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

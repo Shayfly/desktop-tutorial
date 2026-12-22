@@ -239,6 +239,11 @@ if __name__ == '__main__':
 '''
 
 
+# The line the model is told to stand on a touch screen (stage 0 shown; the model writes its own i and yourLine). The floor decides: never above the far edge of the band, never below the near edge; between them the
+# line of the on-screen buttons (g.H - g.safe.bottom) when it is lower than the near edge. tests/test_game_free_rotate_zoom_browser.py runs THIS text in a browser.
+GROUND_FORMULA = 'Math.max(g.groundY(i, 0, yourLine), Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom))'
+
+
 def art_paths(repository: dict) -> dict:
     """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json, 'sheets': {role: {action: [four paths]}}, 'walk': [the declared band of each stage, see stage_walk]}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
     hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
@@ -457,7 +462,7 @@ def _sprite_note(state: FreeState) -> dict:
                           'A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. Text, the HUD and the buttons stay the kit\'s.')
     note['ground_rule'] = ('Stand every character on the drawn floor: its feet y is g.groundY(i, frac, yourLine), the world y of the walkway band of stage i (frac 0 = the far edge of the band, the top of the floor; frac 1 = the near edge, the bottom of it; '
                            'a missing frac means 1; yourLine is the number your game uses until the picture has loaded or when that stage has no band). Call it in every update or draw and never store the value: the picture can arrive late and the screen can turn. '
-                           'On a phone the near edge can lie under the on-screen buttons: start from frac 0 on a touch screen, or take Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom), so the feet stay above g.H - g.safe.bottom. '
+                           f'On a touch screen the near edge can lie under the on-screen buttons: stand on {GROUND_FORMULA} (the floor decides: on a small phone held sideways the feet can be inside the button area, never above the floor). '
                            'It ignores the camera: keep g.cam.y at 0 and g.cam.zoom at 1 when standing on a stage picture. '
                            'Never a fixed number for the ground: after the screen turns or at another size a fixed number floats in the air or sinks into the floor.')
     note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '

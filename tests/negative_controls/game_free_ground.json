@@ -271,8 +271,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "start from frac 0 on a touch screen, or take",
-     "new": "or take"
+     "old": "On a touch screen the near edge can lie under the on-screen buttons: stand on",
+     "new": "Stand on"
     }
    ],
    "targets": [
@@ -336,6 +336,91 @@
     "test_a_walk_the_page_cannot_use_is_refused_loudly[0]",
     "test_a_walk_the_page_cannot_use_is_refused_loudly[]",
     "test_a_walk_the_page_cannot_use_is_refused_loudly[False]"
+   ]
+  },
+  {
+   "id": "GR20",
+   "what": "the change road says g.cam at 0 (it holds g.cam.x too)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "keep g.cam.y at 0 and g.cam.zoom at 1)",
+     "new": "keep g.cam at 0 and zoom 1)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_change_road_tells_the_model_that_g_groundY_exists"
+   ],
+   "expect_failed": [
+    "test_the_change_road_tells_the_model_that_g_groundY_exists"
+   ]
+  },
+  {
+   "id": "GR21",
+   "what": "the change road lets the model store the line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "call it in every update or draw, never store it;",
+     "new": "call it once;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_change_road_tells_the_model_that_g_groundY_exists"
+   ],
+   "expect_failed": [
+    "test_the_change_road_tells_the_model_that_g_groundY_exists"
+   ]
+  },
+  {
+   "id": "GR22",
+   "what": "the change road does not say what frac means",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "frac 0 is the far edge of the floor, 1 the near edge, a missing frac is 1;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_change_road_tells_the_model_that_g_groundY_exists"
+   ],
+   "expect_failed": [
+    "test_the_change_road_tells_the_model_that_g_groundY_exists"
+   ]
+  },
+  {
+   "id": "GR23",
+   "what": "the formula for a touch screen is the one that floats the feet (min only)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GROUND_FORMULA = 'Math.max(g.groundY(i, 0, yourLine), Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom))'",
+     "new": "GROUND_FORMULA = 'Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_formula_for_a_touch_screen_lets_the_floor_decide"
+   ],
+   "expect_failed": [
+    "test_the_formula_for_a_touch_screen_lets_the_floor_decide"
+   ]
+  },
+  {
+   "id": "GR24",
+   "what": "the rule promises the feet above the button line again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "(the floor decides: on a small phone held sideways the feet can be inside the button area, never above the floor)",
+     "new": "so the feet stay above g.H - g.safe.bottom"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ],
+   "expect_failed": [
+    "test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
    ]
   }
  ]

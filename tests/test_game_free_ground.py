@@ -80,7 +80,7 @@ def test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_ca
     assert 'frac 0 = the far edge' in rule and 'frac 1 = the near edge' in rule                       # which end is which
     assert 'a missing frac means 1' in rule                                                          # the default is told, not left to be found
     assert 'every update or draw and never store the value' in rule                                  # the picture arrives late and the screen turns
-    assert 'g.H - g.safe.bottom' in rule and 'start from frac 0 on a touch screen' in rule           # the near edge can be under the buttons
+    assert 'the near edge can lie under the on-screen buttons' in rule and B.GROUND_FORMULA in rule and 'the floor decides' in rule and 'never above the floor' in rule  # the near edge can be under the buttons
     assert 'keep g.cam.y at 0 and g.cam.zoom at 1' in rule                                            # the line ignores the camera
 
 
@@ -88,7 +88,10 @@ def test_the_change_road_tells_the_model_that_g_groundY_exists():
     from omni_prod.game_free import edit as GE
     _, _, files = built(Transport())
     use = GE._existing_art(files)['use']
-    assert 'g.groundY(i, frac, fallback)' in use and 'never store it' in use and 'g.hero()' in use
+    assert 'g.groundY(i, frac, fallback)' in use and 'g.hero()' in use
+    assert 'call it in every update or draw, never store it' in use                                   # the picture arrives late and the screen turns
+    assert 'frac 0 is the far edge of the floor, 1 the near edge, a missing frac is 1' in use
+    assert 'keep g.cam.y at 0 and g.cam.zoom at 1' in use                                             # g.cam.x moves the world sideways in a side game: it is not for the model to hold at 0
 
 
 @pytest.mark.parametrize('stages', [5, 'x', {'path': 'a'}, 0])
@@ -98,3 +101,8 @@ def test_an_art_file_whose_stages_are_not_a_list_is_refused_loudly(stages):
     art['stages'] = stages
     with pytest.raises(ValueError, match='stages is a list'):
         B.art_paths(dict(files, **{'.omni/art.json': json.dumps(art)}))
+
+
+def test_the_formula_for_a_touch_screen_lets_the_floor_decide():
+    f = B.GROUND_FORMULA
+    assert f.startswith('Math.max(g.groundY(i, 0, yourLine), Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom))')

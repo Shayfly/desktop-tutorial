@@ -283,6 +283,22 @@ class TurningThePhone(unittest.TestCase):
                 page.evaluate('(w) => { window.__art.walk[0] = w; }', bad)
                 self.assertEqual(page.evaluate("() => window.__probeG.groundY(0, 1, 7)"), 7, bad)
 
+    def test_the_formula_written_for_the_model_keeps_the_feet_on_the_floor_on_a_phone_held_sideways(self):
+        from omni_prod.game_free import builder as B
+        two = game().replace("move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'a' }]", "move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'a' }, { name: 'action2', label: 'B', aria: 'b' }]")
+        script = "() => { const g = window.__probeG, i = 0, yourLine = 7; return { got: %s, far: g.groundY(0, 0, 7), near: g.groundY(0, 1, 7), line: g.H - g.safe.bottom, bottom: g.safe.bottom }; }" % B.GROUND_FORMULA
+        for size in ((844, 390), (568, 320), (667, 375), (740, 360), PHONE):
+            with self.subTest(size=size), with_stage(DECLARED_BAND, size, two) as page:
+                r = page.evaluate(script)
+                self.assertGreater(r['bottom'], 0, 'the buttons are on the screen: the test is not vacuous')
+                self.assertGreaterEqual(r['got'], r['far'] - 1e-6, 'never above the floor')
+                self.assertLessEqual(r['got'], r['near'] + 1e-6, 'never below the near edge')
+                self.assertAlmostEqual(r['got'], max(r['far'], min(r['near'], r['line'])), places=3)
+        with with_stage(DECLARED_BAND, (844, 390), two) as page:                       # the button line is above the far edge of the floor here: Math.min alone would float the feet, the max keeps them down
+            r = page.evaluate(script)
+            self.assertLess(r['line'], r['far'], 'the sideways phone has its button line above the floor')
+            self.assertAlmostEqual(r['got'], r['far'], places=3)
+
     def test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing(self):
         art = {'stages': ['assets/148ai-stage-1.png', 'assets/148ai-stage-2.png', 'assets/148ai-stage-3.png'], 'walk': [GROUND_ART['walk'][0]] * 3}
         with with_stage(art, PHONE) as page:                    # stage 3 is declared but its file is not served: it never loads
@@ -362,7 +378,7 @@ def _png(w, h):
 
 
 @contextlib.contextmanager
-def with_stage(art, size):
+def with_stage(art, size, code=None):
     """The page over HTTP with one stage picture (200 x 100) and the given art manifest, started, in a phone of `size`."""
     import tempfile
     from pathlib import Path
@@ -371,7 +387,7 @@ def with_stage(art, size):
         for n in (1, 2):                                        # stage 3 and up are declared by some tests and never served: they never load
             (Path(d) / 'assets' / f'148ai-stage-{n}.png').write_bytes(_png(200, 100))
         with mock.patch.object(assemble, 'check_code', lambda c: []):
-            (Path(d) / 'index.html').write_text(assemble.build_page(game().replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }"), title='t', lang='en', art=art), encoding='utf-8')
+            (Path(d) / 'index.html').write_text(assemble.build_page((code or game()).replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }"), title='t', lang='en', art=art), encoding='utf-8')
         server, url = P.serve_dir(d)
         browser = P._launch(p)
         try:
@@ -392,6 +408,7 @@ GROUND = """([i, frac, fb]) => { const g = window.__probeG, ih = 100, iw = 200, 
 
 
 GROUND_ART = {'stages': ['assets/148ai-stage-1.png'], 'walk': [{'walk_top': 0.5, 'walk_bottom': 0.9}]}
+DECLARED_BAND = {'stages': ['assets/148ai-stage-1.png'], 'walk': [{'walk_top': 0.67, 'walk_bottom': 0.95}]}       # what game_studio_art declares
 
 
 if __name__ == '__main__':
