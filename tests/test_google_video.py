@@ -511,7 +511,7 @@ def test_the_sample_makes_two_fighters_and_a_street_in_the_chosen_look_under_thr
     assert frames == [2, 2, 2, 2, 1, 2]                                                      # the fall does not return to the stance
     sent = [json.dumps(s[2]) for s in google.seen if s[0] == 'POST']                          # 3 drawings and 6 clips: each says its own look, never the other
     other = next(k for k in S.LOOKS if k != look)
-    assert len(sent) == 9 and all(any(t in p for t in S.LOOKS[look][1:]) and not any(t in p for t in S.LOOKS[other][1:]) for p in sent)
+    assert len(sent) == 9 and all(any(S.LOOKS[look][k] in p for k in ('style', 'keep')) and not any(S.LOOKS[other][k] in p for k in ('style', 'keep', 'person')) for p in sent)
     page = (tmp_path / 'out/index.html').read_text(encoding='utf-8')
     assert '<video src="hero-combo.mp4"' in page and title in page
     assert KEY not in ''.join(p.read_text(encoding='utf-8') for p in (tmp_path / 'out').glob('*.[jh]*') if p.suffix in ('.json', '.html'))
@@ -544,8 +544,43 @@ def test_the_texts_carry_what_the_first_sample_taught_and_name_no_game():
     assert all('80 percent' in S.PICTURES[n][1] and 'wide empty margins' in S.PICTURES[n][1] for n in ('hero', 'rival'))
     assert 'less than half a second' in texts['hero-combo'] and 'never in slow motion' in texts['rival-fall']
     assert all('camera is locked' in c[4] for c in S.CLIPS)
-    everything = ' '.join([*texts.values(), S.SEEN, *(t for look in S.LOOKS.values() for t in look[1:])]).lower()
+    everything = ' '.join([*texts.values(), S.SEEN, S.LIGHT, S.UNLIT, *(t for look in S.LOOKS.values() for t in look.values())]).lower()
     assert not any(name in everything for name in ('tekken', 'street fighter', 'mortal kombat', 'king of fighters', 'namco', 'capcom', 'snk', 'ryu'))
+
+
+@pytest.mark.parametrize('look', ['realistic-3d', 'arcade-90s'], ids=['3d', '90s'])
+def test_no_text_about_a_fighter_reaches_the_street_and_the_violent_text_only_two_clips(google, tmp_path, look):
+    """The requests as they were sent, not the constants: a fighter drawn into the empty street would spoil a paid run."""
+    S, env = sample_env(tmp_path, GOOGLE_VIDEO_SAMPLE_LOOK=look)
+    assert sample(S, env, google) == 0
+    sent = [json.dumps(s[2]) for s in google.seen if s[0] == 'POST']
+    hero, rival, street, *moves, loop = sent
+    text = S.LOOKS[look]
+    assert text['person'] in hero and text['person'] in rival and S.UNLIT in hero and S.UNLIT in rival
+    for request in (street, loop):
+        assert not any(t in request for t in (text['person'], S.UNLIT, S.FRAMED, S.ALONE, S.STILL, S.FAST))
+        assert not any(w in request.lower() for w in ('fight', 'skin', 'muscle', 'hair', 'pose', 'silhouette', 'fists', 'the man', 'the character'))
+    assert all(S.LIGHT in p and 'left' in p for p in (hero, rival, street)) and 'warm lamps on the left' in street
+    if text['action']:
+        assert [text['action'] in p for p in (*moves, loop)] == [False, False, True, False, True, False]
+    assert not any('dramatic pose' in p for p in (moves[0], moves[1], moves[3], loop))
+
+
+@pytest.mark.parametrize('typed,right', [('{} ', True), (' {}', True), ('\u00a0{}\n', True), ('{}.', False), ('x {}', False), ('', False)],
+                         ids=['after', 'before', 'nbsp', 'dot', 'word', 'empty'])
+def test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does(google, tmp_path, typed, right):
+    S, env = sample_env(tmp_path)
+    earlier = known_runs(one_run('success'))
+    for confirm, again in ((typed.format(S.CONFIRM), S.ANOTHER), (S.CONFIRM, typed.format(S.ANOTHER)), (S.CONFIRM.lower(), S.ANOTHER), (S.CONFIRM, S.ANOTHER.lower())):
+        lower = S.CONFIRM.lower() == confirm or S.ANOTHER.lower() == again
+        before = len(google.seen)
+        env.update(GOOGLE_VIDEO_SAMPLE_CONFIRM=confirm, GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN=again)
+        if right and not lower:
+            assert sample(S, env, google, github=earlier) == 0 and len(google.seen) > before
+        else:
+            with pytest.raises(SystemExit, match='REFUSED'):
+                sample(S, env, google, github=earlier)
+            assert len(google.seen) == before
 
 
 def test_a_second_sample_needs_its_own_text(google, tmp_path):
@@ -640,6 +675,8 @@ def test_the_sample_is_started_only_by_hand_on_main():
     assert "if: github.ref == 'refs/heads/main'" in text
     assert text.count('secrets.') == 2 and "GEMINI_API_KEY_IS_SET: ${{ secrets.GEMINI_API_KEY != '' }}" in text       # the key itself: the paid step only
     from scripts import google_video_sample as S
-    look = yaml.safe_load(text)[True]['workflow_dispatch']['inputs']['look']
+    inputs = yaml.safe_load(text)[True]['workflow_dispatch']['inputs']
+    look = inputs['look']
+    assert all(i['required'] for i in inputs.values()) and S.CONFIRM in inputs['confirm']['description'] and S.ANOTHER in inputs['another_run']['description']
     assert (look['type'], look['default'], look['options']) == ('choice', 'realistic-3d', list(S.LOOKS)) and text.count('SAMPLE_LOOK: ${{ inputs.look }}') == 2
     assert f"- name: '{S.PAID_STEP}'" in text and text.index('--check') < text.index(S.PAID_STEP)

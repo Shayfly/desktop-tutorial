@@ -15,9 +15,9 @@ on:
         type: string
         required: true
       another_run:
-        description: 'אישור להרצה נוספת. להקליד בדיוק: PAY AGAIN'
+        description: 'חובה בכל הרצה. להקליד בדיוק: PAY AGAIN'
         type: string
-        required: false
+        required: true
       look:
         description: 'סגנון: תלת-ממד ריאליסטי או ארקייד שנות ה-90'
         type: choice

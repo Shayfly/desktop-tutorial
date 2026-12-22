@@ -47,27 +47,29 @@ FREE_PAUSE_SECONDS = 20         # times the number of the try
 FREE_UNTIL_SECONDS = 45 * 60    # no new try after this long: the other clips and the upload need the rest of the job
 # No name of a game, a character or a company goes to Google: the look is described. What the first sample taught is in the texts: the line under
 # the feet of the drawing stayed in every clip, a fist left the picture, another person's hand and blood were added, the blows were slow.
-LOOKS = {         # look: (title of the page, how it is drawn, how a clip keeps it)
-    'realistic-3d': (
-        'תלת-ממד ריאליסטי',
-        'Photorealistic real-time 3D render of a modern fighting game of the highest production quality: realistic skin with pores and sweat, real cloth with folds '
-        'and seams, defined muscles, individual strands of hair, physically based materials. Cinematic night light: a warm street light from the side and a cold '
-        'light from behind that draws the edges.',
-        'Keep the photorealistic 3D look of the first image in every frame.'),
-    'arcade-90s': (
-        'ארקייד שנות ה-90',
-        'Professional hand-drawn 2D art of a top 1990s arcade fighting game: rich hand painting, sharp dark outlines, cel shading in several clear steps, '
-        'saturated colors, a strong readable silhouette and a dramatic pose. Night light: a warm street light from the side and a cold light from behind that draws the edges.',
-        'Keep the hand-drawn 2D arcade look of the first image in every frame: sharp outlines, stepped shading, saturated colors, never a 3D render. Crisp '
-        'animation from one strong dramatic pose to the next.'),
+LOOKS = {         # `style` and `keep` go to every drawing and clip; `person` to the drawings of the fighters, `action` to the two violent clips: never to the street
+    'realistic-3d': {
+        'title': 'תלת-ממד ריאליסטי',
+        'style': 'Photorealistic 3D render of the highest production quality, as in a modern video game: physically based materials, fine surface detail, cinematic light.',
+        'keep': 'Keep the photorealistic 3D look of the first image in every frame.',
+        'person': 'A fighter of a fighting game: realistic skin with pores and sweat, real cloth with folds and seams, defined muscles, individual strands of hair.',
+        'action': ''},
+    'arcade-90s': {
+        'title': 'ארקייד שנות ה-90',
+        'style': 'Professional hand-drawn 2D art of a top 1990s arcade game: rich hand painting, sharp dark outlines, cel shading in several clear steps, saturated colors.',
+        'keep': 'Keep the hand-drawn 2D arcade look of the first image in every frame: sharp outlines, stepped shading, saturated colors, never a 3D render.',
+        'person': 'A fighter of a fighting game: a strong readable silhouette and a dramatic pose.',
+        'action': 'Crisp animation from one strong dramatic pose to the next.'},
 }
+LIGHT = 'Night light: a warm street lamp from the left side of the picture, and cold light from the right and from behind that draws the edges.'
+UNLIT = 'This light falls on the character only: the green behind gets no light, no glow and no gradient.'
 SEEN = 'Seen exactly from the side, camera at eye level. An original design that copies no existing character, game or real person.'
 ALONE = ('Only this one character: no other person, no hand, arm or leg of anyone else coming into the picture, no blood, no text. The background is one flat, even, '
          'pure green (#00FF00) to all four edges: no floor, no ground line, no shadow and no reflection on the green, nothing green on the character.')
 FRAMED = 'The whole body is in the middle of the wide picture and fills about 80 percent of its height, with wide empty margins on the left and on the right.'
 STILL = ('The camera is locked: no pan, no zoom, no cut. The character stays in the middle, at the same size, and no part of the body ever leaves the picture. '
          f'{ALONE}')
-FAST = ('Fast, sharp and heavy, at real fighting speed, never in slow motion: a very short wind-up, each blow lands in less than half a second with the weight of the '
+FAST = ('Fast, sharp and heavy, at real fighting speed, never in slow motion: a very short wind-up, each strike snaps to full extension in less than half a second with the weight of the '
         'whole body behind it, and an immediate return to the fighting stance.')
 PICTURES = {      # name: (ratio, prompt after the look)
     'hero': ('16:9', 'One adult man of about 30, athletic, short dark curly hair and a short beard, a worn dark blue sleeveless jacket over a bare chest, black '
@@ -75,8 +77,8 @@ PICTURES = {      # name: (ratio, prompt after the look)
                      f'{FRAMED} {ALONE}'),
     'rival': ('16:9', 'One adult man of about 45, very large and heavy, shaved head and a grey beard, a dark red leather vest, thick bare arms, grey work trousers, '
                       f'a wide belt, brown boots. He faces left in a low fighting stance, both fists up. {FRAMED} {ALONE}'),
-    'street': ('16:9', 'The stage of a fight: a city street at night after rain, lit food stalls with steam rising, warm lamps on one side, cold light from '
-                       'the far end, a cloth flag, a traffic light, wet asphalt with reflections, a few people far behind the stalls. An empty flat floor along the whole '
+    'street': ('16:9', 'An empty game background: a city street at night after rain, lit food stalls with steam rising, warm lamps on the left, cold light from '
+                       'the right and the far end, a cloth flag, a traffic light, wet asphalt with reflections, a few people far behind the stalls. An empty flat floor along the whole '
                        'bottom third, nobody in front, no readable text.'),
 }
 CLIPS = (         # role, picture (first and last frame), seconds, ratio, description before the look
@@ -90,6 +92,7 @@ CLIPS = (         # role, picture (first and last frame), seconds, ratio, descri
     ('street-loop', 'street', 8, '16:9', 'The street is alive: steam rises from the stalls, the flag waves in the wind, the traffic light changes, the reflections on the wet '
                                          'asphalt shimmer, people walk past far in the back. The floor in front stays empty. The camera is locked and does not move.'),
 )
+VIOLENT = ('hero-combo', 'rival-fall')
 ENDS_ELSEWHERE = ('rival-fall',)         # no last frame: every other clip ends on the picture it began with
 
 
@@ -128,10 +131,20 @@ def without_green(source: pathlib.Path, target: pathlib.Path) -> None:
            '[plain][figure]overlay=shortest=1,format=yuv420p', '-an', '-c:v', 'libx264', '-crf', '18', '-movflags', '+faststart', str(target))
 
 
+def picture_prompt(name, look) -> str:
+    text = LOOKS[look]
+    fighter = [] if name == 'street' else [text['person'], UNLIT]
+    return ' '.join([text['style'], *fighter[:1], LIGHT, *fighter[1:], SEEN, PICTURES[name][1]])
+
+
+def clip_text(role, description, look) -> str:
+    text = LOOKS[look]
+    return ' '.join(t for t in (description, text['keep'], text['action'] if role in VIOLENT else '') if t)
+
+
 def picture_requirement(name, look):
-    ratio, prompt = PICTURES[name]
     return CapabilityRequirement(f'sample-{name}', 'media.image.generate', 'the first video sample', True,
-                                 constraints={'prompt': f'{LOOKS[look][1]} {SEEN} {prompt}', 'aspect_ratio': ratio})
+                                 constraints={'prompt': picture_prompt(name, look), 'aspect_ratio': PICTURES[name][0]})
 
 
 def plan_usd(images, resolution, look) -> Decimal:
@@ -146,7 +159,7 @@ def plan_usd(images, resolution, look) -> Decimal:
 
 
 def page(report) -> str:
-    title = 'דוגמת וידאו: ' + LOOKS[report['look']][0]
+    title = 'דוגמת וידאו: ' + LOOKS[report['look']]['title']
     rows = ''.join(
         f'<figure><figcaption>{html.escape(r["name"])}: {html.escape(r.get("note", ""))}</figcaption>'
         + (f'<video src="{r["file"]}" autoplay loop muted controls playsinline></video>' if r['file'].endswith('.mp4') else
@@ -161,7 +174,8 @@ def page(report) -> str:
 
 def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, keyed=without_green, check=False) -> int:
     """`check`: every refusal, then stop before the first call (the workflow's step before the paid one)."""
-    if env.get('GOOGLE_VIDEO_SAMPLE_CONFIRM') != CONFIRM:
+    # a phone adds a space after a word: spaces around the two texts do not matter, everything else is exact
+    if (env.get('GOOGLE_VIDEO_SAMPLE_CONFIRM') or '').strip() != CONFIRM:
         raise SystemExit(f'REFUSED: the confirmation text is {CONFIRM!r}; no call was made')
     look = env.get('GOOGLE_VIDEO_SAMPLE_LOOK')
     if look not in LOOKS:
@@ -170,7 +184,7 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         raise SystemExit('REFUSED: a re-run would pay again; start a new run on purpose; no call was made')
     if not shutil.which('ffmpeg') and keyed is without_green:
         raise SystemExit('REFUSED: ffmpeg is not installed; no call was made')
-    if env.get('GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN') != ANOTHER and earlier_runs(env, github):
+    if (env.get('GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN') or '').strip() != ANOTHER and earlier_runs(env, github):
         raise SystemExit(f'REFUSED: the sample already ran once; another run needs the owner and the text {ANOTHER!r}; no call was made')
     if not str(env.get('GEMINI_API_KEY', '')).strip():
         raise SystemExit('REFUSED: GEMINI_API_KEY is not set; no call was made')
@@ -232,7 +246,7 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         while clip is None:
             tries += 1
             try:
-                clip = GV.make_clip(studio, role=role, first_frame=drawn[picture], last_frame=None if role in ENDS_ELSEWHERE else drawn[picture], description=f'{description} {LOOKS[look][2]}',
+                clip = GV.make_clip(studio, role=role, first_frame=drawn[picture], last_frame=None if role in ENDS_ELSEWHERE else drawn[picture], description=clip_text(role, description, look),
                                     seconds=seconds, aspect_ratio=ratio, shows_person=False)
             except GV.VideoError as exc:
                 row = journal.find(GV.video_prefix(BUILD) + role)

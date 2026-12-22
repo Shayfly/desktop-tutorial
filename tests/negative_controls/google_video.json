@@ -244,7 +244,7 @@
    "mutations": [
     {
      "file": "scripts/google_video_sample.py",
-     "old": "    if env.get('GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN') != ANOTHER and earlier_runs(env, github):",
+     "old": "    if (env.get('GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN') or '').strip() != ANOTHER and earlier_runs(env, github):",
      "new": "    if False:"
     }
    ],
@@ -552,8 +552,8 @@
    "mutations": [
     {
      "file": "scripts/google_video_sample.py",
-     "old": "f'{LOOKS[look][1]} {SEEN} {prompt}'",
-     "new": "f'{LOOKS[\"realistic-3d\"][1]} {SEEN} {prompt}'"
+     "old": "constraints={'prompt': picture_prompt(name, look),",
+     "new": "constraints={'prompt': picture_prompt(name, 'realistic-3d'),"
     }
    ],
    "targets": [
@@ -569,7 +569,7 @@
    "mutations": [
     {
      "file": "scripts/google_video_sample.py",
-     "old": "description=f'{description} {LOOKS[look][2]}'",
+     "old": "description=clip_text(role, description, look)",
      "new": "description=description"
     }
    ],
@@ -579,6 +579,79 @@
    "expect_failed": [
     "test_the_sample_makes_two_fighters_and_a_street_in_the_chosen_look_under_three_dollars[3d]",
     "test_the_sample_makes_two_fighters_and_a_street_in_the_chosen_look_under_three_dollars[90s]"
+   ]
+  },
+  {
+   "id": "GV33",
+   "what": "the text about the fighter goes to the empty street too",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "fighter = [] if name == 'street' else [text['person'], UNLIT]",
+     "new": "fighter = [text['person'], UNLIT]"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_no_text_about_a_fighter_reaches_the_street_and_the_violent_text_only_two_clips"
+   ],
+   "expect_failed": [
+    "test_no_text_about_a_fighter_reaches_the_street_and_the_violent_text_only_two_clips[3d]",
+    "test_no_text_about_a_fighter_reaches_the_street_and_the_violent_text_only_two_clips[90s]"
+   ]
+  },
+  {
+   "id": "GV34",
+   "what": "the dramatic poses go to the quiet loops and the street too",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "text['action'] if role in VIOLENT else ''",
+     "new": "text['action']"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_no_text_about_a_fighter_reaches_the_street_and_the_violent_text_only_two_clips"
+   ],
+   "expect_failed": [
+    "test_no_text_about_a_fighter_reaches_the_street_and_the_violent_text_only_two_clips[90s]"
+   ]
+  },
+  {
+   "id": "GV35",
+   "what": "a space that the phone added after the first text refuses the run",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "(env.get('GOOGLE_VIDEO_SAMPLE_CONFIRM') or '').strip() != CONFIRM",
+     "new": "(env.get('GOOGLE_VIDEO_SAMPLE_CONFIRM') or '') != CONFIRM"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does"
+   ],
+   "expect_failed": [
+    "test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does[after]",
+    "test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does[before]",
+    "test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does[nbsp]"
+   ]
+  },
+  {
+   "id": "GV36",
+   "what": "a space that the phone added after the second text refuses the run",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "(env.get('GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN') or '').strip() != ANOTHER",
+     "new": "(env.get('GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN') or '') != ANOTHER"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does"
+   ],
+   "expect_failed": [
+    "test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does[after]",
+    "test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does[before]",
+    "test_a_space_around_the_two_texts_does_not_matter_and_everything_else_does[nbsp]"
    ]
   }
  ]
