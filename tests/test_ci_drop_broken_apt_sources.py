@@ -139,7 +139,7 @@ class Workflows(unittest.TestCase):
                         calls = [i for i, ln in enumerate(lines) if ln == CALL]
                         self.assertEqual(len(calls), 1, lines)
                         self.assertLess(calls[0], hit_at, 'the call must come first')
-        self.assertGreaterEqual(seen, 22, 'the 21 playwright install steps and the neon bootstrap apt-get update')
+        self.assertGreaterEqual(seen, 23, 'the 22 playwright install steps (the free-game playtest job is the 22nd) and the neon bootstrap apt-get update')
 
     def test_the_frozen_files_are_not_touched(self):
         for name in ('148ai-rebuild-safe-rollback-images.yml', 'deploy-worker.yml'):

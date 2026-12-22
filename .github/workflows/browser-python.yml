@@ -459,6 +459,62 @@ jobs:
         run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom      # 2026-12-21: + the 13 controls of the pad's look (tests/negative_controls/game_free_controls_look.json), each one test file of 8 tests, 3-12 s each
         # 2026-12-21 (the HUD line): + the 25 controls of tests/negative_controls/game_free_hud_line.json, measured with two workers on the three specs together: see the pull request
 
+  # The free game's playtest pass (2026-12-21, OMNI_GAME_PLAYTEST, the owner's account; new task to upgrade what the customer sees): the game turned sideways mid-play,
+  # tapped fast and pinched, in real Chromium (tests/test_game_free_playtest_browser.py) and its browser controls (tests/negative_controls/game_free_playtest.json). A job of its own, so
+  # `game-free` (85 minutes, its steps already sum to 84) is not raised. The limit is the sum of the step limits: 9 + 8 + 14 + 1 = 32, rounded up to 36. A skip fails here.
+  game-free-playtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the playtest tests cannot run"
+          exit 1
+      - name: Playtest tests
+        timeout-minutes: 8
+        run: python -m pytest -q -rs -s --junitxml=playtest.xml tests/test_game_free_playtest_browser.py tests/test_game_free_playtest.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('playtest.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=game-free-playtest::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser, playtest)
+        if: always()
+        timeout-minutes: 14
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_free_playtest game_free_playtest_shots
+
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages
   # whose actions are below the fold, on pages that render late or change by themselves, and on pages with external
