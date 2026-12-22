@@ -321,10 +321,11 @@ class RoutedModelGateway:
             raise ModelGatewayError('stage routing needs these catalog models enabled with a key on the worker: '
                                     + ', '.join(missing))
         for task, stage in plan.stages.items():
-            if stage.effort is not None:         # a model that takes no effort raises now, not in the middle of the build
-                for name in stage.all_models():
+            for name in stage.all_models():      # a model that takes no effort raises now, not in the middle of the build
+                effort = stage.effort_of(name)
+                if effort is not None:
                     ep = have[name].endpoint
-                    validate_effort(stage.effort, api_style=ep.api_style, model=ep.model)
+                    validate_effort(effort, api_style=ep.api_style, model=ep.model)
         self.stage_plan = plan
         self.stage_calls = {}
         return plan.evidence()
@@ -356,7 +357,7 @@ class RoutedModelGateway:
             if exact:      # the call keeps the cap it stated (clamped to the model's own floor and maximum only)
                 out_tokens = _exact_output_tokens(requested, model)
             cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
-            effort = plan.effort_for(task)
+            effort = plan.effort_for(task, name)      # per model: a fallback keeps the level it had before
             endpoint = dataclasses.replace(model.endpoint, effort=effort) if effort else model.endpoint
             out.append((ProviderRoute(endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
         return out

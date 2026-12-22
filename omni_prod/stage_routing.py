@@ -10,11 +10,13 @@ same request built the normal way. This module is that choice and nothing else. 
 The plan is code, not configuration: a reviewed constant, read the same way by every branch (CLAUDE.md section 4).
 
   architecture  claude-fable-5-2   art direction; Opus is the fallback if it fails
-  codegen       claude-opus-5-5    the site code
+  codegen       claude-opus-5-6    the site code, at effort CODEGEN_EFFORT; claude-opus-5-5 and then claude-fable-5-2 (both at
+                                   effort low, as before) are the fallbacks (the owner, 2026-12-22)
   review        claude-opus-5-5    text QA review
                 claude-sonnet-5-5  review with images; Gemini 3.8 Flash is the planned fallback
-  repair        claude-sonnet-5-5  the first repair call; claude-opus-5-5 from the second repair call on (a second repair
-                                   call exists only because the first one did not make the checks pass)
+  repair        claude-sonnet-5-6  the first repair call, with claude-sonnet-5-5 as its fallback (the owner, 2026-12-22);
+                                   claude-opus-5-5 from the second repair call on (a second repair call exists only
+                                   because the first one did not make the checks pass)
 
 Rules the plan keeps:
   * A staged task is served ONLY by its named models. No silent default: a model that is missing from the worker's
@@ -41,7 +43,21 @@ STAGE_ROUTING_MODES = ('off', 'owner')
 FABLE = 'anthropic-claude-fable-5-2'
 OPUS = 'anthropic-claude-opus-5-5'
 SONNET = 'anthropic-claude-sonnet-5-5'
+OPUS_5_6 = 'anthropic-claude-opus-5-6'
+SONNET_5_6 = 'anthropic-claude-sonnet-5-6'
 GEMINI_FLASH = 'gemini-3-8-flash'
+
+# How hard the code writer thinks (the owner, 2026-12-22: from low to medium). THE one place to go back: 'low' here is the
+# whole return. An answer that is all thinking is also retried once at low by itself (model_gateway.EXHAUSTED_RETRY_EFFORT).
+CODEGEN_EFFORT = 'medium'
+# Sonnet 5.5 repairs with its up-front thinking off (between_tools); on 5.6 thinking can not be turned off (a 400), so the
+# lowest effort is the nearest to what the first repair did before.
+FIRST_REPAIR_EFFORT = 'low'
+# Who repairs from the second repair call on. THE one place to change it: OPUS_5_6 here is the whole move (the owner has not
+# decided it, 2026-12-22); Opus 5.5 and Sonnet 5.5 then follow it as fallbacks. Opus 5.5 is sent no effort, which is its
+# default medium; Opus 5.6 would be sent the same level by name.
+LATER_REPAIR_MODEL = OPUS
+LATER_REPAIR_EFFORT_5_6 = 'medium'
 
 
 @dataclass(frozen=True)
@@ -52,6 +68,7 @@ class Stage:
     escalate_after: int = 0
     image_models: tuple[str, ...] = ()           # when set, use this order for calls with images
     effort: str | None = None                    # output_config.effort for every model of the stage; None = not sent
+    model_effort: tuple[tuple[str, str], ...] = ()   # (endpoint name, effort): this model's own level, instead of `effort`
 
     def __post_init__(self):
         if not self.first or self.max_tokens_floor < 1 or self.escalate_after < 0:
@@ -60,6 +77,13 @@ class Stage:
             raise ValueError(f'effort must be one of {list(ANTHROPIC_EFFORT_LEVELS)}, not {self.effort!r}')
         if bool(self.after) != bool(self.escalate_after):
             raise ValueError('`after` and `escalate_after` are set together')
+        for name, level in self.model_effort:
+            if name not in self.all_models() or level not in ANTHROPIC_EFFORT_LEVELS:
+                raise ValueError(f'model_effort names a model of the stage and one of {list(ANTHROPIC_EFFORT_LEVELS)}, '
+                                 f'not {name!r}: {level!r}')
+
+    def effort_of(self, model: str) -> str | None:
+        return dict(self.model_effort).get(model, self.effort)
 
     def models(self, calls_before: int) -> tuple[str, ...]:
         return self.after if self.after and calls_before >= self.escalate_after else self.first
@@ -68,13 +92,21 @@ class Stage:
         return tuple(dict.fromkeys(self.first + self.after + self.image_models))
 
 
+def repair_stage(later: str) -> Stage:
+    efforts = ((SONNET_5_6, FIRST_REPAIR_EFFORT),) + (((OPUS_5_6, LATER_REPAIR_EFFORT_5_6),) if later == OPUS_5_6 else ())
+    return Stage(first=(SONNET_5_6, SONNET, OPUS), model_effort=efforts,
+                 after=tuple(dict.fromkeys((later, OPUS, SONNET))), escalate_after=1, max_tokens_floor=8000)
+
+
 MEASUREMENT_PLAN: dict[str, Stage] = {
     'architecture': Stage(first=(FABLE, OPUS), max_tokens_floor=16000),
     # effort 'low': bld_21b7922e (2026-12-13) ended codegen on Opus 5.5 and then Fable 5.2 with 128000 output tokens and no
     # text (stop_reason=max_tokens). Adaptive thinking can not be turned off on either model; effort is the only lever.
-    'codegen': Stage(first=(OPUS, FABLE), max_tokens_floor=32000, effort='low'),
+    # The stage's 'low' therefore stays for the two fallbacks; only the 5.6 code writer thinks at CODEGEN_EFFORT.
+    'codegen': Stage(first=(OPUS_5_6, OPUS, FABLE), model_effort=((OPUS_5_6, CODEGEN_EFFORT),),
+                     max_tokens_floor=32000, effort='low'),
     'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=(SONNET, GEMINI_FLASH)),
-    'repair': Stage(first=(SONNET, OPUS), after=(OPUS, SONNET), escalate_after=1, max_tokens_floor=8000),
+    'repair': repair_stage(LATER_REPAIR_MODEL),
 }
 
 
@@ -92,8 +124,8 @@ class StagePlan:
             return stage.image_models
         return stage.models(calls_before)
 
-    def effort_for(self, task: str) -> str | None:
-        return self.stages[task].effort
+    def effort_for(self, task: str, model: str) -> str | None:
+        return self.stages[task].effort_of(model)
 
     def floor_for(self, task: str) -> int:
         return self.stages[task].max_tokens_floor
@@ -106,7 +138,8 @@ class StagePlan:
                 'stages': {t: {'models': list(s.first), 'then': list(s.after), 'after_calls': s.escalate_after,
                                'max_tokens_floor': s.max_tokens_floor,
                                **({'image_models': list(s.image_models)} if s.image_models else {}),
-                               **({'effort': s.effort} if s.effort else {})}
+                               **({'effort': s.effort} if s.effort else {}),
+                               **({'model_effort': dict(s.model_effort)} if s.model_effort else {})}
                            for t, s in self.stages.items()}}
 
 
