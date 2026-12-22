@@ -263,22 +263,23 @@ def _without_declined_channels(text: str | None, declined) -> str | None:
     return text
 
 
-_SENDS = re.compile(r"(?<![\u05d0-\u05ea\w])[ושהלב]{0,2}(?:שליחת|שליחה|לשלוח|ישלח|תשלח|ישלחו|שולח|שולחת|שולחים|נשלח|נשלחת|נשלחות|יישלח|תישלח|יקבל|תקבל|יקבלו|מקבל|מקבלת|מקבלים|לקבל|קבלת|תזכורת|תזכורות|"
-                    r"התראה|התראות|אישור|לעדכן|יעדכן|עדכון|עדכונים|להודיע|הודעה|הודעת)(?![\u05d0-\u05ea\w])|"
-                    r"\b(?:send|sends|sending|sent|receive|receives|get|gets|notify|notifies|reminders?|notifications?|confirmations?|alerts?|messages?)\b", re.I)
-# the visitor writes to the business: a contact, nothing the product sends
-_VISITOR_WRITES = re.compile(r"(?<![\u05d0-\u05ea\w])(?:שלחו|כתבו|שלח|כתוב|תשלחו|תכתבו|דברו|צרו\s+קשר|פנו)\s+(?:לנו|אלינו|איתנו|לי|אליי)(?:\s+(?:הודעה|הודעת))?\s+[בה]?(?:וואטסאפ|ווטסאפ|whatsapp|sms)|"
-                             r"\b(?:send|text|message|contact|write\s+to)\s+us\b[^.!?\n]{0,20}(?:whatsapp|sms)", re.I)
 _MESSAGE_CHANNEL = re.compile(r"\bsms\b|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס|הודע(?:ת|ות)\s+טקסט|\btext messages?\b", re.I)
+# a way for the visitor to reach the business: a number, an icon, "contact us", "write to us". Nothing is sent by the product
+_A_CONTACT = re.compile(r"\d{2,4}[-\s]?\d{6,7}|(?<![\u05d0-\u05ea\w])(?:צור|צרו|יצירת|ליצור)\s+קשר|(?<![\u05d0-\u05ea\w])[ובה]{0,2}(?:דרך|שיתוף|שתפו|לשתף|אייקון|אייקונים|לחצן|סמל|צף|טלפון|אינסטגרם|פייסבוק)(?![\u05d0-\u05ea\w])|"
+                        r"(?<![\u05d0-\u05ea\w])(?:שלחו|כתבו|שלח|כתוב|תשלחו|תכתבו|דברו|פנו|לשלוח|לכתוב|לפנות)\s+(?:לנו|אלינו|איתנו)(?![\u05d0-\u05ea\w])|"
+                        r"\b(?:contact|write to|message|text|reach|talk to|chat with)\s+us\b|\bsend us\b|\bget in touch\b|\b(?:icon|share|sharing|phone|instagram|facebook|via)\b", re.I)
+# ... unless something makes it happen by itself: that is the product sending
+_BY_ITSELF = re.compile(r"(?<![\u05d0-\u05ea\w])(?:על\s+כל|אחרי|לפני|לאחר|בכל|כל\s+פעם|כאשר|אוטומטי|אוטומטית|אוטומטיות|תזכורת|תזכורות)(?![\u05d0-\u05ea\w])|"
+                        r"\b(?:every|each|when|whenever|after|before|automatic|automatically|reminders?)\b", re.I)
 
 
 def still_sends_messages(text: str | None, declined) -> bool:
-    """They gave up mail, and the request also asks to SEND WhatsApp or text messages: without the mail words nothing else says "send", so it would be
-    built without that too and never said (the third review of #753). The channel and the sending stand in one sentence; a number, an icon or "write to us
-    on WhatsApp" sends nothing. In doubt it asks: one more question is better than a message that silently disappears."""
+    """They gave up mail, and the request also speaks of WhatsApp or text messages: without the mail words nothing else says "send", so it would be built
+    without that too and never said (the third review of #753). Any mention of the channel is asked about, except a sentence that is only a way to reach
+    the business: one more question is better than a message that silently disappears."""
     if 'integration.email' not in declined or 'integration.messaging' in declined or not text:
         return False
-    return any(_MESSAGE_CHANNEL.search(s) and _SENDS.search(s) for s in re.split(r'[.;!?\n]', _VISITOR_WRITES.sub(' ', strip_whatsapp_links(text))))
+    return any(_MESSAGE_CHANNEL.search(s) and (_BY_ITSELF.search(s) or not _A_CONTACT.search(s)) for s in re.split(r'[.;!?\n]', strip_whatsapp_links(text)))
 
 
 def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None, declined=()) -> tuple[InfrastructureRequirement, ...]:

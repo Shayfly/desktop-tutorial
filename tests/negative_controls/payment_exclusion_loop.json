@@ -482,7 +482,7 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "_MESSAGE_CHANNEL.search(s) and _SENDS.search(s) for s",
+     "old": "_MESSAGE_CHANNEL.search(s) and (_BY_ITSELF.search(s) or not _A_CONTACT.search(s)) for s",
      "new": "_MESSAGE_CHANNEL.search(s) for s"
     }
    ],
@@ -526,6 +526,58 @@
    "expect_failed": [
     "test_a_brand_alone_refuses_no_payment_in_the_first_message",
     "test_a_second_wish_beside_the_refusal_drops_nothing"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "Any noun after \"no\" counts as another refusal: \"without payment, no business\" leaves the payment out",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "_THING + _SPARE + _WHERE",
+     "new": "_THING + r'[^\\s,.!?;:]+' + _WHERE"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "\"Send us a WhatsApp for every order\" is read as a contact link",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "_MESSAGE_CHANNEL.search(s) and (_BY_ITSELF.search(s) or not _A_CONTACT.search(s)) for s",
+     "new": "_MESSAGE_CHANNEL.search(s) and not _A_CONTACT.search(s) for s"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "The sentence after the refusal is not read: \"No checkout. Customers pay by card\"",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "    if any(_PAYS.search(s) and",
+     "new": "    if any(False and"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
    ]
   },
   {
