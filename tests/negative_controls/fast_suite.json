@@ -37,6 +37,23 @@
    "expect_failed": [
     "test_no_file_touches_the_environment"
    ]
+  },
+  {
+   "id": "NC3",
+   "what": "the list claims to be measured at the current file count when the suite is 100 or more files away from the measurement",
+   "mutations": [
+    {
+     "file": "tests/fast_suite.txt",
+     "old": "since this date (891 here)",
+     "new": "since this date (791 here)"
+    }
+   ],
+   "targets": [
+    "tests/test_fast_suite.py"
+   ],
+   "expect_failed": [
+    "test_the_list_is_re_measured_when_the_suite_changed_by_100_files"
+   ]
   }
  ]
 }
