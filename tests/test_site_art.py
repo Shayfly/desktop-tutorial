@@ -4,6 +4,7 @@ idempotency key, the kill switch, check_image, the logo kit's icon code, the ass
 import base64
 import io
 import json
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -73,6 +74,19 @@ def engine(*, story_open=False, **core):
 
 
 def install(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
+    """SA.install, as it is: a hero that could not be made raises SiteArtHeroFailed here too (a test that expects the stop uses stopped())."""
+    return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
+                      provider_factory=factory, env=env, **kw)
+
+
+def stopped(eng, factory, **kw):
+    """The build the owner's account stops for lack of a hero: asserts the stop (SiteArtHeroFailed) and returns the report the failed step left."""
+    with pytest.raises(SA.SiteArtHeroFailed):
+        install(eng, factory, **kw)
+    return eng.core.site_art
+
+
+def install_strict(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
     return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
                       provider_factory=factory, env=env, **kw)
 
@@ -166,31 +180,31 @@ def test_a_picture_quoted_over_the_image_cap_is_refused():
 def test_the_kill_switch_keeps_the_code_drawn_result_and_names_each_fallback():
     t = Transport()
     eng = engine()
-    out = install(eng, lambda: make_provider(t, env={**ENV, 'OMNI_ZERO_COST_MODE': '1'}))
-    rep = eng.core.site_art
-    assert out == PROMPT and t.bodies == [] and eng.core.repository_transform is None and eng.core.generated_images == []
+    rep = stopped(eng, lambda: make_provider(t, env={**ENV, 'OMNI_ZERO_COST_MODE': '1'}))   # the owner's build stops: no hero, nothing drawn in its place
+    assert t.bodies == [] and eng.core.repository_transform is None and eng.core.generated_images == []
     assert {f['role'] for f in rep['fallbacks']} == set(SA.ROLES) - {'story'}
-    assert all('external spend disabled' in f['reason'] and f['kept'] == SA.FALLBACK[f['role']] for f in rep['fallbacks'])
+    assert 'external spend disabled' in rep['fallbacks'][0]['reason'] and all(f['kept'] == SA.FALLBACK[f['role']] for f in rep['fallbacks'])
+    assert all('the build stops with it' in f['reason'] for f in rep['fallbacks'][1:])           # the hero failed: the others are not even asked
 
 
 def test_no_provider_configured_keeps_the_code_drawn_result():
     eng = engine()
-    out = install(eng, lambda: None)
-    assert out == PROMPT and {f['role'] for f in eng.core.site_art['fallbacks']} == set(SA.ROLES) - {'story'}
+    stopped(eng, lambda: None)
+    assert {f['role'] for f in eng.core.site_art['fallbacks']} == set(SA.ROLES) - {'story'}
     assert all('no image provider is configured' in f['reason'] for f in eng.core.site_art['fallbacks'])
 
 
 def test_a_call_with_an_unknown_outcome_stops_the_step_and_every_role_names_why():
     t = Transport(fail_on={1})
     eng = engine()
-    out = install(eng, lambda: make_provider(t))
-    rep = eng.core.site_art
-    assert out == PROMPT and len(t.bodies) == 1 and eng.core.generated_images == []
+    rep = stopped(eng, lambda: make_provider(t))
+    assert len(t.bodies) == 1 and eng.core.generated_images == []
     assert [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share']
     assert all('unknown outcome' in f['reason'] for f in rep['fallbacks'][1:])
 
 
-def test_a_failed_hero_keeps_todays_hero_and_the_rest_is_made(monkeypatch):
+def test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked(monkeypatch):
+    # the review of #887 (its P5b): the hero came back, was paid for and was refused by check_image; the old loop went on and paid for three more
     import omni_prod.game_kit.art as ART
     real, calls = ART.check_image, []
 
@@ -200,11 +214,12 @@ def test_a_failed_hero_keeps_todays_hero_and_the_rest_is_made(monkeypatch):
     monkeypatch.setattr(ART, 'check_image', first_fails)
     t = Transport()
     eng = engine()
-    out = install(eng, lambda: make_provider(t))
-    rep = eng.core.site_art
-    assert out == PROMPT and eng.core.generated_images == []
-    assert [f['role'] for f in rep['fallbacks']] == ['hero'] and rep['fallbacks'][0]['kept'] == SA.FALLBACK['hero']
-    assert SA.OG_PATH in eng.core.repository_transform.files
+    rep = stopped(eng, lambda: make_provider(t))
+    assert len(t.bodies) == 1 and len(calls) == 1 and eng.core.generated_images == [] and eng.core.repository_transform is None
+    assert [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share'] and rep['fallbacks'][0]['kept'] == SA.FALLBACK['hero']
+    assert all('the build stops with it' in f['reason'] for f in rep['fallbacks'][1:])
+    assert rep['failed'][0]['role'] == 'hero' and rep['failed'][0]['charged'] is True            # said openly: this hero was sent and counted
+    assert rep['cost']['calls'] == 1 and rep['cost']['quoted_usd'] == '0.12' and rep['hero_failed']
 
 
 def test_a_picture_that_fails_check_image_is_not_used():
@@ -217,11 +232,11 @@ def test_a_picture_that_fails_check_image_is_not_used():
     orig = WR.rendition
     WR.rendition = tiny
     try:
-        install(eng, lambda: make_provider(t))
+        stopped(eng, lambda: make_provider(t))
     finally:
         WR.rendition = orig
-    assert {f['role'] for f in eng.core.site_art['fallbacks']} == set(SA.ROLES) - {'story'}
-    assert all('check_image' in f['reason'] for f in eng.core.site_art['fallbacks'])
+    assert {f['role'] for f in eng.core.site_art['fallbacks']} == set(SA.ROLES) - {'story'} and len(t.bodies) == 1
+    assert 'check_image' in eng.core.site_art['fallbacks'][0]['reason']
 
 
 # ---- what is skipped ---------------------------------------------------------------------------------------------------------
@@ -483,8 +498,7 @@ def test_pictures_already_paid_for_are_used_even_after_an_unknown_outcome_stops_
     install(engine(generated_images=[SimpleNamespace(purpose='hero/brand visual', index=1)]), lambda: make_provider(t, store=store, journal=journal))
     assert len(t.bodies) == 2
     eng = engine()
-    install(eng, lambda: make_provider(t, store=store, journal=journal))
-    rep = eng.core.site_art
+    rep = stopped(eng, lambda: make_provider(t, store=store, journal=journal))
     assert len(t.bodies) == 3                                        # only the hero was asked again
     assert [(i['role'], i['source']) for i in rep['images']] == [('symbol', 'stored'), ('share', 'stored')]
     assert [f['role'] for f in rep['fallbacks']] == ['hero'] and SA.OG_PATH in eng.core.repository_transform.files
@@ -499,8 +513,7 @@ def test_pictures_already_paid_for_are_used_even_when_the_budget_is_spent():
             self.now += 200.0
             return self.now
     eng = engine()
-    install(eng, lambda: make_provider(t, store=store, journal=journal), clock=Racing())
-    rep = eng.core.site_art
+    rep = stopped(eng, lambda: make_provider(t, store=store, journal=journal), clock=Racing())
     assert len(t.bodies) == 2 and [i['role'] for i in rep['images']] == ['symbol', 'share']
     assert rep['fallbacks'][0]['role'] == 'hero' and 'budget' in rep['fallbacks'][0]['reason']
 
@@ -543,12 +556,12 @@ def test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build():
         raise RuntimeError('model down')
     t, eng = Transport(), engine()
     out = install(eng, lambda: make_provider(t), prompt=BRIEFS['flower shop'], classify=broken)
-    assert out == BRIEFS['flower shop'] and [f['role'] for f in eng.core.site_art['fallbacks']] == ['hero', 'symbol', 'share'] and t.bodies == []
+    assert out == BRIEFS['flower shop'] + '\n\n' + SA.OWNER_RULE and [f['role'] for f in eng.core.site_art['fallbacks']] == ['hero', 'symbol', 'share'] and t.bodies == []
 
 
 def test_only_requests_actually_sent_are_counted():
     eng = engine()
-    install(eng, lambda: make_provider(Transport(), env={**ENV, 'OMNI_ZERO_COST_MODE': '1'}))   # the kill switch refuses before sending
+    stopped(eng, lambda: make_provider(Transport(), env={**ENV, 'OMNI_ZERO_COST_MODE': '1'}))   # the kill switch refuses before sending
     assert eng.core.site_art['cost']['calls'] == 0 and eng.core.site_art['cost']['quoted_usd'] == '0'
 
 
@@ -586,7 +599,7 @@ def test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_hol
 
 def test_an_unknown_outcome_stays_counted():
     eng = engine()
-    install(eng, lambda: make_provider(Transport(fail_on={1})))
+    stopped(eng, lambda: make_provider(Transport(fail_on={1})))
     assert eng.core.site_art['cost']['calls'] == 1 and eng.core.site_art['cost']['quoted_usd'] == '0.12'
 
 
@@ -609,11 +622,10 @@ class ReadFails(MemoryArtifactStore):
         raise ConnectionError('the store is down')
 
 
-def test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build():
+def test_a_store_that_cannot_be_read_is_a_named_fallback_and_the_owner_build_stops():
     t, eng = Transport(), engine()
-    out = install(eng, lambda: make_provider(t, store=ReadFails()))
-    rep = eng.core.site_art
-    assert out == PROMPT and t.bodies == []
+    rep = stopped(eng, lambda: make_provider(t, store=ReadFails()))    # (the owner's build stops: the hero could not be made)
+    assert t.bodies == []
     assert [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share']
     assert all('the stored picture could not be read: ConnectionError' in f['reason'] for f in rep['fallbacks'])
 
@@ -631,8 +643,7 @@ def test_the_closed_vocabulary_takes_the_ordinary_types():
 # ---- fifth review (24a97cd2, the coordinator, 2026-12-20): the cap is per BUILD ---------------------------------------------------------
 def test_p13_roles_times_price_over_the_build_cap_asks_nothing():
     t, eng = Transport(), engine()
-    install(eng, lambda: make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.19'}))
-    rep = eng.core.site_art
+    rep = stopped(eng, lambda: make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.19'}))
     assert t.bodies == [] and [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share']
     assert all(f['reason'].startswith('price x roles exceeds the build cap') for f in rep['fallbacks'])
 
@@ -652,11 +663,10 @@ def test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_aga
     p = make_provider(t, store=store, journal=journal)
     journal.begin('b1:site-art:hero:0', provider=p.name)                   # attempt 1 sent the hero and nothing came back
     eng = engine()
-    install(eng, lambda: p)
-    rep = eng.core.site_art
-    assert len(t.bodies) == 2                                           # the symbol and the share; the hero is never sent again
-    assert [f['role'] for f in rep['fallbacks']] == ['hero'] and 'AmbiguousSubmission' in rep['fallbacks'][0]['reason']
-    assert rep['cost']['build_upper_bound_usd'] == '0.365'              # the hero attempt 1 may have paid, at the 0.125 cap, counted once, + 0.24
+    rep = stopped(eng, lambda: p)
+    assert t.bodies == []                                               # the hero is never sent again, and nothing else is asked (the build stops with it)
+    assert [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share'] and 'AmbiguousSubmission' in rep['fallbacks'][0]['reason']
+    assert rep['cost']['build_upper_bound_usd'] == '0.125'              # the hero attempt 1 may have paid, at the 0.125 cap, counted once
 
 
 def test_one_paid_request_per_role_even_when_the_first_attempt_could_not_save_its_result():
@@ -669,10 +679,11 @@ def test_one_paid_request_per_role_even_when_the_first_attempt_could_not_save_it
                 raise RuntimeError('the store refused the write')
             return super().put_bytes(key, data, *a, **k)
     t, store, journal = Transport(), FailsOnce(), Durable()
-    install(engine(), lambda: make_provider(t, store=store, journal=journal))
+    stopped(engine(), lambda: make_provider(t, store=store, journal=journal))   # the hero was paid; its manifest could not be saved: the build stops
     first = len(t.bodies)
+    assert first == 1
     install(engine(), lambda: make_provider(t, store=store, journal=journal))
-    assert len(t.bodies) == first                                       # the hero's result was saved before the manifest: reused, not paid again
+    assert len(t.bodies) == first + 2                                   # the hero's result was saved before the manifest: reused, not paid again (symbol and share are new)
 
 
 def test_a_classification_that_raises_keeps_the_request_counted(monkeypatch):
@@ -680,8 +691,7 @@ def test_a_classification_that_raises_keeps_the_request_counted(monkeypatch):
         raise TypeError('classification failed')
     monkeypatch.setattr(SA, 'refused_before_sending', broken)
     t, eng = Transport(fail_on={1}), engine()                          # the hero ends with an unknown outcome, and its classification raises
-    install(eng, lambda: make_provider(t))
-    rep = eng.core.site_art
+    rep = stopped(eng, lambda: make_provider(t))
     assert rep['cost']['calls'] == 1 and len(t.bodies) == 1            # counted, and the step still stops (p14): the original error is kept
     assert all('unknown outcome' in f['reason'] for f in rep['fallbacks'][1:])
 
@@ -714,7 +724,7 @@ def test_p16_the_roles_wanted_change_between_attempts_and_the_build_never_pays_o
     env = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': price}
     install(engine(generated_images=[SimpleNamespace(purpose='hero/brand visual', index=1)]), lambda: make_provider(t1, env=env, store=store, journal=journal))
     icon = SimpleNamespace(purpose='product icon', index=1, data=png('white', (128, 128), mark=True))
-    install(engine(generated_images=[icon]), lambda: make_provider(t2, env=env, store=store, journal=journal))
+    stopped(engine(generated_images=[icon]), lambda: make_provider(t2, env=env, store=store, journal=journal))   # the hero is refused at that price: the build stops
     assert _paid(t1, price) + _paid(t2, price) <= SA.MAX_BUILD_USD
 
 
@@ -858,3 +868,190 @@ def test_story_a_site_whose_only_missing_picture_is_the_story_still_gets_a_provi
     eng = engine(story_open=True, uploaded_images=[hero])
     install(eng, lambda: make_provider(Transport()), prompt=prompt)
     assert [i['role'] for i in eng.core.site_art['images']] == ['story'] and not eng.core.site_art['failed']
+
+
+# ---- PR2 (owner 2026-12-21: no picture is drawn in code): the hero fails loudly, one retry that pays once, no line-art, an explicit prompt rule ----
+def test_pr2_a_hero_that_could_not_be_made_stops_the_build_with_a_named_code_and_the_other_pictures_stay_stored():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    from omni_prod.worker_tasks import failure_code
+    t, store, journal, eng = Transport(), MemoryArtifactStore(), Durable(), engine()
+    with pytest.raises(SA.SiteArtHeroFailed, match='the hero picture of the site could not be made') as caught:
+        install_strict(eng, lambda: None)                                   # no provider configured, the flag on
+    assert isinstance(caught.value, CapabilityProviderFailure) and failure_code(caught.value) == 'capability_gate_failed'
+    assert eng.core.site_art['hero_failed'] and [f['role'] for f in eng.core.site_art['fallbacks']][0] == 'hero'
+
+
+def test_pr2_a_site_with_a_hero_does_not_raise_and_the_prompt_carries_the_owner_rule():
+    out = install_strict(engine(), lambda: make_provider(Transport()))
+    assert out.endswith(SA.OWNER_RULE) and 'inline SVG' in SA.OWNER_RULE and 'UI icons, glyphs, badges and text stay in code' in SA.OWNER_RULE
+
+
+def _fail_first_hero_with(p, exc_factory):
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if len(seen) == 1:
+            raise exc_factory()
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    return seen
+
+
+def test_pr2_a_hero_the_provider_definitely_failed_is_asked_once_more_with_the_same_key_and_paid_once():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    seen = _fail_first_hero_with(p, lambda: CapabilityProviderFailure('the provider refused the request before it was sent'))
+    install_strict(eng, lambda: p)
+    rep = eng.core.site_art
+    assert seen[:2] == ['b1:site-art:hero', 'b1:site-art:hero'] and not rep['fallbacks']
+    assert [i['role'] for i in rep['images']][0] == 'hero' and rep['images'][0].get('retried') == 1
+    assert rep['cost']['calls'] == 3 and rep['cost']['quoted_usd'] == '0.36'      # the failed try was given back: three pictures counted, not four
+
+
+def test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops():
+    from omni_prod.capability_executor import CapabilityOutcomeUnknown
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    seen = _fail_first_hero_with(p, lambda: CapabilityOutcomeUnknown('lost response'))
+    with pytest.raises(SA.SiteArtHeroFailed):
+        install_strict(eng, lambda: p)
+    assert seen == ['b1:site-art:hero']                                    # one request: a second would pay twice for what may have been drawn
+
+
+def test_pr2_only_the_hero_is_retried():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if idempotency_key.endswith(':symbol'):
+            raise CapabilityProviderFailure('the provider refused the request before it was sent')
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    install_strict(eng, lambda: p)
+    assert seen.count('b1:site-art:symbol') == 1 and [f['role'] for f in eng.core.site_art['fallbacks']] == ['symbol']
+
+
+def test_pr2_the_hero_of_a_business_no_type_could_name_is_not_a_failure():
+    def none(text):
+        return ''
+    out = install_strict(engine(), lambda: make_provider(Transport()), prompt=BRIEFS['flower shop'], classify=none)
+    assert out.endswith(SA.OWNER_RULE)                                     # the hero was never asked (NO_TYPE), so nothing failed
+
+
+def test_pr2_the_owners_library_hero_has_no_line_art_and_every_other_site_keeps_its_drawing():
+    from omni_prod import section_library as L
+    from omni_prod.site_content import agents as AG
+    owner = SimpleNamespace(no_line_art=True, hero_art='columns')
+    other = SimpleNamespace(no_line_art=False, hero_art='columns')
+    legacy = SimpleNamespace(hero_art=None)                                 # a route object without the field at all
+    assert AG.hero_art_of(owner) == 'none' and AG.hero_art_of(other) == 'columns' and AG.hero_art_of(legacy) is None
+    content = {'hero': {'title': 't', 'lead': 'l', 'cta': 'c', 'panel_figure': '12', 'art': AG.hero_art_of(owner)}, 'phone': '050-1234567', 'name': 'n'}
+    assert 'panel-art' not in L.hero(content, 'warm', 'warm')
+    content['hero']['art'] = AG.hero_art_of(other)
+    assert 'panel-art' in L.hero(content, 'warm', 'warm')
+
+
+def test_pr2_the_renderer_asks_hero_art_of_the_route_in_all_three_places():
+    import pathlib
+    src = pathlib.Path(__file__).resolve().parent.parent.joinpath('omni_prod', 'site_content', 'agents.py').read_text(encoding='utf-8')
+    assert src.count('hero_art=hero_art_of(route)') == 3 and "getattr(route, 'hero_art', None)" in src.split('def hero_art_of')[1].split('\n\n')[0]
+    assert src.count("hero_art=getattr(route, 'hero_art', None)") == 0
+
+
+def test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked():
+    # the retry is bounded (HERO_RETRIES = 1): a hero the provider always refuses before sending is requested twice, never more, and the symbol,
+    # the share and the story are not requested at all (the review of #887: they were, and were paid for, for a build that stopped)
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t, eng = Transport(), engine(story_open=True)
+    p = make_provider(t)
+    seen = []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        raise CapabilityProviderFailure('the provider refused the request before it was sent')
+    p.submit = submit
+    rep = stopped(eng, lambda: p)
+    assert SA.HERO_RETRIES == 1 and seen == ['b1:site-art:hero', 'b1:site-art:hero'] and t.bodies == []
+    assert [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share', 'story']
+    assert all('the build stops with it' in f['reason'] for f in rep['fallbacks'][1:]) and rep['cost']['calls'] == 0   # both tries were given back
+
+
+def test_pr2_a_hero_with_no_picture_twice_pays_for_no_other_role():
+    # the reviewer's probe P1, on the real provider over a transport that answers NO_IMAGE: the hero is requested, and no other role follows it
+    class NoImage(Transport):
+        def __call__(self, req, **kwargs):
+            self.bodies.append(json.loads(req.data))
+            return io.BytesIO(json.dumps({'candidates': [{'finishReason': 'NO_IMAGE', 'content': {'parts': []}}]}).encode())
+    t, eng = NoImage(), engine(story_open=True)
+    rep = stopped(eng, lambda: make_provider(t))
+    sent = [b['generationConfig']['imageConfig']['aspectRatio'] for b in t.bodies]
+    assert sent and set(sent) == {'16:9'} and len(t.bodies) <= 2          # only the hero (16:9) is ever requested: the symbol is 1:1, the story 4:3
+    assert eng.core.site_art['images'] == [] and rep['hero_failed'] and eng.core.generated_images == []
+    assert rep['cost']['calls'] <= 2 and Decimal(rep['cost']['quoted_usd']) <= Decimal('0.24')           # never the 0.36 of three more pictures
+
+
+def test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else():
+    import os
+    from unittest import mock
+    from omni_prod import site_content
+    from omni_prod.autonomous_agents import ArchitectAgent, GeneratorAgent, RepairAgent
+    from omni_prod.autonomous_core import AutonomousProductEngine
+    from tests.test_site_content_engine import PROMPT as SITE_PROMPT, ScriptedGateway
+
+    def decided(account, **env):
+        gw = ScriptedGateway()
+        eng = AutonomousProductEngine(architect=ArchitectAgent(gw), generator=GeneratorAgent(gw), repairer=RepairAgent(gw),
+                                      executor=SimpleNamespace(execute=lambda **k: None), max_repair_rounds=3, repair_ceiling=3)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on', **env}):
+            route = site_content.install(eng, prompt=SITE_PROMPT, gateway=gw, request={'user_id': account}, year='2026')
+        assert route.route == 'section_library', route.reason
+        return route
+    owner_on, owner_off = decided(OWNER, OMNI_SITE_ART='owner'), decided(OWNER, OMNI_SITE_ART='off')
+    customer = decided('usr_someone_else', OMNI_SITE_ART='owner')
+    assert owner_on.no_line_art is True and owner_off.no_line_art is False and customer.no_line_art is False
+    assert owner_on.to_dict().get('no_line_art') is True and 'no_line_art' not in customer.to_dict()
+
+
+def test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_evidence():
+    # law 6 (the review of #887): the worker's failure path wrote site_route but not site_art, so a stopped build left only an error_message
+    import pathlib
+    import re
+    from omni_prod import worker_tasks as W
+    assert W._site_art_evidence(None) is None and W._site_art_evidence(SimpleNamespace(core=SimpleNamespace())) is None
+    t, eng = Transport(), engine()
+    with pytest.raises(SA.SiteArtHeroFailed):
+        install_strict(eng, lambda: None)
+    evidence = W._site_art_evidence(eng)
+    assert evidence['hero_failed'] and evidence['fallbacks'][0]['role'] == 'hero' and evidence['cost']['calls'] == 0
+    json.dumps(evidence)                                                   # it is stored as JSON
+    src = pathlib.Path(__file__).resolve().parent.parent.joinpath('omni_prod', 'worker_tasks.py').read_text(encoding='utf-8')
+    assert len(re.findall(r"'site_art': _site_art_evidence\(engine\)", src)) == 1       # the failure path
+
+
+def test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged(monkeypatch):
+    # the review of dbdf2692 (its P6): the first try was given back (sent False) and the retry was sent and counted, but the report kept sent False
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    import omni_prod.game_kit.art as ART
+    monkeypatch.setattr(ART, 'check_image', lambda role, data, mime: 'refused for the test')
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    _fail_first_hero_with(p, lambda: CapabilityProviderFailure('the provider refused the request before it was sent'))
+    rep = stopped(eng, lambda: p)
+    assert rep['cost']['calls'] == 1 and rep['cost']['quoted_usd'] == '0.12' and len(t.bodies) == 1
+    assert rep['failed'][0]['role'] == 'hero' and rep['failed'][0].get('charged') is True
+
+
+def test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent():
+    # the review of dbdf2692 (its P2): the picture came back on the second try, yet its note said sent False with retried 1
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    _fail_first_hero_with(p, lambda: CapabilityProviderFailure('the provider refused the request before it was sent'))
+    install_strict(eng, lambda: p)
+    hero = eng.core.site_art['images'][0]
+    assert hero['role'] == 'hero' and hero.get('retried') == 1 and hero.get('sent') is not False

@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from .a4 import STORY_PURPOSE
+from .capability_executor import CapabilityProviderFailure
 from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
 
 _LOG = logging.getLogger(__name__)
@@ -120,8 +121,22 @@ _SITE_WORDS = re.compile(r'אתר|דף נחיתה|עמוד נחיתה|website|la
 _CONTENT_SITE = 'Product kind: CONTENT-ONLY website'
 
 
+HERO_RETRIES = 1                   # one more try for the hero when the first one provably cost nothing (never a second payment for the same picture)
+OWNER_RULE = ('OWNER RULE FOR THIS SITE (overrides the skill sentence that allows an inline SVG or a CSS drawing when no picture is provided): '
+              'no picture, hero, illustration or decoration is drawn in code. Where 148AI provides an image, use it in an <img>. Where it provides none, '
+              'leave that place without a picture (text only); never an inline SVG or CSS drawing of a scene, an object or an abstract panel. '
+              'UI icons, glyphs, badges and text stay in code.')
+
+
 class SiteArtError(RuntimeError):
     """One picture could not be made or used; the caller records it and keeps the code-drawn result."""
+
+
+class SiteArtHeroFailed(CapabilityProviderFailure):
+    """The owner's site could not get its hero from Google: the build stops loudly (failure code capability_gate_failed, worker_tasks.failure_code)
+    and the customer gets the existing capability_gate_failed text (part of the site, the pictures for example, could not be prepared, so it was
+    not handed over; there is no 'try again' line). generate() asks for no other picture once the hero failed, so the build pays for no picture it
+    will not use; the pictures an earlier attempt paid for are stored under their keys."""
 
 
 def site_art_mode(env=None) -> str:
@@ -290,6 +305,23 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
             note['sent'] = False
         raise
     return _collected(provider, handle, role)
+
+
+def ask_retrying(provider, *, role: str, **kw) -> tuple[bytes, str]:
+    """ask(), and for the hero ONE more try (HERO_RETRIES) when the provider failed it definitely and before anything was paid: that is the one error
+    ask() gives the count back for (refused_before_sending: type CapabilityProviderFailure exactly), so the retry is the same key at no second cost.
+    A picture that came back and was paid for (unknown outcome, a bad picture, a failed poll) is never asked again."""
+    tries = 1 + (HERO_RETRIES if role == 'hero' else 0)
+    for n in range(tries):
+        try:
+            return ask(provider, role=role, **kw)
+        except Exception as exc:  # noqa: BLE001 -- retried once only for the closed case above, else raised to the caller
+            if n + 1 < tries and exc.__class__ is CapabilityProviderFailure:
+                kw['note']['retried'] = n + 1
+                kw['note'].pop('sent', None)       # the first try was given back (sent False); the next one is sent and counted again: the report must not keep the old answer
+                continue
+            raise
+    raise AssertionError('unreachable')
 
 
 def quoted_price(provider, req, *, role: str, note: dict) -> Decimal:
@@ -630,7 +662,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
                 rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': NO_TYPE})
                 continue
         try:
-            data, mime = ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=make(english), ratio=ratio, spend=spend, note=note)
+            data, mime = ask_retrying(provider, build_id=build_id, role=role, purpose=purpose, prompt=make(english), ratio=ratio, spend=spend, note=note)
             data, mime, w, h = checked(data, mime, role=role, place=place)
             if role == 'hero':
                 out['hero'] = (data, mime, w, h)
@@ -645,9 +677,18 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
                 note['mark'] = 'kit lockup' if needs.lockup is not None else ('generated symbol' if symbol_png else 'none')
         except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the code-drawn result stays
             reason = f'{type(exc).__name__}: {str(exc)[:200]}'
+            charged = False
             if isinstance(exc, CapabilityOutcomeUnknown):
                 stop = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'
-            rep['failed'].append({'role': role, 'reason': reason, **({'quote': note['quote']} if 'quote' in note else {})})
+            elif role == 'hero':
+                # The hero is the picture the owner's build stops without (install raises SiteArtHeroFailed): once it has failed nothing else is
+                # asked, so a build that stops pays for no other picture (the review of #887: 3 pictures paid for a build that stopped).
+                stop = 'the hero picture could not be made; no other picture is asked, the build stops with it'
+            if role == 'hero':
+                # said openly: a hero that was sent and counted (the provider may have charged it) and then failed or was refused is a paid failure
+                charged = note.get('source') == 'provider' and note.get('sent') is not False
+            rep['failed'].append({'role': role, 'reason': reason, **({'charged': True} if charged else {}),
+                                  **({'quote': note['quote']} if 'quote' in note else {})})
             rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
             continue
         rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
@@ -713,4 +754,9 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         made['report']['story'] = {'marker': story.marker, 'file': story.uri}
     _LOG.info('SITE_ART build=%s images=%d failed=%d files=%d', build_id, len(made['report'].get('images', ())),
               len(made['report'].get('failed', ())), len(made['files']))
-    return prompt
+    if needs.hero and made['hero'] is None:
+        why = next((f['reason'] for f in made['report']['fallbacks'] if f['role'] == 'hero'), 'no reason recorded')
+        if why != NO_TYPE:          # a business no type could name safely is not asked for a hero at all (said in the report); anything else stops the build
+            made['report']['hero_failed'] = why
+            raise SiteArtHeroFailed(f'the hero picture of the site could not be made: {why}')
+    return prompt + '\n\n' + OWNER_RULE
