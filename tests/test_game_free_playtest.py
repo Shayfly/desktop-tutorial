@@ -150,7 +150,7 @@ class TheWiring(unittest.TestCase):
 
     def test_the_staged_probe_reads_the_word_from_its_argv(self):
         src = P.sandbox_script()
-        self.assertIn("probe_dir('.', play=True) if 'playtest' in _sys.argv[1:] else probe_dir('.')", src)
+        self.assertIn("sandbox_main('playtest' in _sys.argv[1:]", src)
         compile(src, 'staged_probe', 'exec')
 
 
@@ -336,6 +336,176 @@ class ThePassNeverBreaksTheProbe(unittest.TestCase):
         done = {'status': 'done', 'info': [], 'measures': {}}
         with mock.patch.object(P, 'playtest', lambda browser, url, art=None: done):
             self.assertIs(P._playtest_safely(object(), 'http://x', None), done)
+
+
+class ThePassCannotCostTheBuild(unittest.TestCase):
+    """2026-12-22 (the independent reviewer): the pass ran in the same process and the same 150 s step as the measurement and the result line came after it, so a slow
+    or dead pass turned an OK measurement into 'no result' and, with the flag on, into three attempts and a failed build. The measurement's line is printed first; the
+    pass has its own clock; a pass that did not end is NOT_RUN with the reason; nothing but the pass is retried or failed because of it."""
+
+    RESULT = dict(OK, measures={'phone': {'ok': 1}})
+    FAILING = {'ok': False, 'findings': [{'kind': 'blank_screen', 'where': 'phone', 'message': 'blank'}], 'measures': {}}
+    PASS = {'status': 'done', 'info': [{'kind': 'zoomed_after_pinch', 'message': 'zoomed'}], 'measures': {}}
+
+    def line(self, result):
+        return P.RESULT_PREFIX + json.dumps(result)
+
+    def run_it(self, owner_flag, stdout, code, result=None):
+        calls = []
+
+        class Sandbox:
+            def _run(self, files, argv, name, profile=None):
+                calls.append(argv)
+                return {'returncode': code, 'stdout': stdout}
+        stage = B.FreeProbeExecutor(None, Sandbox())
+        stage.state = B.FreeState(build_id='b', owner=owner_flag)
+        s = B.FreeState(build_id='b')
+        s.request = 'x'
+        repo = {f.path: f.content for f in B._patch(s, ('t', 'en', 'n', MINIMAL))}
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner' if owner_flag else 'off'}), mock.patch('time.sleep', lambda *_: None):
+            report = stage.execute(repository=repo, spec=None)
+        return report, calls, stage
+
+    def same_verdict_as_flag_off(self, stdout, code, off_stdout=None, off_code=0, result=None):
+        on, on_calls, stage = self.run_it(True, stdout, code)
+        off, off_calls, _ = self.run_it(False, off_stdout if off_stdout is not None else self.line(result or self.RESULT), off_code)
+        self.assertEqual((on.passed, [f.message for f in on.failures]), (off.passed, [f.message for f in off.failures]))
+        return on, len(on_calls), len(off_calls), stage
+
+    def test_a_pass_that_was_killed_for_time_after_the_measurement_is_not_run_and_the_build_is_what_it_was(self):
+        for code in (124, 1, 137, -9):
+            on, on_calls, off_calls, stage = self.same_verdict_as_flag_off(self.line(self.RESULT) + chr(10) + P.PLAYTEST_START + chr(10), code)
+            self.assertTrue(on.passed, code)
+            self.assertEqual((on_calls, off_calls), (1, 1), code)               # no retry because of the pass
+            pt = stage.last_probe['measures']['playtest']
+            self.assertEqual(pt['status'], 'NOT_RUN', code)
+            self.assertIn('while the pass was running', pt['reason'])
+
+    def test_a_failing_measurement_fails_the_build_the_same_way_whatever_happened_to_the_pass(self):
+        out = self.line(self.FAILING) + chr(10) + P.PLAYTEST_START + chr(10)
+        for code in (0, 124, 1):
+            on, *_ = self.same_verdict_as_flag_off(out, code, off_stdout=self.line(self.FAILING), result=self.FAILING)
+            self.assertFalse(on.passed, code)
+            self.assertIn('blank_screen', on.failures[0].message)
+
+    def test_a_process_that_ended_before_the_pass_began_is_what_it_always_was(self):
+        for stdout in (self.line(self.RESULT), '', 'Traceback (most recent call last)'):         # no start line: the measurement may not be complete
+            on, on_calls, off_calls, _ = self.same_verdict_as_flag_off(stdout, 124, off_stdout=stdout, off_code=124)
+            self.assertFalse(on.passed)
+            self.assertEqual((on_calls, off_calls), (1, 1) if P.RESULT_PREFIX in stdout else (3, 3))          # the same attempts as with the flag off
+
+    def test_a_pass_with_no_line_a_cut_line_or_a_line_of_another_shape_is_not_run(self):
+        good = self.line(self.RESULT) + chr(10) + P.PLAYTEST_START + chr(10)
+        cases = {'none': good, 'cut': good + P.PLAYTEST_PREFIX + '{"status": "done", "info": [{"kind"', 'not json': good + P.PLAYTEST_PREFIX + 'oops',
+                 'a list': good + P.PLAYTEST_PREFIX + '[1, 2]', 'no info': good + P.PLAYTEST_PREFIX + '{"status": "done"}',
+                 'info of strings': good + P.PLAYTEST_PREFIX + '{"status": "done", "info": ["x"], "measures": {}}',
+                 'unknown status': good + P.PLAYTEST_PREFIX + '{"status": "great", "info": [], "measures": {}}'}
+        for name, stdout in cases.items():
+            on, *_ , stage = self.same_verdict_as_flag_off(stdout, 0)
+            self.assertTrue(on.passed, name)
+            self.assertEqual(stage.last_probe['measures']['playtest']['status'], 'NOT_RUN', name)
+
+    def test_a_partial_last_result_line_is_not_a_result_and_the_whole_one_before_it_is(self):
+        whole = self.line(self.RESULT)
+        text = whole + chr(10) + P.PLAYTEST_START + chr(10) + P.PLAYTEST_PREFIX + json.dumps(self.PASS) + chr(10) + whole[:-9]
+        self.assertEqual(P.parse_result(text), self.RESULT)
+        self.assertIsNone(P.parse_result(whole[:-9]))
+        self.assertIsNone(P.parse_result(P.RESULT_PREFIX + '{"ok": true, "findings": []}'))        # a whole line of a shape that is not a result
+
+    def test_a_pass_that_ends_well_is_kept_and_its_pictures_do_not_matter_to_the_verdict(self):
+        out = self.line(self.RESULT) + chr(10) + P.PLAYTEST_START + chr(10) + P.PLAYTEST_PREFIX + json.dumps(self.PASS) + chr(10) + self.line(self.RESULT)
+        on, _, _, stage = self.same_verdict_as_flag_off(out, 0)
+        self.assertTrue(on.passed)
+        self.assertEqual(stage.last_probe['measures']['playtest']['info'][0]['kind'], 'zoomed_after_pinch')
+
+    def test_a_shots_field_of_another_shape_is_written_down_and_never_raised(self):
+        for bad in ('text', ['a'], 5, {'open': 7}):
+            out = self.line(self.RESULT) + chr(10) + P.PLAYTEST_START + chr(10) + P.PLAYTEST_PREFIX + json.dumps(dict(self.PASS, shots=bad)) + chr(10) + self.line(self.RESULT)
+            on, *_ = self.same_verdict_as_flag_off(out, 0)
+            self.assertTrue(on.passed, bad)
+        stage = B.FreeProbeExecutor(None, None)
+        stage._keep_shots({'measures': {'playtest': {'status': 'done', 'info': [], 'measures': {}, 'shots': 'text'}}})            # no exception
+        stage._keep_shots({'measures': 'x'})
+        stage._keep_shots({})
+
+
+class TheSandboxMain(unittest.TestCase):
+    """probe.sandbox_main with a probe that is not a browser: the order of the lines and the pass's own clock."""
+
+    def fake(self, pass_result=None, block=None):
+        def probe(directory, play=False, on_measured=None):
+            result = {'ok': True, 'findings': [], 'measures': {'phone': {}}}
+            if not play:
+                return result
+            skip = on_measured(dict(result, measures=dict(result['measures'])))
+            if skip:
+                result['measures']['playtest'] = {'status': 'NOT_RUN', 'reason': skip, 'info': [], 'measures': {}}
+            else:
+                if block is not None:
+                    block()
+                result['measures']['playtest'] = pass_result
+            return result
+        return probe
+
+    def kinds(self, lines):
+        out = []
+        for line in lines:
+            for name, prefix in (('result', P.RESULT_PREFIX), ('shot', P.SHOT_PREFIX), ('pass', P.PLAYTEST_PREFIX), ('start', P.PLAYTEST_START)):
+                if line.startswith(prefix):
+                    out.append(name)
+                    break
+        return out
+
+    def test_the_pass_gives_up_well_before_the_step_that_holds_the_measurement_is_killed(self):
+        self.assertLessEqual(P.PLAYTEST_BUDGET_SECONDS, P.SANDBOX_STEP_SECONDS - 20)
+
+    def test_without_the_word_there_is_one_result_line_as_before(self):
+        lines = []
+        P.sandbox_main(False, probe=self.fake(), emit=lines.append)
+        self.assertEqual(self.kinds(lines), ['result'])
+
+    def test_the_measurement_is_printed_first_then_the_start_then_the_pictures_the_pass_and_the_measurement_again(self):
+        import base64
+        lines = []
+        done = {'status': 'done', 'info': [], 'measures': {}, 'shots': {'open': base64.b64encode(b'x').decode()}}
+        P.sandbox_main(True, probe=self.fake(done), emit=lines.append, exit_now=lambda code: None)
+        self.assertEqual(self.kinds(lines), ['result', 'start', 'shot', 'pass', 'result'])
+        self.assertEqual(json.loads(lines[0][len(P.RESULT_PREFIX):])['measures'], {'phone': {}})          # the first one has no pass in it
+        self.assertNotIn('playtest', json.loads(lines[-1][len(P.RESULT_PREFIX):])['measures'])
+        self.assertNotIn('shots', json.loads(lines[3][len(P.PLAYTEST_PREFIX):]))
+
+    def test_a_measurement_that_left_no_time_starts_no_pass_and_says_why(self):
+        import time
+        lines = []
+        P.sandbox_main(True, started=time.monotonic() - 1000, probe=self.fake({'status': 'done', 'info': [], 'measures': {}}), emit=lines.append, exit_now=lambda code: None)
+        self.assertEqual(self.kinds(lines), ['result', 'start', 'pass', 'result'])
+        pt = P.parse_playtest(chr(10).join(lines))
+        self.assertEqual(pt['status'], 'NOT_RUN')
+        self.assertIn('left after the measurement', pt['reason'])
+
+    def test_a_pass_that_is_still_running_when_its_time_is_over_is_given_up_with_the_measurement_already_printed(self):
+        import threading
+        import unittest.mock as mock
+        lines, ended, release = [], threading.Event(), threading.Event()
+
+        def exit_now(code):
+            ended.set()
+            release.set()
+            self.assertEqual(code, 0)
+        done = threading.Thread(target=lambda: P.sandbox_main(True, budget=0.3, probe=self.fake({'status': 'done', 'info': [], 'measures': {}}, block=lambda: release.wait(10)),
+                                                              emit=lines.append, exit_now=exit_now))
+        with mock.patch.object(P, 'PLAYTEST_MIN_SECONDS', 0):
+            done.start()
+            self.assertTrue(ended.wait(10), 'the pass was not given up')
+            done.join(10)
+        self.assertEqual(self.kinds(lines), ['result', 'start', 'pass'])
+        pt = P.parse_playtest(chr(10).join(lines))
+        self.assertEqual(pt['status'], 'NOT_RUN')
+        self.assertIn('given up', pt['reason'])
+        self.assertEqual(P.parse_result(chr(10).join(lines))['measures'], {'phone': {}})
+        self.assertTrue(P.playtest_started(chr(10).join(lines)))
 
 
 if __name__ == '__main__':
