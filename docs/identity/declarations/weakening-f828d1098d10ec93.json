@@ -6,7 +6,7 @@
  "reason": "classes of browser tests use @unittest.skipUnless(HAVE_BROWSER): they need Chromium. In CI (browser-python.yml job game-free-playtest) the step 'No test may be skipped' reads playtest.xml and FAILS the job on any skipped test, so a skip never reads as a pass there; on a machine without a browser they are skipped, as every other browser test file of the repository does",
  "pr": "884",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "pending: not signed. The coordinator signs under the owner's standing approval of 2026-11-28 only after a separate reviewer approved the exact head; the author does not sign."
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 61893cb0 (2026-12-22)."
 }

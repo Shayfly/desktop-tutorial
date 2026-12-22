@@ -5,7 +5,7 @@
  "reason": "playtest (OMNI_GAME_PLAYTEST): lines rewritten in place so the probe is asked for the playtest (play=True), probe_dir hands the pass the art file, and the sandbox script takes the word playtest and .omni/art.json; each replaced call keeps its old behaviour with the flag off (tests/test_game_free_playtest.py TheWiring, ThePlaytestPass)",
  "pr": "884",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "pending: not signed. The coordinator signs under the owner's standing approval of 2026-11-28 only after a separate reviewer approved the exact head; the author does not sign."
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 61893cb0 (2026-12-22)."
 }

@@ -5,7 +5,7 @@
  "reason": "the floor of install steps counted by test_every_install_step_drops_the_broken_source_before_it_installs rises from 22 to 23 (the free-game playtest job adds its own playwright install step, so NC15 would otherwise lose its slack); it is a stricter check, not a weaker one",
  "pr": "884",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: not signed. The coordinator signs under the owner's standing approval of 2026-11-28 only after a separate reviewer approved the exact head; the author does not sign."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 61893cb0 (2026-12-22)."
 }
