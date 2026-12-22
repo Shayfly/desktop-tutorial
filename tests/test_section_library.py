@@ -475,7 +475,7 @@ class ItemMaxima(unittest.TestCase):
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:  # pragma: no cover
-            self.skipTest('playwright is required to render the page')
+            self.skipTest('playwright is required to render the price list with its dish pictures')
         import base64
         import io
         from PIL import Image
