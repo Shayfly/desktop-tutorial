@@ -246,8 +246,8 @@ class TheMoneyOnTheRealGateway(unittest.TestCase):
             self.bodies.append(body)
             if self.mode == 'timeout':
                 raise TimeoutError('the read timed out')
-            if self.mode == '503':
-                raise urllib.error.HTTPError(req.full_url, 503, 'unavailable', {}, io.BytesIO(b'{"error": "busy"}'))
+            if self.mode in ('503', '429'):
+                raise urllib.error.HTTPError(req.full_url, int(self.mode), 'unavailable', {}, io.BytesIO(b'{"error": "busy"}'))
             text, finish = {'fine': (json.dumps(GOOD), 'stop'), 'not_json': ('I can see a game with a green floor.', 'stop'), 'cut': ('{"findings": [{"kind": "cut_o', 'length')}[self.mode]
             class _Resp(io.BytesIO):
                 headers = {}
@@ -260,14 +260,14 @@ class TheMoneyOnTheRealGateway(unittest.TestCase):
             return _Resp(json.dumps({'id': f'r{len(self.bodies)}', 'model': 'gemini-3.8-flash', 'choices': [{'message': {'content': text}, 'finish_reason': finish}],
                                      'usage': TheMoneyOnTheRealGateway.USAGE}).encode())
 
-    def run_build(self, mode, prices, build='bld_money', reviews=7, journal=None):
+    def run_build(self, mode, prices, build='bld_money', reviews=7, journal=None, budget=Decimal('50')):
         from omni_prod.attempt_ledger import TaskTaggedGateway
         from omni_prod.model_gateway import OpenAICompatibleGateway
         cat = json.dumps([dict(name='gemini-3-8-flash', provider='x', base_url='https://x.example/v1', model='gemini-3.8-flash', api_key_env='KEY', quality=85,
                                input_per_million=prices[0], output_per_million=prices[1])])
         wire = self.Wire(mode)
         gw = RoutedModelGateway(ranked=parse_model_catalog(cat, {'KEY': 'k'}), routing_policy=RoutingPolicy(minimum_quality=0),
-                                policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=Decimal('50'), max_external_calls_per_build=500),
+                                policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=budget, max_external_calls_per_build=500),
                                 gateway_factory=lambda ep: OpenAICompatibleGateway(ep, urlopen=wire.urlopen), sleep=lambda s: None)
         journal = journal if journal is not None else FakeJournal()
         rv = R.PlaytestReviewer(TaskTaggedGateway(gw, 'game_playtest'), request_text='a fighting game', today=date(2026, 12, 21), journal=journal, build_id=build)
@@ -298,9 +298,52 @@ class TheMoneyOnTheRealGateway(unittest.TestCase):
 
     def test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners(self):
         from omni_prod.agent_os.recorder import MODEL_TASK_STAGE
-        self.assertEqual(MODEL_TASK_STAGE['game_playtest'], 'review')            # N3: a plan-governed build does not call this spend a violation
+        self.assertEqual(MODEL_TASK_STAGE['game_playtest'], 'unit_tests')        # N3 and F4: a plan-governed build does not call this spend a violation, and no QA-review task is opened that nobody closes
         self.assertEqual((R.MAX_TOKENS, R.REVIEW_CAP_USD, R.MAX_CALLS, R.REQUEST_SECONDS), (1500, Decimal('0.30'), 2, 60))
         self.assertIn('game_playtest', task_policy.SINGLE_REQUEST_TASKS)
+
+    def test_the_review_opens_no_plan_task_nobody_closes(self):
+        """F4 of the review of #900: 'review' opened a QA-review task in the journal that a free game never closes (it read FAILED). The picture review runs inside the
+        verification run, so its stage is the one that is RUNNING then: on_model opens nothing for it."""
+        from omni_prod.agent_os.recorder import PlanBoundRecorder
+        rec = PlanBoundRecorder.__new__(PlanBoundRecorder)
+        rec.enforce = False
+        opened = []
+        rec._open = lambda stage: opened.append(stage)
+        rec._close = lambda *a, **k: opened.append(('close', a))
+        rec.on_model('game_playtest')
+        self.assertEqual(opened, [])
+        rec.on_model('review')
+        self.assertEqual(opened, ['review'])                   # the QA review keeps opening its own task
+
+    def test_a_refused_model_budget_is_a_review_that_did_not_run_not_a_failed_game(self):
+        """F1 of the review of #900: ModelPolicyViolation is in control_exceptions(), so the refusal of the build's own model budget went up and the build FAILED
+        (model_budget_exhausted) with the review on and passed with it off. The review is information only: NOT_RUN with the reason, no request sent."""
+        from omni_prod.model_policy import ModelPolicyViolation
+        wire, gw, out, total, journal, rv = self.run_build('fine', ('1.5', '7.5'), reviews=2, budget=Decimal('0.000001'))
+        self.assertEqual([o['status'] for o in out], ['NOT_RUN', 'NOT_RUN'])
+        self.assertEqual(len(wire.bodies), 0)
+        self.assertTrue(all('ModelPolicyViolation' in o['reason'] or 'budget' in o['reason'].lower() for o in out), [o['reason'] for o in out])
+        stage = TheWiring().stage_with(True, FakeModel(GOOD))
+        stage.state = SimpleNamespace(build_id='bld_t', owner=True, request='x')
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}), \
+                mock.patch.object(R.PlaytestReviewer, 'review', side_effect=ModelPolicyViolation('model_budget_exhausted')):
+            report = stage._report(TheWiring().result())
+        self.assertEqual(report.passed, True, 'a refused model budget of the review does not fail a game that passed')
+        self.assertEqual(stage.last_probe['measures']['playtest']['review']['status'], 'NOT_RUN')
+
+    def test_one_429_of_the_review_does_not_close_the_model_for_every_build(self):
+        """F2 of the review of #900: with retries 0 the route was recorded RATE_LIMITED at once (`retry == retries`) and the flash was closed for 15 minutes for every build
+        of every customer. Not for this task; every other task keeps main's behaviour (AnotherTaskIsUntouchedByTheSingleRequestRule)."""
+        wire, gw, out, total, journal, rv = self.run_build('429', ('1.5', '7.5'), reviews=3)
+        self.assertEqual(len(wire.bodies), 3, 'each review sent its own one request: the first 429 did not close the route')
+        self.assertEqual(gw.health.state('gemini-3-8-flash').state, 'UNKNOWN')
+        self.assertEqual([o['status'] for o in out], ['NOT_RUN'] * 3)
+
+    def test_the_picture_tokens_are_the_gateways_own_bound(self):
+        """F3: the estimate counts a picture at the number the gateway's authorization uses (routed_gateway.py: 3000 a picture)."""
+        self.assertEqual(R.PICTURE_TOKENS, 3000)
+        self.assertEqual(R.MAX_SLOTS, int(R.REVIEW_CAP_USD // R.CALL_ESTIMATE_USD))
 
     def test_a_cut_answer_is_not_run_and_its_slot_is_counted_and_a_non_json_answer_is_not_corrected(self):
         wire, gw, out, total, journal, rv = self.run_build('cut', ('0.75', '3.75'), reviews=1)
@@ -450,8 +493,8 @@ class AnotherTaskIsUntouchedByTheSingleRequestRule(unittest.TestCase):
 
         def urlopen(req, timeout=None):
             bodies.append(json.loads(req.data.decode()))
-            if mode == '503':
-                raise urllib.error.HTTPError(req.full_url, 503, 'u', {}, io.BytesIO(b'{}'))
+            if mode in ('503', '429'):
+                raise urllib.error.HTTPError(req.full_url, int(mode), 'u', {}, io.BytesIO(b'{}'))
             text, fin = ('{"a": "cut', 'length') if mode == 'cut' else ('{"ok": true}', 'stop')
 
             class _Resp(io.BytesIO):
@@ -473,10 +516,11 @@ class AnotherTaskIsUntouchedByTheSingleRequestRule(unittest.TestCase):
             gw.complete_json(system='sys', user='user', max_tokens=500, task=task)
         except Exception:
             pass
-        return len(bodies)
+        return len(bodies), [gw.health.state(n).state for n in ('m1', 'm2')]
 
     def test_review_sends_the_requests_main_sends(self):
-        self.assertEqual([self.run_task(m, 'review') for m in ('fine', 'cut', '503')], [1, 18, 6])
+        self.assertEqual([self.run_task(m, 'review') for m in ('fine', 'cut', '503', '429')],
+                         [(1, ['HEALTHY', 'UNKNOWN']), (18, ['UNKNOWN'] * 2), (6, ['UNKNOWN'] * 2), (6, ['RATE_LIMITED'] * 2)])    # measured on origin/main fa1f0932 (the same on adbd7fad), requests and the health of the two routes
 
 
 class TheWorkerPassesTheNightlyMarker(unittest.TestCase):
@@ -551,6 +595,30 @@ class TheWiring(unittest.TestCase):
         import base64
         shots = {n: base64.b64encode(d).decode() for n, d in SHOTS.items()}
         return {'ok': True, 'findings': [], 'measures': {'playtest': {'status': 'done', 'info': [], 'measures': {}, 'shots': shots}}}
+
+    def test_the_wiring_hands_the_reviewer_the_builds_own_id_clock_and_request(self):
+        """F5 of the review of #900: what builder._review_shots gives the reviewer. The build id keys the durable slots, the gateway's time_left is the build's clock, and
+        the request goes through _req (the upload binding lines are a plain note) before it is sent."""
+        flags = {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}
+        gw = FakeModel(GOOD)
+        gw.time_left = lambda: 10                                    # under MIN_BUILD_SECONDS_LEFT
+        stage = self.stage_with(True, gw)
+        stage.state = SimpleNamespace(build_id='bld_one', owner=True, request='RAW REQUEST', art_plan=object())
+        with mock.patch.dict(os.environ, flags):
+            stage._report(self.result())
+        self.assertEqual(gw.calls, [], 'the build has 10 s left: the reviewer made no call')
+        self.assertIn('left', stage.last_probe['measures']['playtest']['review']['reason'])
+        gw2 = FakeModel(GOOD)
+        gw2.time_left = lambda: 5000
+        journal = FakeJournal()
+        stage2 = self.stage_with(True, gw2, journal=journal)
+        stage2.state = SimpleNamespace(build_id='bld_two', owner=True, request='RAW REQUEST', art_plan=object())
+        with mock.patch.dict(os.environ, flags), mock.patch('omni_prod.game_free.builder._req', return_value='THE STRIPPED REQUEST'):
+            stage2._report(self.result())
+        self.assertEqual(len(gw2.calls), 1)
+        self.assertIn('THE STRIPPED REQUEST', gw2.calls[0]['user'])
+        self.assertNotIn('RAW REQUEST', gw2.calls[0]['user'])
+        self.assertEqual(sorted(journal.rows), ['bld_two:playtest-review:1'], 'the slot is keyed by the build id of the build')
 
     def test_flag_off_no_call_and_no_review_in_the_evidence(self):
         gw = FakeModel(GOOD)

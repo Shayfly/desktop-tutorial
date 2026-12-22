@@ -676,8 +676,8 @@ class FreeProbeExecutor(GameProbeExecutor):
                                                   build_id=getattr(state, 'build_id', '') or '', time_left=getattr(self.review_gateway, 'time_left', None))
             pt['review'] = self._reviewer.review(shots)
         except Exception as exc:        # noqa: BLE001 -- the review never decides the build, but a stop of the owner or a time limit of the build is not the review's to swallow
-            from ..verification_verdict import reraise_control
-            reraise_control(exc)
+            from .playtest_review import reraise_control_but_budget
+            reraise_control_but_budget(exc)       # a refused model budget is "the review did not run", not a failed game (review of #900, F1)
             from ..secret_redaction import redact
             pt['review'] = {'status': 'NOT_RUN', 'reason': redact(f'{type(exc).__name__}: {str(exc)[:200]}'), 'information_only': True}
 

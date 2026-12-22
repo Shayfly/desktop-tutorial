@@ -413,6 +413,8 @@
     "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
    ],
    "expect_failed": [
+    "test_a_refused_model_budget_is_a_review_that_did_not_run_not_a_failed_game",
+    "test_one_429_of_the_review_does_not_close_the_model_for_every_build",
     "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices",
     "test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners"
    ],
@@ -497,6 +499,7 @@
     "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
    ],
    "expect_failed": [
+    "test_one_429_of_the_review_does_not_close_the_model_for_every_build",
     "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
    ],
    "envs": [
@@ -509,7 +512,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/playtest_review.py",
-     "old": "        reraise_control(exc)\n                self.calls += 1",
+     "old": "        reraise_control_but_budget(exc)\n                self.calls += 1",
      "new": "        self.calls += 1"
     }
    ],
@@ -752,8 +755,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "            reraise_control(exc)\n            from ..secret_redaction import redact\n",
-     "new": "            from ..secret_redaction import redact\n"
+     "old": "            reraise_control_but_budget(exc)       # a refused model budget is \"the review did not run\", not a failed game (review of #900, F1)\n",
+     "new": ""
     }
    ],
    "targets": [
@@ -772,7 +775,7 @@
    "mutations": [
     {
      "file": "omni_prod/agent_os/recorder.py",
-     "old": ", 'game_playtest': 'review'}",
+     "old": ", 'game_playtest': 'unit_tests'}",
      "new": "}"
     }
    ],
@@ -882,6 +885,167 @@
    ],
    "expect_failed": [
     "test_review_sends_the_requests_main_sends"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR44",
+   "what": "a refused model budget fails the game through the review (F1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "                reraise_control_but_budget(exc)\n                self.calls += 1",
+     "new": "                reraise_control(exc)\n                self.calls += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_budget_is_a_review_that_did_not_run_not_a_failed_game"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR45",
+   "what": "a refused model budget fails the game through the wiring (F1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "from .playtest_review import reraise_control_but_budget",
+     "new": "from ..verification_verdict import reraise_control as reraise_control_but_budget"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_budget_is_a_review_that_did_not_run_not_a_failed_game"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR46",
+   "what": "one 429 of the picture review closes the model for 15 minutes for every build (F2)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": " and task not in SINGLE_REQUEST_TASKS):",
+     "new": "):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_one_429_of_the_review_does_not_close_the_model_for_every_build"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR47",
+   "what": "a picture counts at 2,000 tokens, not the gateway's own 3,000 (F3)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "PICTURE_TOKENS = 3000 ",
+     "new": "PICTURE_TOKENS = 2000 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_picture_tokens_are_the_gateways_own_bound"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR48",
+   "what": "the picture review opens a QA-review plan task nobody closes (F4)",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "'game_playtest': 'unit_tests'}",
+     "new": "'game_playtest': 'review'}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_review_opens_no_plan_task_nobody_closes",
+    "test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR49",
+   "what": "the wiring does not hand the reviewer the build's clock (F5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "time_left=getattr(self.review_gateway, 'time_left', None))",
+     "new": "time_left=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_wiring_hands_the_reviewer_the_builds_own_id_clock_and_request"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR50",
+   "what": "the wiring sends the raw request, not the one through _req (F5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "request = _req(state, request)  ",
+     "new": "request = request  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_wiring_hands_the_reviewer_the_builds_own_id_clock_and_request"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR51",
+   "what": "the wiring keys the slots by a constant build id (F5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "build_id=getattr(state, 'build_id', '') or '', time_left",
+     "new": "build_id='bld_const', time_left"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_wiring_hands_the_reviewer_the_builds_own_id_clock_and_request"
    ],
    "envs": [
     "browser"

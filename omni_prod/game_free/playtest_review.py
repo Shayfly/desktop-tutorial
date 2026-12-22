@@ -28,6 +28,16 @@ from . import probe as P
 from ..intelligence.task_policy import GAME_PLAYTEST_TASK as TASK
 from ..verification_verdict import reraise_control
 
+
+def reraise_control_but_budget(exc: BaseException) -> None:
+    """reraise_control, except a ModelPolicyViolation (the build's model budget or policy refused the call): for the information-only review that is "the review
+    could not run", not a reason to fail a game that passed (review of #900, F1: with the review on, a build whose model budget ran out FAILED with
+    model_budget_exhausted; without it the build passed). The owner's stop, the build's time limit, the job timeout and a ledger failure still go up."""
+    from ..model_policy import ModelPolicyViolation
+    if isinstance(exc, ModelPolicyViolation):
+        return
+    reraise_control(exc)
+
 # The owner, 2026-12-21 ("מאשר אפשרות א": a cap of 30 cents a build). The only cost knob of this module. pricing.FOUNDER_SAFETY_BUILD_USD / _CALLS_PER_BUILD are
 # a different layer and are not touched.
 REVIEW_CAP_USD = Decimal('0.30')
@@ -75,13 +85,12 @@ CORRECTION = ('Your last answer was not what was asked for: {why}. Answer again 
 # The worst cost of ONE call, and so the number of calls a build may make (the review of #900, 2026-12-22: "floor(0.30 / this)"). Worst case on every axis:
 #   * the price of 2027-01-01 (the announced doubling, intelligence/prices.py) and not today's;
 #   * the input at its ceiling: SYSTEM, the user message (the request cut at REQUEST_CHARS, the picture names, the correction with the reason of the first answer: at most
-#     USER_CHARS characters, counted at one token a character) and three pictures at PICTURE_TOKENS each (an ASSUMPTION, not a measurement: a phone-sized JPEG is far
-#     below it);
+#     USER_CHARS characters, counted at one token a character) and three pictures at PICTURE_TOKENS each (the gateway's own upper bound for a picture, routed_gateway.py);
 #   * the output at MAX_TOKENS, which the call enforces (exact_cap=True: the gateway keeps the cap it was asked for, it does not raise it to the model's maximum);
 #   * ONE request: the gateway never continues a cut answer, repeats a failed request or tries a second route for this task (task_policy.SINGLE_REQUEST_TASKS).
 # A model whose price cannot be read counts at FALLBACK_ESTIMATE_USD, never at zero.
 WORST_PRICE_DATE = date(2027, 1, 1)
-PICTURE_TOKENS = 2000
+PICTURE_TOKENS = 3000        # the gateway's own bound for one picture (routed_gateway.py: `3000 * len(images)`), the number its authorization uses
 USER_CHARS = REQUEST_CHARS + 500 + len(CORRECTION) + 400
 FALLBACK_ESTIMATE_USD = Decimal('0.05')
 
@@ -271,7 +280,7 @@ class PlaytestReviewer:
                     kwargs['exact_cap'] = True                                      # the cap asked for is the cap kept (not the model's maximum of 32,768 tokens)
                 data = self._ask(kwargs)
             except Exception as exc:        # noqa: BLE001 -- the build goes on: a review that could not run is a reason in the evidence
-                reraise_control(exc)
+                reraise_control_but_budget(exc)
                 self.calls += 1
                 self._pay(record, attempt, None, call_id)
                 record.update(status='NOT_RUN', reason=_redacted(f'{type(exc).__name__}: {exc}')[:300])

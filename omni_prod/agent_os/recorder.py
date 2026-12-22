@@ -189,7 +189,7 @@ __all__ = ['BuildAgentRecorder', 'PlanAdmittedExecutor', 'PlanBoundRecorder', 'P
 # ---------------------------------------------------------------------------
 # Wave A: the approved execution plan drives the task graph.
 # ---------------------------------------------------------------------------
-MODEL_TASK_STAGE = {'architecture': 'architecture', 'codegen': 'codegen', 'repair': 'repair', 'review': 'review', 'game_playtest': 'review'}
+MODEL_TASK_STAGE = {'architecture': 'architecture', 'codegen': 'codegen', 'repair': 'repair', 'review': 'review', 'game_playtest': 'unit_tests'}   # the picture review runs INSIDE the verification run (unit_tests, RUNNING): not 'review', which opens a QA-review task nobody closes in a free game (review of #900, F4)
 # Release-policy check that decides each verification stage (platform-owned).
 STAGE_CHECK = {'preview': 'preview_starts', 'behavior': 'behavioural_acceptance', 'browser': 'browser_flow',
                'visual': 'visual_layout_desktop_mobile', 'security': 'static_security_scan',

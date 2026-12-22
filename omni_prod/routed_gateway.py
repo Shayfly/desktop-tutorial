@@ -1088,7 +1088,7 @@ class RoutedModelGateway:
                         from .intelligence import states as HS
                         hs = self.health.classify(exc) if hasattr(self.health, 'classify') else None
                         if hs in (HS.CREDIT_EXHAUSTED, HS.AUTH_INVALID, HS.UNAVAILABLE) or quota_exhausted(exc) \
-                                or (hs == HS.RATE_LIMITED and retry == retries):
+                                or (hs == HS.RATE_LIMITED and retry == retries and task not in SINGLE_REQUEST_TASKS):      # one 429 of the picture review must not close the model for 15 minutes for every build (review of #900, F2)
                             self.health.record_failure(name, exc)
                         if hs == HS.CREDIT_EXHAUSTED:
                             self._credit_alert(name, exc, call_id)
