@@ -264,13 +264,18 @@ def _without_declined_channels(text: str | None, declined) -> str | None:
 
 
 _MESSAGE_CHANNEL = re.compile(r"\bsms\b|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס|הודע(?:ת|ות)\s+טקסט|\btext messages?\b", re.I)
-# a way for the visitor to reach the business: a number, an icon, "contact us", "write to us". Nothing is sent by the product
-_A_CONTACT = re.compile(r"\d{2,4}[-\s]?\d{6,7}|(?<![\u05d0-\u05ea\w])(?:צור|צרו|יצירת|ליצור)\s+קשר|(?<![\u05d0-\u05ea\w])[ובה]{0,2}(?:דרך|שיתוף|שתפו|לשתף|אייקון|אייקונים|לחצן|סמל|צף|טלפון|אינסטגרם|פייסבוק)(?![\u05d0-\u05ea\w])|"
-                        r"(?<![\u05d0-\u05ea\w])(?:שלחו|כתבו|שלח|כתוב|תשלחו|תכתבו|דברו|פנו|לשלוח|לכתוב|לפנות)\s+(?:לנו|אלינו|איתנו)(?![\u05d0-\u05ea\w])|"
-                        r"\b(?:contact|write to|message|text|reach|talk to|chat with)\s+us\b|\bsend us\b|\bget in touch\b|\b(?:icon|share|sharing|phone|instagram|facebook|via)\b", re.I)
-# ... unless something makes it happen by itself: that is the product sending
-_BY_ITSELF = re.compile(r"(?<![\u05d0-\u05ea\w])(?:על\s+כל|אחרי|לפני|לאחר|בכל|כל\s+פעם|כאשר|אוטומטי|אוטומטית|אוטומטיות|תזכורת|תזכורות)(?![\u05d0-\u05ea\w])|"
-                        r"\b(?:every|each|when|whenever|after|before|automatic|automatically|reminders?)\b", re.I)
+# the product sends: a verb or a noun of sending, something that makes it happen by itself, or the customer as the one who gets it
+_SENDS = re.compile(r"(?<![\u05d0-\u05ea\w])[ושהלב]{0,2}(?:שליחת|שליחה|לשלוח|ישלח|תשלח|ישלחו|שולח|שולחת|שולחים|נשלח|נשלחת|נשלחות|יישלח|תישלח|יקבל|תקבל|יקבלו|מקבל|מקבלת|מקבלים|לקבל|קבלת|תזכורת|תזכורות|"
+                    r"התראה|התראות|אישור|לעדכן|יעדכן|עדכון|עדכונים|להודיע|להתריע|להזכיר|הודעה|הודעת|לקוח|לקוחות)(?![\u05d0-\u05ea\w])|"
+                    r"(?<![\u05d0-\u05ea\w])(?:על\s+כל|אחרי|לפני|לאחר|בכל(?!\s+(?:ה?עמוד|ה?דף|ה?מסך|ה?דפים))|כל\s+פעם|כאשר|אוטומטי|אוטומטית|אוטומטיות)(?![\u05d0-\u05ea\w])|"
+                    r"\b(?:send|sends|sending|sent|receive|receives|get|gets|notify|notifies|reminders?|notifications?|confirmations?|alerts?|messages?|every|each|when|whenever|after|before|automatic|automatically|"
+                    r"customers?|clients?|orders|details)\b", re.I)
+# the visitor writes to the business: these words go before the reading above
+_VISITOR_WRITES = re.compile(r"(?<![\u05d0-\u05ea\w])(?:שלחו|כתבו|שלח|כתוב|תשלחו|תכתבו|דברו|פנו)\s+(?:לנו|אלינו|איתנו|לי|אליי)(?:\s+(?:הודעה|הודעת))?|\b(?:send|text|message|contact|write\s+to|reach|talk\s+to|chat\s+with)\s+us\b(?:\s+a\s+message)?|"
+                             r"\bget\s+in\s+touch\b|(?<![\u05d0-\u05ea\w])(?:צור|צרו|יצירת|ליצור)\s+קשר", re.I)
+# a way to reach the business. Nothing is sent by the product
+_A_CONTACT = re.compile(r"\d{2,4}[-\s]?\d{6,7}|(?<![\u05d0-\u05ea\w])[ובה]{0,2}(?:דרך|שיתוף|שתפו|לשתף|אייקון|אייקונים|לחצן|כפתור|סמל|צף|פוטר|טלפון|לפנות|זמינים|אינסטגרם|פייסבוק)(?![\u05d0-\u05ea\w])|"
+                        r"\b(?:icon|button|footer|share|sharing|phone|chat|instagram|facebook|via)\b", re.I)
 
 
 def still_sends_messages(text: str | None, declined) -> bool:
@@ -279,7 +284,8 @@ def still_sends_messages(text: str | None, declined) -> bool:
     the business: one more question is better than a message that silently disappears."""
     if 'integration.email' not in declined or 'integration.messaging' in declined or not text:
         return False
-    return any(_MESSAGE_CHANNEL.search(s) and (_BY_ITSELF.search(s) or not _A_CONTACT.search(s)) for s in re.split(r'[.;!?\n]', strip_whatsapp_links(text)))
+    return any(_MESSAGE_CHANNEL.search(s) and (_SENDS.search(_VISITOR_WRITES.sub(' ', s)) or not (_VISITOR_WRITES.search(s) or _A_CONTACT.search(s)))
+               for s in re.split(r'[.;!?\n]', strip_whatsapp_links(text)))
 
 
 def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None, declined=()) -> tuple[InfrastructureRequirement, ...]:

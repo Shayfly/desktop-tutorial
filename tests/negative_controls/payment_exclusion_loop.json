@@ -24,11 +24,13 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
     "test_do_not_build_any_payment_is_an_exclusion",
     "test_no_need_for_payment_is_an_exclusion",
     "test_payment_at_the_studio_is_not_a_payment_integration",
     "test_the_approved_contract_reads_the_customers_words_not_our_note",
     "test_the_other_ways_people_say_no_payment_end_the_loop",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back",
     "test_two_refusals_in_one_clause_are_two_refusals"
    ]
   },
@@ -46,13 +48,15 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
     "test_a_denied_opt_out_is_a_payment_request",
     "test_a_positive_request_after_a_negative_clause_still_counts",
     "test_a_real_online_payment_request_cannot_be_silently_removed",
     "test_a_refusal_with_more_to_it_is_never_a_dropped_payment",
     "test_double_negation_keeps_the_payment_request",
     "test_not_only_payment_is_still_an_explicit_request",
-    "test_refusing_to_give_up_payment_keeps_the_request"
+    "test_refusing_to_give_up_payment_keeps_the_request",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
    ]
   },
   {
@@ -69,7 +73,9 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_positive_request_after_a_negative_clause_still_counts"
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
+    "test_a_positive_request_after_a_negative_clause_still_counts",
+    "test_a_second_wish_beside_the_refusal_drops_nothing"
    ]
   },
   {
@@ -138,10 +144,14 @@
    ],
    "expect_failed": [
     "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
+    "test_a_message_the_product_sends_is_asked_about",
     "test_a_plain_no_to_the_map_still_ends_the_question",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
     "test_every_plain_answer_ends_the_question_for_good",
     "test_giving_up_mail_asks_about_the_message_they_also_wanted",
     "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_thanks_and_later_may_stand_beside_a_refusal",
     "test_the_button_ends_it_too"
    ]
   },
@@ -177,13 +187,20 @@
    ],
    "expect_failed": [
     "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
     "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_message_the_product_sends_is_asked_about",
+    "test_a_named_refusal_leaves_out_only_what_it_names",
     "test_a_newsletter_goes_with_the_mail",
     "test_a_plain_no_to_the_map_still_ends_the_question",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once",
     "test_every_plain_answer_ends_the_question_for_good",
     "test_giving_up_mail_asks_about_the_message_they_also_wanted",
     "test_no_emails_is_an_answer_and_not_a_crash",
-    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay",
+    "test_thanks_and_later_may_stand_beside_a_refusal",
+    "test_what_follows_build_without_it_can_take_it_back"
    ]
   },
   {
@@ -201,8 +218,11 @@
    ],
    "expect_failed": [
     "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
     "test_insisting_on_a_map_or_on_mail_never_drops_it",
-    "test_wanting_the_payment_is_not_an_answer_to_build_without_it"
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it",
+    "test_what_follows_build_without_it_can_take_it_back"
    ]
   },
   {
@@ -220,17 +240,22 @@
    ],
    "expect_failed": [
     "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
     "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_message_the_product_sends_is_asked_about",
     "test_a_named_refusal_leaves_out_only_what_it_names",
     "test_a_newsletter_goes_with_the_mail",
     "test_a_plain_no_to_the_map_still_ends_the_question",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
     "test_a_yes_counts_only_right_after_the_sentence_that_asked",
     "test_build_without_it_leaves_out_everything_that_blocks_at_once",
     "test_every_plain_answer_ends_the_question_for_good",
     "test_giving_up_mail_asks_about_the_message_they_also_wanted",
     "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
     "test_no_emails_is_an_answer_and_not_a_crash",
     "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay",
+    "test_thanks_and_later_may_stand_beside_a_refusal",
     "test_the_button_ends_it_too",
     "test_wanting_the_payment_is_not_an_answer_to_build_without_it",
     "test_what_follows_build_without_it_can_take_it_back"
@@ -335,6 +360,7 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
     "test_a_newsletter_goes_with_the_mail",
     "test_giving_up_the_mail_does_not_give_up_another_way_of_sending",
     "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
@@ -371,7 +397,10 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_insisting_on_a_map_or_on_mail_never_drops_it"
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_what_follows_build_without_it_can_take_it_back"
    ]
   },
   {
@@ -388,6 +417,9 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it",
     "test_what_follows_build_without_it_can_take_it_back"
    ]
   },
@@ -405,6 +437,7 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about",
     "test_giving_up_mail_asks_about_the_message_they_also_wanted"
    ]
   },
@@ -439,6 +472,7 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_thanks_and_later_may_stand_beside_a_refusal",
     "test_the_arabic_words_we_ask_for_are_read"
    ]
   },
@@ -482,8 +516,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "_MESSAGE_CHANNEL.search(s) and (_BY_ITSELF.search(s) or not _A_CONTACT.search(s)) for s",
-     "new": "_MESSAGE_CHANNEL.search(s) for s"
+     "old": "(_SENDS.search(_VISITOR_WRITES.sub(' ', s)) or not (_VISITOR_WRITES.search(s) or _A_CONTACT.search(s)))",
+     "new": "True"
     }
    ],
    "targets": [
@@ -524,8 +558,7 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
-    "test_a_second_wish_beside_the_refusal_drops_nothing"
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message"
    ]
   },
   {
@@ -548,12 +581,12 @@
   },
   {
    "id": "NC31",
-   "what": "\"Send us a WhatsApp for every order\" is read as a contact link",
+   "what": "A sentence with a contact word is a contact even when it sends to the customer: \"send a confirmation via WhatsApp\"",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "_MESSAGE_CHANNEL.search(s) and (_BY_ITSELF.search(s) or not _A_CONTACT.search(s)) for s",
-     "new": "_MESSAGE_CHANNEL.search(s) and not _A_CONTACT.search(s) for s"
+     "old": "(_SENDS.search(_VISITOR_WRITES.sub(' ', s)) or not (_VISITOR_WRITES.search(s) or _A_CONTACT.search(s)))",
+     "new": "not (_VISITOR_WRITES.search(s) or _A_CONTACT.search(s))"
     }
    ],
    "targets": [
@@ -578,6 +611,40 @@
    ],
    "expect_failed": [
     "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "\"By card, on the site or at the studio\" is read as paying in person only",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "(_PAYS_HERE.search(s) or not _PAYS_THERE.search(s))",
+     "new": "not _PAYS_THERE.search(s)"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "\"No payments, no users\" leaves the payment out: the price of the refusal is read as a second refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "(not found and _SHOP_OR_USERS.fullmatch(clause))",
+     "new": "re.fullmatch(_SUBJECT + _REFUSE + _THING + r'(?:users?)' + _WHERE, clause, re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_second_wish_beside_the_refusal_drops_nothing"
    ]
   },
   {

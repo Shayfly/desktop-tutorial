@@ -324,7 +324,7 @@ class WithTheAppsOwnPlan(unittest.TestCase):
     def test_a_contact_on_whatsapp_beside_mail_sends_nothing(self):
         """The fourth review of #753: a WhatsApp number beside the mail blocked the build once mail was given up."""
         for link in ('וואטסאפ: 050-1234567.', 'יצירת קשר בוואטסאפ 050-1234567.', 'הזמנת תור דרך וואטסאפ.', 'טלפון, מייל ווואטסאפ בעמוד צור קשר.', 'אייקון וואטסאפ בפוטר.',
-                     'שיתוף בוואטסאפ.', 'Contact us on WhatsApp.', 'שלחו לנו הודעת וואטסאפ.'):
+                     'שיתוף בוואטסאפ.', 'Contact us on WhatsApp.', 'שלחו לנו הודעת וואטסאפ.', 'כפתור ירוק של וואטסאפ.', 'אייקון וואטסאפ בכל העמודים.'):
             with self.subTest(link=link):
                 self.assertEqual(self._after('שליחת מייל אישור ללקוח. ' + link, 'בלי מיילים'), ([self.MAIL], []))
         with Harness() as h:               # and the plan the build reads is not blocked by the link either
@@ -351,7 +351,7 @@ class WithTheAppsOwnPlan(unittest.TestCase):
     def test_a_second_wish_beside_the_refusal_drops_nothing(self):
         """The fifth review of #753: a reader that accepted a refusal with its reason dropped the payment asked for in the same sentence."""
         for said in ('לא רוצה סליקה, רוצה שהלקוחות ישלמו באתר', 'לא צריך stripe, יש לנו PayMe', 'בלי paypal אבל עם אשראי', 'without stripe but with visa',
-                     'בלי תשלום באתר, אין טעם', 'without payments, no business', 'בלי תשלום באתר, לא צריך אתר', 'תוריד את התשלום כי הוא מופיע פעמיים', 'לא צריך תשלום באתר, רק בסל', 'בלי סליקה, תוסיפו תשלום באתר בנפרד', 'בלי paypal'):
+                     'בלי תשלום באתר, אין טעם', 'without payments, no business', 'no payments, no users', 'בלי תשלום באתר, לא צריך אתר', 'תוריד את התשלום כי הוא מופיע פעמיים', 'לא צריך תשלום באתר, רק בסל', 'בלי סליקה, תוסיפו תשלום באתר בנפרד', 'בלי paypal'):
             with self.subTest(said=said):
                 self.assertEqual(self._after('התשלום על ההזמנה באשראי.', said), ([], ['integration: payments']))
         for said in ('לא צריך מפה, אותה תשים בסוף', 'לא רוצה מפה, אני רוצה שתי מפות', 'בלי מפה, האתר חסר ערך', 'לא צריך מפה, יש לנו קישור לוויז'):
@@ -361,23 +361,26 @@ class WithTheAppsOwnPlan(unittest.TestCase):
 
     def test_a_brand_alone_refuses_no_payment_in_the_first_message(self):
         decided = [{'key': PAYMENT, 'decision': 'not_required', 'reason': 'x'}]
-        for wish in ('Build without paypal. Customers use checkout.', 'בלי paypal. הלקוחות משלמים באשראי.', 'בלי סליקה, תוסיפו תשלום באתר בנפרד.', "Don't add paypal, we will add checkout separately."):
+        for wish in ('Build without paypal. Customers use checkout.', 'בלי paypal. הלקוחות משלמים באשראי.', 'בלי סליקה, תוסיפו תשלום באתר בנפרד.', "Don't add paypal, we will add checkout separately.", 'לא צריך paypal.'):
             with self.subTest(wish=wish):
                 self.assertNotIn(PAYMENT, semantic_capabilities.overrides(decided, prompt=wish))
         self.assertIn(PAYMENT, semantic_capabilities.overrides(decided, prompt='אתר למספרה, בלי תשלום באתר.'))
 
     def test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back(self):
         decided = [{'key': PAYMENT, 'decision': 'not_required', 'reason': 'x'}]
-        for wish in ('אני בעל חנות, בלי תשלום באתר, אין מכירות.', 'בלי סליקה, אין עסק.', 'Without online payment, no business.', 'No checkout. Customers pay by card on each page.'):
+        for wish in ('אני בעל חנות, בלי תשלום באתר, אין מכירות.', 'בלי סליקה, אין עסק.', 'Without online payment, no business.', 'No checkout. Customers pay by card on each page.',
+                     'No checkout. Customers pay by card at the end of the form.', 'בלי סליקה. הלקוחות משלמים באשראי באתר או במקום.'):
             with self.subTest(wish=wish):
                 self.assertNotIn(PAYMENT, semantic_capabilities.overrides(decided, prompt=wish))
-        for wish in ('לא צריך הרשמה ולא צריך תשלום באתר.', 'בלי תשלום באתר. הלקוחות משלמים במקום.'):
+        for wish in ('לא צריך הרשמה ולא צריך תשלום באתר.', 'בלי תשלום באתר. הלקוחות משלמים במקום.', 'בלי תשלום באתר ובלי גלריה.', 'בלי משתמשים ובלי תשלום באתר.',
+                     'No checkout. Free of charge.', 'No online payment. Clients pay the instructor directly.'):
             with self.subTest(wish=wish):
                 self.assertIn(PAYMENT, semantic_capabilities.overrides(decided, prompt=wish))
 
     def test_a_message_the_product_sends_is_asked_about(self):
         for wish in ('לשלוח לי הודעת וואטסאפ על כל הזמנה.', 'הודעת וואטסאפ אוטומטית ללקוח אחרי הזמנה.', 'לשלוח ללקוח אישור במייל, בוואטסאפ.', 'לעדכן את הלקוח בוואטסאפ.',
-                     'Notify the customer on WhatsApp.', 'סמס ללקוח יום לפני התור.', 'שלחו לנו הודעת וואטסאפ על כל הזמנה חדשה.', 'Text us on WhatsApp when an order arrives.'):
+                     'Notify the customer on WhatsApp.', 'סמס ללקוח יום לפני התור.', 'שלחו לנו הודעת וואטסאפ על כל הזמנה חדשה.', 'Text us on WhatsApp when an order arrives.', 'לשלוח ללקוח אישור דרך וואטסאפ.', 'Send a confirmation via WhatsApp.', "Send a WhatsApp to the customer's phone.",
+                     'לשלוח לנו את ההזמנה בוואטסאפ.', 'לשתף את הלקוח בסטטוס ההזמנה בוואטסאפ.'):
             with self.subTest(wish=wish):
                 self.assertEqual(self._after('שליחת מייל אישור ללקוח. ' + wish, 'בלי מיילים'), ([self.MAIL], ['integration: sms']))
 

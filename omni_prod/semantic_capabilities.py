@@ -155,8 +155,11 @@ _POLITE = re.compile(r'(?:כן|לא|טוב|תודה|בבקשה|(?:כבר\s+)?א�
                      r'ו?(?:נוסיף|תוסיף|תוסיפו)(?:\s+(?:את\s+זה|אותו|אותה))?\s+(?:אחר\s+כך|מאוחר\s+יותר|בהמשך)|maybe\s+later|later)', re.I)
 # another thing a site can do without, by name: any other noun after "no" is the price of the refusal ("בלי תשלום באתר, אין טעם", "no payments, no business")
 _SPARE = (r'(?:הרשמה|התחברות|כניסה|חשבונות|log-?in|sign-?(?:in|up)|registration|accounts?|(?:עגלת|סל)\s+קניות|(?:shopping\s+)?cart|צ.?אט|chat|טופס|טפסים|forms?|'
-          r'יומן|לוח\s+שנה|calendar|' + '|'.join(REFUSED_WORDS.values()) + r')')
+          r'יומן|לוח\s+שנה|calendar|הזמנת\s+תורים|גלריה|gallery|בלוג|blog|פרסומות|ads?|אנימציות|אנימציה|animations?|סל|עגלה|סיסמאות|סיסמה|passwords?|'
+          r'אזור\s+אישי|' + '|'.join(REFUSED_WORDS.values()) + r')')
 _OTHER_REFUSAL = re.compile(_SUBJECT + _REFUSE + _THING + _SPARE + _WHERE, re.I)
+# a shop or users can be the price too ("no payments, no users"): only before the payment, and not with a bare "no / אין"
+_SHOP_OR_USERS = re.compile(_SUBJECT + r'(?!(?:ש?אין(?!\s+צורך)|no(?!\s+need))\s)' + _REFUSE + _THING + r'(?:חנות|משתמשים|(?:user\s+)?accounts?|shop|store|users?)' + _WHERE, re.I)
 _SPLIT = re.compile(r"\s*[,،;]\s*|\s+(?=ו(?:ש?בלי|ש?ללא|ש?לא|ש?אין|אל|תוריד|תסיר|תוותר|נוסיף)\S*(?:\s|$))|\s+and\s+(?=(?:no|without|don|do\s+not)\b)", re.I)
 _DENIES = re.compile(r"(?<![\w\u0590-\u05ff])[ושה]{0,2}(?:לא|אל|אי|אין|בלי|ללא|בלתי|אסור|חייב|חייבת|חייבים|חובה)(?![\w\u0590-\u05ff])|"
                      r"\b(?:not|no|without|cannot|never|must|unless|(?:do|does|did|is|are|was|ca|wo|would|should|could)n['\u2019]?t)\b", re.I)
@@ -198,7 +201,7 @@ def plain_refusal(sentence: str, key: str, *, after_a_description: bool = False,
             continue
         elif named.search(clause):
             return False
-        elif not (_POLITE.fullmatch(clause) or _OTHER_REFUSAL.fullmatch(clause)
+        elif not (_POLITE.fullmatch(clause) or _OTHER_REFUSAL.fullmatch(clause) or (not found and _SHOP_OR_USERS.fullmatch(clause))
                   or (after_a_description and not found and not _DENIES.search(clause))):
             return False
     return found
@@ -210,8 +213,9 @@ _TAKES_BACK = re.compile(r'[\s.!\n]*(?:רק|אלא|אבל|אך|תחבר|תחבר
 _PROCESSOR = re.compile(r'טרנזיל|קארדקום|משולם|פייבוקס|פיי ?פלוס|(?<![\u0590-\u05ff])ב?ביט(?![\u0590-\u05ff])|\b(?:tranzila|cardcom|meshulam|paybox|payplus|bit)\b', re.I)
 
 
-_PAYS = re.compile(r'(?<![א-ת\w])[ושהכ]{0,2}(?:משלם|משלמת|משלמים|ישלם|ישלמו|לשלם|תשלום|תשלומים|סליקה)(?![א-ת\w])|\b(?:pay|pays|paying|payments?|checkout|charge[ds]?)\b', re.I)
-_PAYS_THERE = re.compile(r'במזומן|במקום|בחנות|בסטודיו|בקליניקה|אצלנו|\b(?:cash|in person|on arrival|at the)\b', re.I)
+_PAYS = re.compile(r'(?<![א-ת\w])[ושהכ]{0,2}(?:משלם|משלמת|משלמים|ישלם|ישלמו|לשלם|תשלום|תשלומים|סליקה)(?![א-ת\w])|\b(?:pay|pays|paying|payments?|checkout|charged)\b', re.I)
+_PAYS_THERE = re.compile(r'במזומן|במקום|בחנות|בסטודיו|בקליניקה|אצלנו|ישירות|העברה\s+בנקאית|\b(?:cash|in person|on arrival|directly|bank transfer|at the (?:studio|shop|store|clinic|gym|counter|door|office))\b', re.I)
+_PAYS_HERE = re.compile(r'באתר|אונליין|מקוון|באשראי|בכרטיס|\bonline\b|\bby (?:credit )?card\b|\bon (?:the|each|every) (?:web)?(?:site|page)\b', re.I)      # beats the line above
 
 
 def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
@@ -223,7 +227,7 @@ def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
         return False
     rest = after[stop.end():] if stop else ''
     sentence = before[cut + 1:] + match.group() + (after[:stop.start()] if stop else after)
-    if any(_PAYS.search(s) and not _PAYS_THERE.search(s) and not plain_refusal(s, 'integration.payment') for s in re.split(r'[.!?]', rest.split('\n')[0])):
+    if any(_PAYS.search(s) and (_PAYS_HERE.search(s) or not _PAYS_THERE.search(s)) and not plain_refusal(s, 'integration.payment') for s in re.split(r'[.!?]', rest.split('\n')[0])):
         return False                     # "No checkout. Customers pay by card on each page."
     return plain_refusal(sentence, 'integration.payment', after_a_description=True) and not _TAKES_BACK.match(rest)
 
