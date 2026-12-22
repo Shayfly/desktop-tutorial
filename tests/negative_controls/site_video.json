@@ -1,0 +1,373 @@
+{
+ "pr": "site-google-video-1",
+ "sha256": [
+  "tests/test_site_video.py",
+  "omni_prod/site_video.py",
+  "omni_prod/section_library/hero_video.py",
+  "omni_prod/site_content/render.py",
+  "omni_prod/site_art.py"
+ ],
+ "controls": [
+  {
+   "id": "SV1",
+   "what": "an unknown value of OMNI_SITE_VIDEO is read as off instead of raising",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if raw not in MODES:\n        raise ValueError(f'OMNI_SITE_VIDEO must be one of {list(MODES)}, not {raw!r}')",
+     "new": "    if raw not in MODES:\n        raw = 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_for_the_owner_and_never_reaches_a_customer"
+   ]
+  },
+  {
+   "id": "SV2",
+   "what": "a customer account is allowed the video",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if not owner_account(account_id):\n        return False",
+     "new": "    if False:\n        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_for_the_owner_and_never_reaches_a_customer",
+    "test_the_flag_is_off_by_default_and_owner_only"
+   ]
+  },
+  {
+   "id": "SV3",
+   "what": "the clip is asked without checking the cap",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if not site_art.build_cap_allows(earlier + reserve, quoted, need):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_does_not_fit_the_cap_is_never_asked",
+    "test_the_pictures_still_to_come_are_kept_inside_the_cap_too"
+   ]
+  },
+  {
+   "id": "SV4",
+   "what": "the pictures still to come are not kept inside the cap",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "        reserve = (spend.get('price') or site_art.MAX_IMAGE_USD) * len(site_art.ITEM_ROLES)",
+     "new": "        reserve = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_the_pictures_still_to_come_are_kept_inside_the_cap_too"
+   ]
+  },
+  {
+   "id": "SV5",
+   "what": "the clip is not added to the build's running total, so the pictures after it do not see it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "        spend['quoted'] = Decimal(spend['quoted']) + Decimal(made['report']['quoted_usd'])",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_is_carried_counted_and_recorded"
+   ]
+  },
+  {
+   "id": "SV6",
+   "what": "a failed clip raises out of the build instead of keeping the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "        except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the hero picture stays",
+     "new": "        except ZeroDivisionError as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_clip_never_raises_and_is_said"
+   ]
+  },
+  {
+   "id": "SV7",
+   "what": "the clip is not asked to end on the hero picture, so it does not loop",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "last_frame=(hero[0], hero[1])",
+     "new": "last_frame=None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_the_file_is_the_platforms_one_layout_with_no_sound_and_the_clip_asked_for_the_picture_twice"
+   ]
+  },
+  {
+   "id": "SV8",
+   "what": "a loop that jumps is accepted as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if before['jump'] <= before['limit']:",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_no_cross_fade_can_close_is_refused_with_the_numbers",
+    "test_a_loop_that_jumps_is_closed_by_a_short_cross_fade_and_measured_again"
+   ]
+  },
+  {
+   "id": "SV9",
+   "what": "a clip no cross-fade can close is used anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if after['jump'] > before['limit'] or after['max_step'] > before['limit']:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_no_cross_fade_can_close_is_refused_with_the_numbers"
+   ]
+  },
+  {
+   "id": "SV10",
+   "what": "a person with a face is allowed in the clip",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "shows_person=False)",
+     "new": "shows_person=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_the_file_is_the_platforms_one_layout_with_no_sound_and_the_clip_asked_for_the_picture_twice"
+   ]
+  },
+  {
+   "id": "SV11",
+   "what": "a planner spend that could not be read is taken as zero",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if planner_usd is None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_planner_spend_that_could_not_be_read_asks_no_clip"
+   ]
+  },
+  {
+   "id": "SV12",
+   "what": "a picture step that stopped still asks for a clip",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if spend is None or spend.get('stop'):",
+     "new": "    if spend is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_stopped_asks_no_clip"
+   ]
+  },
+  {
+   "id": "SV13",
+   "what": "a site with no hero picture still asks for a clip",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if hero is None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_no_hero_picture_no_clip"
+   ]
+  },
+  {
+   "id": "SV14",
+   "what": "the phone script keeps the 768 px gate",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "SCRIPT_PHONES = SCRIPT.replace(_WIDTH_GATE, '')",
+     "new": "SCRIPT_PHONES = SCRIPT"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_the_phone_script_drops_only_the_width_and_keeps_save_data_and_reduced_motion",
+    "test_with_a_clip_the_hero_has_the_video_and_the_phone_script"
+   ]
+  },
+  {
+   "id": "SV15",
+   "what": "the phone script drops the Save-Data gate",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "SCRIPT_PHONES = SCRIPT.replace(_WIDTH_GATE, '')",
+     "new": "SCRIPT_PHONES = SCRIPT.replace(_WIDTH_GATE, '').replace('||(c&&c.saveData)', '')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_the_phone_script_drops_only_the_width_and_keeps_save_data_and_reduced_motion"
+   ]
+  },
+  {
+   "id": "SV16",
+   "what": "the page does not mark the video as one that plays on phones",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "hero['video'], hero['video_phones'] = dict(video), True",
+     "new": "hero['video'], hero['video_phones'] = dict(video), False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_with_a_clip_the_hero_has_the_video_and_the_phone_script"
+   ]
+  },
+  {
+   "id": "SV17",
+   "what": "a clip is shown on a site that has no hero picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if video and hero.get('image'):",
+     "new": "    if video:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_without_a_hero_picture_is_not_shown"
+   ]
+  },
+  {
+   "id": "SV18",
+   "what": "site_art asks for the clip for every account that reaches it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if site_video.site_video_enabled(request.get('user_id'), env):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_site_art_calls_site_video_only_for_the_owner_with_the_flag_and_a_hero"
+   ]
+  },
+  {
+   "id": "SV19",
+   "what": "the estimate leaves out the overhead the price adds",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    return (price.usd_per_second * seconds + OVERHEAD_USD) * len(ratios or CLIP['ratios'])",
+     "new": "    return (price.usd_per_second * seconds) * len(ratios or CLIP['ratios'])"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_the_estimate_is_seconds_times_the_price_plus_the_overhead_for_each_ratio"
+   ]
+  },
+  {
+   "id": "SV20",
+   "what": "the planner pictures are not taken off the clip journal's cap",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    cap = site_art.MAX_BUILD_USD - Decimal(planner_usd)",
+     "new": "    cap = site_art.MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_the_journal_holds_pictures_and_clips_under_the_one_cap_less_the_planner"
+   ]
+  },
+  {
+   "id": "SV21",
+   "what": "the page gets the phone script only for the video that was not the platform's own",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "    mark = ' data-hero-video-phones' if phones else ''",
+     "new": "    mark = ' data-hero-video-phones'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_the_hero_videos_without_the_phone_mark_keep_main_script"
+   ]
+  }
+ ]
+}

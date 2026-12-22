@@ -474,6 +474,7 @@ jobs:
           node --check tests/workspace_sidebar_local.cjs
           node --check tests/profile_name_local.cjs
           node --check tests/site_motion_browser.cjs
+          node --check tests/site_video_browser.cjs
       # axe-core: the WCAG engine of the platform accessibility check (the owner, 2026-11-22: accessible to everyone)
       - run: npm install --no-save --package-lock=false playwright@1.62.1 axe-core@4.10.3
       # 2026-10-27: `playwright install --with-deps` hung for the whole 5-minute step on 2 of the last ~15 runs
@@ -561,6 +562,10 @@ jobs:
       # first-screen and first-scroll arming, a browser with no frames, visual_qa's audit and LCP; eight faults planted in the page's script must each make it fail
       - run: node tests/site_motion_browser.cjs
         timeout-minutes: 6
+      # the owner's live hero video (OMNI_SITE_VIDEO=owner, 2026-12-22): it plays on a 390 phone, Save-Data and reduced motion keep the picture and fetch no .mp4,
+      # the button pauses and plays it, the headline is above it; two faults planted in the page's script must each make it fail
+      - run: node tests/site_video_browser.cjs
+        timeout-minutes: 4
       # the owner, 2026-11-29: signing in lands on the welcome with the customer's first name, not on the last project; an
       # explicit link and the sidebar still open a project; each of four changes put back must make it fail
       - run: node tests/welcome_on_signin_browser.cjs

@@ -479,7 +479,7 @@ def _hero_video(c: dict, h: dict, copy: str, facts: str, figure: str) -> str:
     """The hero with the site's own short video behind the headline (warehouse 137, hero_video.py): the hero picture is
     the poster (all a phone, Save-Data or reduced motion ever gets), the words sit on a card of the page colour at the
     opacity `scrim` computed for this contract, and a pause/play button sits at the hero's inline end."""
-    bg, button = HV.markup(h['video'], h['image'], c['_lang'], ea)
+    bg, button = HV.markup(h['video'], h['image'], c['_lang'], ea, phones=bool(h.get('video_phones')))   # video_phones: site_video.py (OMNI_SITE_VIDEO=owner)
     scrim = f'<span class="hero-scrim" style="opacity:{int(c["_scrim"]) / 100:.2f}" aria-hidden="true"></span>'
     card = copy.replace('<div class="hero-copy">', '<div class="hero-copy">' + scrim, 1)
     if card == copy:
@@ -1107,7 +1107,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     has_menu = 'class="menu' in header_html and draft is None
     markup = (f'{ribbon}<a class="skip" href="#main">דלגו לתוכן</a>{window_html}{header_html}'
               f'<main id="main">{body}</main>{footer(c, rendered, site)}{mobile_bar(c)}{script_tag}'
-              f'{HV.SCRIPT if "data-hero-video" in body else ""}'
+              f'{(HV.SCRIPT_PHONES if "data-hero-video-phones" in body else HV.SCRIPT) if "data-hero-video" in body else ""}'
               f'{OR.script_tags(OR.MENU) if has_menu else ""}'
               f'{OR.script_tags(OR.MOTION) if motion == "scroll" else ""}'
               f'{SM.SCRIPT if pack else ""}'

@@ -566,20 +566,29 @@ SCRIPT = ('<script>(function(){var v=document.querySelector("video[data-hero-vid
           'if(e.matches){v.pause();set(true);}};if(q.addEventListener)q.addEventListener("change",f);else if(q.addListener)'
           'q.addListener(f);})();</script>')
 
+# 2026-12-22 (the owner, through the coordinator: "הכל ירגיש חי באתרים", "ברמה הכי גבוהה שיש לסמארטפון"): a site whose video the platform made
+# itself (OMNI_SITE_VIDEO=owner, site_video.py) plays on a phone too. The only change is the width condition, taken out of the SAME script (no second
+# copy to drift): Save-Data and prefers-reduced-motion still leave the poster alone, and the button still pauses it. A page built without this
+# flag has SCRIPT and the width gate exactly as before.
+_WIDTH_GATE = '!m("(min-width: ' + str(MIN_WIDTH_PX) + 'px)")||'
+assert SCRIPT.count(_WIDTH_GATE) == 1
+SCRIPT_PHONES = SCRIPT.replace(_WIDTH_GATE, '')
+
 _PAUSE = ('<svg class="i-pause" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" '
           'focusable="false"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>')
 _PLAY = ('<svg class="i-play" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" '
          'focusable="false"><path d="M7 4v16l13-8z"/></svg>')
 
 
-def markup(video: dict, poster: dict, lang: str, esc) -> tuple[str, str]:
+def markup(video: dict, poster: dict, lang: str, esc, phones: bool = False) -> tuple[str, str]:
     """(the background: the poster picture and the video over it, the button) of a checked video. `esc` escapes an
-    attribute value. A page language without labels raises."""
+    attribute value. A page language without labels raises. `phones` (SCRIPT_PHONES): the video plays on a phone as well."""
     if lang not in LABELS:
         raise ValueError(f'the video button has no words for language {lang!r}; it has {sorted(LABELS)}')
     words = LABELS[lang]
     size = ''.join(f' {k}="{int(poster[k])}"' for k in ('width', 'height') if poster.get(k))
-    bg = (f'<video class="hero-video" data-hero-video muted playsinline loop autoplay preload="metadata" '
+    mark = ' data-hero-video-phones' if phones else ''
+    bg = (f'<video class="hero-video" data-hero-video{mark} muted playsinline loop autoplay preload="metadata" '
           f'poster="{esc(poster["src"])}" aria-hidden="true" tabindex="-1"{size}>'
           f'<source data-src="{esc(video["src"])}" type="{MIME}"></video>')
     button = (f'<button class="btn btn-secondary hero-video-toggle" type="button" aria-label="{esc(words["pause"])}" '

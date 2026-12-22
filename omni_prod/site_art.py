@@ -1043,7 +1043,7 @@ class ItemArt:
                                'build_upper_bound_usd': ((str(spend_now) if spend_now else '0') if known else 'unknown')}
 
 def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, planner_spend, env=None, store=None,
-            clock=time.monotonic, classify=None) -> str:
+            clock=time.monotonic, classify=None, video_open=None) -> str:
     """The worker's one call, before the asset plan (a4.install) so a generated hero is placed like any other. Returns the build prompt (with the
     hero's line when a hero was made). For any account but the owner's, or with the flag off, nothing happens and no provider is built."""
     if not site_art_enabled(request.get('user_id'), env):
@@ -1072,6 +1072,15 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
             _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, unavailable)
     made = generate(provider, build_id=build_id, prompt=prompt, needs=needs, translate=translate, planner_spend=planner_spend, store=store,
                     project_id=request.get('public_project_id'), clock=clock, unavailable=unavailable, classify=classify)
+    if video_open is not None and made['hero'] is not None:
+        # OMNI_SITE_VIDEO=owner (site_video.py): the hero picture, brought to life by Google, counted inside this build's one cap. Never raises: a clip that
+        # could not be made leaves the picture and is said in core.site_video.
+        from . import site_video
+        if site_video.site_video_enabled(request.get('user_id'), env):
+            planner = made['report'].get('planner') or {}
+            made['files'].update(site_video.install(core, hero=made['hero'], spend=(made.get('second') or {}).get('spend'), studio_factory=video_open,
+                                                    build_id=build_id, planner_usd=(planner.get('usd') if planner.get('read', True) is not False else None), env=env))
+            made['report']['video'] = core.site_video
     core.site_art = made['report']
     if made['files']:
         core.repository_transform = SiteArtTransform(getattr(core, 'repository_transform', None), made['files'],
