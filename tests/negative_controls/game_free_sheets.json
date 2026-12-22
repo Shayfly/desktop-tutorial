@@ -219,8 +219,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge'",
-     "new": "'foot_tolerance': 0, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge'"
+     "old": "'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_difference'",
+     "new": "'foot_tolerance': 0, 'min_difference'"
     }
    ],
    "targets": [
@@ -384,6 +384,91 @@
    ],
    "expect_failed": [
     "test_the_browser_controls_run_there_and_only_the_declared_ones"
+   ]
+  },
+  {
+   "id": "SH22",
+   "what": "step 1 also asks the enemies and the boss for sheets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if kinds.get(r) == 'hero') for action in SHEET_ACTIONS]",
+     "new": "if kinds.get(r) in ('hero', 'enemy', 'boss')) for action in SHEET_ACTIONS]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_step_1_asks_the_hero_only_a_walk_sheet_and_an_action_sheet_not_an_enemy_nor_the_boss"
+   ],
+   "expect_failed": [
+    "test_step_1_asks_the_hero_only_a_walk_sheet_and_an_action_sheet_not_an_enemy_nor_the_boss"
+   ]
+  },
+  {
+   "id": "SH23",
+   "what": "four copies of one picture pass as an animation",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if most < SHEET_MIN_DIFFERENCE:",
+     "new": "    if False and most < SHEET_MIN_DIFFERENCE:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_four_copies_of_one_picture_are_refused_not_paid_for_as_an_animation"
+   ],
+   "expect_failed": [
+    "test_four_copies_of_one_picture_are_refused_not_paid_for_as_an_animation"
+   ]
+  },
+  {
+   "id": "SH24",
+   "what": "an unknown flag value is logged as a failed sprite step and ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if state.art_plan is not None:\n        GA.sheets_mode()\n",
+     "new": "    if state.art_plan is not None:\n        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_an_unknown_flag_value_stops_the_build_it_is_not_logged_and_ignored"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_stops_the_build_it_is_not_logged_and_ignored"
+   ]
+  },
+  {
+   "id": "SH25",
+   "what": "a repair round does not read the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "no game was written in this build')\n        _check_flags(self.state)\n",
+     "new": "no game was written in this build')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_an_unknown_flag_value_stops_a_repair_round_too"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_stops_a_repair_round_too"
+   ]
+  },
+  {
+   "id": "SH26",
+   "what": "art.json carries the sheet keys even when no sheet was asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_with_the_flag_off_art_json_has_exactly_the_keys_main_writes"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_art_json_has_exactly_the_keys_main_writes"
    ]
   }
  ]

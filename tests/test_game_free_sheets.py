@@ -17,7 +17,7 @@ CELL = 100
 def sheet_png(cells=None, size=2 * CELL) -> bytes:
     """A sheet as Google is asked for it: four cells on flat green, a figure in each. cells[i] = None for an empty cell, or (left, top, right, bottom) of the figure in its cell."""
     good = (30, 20, 70, 90)                                     # 40x70 px: the margin is 20 px at the left, 30 above, 30 at the right and 10 under: the feet are on the line 90
-    cells = cells or [good] * 4
+    cells = cells or [good, (26, 22, 74, 90), (32, 18, 68, 90), (28, 24, 72, 90)]        # four different silhouettes on one foot line (90)
     im = Image.new('RGB', (size, size), (0, 255, 0))
     d = ImageDraw.Draw(im)
     for i, box in enumerate(cells):
@@ -125,19 +125,28 @@ def art_with(*roles):
 GOOD = sheet_png()
 
 
-def test_the_characters_with_a_picture_get_a_walk_sheet_and_the_hero_and_the_boss_an_action_sheet():
+def test_step_1_asks_the_hero_only_a_walk_sheet_and_an_action_sheet_not_an_enemy_nor_the_boss():
     art = art_with(('striker', 'hero'), ('goalie', 'enemy'), ('coach', 'boss'), ('ball', 'collectible'))
-    assert GA.sheet_jobs(art) == [('striker', 'hero', 'walk'), ('striker', 'hero', 'action'), ('goalie', 'enemy', 'walk'), ('coach', 'boss', 'walk'), ('coach', 'boss', 'action')]
+    assert GA.sheet_jobs(art) == [('striker', 'hero', 'walk'), ('striker', 'hero', 'action')]
     p = SheetSays(*[GOOD] * 5)
     GA.draw_sheets(p, art, build_id='b1')
-    assert p.submits == 5 and set(p.ratios) == {GA.SHEET_RATIO}
-    assert sorted(art.sheets) == ['coach', 'goalie', 'striker'] and sorted(art.sheets['striker']) == ['action', 'walk'] and sorted(art.sheets['goalie']) == ['walk']
+    assert p.submits == 2 and set(p.ratios) == {GA.SHEET_RATIO}
+    assert sorted(art.sheets) == ['striker'] and sorted(art.sheets['striker']) == ['action', 'walk']          # no enemy, no boss, no collectible: the hero's two
     assert art.sheets['striker']['walk'] == [f'assets/148ai-sheet-striker-walk-{i}.png' for i in range(4)]
     assert all(path in art.files and art.files[path][1] == 'image/png' for by in art.sheets.values() for ps in by.values() for p_ in [ps] for path in p_)
-    assert len(art.report['sheets']) == 5 and art.report['sheets_failed'] == []
+    assert len(art.report['sheets']) == 2 and art.report['sheets_failed'] == []
     row = art.report['sheets'][0]
     assert row['grid'] == '2x2' and row['frames'] == 4 and row['foot_tolerance'] == GA.SHEET_FOOT_TOLERANCE and 'estimate' in row['basis']
-    assert all(GA.SHEET_ACTIONS[a] in pr for a, pr in zip(['walk', 'action', 'walk', 'walk', 'action'], p.prompts))
+    assert all(GA.SHEET_ACTIONS[a] in pr for a, pr in zip(['walk', 'action'], p.prompts))
+
+
+def test_four_copies_of_one_picture_are_refused_not_paid_for_as_an_animation():
+    same = (30, 20, 70, 90)
+    with pytest.raises(GA.ArtError, match='the 4 frames are the same picture'):
+        GA.key_sheet(sheet_png([same] * 4))
+    art = art_with(('striker', 'hero'))
+    GA.draw_sheets(SheetSays(sheet_png([same] * 4), GOOD), art, build_id='b1')
+    assert sorted(art.sheets['striker']) == ['action'] and [f['action'] for f in art.report['sheets_failed']] == ['walk'] and 'same picture' in art.report['sheets_failed'][0]['reason']
 
 
 def test_a_sheet_with_a_bad_cell_is_thrown_away_whole_and_only_the_animation_is_lost():
@@ -238,6 +247,42 @@ def test_with_the_flag_off_no_sheet_is_asked(monkeypatch):
     t = SheetTransport()
     s, _, files = built(t)
     assert getattr(t, 'sheets', 0) == 0 and not any('148ai-sheet-' in p for p in files) and 'sheets' not in files['index.html'].split('window.__art')[1].split('</script>')[0]
+
+
+def test_with_the_flag_off_art_json_has_exactly_the_keys_main_writes(monkeypatch):
+    import json
+    from tests.test_game_free_sprites import built
+    monkeypatch.delenv('OMNI_GAME_SHEETS', raising=False)
+    _, _, files = built(SheetTransport())
+    art = json.loads(files['.omni/art.json'])
+    assert list(art) == ['schema', 'roles', 'cap', 'quoted_usd', 'provider', 'fallbacks', 'dropped', 'stages']          # main's keys, in main's order: no sheets, sheets_failed, sheet_numbers
+
+
+def test_an_unknown_flag_value_stops_the_build_it_is_not_logged_and_ignored(monkeypatch):
+    from tests.test_game_free_sprites import built
+    monkeypatch.setenv('OMNI_GAME_SHEETS', 'yes')
+    t = SheetTransport()
+    with pytest.raises(ValueError, match='OMNI_GAME_SHEETS must be one of'):
+        built(t)
+    assert getattr(t, 'sheets', 0) == 0
+    monkeypatch.setenv('OMNI_GAME_SHEETS', 'yes')
+    from tests.test_game_free_sprites import answer, Gateway
+    from omni_prod.game_free import builder as B
+    s = B.FreeState(build_id='b9', art_plan=None)                                                                       # no art plan: the flag is not read, as before
+    s.request = 'a space courier game'
+    B.FreeGenerator(Gateway([answer()]), s).generate(None)
+
+
+def test_an_unknown_flag_value_stops_a_repair_round_too(monkeypatch):
+    from tests.test_game_free_sprites import answer, Gateway, provider
+    from omni_prod.game_free import builder as B
+    monkeypatch.setenv('OMNI_GAME_SHEETS', 'yes')
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(SheetTransport()), lambda x: x))
+    s.request, s.code = 'a space courier game', 'x'
+    gw = Gateway([answer()])
+    with pytest.raises(ValueError, match='OMNI_GAME_SHEETS must be one of'):
+        B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[])
+    assert gw.calls == []                                                                                   # stopped before the model was asked
 
 
 def test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json(monkeypatch):

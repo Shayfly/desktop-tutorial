@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "6e24cf4fc165e1e718bb2c10698188adefcb8fce30ae61cd4e129394856036b1",
+ "reason": "The test that pins the game-free job's lists expects the new sheets browser test file and the new negative-controls line (two lines rewritten to carry the new names, one comment line corrected).",
+ "pr": "888",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

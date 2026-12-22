@@ -297,6 +297,13 @@ def _ensure_sprites(state: 'FreeState'):
                 state.art.report.setdefault('failed', []).append({'role': x['role'], 'kind': x['kind'], 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
 
 
+def _check_flags(state: 'FreeState') -> None:
+    """With generated art on, read the flags the art code reads, HERE, outside the broad `except` of _ensure_sprites: a value it does not know (OMNI_GAME_SHEETS=yes) stops the
+    build with the ValueError instead of being logged as a failed sprite step and ignored (review of #888, B2)."""
+    if state.art_plan is not None:
+        GA.sheets_mode()
+
+
 def _stop_on_art_failure(state: 'FreeState') -> None:
     """With generated art on, a picture Google could not draw (after one retry) stops the build with GameArtFailed: nothing is drawn in code in its place. A pose is the one
     exception: with no picture it shows the standing hero (g.poseRole), which is a picture, not a drawing in code. Not a failure: a role cut by the planner, a role over the cap,
@@ -366,11 +373,14 @@ def art_file(state: FreeState) -> dict:
     and nobody decided (no art plan for them) are listed as fallbacks too, so the file names every sprite the game draws."""
     rep = GA.public_report(state.art.report)
     rows = art_rows(state)
-    return {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
+    out = {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
             'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback'], 'dropped': [r['role'] for r in rows if r['source'] == 'dropped'],
-            'sheets': [{k: v for k, v in s.items() if k != 'sha256'} for s in (rep.get('sheets') or [])], 'sheets_failed': list(rep.get('sheets_failed') or []),
-            'sheet_numbers': {'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge': GA.SHEET_EDGE, 'grid': list(GA.SHEET_GRID), 'ratio': GA.SHEET_RATIO, 'basis': GA.SHEET_BASIS},
             'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS, 'stage_ratio': GA.STAGE_RATIO} for p in state.art.stages]}
+    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:       # only a build that ASKED for sheets (OMNI_GAME_SHEETS=on) says so: with the flag off the file is the one main writes, letter for letter
+        out['sheets'] = [{k: v for k, v in s.items() if k != 'sha256'} for s in (rep.get('sheets') or [])]
+        out['sheets_failed'] = list(rep.get('sheets_failed') or [])
+        out['sheet_numbers'] = {'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_difference': GA.SHEET_MIN_DIFFERENCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge': GA.SHEET_EDGE, 'grid': list(GA.SHEET_GRID), 'ratio': GA.SHEET_RATIO, 'basis': GA.SHEET_BASIS}
+    return out
 
 
 def _patch(state: FreeState, got: tuple[str, str, str, str]):
@@ -446,6 +456,7 @@ class FreeGenerator:
         self.gateway, self.state = gateway, state
 
     def generate(self, spec: ProductSpec) -> tuple:
+        _check_flags(self.state)
         _ensure_art(self.state)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
@@ -461,6 +472,7 @@ class FreeRepairer:
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         if not self.state.code:
             raise ValueError('nothing to repair: no game was written in this build')
+        _check_flags(self.state)
         findings = [{'id': f.get('acceptance_id'), 'message': str(f.get('message', ''))[:700]} for f in failures[:14]]
         if self.state.rejection:
             # the checker's own words first, whichever stage of the chain failed (the production chain's threshold fails on the files test before the stage that

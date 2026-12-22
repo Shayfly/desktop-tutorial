@@ -26,7 +26,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertIn('tests/test_game_free_controls_look_browser.py', STEPS['Free game tests']['run'].split())
         self.assertIn('tests/test_game_free_hud_line_browser.py', STEPS['Free game tests']['run'].split())
         self.assertIn('tests/test_game_free_world_fit_browser.py', STEPS['Free game tests']['run'].split())
-        self.assertIn('tests/test_game_free_sheets_browser.py', STEPS['Free game tests']['run'].split())          # the animation step: without this its browser tests run in no job          # #883: without this its 7 browser tests run in no job
+        self.assertIn('tests/test_game_free_sheets_browser.py', STEPS['Free game tests']['run'].split())          # the animation step (#888): without this its browser tests run in no job
         guard = STEPS['No test may be skipped']
         self.assertEqual(guard['if'], 'always()')
         self.assertIn("ET.parse('free.xml')", guard['run'])

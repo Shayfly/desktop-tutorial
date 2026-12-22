@@ -102,7 +102,7 @@ def art_mode(env=None) -> str:
 
 
 def sheets_mode(env=None) -> str:
-    """OMNI_GAME_SHEETS: 'off' (default) or 'on'. The animation sheets cost money (up to 12 pictures a game on top of the others, inside the same cap of MAX_IMAGES and MAX_BUILD_USD), so they
+    """OMNI_GAME_SHEETS: 'off' (default) or 'on'. The animation sheets cost money (step 1: at most 2 pictures a game, the hero's, on top of the others, inside the same cap of MAX_IMAGES and MAX_BUILD_USD), so they
     are asked only when the owner's environment says so, and only where the art itself is on (art_enabled). Any other value raises: a flag is never read as off by accident."""
     raw = ((os.environ if env is None else env).get('OMNI_GAME_SHEETS') or 'off').strip().lower()
     if raw not in ('off', 'on'):
@@ -282,6 +282,7 @@ SHEET_ACTIONS = {                                     # the frames asked, in rea
     'walk': 'mid-stride with the left foot forward, the passing pose with the feet together, mid-stride with the right foot forward, the passing pose with the feet together',
     'action': 'the wind-up, the strike at its peak, the follow-through, back to the standing pose',
 }
+SHEET_MIN_DIFFERENCE = 0.01                           # the two frames that differ most must differ in this share of the box's pixels (their silhouettes): four copies of one picture are not an animation
 SHEET_BASIS = 'estimate, not measured: tuned after the first real sheet'
 
 
@@ -345,6 +346,13 @@ def key_sheet(data: bytes) -> list[bytes]:
         buf = io.BytesIO()
         im.crop((ux0, uy0, ux1, uy1)).save(buf, format='PNG')
         out.append(buf.getvalue())
+    # four copies of one picture pass every check above and would be paid for, shown as 'animated' and not move: the two frames that differ most must differ (silhouette)
+    from PIL import ImageChops
+    masks = [im.crop((ux0, uy0, ux1, uy1)).getchannel('A').point(lambda a: 255 if a > 40 else 0) for im, _ in frames]
+    area = masks[0].width * masks[0].height
+    most = max(ImageChops.difference(a, b).histogram()[255] / area for i, a in enumerate(masks) for b in masks[i + 1:])
+    if most < SHEET_MIN_DIFFERENCE:
+        raise ArtError(f'the {len(masks)} frames are the same picture: the two that differ most differ in {most:.2%} of the box, at least {SHEET_MIN_DIFFERENCE:.0%} ({SHEET_BASIS})')
     return out
 
 
@@ -1019,16 +1027,12 @@ SHEET_PATH = 'assets/148ai-sheet-{role}-{action}-{i}.png'
 
 
 def sheet_jobs(art: ArtResult) -> list[tuple[str, str, str]]:
-    """(role, kind, action) of the sheets this build may still ask, in the order of the cap: the hero first (walk, action), then the enemies, then the boss (walk, action). Only a role whose
-    picture Google drew has a sheet (the sheet is asked with that picture as the reference); the cartoon of the customer's photo has none in step 1 (its sheet would need the photo's consent)."""
+    """(role, kind, action) of the sheets this build may still ask: step 1 is the HERO only, two sheets (walk, action). Enemies and the boss keep their one picture until a real build
+    has shown what a sheet costs and how often the cells pass key_sheet (the reviewer's decision on #888). Only a role whose picture Google drew has a sheet (the sheet is asked with that
+    picture as the reference); the cartoon of the customer's photo has none in step 1 (its sheet would need the photo's consent). At most 2 pictures, taken after this round's roles
+    were decided, so a role the model names in a later repair round is still inside MAX_IMAGES (40) with 2 slots used."""
     kinds = {r['role']: r['kind'] for r in art.report.get('roles', []) if r.get('kind')}
-    jobs = []
-    for kind in ('hero', 'enemy', 'boss'):
-        for role in sorted(r for r in art.sprites if kinds.get(r) == kind):
-            for action in SHEET_ACTIONS:
-                if action == 'walk' or kind in ('hero', 'boss'):
-                    jobs.append((role, kind, action))
-    return jobs
+    return [(role, 'hero', action) for role in sorted(r for r in art.sprites if kinds.get(r) == 'hero') for action in SHEET_ACTIONS]
 
 
 def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_PARALLEL, budget_s: float = ART_BUDGET_S) -> ArtResult:
