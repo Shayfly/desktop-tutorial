@@ -458,6 +458,9 @@ class TheSandboxMain(unittest.TestCase):
                     break
         return out
 
+    def test_the_pass_gives_up_well_before_the_step_that_holds_the_measurement_is_killed(self):
+        self.assertLessEqual(P.PLAYTEST_BUDGET_SECONDS, P.SANDBOX_STEP_SECONDS - 20)
+
     def test_without_the_word_there_is_one_result_line_as_before(self):
         lines = []
         P.sandbox_main(False, probe=self.fake(), emit=lines.append)

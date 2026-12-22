@@ -589,6 +589,46 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCP29",
+   "what": "the measurement printed before the pass always says the game is ok",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "skip = on_measured({'ok': not findings, ",
+     "new": "skip = on_measured({'ok': True, "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame::test_the_measurement_handed_over_before_the_pass_says_a_failing_game_failed"
+   ],
+   "expect_failed": [
+    "test_the_measurement_handed_over_before_the_pass_says_a_failing_game_failed"
+   ]
+  },
+  {
+   "id": "NCP30",
+   "what": "the pass gives up only after the sandbox step was killed",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "PLAYTEST_BUDGET_SECONDS = 120 ",
+     "new": "PLAYTEST_BUDGET_SECONDS = 220 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheSandboxMain::test_the_pass_gives_up_well_before_the_step_that_holds_the_measurement_is_killed"
+   ],
+   "expect_failed": [
+    "test_the_pass_gives_up_well_before_the_step_that_holds_the_measurement_is_killed"
+   ]
   }
  ]
 }

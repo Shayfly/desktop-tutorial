@@ -10,6 +10,7 @@ Not covered, said plainly: the zoom that iOS Safari does on quick taps. Chromium
 Mutations: tests/negative_controls/game_free_playtest.json (browser)."""
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 
@@ -249,6 +250,19 @@ class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
         self.assertIsNotNone(pt)
         self.assertEqual(pt['status'], 'NOT_RUN')
         self.assertTrue(P.playtest_started(done.stdout))
+
+    def test_the_measurement_handed_over_before_the_pass_says_a_failing_game_failed(self):
+        # The line printed before the pass is the only one left when the pass dies: a failing game must not be ok in it (review of #895, S1).
+        import tempfile
+        page = assemble.build_page(SAMPLES['ski'], title='ski', lang='en').replace('</body>', "<script>throw new Error('planted');</script></body>")
+        handed = []
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'index.html').write_text(page, encoding='utf-8')
+            final = P.probe_dir(d, passes=('phone',), bot=False, play=True, on_measured=lambda r: handed.append(json.loads(json.dumps(r))) or 'the test needs no pass')
+        self.assertFalse(final['ok'])
+        self.assertEqual(len(handed), 1)
+        self.assertEqual((handed[0]['ok'], handed[0]['findings']), (False, final['findings']))
+        self.assertEqual(final['measures']['playtest']['status'], 'NOT_RUN')
 
 
 if __name__ == '__main__':
