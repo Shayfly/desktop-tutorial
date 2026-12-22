@@ -6,7 +6,7 @@
  "reason": "The new browser test file uses the skipUnless(HAVE_BROWSER) guard (3 classes) as every browser test file of the free-game kit. It is listed in the 'Free game tests' step of browser-python.yml's game-free job (added in this PR), whose 'No test may be skipped' step fails the job when any test is skipped; v24-ci has no browser and skips it, so that job is what runs it.",
  "pr": "888",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 886b4985 (2026-12-22)."
 }
