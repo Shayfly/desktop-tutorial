@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_worker_host.json",
+ "deleted_sha256": "629cbdca95c372c05d206d31045ffa9711d3a9ec5acc5a8a8be64bad393e8cdb",
+ "reason": "NC25 planted 'the sheets are turned on before their fix' and expected the removed sheets-off test; it now plants 'the sheets are no longer turned on' against the new test, and NC26 to NC30 are added",
+ "pr": "901",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending"
+}
