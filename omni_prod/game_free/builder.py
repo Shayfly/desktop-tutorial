@@ -239,8 +239,8 @@ if __name__ == '__main__':
 '''
 
 
-# The line the model is told to stand on a touch screen (stage 0 shown; the model writes its own i and yourLine). The floor decides: never above the far edge of the band, never below the near edge; between them the
-# line of the on-screen buttons (g.H - g.safe.bottom) when it is lower than the near edge. tests/test_game_free_rotate_zoom_browser.py runs THIS text in a browser.
+# The line the model is told to stand on a touch screen (the model writes its own i and yourLine). The floor decides: never above the far edge of the band, never below the near edge; between them the
+# line of the on-screen buttons (g.H - g.safe.bottom) when it is above the near edge. tests/test_game_free_rotate_zoom_browser.py runs THIS text in a browser.
 GROUND_FORMULA = 'Math.max(g.groundY(i, 0, yourLine), Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom))'
 
 
