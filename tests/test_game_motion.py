@@ -606,3 +606,40 @@ def test_a_clip_that_only_drifts_has_no_cycle_and_a_breath_with_no_short_cycle_i
     assert m.pp is True and m.frames == 8 and m.fps == 8 and m.report['pingpong'] is True and m.report['cycle'] is None
     with pytest.raises(GM.VideoError, match='does not meet the first'):
         GM.make_motion(mp4_of(breath), role='pilot', motion='walk')          # only a breath may be taken end to end
+
+
+def test_the_loop_check_looks_inside_the_figures_box_a_walk_that_ends_mid_step_is_refused():
+    def legs(open_):
+        return frame(extra=lambda d: d.rectangle((84, 160, 172, 200), fill=(40, 40, 160)) if open_ else None)
+    frames = [legs(False)] * 8 + [legs(True)]                      # the same picture, then the legs open: a small share of the whole picture
+    assert GM._mean_diff(Image_png(frames[0]), Image_png(frames[-1])) < GM.LOOP_MAX_DIFF
+    assert GM._figure_diff(Image_png(frames[0]), Image_png(frames[-1])) > GM.LOOP_FIGURE_MAX_DIFF
+    with pytest.raises(GM.VideoError, match='inside the box of the figure'):
+        GM.make_motion(mp4_of([legs(i % 8 > 3) if i < 15 else legs(True) for i in range(16)] + [legs(True)]), role='pilot', motion='walk')
+
+
+def test_a_clip_that_comes_back_in_a_later_round_is_no_longer_a_failure_in_the_report(monkeypatch):
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo(bad={'strike-b': 'cap'}))
+    GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=1)
+    assert {(x['role'], x['motion']) for x in art.report['motions_failed']} == {('pilot', 'strike-b'), ('pilot', 'jump'), ('pilot', 'win')}
+    art.video_done.discard(('pilot', 'strike-b'))
+    use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=1)          # jump and win were never asked (skipped): this round asks them
+    assert {(x['role'], x['motion']) for x in art.report['motions_failed']} == set() and {'jump', 'win', 'strike-b'} <= set(art.motions['pilot'])
+
+
+def test_the_money_cap_and_a_failed_clip_are_in_the_summary_the_customer_reads_with_the_reason():
+    from omni_prod.game_free import builder as B
+    from types import SimpleNamespace
+    art = art_of(('pilot', 'hero'), stages=0)
+    art.report['motions_failed'] = [{'role': 'pilot', 'motion': 'strike-b', 'reason': 'cap: the build reached its spend cap', 'asked': True}, {'role': 'pilot', 'motion': 'jump', 'reason': 'cap: the build reached its spend cap', 'asked': False},
+                                    {'role': 'pilot', 'motion': 'win', 'reason': 'VideoError: frame 3 of 9 is empty', 'asked': True}]
+    text = B._art_warning(SimpleNamespace(art=art))
+    assert 'VIDEO WARNING' in text and 'spend cap' in text and '3 motion(s)' in text
+
+
+def test_the_ffmpeg_that_cut_the_clips_is_on_the_report_with_its_version(monkeypatch):
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks={}, backgrounds=[])
+    f = art.report['video']['ffmpeg']
+    assert f['path'] and f['version'].startswith('ffmpeg version')

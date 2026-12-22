@@ -262,3 +262,34 @@ class TheBodyAnchorOfAMotionIsWhereTheCharacterStands(unittest.TestCase):
         self.assertGreater(body_at_the_left, mid + 0.02, (body_at_the_left, mid, body_at_the_right))
         self.assertLess(body_at_the_right, mid - 0.02, (body_at_the_left, mid, body_at_the_right))
         self.assertAlmostEqual(mid, 0.5, delta=0.06)           # without an anchor the frame is centred as before
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
+    def test_motion_info_says_how_long_a_strike_is_and_when_it_lands(self):
+        hit = dict(entry('hit', 2, False), hit=1, fps=10)
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': hit}}}
+        check = ("var mi = g.motionInfo('hero', 'hit'); if (mi && mi.frames === 2 && mi.fps === 10 && mi.hit === 1 && Math.abs(mi.hitAt - 0.1) < 1e-9 && Math.abs(mi.seconds - 0.2) < 1e-9 && mi.loop === false && mi.own === true) "
+                 "{ c.fillStyle = '#ff0080'; c.fillRect(0, 0, g.W, g.H); } ")
+        code = game('hit').replace("c.fillRect(-10, -10, g.W + 20, g.H + 20);", "c.fillRect(-10, -10, g.W + 20, g.H + 20); " + check)
+        seen, _, errors = run(page(code, art=art), FILES, [(255, 0, 128)], seconds_before=0.3)
+        self.assertEqual(errors, [])
+        self.assertGreater(seen.get(0, 0), 10, seen)
+
+    def test_a_motion_started_again_with_since_plays_from_its_first_frame(self):
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': entry('hit', 2, False)}}}
+        again, _, _ = run(page(game('hit', extra=', since: g.time'), art=art), FILES, [HIT[0], HIT[1]], seconds_before=0.6)          # started again every frame: never past the first
+        once, _, _ = run(page(game('hit'), art=art), FILES, [HIT[0], HIT[1]], seconds_before=0.6)
+        self.assertEqual(again.get(1, 0), 0, again)
+        self.assertGreater(again.get(0, 0), 10, again)
+        self.assertGreater(once.get(1, 0), 10, once)           # without since it plays once and holds its last frame
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ABreathPlaysForwardAndBack(unittest.TestCase):
+    def test_a_ping_pong_strip_shows_its_middle_frames_twice_as_often_as_its_ends(self):
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'walk': dict(entry('walk', 4, True), pp=True)}}}
+        seen, _, errors = run(page(game('walk'), art=art), FILES, WALK, seconds_before=0)
+        self.assertEqual(errors, [])
+        ends, middle = seen.get(0, 0) + seen.get(3, 0), seen.get(1, 0) + seen.get(2, 0)
+        self.assertGreater(middle, 1.4 * ends, seen)

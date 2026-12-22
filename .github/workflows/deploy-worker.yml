@@ -30,6 +30,7 @@ on:
       - infra/browser-sandbox/**
       - infra/postgres/**
       - requirements-production.txt
+      - requirements-video.txt
       - Dockerfile
       - .github/workflows/deploy-worker.yml
 

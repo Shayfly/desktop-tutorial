@@ -859,6 +859,134 @@
    "expect_failed": [
     "test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
    ]
+  },
+  {
+   "id": "GV62",
+   "what": "a loop is judged on the whole picture only (a walk that ends mid-step passes)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "or inside > LOOP_FIGURE_MAX_DIFF:",
+     "new": "or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_loop_check_looks_inside_the_figures_box_a_walk_that_ends_mid_step_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_loop_check_looks_inside_the_figures_box_a_walk_that_ends_mid_step_is_refused"
+   ]
+  },
+  {
+   "id": "GV63",
+   "what": "a clip that came back stays a failure in the report",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_clip_that_comes_back_in_a_later_round_is_no_longer_a_failure_in_the_report"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_comes_back_in_a_later_round_is_no_longer_a_failure_in_the_report"
+   ]
+  },
+  {
+   "id": "GV64",
+   "what": "the spend cap is not in the summary the customer reads",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if caps:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_money_cap_and_a_failed_clip_are_in_the_summary_the_customer_reads_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_the_money_cap_and_a_failed_clip_are_in_the_summary_the_customer_reads_with_the_reason"
+   ]
+  },
+  {
+   "id": "GV66",
+   "what": "a motion cannot be started again by the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "o.since !== tr.since) {",
+     "new": "false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_a_motion_started_again_with_since_plays_from_its_first_frame"
+   ],
+   "expect_failed": [
+    "test_a_motion_started_again_with_since_plays_from_its_first_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV67",
+   "what": "a strike has no moment of contact for the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "hitAt: d.hit == null ? null : d.hit / d.fps",
+     "new": "hitAt: null"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_motion_info_says_how_long_a_strike_is_and_when_it_lands"
+   ],
+   "expect_failed": [
+    "test_motion_info_says_how_long_a_strike_is_and_when_it_lands"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV68",
+   "what": "a breath is played from the first frame to the last and jumps back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(d.pp ? (function (j) {",
+     "new": "(false ? (function (j) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::ABreathPlaysForwardAndBack::test_a_ping_pong_strip_shows_its_middle_frames_twice_as_often_as_its_ends"
+   ],
+   "expect_failed": [
+    "test_a_ping_pong_strip_shows_its_middle_frames_twice_as_often_as_its_ends"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV65",
+   "what": "the ffmpeg that cut the clips is not on the report",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "rep['video']['ffmpeg'] = {'path': exe, 'version': _ffmpeg_version(exe)}",
+     "new": "rep['video']['ffmpeg'] = {'path': '', 'version': ''}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_ffmpeg_that_cut_the_clips_is_on_the_report_with_its_version"
+   ],
+   "expect_failed": [
+    "test_the_ffmpeg_that_cut_the_clips_is_on_the_report_with_its_version"
+   ]
   }
  ]
 }

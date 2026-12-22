@@ -568,6 +568,9 @@ def _art_warning(state) -> str:
     video = rep.get('video') or {}
     notes = [str(video[k])[:240] for k in ('blocked', 'error', 'not_asked_reason') if video.get(k)]
     failed = len(rep.get('motions_failed', [])) + len(rep.get('live_failed', []))
+    caps = [str(x.get('reason')) for x in rep.get('motions_failed', []) + rep.get('live_failed', []) if str(x.get('reason')).startswith('cap')]
+    if caps:
+        notes.append('the spend cap of the build stopped the video step: ' + caps[0][:120])
     if failed:
         notes.append(f'{failed} motion(s) or live background(s) did not come back or were refused and are not in the game (the report lists each with its reason)')
     if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log

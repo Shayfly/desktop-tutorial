@@ -2,11 +2,11 @@
 
 This module starts AFTER there is an MP4: the provider (omni_prod/video_provider.py, another branch) turns a first picture, an optional last picture, reference pictures and a
 description into an MP4 and says what it cost; here an MP4 becomes
-- a MOTION: N transparent frames in one strip (a PNG), the feet of every frame on one line and the body on one middle, one size, rejected whole with the reason when a frame is empty, cut
+- a MOTION: N transparent frames in one strip (a WebP with alpha), the feet of every frame on one line and the body on one middle, one size, rejected whole with the reason when a frame is empty, cut
   at the edge of the picture, has no flat green ground, or when the frames do not move. A rejected motion is NEVER replaced by a drawing or by an animation made in code: the report says
   the role, the motion and the reason, and the character keeps its standing picture;
 - a LIVE BACKGROUND: the MP4 as it is (audio taken off), a poster of its first frame, and a measure of how well its last frame meets its first (a loop with a jump is rejected).
-OMNI_GAME_VIDEO=off (default) | on. An unknown value raises. Off: nothing here runs and the build is the one main makes.
+OMNI_GAME_VIDEO=off (default) | owner (game_video.MODES). An unknown value raises. Off: nothing here runs and the build is the one main makes.
 ffmpeg decodes (it is on the worker image only when the image says so: a missing ffmpeg is a loud VideoError, not a silent skip).
 Tests: tests/test_game_motion.py (the MP4s are made by ffmpeg from PIL frames: no provider, no money)."""
 from __future__ import annotations
@@ -80,6 +80,7 @@ MIN_FIGURE = 0.02                    # a frame is empty when less than this shar
 FOOT_TOLERANCE = 0.06                # of the frame's height: how far the feet of the frames may be from one line before the alignment
 MIN_MOVE = 0.01                      # the two frames that differ most must differ in this share of the box
 STRIP_MAX_BYTES = 80_000             # one strip as carried (bytes of the WebP): its text in the repository is a third larger
+LOOP_FIGURE_MAX_DIFF = 0.08            # last frame vs first, measured INSIDE the box of the figure (ESTIMATE): legs closed against open differ 0.63% of the whole picture, and a lot in the box
 LOOP_MAX_DIFF = 0.03                 # last frame vs first: mean absolute difference (0..1) above this is a loop with a visible jump
 BG_MAX_BYTES = 300_000               # one loop as carried (the platform's own limit is 2,000,000, section_library.hero_video.MAX_BYTES; five loops of that would be 13 M characters of the repository's 8 M)
 BG_FPS = 24
@@ -102,6 +103,14 @@ def _ffmpeg() -> str:
     if not path:
         raise VideoError('ffmpeg is required to read a video: the imageio-ffmpeg package is not installed and there is no ffmpeg on the PATH')
     return path
+
+
+def _ffmpeg_version(exe: str) -> str:
+    try:
+        out = subprocess.run([exe, '-version'], capture_output=True, timeout=30, check=False).stdout.decode('utf-8', 'replace')
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise VideoError(f'ffmpeg ({exe}) does not run: {exc}') from exc
+    return (out.splitlines() or ['unknown'])[0][:80]
 
 
 def _run(cmd: list[str]) -> None:
@@ -320,9 +329,9 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     elif loop and motion == 'idle':                    # a breath with no short cycle: the whole clip, end to end, 8 frames, played forward and back (no seam to jump at)
         usable, pingpong = decoded, True
     elif loop:                                         # no clear cycle: the old way, the whole clip, which must close (the clip was asked with the same picture first and last)
-        gap = _mean_diff(decoded[0], decoded[-1])
-        if gap > LOOP_MAX_DIFF:
-            raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%}, at most {LOOP_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
+        gap, inside = _mean_diff(decoded[0], decoded[-1]), _figure_diff(decoded[0], decoded[-1])
+        if gap > LOOP_MAX_DIFF or inside > LOOP_FIGURE_MAX_DIFF:
+            raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%} of the picture, at most {LOOP_MAX_DIFF:.0%}; {inside:.1%} inside the box of the figure, at most {LOOP_FIGURE_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
         usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
     else:
         c0 = _clean_start(decoded, label)              # the frames at the start where a blow comes in from the side are cut
@@ -407,6 +416,20 @@ def _standing_height(first_png: bytes, keyed: list) -> int:
         pass
     heights = sorted(b[3] - b[1] for _im, b, _a in keyed)
     return max(1, heights[len(heights) // 2])
+
+
+def _figure_diff(a_png: bytes, b_png: bytes) -> float:
+    """The mean difference (0..1) between two frames inside the box that holds the figure of either (the green round it is the same in both and says nothing): a walk that ends mid-step is a small share of the picture and a large one of the figure."""
+    from PIL import Image, ImageChops, ImageStat
+    boxes = []
+    for png in (a_png, b_png):
+        _alpha, box = _alpha_box(_keyed(png, 'loop check'))
+        if box is None:
+            raise VideoError('the first or last frame of the loop has no figure')
+        boxes.append(box)
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    a, b = (Image.open(io.BytesIO(x)).convert('RGB').crop(box) for x in (a_png, b_png))
+    return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean) / (3 * 255)
 
 
 def _mean_diff(a_png: bytes, b_png: bytes) -> float:
@@ -634,7 +657,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
     try:
-        _ffmpeg()
+        exe = _ffmpeg()
+        rep['video']['ffmpeg'] = {'path': exe, 'version': _ffmpeg_version(exe)}
+        logging.getLogger('omni.game_motion').info('game video: ffmpeg %s (%s)', rep['video']['ffmpeg']['version'], exe)
     except VideoError as exc:
         rep['video']['blocked'] = str(exc)
         logging.getLogger('omni.game_motion').error('game video: nothing is asked, %s', exc)
@@ -737,6 +762,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
             _after_refusal(art, what, key, extra)
             continue
+        bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # a clip that came back is no longer a failure of an earlier round
         facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
@@ -809,9 +835,10 @@ def parse_backgrounds(raw) -> list:
 
 
 def model_note() -> dict:
-    """What the model is told when OMNI_GAME_VIDEO=on."""
+    """What the model is told when OMNI_GAME_VIDEO=owner."""
     return {'answer': ('Google also animates the game. Add "backgrounds" to your JSON: a list with one line per stage, in stage order, saying what MOVES in that stage\'s background picture '
                        '(a flag waving, a traffic light changing, people walking, steam rising, water, clouds) or null when nothing should. The camera never moves and the ground stays where it is.'),
             'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face}, fallback). state: hero '
                     '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "walk" | "attack" | "hit"; boss "walk" | "attack" | "special" | "hit" | "fall". Pass the state the GAME is in; '
-                    'a motion with no video shows the standing picture. A character with motions is drawn by its frames only: no sx, sy, rot or bob on it.')}
+                    'a motion with no video shows the standing picture. A character with motions is drawn by its frames only: no sx, sy, rot or bob on it. '
+                    'g.motionInfo(role, state) says how long a motion is and, for a strike, when it lands ({seconds, hit, hitAt}: the opponent reacts at hitAt seconds after the strike began); a second strike in a row starts again only when you pass {since: g.time} in the options of the drawSprite call.')}
