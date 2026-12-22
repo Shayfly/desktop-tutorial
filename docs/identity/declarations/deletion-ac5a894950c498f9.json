@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art_items.py",
+ "deleted_sha256": "b3fbce02d0491165000465a7e49ec3ae01656fb9b622f7b770c67888b58a1e85",
+ "reason": "24 lines replaced by assertions that state the new rule of the owner's order of 2026-12-22 (a picture for every service up to 24 and for every dish; services first, then steps; a rewritten title gets a picture of its own), none dropped without a replacement and none loosened: the fifth-service line leaves DOC because every service is drawn now; SEVEN lists services then steps; the item_list test is renamed and returns (kind, place, title); the old unknown-outcome test is replaced by three tests (one unknown outcome does not stop the rest, three in a row stop what has not begun, a picture that came back resets the count); the old no-item-pictures-for-an-unnamed-business test is replaced by the test that such a business still gets them and says its subject is generic; the rewritten-title, refused-then-rewritten and lost-record tests assert the new picture each title gets.",
+ "pr": "910",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
