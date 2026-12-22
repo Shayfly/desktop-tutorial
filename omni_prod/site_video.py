@@ -48,7 +48,10 @@ PATH_INDEX = {'16:9': 1, '9:16': 2}                    # assets/148ai-video-<ind
 LOOP_FACTOR = 3.0            # the last frame may differ from the first by this many times the usual step between two neighbouring frames
 LOOP_FLOOR = 0.004           # ... and a difference this small (mean, 0..1) is never a jump
 FADE_FRAMES = 12             # the cross-fade into the first frame lasts this many frames (half a second at 24 fps)
-MAX_FRAMES = 240
+MAX_FRAMES = CLIP['seconds'] * 30 + 10        # a clip of CLIP seconds at 30 frames a second, and a few frames of margin (decode_frames refuses a longer one)
+TOTAL_WAIT_SECONDS = 240      # the clips of one site may take this long TOGETHER (measured: 27 to 43 s a clip); a clip that is late is read back when the build runs again
+MIN_WAIT_SECONDS = 20
+NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap')       # game_video.VideoError codes of a request that was never sent: nothing was charged
 DESCRIPTION = ('The picture, brought to life: the same scene, the same composition and the same colours, with only slow natural movement in it '
                '(water, light, clouds, steam, smoke, leaves or fabric, whatever this scene has). The camera does not move, or drifts very slowly. '
                'No person with a visible face, no text, no lettering, no logo and no new object appears. The first and the last frame are this picture, '
@@ -56,7 +59,11 @@ DESCRIPTION = ('The picture, brought to life: the same scene, the same compositi
 
 
 class SiteVideoError(RuntimeError):
-    """The clip could not be made or used. The hero picture stays; `reason` is said in the build's evidence."""
+    """The clip could not be made or used. The hero picture stays; `reason` is said in the build's evidence. `code` is the video provider's own code when it ended it."""
+
+    def __init__(self, message: str = '', code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def site_video_mode(env=None) -> str:
@@ -182,17 +189,39 @@ def closed_loop(mp4: bytes, *, seconds: float) -> tuple[bytes, dict]:
     return _encode(faded, fps=max(1, round(len(frames) / seconds))), note
 
 
-def make_clip_file(studio, hero: tuple, *, ratio: str = '16:9', seconds: int | None = None, resolution: str | None = None, make=None) -> dict:
+def picture_for(hero: tuple, ratio: str) -> tuple:
+    """The hero picture as the first and last frame of a clip of this ratio. 16:9 is the hero as it is. 9:16 is cut out of its middle, full height, by us, so that
+    Google neither crops nor stretches it (the owner's phone shows the middle of the hero, as `object-fit: cover` does)."""
+    if ratio == '16:9':
+        return hero[0], hero[1]
+    if ratio != '9:16':
+        raise SiteVideoError(f'a clip is 16:9 or 9:16, not {ratio!r}')
+    from PIL import Image
+    im = Image.open(io.BytesIO(hero[0])).convert('RGB')
+    width = max(2, int(im.height * 9 / 16) // 2 * 2)
+    if width >= im.width:
+        raise SiteVideoError(f'the hero picture {im.width}x{im.height} is not wider than a 9:16 picture of its height')
+    left = (im.width - width) // 2
+    out = io.BytesIO()
+    im.crop((left, 0, left + width, im.height)).save(out, 'PNG')
+    return out.getvalue(), 'image/png'
+
+
+def make_clip_file(studio, hero: tuple, *, ratio: str = '16:9', seconds: int | None = None, resolution: str | None = None, make=None,
+                   wait_seconds=None, tick=None) -> dict:
     """One clip of the hero picture as the platform's MP4. `hero` is (bytes, mime). Returns {'mp4', 'path', 'content', 'report'}; raises SiteVideoError."""
     from . import game_video as GV
     from .section_library import hero_video as HV
     seconds, resolution = int(seconds or CLIP['seconds']), resolution or CLIP['resolution']
     role = ROLE.format(ratio=ratio.replace(':', 'x'))
     try:
-        clip = (make or GV.make_clip)(studio, role=role, first_frame=(hero[0], hero[1]), last_frame=(hero[0], hero[1]), description=DESCRIPTION,
-                                      seconds=seconds, resolution=resolution, aspect_ratio=ratio, shows_person=False)
+        frame = picture_for(hero, ratio)
+        clip = (make or GV.make_clip)(studio, role=role, first_frame=frame, last_frame=frame, description=DESCRIPTION, seconds=seconds, resolution=resolution,
+                                      aspect_ratio=ratio, shows_person=False, wait_seconds=wait_seconds, tick=tick)
     except GV.VideoError as exc:
-        raise SiteVideoError(f'Google: {exc.code}: {exc.reason}') from exc
+        raise SiteVideoError(f'Google: {exc.code}: {exc.reason}', code=exc.code) from exc
+    if (clip.width > clip.height) != (ratio == '16:9'):          # the file came back the wrong way up: it is not the clip that was asked for, and it is not used
+        raise SiteVideoError(f'a {ratio} clip was asked and the file Google returned is {clip.width}x{clip.height}: the clip is rejected', code='wrong_shape')
     looped, loop = closed_loop(clip.data, seconds=clip.seconds)
     M = _motion()
     try:
@@ -220,22 +249,73 @@ def paid_usd(studio, build_id: str, ratio: str):
     return Decimal(kept) if kept is not None else estimate_usd(ratios=[ratio])     # a row with no price: counted at what a clip is quoted at (never below what was spent)
 
 
-def install(core, *, hero, spend: dict, studio_factory, build_id: str, planner_usd, env=None, make=None) -> dict:
-    """The worker's step after site_art made the hero: asks for the clips CLIP names and records the outcome in `core.site_video`. Returns the
-    files to carry ({path: (bytes, 'video/mp4')}). Never raises: a clip that could not be made leaves the picture and says why."""
+def route_shows_video(core) -> bool:
+    """The content route (site_content, the section library) is the only one that puts a clip behind the hero (render.py): on the legacy route a clip would be
+    paid for and carried as a file that no page shows. `core.site_route` is set when the route is decided, before site_art runs."""
+    from .site_content import ROUTE
+    return getattr(getattr(core, 'site_route', None), 'route', None) == ROUTE
+
+
+def _ticker(core):
+    """What make_clip calls before every status request of a clip: the build is alive (control.progress), and a stop of the build (cancelled by its owner, out
+    of time, no progress) ends the wait. The paid clip is read back when the build runs again."""
+    progress, checkpoint = getattr(core, 'build_progress', None), getattr(core, 'build_checkpoint', None)
+
+    def tick():
+        if progress is not None:
+            try:
+                progress()
+            except Exception:  # noqa: BLE001 -- a heartbeat that fails is logged by the control itself; a stale worker is a BaseException and passes
+                _LOG.warning('SITE_VIDEO progress report failed', exc_info=True)
+        if checkpoint is not None:
+            try:
+                checkpoint()
+            except Exception as exc:  # noqa: BLE001 -- BuildCancelled, BuildDeadline: stop waiting; the build stops at its own next step
+                return f'the build was stopped while the clip was made ({type(exc).__name__})'
+        return None
+    return tick
+
+
+def _count(spend: dict, usd: Decimal) -> None:
+    with getattr(site_art_module(), 'SPEND_LOCK', _NO_LOCK):          # the one lock of the build's picture counts (site_art, PR #910); main has none: nothing else runs here yet
+        spend['quoted'] = Decimal(spend['quoted']) + usd
+
+
+def site_art_module():
     from . import site_art
-    report = {'mode': 'owner', 'clips': [], 'failed': [], 'estimate_usd': str(estimate_usd())}
+    return site_art
+
+
+def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str, planner_usd, env=None, make=None, clock=None) -> dict:
+    """The worker's step after site_art made the hero: asks for the clips CLIP names, one after the other, and records the outcome in `core.site_video`.
+    Returns the files to carry ({path: (bytes, 'video/mp4')}). Never raises: a clip that could not be made leaves the picture and says why.
+    Before the FIRST request everything a clip needs is checked (the hero, the planner's spend, no stop of the picture step, a page route that shows a video,
+    ffmpeg, the cap); the 9:16 clip is asked only after the 16:9 one came back usable. Each clip is counted in `spend['quoted']` BEFORE it is asked."""
+    site_art = site_art_module()
+    import time
+    clock = clock or time.monotonic
+    report = {'mode': 'owner', 'clips': [], 'failed': [], 'estimate_usd': str(estimate_usd()), 'wait_seconds': TOTAL_WAIT_SECONDS}
     core.site_video = report
     files: dict = {}
+
+    def refuse(reason: str) -> dict:
+        report['failed'].append({'reason': reason})
+        _LOG.warning('SITE_VIDEO_FALLBACK build=%s %s', build_id, reason)
+        return files
     if hero is None:
-        report['failed'].append({'reason': 'the site has no generated hero picture to bring to life'})
-        return files
+        return refuse('the site has no generated hero picture to bring to life')
     if planner_usd is None:
-        report['failed'].append({'reason': 'what the capability planner already spent on this build could not be read: no clip is asked'})
-        return files
-    if spend is None or spend.get('stop'):
-        report['failed'].append({'reason': f'no clip is asked: {(spend or {}).get("stop") or "the picture step did not finish"}'})
-        return files
+        return refuse('what the capability planner already spent on this build could not be read: no clip is asked')
+    if spend is None:
+        return refuse('no clip is asked: the picture step did not finish')
+    if stop:
+        return refuse(f'no clip is asked: {stop}')
+    if not route_shows_video(core):
+        return refuse('no clip is asked: this build\'s page route does not put a video behind the hero (it would be paid for and never shown)')
+    try:
+        _motion()._ffmpeg()
+    except Exception as exc:  # noqa: BLE001 -- the tools that make the clip usable are not on this machine: nothing is paid for
+        return refuse(f'no clip is asked: ffmpeg is not available ({type(exc).__name__}: {str(exc)[:160]})')
     try:
         earlier, quoted = Decimal(spend['earlier']), Decimal(spend['quoted'])
         # The pictures this build may still ask (the item pictures come later, after this step) stay inside the cap too, at the price quoted for a picture: every
@@ -247,32 +327,43 @@ def install(core, *, hero, spend: dict, studio_factory, build_id: str, planner_u
         # A clip an earlier attempt of this build already paid for is read back and costs nothing now, whatever the cap says (`earlier` holds the
         # pictures only: the clips' own prices are in the journal's rows, so they are counted here, once, as quoted when they were paid).
         paid = {r: p for r in CLIP['ratios'] if (p := paid_usd(studio, build_id, r)) is not None}
-        quoted += sum(paid.values(), Decimal('0'))
         ratios = [r for r in CLIP['ratios'] if r not in paid]
-        while ratios and not site_art.build_cap_allows(earlier + reserve, quoted, estimate_usd(ratios=ratios)):
+        while ratios and not site_art.build_cap_allows(earlier + reserve, quoted + sum(paid.values(), Decimal('0')), estimate_usd(ratios=ratios)):
             ratios.pop()
         if not ratios and not paid:
-            report['failed'].append({'reason': f'the cap of {site_art.MAX_BUILD_USD} USD of this build does not fit the clip: {earlier} spent before, {quoted} quoted now, '
-                                               f'{reserve} kept for the pictures still to come, {estimate_usd(ratios=CLIP["ratios"][:1])} for one clip'})
-            return files
+            return refuse(f'the cap of {site_art.MAX_BUILD_USD} USD of this build does not fit the clip: {earlier} spent before, {quoted} quoted now, '
+                          f'{reserve} kept for the pictures still to come, {estimate_usd(ratios=CLIP["ratios"][:1])} for one clip')
         if len(ratios) + len(paid) < len(CLIP['ratios']):
             report['failed'].append({'reason': f'the cap does not fit the clips for {CLIP["ratios"]}: only {[r for r in CLIP["ratios"] if r in paid or r in ratios]} is made'})
     except Exception as exc:  # noqa: BLE001 -- anything that stops the price or the provider from being read leaves the picture
-        report['failed'].append({'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
-        _LOG.warning('SITE_VIDEO_FALLBACK build=%s %s', build_id, report['failed'][-1]['reason'])
-        return files
+        return refuse(f'{type(exc).__name__}: {str(exc)[:200]}')
+    tick, started, first = _ticker(core), clock(), CLIP['ratios'][0]
+    first_ok = None
     for ratio in [r for r in CLIP['ratios'] if r in paid or r in ratios]:
+        if ratio != first and not first_ok:
+            report['failed'].append({'ratio': ratio, 'reason': f'the {first} clip did not come back usable: the {ratio} clip is not bought (the page shows no video without it)'})
+            break
+        is_paid = ratio in paid
+        counted = paid[ratio] if is_paid else estimate_usd(ratios=[ratio])
+        left = TOTAL_WAIT_SECONDS - (clock() - started)
+        if left < MIN_WAIT_SECONDS and not is_paid:
+            report['failed'].append({'ratio': ratio, 'reason': f'the {TOTAL_WAIT_SECONDS} s that the clips may take together are used: no further clip is asked'})
+            break
+        _count(spend, counted)                 # counted BEFORE it is asked (as site_art.ask does), so a failure after the request still counts what may have been charged
         try:
-            made = make_clip_file(studio, (hero[0], hero[1]), ratio=ratio, make=make)
+            made = make_clip_file(studio, (hero[0], hero[1]), ratio=ratio, make=make, wait_seconds=max(left, MIN_WAIT_SECONDS), tick=tick)
         except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the hero picture stays
-            report['failed'].append({'ratio': ratio, 'reason': f'{type(exc).__name__}: {str(exc)[:300]}'})
+            code = getattr(exc, 'code', None)
+            if code in NOT_SENT and not is_paid:
+                _count(spend, -counted)        # the request was never sent: nothing may have been charged
+            report['failed'].append({'ratio': ratio, 'reason': f'{type(exc).__name__}: {str(exc)[:300]}', **({'code': code} if code else {})})
             _LOG.warning('SITE_VIDEO_FALLBACK build=%s ratio=%s %s', build_id, ratio, str(exc)[:200])
             continue
+        _count(spend, Decimal(made['report']['quoted_usd']) - counted)          # the price Google quoted for this very clip replaces the estimate
         files[made['path']] = (made['mp4'], 'video/mp4')
         report['clips'].append({**made['report'], 'path': made['path']})
-        with getattr(site_art, 'SPEND_LOCK', _NO_LOCK):          # the one lock of the build's picture counts (site_art, PR #910); main has none: nothing else runs here yet
-            spend['quoted'] = Decimal(spend['quoted']) + Decimal(made['report']['quoted_usd'])
-        if ratio == '16:9':
+        if ratio == first:
+            first_ok = True
             core.site_video_content = made['content']
         else:
             core.site_video_content_portrait = made['content']

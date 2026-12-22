@@ -571,11 +571,11 @@ SCRIPT = ('<script>(function(){var v=document.querySelector("video[data-hero-vid
 # copy to drift): Save-Data and prefers-reduced-motion still leave the poster alone, and the button still pauses it. A page built without this
 # flag has SCRIPT and the width gate exactly as before.
 _WIDTH_GATE = '!m("(min-width: ' + str(MIN_WIDTH_PX) + 'px)")||'
-assert SCRIPT.count(_WIDTH_GATE) == 1
+# No assert at import time: a module that fails to import takes the whole page library with it (the negative control that removes the width gate
+# from SCRIPT must fail the TESTS, not the import). tests/test_site_video.py checks that the gate is in SCRIPT exactly once and out of SCRIPT_PHONES.
 SCRIPT_PHONES = SCRIPT.replace(_WIDTH_GATE, '')
 # A phone held upright gets the 9:16 clip when the page has one (data-src-portrait); every other screen, and a page without it, gets data-src.
 _PICK = 's.src=s.getAttribute("data-src");'
-assert SCRIPT_PHONES.count(_PICK) == 1
 SCRIPT_PHONES = SCRIPT_PHONES.replace(_PICK, 'var q9=s.getAttribute("data-src-portrait");s.src=(q9&&m("(orientation: portrait) and (max-width: 767px)"))?q9:s.getAttribute("data-src");')
 
 _PAUSE = ('<svg class="i-pause" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" '

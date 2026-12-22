@@ -143,11 +143,16 @@ def _named(exc) -> VideoError:
     return VideoError('unusable', redact(f'{type(exc).__name__}: {exc}')[:400])
 
 
-def _wait(studio: Studio, handle):
-    """Bounded: WAIT_SECONDS in all. A status that could not be read is asked again, at most STATUS_FAILURES times in a row."""
+def _wait(studio: Studio, handle, wait_seconds=None, tick=None):
+    """Bounded: WAIT_SECONDS in all, or `wait_seconds` when the caller gives its own. A status that could not be read is asked again, at most
+    STATUS_FAILURES times in a row. `tick` (optional) is called before every status request: it reports that the build is alive and returns a reason
+    (a string) when the build must stop waiting, else None."""
     from .providers.google_video import GoogleVideoRefused
-    end, failures = studio.clock() + WAIT_SECONDS, 0
+    limit = WAIT_SECONDS if wait_seconds is None else float(wait_seconds)
+    end, failures = studio.clock() + limit, 0
     while True:
+        if tick is not None and (why := tick()):
+            raise VideoError('stopped', f'{why}; ask for the same role again to receive the clip (nothing is paid again)')
         try:
             state = studio.provider.poll(handle)
             failures = 0
@@ -161,16 +166,18 @@ def _wait(studio: Studio, handle):
         if state is not None and state.terminal:
             raise VideoError('failed', f'Google ended the clip as {state.error_code}: {state.error_message}')
         if studio.clock() >= end:
-            raise VideoError('timeout', f'the clip was not ready after {WAIT_SECONDS} seconds; ask for the same role again to receive it (nothing is paid again)')
+            raise VideoError('timeout', f'the clip was not ready after {limit:.0f} seconds; ask for the same role again to receive it (nothing is paid again)')
         studio.sleep(POLL_SECONDS)
 
 
 def make_clip(studio: Studio, *, role: str, first_frame, description: str, seconds: int, last_frame=None, references=(),
-              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool, consent: str | None = None) -> Clip:
+              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool, consent: str | None = None,
+              wait_seconds=None, tick=None) -> Clip:
     """One clip. `first_frame`, `last_frame` and each of `references` (at most 6) are (bytes, mime) of a PNG, JPEG or WebP.
     3 to 15 whole seconds, or 3 to 10 with a last frame; the same picture first and last asks for a seamless loop.
     `resolution` None is the one of the build (`studio.resolution`); 720p, 1080p and 4k have a price. 16:9 or 9:16.
     Two threads may ask for different roles at the same time.
+    `wait_seconds` (None: WAIT_SECONDS) and `tick` are for a caller that shares one time budget between clips and reports progress (see _wait).
     `shows_person` has no default: True when a picture shows a real person or was drawn from a photo of one, and then `consent` is required."""
     from .capabilities import CapabilityRequirement
     from .providers.google_video import CAPABILITY
@@ -197,7 +204,7 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
             handle = provider.submit(requirement, idempotency_key=key)
         else:
             quoted = provider.journal.priced_at(key)
-        _wait(studio, handle)
+        _wait(studio, handle, wait_seconds, tick)
         artifact = (result := provider.collect(handle)).artifacts[0]
     except VideoError:
         raise

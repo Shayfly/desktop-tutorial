@@ -44,7 +44,7 @@ def google_like(seconds: int, grain: float) -> bytes:
         for i, im in enumerate(frames(seconds, grain)):
             im.save(os.path.join(d, f'f{i:04d}.png'))
         out = os.path.join(d, 'g.mp4')
-        subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-framerate', str(FPS), '-i', os.path.join(d, 'f%04d.png'), '-f', 'lavfi', '-i',
+        subprocess.run([__import__('omni_prod.game_motion', fromlist=['_ffmpeg'])._ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-framerate', str(FPS), '-i', os.path.join(d, 'f%04d.png'), '-f', 'lavfi', '-i',
                         'anullsrc=r=44100:cl=mono', '-shortest', '-c:a', 'aac', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', out], check=True)
         return Path(out).read_bytes()
 

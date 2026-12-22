@@ -282,6 +282,9 @@ def install(engine, gateway, control: BuildControl):
     # judged on its best version, instead of starting a round the queue would kill
     getattr(engine, 'core', engine).out_of_time = control.out_of_repair_time
     getattr(engine, 'core', engine).time_left = control.time_left
+    # a step that waits on a slow provider (the site's video clips, site_video.py) reports that the build is alive and honours a stop between its polls
+    getattr(engine, 'core', engine).build_progress = control.progress
+    getattr(engine, 'core', engine).build_checkpoint = control.checkpoint
     return engine
 
 

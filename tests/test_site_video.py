@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 from decimal import Decimal
@@ -34,6 +35,12 @@ def needs_ffmpeg(fn):
     return fn
 
 
+def ffmpeg_exe() -> str:
+    """The ffmpeg the product itself runs (game_motion._ffmpeg: the imageio-ffmpeg package, else the PATH): the tests need no ffmpeg or ffprobe on the PATH."""
+    from omni_prod import game_motion
+    return game_motion._ffmpeg()
+
+
 def hero_png(size=(1280, 720)) -> bytes:
     out = io.BytesIO()
     im = Image.new('RGB', size, (40, 80, 120))
@@ -48,7 +55,7 @@ def make_mp4(scene, *, frames=120, fps=24, audio=True) -> bytes:
         for i in range(frames):
             scene(i, frames).save(os.path.join(d, f'f{i:04d}.png'))
         out = os.path.join(d, 'google.mp4')
-        cmd = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-framerate', str(fps), '-i', os.path.join(d, 'f%04d.png')]
+        cmd = [ffmpeg_exe(), '-hide_banner', '-loglevel', 'error', '-y', '-framerate', str(fps), '-i', os.path.join(d, 'f%04d.png')]
         cmd += (['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-shortest', '-c:a', 'aac'] if audio else ['-an'])
         subprocess.run(cmd + ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', out], check=True)
         with open(out, 'rb') as f:
@@ -74,12 +81,15 @@ def probe(mp4: bytes) -> dict:
     with tempfile.NamedTemporaryFile(suffix='.mp4') as f:
         f.write(mp4)
         f.flush()
-        out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,width,height', '-of', 'json', f.name], capture_output=True, check=True)
-    return json.loads(out.stdout)
+        # the package's ffmpeg has no ffprobe: `ffmpeg -i` lists the streams on stderr (and exits 1 for want of an output, which is expected)
+        out = subprocess.run([ffmpeg_exe(), '-hide_banner', '-i', f.name], capture_output=True, check=False)
+    kinds = re.findall(r'Stream #\d+:\d+[^:]*: (Video|Audio):', out.stderr.decode('utf-8', 'replace'))
+    return {'streams': [{'codec_type': k.lower()} for k in kinds]}
 
 
-def fake_clip(data: bytes, *, seconds=5.0, usd='0.40'):
-    return SimpleNamespace(role='site-hero-16x9', data=data, seconds=seconds, width=1280, height=720, audio=True, quoted_usd=Decimal(usd), price_verified=False,
+def fake_clip(data: bytes, *, seconds=5.0, usd='0.40', ratio='16:9'):
+    width, height = (1280, 720) if ratio == '16:9' else (720, 1280)
+    return SimpleNamespace(role='site-hero-16x9', data=data, seconds=seconds, width=width, height=height, audio=True, quoted_usd=Decimal(usd), price_verified=False,
                            price_source='https://third-party.example/price', request_id='int-1', sha256='0' * 64, reused=False, problems=())
 
 
@@ -93,7 +103,7 @@ class Make:
         self.calls.append(kw)
         if self.error:
             raise self.error
-        return fake_clip(self.data, seconds=float(kw.get('seconds') or 5))
+        return fake_clip(self.data, seconds=float(kw.get('seconds') or 5), ratio=kw.get('aspect_ratio', '16:9'))
 
 
 # ---- the flag ------------------------------------------------------------------------------------------------------------------------------
@@ -208,15 +218,15 @@ def test_a_missing_ffmpeg_is_a_loud_error_not_a_silent_skip():
 # ---- the build: install --------------------------------------------------------------------------------------------------------------------
 
 def spend(**kw):
-    return {'earlier': Decimal('0.134'), 'quoted': Decimal('0.0336'), 'price': Decimal('0.0336'), 'stop': None, 'calls': 1, **kw}
+    return {'earlier': Decimal('0.134'), 'quoted': Decimal('0.0336'), 'price': Decimal('0.0336'), 'calls': 1, **kw}
 
 
-def run_install(make, *, spend_=None, hero=True, planner='0', factory=None):
-    core = SimpleNamespace()
+def run_install(make, *, spend_=None, hero=True, planner='0', factory=None, stop=None, route='section_library', **kw):
+    core = SimpleNamespace(site_route=SimpleNamespace(route=route) if route else None)
     studio = factory or (lambda planner_usd: SimpleNamespace(planner=planner_usd))
     with mock.patch.object(GV, 'make_clip', make):
         files = SV.install(core, hero=(hero_png(), 'image/png', 1280, 720) if hero else None, spend=spend() if spend_ is None else spend_,
-                           studio_factory=studio, build_id='b1', planner_usd=Decimal(planner) if planner is not None else None)
+                           studio_factory=studio, build_id='b1', planner_usd=Decimal(planner) if planner is not None else None, stop=stop, **kw)
     return core, files
 
 
@@ -256,7 +266,7 @@ def test_no_hero_picture_no_clip():
 
 def test_a_step_that_stopped_asks_no_clip():
     make = Make(b'')
-    core, files = run_install(make, spend_=spend(stop='an earlier picture ended with an unknown outcome (hero)'))
+    core, files = run_install(make, stop='an earlier picture ended with an unknown outcome (hero)')
     assert files == {} and make.calls == [] and 'unknown outcome' in core.site_video['failed'][0]['reason']
 
 
@@ -364,6 +374,7 @@ class TestThePage:
 
     def test_the_phone_script_drops_only_the_width_and_keeps_save_data_and_reduced_motion(self):
         assert 'min-width' not in HV.SCRIPT_PHONES and 'min-width' in HV.SCRIPT
+        assert HV.SCRIPT.count(HV._WIDTH_GATE) == 1 and HV.SCRIPT.count(HV._PICK) == 1, 'the phone script is made from these two pieces of the main script'
         for cond in ('prefers-reduced-motion: reduce', 'c.saveData'):
             assert cond in HV.SCRIPT_PHONES
         gate = HV.SCRIPT_PHONES.index('return;var s=')
@@ -466,7 +477,7 @@ def portrait_scene(i, n):
 def test_a_9_16_clip_keeps_its_720_pixel_width_in_the_platforms_file():
     """The platform's limit is 1280 on the long side and 720 on the short one, either way up: a phone held upright is shown 720 x 1280, not 405 x 720."""
     mp4 = make_mp4(portrait_scene, frames=48)
-    out = SV.make_clip_file(SimpleNamespace(), (hero_png((720, 1280)), 'image/png'), ratio='9:16', make=Make(mp4))
+    out = SV.make_clip_file(SimpleNamespace(), (hero_png(), 'image/png'), ratio='9:16', make=Make(mp4))
     got = HV.check(out['mp4'])
     assert (got['width'], got['height']) == (720, 1280), got
     assert out['path'] == 'assets/148ai-video-2.mp4' and len(out['mp4']) <= HV.MAX_BYTES
@@ -477,3 +488,269 @@ def test_a_16_9_clip_is_still_1280_by_720():
     out = SV.make_clip_file(SimpleNamespace(), (hero_png(), 'image/png'), ratio='16:9', make=Make(make_mp4(bar_scene(0), frames=48)))
     got = HV.check(out['mp4'])
     assert (got['width'], got['height']) == (1280, 720), got
+
+
+# ---- the review of #911 (b95d664f): what is checked before the first request, in what order, and how it is counted ------------------------------
+
+TWO = ('16:9', '9:16')
+
+
+def two_clips():
+    return mock.patch.dict(SV.CLIP, {'ratios': TWO})
+
+
+def test_a_page_route_that_shows_no_video_asks_no_clip():
+    for route in ('legacy', None):
+        make = Make(b'')
+        opened = []
+        core, files = run_install(make, route=route, factory=lambda planner: opened.append(planner))
+        assert files == {} and make.calls == [] and opened == [], route
+        assert 'does not put a video behind the hero' in core.site_video['failed'][0]['reason']
+
+
+def test_the_route_that_does_show_the_video_is_the_section_library_one():
+    from omni_prod.site_content import ROUTE
+    assert SV.route_shows_video(SimpleNamespace(site_route=SimpleNamespace(route=ROUTE)))
+    assert not SV.route_shows_video(SimpleNamespace(site_route=SimpleNamespace(route='legacy')))
+    assert not SV.route_shows_video(SimpleNamespace())
+
+
+def test_no_ffmpeg_asks_no_clip_and_opens_no_provider():
+    from omni_prod import game_motion as M
+    make, opened = Make(b''), []
+    with mock.patch.object(M, '_ffmpeg', side_effect=M.VideoError('ffmpeg is required')):
+        core, files = run_install(make, factory=lambda planner: opened.append(planner))
+    assert files == {} and make.calls == [] and opened == [] and 'ffmpeg is not available' in core.site_video['failed'][0]['reason']
+
+
+def test_the_portrait_clip_is_never_bought_when_the_landscape_one_failed():
+    for error in (GV.VideoError('unknown_outcome', 'Google may have charged'), GV.VideoError('refused', 'refused'), GV.VideoError('timeout', 'late')):
+        make = Make(error=error)
+        with two_clips():
+            core, files = run_install(make)
+        assert [k['aspect_ratio'] for k in make.calls] == ['16:9'] and files == {}, error.code
+        assert core.site_video['failed'][0]['code'] == error.code
+        assert '9:16' in core.site_video['failed'][1]['reason'] and 'not bought' in core.site_video['failed'][1]['reason']
+
+
+class WrongWay(Make):
+    """Google answers a 9:16 request with a landscape file."""
+
+    def __call__(self, studio, **kw):
+        clip = super().__call__(studio, **kw)
+        clip.width, clip.height = 1280, 720
+        return clip
+
+
+@needs_ffmpeg
+def test_a_clip_that_came_back_the_wrong_way_up_is_rejected_not_only_recorded():
+    make = WrongWay(make_mp4(bar_scene(0)))
+    with two_clips():
+        core, files = run_install(make)
+    assert list(files) == ['assets/148ai-video-1.mp4'] and not hasattr(core, 'site_video_content_portrait')
+    bad = [f for f in core.site_video['failed'] if f.get('ratio') == '9:16'][0]
+    assert bad['code'] == 'wrong_shape' and 'rejected' in bad['reason']
+
+
+def test_the_9_16_picture_is_cut_from_the_middle_of_the_hero_by_us_and_the_16_9_one_is_the_hero():
+    hero = hero_png((1280, 720))
+    assert SV.picture_for((hero, 'image/png'), '16:9') == (hero, 'image/png')
+    data, mime = SV.picture_for((hero, 'image/png'), '9:16')
+    im = Image.open(io.BytesIO(data))
+    assert mime == 'image/png' and im.height == 720 and abs(im.width / im.height - 9 / 16) < 0.01
+    assert im.convert('RGB').getpixel((im.width // 2, im.height // 2)) == (210, 160, 70), 'the middle of the picture (the ellipse) is what the phone shows'
+    with pytest.raises(SV.SiteVideoError):
+        SV.picture_for((hero, 'image/png'), '4:3')
+
+
+@needs_ffmpeg
+def test_each_clip_is_asked_with_its_own_picture():
+    make = Make(make_mp4(bar_scene(0)))
+    with two_clips():
+        run_install(make)
+    sizes = [Image.open(io.BytesIO(k['first_frame'][0])).size for k in make.calls]
+    assert sizes[0] == (1280, 720) and sizes[1][1] == 720 and sizes[1][0] < 720
+    assert all(k['first_frame'] == k['last_frame'] for k in make.calls)
+
+
+class Peek(Make):
+    """Records what the build's running total was at the moment each clip was asked."""
+
+    def __init__(self, sp, data=None, error=None):
+        super().__init__(data, error)
+        self.sp, self.seen = sp, []
+
+    def __call__(self, studio, **kw):
+        self.seen.append(self.sp['quoted'])
+        return super().__call__(studio, **kw)
+
+
+@needs_ffmpeg
+def test_a_clip_is_counted_before_it_is_asked_and_replaced_by_the_quote_after():
+    sp = spend()
+    make = Peek(sp, make_mp4(bar_scene(0)))
+    with two_clips():
+        run_install(make, spend_=sp)
+    one = SV.estimate_usd(ratios=['16:9'])
+    assert make.seen == [Decimal('0.0336') + one, Decimal('0.0336') + Decimal('0.40') + one], 'the estimate is in the total while the request is open'
+    assert sp['quoted'] == Decimal('0.0336') + Decimal('0.80')
+
+
+def test_a_clip_that_may_have_been_charged_stays_counted_and_one_that_was_never_sent_is_taken_back():
+    one = SV.estimate_usd(ratios=['16:9'])
+    for code, stays in (('unknown_outcome', True), ('timeout', True), ('refused', True), ('no_price', False), ('spend_disabled', False), ('input', False)):
+        sp = spend()
+        core, files = run_install(Make(error=GV.VideoError(code, 'x')), spend_=sp)
+        assert sp['quoted'] == Decimal('0.0336') + (one if stays else 0), code
+
+
+@needs_ffmpeg
+def test_the_clips_share_one_wait_and_the_second_gets_what_the_first_left():
+    class Clock:
+        now = 0.0
+
+        def __call__(self):
+            return self.now
+    clock, waits = Clock(), []
+
+    class Slow(Make):
+        def __call__(self, studio, **kw):
+            waits.append(kw['wait_seconds'])
+            clock.now += 100.0
+            return super().__call__(studio, **kw)
+    with two_clips():
+        core, files = run_install(Slow(make_mp4(bar_scene(0))), clock=clock)
+    assert waits == [SV.TOTAL_WAIT_SECONDS, SV.TOTAL_WAIT_SECONDS - 100.0] and len(files) == 2
+
+
+@needs_ffmpeg
+def test_a_second_clip_is_not_asked_when_the_wait_is_used_up():
+    class Clock:
+        now = 0.0
+
+        def __call__(self):
+            return self.now
+    clock = Clock()
+
+    class VerySlow(Make):
+        def __call__(self, studio, **kw):
+            clock.now += SV.TOTAL_WAIT_SECONDS - 5
+            return super().__call__(studio, **kw)
+    make, sp = VerySlow(make_mp4(bar_scene(0))), spend()
+    with two_clips():
+        core, files = run_install(make, clock=clock, spend_=sp)
+    assert len(make.calls) == 1 and list(files) == ['assets/148ai-video-1.mp4']
+    assert 'used' in core.site_video['failed'][0]['reason'] and sp['quoted'] == Decimal('0.0336') + Decimal('0.40'), 'the clip that was not asked is not counted'
+
+
+def test_the_ticker_reports_progress_and_ends_the_wait_when_the_build_stops():
+    seen = []
+    core = SimpleNamespace(build_progress=lambda: seen.append('progress'), build_checkpoint=lambda: None)
+    assert SV._ticker(core)() is None and seen == ['progress']
+
+    def stopped():
+        raise RuntimeError('cancelled')
+    core = SimpleNamespace(build_progress=lambda: seen.append('progress'), build_checkpoint=stopped)
+    assert 'the build was stopped' in SV._ticker(core)()
+    assert SV._ticker(SimpleNamespace())() is None, 'a build without a control (a test) is not stopped'
+
+
+def test_make_clip_waits_by_the_callers_limit_and_stops_when_told():
+    class Provider:
+        polls = 0
+
+        def poll(self, handle):
+            Provider.polls += 1
+            return SimpleNamespace(status='RUNNING', terminal=False)
+
+    class Clock:
+        now = 0.0
+
+        def __call__(self):
+            return self.now
+    clock = Clock()
+    studio = SimpleNamespace(provider=Provider(), clock=clock, sleep=lambda s: setattr(clock, 'now', clock.now + s))
+    with pytest.raises(GV.VideoError) as late:
+        GV._wait(studio, object(), wait_seconds=25)
+    assert late.value.code == 'timeout' and '25 seconds' in late.value.reason
+    with pytest.raises(GV.VideoError) as told:
+        GV._wait(studio, object(), wait_seconds=900, tick=lambda: 'the build was stopped')
+    assert told.value.code == 'stopped' and 'nothing is paid again' in told.value.reason
+    assert Provider.polls < 10
+
+
+def test_the_build_control_hands_its_progress_and_checkpoint_to_the_step_that_waits():
+    from omni_prod import build_control as BC
+    engine, control = SimpleNamespace(core=SimpleNamespace(), executor=None), BC.BuildControl(SimpleNamespace(), 'b1')
+    BC.install(engine, SimpleNamespace(), control)
+    assert engine.core.build_progress == control.progress and engine.core.build_checkpoint == control.checkpoint
+
+
+def test_the_frames_of_a_clip_of_the_asked_length_at_30_a_second_fit():
+    assert SV.MAX_FRAMES > SV.CLIP['seconds'] * 30
+
+
+# ---- through the real site_art.install ----------------------------------------------------------------------------------------------------------
+
+def test_a_picture_step_that_stopped_asks_no_clip_through_the_real_install():
+    """The stop lives in generate()'s `second`, not in the spend dict: the symbol's unknown outcome (call 2) stops the step AFTER the hero was made."""
+    from tests import test_site_art as T
+    opened = []
+    eng = T.engine(site_route=SimpleNamespace(route='section_library'))
+    T.install(eng, lambda: T.make_provider(T.Transport(fail_on={2})), env={**T.ON, 'OMNI_SITE_VIDEO': 'owner'}, video_open=lambda planner: opened.append(planner))
+    assert opened == [] and 'unknown outcome' in eng.core.site_video['failed'][0]['reason']
+    assert eng.core.generated_images, 'the hero itself was made'
+
+
+def test_a_value_of_the_flag_the_code_does_not_know_stops_the_build_before_the_first_picture():
+    from tests import test_site_art as T
+    t = T.Transport()
+    with pytest.raises(ValueError, match='OMNI_SITE_VIDEO'):
+        T.install(T.engine(), lambda: T.make_provider(t), env={**T.ON, 'OMNI_SITE_VIDEO': 'ownr'}, video_open=lambda planner: None)
+    assert t.bodies == []
+
+
+# ---- the wiring ---------------------------------------------------------------------------------------------------------------------------------
+
+def test_the_content_generator_hands_both_clips_to_the_fact_sheet():
+    import os
+    from pathlib import Path
+    from omni_prod import site_content as SC
+    from omni_prod.site_content import agents as A
+    prompt = json.loads((Path(__file__).resolve().parent / 'fixtures' / 'site_content_bld_b0eb47a5.json').read_text(encoding='utf-8'))['prompt']
+    with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on'}):
+        route = SC.decide(prompt, {'user_id': 'usr_owner_test'}, year='2026')
+    land, port = {'src': 'assets/148ai-video-1.mp4', 'marker': 'L'}, {'src': 'assets/148ai-video-2.mp4', 'marker': 'P'}
+    gen = A.ContentSiteGenerator.__new__(A.ContentSiteGenerator)
+    gen.core = SimpleNamespace(uploaded_images=[], generated_images=[], asset_plan=None, site_video_content=land, site_video_content_portrait=port)
+    sheet = gen._sheet(route)
+    assert sheet.video is land and sheet.video_portrait is port
+    gen.core = SimpleNamespace(uploaded_images=[], generated_images=[], asset_plan=None)
+    sheet = gen._sheet(route)
+    assert sheet.video is None and sheet.video_portrait is None
+
+
+def test_the_worker_opens_the_studio_on_the_one_journal_of_the_cap():
+    from omni_prod import worker_tasks as W
+    from omni_prod.providers.image_provider import BuildBudgetJournal
+    seen = {}
+
+    class Inner:
+        durable = True
+
+        def __init__(self, pool):
+            seen['pool'] = pool
+    with mock.patch('omni_prod.providers.image_provider.PostgresSubmissionJournal', Inner), \
+            mock.patch.object(GV, 'open_studio', lambda build_id, **kw: seen.update(kw, build=build_id) or 'studio'):
+        out = W._site_video_studio('b1', Decimal('0.20'), SimpleNamespace(storage='store'), SimpleNamespace(_v28_pool='the-pool'))
+    assert out == 'studio' and seen['build'] == 'b1' and seen['pool'] == 'the-pool' and seen['artifact_store'] == 'store'
+    journal = seen['journal']
+    assert isinstance(journal, BuildBudgetJournal) and journal.cap_usd == SA.MAX_BUILD_USD - Decimal('0.20') and journal.video_prefix == 'b1:game-video:'
+
+
+def test_the_worker_passes_the_studio_opener_to_site_art_install():
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / 'omni_prod' / 'worker_tasks.py').read_text(encoding='utf-8')
+    call = src[src.index('site_art.install('):]
+    call = call[:call.index('classify=site_art.gateway_classifier(gateway))')]
+    assert 'video_open=lambda planner_usd: _site_video_studio(_site_build, planner_usd, workspace, _site_app),' in call
