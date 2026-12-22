@@ -437,7 +437,8 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     if bad:
         return Route(LEGACY, f'image_place_{bad[0]}')
     from ..a4 import pictures
-    if pictures(prompt)['asked'] > 1:           # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)
+    # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)
+    if pictures(prompt)['asked'] > 1:
         return Route(LEGACY, 'several_pictures')
     # 2026-12-22 (the owner: "אני לא רוצה את המסלול הישן"): on the owner's account with OMNI_SITE_ART=owner, Google draws a picture for
     # each service and each dish on THIS route (site_art.ItemArt), so "a picture per item" is no reason to leave it. Any other account:
