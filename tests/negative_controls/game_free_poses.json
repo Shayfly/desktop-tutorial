@@ -659,7 +659,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "    if GA.sheets_mode() == 'on':          # only a build that asks for animation sheets is told this",
+     "old": "    if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this",
      "new": "    if True:          # only a build that asks for animation sheets is told this"
     }
    ],
