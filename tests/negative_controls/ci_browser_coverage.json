@@ -1,0 +1,161 @@
+{
+ "pr": "ci-browser-coverage",
+ "sha256": [
+  "tests/test_ci_test_coverage.py",
+  "scripts/ci_test_coverage.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a browser test file no workflow runs is not reported",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "        if re.search(r'(?<![\\w/])' + re.escape(rel) + r'(?![\\w])', text):",
+     "new": "        if True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_file_that_imports_playwright_counts_too",
+    "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
+    "test_a_new_browser_test_file_no_workflow_runs_fails",
+    "test_a_new_postgres_file_no_job_runs_fails",
+    "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
+    "test_a_spec_that_does_not_parse_fails_closed",
+    "test_a_spec_without_a_browser_control_is_not_asked_for",
+    "test_a_workflow_that_only_comments_the_file_does_not_run_it",
+    "test_the_general_problems_list_carries_the_browser_rule",
+    "test_the_repository_is_covered"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a spec with a browser control that no workflow runs is not reported",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "        if spec_named(p.stem, text):",
+     "new": "        if True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
+    "test_a_new_browser_test_file_no_workflow_runs_fails",
+    "test_a_new_postgres_file_no_job_runs_fails",
+    "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
+    "test_a_spec_named_only_inside_a_longer_word_does_not_count",
+    "test_a_spec_that_does_not_parse_fails_closed",
+    "test_a_spec_without_a_browser_control_is_not_asked_for",
+    "test_the_repository_is_covered"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a spec that does not parse is taken as having no browser control (fails open)",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "    except (ValueError, OSError):\n        return True",
+     "new": "    except (ValueError, OSError):\n        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_spec_that_does_not_parse_fails_closed"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a stale entry (the workflow runs it now) is not reported",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "        if f in covered:\n            out.append(f'{f} is run by a workflow",
+     "new": "        if False:\n            out.append(f'{f} is run by a workflow"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_stale_entry_fails"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a commented line counts as the workflow running the file",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "if not l.lstrip().startswith('#'))",
+     "new": "if True)"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_workflow_that_only_comments_the_file_does_not_run_it"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a spec name inside a longer word counts as the spec",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "r'(?<![\\w])' + re.escape(spec)",
+     "new": "re.escape(spec)"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_spec_named_only_inside_a_longer_word_does_not_count"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the browser rule is dropped from problems()",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "    return out + browser_problems(root)",
+     "new": "    return out"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_the_general_problems_list_carries_the_browser_rule"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a file with sync_playwright and a name not ending in _browser is not asked for",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "path.name.endswith('_browser.py') or 'sync_playwright' in text",
+     "new": "path.name.endswith('_browser.py')"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_file_that_imports_playwright_counts_too"
+   ]
+  }
+ ]
+}

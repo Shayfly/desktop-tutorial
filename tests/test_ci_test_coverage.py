@@ -4,12 +4,14 @@ job runs -- the exact way tests/test_company_loss_failed_build_pg.py went unrun 
 from __future__ import annotations
 
 import importlib.util
+import re
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+PW_NAME = 'sync_' + 'playwright'   # split: this file itself must not read as a browser test
 DB_VAR = 'M4D2_' + 'DATABASE_URL'   # split: this file itself must not read as needing PostgreSQL
 spec = importlib.util.spec_from_file_location('ci_test_coverage', ROOT / 'scripts' / 'ci_test_coverage.py')
 C = importlib.util.module_from_spec(spec)
@@ -19,8 +21,8 @@ spec.loader.exec_module(C)
 def copy():
     tmp = Path(tempfile.mkdtemp())
     (tmp / '.github' / 'workflows').mkdir(parents=True)
-    for name in ('intake-budget-pg.yml', 'v24-ci.yml'):
-        shutil.copy(ROOT / '.github' / 'workflows' / name, tmp / '.github' / 'workflows' / name)
+    for src in (ROOT / '.github' / 'workflows').glob('*.yml'):   # every workflow: the browser rule reads them all
+        shutil.copy(src, tmp / '.github' / 'workflows' / src.name)
     shutil.copytree(ROOT / 'tests', tmp / 'tests', ignore=shutil.ignore_patterns('__pycache__'))
     return tmp
 
@@ -81,6 +83,78 @@ class TheCheckCatches(unittest.TestCase):
                 wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
                 wf.write_text(wf.read_text().replace('matrix: {shard: [1, 2, 3, 4]}', 'matrix: {shard: [1, 2, 3, 4], %s}' % extra, 1))
                 self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
+
+
+class TheBrowserRule(unittest.TestCase):
+    """#909 review (2026-12-22): a browser test file or a spec with a browser control that no workflow runs fails."""
+    def setUp(self):
+        self.root = copy()
+        self.nyr = self.root / 'tests' / 'browser_not_yet_run.txt'
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_a_new_browser_test_file_no_workflow_runs_fails(self):
+        (self.root / 'tests' / 'test_new_thing_browser.py').write_text('import unittest\n')
+        found = C.browser_problems(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertIn('tests/test_new_thing_browser.py needs a browser', found[0])
+
+    def test_a_file_that_imports_playwright_counts_too(self):
+        (self.root / 'tests' / 'test_new_thing.py').write_text('from playwright.sync_api import ' + PW_NAME + '\n')
+        self.assertIn('tests/test_new_thing.py needs a browser', ' '.join(C.browser_problems(self.root)))
+
+    def test_a_new_spec_with_a_browser_control_no_workflow_runs_fails(self):
+        (self.root / 'tests' / 'negative_controls' / 'brand_new_spec.json').write_text(
+            '{"controls": [{"id": "X1", "envs": ["browser"]}]}')
+        found = C.browser_problems(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertIn('brand_new_spec.json has a browser control', found[0])
+
+    def test_a_spec_without_a_browser_control_is_not_asked_for(self):
+        (self.root / 'tests' / 'negative_controls' / 'brand_new_spec.json').write_text('{"controls": [{"id": "X1"}]}')
+        self.assertEqual(C.browser_problems(self.root), [])
+
+    def test_a_spec_that_does_not_parse_fails_closed(self):
+        (self.root / 'tests' / 'negative_controls' / 'brand_new_spec.json').write_text('{not json')
+        self.assertEqual(len(C.browser_problems(self.root)), 1)
+
+    def test_a_spec_named_only_inside_a_longer_word_does_not_count(self):
+        # a spec name that is only the start or the end of a longer word is not the spec (the old bug: game_hero_preview
+        # was found inside test_game_hero_preview_browser). game_free_poses is wired as a bare word on one line.
+        wf = self.root / '.github' / 'workflows' / 'browser-python.yml'
+        original = wf.read_text()
+        for longer in ('xgame_free_poses', 'game_free_posesx'):
+            text = re.sub(r'(?<![\w/])game_free_poses(?![\w.])', longer, original)
+            self.assertNotEqual(text, original)
+            wf.write_text(text)
+            self.assertIn('game_free_poses.json has a browser control', ' '.join(C.browser_problems(self.root)), longer)
+
+    def test_the_general_problems_list_carries_the_browser_rule(self):
+        (self.root / 'tests' / 'test_new_thing_browser.py').write_text('import unittest\n')
+        self.assertIn('test_new_thing_browser.py needs a browser', ' '.join(C.problems(self.root)))
+
+    def test_a_workflow_that_only_comments_the_file_does_not_run_it(self):
+        wf = self.root / '.github' / 'workflows' / 'browser-python.yml'
+        text = wf.read_text().replace(' tests/test_game_free_poses_browser.py', '')
+        self.assertNotEqual(text, wf.read_text())
+        wf.write_text(text + '\n# tests/test_game_free_poses_browser.py is said here only\n')
+        self.assertIn('test_game_free_poses_browser.py needs a browser', ' '.join(C.browser_problems(self.root)))
+
+    def test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises(self):
+        (self.root / 'tests' / 'test_new_thing_browser.py').write_text('import unittest\n')
+        kept = self.nyr.read_text()
+        self.nyr.write_text(kept + 'tests/test_new_thing_browser.py  # waiting for the browser job to be split\n')
+        self.assertEqual(C.browser_problems(self.root), [])
+        self.nyr.write_text(kept + 'tests/test_new_thing_browser.py\n')
+        with self.assertRaises(ValueError):
+            C.browser_problems(self.root)
+
+    def test_a_stale_entry_fails(self):
+        self.nyr.write_text(self.nyr.read_text() + 'tests/test_game_free_poses_browser.py  # run in a part now\n')
+        self.assertIn('is run by a workflow and listed as not yet run', ' '.join(C.browser_problems(self.root)))
+        self.nyr.write_text(self.nyr.read_text() + 'tests/test_gone_browser.py  # deleted\n')
+        self.assertIn('names tests/test_gone_browser.py, which does not exist', ' '.join(C.browser_problems(self.root)))
 
 
 if __name__ == '__main__':

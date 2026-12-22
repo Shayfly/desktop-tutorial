@@ -373,11 +373,11 @@ jobs:
   # 2026-12-22 (the coordinator, "why does everything take so long"): `game-free` was ONE job whose steps ran one after the other on one machine: on main run 51154060206 the
   # installation 40 s, 'Free game tests' 1163 s, the browser controls of game_free.json 940 s, the art controls 336 s, the real controls 330 s and the HUD-layer controls 387 s: 52 minutes,
   # which set the time of every pull request (the other 93 jobs ended within about 35 minutes). It is now four jobs that run side by side and one job of the old name that fails unless all four succeeded:
-  #   game-free-tests-a      the studio's own browser file (95 tests) and the hero preview, and the generated-art controls          (about 494 s + 336 s of the old measurements)
+  #   game-free-tests-a      the studio's own browser file (99 tests with the hero preview), and the generated-art controls          (about 494 s + 336 s of the old measurements)
   #   game-free-tests-b      the other eight browser files (134 tests)                                                              (about 669 s)
   #   game-free-controls-a   the browser controls of game_free.json                                                                 (940 s)
   #   game-free-controls-b   the real controls and the HUD-layer controls                                                           (330 s + 387 s)
-  # The split of the tests is by the number of tests (95 / 134; the per-file seconds are not in any log), so the two test parts are an estimate, not a measurement: the CI run of the pull request that made this split is the measurement.
+  # The split of the tests is by the number of tests (99 / 134; the per-file seconds are not in any log), so the two test parts are an estimate, not a measurement: the CI run of the pull request that made this split is the measurement.
   # Each job installs Chromium itself (about 40 s). Every test file and every control spec runs in exactly one part (tests/test_game_free_in_ci.py counts them against the lists of the old job); a part that runs tests has its own
   # junit file and its own 'No test may be skipped' step, so a skip fails that part; the job `game-free` below is red when any part is red, cancelled or skipped.
   game-free-tests-a:
