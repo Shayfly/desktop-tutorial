@@ -317,3 +317,11 @@ def test_a_missing_ffmpeg_or_ffprobe_stops_loudly_and_the_image_installs_both(mo
         GM.probe_seconds(b'x')
     dockerfile = open(os.path.join(os.path.dirname(__file__), '..', 'Dockerfile'), encoding='utf-8').read()
     assert 'apt-get install -y --no-install-recommends ffmpeg' in dockerfile and 'ffprobe -version' in dockerfile
+
+
+def test_a_refused_motion_leaves_a_log_line_and_the_build_goes_on(monkeypatch, caplog):
+    import logging
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo(bad={'walk': 'still'}))
+    with caplog.at_level(logging.WARNING, logger='omni.game_motion'):
+        GM.draw_videos('studio', art, looks={}, backgrounds=[])
+    assert any('pilot' in r.getMessage() and 'walk' in r.getMessage() and 'refused' in r.getMessage() for r in caplog.records) and len(art.motions['pilot']) == 6

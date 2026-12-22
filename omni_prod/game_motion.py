@@ -490,7 +490,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 def _after_refusal(art, what, key, extra) -> None:
     """What happens after a motion or a loop was refused or failed. THE ONE PLACE: the owner has not decided it (2026-12-22, asked through the orchestrator), so nothing happens here but the
     report that draw_videos already wrote: the character keeps its standing picture and the stage its still one, and no default is chosen. Replace this body when the owner answers."""
-    return None
+    import logging
+    logging.getLogger('omni.game_motion').warning('game video: %s %s %s was refused or failed and keeps its standing picture (reason in .omni/art.json)', what, key, extra)
 
 
 # ---- what the build writes into the page and the repository ---------------------------------------------------------------------------------------------
