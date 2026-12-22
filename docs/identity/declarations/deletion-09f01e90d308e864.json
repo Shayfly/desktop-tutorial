@@ -5,7 +5,7 @@
  "reason": "The backdrop is anchored to the bottom of the screen (y0 = H - h) instead of centred, so the walkway band stays in view on a screen wider than the picture; a comment line says so. Browser test and control WF3.",
  "pr": "883",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ae5f051 (2026-12-22)."
 }

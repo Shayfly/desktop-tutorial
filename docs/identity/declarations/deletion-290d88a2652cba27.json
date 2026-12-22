@@ -5,7 +5,7 @@
  "reason": "The expected page of test_a_good_change_is_a_candidate_with_the_page_made_by_code now carries the kinds of the base's art.json (kinds: bat enemy), because art_paths reads them and the page is rebuilt from the repository. The assertion is otherwise unchanged.",
  "pr": "883",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ae5f051 (2026-12-22)."
 }
