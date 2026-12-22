@@ -615,12 +615,12 @@
   },
   {
    "id": "NC33",
-   "what": "\"By card, on the site or at the studio\" is read as paying in person only",
+   "what": "Any word of a place in the next sentence is read as paying in person: \"customers pay directly in the form\"",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "(_PAYS_HERE.search(s) or not _PAYS_THERE.search(s))",
-     "new": "not _PAYS_THERE.search(s)"
+     "old": "_PAYS_THERE.fullmatch(s)",
+     "new": "re.search(r'במקום|בחנות|במזומן|ישירות|directly', s)"
     }
    ],
    "targets": [
@@ -670,8 +670,8 @@
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "elif found and key == 'integration.payment' and _PAYS",
-     "new": "elif False and _PAYS"
+     "old": "elif found and key == 'integration.payment' and _PAYS_THERE.fullmatch(clause):",
+     "new": "elif False:"
     }
    ],
    "targets": [
@@ -683,19 +683,19 @@
   },
   {
    "id": "NC37",
-   "what": "\"No checkout, they pay on the site or at the studio\" leaves the payment out",
+   "what": "Any word of a place beside the refusal is read as paying in person: \"add card payment instead (במקום)\"",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "_PAYS_THERE.search(clause) and not _PAYS_HERE.search(clause):",
-     "new": "_PAYS_THERE.search(clause):"
+     "old": "_PAYS_THERE.fullmatch(clause)",
+     "new": "re.search(r'במקום|בחנות|במזומן|ישירות|directly', clause)"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+    "test_a_second_wish_beside_the_refusal_drops_nothing"
    ]
   },
   {
@@ -713,6 +713,23 @@
    ],
    "expect_failed": [
     "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "A sentence that starts with a booking is a contact: \"booking confirmed by SMS\" is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "|^\\s*(?:הזמנה|הזמנות|",
+     "new": "|^\\s*(?:הזמנה|הזמנת)|^\\s*(?:הזמנה|הזמנות|"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about"
    ]
   },
   {

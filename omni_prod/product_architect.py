@@ -266,7 +266,7 @@ def _without_declined_channels(text: str | None, declined) -> str | None:
 _MESSAGE_CHANNEL = re.compile(r"\bsms\b|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס|הודע(?:ת|ות)\s+טקסט|\btext messages?\b", re.I)
 # the product sends: a verb or a noun of sending, something that makes it happen by itself, or the customer as the one who gets it
 _SENDS = re.compile(r"(?<![\u05d0-\u05ea\w])[ושהלב]{0,2}(?:שליחת|שליחה|לשלוח|ישלח|תשלח|ישלחו|שולח|שולחת|שולחים|נשלח|נשלחת|נשלחות|יישלח|תישלח|יקבל|תקבל|יקבלו|מקבל|מקבלת|מקבלים|לקבל|קבלת|תזכורת|תזכורות|"
-                    r"התראה|התראות|אישור|לעדכן|יעדכן|עדכון|עדכונים|להודיע|להתריע|להזכיר|הודעה|הודעת|לקוח|לקוחות|להעביר|תעביר|תעבירו|יועבר|יועברו|יגיע|יגיעו|תודיע|תודיעו|לי|אליי|אלי)(?![\u05d0-\u05ea\w])|"
+                    r"התראה|התראות|אישור|לעדכן|יעדכן|עדכון|עדכונים|להודיע|להתריע|להזכיר|הודעה|הודעת|לקוח|לקוחות|להעביר|תעביר|תעבירו|יועבר|יועברו|יגיע|יגיעו|תודיע|תודיעו|לי|אליי|אלי|מעביר|מעבירה|מעבירים)(?![\u05d0-\u05ea\w])|"
                     r"(?<![\u05d0-\u05ea\w])(?:על\s+כל|אחרי|לפני|לאחר|בכל(?!\s+(?:ה?עמוד|ה?דף|ה?מסך|ה?דפים))|כל\s+פעם|כאשר|אוטומטי|אוטומטית|אוטומטיות)(?![\u05d0-\u05ea\w])|"
                     r"\b(?:send|sends|sending|sent|receive|receives|get|gets|notify|notifies|reminders?|notifications?|confirmations?|alerts?|messages?|every|each|when|whenever|after|before|automatic|automatically|"
                     r"customers?|clients?|orders|details|forward(?:s|ed)?|arrives?|me)\b", re.I)
@@ -274,9 +274,9 @@ _SENDS = re.compile(r"(?<![\u05d0-\u05ea\w])[ושהלב]{0,2}(?:שליחת|של�
 _VISITOR_WRITES = re.compile(r"(?<![\u05d0-\u05ea\w])(?:שלחו|כתבו|שלח|כתוב|תשלחו|תכתבו|דברו|פנו)\s+(?:לנו|אלינו|איתנו|לי|אליי)(?:\s+(?:הודעה|הודעת))?|\b(?:send|text|message|contact|write\s+to|reach|talk\s+to|chat\s+with)\s+us\b(?:\s+a\s+message)?|"
                              r"\bget\s+in\s+touch\b|(?<![\u05d0-\u05ea\w])(?:צור|צרו|יצירת|ליצור)\s+קשר", re.I)
 # a way to reach the business. Nothing is sent by the product
-# ("דרך", "via" or a phone somewhere in the sentence is not enough: "the leads reach me through WhatsApp" is sent)
+# ("דרך", "via" or a phone somewhere in the sentence is not enough: "the leads reach me through WhatsApp" and "booking confirmed by SMS" are sent)
 _A_CONTACT = re.compile(r"\d{2,4}[-\s]?\d{6,7}|(?<![\u05d0-\u05ea\w])[ובה]{0,2}(?:שיתוף|שתפו|לשתף|אייקון|אייקונים|לחצן|כפתור|סמל|צף|פוטר|לפנות|זמינים|אינסטגרם|פייסבוק)(?![\u05d0-\u05ea\w])|"
-                        r"^\s*(?:טלפון|הזמנה|הזמנות|הזמנת\s+(?:תור|תורים|מקום|שולחן)|קביעת\s+(?:תור|תורים)|phone|order|booking|book)(?![\u05d0-\u05ea\w])|(?<![\u05d0-\u05ea\w])וטלפון(?![\u05d0-\u05ea\w])|"
+                        r"^\s*(?:טלפון|phone)\s*[,:]|^\s*(?:הזמנה|הזמנות|הזמנת\s+(?:תור|תורים|מקום|שולחן)|קביעת\s+(?:תור|תורים)|order|booking|book)\s+(?:דרך\s+|via\s+|on\s+|ב)(?:וואטסאפ|ווטסאפ|whatsapp)|(?<![\u05d0-\u05ea\w])וטלפון(?![\u05d0-\u05ea\w])|"
                         r"\b(?:icon|button|footer|share|sharing|chat|instagram|facebook)\b", re.I)
 
 

@@ -199,7 +199,7 @@ def plain_refusal(sentence: str, key: str, *, after_a_description: bool = False,
             found = True
         elif reply and courtesies_only(clause):       # "we will add the map later" names it and asks for nothing now
             continue
-        elif found and key == 'integration.payment' and _PAYS.search(clause) and _PAYS_THERE.search(clause) and not _PAYS_HERE.search(clause):
+        elif found and key == 'integration.payment' and _PAYS_THERE.fullmatch(clause):
             continue                                  # "no payment on the site, they pay at the studio"
         elif named.search(clause):
             return False
@@ -215,9 +215,12 @@ _TAKES_BACK = re.compile(r'[\s.!\n]*(?:רק|אלא|אבל|אך|תחבר|תחבר
 _PROCESSOR = re.compile(r'טרנזיל|קארדקום|משולם|פייבוקס|פיי ?פלוס|(?<![\u0590-\u05ff])ב?ביט(?![\u0590-\u05ff])|\b(?:tranzila|cardcom|meshulam|paybox|payplus|bit)\b', re.I)
 
 
-_PAYS = re.compile(r'(?<![א-ת\w])[ושהכ]{0,2}(?:משלם|משלמת|משלמים|ישלם|ישלמו|לשלם|תשלום|תשלומים|סליקה|קונה|קונים|לקנות|יקנו|קנייה|קניה|רכישה|לרכוש|מנוי|באשראי)(?![א-ת\w])|\b(?:pay|pays|paying|payments?|checkout|charged|buy|buys|buying|purchases?|subscriptions?|by (?:credit )?card)\b', re.I)
-_PAYS_THERE = re.compile(r'במזומן|במקום|בחנות|בסטודיו|בקליניקה|אצלנו|בהגעה|בסוף\s+(?:הטיפול|הפגישה|השיעור|התור)|אחרי\s+(?:הטיפול|הפגישה|השיעור)|ישירות|העברה\s+בנקאית|\b(?:cash|in person|on arrival|directly|bank transfer|at the (?:studio|shop|store|clinic|gym|counter|door|office))\b', re.I)
-_PAYS_HERE = re.compile(r'באתר|אונליין|מקוון|\bonline\b|\bon (?:the|each|every) (?:web)?(?:site|page)\b', re.I)      # beats the line above
+_PAYS = re.compile(r'(?<![א-ת\w])[ושהכ]{0,2}(?:משלם|משלמת|משלמים|ישלם|ישלמו|לשלם|תשלום|תשלומים|סליקה|קונה|קונים|לקנות|יקנו|קנייה|קניה|רכישה|לרכוש|למכור|מוכרים|נמכר|נמכרים|מנוי|באשראי)(?![א-ת\w])|\b(?:pay|pays|paying|payments?|checkout|charged|buy|buys|buying|sells?|selling|purchases?|subscriptions?|by (?:credit )?card)\b', re.I)
+# a clause that says from end to end that customers pay in person. Closed: "directly", "in the shop" and "instead" (במקום) also stand in wishes to pay on the site
+_PLACE = (r'(?:אצלי|אצלנו|במזומן|במקום|בסטודיו|בקליניקה|בהגעה|בסוף\s+(?:הטיפול|הפגישה|השיעור|התור)|אחרי\s+(?:הטיפול|הפגישה|השיעור)|בהעברה\s+בנקאית|(?:in\s+)?cash|in\s+person|on\s+arrival|'
+          r'by\s+bank\s+transfer|the\s+instructor\s+directly|at\s+the\s+(?:studio|clinic|gym|counter|door|office))')
+_PAYS_THERE = re.compile(r'\s*(?:(?:ה?לקוחות|הם|אנחנו|(?:the\s+)?(?:clients|customers)|they)\s+)?(?:משלמים|ה?תשלום|pay)(?:\s+(?:באשראי|by\s+card))?\s+' + _PLACE +
+                         r'(?:\s+(?:ו|או\s+|or\s+|and\s+)?(?:' + _PLACE + r'|באשראי|by\s+card))*\s*', re.I)
 
 
 def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
@@ -229,7 +232,7 @@ def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
         return False
     rest = after[stop.end():] if stop else ''
     sentence = before[cut + 1:] + match.group() + (after[:stop.start()] if stop else after)
-    if any(_PAYS.search(s) and (_PAYS_HERE.search(s) or not _PAYS_THERE.search(s)) and not plain_refusal(s, 'integration.payment') for s in re.split(r'[.!?]', rest.split('\n')[0])):
+    if any(_PAYS.search(s) and not _PAYS_THERE.fullmatch(s) and not plain_refusal(s, 'integration.payment') for s in re.split(r'[.!?]', rest.split('\n')[0])):
         return False                     # "No checkout. Customers pay by card on each page."
     return plain_refusal(sentence, 'integration.payment', after_a_description=True) and not _TAKES_BACK.match(rest)
 
