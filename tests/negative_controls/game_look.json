@@ -1,7 +1,7 @@
 {
  "pr": "game-look",
  "sha256": {
-  "tests/test_game_look.py": "397af5bb07c61ba8b236cbe17000a8f50bf6cd5ab6d75e28f73c32d98074ddc8"
+  "tests/test_game_look.py": "bf648d077828b834ea5e5b5d0f5884339899c74fd283c6c81dfad0e6fcb0970a"
  },
  "controls": [
   {
@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "refused = _negated(words, i)  ",
-     "new": "refused = False  "
+     "old": "                if _negated(near, k):  ",
+     "new": "                if False:  "
     }
    ],
    "targets": [
@@ -71,14 +71,18 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "return None if any(_UNSEEN.fullmatch(w) for w in described) or _near(",
-     "new": "return None if _near("
+     "old": "        return None if unseen and not a_game else 'realistic-3d'",
+     "new": "        return 'realistic-3d'"
     }
    ],
    "targets": [
+    "tests/test_game_look.py::test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ],
    "expect_failed": [
+    "test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ]
   },
@@ -88,8 +92,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "        if _TURN.fullmatch(before[n]):",
-     "new": "        if False:"
+     "old": "        if _TURN.fullmatch(before[n]) or (_WISH",
+     "new": "        if (_WISH"
     }
    ],
    "targets": [
@@ -156,8 +160,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "hero_prompt(english, hero_look), '3:4'",
-     "new": "hero_prompt(english), '3:4'"
+     "old": "hero_prompt(about, hero_look, cartoon_only=cartoon_only), '3:4'",
+     "new": "hero_prompt(about, None, cartoon_only=cartoon_only), '3:4'"
     }
    ],
    "targets": [
@@ -202,8 +206,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "reference=ref is not None, art_look=look)",
-     "new": "reference=ref is not None)"
+     "old": "art_look=look, cartoon_only=cartoon_only)",
+     "new": "cartoon_only=cartoon_only)"
     }
    ],
    "targets": [
@@ -310,6 +314,7 @@
     "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]",
     "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
     "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "tests/test_game_look.py::test_the_hero_from_the_photo_is_drawn_in_the_look"
    ],
    "expect_failed": [
@@ -317,6 +322,7 @@
     "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]",
     "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
     "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "test_the_hero_from_the_photo_is_drawn_in_the_look"
    ]
   },
@@ -486,17 +492,15 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "or _near(words, i, _PARTLY, before=1, after=0) else 'realistic-3d'",
-     "new": "or _near(words, i, _PARTLY, before=1, after=0) or not _near(words, i, _LOOK, before=4, after=4) else 'realistic-3d'"
+     "old": "        if not things or _LOOK.fullmatch(things[0]):\n            return 'realistic-3d'\n",
+     "new": "        if not things or _LOOK.fullmatch(things[0]):\n            return 'realistic-3d'\n        if not _WHOLE.fullmatch(things[0]):\n            return None\n"
     }
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "tests/test_game_look.py::test_the_worker_passes_the_look_of_the_request_to_the_pictures"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ],
    "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "test_the_worker_passes_the_look_of_the_request_to_the_pictures"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ]
   },
   {
@@ -546,11 +550,15 @@
    "targets": [
     "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
     "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "tests/test_game_look.py::test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
    ],
    "expect_failed": [
     "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
     "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
    ]
   },
@@ -566,11 +574,15 @@
    ],
    "targets": [
     "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
-    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]"
    ],
    "expect_failed": [
     "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
-    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]"
    ]
   },
   {
@@ -584,10 +596,12 @@
     }
    ],
    "targets": [
-    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]"
    ],
    "expect_failed": [
-    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]"
    ]
   },
   {
@@ -641,6 +655,219 @@
    ],
    "targets": [
     "tests/test_game_look.py::test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build"
+   ]
+  },
+  {
+   "id": "GL34",
+   "what": "review of 6ea97399, B1: the description brings \"photorealistic\" into the request with the customer's photo",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "hero_prompt(about, hero_look, cartoon_only=cartoon_only), '3:4'",
+     "new": "hero_prompt(english, hero_look, cartoon_only=cartoon_only), '3:4'"
+    }
+   ],
+   "expect_failed": [
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+   ]
+  },
+  {
+   "id": "GL35",
+   "what": "B1: the description and the model's words bring it into a pose of that person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "prompt=sprite_prompt(about, kind, subject,",
+     "new": "prompt=sprite_prompt(english, kind, s['look'],"
+    }
+   ],
+   "expect_failed": [
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+   ]
+  },
+  {
+   "id": "GL36",
+   "what": "B1: the request with the person does not end with \"2D cartoon only\"",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    return '\\n' + CARTOON_ONLY if cartoon_only else ''",
+     "new": "    return ''"
+    }
+   ],
+   "expect_failed": [
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+   ]
+  },
+  {
+   "id": "GL37",
+   "what": "B1: the realistic words are left in when two looks were asked and none was chosen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": " and not any('realistic-3d' in read(t).wanted for t in texts):",
+     "new": ":"
+    }
+   ],
+   "expect_failed": [
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+   ]
+  },
+  {
+   "id": "GL38",
+   "what": "S1: \"less realistic\", \"too realistic\", \"I hate\" are read as a wish",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "_REFUSED.search(window) or _NOT_WANTED",
+     "new": "_NOT_WANTED"
+    }
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ]
+  },
+  {
+   "id": "GL39",
+   "what": "S1: a refusal after the word (\"is not what I want\") is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": " or _REFUSED_AFTER.match(' '.join(after)))",
+     "new": ")"
+    }
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ]
+  },
+  {
+   "id": "GL40",
+   "what": "S1: \"I do not want\" more than four words before the word is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": " or _NOT_WANTED.search(' '.join(before))",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ]
+  },
+  {
+   "id": "GL41",
+   "what": "S2: \"behaves realistically\" is read as a look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "        if _ADVERB.fullmatch(word) or (i and _ADVERB.fullmatch(words[i - 1])):",
+     "new": "        if False:"
+    }
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ]
+  },
+  {
+   "id": "GL42",
+   "what": "S3: refusing realistic blood takes back the realistic look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "                    if _takes_back(near, k):",
+     "new": "                    if True:"
+    }
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ]
+  },
+  {
+   "id": "GL43",
+   "what": "N3: arcade sounds or an arcade machine are read as a look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "        if any(_UNSEEN.fullmatch(w) or _MACHINE.fullmatch(w) for w in beside):",
+     "new": "        if False:"
+    }
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ]
+  },
+  {
+   "id": "GL44",
+   "what": "S4: the model that writes the game is not told the look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if state.art_plan.look is not None:  ",
+     "new": "    if False:  "
+    }
+   ],
+   "expect_failed": [
+    "test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_is_none[arcade-90s]",
+    "test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_is_none[realistic-3d]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_is_none[arcade-90s]",
+    "tests/test_game_look.py::test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_is_none[realistic-3d]"
    ]
   }
  ]

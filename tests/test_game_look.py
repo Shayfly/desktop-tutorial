@@ -2,6 +2,7 @@
 Only the HTTP transport to Google is a fake: the real connector, game_studio_art, the free builder, the worker's wiring and the real conversation run."""
 import hashlib
 import json
+import re
 import os
 import sys
 from types import SimpleNamespace
@@ -21,6 +22,19 @@ from tests import test_game_free_sprites as SP
 from tests.test_game_free_sheets import SheetTransport
 
 ARCADE = (
+    'ציור ארקייד של שנות ה-90 עם מכות ריאליסטיות',
+    'סגנון ארקייד שנות ה-90, אבל לא משחק ארקייד פשוט',
+    '90s arcade art. Not an arcade cabinet',
+    '90s arcade art with realistic punches',
+    'גרפיקת ארקייד',
+    'ציורי ארקייד',
+    'רטרו ארקייד',
+    'retro arcade fighter',
+    'ארקייד 1994',
+    'ציור ארקייד שנות ה-90, פחות ריאליסטי',
+    'ציור ארקייד שנות ה-90 בלי דם',
+    'I want it to look like a 90s arcade, not realistic',
+    'without realistic violence, 90s arcade style',
     'ארקייד קלאסי, ציור יד מקצועי שנות התשעים',
     '90s arcade fighter',
     'I want 90s-style arcade art, not 3D',
@@ -43,6 +57,34 @@ ARCADE = (
     'ارسمها بأسلوب ألعاب الأركيد في التسعينيات',
 )
 REALISTIC = (
+    'תלת ממד ריאליסטי, בלי דם ריאליסטי',
+    'realistic 3D look, but no realistic blood',
+    'תלת ממד ריאליסטי. הפיזיקה לא תהיה ריאליסטית',
+    'מראה ריאלסטי',
+    'תלת ממד ריאלי',
+    'hyperrealistic fighters',
+    'lifelike 3D graphics',
+    'משחק מכות ריאליסטי',
+    'realistic driving game',
+    'a realistic fighting game with fast punches',
+    'שהדמויות ייראו באופן ריאליסטי',
+    'the fighters are drawn realistically',
+    'אני לא רוצה משחק רגיל אני רוצה מראה ריאליסטי',
+    'מכות חזקות ומראה ריאליסטי',
+    'היפר ריאליסטי',
+    'תלת מימד ריאליסטי עם מכות חזקות',
+    'רוצה גרפיקה ריאליסטית ולא מצוירת',
+    'realistic 3D, not a cartoon',
+    'משחק ריאליסטי לא לילדים',
+    'אני רוצה משחק כדורסל ריאליסטי עם הבן שלי כגיבור',
+    'realistic 3D graphics, but not too violent',
+    'תלת ממד ריאליסטי, לא מפחיד מדי',
+    'לא רוצה מצויר, רוצה ריאליסטי',
+    'זה לא צריך להיות קל, אבל שיהיה ריאליסטי',
+    'I do not need music but I want realistic graphics',
+    'as realistic as possible',
+    'realistic sound and realistic graphics',
+    'לא אוהב ארקייד, תעשה ריאליסטי',
     'לא ארקייד אלא מראה ריאליסטי',
     'אני רוצה שהלוחמים ייראו אמיתיים, ריאליסטיים לגמרי',
     'משחק כדורגל: שוער ריאליסטי ואצטדיון ריאליסטי',
@@ -72,6 +114,50 @@ REALISTIC = (
     'أريدها واقعية وليس كرتون',
 )
 NONE = (
+    'הגיבור מטפס באופן ריאליסטי',
+    'the cars brake realistically',
+    'משחק כדורגל פחות ריאליסטי',
+    'a less realistic game',
+    'יותר מדי ריאליסטי',
+    'too realistic',
+    'אני שונא גרפיקה ריאליסטית',
+    'I hate realistic graphics',
+    'ריאליסטי זה לא מה שאני רוצה',
+    'גרפיקה ריאליסטית לא מתאימה לילדים',
+    'לא רוצה בכלל שום דבר שהוא ריאליסטי',
+    "I don't want anything in this game that is realistic",
+    'لا أريد أي شيء في هذه اللعبة يكون واقعي',
+    'realistic is not what I want',
+    'realistic graphics are not for kids',
+    'أكره الرسوم الواقعية',
+    'الرسوم الواقعية لا تناسب الأطفال',
+    'ריאליסטי מדי',
+    'משחק עם מכות ריאליסטיות',
+    'פגיעות ריאליסטיות',
+    'נזק ריאליסטי',
+    'ריבאונד ריאליסטי',
+    'שהכדור יתנהג באופן ריאליסטי',
+    'realistic punches',
+    'realistic damage',
+    'enemies react realistically',
+    'סימולטור כלכלי ריאליסטי',
+    'قيزياء اللعبة واقعية',
+    'فيزياء اللعبة واقعية',
+    'حركة الكرة واقعية',
+    'הפיזיקה לא תהיה ריאליסטית',
+    'משחק קרב עם צלילי ארקייד של שנות ה-90',
+    'מכונת ארקייד ברקע משנות ה-90',
+    'a 90s arcade machine in the background',
+    'arcade sounds from the 90s',
+    'כמו סטריט פייטר 2',
+    'Mortal Kombat 11',
+    'טקן 8',
+    'Build a retro arcade game with pixel art',
+    'משחק אגרוף עם בעיטות ריאליסטיות',
+    'ארקייד שנות ה-90 זה לא מה שאני רוצה',
+    'not too realistic',
+    'הגיבור זז באופן ריאליסטי',
+    'realistic. no, not realistic',
     'לא חייב להיות ריאליסטי',
     'זה לא צריך להיראות ריאליסטי',
     'realistic difficulty and cartoon graphics',
@@ -225,6 +311,41 @@ def test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_
     assert len(with_picture) == 2 and {parts[0]['text'].split('\n')[0] for parts in with_picture} == {GA.style_anchor('a karate game')}         # the hero and its pose
     assert len(without) == GA.STAGES + 1 and {x.split('\n')[0] for x in without} == {GA.style_anchor('a karate game', 'realistic-3d')}
     assert art.report['look']['look'] == 'realistic-3d' and 'the recorded consent is for a cartoon' in art.report['look']['note']
+
+
+REAL_DESCRIPTION = 'A street fighting game drawn as a photorealistic 3D render, with realistic skin, lifelike faces like a real photo, and a boxer as the hero'
+LOOK_WORDS = re.compile(r'(?i)realis|lifelike|\b3d\b|render\b|real photo')
+
+
+@pytest.mark.parametrize('reference', ['off', 'player'])
+@pytest.mark.parametrize('look', ['realistic-3d', None], ids=['asked', 'two-looks-none-chosen'])
+def test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person(look, reference):
+    """The review of 6ea97399, B1: the translated description stands twice in the hero's request, and the model's own words in a pose's: both said "photorealistic" beside the photo."""
+    t = SP.Transport()
+    prov = SP.provider(t)
+    art = GA.run_plan(GA.ArtPlan(prov, lambda x: x, SP.PHOTO, SP.CONSENT, look=look), build_id='b1', description=REAL_DESCRIPTION)
+    GA.draw_sprites(prov, art, build_id='b1', reference=reference, consent=SP.CONSENT,
+                    sprites=[{'role': 'hero-jump', 'kind': 'pose', 'look': 'a photorealistic boxer mid-jump'}, {'role': 'bat', 'kind': 'enemy', 'look': 'a purple bat'}])
+    parts = [c['body']['contents'][0]['parts'] for c in t.calls]
+    person = [p[0]['text'] for p in parts if any('inlineData' in x for x in p)]
+    assert len(person) == (3 if look is None and reference == 'player' else 2)          # the hero, its pose, and (the usual look, reference on) the enemy drawn after the hero's cartoon
+    for text in person:
+        assert text.endswith('\n' + GL.CARTOON_ONLY) and 'boxer' in text and not LOOK_WORDS.search(text[:-len(GL.CARTOON_ONLY)]), text
+    others = [p[0]['text'] for p in parts if not any('inlineData' in x for x in p)]
+    assert others and all(REAL_DESCRIPTION in x and GL.CARTOON_ONLY not in x for x in others)          # the rest of the game keeps the customer's words
+
+
+def test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word():
+    for text in ('a karate game', 'a football game with realistic ball physics', 'a 3D maze'):
+        assert GL.for_a_person(None, text) == (False, (text,)) == GL.for_a_person('arcade-90s', text)
+
+
+@pytest.mark.parametrize('look', [None, *GL.LOOKS])
+def test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_is_none(look):
+    note = B._sprite_note(B.FreeState(build_id='b9', art_plan=GA.ArtPlan(object(), lambda x: x, look=look)))
+    assert ('look_rule' in note) == (look is not None)
+    if look:
+        assert GL.LOOKS[look]['style'] in note['look_rule'] and 'no style word' in note['look_rule'] and list(note).index('look_rule') > 0
 
 
 def test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why():

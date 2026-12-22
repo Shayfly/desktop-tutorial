@@ -144,13 +144,18 @@ def style_anchor(english: str, look: str | None = None) -> str:
     return f'Art style for every picture of this game ({english.rstrip(".")}): {STYLE}.'
 
 
-def hero_prompt(english: str, look: str | None = None) -> str:
+def hero_prompt(english: str, look: str | None = None, *, cartoon_only: bool = False) -> str:
     into, drawn = (('a full-body 2D cartoon game character', 'thick clean outlines, soft cel shading, a big head') if look is None
                    else ('a full-body game character in exactly this art style', 'natural proportions'))          # in a look the customer asked for, none of the cartoon's own words
     return (style_anchor(english, look) + '\n'
             f'Turn the person in the attached photo into {into}: keep the face, hair, skin tone and expression recognisable and friendly, '
             f'{drawn}, a simple outfit that fits this game: ' + english.rstrip('.') + '. '
-            'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
+            'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE + _cartoon_line(cartoon_only))
+
+
+def _cartoon_line(cartoon_only: bool) -> str:
+    from .game_look import CARTOON_ONLY
+    return '\n' + CARTOON_ONLY if cartoon_only else ''
 
 
 # The walkway every stage background is ASKED to have (owner 2026-12-21, plan step 1): the band of the picture, as fractions of its height from the top, where the characters
@@ -192,7 +197,7 @@ _ISOLATED = ('isolated on a fully transparent background, nothing behind it: no 
 _GREEN = 'on one flat, solid, bright green background (#00ff00): no ground, no shadow, no scenery, no frame, nothing else, and no green anywhere on the character'
 
 
-def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False, art_look: str | None = None) -> str:
+def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False, art_look: str | None = None, cartoon_only: bool = False) -> str:
     """<style anchor>\n<what this sprite is>[\n<reference note>]\n<negative>: a sprite names its SUBJECT only (a prompt that describes a scene defeats
     a transparent background, game_kit.art)."""
     lines = [style_anchor(english, art_look),
@@ -210,7 +215,7 @@ def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False
     elif reference:
         lines.append('The attached image is the hero of this same game: match its art style, line, rendering and palette'
                      + ('.' if kind == 'hero' else '; draw this subject, not the hero.'))
-    return '\n'.join(lines + [NEGATIVE])
+    return '\n'.join(lines + [NEGATIVE]) + _cartoon_line(cartoon_only)
 
 
 POSE_MIN_BORDER_KEYED = 0.90        # of the pixels on the picture's outer ring, the share the key must remove: less means the background is not the flat green
@@ -648,7 +653,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
     rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
                         'cap': {'max_images': MAX_IMAGES, 'counted': 0},
                         'photo': {'given': photo is not None, 'sent': False, 'sha256': None, 'consent': None, 'reason': None}}
-    from .game_look import of_a_photo
+    from .game_look import for_a_person, of_a_photo
     hero_look, photo_look_note = of_a_photo(look)              # a real person is drawn only in a look the recorded consent covers
     if look is not None or look_note:
         rep['look'] = {'look': look, 'note': '; '.join(n for n in (look_note, photo_look_note if photo is not None or ready_hero is not None else None) if n) or None}
@@ -678,7 +683,8 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         if photo is not None:
             rep['photo']['reason'] = 'the hero is the picture the owner approved in the preview: the photo was not sent again'
     if photo is not None and (consent or '').strip():
-        jobs.append(('hero', 'game hero character', hero_prompt(english, hero_look), '3:4', photo))
+        cartoon_only, (about,) = for_a_person(look, english)          # the description may not bring in the look that was refused for the photo
+        jobs.append(('hero', 'game hero character', hero_prompt(about, hero_look, cartoon_only=cartoon_only), '3:4', photo))
     if ready_hero is not None:
         jobs = [j for j in jobs if j[0] != 'hero']          # the approved picture is the hero: nothing is asked for it
     for n in range(1, stages + 1):
@@ -808,7 +814,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
     the cartoon of the customer's photo) is sent as the reference image of every other sprite, so the hero is asked first, alone."""
     from concurrent.futures import ThreadPoolExecutor, wait
     from .game_kit.art import check_image, reference_mode
-    from .game_look import of_a_photo
+    from .game_look import for_a_person, of_a_photo
     if parallel < 1 or not budget_s > 0:
         raise ValueError('parallel is at least 1 and budget_s is a positive number of seconds')
     mode = reference_mode() if reference is None else reference_mode({'OMNI_GAME_ART_REFERENCE': reference})
@@ -854,17 +860,19 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             if not _take_slot(art, provider, build_id, f'sprite-{role}'):
                 return 'cap', over_cap, note, None
             ref, person = reference_for(kind)
-            look = art.look
+            look, about, subject, cartoon_only = art.look, english, s['look'], False
             if person and of_a_photo(look)[0] != look:          # the reference is the cartoon of a real person and the game is in a look that consent does not cover
                 if kind == 'pose':
                     look = of_a_photo(look)[0]                  # the same person: the same cartoon
                 else:
                     ref, person = None, False                   # another subject: in the game's look, without the person's picture
+            if person:                                          # what still carries that person's cartoon brings no realistic word with it, from the game's description or from the model's
+                cartoon_only, (about, subject) = for_a_person(art.look, english, s['look'])
             try:
                 if kind == 'pose' and ref is None:
                     raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
                 data, mime = _ask_retry(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
-                                  prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None, art_look=look), photo=ref,
+                                  prompt=sprite_prompt(about, kind, subject, reference=ref is not None, art_look=look, cartoon_only=cartoon_only), photo=ref,
                                   consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
             finally:
                 _settle_slot(art, f'sprite-{role}', note)
