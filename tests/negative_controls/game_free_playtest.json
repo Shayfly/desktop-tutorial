@@ -1,0 +1,429 @@
+{
+ "pr": "game-playtest",
+ "sha256": [
+  "tests/test_game_free_playtest.py",
+  "tests/test_game_free_playtest_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NCP1",
+   "what": "a declared object outside the world after the turn is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(x < 0 or x > now['W'] or y < 0 or y > now['H'])",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
+   ],
+   "expect_failed": [
+    "test_something_declared_that_is_outside_the_world_after_the_turn_is_reported_and_refuses_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP2",
+   "what": "a pinch that zooms the page is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if pinch['scale'] > PLAYTEST_ZOOM_TOLERANCE:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
+   ],
+   "expect_failed": [
+    "test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP3",
+   "what": "what the playtest finds fails the build (it joins the findings)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "measures['playtest'] = _playtest_safely(browser, url, _read_art(directory))         # information only: never in `findings`",
+     "new": "measures['playtest'] = _playtest_safely(browser, url, _read_art(directory)); findings += [dict(i, where='playtest') for i in measures['playtest']['info']]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
+   ],
+   "expect_failed": [
+    "test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing",
+    "test_something_declared_that_is_outside_the_world_after_the_turn_is_reported_and_refuses_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP4",
+   "what": "the phone is never turned",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for label, vp in (('sideways', PHONE_SIDEWAYS), ('upright_again', PHONE)):",
+     "new": "for label, vp in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePlaytestOnRealGames",
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
+   ],
+   "expect_failed": [
+    "test_the_reference_games_have_nothing_to_report_and_the_pass_says_what_it_measured",
+    "test_something_declared_that_is_outside_the_world_after_the_turn_is_reported_and_refuses_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP5",
+   "what": "a page with no game passes the playtest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "return {'status': 'NOT_RUN', 'reason': 'the page has no running Studio game', 'info': [], 'measures': {}}",
+     "new": "return {'status': 'done', 'reason': '', 'info': [], 'measures': {}}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
+   ],
+   "expect_failed": [
+    "test_a_page_with_no_game_is_not_run_with_its_reason"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP6",
+   "what": "an unknown OMNI_GAME_PLAYTEST value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    if raw not in PLAYTEST_MODES:\n        raise ValueError(f'OMNI_GAME_PLAYTEST",
+     "new": "    if False:\n        raise ValueError(f'OMNI_GAME_PLAYTEST"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_and_is_never_read_as_off",
+    "test_a_bad_flag_value_fails_the_probe_step_out_loud_and_says_which"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP7",
+   "what": "the playtest is on for any account, not the owner only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    return bool(is_owner)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py"
+   ],
+   "expect_failed": [
+    "test_it_is_on_only_for_the_owners_build",
+    "test_the_art_file_travels_only_when_the_playtest_is_on",
+    "test_the_probe_is_asked_for_the_playtest_only_for_the_owner_with_the_flag_on",
+    "test_the_sandbox_run_gets_the_word_playtest_in_its_argv_only_when_it_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP8",
+   "what": "the sandbox is always told to run the playtest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "*(('playtest',) if self._playtest_on() else ())",
+     "new": "'playtest',"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py"
+   ],
+   "expect_failed": [
+    "test_the_sandbox_run_gets_the_word_playtest_in_its_argv_only_when_it_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP9",
+   "what": "the probe is always asked for the playtest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "extra = {'play': True} if self._playtest_on() else {}",
+     "new": "extra = {'play': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_flag_value_fails_the_probe_step_out_loud_and_says_which",
+    "test_the_probe_is_asked_for_the_playtest_only_for_the_owner_with_the_flag_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP10",
+   "what": "the draw hook is not installed: no floor is measured",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        page.add_init_script(_DRAW_HOOK)             # only a game with generated stage pictures is hooked: a game without them is played exactly as before",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure",
+    "tests/test_game_free_playtest_browser.py::TheFeetAgainstTheDeclaredFloor"
+   ],
+   "expect_failed": [
+    "test_feet_above_the_declared_band_are_reported_with_their_basis_and_refuse_nothing",
+    "test_feet_below_the_band_are_reported_too",
+    "test_feet_on_the_band_report_nothing",
+    "test_the_hook_is_installed_only_for_a_game_with_stages_and_reads_the_art_file"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP11",
+   "what": "above and below are swapped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "where = 'above' if feet < band_top - tolerance * height else 'below' if feet > band_bottom + tolerance * height else 'in'",
+     "new": "where = 'below' if feet < band_top - tolerance * height else 'above' if feet > band_bottom + tolerance * height else 'in'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure",
+    "tests/test_game_free_playtest_browser.py::TheFeetAgainstTheDeclaredFloor"
+   ],
+   "expect_failed": [
+    "test_a_tolerance_of_a_tenth_of_the_band_and_no_more",
+    "test_feet_above_in_and_below_the_band",
+    "test_feet_above_the_declared_band_are_reported_with_their_basis_and_refuse_nothing",
+    "test_feet_below_the_band_are_reported_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP12",
+   "what": "feet are reported with no tolerance at all",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "PLAYTEST_FLOOR_TOLERANCE = 0.10 ",
+     "new": "PLAYTEST_FLOOR_TOLERANCE = 0.0 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure"
+   ],
+   "expect_failed": [
+    "test_a_tolerance_of_a_tenth_of_the_band_and_no_more"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP13",
+   "what": "a cropped stage picture is read as if it were drawn whole",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "return back['y'] + ((frac * back['nh'] - back['sy']) / back['sh']) * back['h']",
+     "new": "return back['y'] + frac * back['h']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure"
+   ],
+   "expect_failed": [
+    "test_a_cropped_stage_picture_moves_the_band_with_the_crop"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP14",
+   "what": "a picture drawn long ago still counts as on the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "PLAYTEST_FLOOR_FRESH_MS = 600 ",
+     "new": "PLAYTEST_FLOOR_FRESH_MS = 10 ** 9 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure"
+   ],
+   "expect_failed": [
+    "test_only_character_sized_pictures_count_and_a_stale_one_does_not",
+    "test_what_could_not_be_measured_is_said_and_never_a_pass"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP15",
+   "what": "the fit button the kit shows after a turn is not tapped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "                page.touchscreen.tap(*page.evaluate(_FIT_CENTRE))\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePlaytestOnRealGames"
+   ],
+   "expect_failed": [
+    "test_the_reference_games_have_nothing_to_report_and_the_pass_says_what_it_measured"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP16",
+   "what": "a game with generated stages is not measured in the sandbox: the art file is not sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "**({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band",
+     "new": "})"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_art_file_travels_only_when_the_playtest_is_on",
+    "test_the_art_file_travels_to_the_probe_on_both_roads_so_the_floor_can_be_measured"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP17",
+   "what": "the probe calls the pass directly: what the pass raises is an error of the probe",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "measures['playtest'] = _playtest_safely(browser, url, _read_art(directory))",
+     "new": "measures['playtest'] = playtest(browser, url, _read_art(directory))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame"
+   ],
+   "expect_failed": [
+    "test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP18",
+   "what": "a pass that raises is not said (no information line)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "'info': [{'kind': 'playtest_error', 'message': message}]",
+     "new": "'info': []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::ThePassNeverBreaksTheProbe",
+    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame"
+   ],
+   "expect_failed": [
+    "test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was",
+    "test_a_pass_that_raises_is_one_information_line_and_not_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP19",
+   "what": "the art file is sent to the sandbox with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if ART_FILE in repository and self._art_for_playtest() else {})})",
+     "new": "if ART_FILE in repository else {})})"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_art_file_travels_only_when_the_playtest_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP20",
+   "what": "the art file is sent to the local probe with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if ART_FILE in repository and self._art_for_playtest():\n                    files[ART_FILE]",
+     "new": "if ART_FILE in repository:\n                    files[ART_FILE]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_art_file_travels_only_when_the_playtest_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

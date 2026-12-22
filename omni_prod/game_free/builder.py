@@ -490,7 +490,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
-            return self._play_in_sandbox(page, {p: repository[p] for p in assets})
+            return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
         if probe is None:
             try:
                 probe = P.probe_html
@@ -502,13 +502,28 @@ class FreeProbeExecutor(GameProbeExecutor):
             from ..repository_assets import AssetCarryError, decode
             try:
                 files = {p: decode(p, repository[p]) for p in assets}
+                if ART_FILE in repository and self._art_for_playtest():
+                    files[ART_FILE] = repository[ART_FILE].encode('utf-8')            # the playtest reads it (probe._read_art); the page itself does not
             except AssetCarryError as exc:
                 return failed(f'a customer picture is not what it says: {exc}')
-            result = probe(page, files=files) if files else probe(page)
+            extra = {'play': True} if self._playtest_on() else {}          # OMNI_GAME_PLAYTEST: information only (probe.playtest)
+            result = probe(page, files=files, **extra) if files else probe(page, **extra)
         except Exception as exc:       # noqa: BLE001 -- a probe that could not run is a failed probe, never a pass
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return failed(f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
         return self._report(result)
+
+    def _art_for_playtest(self) -> bool:
+        """The art file travels only when the playtest is on, so a build with the flag off sends exactly what it sent before. A bad flag value is not raised here: it raises where the pass is asked for."""
+        try:
+            return self._playtest_on()
+        except ValueError:
+            return False
+
+    def _playtest_on(self) -> bool:
+        """OMNI_GAME_PLAYTEST=owner and this build is the owner's (FreeState.owner). A bad value raises, here and now."""
+        from .flag import playtest_enabled
+        return playtest_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False)))
 
     def check(self, *, repository, spec, report):
         out = super().check(repository=repository, spec=spec, report=report)
@@ -529,7 +544,49 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_behavior = dict(self.last_behavior, art_warning=warning, summary=str(self.last_behavior.get('summary', '')) + ' ' + warning)
         return out
 
+    _kept_shots: dict | None = None        # {name: JPEG bytes} of the playtest's pictures (sandbox: parsed from stdout)
+
+    def _keep_shots(self, result: dict) -> None:
+        """The playtest's pictures go to the build's evidence through visual QA's own sink (worker_tasks.install_visual_sink: object storage, never a third party), and
+        only their keys stay in the measures. Evidence only: whatever goes wrong here is written in measures['playtest'] and never decides the build."""
+        import base64
+        import hashlib
+        pt = (result.get('measures') or {}).get('playtest')
+        local = pt.pop('shots', None) if isinstance(pt, dict) else None
+        shots, self._kept_shots = dict(self._kept_shots or {}), None
+        for name, text in (local or {}).items():                  # the browser ran on this machine: the pictures came in the result itself
+            try:
+                shots.setdefault(name, base64.b64decode(text, validate=True))
+            except ValueError:
+                pass
+        if not isinstance(pt, dict) or not shots:
+            return
+        try:
+            from ..behavior_acceptance import find_in_chain
+            from ..visual_qa import VisualQAExecutor
+            chain = getattr(getattr(self, 'core', None), 'executor', None)
+            visual = find_in_chain(chain, VisualQAExecutor) if chain is not None else None
+            sink = getattr(visual, 'screenshot_sink', None)
+        except Exception as exc:        # noqa: BLE001
+            sink, pt['shots_error'] = None, f'{type(exc).__name__}: {str(exc)[:120]}'
+        rows = {}
+        for name in P.PLAYTEST_SHOTS:
+            data = shots.get(name)
+            if data is None:
+                continue
+            rows[name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()[:16]}
+            if sink is None:
+                continue
+            try:
+                rows[name]['key'] = sink(f'playtest-{name}', data)
+            except Exception as exc:        # noqa: BLE001 -- storage must not change the outcome
+                rows[name]['error'] = type(exc).__name__
+        pt['shots'] = rows
+        if sink is None:
+            pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
+
     def _report(self, result: dict) -> ExecutionReport:
+        self._keep_shots(result)
         extra = P.missing_move_control(getattr(getattr(self, 'state', None), 'request', '') or '', result)      # the brief's own words against what a phone shows
         extra = extra + P.missing_save(getattr(getattr(self, 'state', None), 'request', '') or '', result)       # and against what the game saves
         if extra:
@@ -548,7 +605,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         def failed(message):
             return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
         try:
-            files, argv = staged_script({PAGE_FILE: page, **(assets or {})}, 'free_game_probe', P.sandbox_script())
+            files, argv = staged_script({PAGE_FILE: page, **(assets or {})}, 'free_game_probe', P.sandbox_script(), *(('playtest',) if self._playtest_on() else ()))
             result, out, notes = {}, None, []
             for attempt in range(1, PROBE_ATTEMPTS + 1):
                 why = self._no_time_for_a_probe()
@@ -573,6 +630,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         if int(result.get('returncode', 0) or 0) != 0:
             self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}"}
             return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
+        self._kept_shots = P.parse_shots(str(result.get('stdout', '')))
         return self._report(out)
 
 

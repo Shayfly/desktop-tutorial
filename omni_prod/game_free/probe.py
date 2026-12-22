@@ -624,7 +624,225 @@ def serve_dir(directory: str):
     return server, f'http://127.0.0.1:{server.server_port}/index.html'
 
 
-def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True) -> dict:
+# ---- the playtest pass (OMNI_GAME_PLAYTEST, owner's account): what a person sees in the first minute on a phone and the measured probe does not ----
+# A game is turned sideways while it plays, tapped fast and pinched. Every answer is INFORMATION: measures['playtest']['info'] holds the findings, they are not in
+# `findings`, so they refuse nothing and start no repair round. A pass that could not run says why (status NOT_RUN); it never raises and never claims a pass.
+PLAYTEST_RAPID_TAPS = 12                 # taps on the same spot, one every PLAYTEST_TAP_GAP_MS
+PLAYTEST_TAP_GAP_MS = 45
+PLAYTEST_ZOOM_TOLERANCE = 1.01           # visualViewport.scale above this is a page the player has zoomed
+PLAYTEST_MIN_UNIT_RATIO = 0.5            # a screen unit that shrinks to under half after the turn
+PLAYTEST_SHOTS = ('open', 'sideways', 'after_taps')   # the pictures kept as evidence of a build (PR3): where the playtest stands when each is taken
+PLAYTEST_SHOT_CHARS = 24_000              # one picture's base64 at most: the sandbox keeps the LAST 100,000 characters of stdout, and the result line must come through whole
+SHOT_PREFIX = 'OMNI_FREE_GAME_SHOT '
+# The feet-against-the-floor measure (the owner's order, 2026-12-21, after his soccer build: the characters stood at the height of the balconies, above the grass).
+# .omni/art.json declares, per stage picture, the band of its height where the characters stand (walk_top, walk_bottom: what the request to Google SAYS, nobody measured the
+# picture: walk_basis). A hook on drawImage records where each picture is drawn (canvas pixels); the feet of a drawn character picture are the bottom of its rectangle. The keyed hero and
+# the sprites are canvases (named canvas:WxH). Only pictures drawn with drawImage are seen: a character the game's code draws itself (a fallback) has no rectangle here. Information only, with its basis in the evidence.
+PLAYTEST_FLOOR_TOLERANCE = 0.10        # of the band's height: feet this far outside the band are reported (the declared band is a request, not a measurement)
+PLAYTEST_FLOOR_FRESH_MS = 600          # a picture not drawn in this long is not on the screen now
+PLAYTEST_FLOOR_ROWS = 6
+_DRAW_HOOK = """(() => { const P = CanvasRenderingContext2D.prototype, orig = P.drawImage; window.__draws = {};
+  P.drawImage = function (img, ...a) { try { const cv = typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement && img !== this.canvas, src = cv ? 'canvas' : img && (img.currentSrc || img.src || '');
+    if (src && src.slice(0, 5) !== 'data:' && (cv ? img.width : img.naturalWidth)) { const nw = cv ? img.width : img.naturalWidth, nh = cv ? img.height : img.naturalHeight; let sx = 0, sy = 0, sw = nw, sh = nh, dx, dy, dw, dh;
+      if (a.length >= 8) { [sx, sy, sw, sh, dx, dy, dw, dh] = a; } else if (a.length >= 4) { [dx, dy, dw, dh] = a; } else { [dx, dy] = a; dw = nw; dh = nh; }
+      const m = this.getTransform(), y0 = m.b * dx + m.d * dy + m.f, y1 = m.b * (dx + dw) + m.d * (dy + dh) + m.f, x0 = m.a * dx + m.c * dy + m.e, x1 = m.a * (dx + dw) + m.c * (dy + dh) + m.e;
+      const path = cv ? 'canvas:' + nw + 'x' + nh : decodeURIComponent(new URL(src, location.href).pathname).replace(/^[/]/, '');         // the keyed hero and sprites are canvases: named by their size
+      if (Object.keys(window.__draws).length < 60 || window.__draws[path]) window.__draws[path] = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0), sy: sy, sh: sh, nh: nh, ch: this.canvas.height, cw: this.canvas.width, t: performance.now() }; } } catch (e) {}
+    return orig.call(this, img, ...a); }; })();"""
+_PT_DRAWS = "() => { const now = performance.now(), o = {}; for (const k in (window.__draws || {})) { const d = window.__draws[k]; o[k] = Object.assign({}, d, { age: now - d.t }); } return o; }"
+
+
+def floor_report(draws: dict, art: dict | None, *, tolerance: float = PLAYTEST_FLOOR_TOLERANCE) -> dict:
+    """Where the feet of the drawn characters are against the band of the stage picture that was DECLARED for them (art: .omni/art.json). Pure: draws are the
+    hook's rows ({path: {x, y, w, h, sy, sh, nh, ch, age}}). A status says what could not be measured; nothing here is a verdict."""
+    stages = [st for st in ((art or {}).get('stages') or []) if isinstance(st, dict) and isinstance(st.get('path'), str)]
+    if not stages:
+        return {'status': 'no_art', 'reason': 'the game has no generated stage picture declared in .omni/art.json'}
+    fresh = {k: d for k, d in (draws or {}).items() if isinstance(d, dict) and d.get('age', 1e9) <= PLAYTEST_FLOOR_FRESH_MS}
+    declared = {st['path']: st for st in stages}
+    shown = [(k, d) for k, d in fresh.items() if k in declared or any(k.endswith('/' + p) or p.endswith('/' + k) for p in declared)]
+    if not shown:
+        return {'status': 'no_stage_drawn', 'reason': 'no declared stage picture was drawn with drawImage in the last moments'}
+    path, back = max(shown, key=lambda kd: kd[1]['w'] * kd[1]['h'])
+    st = declared.get(path) or next(declared[p] for p in declared if path.endswith('/' + p) or p.endswith('/' + path))
+    try:
+        top, bottom = float(st['walk_top']), float(st['walk_bottom'])
+    except (KeyError, TypeError, ValueError):
+        return {'status': 'no_band', 'reason': 'the stage picture declares no walk_top / walk_bottom'}
+    if not (0 <= top < bottom <= 1) or not back.get('sh') or not back.get('nh') or back['h'] <= 0:
+        return {'status': 'no_band', 'reason': 'the declared band or the drawn rectangle is not usable'}
+
+    def to_screen(frac: float) -> float:              # a fraction of the picture's height -> a canvas pixel row, whatever part of the picture the game drew
+        return back['y'] + ((frac * back['nh'] - back['sy']) / back['sh']) * back['h']
+    band_top, band_bottom = to_screen(top), to_screen(bottom)
+    height = band_bottom - band_top
+    ch = float(back.get('ch') or 0) or 1.0
+    rows, above, below = [], 0, 0
+    for k, d in fresh.items():
+        if k == path or k in declared or not (0.04 * ch <= d['h'] <= 0.6 * ch):
+            continue
+        feet = d['y'] + d['h']
+        off = (feet - band_top) / height if feet < band_top else (feet - band_bottom) / height if feet > band_bottom else 0.0
+        where = 'above' if feet < band_top - tolerance * height else 'below' if feet > band_bottom + tolerance * height else 'in'
+        above += where == 'above'
+        below += where == 'below'
+        rows.append({'picture': k[-80:], 'where': where, 'feet_of_canvas': round(feet / ch, 3), 'off_band': round(off, 3)})
+    rows.sort(key=lambda r: (r['where'] == 'in', -abs(r['off_band'])))
+    return {'status': 'measured', 'stage': path[-80:], 'band_of_canvas': [round(band_top / ch, 3), round(band_bottom / ch, 3)], 'basis': st.get('walk_basis'),
+            'characters': len(rows), 'above': above, 'below': below, 'rows': rows[:PLAYTEST_FLOOR_ROWS]}
+
+
+_FIT_VISIBLE = "() => { const b = document.getElementById('screen-fit'); return !!b && !b.hidden && b.offsetParent !== null; }"
+_FIT_CENTRE = "() => { const r = document.getElementById('screen-fit').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"
+_PT_STATE = """() => { const v = window.visualViewport, S = window.__studio, w = S.world(), st = S.stats(), d = S.declared(), r = document.getElementById('game').getBoundingClientRect();
+  return { scale: v ? v.scale : 1, iw: innerWidth, ih: innerHeight, sx: scrollX, sy: scrollY, W: w.W, H: w.H, s: w.s, status: st.status, frames: st.frames,
+           cw: r.width, ch: r.height, tracked: d.tracked, play: d.play }; }"""
+
+
+def _pt_where(page) -> tuple[float, float]:
+    """A spot a finger would press: the middle of the first visible on-screen button, else the middle of the canvas."""
+    rects = page.evaluate(_CONTROL_RECTS)
+    for r in rects:
+        if r['visible']:
+            return r['x'], r['y']
+    box = page.evaluate(_CANVAS_BOX)
+    return box['cw'] / 2, box['ch'] / 2
+
+
+def playtest(browser, url: str, art: dict | None = None) -> dict:
+    out = {'status': 'done', 'info': [], 'measures': {}}
+
+    def note(kind: str, message: str) -> None:
+        out['info'].append({'kind': kind, 'message': message})
+    ctx = browser.new_context(viewport=PHONE, has_touch=True, is_mobile=True, device_scale_factor=1)
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on('pageerror', lambda e: errors.append(str(e)[:300]))
+    page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
+    has_art = bool(isinstance(art, dict) and art.get('stages'))
+    if has_art:
+        page.add_init_script(_DRAW_HOOK)             # only a game with generated stage pictures is hooked: a game without them is played exactly as before
+
+    def floor(label: str) -> None:
+        """The feet against the declared floor band, where this phase left the game: measures only, one information line when feet are outside the band."""
+        if not has_art:
+            return
+        rep = floor_report(page.evaluate(_PT_DRAWS), art)
+        out['measures'].setdefault('floor', {})[label] = rep
+        if rep.get('status') == 'measured' and (rep['above'] or rep['below']):
+            worst = next(r for r in rep['rows'] if r['where'] != 'in')
+            note('feet_outside_floor_band', f"{label}: {rep['above']} character picture(s) have their feet above and {rep['below']} below the floor band of the stage picture "
+                                           f"({worst['picture']}: {worst['off_band']:+.2f} band heights); the band is {rep.get('basis') or 'declared'}")
+
+    def snap(name: str) -> None:
+        """One JPEG of the screen as the player has it, small enough to travel (PLAYTEST_SHOT_CHARS); one that cannot be made small enough is said, not dropped silently."""
+        import base64
+        try:
+            for quality in (50, 30, 15):
+                data = base64.b64encode(page.screenshot(type='jpeg', quality=quality, full_page=False)).decode()
+                if len(data) <= PLAYTEST_SHOT_CHARS:
+                    out.setdefault('shots', {})[name] = data
+                    return
+            out['measures'].setdefault('shots_skipped', []).append(f'{name}: more than {PLAYTEST_SHOT_CHARS} characters at JPEG quality 15')
+        except Exception as exc:        # noqa: BLE001 -- a picture that was not taken is said, and never decides the pass
+            out['measures'].setdefault('shots_skipped', []).append(f'{name}: {type(exc).__name__}: {str(exc)[:120]}')
+    try:
+        page.goto(url, wait_until='load')
+        page.wait_for_timeout(350)
+        if not page.evaluate('() => !!(window.Studio && window.__studio)'):
+            return {'status': 'NOT_RUN', 'reason': 'the page has no running Studio game', 'info': [], 'measures': {}}
+        page.evaluate('() => window.__studio.start()')
+        page.wait_for_timeout(1500)
+        snap('open')
+        floor('open')
+        before = page.evaluate(_PT_STATE)
+        out['measures']['before'] = {k: before[k] for k in ('W', 'H', 's', 'scale', 'status')}
+        # 1. turned sideways while it plays, and back
+        for label, vp in (('sideways', PHONE_SIDEWAYS), ('upright_again', PHONE)):
+            page.set_viewport_size(vp)
+            page.wait_for_timeout(700)
+            if page.evaluate(_FIT_VISIBLE):
+                # the kit (2026-12-21) keeps a running world whole when the phone turns and asks the player to fit it to the screen: the player taps it, so the pass does, and
+                # measures the game as the player then has it. That the notice came up is a measure, not a fault.
+                out['measures'].setdefault('turn_notice', []).append(label)
+                page.touchscreen.tap(*page.evaluate(_FIT_CENTRE))
+                page.wait_for_timeout(700)
+            f0 = page.evaluate('() => window.__studio.stats().frames')
+            page.wait_for_timeout(400)
+            now = page.evaluate(_PT_STATE)
+            out['measures'][label] = {k: now[k] for k in ('W', 'H', 's', 'scale', 'status', 'cw', 'ch')}
+            if label == 'sideways':
+                snap('sideways')
+                floor('sideways')
+            if before['status'] == 'playing' and now['status'] == 'playing' and now['frames'] <= f0:
+                note('frozen_after_turn', f'the game stopped drawing after the phone turned ({label})')
+            if now['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+                note('zoomed_after_turn', f"the page is zoomed to {now['scale']:.2f} after the phone turned ({label})")
+            turned_cover = (now['cw'] * now['ch']) / max(1.0, now['iw'] * now['ih'])
+            if turned_cover < MIN_AREA:
+                note('canvas_not_refit_after_turn', f"the canvas covers {turned_cover:.0%} of the window after the phone turned ({label}); at least {MIN_AREA:.0%}")
+            world = (now['W'] * now['s']) * (now['H'] * now['s']) / max(1.0, now['iw'] * now['ih'])
+            if world < MIN_AREA:
+                note('world_not_refit_after_turn', f"the game's world fills {world:.0%} of the window after the phone turned ({label}); at least {MIN_AREA:.0%}")
+            for t in now['tracked']:
+                x, y = t.get('x'), t.get('y')
+                if isinstance(x, (int, float)) and isinstance(y, (int, float)) and (x < 0 or x > now['W'] or y < 0 or y > now['H']):
+                    note('tracked_outside_after_turn', f"something the game declared (g.track) is at {x:.0f},{y:.0f}, outside the {now['W']:.0f} x {now['H']:.0f} world after the phone turned ({label})")
+                    break
+            if before['s'] > 0 and now['s'] / before['s'] < PLAYTEST_MIN_UNIT_RATIO:
+                note('units_shrink_after_turn', f"one world unit is {now['s'] / before['s']:.0%} of its size before the turn ({label}): what the game draws in units gets that much smaller")
+        # 2. tapped fast on the same spot, then pinched
+        base = page.evaluate(_PT_STATE)
+        x, y = _pt_where(page)
+        for _ in range(PLAYTEST_RAPID_TAPS):
+            page.touchscreen.tap(x, y)
+            page.wait_for_timeout(PLAYTEST_TAP_GAP_MS)
+        page.wait_for_timeout(300)
+        taps = page.evaluate(_PT_STATE)
+        out['measures']['after_taps'] = {k: taps[k] for k in ('scale', 'iw', 'ih', 'sx', 'sy')}
+        snap('after_taps')
+        if taps['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+            note('zoomed_after_rapid_taps', f"{PLAYTEST_RAPID_TAPS} quick taps on one spot left the page zoomed to {taps['scale']:.2f}")
+        if taps['sx'] != base['sx'] or taps['sy'] != base['sy']:
+            note('scrolled_after_rapid_taps', f"the page scrolled to {taps['sx']:.0f},{taps['sy']:.0f} after quick taps")
+        try:
+            cdp = ctx.new_cdp_session(page)
+            cdp.send('Input.synthesizePinchGesture', {'x': taps['iw'] / 2, 'y': taps['ih'] / 2, 'scaleFactor': 2.0, 'relativeSpeed': 600})
+            page.wait_for_timeout(400)
+            pinch = page.evaluate(_PT_STATE)
+            out['measures']['after_pinch'] = {'scale': pinch['scale']}
+            if pinch['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+                note('zoomed_after_pinch', f"a two-finger pinch zoomed the page to {pinch['scale']:.2f}")
+        except Exception as exc:        # noqa: BLE001 -- no pinch in this browser: say so, never read it as a pass
+            out['measures']['after_pinch'] = {'not_run': f'{type(exc).__name__}: {str(exc)[:160]}'}
+        for e in errors[:3]:
+            note('page_error_during_playtest', e)
+    except Exception as exc:            # noqa: BLE001 -- a pass that broke is NOT_RUN, never a finding about the game and never a pass
+        return {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {str(exc)[:300]}', 'info': out['info'], 'measures': out['measures']}
+    finally:
+        ctx.close()
+    return out
+
+
+def _playtest_safely(browser, url: str, art: dict | None) -> dict:
+    """playtest() never decides the build: whatever it raises (a browser that cannot open a context, a context that cannot be closed) is one information line and a NOT_RUN, never an error of the probe."""
+    try:
+        return playtest(browser, url, art)
+    except Exception as exc:            # noqa: BLE001 -- information only: a pass that broke is said, and the verdict of the build is the one it had without the pass
+        message = f'{type(exc).__name__}: {str(exc)[:200]}'
+        return {'status': 'NOT_RUN', 'reason': message, 'info': [{'kind': 'playtest_error', 'message': message}], 'measures': {}}
+
+
+def _read_art(directory: str) -> dict | None:
+    """.omni/art.json next to the page (the stages' declared walkways), or None: a game without it is not measured against a floor."""
+    try:
+        data = json.loads((Path(directory) / '.omni' / 'art.json').read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True, play: bool = False) -> dict:
     """Play the page in `directory` on every pass (or only the named ones). A game with pictures next to it is served over HTTP."""
     server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
     if (Path(directory) / 'assets').is_dir():
@@ -640,6 +858,8 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = Tr
                     f, m = _run(browser, url, phone=phone, sideways=sideways, where=where, bot=bot)
                     findings += f
                     measures[where] = m
+                if play:
+                    measures['playtest'] = _playtest_safely(browser, url, _read_art(directory))         # information only: never in `findings`
             finally:
                 browser.close()
     finally:
@@ -749,7 +969,7 @@ def missing_move_control(request: str, result: dict) -> list[dict]:
     return out
 
 
-def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True) -> dict:
+def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True, play: bool = False) -> dict:
     """`files` are the other files of the game ({'assets/148ai-photo-1.jpg': bytes}), written next to the page so its pictures load as they will."""
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
@@ -759,7 +979,7 @@ def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tup
                 raise ValueError(f'free_probe: {name!r} is outside the game')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        return probe_dir(d, launch=launch, passes=passes, bot=bot)
+        return probe_dir(d, launch=launch, passes=passes, bot=bot, play=play)
 
 
 _GAME_CODE = "() => { const s = document.scripts; return s.length ? s[s.length - 1].textContent : ''; }"
@@ -955,7 +1175,11 @@ _MAIN = '''
 
 if __name__ == '__main__':      # staged into the sandbox: the game is the working directory
     import json as _json
-    print(%r + _json.dumps(probe_dir('.'), ensure_ascii=False))
+    import sys as _sys
+    _r = probe_dir('.', play=True) if 'playtest' in _sys.argv[1:] else probe_dir('.')
+    for _name, _b64 in ((_r.get('measures', {}).get('playtest') or {}).pop('shots', None) or {}).items():      # one picture a line, BEFORE the result line (the sandbox keeps the tail of stdout)
+        print(SHOT_PREFIX + _json.dumps({'name': _name, 'b64': _b64}))
+    print(%r + _json.dumps(_r, ensure_ascii=False))
 ''' % RESULT_PREFIX
 
 
@@ -965,6 +1189,27 @@ def sandbox_script() -> str:
     if _FUTURE not in src:
         raise RuntimeError('free_probe: the source no longer starts with its __future__ import; sandbox_script must follow')
     return src.replace(_FUTURE, '', 1) + _MAIN
+
+
+def parse_shots(stdout: str) -> dict[str, bytes]:
+    """{name: JPEG bytes} of the playtest's pictures in a sandbox's stdout. Only the names PLAYTEST_SHOTS, only a real JPEG, at most PLAYTEST_SHOT_CHARS each:
+    a line that is cut, not JSON, not base64 or not a JPEG is left out (the sandbox keeps the tail of stdout, so a cut line is expected, never an error)."""
+    import base64
+    import binascii
+    import json
+    out: dict[str, bytes] = {}
+    for line in (stdout or '').splitlines():
+        if not line.startswith(SHOT_PREFIX):
+            continue
+        try:
+            row = json.loads(line[len(SHOT_PREFIX):])
+            name, text = row['name'], row['b64']
+            data = base64.b64decode(text, validate=True) if isinstance(text, str) and len(text) <= PLAYTEST_SHOT_CHARS else b''
+        except (ValueError, KeyError, TypeError, binascii.Error):
+            continue
+        if name in PLAYTEST_SHOTS and data[:3] == b'\xff\xd8\xff' and name not in out:
+            out[name] = data
+    return out
 
 
 def parse_result(stdout: str) -> dict | None:
