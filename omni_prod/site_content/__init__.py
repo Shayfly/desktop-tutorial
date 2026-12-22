@@ -259,6 +259,9 @@ class Route:
     site_why: str | None = None
     # the website crew's design brief (OMNI_SITE_CREW=owner): the hero's drawing; None unless the art director set it
     hero_art: str | None = None
+    # the owner's account with OMNI_SITE_ART=owner (site_art.py; the owner, 2026-12-21: no picture is drawn in code): the hero has no line-art panel.
+    # False for every other account and with the flag off, which keep the direction's drawing.
+    no_line_art: bool = False
 
     def to_dict(self) -> dict:
         out = {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
@@ -273,6 +276,8 @@ class Route:
             out.update(site_kind=self.site_kind, site_why=self.site_why)
         if self.hero_art is not None:
             out['hero_art'] = self.hero_art
+        if self.no_line_art:
+            out['no_line_art'] = True
         return out
 
 
@@ -528,6 +533,8 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     group = find_in_chain(quality._inner if quality is not None else core.executor, VerificationGroup)
     preview = find_in_chain(core.executor, PreviewReadyExecutor)
     recorder = A.ThresholdRecorder(group._threshold) if group is not None else None
+    from .. import site_art
+    route.no_line_art = site_art.site_art_enabled(_account(request))      # the owner's account only; any other account: the account is checked first
     core.site_route = route
     _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
               route.contract_fp)
