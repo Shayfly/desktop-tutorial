@@ -148,7 +148,7 @@ grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
 # The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): a free-form change to a game that was already built (game_free/edit.py, stage 1: no new
 # picture) is on for HIS account only (OMNI_GAME_FREE_EDIT=owner: pricing.owner_account; the code default is off and an unknown value raises). A value from
 # WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. NOT on yet, on purpose, after the review of 2026-12-22:
-#   OMNI_GAME_SHEETS    the walk frame depends on the browser's refresh, so the probe calls a good game nondeterministic and the build fails
+#   OMNI_GAME_SHEETS    the walk frame depends on the browser's refresh, so the probe can call a good game nondeterministic and the build fails
 #   OMNI_GAME_PLAYTEST  a playtest that hangs takes the measured result with it, and the build fails
 grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo "OMNI_GAME_FREE_EDIT=owner" >> .env
 # The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
