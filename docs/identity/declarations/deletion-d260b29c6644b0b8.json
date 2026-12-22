@@ -5,7 +5,7 @@
  "reason": "tests/fast_suite.txt is re-measured on main 48fb5a9f (891 test files, 100 more than the 791 of the last measurement; the test that demands it was red on main): same method as the header, 127 files (were 122); 43 files that the order by time alone no longer puts under the 13 s cap leave the list (they still run in the full suite), 48 come in, and the line that names the measured count changes from 791 to 891. Nothing else changes.",
  "pr": "889",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 9fc9e3b7 (2026-12-22)."
 }
