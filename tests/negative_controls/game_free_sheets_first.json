@@ -1,0 +1,212 @@
+{
+ "pr": "game-sheets-first",
+ "sha256": [
+  "tests/test_game_free_sheets_first.py"
+ ],
+ "controls": [
+  {
+   "id": "SF1",
+   "what": "no pose is held back for its sheet: the poses are bought together with the sheets, as main did",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            held[s['role']] = of",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_both_sheets_drawn_buys_only_the_jump_pose"
+   ],
+   "expect_failed": [
+    "test_both_sheets_drawn_buys_only_the_jump_pose"
+   ]
+  },
+  {
+   "id": "SF2",
+   "what": "an unknown result (the request may have left and been paid) counts as a failed sheet: a substitute is bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if not _definite_failure(exc, got):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_an_unknown_result_is_not_a_failure_and_buys_no_substitute"
+   ],
+   "expect_failed": [
+    "test_an_unknown_result_is_not_a_failure_and_buys_no_substitute"
+   ]
+  },
+  {
+   "id": "SF3",
+   "what": "a sheet still in flight from an earlier round counts as a failed sheet",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                if outcome in ('late', 'inflight'):",
+     "new": "                if outcome in ('late', 'inflight') and not art.sheet_failed.add((role, action)):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_a_sheet_still_in_flight_is_not_a_failure_and_buys_no_substitute"
+   ],
+   "expect_failed": [
+    "test_a_sheet_still_in_flight_is_not_a_failure_and_buys_no_substitute"
+   ]
+  },
+  {
+   "id": "SF4",
+   "what": "a sheet thrown away after its picture came is not remembered as failed: its poses are never bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if got_picture or isinstance(exc, ArtError):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_a_failed_action_sheet_buys_only_the_action_pose"
+   ],
+   "expect_failed": [
+    "test_a_failed_action_sheet_buys_only_the_action_pose"
+   ]
+  },
+  {
+   "id": "SF5",
+   "what": "the jump pose is replaced by the action sheet: the jump is no longer asked when the sheet comes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "POSE_SHEET = {'walk-a': 'walk', 'walk-b': 'walk', 'action': 'action'}",
+     "new": "POSE_SHEET = {'walk-a': 'walk', 'walk-b': 'walk', 'action': 'action', 'jump': 'action'}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_both_sheets_drawn_buys_only_the_jump_pose"
+   ],
+   "expect_failed": [
+    "test_both_sheets_drawn_buys_only_the_jump_pose"
+   ]
+  },
+  {
+   "id": "SF6",
+   "what": "with the flag off the sheets-first road runs: sheets are asked and poses held back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if sheets_mode() != 'on':\n        draw_sprites",
+     "new": "    if False:\n        draw_sprites"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_with_the_flag_off_the_requests_are_exactly_the_requests_of_main"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_the_requests_are_exactly_the_requests_of_main"
+   ]
+  },
+  {
+   "id": "SF7",
+   "what": "a pose an earlier attempt of this build paid for is held back like a new one: its sheet is bought on top of it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": " and not _stored(plan.provider, build_id, f'sprite-{s[\"role\"]}'):",
+     "new": " and True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_a_build_that_already_paid_for_the_poses_reuses_them_and_buys_no_sheet_on_top"
+   ],
+   "expect_failed": [
+    "test_a_build_that_already_paid_for_the_poses_reuses_them_and_buys_no_sheet_on_top"
+   ]
+  },
+  {
+   "id": "SF8",
+   "what": "the sheet of an action whose poses the build already holds is asked anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "draw_sheets(plan.provider, art, build_id=build_id, skip=paid)",
+     "new": "draw_sheets(plan.provider, art, build_id=build_id, skip=())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_a_pose_decided_by_an_earlier_round_means_no_sheet_for_that_action"
+   ],
+   "expect_failed": [
+    "test_a_pose_decided_by_an_earlier_round_means_no_sheet_for_that_action"
+   ]
+  },
+  {
+   "id": "SF9",
+   "what": "the money cap of the build is not checked before a request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if spend['quoted'] + price > MAX_BUILD_USD:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_the_money_cap_of_the_build_is_not_raised"
+   ],
+   "expect_failed": [
+    "test_the_money_cap_of_the_build_is_not_raised"
+   ]
+  },
+  {
+   "id": "SF10",
+   "what": "the cap of forty pictures lets pictures through when a pose is bought after a failed sheet",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if role not in used and len(used) + art.extra >= MAX_IMAGES:",
+     "new": "        if role not in used and len(used) + art.extra >= MAX_IMAGES + 5:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_poses_bought_after_a_failed_sheet_stay_inside_the_cap_of_forty_pictures"
+   ],
+   "expect_failed": [
+    "test_poses_bought_after_a_failed_sheet_stay_inside_the_cap_of_forty_pictures"
+   ]
+  },
+  {
+   "id": "SF11",
+   "what": "an edit that names no sprite still runs the sprite step: the heroes' sheets are bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if state.art_plan is None or not state.sprites:\n        return\n    if state.art is None:",
+     "new": "    if state.art_plan is None:\n        return\n    if state.art is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_the_builder_step_of_an_edit_names_no_sprite_and_asks_nothing_even_with_the_flag_on"
+   ],
+   "expect_failed": [
+    "test_the_builder_step_of_an_edit_names_no_sprite_and_asks_nothing_even_with_the_flag_on"
+   ]
+  },
+  {
+   "id": "SF12",
+   "what": "a hero with no sheet to ask (the cartoon of the customer's photo) is left without its poses: held back for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "or of not in jobbed or of in paid:",
+     "new": "or of in paid:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_first.py::test_the_cartoon_hero_of_a_photo_has_no_sheet_so_its_poses_are_bought_as_before"
+   ],
+   "expect_failed": [
+    "test_the_cartoon_hero_of_a_photo_has_no_sheet_so_its_poses_are_bought_as_before"
+   ]
+  }
+ ]
+}

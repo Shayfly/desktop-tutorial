@@ -102,7 +102,7 @@ def art_mode(env=None) -> str:
 
 
 def sheets_mode(env=None) -> str:
-    """OMNI_GAME_SHEETS: 'off' (default) or 'on'. The animation sheets cost money (step 1: at most 2 pictures a game, the hero's, on top of the others, inside the same cap of MAX_IMAGES and MAX_BUILD_USD), so they
+    """OMNI_GAME_SHEETS: 'off' (default) or 'on'. The animation sheets cost money (step 1: two pictures for each hero, the walk and the action sheet, each asked again at most once after a definite refusal, on top of the others, inside the same cap of MAX_IMAGES and MAX_BUILD_USD), so they
     are asked only when the owner's environment says so, and only where the art itself is on (art_enabled). Any other value raises: a flag is never read as off by accident."""
     raw = ((os.environ if env is None else env).get('OMNI_GAME_SHEETS') or 'off').strip().lower()
     if raw not in ('off', 'on'):
@@ -442,6 +442,7 @@ class ArtResult:
     report: dict = field(default_factory=dict)
     sprites: dict = field(default_factory=dict)      # role -> repository path of a generated sprite (only the roles Google drew)
     sheets: dict = field(default_factory=dict)       # role -> {action: [four repository paths]} of an animation sheet (only the sheets that passed key_sheet)
+    sheet_failed: set = field(default_factory=set)   # (role, action) of a sheet that DEFINITELY failed (the picture came and was thrown away, or Google answered it drew nothing): the only sheets whose poses are then bought
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
     english: str = ''                                # the game's description in English, translated once
     extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
@@ -1027,20 +1028,32 @@ def pick_person(photos) -> tuple[tuple | None, str | None, str | None]:
 SHEET_PATH = 'assets/148ai-sheet-{role}-{action}-{i}.png'
 
 
+def _definite_failure(exc: Exception, got_picture: bool) -> bool:
+    """Did the sheet DEFINITELY fail (so its poses may be bought instead)? Yes: a picture came back and key_sheet or the fit threw it away; Google answered that it drew nothing
+    (_retry_worthwhile's definite refusals, after the one retry); a refusal before any request (no price, a cap). No: anything whose outcome is unknown (the request may have left and be
+    paid: CapabilityOutcomeUnknown, a transport that broke) - an unknown result is not a failure, and no substitute is bought for it."""
+    if got_picture or isinstance(exc, ArtError):
+        return True
+    return _retry_worthwhile(exc)                    # Google's own definite refusal (nothing drawn, nothing charged); an unknown outcome is not one
+
+
 def sheet_jobs(art: ArtResult) -> list[tuple[str, str, str]]:
     """(role, kind, action) of the sheets this build may still ask: step 1 is the HERO only, two sheets (walk, action). Enemies and the boss keep their one picture until a real build
     has shown what a sheet costs and how often the cells pass key_sheet (the reviewer's decision on #888). Only a role whose picture Google drew has a sheet (the sheet is asked with that
-    picture as the reference); the cartoon of the customer's photo has none in step 1 (its sheet would need the photo's consent). At most 2 pictures, taken after this round's roles
-    were decided, so a role the model names in a later repair round is still inside MAX_IMAGES (40) with 2 slots used."""
+    picture as the reference); the cartoon of the customer's photo has none in step 1 (its sheet would need the photo's consent). Two pictures for each hero (the walk and the action sheet; a sheet
+    Google definitely refused is asked once more by _ask_retry, on the same key), taken after this round's roles were decided, so a role the model names in a later repair round is still
+    inside MAX_IMAGES (40) with those slots used."""
     kinds = {r['role']: r['kind'] for r in art.report.get('roles', []) if r.get('kind')}
     return [(role, 'hero', action) for role in sorted(r for r in art.sprites if kinds.get(r) == 'hero') for action in SHEET_ACTIONS]
 
 
-def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_PARALLEL, budget_s: float = ART_BUDGET_S) -> ArtResult:
+def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_PARALLEL, budget_s: float = ART_BUDGET_S, skip=()) -> ArtResult:
     """Ask for the animation sheets (SHEET_ACTIONS) of the characters that have a picture: ONE picture each, 2x2 frames, drawn on green with that character's picture as the reference,
     cut by key_sheet. Inside the cap of MAX_IMAGES and MAX_BUILD_USD like every picture: the slot is taken once per sheet (its key is `sheet-<role>-<action>`; the one retry of _ask_retry
     uses the same key, so it is never counted twice and never goes over the cap). A sheet that fails (the request, the key, a cell empty or cut, the feet not on one line) is thrown away whole:
-    the character stays in its idle picture, nothing is drawn in code and no other picture is put in its place; the report says the role, the action and the reason. Never raises for a picture."""
+    the character stays in its idle picture, nothing is drawn in code and no other picture is put in its place (run_sprites buys the poses of a sheet that DEFINITELY failed: art.sheet_failed; a
+    result that is unknown, or a request still in the air, is not a failure and buys nothing); the report says the role, the action and the reason. `skip`: (role, action) pairs not asked (the
+    build already holds that action's poses). Never raises for a picture."""
     from concurrent.futures import ThreadPoolExecutor, wait
     if parallel < 1 or not budget_s > 0:
         raise ValueError('parallel is at least 1 and budget_s is a positive number of seconds')
@@ -1048,7 +1061,7 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
     rep.setdefault('sheets', []), rep.setdefault('sheets_failed', [])
     english = art.english or 'a 2D game'
     deadline = time.monotonic() + budget_s
-    todo = [j for j in sheet_jobs(art) if f'sheet-{j[0]}-{j[2]}' not in art.decided]
+    todo = [j for j in sheet_jobs(art) if f'sheet-{j[0]}-{j[2]}' not in art.decided and (j[0], j[2]) not in set(skip)]
 
     def one(job):        # a worker thread: it returns what happened and never touches the report or the files
         role, kind, action = job
@@ -1059,6 +1072,7 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
         with art.lock:
             if key in art.pending:
                 return 'inflight', None, note
+        got = False
         try:
             if not _take_slot(art, provider, build_id, key):
                 return 'cap', f'over the cap of {MAX_IMAGES} generated pictures per game: the {action} sheet is not asked', note
@@ -1068,8 +1082,11 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
                                          photo=ref, consent=None, shows_person=False, transparent=False, note=note, spend=art.spend, lock=art.lock)
             finally:
                 _settle_slot(art, key, note)
+            got = True
             frames = [_fit_png(f, f'{role} {action} frame {i + 1}', sides=SPRITE_SIDES, max_bytes=MAX_SPRITE_BYTES)[0] for i, f in enumerate(key_sheet(data))]
         except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the sheet is dropped whole
+            if not _definite_failure(exc, got):
+                note['unknown'] = True                            # the request may have left and been paid: not a failure that buys a substitute
             return 'failed', f'{type(exc).__name__}: {str(exc)[:240]}', note
         return 'ok', frames, note
 
@@ -1087,6 +1104,8 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
                     continue
                 art.decided.add(key)
                 if outcome != 'ok':
+                    if not note.get('unknown'):
+                        art.sheet_failed.add((role, action))      # definite: the picture was thrown away, or Google said it drew nothing; an unknown result is NOT a failure
                     rep['sheets_failed'].append({'role': role, 'action': action, 'reason': value, 'asked': outcome == 'failed'})
                     continue
                 paths = []
@@ -1103,9 +1122,56 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
     return art
 
 
+POSE_SHEET = {'walk-a': 'walk', 'walk-b': 'walk', 'action': 'action'}      # the poses an animation sheet replaces (the jump pose has no sheet: it is always asked)
+
+
+def _pose_of_sheet(role: str):
+    """(hero role, action) when `role` is a pose picture that one of the hero's sheets replaces (<hero>-walk-a, -walk-b, -action), else None."""
+    for suffix, action in POSE_SHEET.items():
+        if role.endswith('-' + suffix):
+            return role[:-len(suffix) - 1], action
+    return None
+
+
+def _stored(provider, build_id: str, role: str) -> bool:
+    """Did an earlier attempt of this build already pay for the picture with this key role (the provider's journal)? Asking it again is free (_ask reuses it)."""
+    stored = getattr(provider, 'stored', None)
+    return bool(callable(stored) and stored(art_prefix(build_id) + role) is not None)
+
+
 def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[dict]) -> ArtResult:
-    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent)
-    return draw_sheets(plan.provider, art, build_id=build_id) if sheets_mode() == 'on' else art
+    """Flag off: every sprite the game named, as before. Flag on, SHEETS FIRST (owner 2026-12-22): the hero's walk and action sheets are asked before the poses they replace; the poses
+    <hero>-walk-a, -walk-b and -action are bought only for a sheet that DEFINITELY failed (art.sheet_failed), or for a hero that has no sheet to ask (the cartoon of the customer's photo, a
+    hero that was not drawn). A sheet whose result is unknown (a request still in the air, an outcome nobody knows) is not a failure: no substitute is bought for it, and a later round decides.
+    The jump pose has no sheet and is always asked. A pose the build already paid for (the journal has its key) is reused, free, and the sheet it replaces is not bought on top of it (a build
+    that began before the sheets existed keeps the poses it paid for). The caps (MAX_IMAGES, MAX_BUILD_USD) and the one retry are the same."""
+    if sheets_mode() != 'on':
+        draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent)
+        return art
+    held = {}                                                      # pose role -> (hero, action): not asked yet, its sheet comes first
+    for s in sprites:
+        of = _pose_of_sheet(s['role']) if s['kind'] == 'pose' else None
+        if of and s['role'] not in art.decided and not _stored(plan.provider, build_id, f'sprite-{s["role"]}'):
+            held[s['role']] = of
+    paid = {of for role, of in ((x['role'], _pose_of_sheet(x['role'])) for x in sprites if x['kind'] == 'pose' and x['role'] not in held) if of}
+    draw_sprites(plan.provider, art, build_id=build_id, sprites=[s for s in sprites if s['role'] not in held], consent=plan.consent)
+    draw_sheets(plan.provider, art, build_id=build_id, skip=paid)
+    jobbed = {(role, action) for role, _kind, action in sheet_jobs(art)}
+    came = {(x['role'], x['action']) for x in art.report.get('sheets', [])}
+    buy = []
+    for s in sprites:
+        of = held.get(s['role'])
+        if of is None:
+            continue
+        if of in came:                                             # its sheet came: this pose is never asked
+            art.decided.add(s['role'])
+            _role(art, s['role'], 'pose', reason=f'not asked: the {of[1]} sheet of {of[0]!r} was drawn, so this pose is not bought (sheets first)')
+        elif of in art.sheet_failed or of not in jobbed or of in paid:        # the sheet definitely failed, there is no sheet to ask, or the build's own poses of this action are already bought: complete them
+            buy.append(s)
+    if buy:
+        keep = [x for x in sprites if x['role'] in art.decided or x in buy]
+        draw_sprites(plan.provider, art, build_id=build_id, sprites=keep, consent=plan.consent)
+    return art
 
 
 def run_plan(plan: ArtPlan, *, build_id: str, description: str) -> ArtResult:
