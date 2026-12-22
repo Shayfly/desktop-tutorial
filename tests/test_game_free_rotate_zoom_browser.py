@@ -144,6 +144,45 @@ class TurningThePhone(unittest.TestCase):
             turn(page, SIDEWAYS)
             self.assertEqual(self._status(page), 'paused', 'turned again: a new notice')
 
+    def test_turn_fit_to_screen_and_turn_back_shows_the_notice_again(self):
+        """M9: fit to screen begins a new play with a new lock; turning back is a turn again, and the notice must come again."""
+        with opened(game()) as page:
+            turn(page, SIDEWAYS)
+            self.assertEqual(self._status(page), 'paused')
+            page.click('#screen-fit')
+            self.assertEqual(self._status(page), 'playing')
+            turn(page, PHONE)
+            self.assertEqual(self._status(page), 'paused', 'the new play began sideways: held upright it is turned, with a notice')
+            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
+
+    def test_a_pause_chosen_after_a_turn_does_not_resume_by_itself_when_turned_back(self):
+        """M10: turned, continued, paused by hand, turned back: still paused."""
+        with opened(game()) as page:
+            turn(page, SIDEWAYS)
+            page.click('#screen-btn')
+            self.assertEqual(self._status(page), 'playing')
+            page.click('#pausebtn')
+            self.assertEqual(self._status(page), 'paused')
+            turn(page, PHONE)
+            self.assertEqual(self._status(page), 'paused', 'the player paused it; turning back is not a resume')
+            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
+
+    def test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen(self):
+        """R14: the notice is up, the page goes to the background, the phone is turned back: the play waits on an ordinary pause."""
+        with opened(game()) as page:
+            turn(page, SIDEWAYS)
+            self.assertEqual(self._status(page), 'paused')
+            page.evaluate("() => Object.defineProperty(document, 'hidden', { get: function () { return true; }, configurable: true })")
+            turn(page, PHONE)
+            self.assertEqual(self._status(page), 'paused')
+            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
+            self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"))
+            self.assertEqual(page.evaluate("() => document.getElementById('screen-title').textContent"), 'Paused', 'the ordinary pause is shown, not the turned notice')
+            self.assertNotIn('fit', page.evaluate("() => document.getElementById('screen-text').textContent").lower(), 'no words about a fit button that is gone')
+            page.evaluate("() => { delete document.hidden; }")
+            page.click('#screen-btn')
+            self.assertEqual(self._status(page), 'playing')
+
     def test_the_end_screen_has_no_fit_button(self):
         code = game().replace("update: function (g) {", "update: function (g) { g.state.n = (g.state.n || 0) + 1; if (g.state.n > 90) g.lose();")
         with opened(code) as page:

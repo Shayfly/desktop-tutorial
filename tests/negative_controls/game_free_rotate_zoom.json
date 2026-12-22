@@ -412,8 +412,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (turnedShown && g.status === 'paused') { g.status = 'playing'; screenEl.hidden = true; }",
-     "new": ""
+     "old": "if (turnedShown && g.status === 'paused') { if (document.hidden)",
+     "new": "if (false) { if (document.hidden)"
     }
    ],
    "targets": [
@@ -421,6 +421,86 @@
    ],
    "expect_failed": [
     "test_turning_back_takes_the_notice_away_and_the_play_goes_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ22",
+   "what": "fit to screen leaves the notice flag set: turning back shows no notice",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "lock = null; noticed = false; turnedShown = false; fit();",
+     "new": "lock = null; turnedShown = false; fit();"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_turn_fit_to_screen_and_turn_back_shows_the_notice_again"
+   ],
+   "expect_failed": [
+    "test_turn_fit_to_screen_and_turn_back_shows_the_notice_again"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ23",
+   "what": "a manual pause keeps the old turned flag: turning back resumes it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "screenEl.hidden = true; turnedShown = false; }\n    }",
+     "new": "screenEl.hidden = true; }\n    }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_pause_chosen_after_a_turn_does_not_resume_by_itself_when_turned_back"
+   ],
+   "expect_failed": [
+    "test_a_pause_chosen_after_a_turn_does_not_resume_by_itself_when_turned_back"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ24",
+   "what": "turned back while hidden still runs the play",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (document.hidden) show(L.paused, '', L.resume); else {",
+     "new": "if (false) show(L.paused, '', L.resume); else {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
+   ],
+   "expect_failed": [
+    "test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ25",
+   "what": "the hidden-page branch does nothing: the pause stays but the screen still says the phone is turned",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (document.hidden) show(L.paused, '', L.resume); else {",
+     "new": "if (document.hidden) {} else {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
+   ],
+   "expect_failed": [
+    "test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
    ],
    "envs": [
     "browser"

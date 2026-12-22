@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "29dbadf1293467924424c7749754e2f47465f086fe33866f810a6da6b73fe606",
+ "reason": "one line of fit() rewritten in place: the branch that resumes a play after the phone is turned back now shows an ordinary pause instead when the page is hidden (R14); everything the line did before it still does when the page is visible",
+ "pr": "881",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 9f07edc6 (2026-12-21)."
+}
