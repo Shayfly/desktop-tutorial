@@ -452,7 +452,7 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
-        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, clean)
+        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
         pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined)
         # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
         # canvas_game_v1 is one page and its progress stays on the device). Its words "נשמרת במכשיר" are no storing cue: read as one they made
@@ -475,7 +475,7 @@ class ProductArchitect:
         # Fully content-only sites need neither user nor admin sessions.
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
-                                               semantic_decisions, clean)
+                                               semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
             no_login=(no_login_early and not operator_login_required), lined=lined)

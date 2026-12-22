@@ -887,6 +887,36 @@ def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str
     return named, later
 
 
+# The feasibility check says "the connection to payments is not available yet; write to me here if you want us to build the site without it"
+# (feasibility_words). The answer to that sentence is recorded, as the answer to the gate's own question is: until #753 nothing recorded it, the
+# same block came back after every answer, and a customer who said "no payment" was asked about payment for ever.
+_BLOCKED_CAP = {'integration: payments': 'integration.payment', 'integration: maps': 'integration.maps',
+                'integration: email': 'integration.email', 'integration: sms': 'integration.messaging'}
+_BLOCKED_WORDS = {'integration.payment': r'תשלום|תשלומים|סליקה|סליקת אשראי|אשראי|payments?|checkout', 'integration.maps': r'מפה|מפות|maps?',
+                  'integration.email': r'מייל|מיילים|אימייל|אימיילים|emails?', 'integration.messaging': r'הודעות|sms|ווטסאפ|וואטסאפ|whatsapp'}
+_YES_WITHOUT = re.compile(r'(?:כן|אוקיי|אוקי|בסדר|סבבה|מאשר|מאשרת|yes|ok|okay|sure)(?:[,\s]+(?:תודה|בבקשה|תבנה|תבנו|תמשיך|תמשיכו|thanks|please|go on))?[.! ]*', re.I)
+_LEAD_IN = re.compile(r'^(?:(?:טוב|אז|נו|די|אוקיי|אוקי|בסדר|סבבה|כבר אמרתי|אמרתי(?: כבר)?|well|fine|ok|okay|so)[,.!\s]+)+(?=\S)', re.I)
+_REFUSES = r'(?:בלי|ללא|אין|לא|אל|תוותר|תוותרו|וותר|וותרו|תוריד|תורידו|without|no|not|don.?t|skip|drop|remove)'
+
+
+def _blocked_declines(message: str, blocked, *, asked_else: bool) -> tuple[list[str], bool]:
+    """(capabilities, later): what this message, the reply to "write to me if you want it built without", declines. Read only when that sentence
+    was the last thing said. A bare yes counts when it was the only thing asked; a sentence that also asks for the thing decides nothing."""
+    text = _LEAD_IN.sub('', (message or '').strip())
+    keys = [_BLOCKED_CAP[item] for item in dict.fromkeys(blocked or ()) if item in _BLOCKED_CAP]
+    if not keys or not text or len(text) > 160 or '?' in text or '؟' in text:
+        return [], False
+    later = bool(_LATER_RX.search(text))
+    if _WHOLE.fullmatch(text) or (not asked_else and _YES_WITHOUT.fullmatch(text)):
+        return keys, later
+    if re.search(r'(?<![א-ת])(?:אבל|אלא|רק|חובה|חייב|חייבים|אי אפשר|אי-אפשר)(?![א-ת])|\b(?:but|only|must|cannot|can.t)\b', text, re.I):
+        return [], False
+    named = [k for k in keys
+             if re.search(rf'(?<![א-ת\w])[וש]?{_REFUSES}(?![א-ת\w])(?:\s+[^\s,.!?;]+){{0,3}}?\s+[הבל]?(?:{_BLOCKED_WORDS[k]})(?![א-ת\w])', text, re.I)
+             and not re.search(rf'(?<![א-ת\w])(?:לא|אל|not|don.?t|never)\s+(?:[^\s,.!?;]+\s+){{0,2}}(?:בלי|ללא|תוריד|תורידו|לוותר|תוותר|תוותרו|without|remove|drop|skip)(?![א-ת\w])', text, re.I)]
+    return named, later
+
+
 # S2a (review 2026-12-06): when the customer's pick moves the site's default language, the reply says so in one line, in the conversation's language
 _SITE_LANG_NOW = {'he': 'שפת האתר עודכנה ל{language}. אפשר לשנות בכל שלב.',
                   'en': 'The site language is now {language}. You can change it at any time.'}
@@ -1399,6 +1429,17 @@ class ConversationSupervisor:
             asked = bool(prev) and 'unavailable' in ((prev[-1].get('interpretation') or {}).get('asked') or ())
             items, later = _chat_declines(row, message, asked)
             if items:
+                answers = {'unavailable': ('add_later' if later else 'build_without') + '@' + ','.join(items)}
+                intent = 'answer'
+        # #753: the answer to "write to me if you want it built without payments": recorded as the gate's own answer is
+        if row and not answers and message:
+            meta = (prev[-1].get('interpretation') or {}) if prev else {}
+            open_now = {f['item'] for f in self._feasibility(row).get('findings', []) if f['outcome'] == F.BLOCKED} if meta.get('blocked') else set()
+            items, later = _blocked_declines(message, [i for i in meta.get('blocked') or () if i in open_now], asked_else=bool(meta.get('asked')))
+            if items:
+                noted = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+                noted.hints['unpriced'] = ','.join(sorted(set(d.unpriced_keys(noted)) | set(items)))
+                row = self.briefs.save(project_id=project_id, account_id=account_id, brief=noted, expected_revision=row.revision)
                 answers = {'unavailable': ('add_later' if later else 'build_without') + '@' + ','.join(items)}
                 intent = 'answer'
         # the owner, 2026-12-21: "תבנה בלי" in the chat is the plan screen's "I did not ask for this" button (chat_removal.py): the same removal,

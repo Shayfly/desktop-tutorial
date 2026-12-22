@@ -134,33 +134,43 @@ def _asked(prompt: str) -> str:
     return strip_negated(prompt)
 
 
-# The explicit-payment guard must distinguish "אל תבנה תשלום באתר" from
-# "צריך תשלום באתר". A broad negation search would also misread "לא רק
-# תשלום" and "לא מתכוון לוותר על תשלום" as exclusions.
-_PAYMENT_EXCLUSION_BEFORE = re.compile(
-    r'(?<![\w\u0590-\u05ff])(?P<no>(?:ו?(?:בלי|ללא|אין)|אל\s+ת(?:בנה|בנו|וסיף|וסיפו|חבר|חברו|שים|שימו|כלול|כללו)|'
-    r'לא\s+(?:צריך|צריכה|צריכים|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים|לבנות|להוסיף|לחבר|לשים|לכלול|תבנה|תוסיף|תוסיפו|תחבר|'
-    r'יכלול|תכלול|יהיה|תהיה)|'
-    r'(?:תוריד|תורידו|תסיר|תסירו|להוריד|להסיר)(?=\s+את\s)|'
-    r'without|no|do\s+not\s+(?:build|add|include)|don.t\s+(?:build|add|include)))'
-    r'\s+(?:שום\s+)?(?:את\s+)?(?:(?:חיבור|אפשרות|יכולת|מערכת|דף|צורך)\s+(?:של\s+|ל|ב)?)?[הב]?$', re.I)
-# "אי אפשר בלי תשלום", "cannot sell without payment": the opt-out word is itself denied, so the payment is asked for
-# (under_negator reads only the words right before it).
-_CANNOT_BEFORE = re.compile(r'(?:אי\s+אפשר|בלתי\s+אפשרי|\bcan.?t\b|\bcannot\b)', re.I)
-_PAYMENT_CLAUSE_BREAK = re.compile(r'[.!?;,\n]|(?<![\w\u0590-\u05ff])(?:אבל|אך|אלא|but|however)(?![\w\u0590-\u05ff])', re.I)
+# The explicit-payment guard must tell "אל תבנה תשלום באתר" from "צריך תשלום באתר". It reads only a plain refusal: an opt-out, the payment
+# phrase, and the end of the clause. Anything else ("תוריד את הסליקה לתחתית העמוד", "בלי תשלום באתר, רק בסל", "אי אפשר בלי תשלום") stays a
+# request: a doubt is asked about once and ended by the customer's answer (supervisor._blocked_declines), a payment is never dropped by a guess.
+_W = r'\w\u0590-\u05ff'
+_PAYMENT_OPT_OUT = re.compile(
+    rf'(?<![{_W}])(?:(?P<bare>[וש]{{0,2}}(?:בלי|ללא)|without|תוריד|תורידי|תורידו|תסיר|תסירי|תסירו|remove(?:\s+the)?)|'
+    r'[וש]{0,2}אין(?:\s+צורך)?|[וש]{0,2}אל\s+ת(?:בנה|בני|בנו|וסיף|וסיפי|וסיפו|חבר|חברי|חברו|שים|שימי|שימו|כלול|כללי|כללו)|'
+    r'[וש]{0,2}לא\s+(?:צריך|צריכה|צריכים|צריכות|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים|לבנות|להוסיף|לחבר|לשים|לכלול|תבנה|תבנו|תוסיף|'
+    r'תוסיפו|תחבר|תחברו|יכלול|תכלול|יהיה|תהיה)|'
+    r"no(?:\s+need\s+for)?|(?:do\s+not|don['\u2019]?t)\s+(?:build|add|include|want|need))"
+    r'\s+(?:שום\s+|any\s+|an?\s+)?(?:את\s+)?(?:(?:חיבור|אפשרות|יכולת|מערכת|דף|צורך)\s+(?:של\s+|ל|ב)?)?[הבל]?$', re.I)
+_PAYMENT_CLAUSE_BREAK = re.compile(rf'[.!?;,:\n]|(?<![{_W}])(?:אבל|אך|אלא|but|however)(?![{_W}])', re.I)
+_PAYMENT_NEGATION = re.compile(rf"(?<![{_W}])[וש]{{0,2}}(?:לא|אל|אי|בלתי)(?![{_W}])|\b(?:not|cannot|never|can['\u2019]?t|(?:do|does|wo|is)n['\u2019]?t)\b", re.I)
+_PAYMENT_REFUSAL_END = re.compile(r'\s*(?:(?:באתר|אונליין|מקוון|בכלל|כרגע|עכשיו|בינתיים|בשלב זה|באשראי|on the (?:site|website)|for now|at all|here|please|בבקשה|תודה)\s*)*'
+                                  r'(?:$|[.!;,\n])', re.I)
+# after the refusal, in the same sentence: words that turn it into "not that way, but this way"
+_PAYMENT_TURN = re.compile(rf'(?<![{_W}])ו?(?:רק|אלא|אבל|אך|חוץ|תחבר|תחברו|תשתמש|תשתמשו|דרך|only|just|except|but|instead|use|connect|via)(?![{_W}])', re.I)
+_PAYMENT_READ = 200          # characters read on each side of the phrase: bounded, so a long prompt stays fast
 
 
 def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
-    """An explicit-payment phrase is excluded only by a direct, unnegated opt-out in its clause."""
-    before = prompt[:match.start()]
+    """The payment phrase is what a plain refusal refuses. Every doubt answers False: the phrase stays a request."""
+    before = prompt[max(0, match.start() - _PAYMENT_READ):match.start()]
     breaks = list(_PAYMENT_CLAUSE_BREAK.finditer(before))
-    clause_start = breaks[-1].end() if breaks else 0
-    direct = _PAYMENT_EXCLUSION_BEFORE.search(before[clause_start:])
-    if direct is None or _CANNOT_BEFORE.search(before[clause_start:clause_start + direct.start('no')]):
+    clause = before[breaks[-1].end():] if breaks else before
+    refusal = _PAYMENT_OPT_OUT.search(clause)
+    if refusal is None:
         return False
-    # "לא בלי תשלום" is a double negation, so it remains an explicit request.
-    from .intake.conversation_agent import under_negator
-    return not under_negator(prompt, clause_start + direct.start('no'), clause_start + direct.end('no'))
+    earlier = clause[:refusal.start()]
+    # "לא בלי תשלום", "אי אפשר בלי תשלום", "I don't want a site without payment": a bare "without" that is itself denied asks for the payment.
+    # "לא צריך הרשמה ולא צריך תשלום" is two refusals, not a double one.
+    if refusal.group('bare') and _PAYMENT_NEGATION.search(earlier):
+        return False
+    after = prompt[match.end():match.end() + _PAYMENT_READ]
+    if _PAYMENT_REFUSAL_END.match(after) is None:
+        return False
+    return _PAYMENT_TURN.search(re.split(r'[.!?\n]', after, maxsplit=1)[0]) is None
 
 
 def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:

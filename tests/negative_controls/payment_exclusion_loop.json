@@ -2,12 +2,15 @@
  "pr": "payment-exclusion-loop",
  "sha256": [
   "omni_prod/semantic_capabilities.py",
+  "omni_prod/intake/contract.py",
+  "omni_prod/conversation/supervisor.py",
+  "omni_prod/product_architect.py",
   "tests/test_payment_exclusion_loop.py"
  ],
  "controls": [
   {
    "id": "NC1",
-   "what": "The explicit-request guard again treats 'do not build payment on the site' as a payment request",
+   "what": "The guard again reads 'do not build payment on the site' as a payment request",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
@@ -22,7 +25,9 @@
     "test_do_not_build_any_payment_is_an_exclusion",
     "test_no_need_for_payment_is_an_exclusion",
     "test_payment_at_the_studio_is_not_a_payment_integration",
-    "test_the_other_ways_people_say_no_payment_end_the_loop"
+    "test_the_approved_contract_reads_the_customers_words_not_our_note",
+    "test_the_other_ways_people_say_no_payment_end_the_loop",
+    "test_two_refusals_in_one_clause_are_two_refusals"
    ]
   },
   {
@@ -42,6 +47,7 @@
     "test_a_denied_opt_out_is_a_payment_request",
     "test_a_positive_request_after_a_negative_clause_still_counts",
     "test_a_real_online_payment_request_cannot_be_silently_removed",
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment",
     "test_double_negation_keeps_the_payment_request",
     "test_not_only_payment_is_still_an_explicit_request",
     "test_refusing_to_give_up_payment_keeps_the_request"
@@ -49,12 +55,12 @@
   },
   {
    "id": "NC3",
-   "what": "A broad negation word falsely treats 'not only payment' as declining payment",
+   "what": "A denied 'without payment' ('impossible without payment') is read as declining payment",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "direct = _PAYMENT_EXCLUSION_BEFORE.search(before[clause_start:])",
-     "new": "direct = re.search(r'(?P<no>לא|בלי|אל)', before[clause_start:])  # NEGATIVE CONTROL"
+     "old": "if refusal.group('bare') and _PAYMENT_NEGATION.search(earlier):",
+     "new": "if False:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -62,45 +68,111 @@
    ],
    "expect_failed": [
     "test_a_denied_opt_out_is_a_payment_request",
-    "test_double_negation_keeps_the_payment_request",
-    "test_no_need_for_payment_is_an_exclusion",
-    "test_not_only_payment_is_still_an_explicit_request",
-    "test_refusing_to_give_up_payment_keeps_the_request",
-    "test_the_other_ways_people_say_no_payment_end_the_loop"
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment",
+    "test_double_negation_keeps_the_payment_request"
    ]
   },
   {
    "id": "NC4",
-   "what": "'It is impossible without payment' is read as declining payment, so a wanted payment is dropped",
+   "what": "What follows the payment phrase is not read: 'move the checkout to the bottom of the page' drops a wanted payment",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "if direct is None or _CANNOT_BEFORE.search(before[clause_start:clause_start + direct.start('no')]):",
-     "new": "if direct is None:  # NEGATIVE CONTROL"
+     "old": "if _PAYMENT_REFUSAL_END.match(after) is None:",
+     "new": "if False:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_denied_opt_out_is_a_payment_request"
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment"
    ]
   },
   {
    "id": "NC5",
-   "what": "'Remove the payment from the site' is again a payment request",
+   "what": "'Not on the home page, only in the cart' is read as no payment at all",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "r'(?:תוריד|תורידו|תסיר|תסירו|להוריד|להסיר)(?=\\s+את\\s)|'",
-     "new": "r''  # NEGATIVE CONTROL"
+     "old": "return _PAYMENT_TURN.search(re.split(r'[.!?\\n]', after, maxsplit=1)[0]) is None",
+     "new": "return True  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_the_other_ways_people_say_no_payment_end_the_loop"
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "The check that blocks the build does not read the customer's own 'build without it' (the loop itself)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": " and _cap.get(k) not in left_out]",
+     "new": "]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_every_plain_answer_ends_the_question_for_good"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "The answer to 'write to me if you want it built without' is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if items:\n                noted = ",
+     "new": "            if False:  # NEGATIVE CONTROL\n                noted = "
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_every_plain_answer_ends_the_question_for_good"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "A message that insists on the payment is recorded as declining it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if re.search(r'(?<![א-ת])(?:אבל|אלא|רק|חובה|חייב|חייבים|אי אפשר|אי-אפשר)(?![א-ת])|\\b(?:but|only|must|cannot|can.t)\\b', text, re.I):",
+     "new": "if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_yes_counts_only_right_after_the_sentence_that_asked",
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "The approved contract reads our own note about the refusal as the customer's request",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "semantic_decisions, intent)     # the customer's words",
+     "new": "semantic_decisions, clean)     # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_approved_contract_reads_the_customers_words_not_our_note"
    ]
   }
  ]
