@@ -558,7 +558,8 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_brand_alone_refuses_no_payment_in_the_first_message"
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
+    "test_a_second_wish_beside_the_refusal_drops_nothing"
    ]
   },
   {
@@ -644,7 +645,8 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_second_wish_beside_the_refusal_drops_nothing"
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
    ]
   },
   {
@@ -695,7 +697,8 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_second_wish_beside_the_refusal_drops_nothing"
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
    ]
   },
   {
@@ -746,6 +749,7 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about",
     "test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal",
     "test_giving_up_mail_asks_about_the_message_they_also_wanted"
    ]
