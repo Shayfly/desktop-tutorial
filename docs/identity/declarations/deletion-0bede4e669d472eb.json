@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intent_terms.py",
+ "deleted_sha256": "0407ed41d7a96846348b870700e5e7dabefdc2cf9c3dcfd7dad658d31d1ca1d7",
+ "reason": "has_term keeps its answers per (text, terms) in a bounded cache: its body moves into _has_term(text, terms), unchanged, and has_term calls it (through lru_cache 2048 pairs for a text of at most 20,000 characters, directly for a longer one)",
+ "pr": "897",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}
