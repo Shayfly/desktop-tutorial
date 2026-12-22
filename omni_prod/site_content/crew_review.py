@@ -53,6 +53,7 @@ from decimal import Decimal
 
 from . import page_reviewer as PR
 from .agents import _complete, attempt_cost
+from ..stage_routing import begin_repair_round
 
 _LOG = logging.getLogger(__name__)
 SCHEMA = '148ai.design_review_shots/1'
@@ -561,6 +562,7 @@ class ReviewStage:
         entry = {'return': n, 'round_index': index, 'findings_sent': len(failures), 'from_sha256': _sha(repo)}
         self.record['returns'].append(entry)
         mark = self._ledger_mark()
+        begin_repair_round(core.repairer)           # a return is a repair round of its own, after the engine's
         try:
             patch = core.repairer.repair(spec=spec, repo_summary=core._repair_summary(repo, failures), failures=failures)
         except Exception as exc:

@@ -50,6 +50,12 @@ class ModelOutputExhausted(ModelGatewayError):
     broken format, so the build says so (worker_tasks.failure_code: model_output_exhausted)."""
 
 
+class ModelSchemaEnforcementFailed(ModelGatewayError):
+    """HTTP 200 with stop_reason=schema_enforcement_failed (the 5.6 models): the answer does not match the JSON Schema of the
+    request and may be unfinished. It is billed and it is not an answer: it is discarded whole, never parsed, never continued
+    and never retried on the same model. The router's next route is the one bounded retry."""
+
+
 # Provider answers that mean "temporarily unable, nothing was done": the
 # request may be retried. Golden E2E #1 on Preview (2026-10-07) failed on
 # Gemini HTTP 503 "This model is currently experiencing high demand".
@@ -231,7 +237,9 @@ ANTHROPIC_NO_UPFRONT_THINKING = frozenset({'claude-sonnet-5-5'})
 # Messages API takes, and the models this gateway may send it to. A model outside the set is never sent an effort:
 # Sonnet 5.5 is held on thinking between_tools above, and an effort there would change what that route does.
 ANTHROPIC_EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
-ANTHROPIC_EFFORT_MODELS = frozenset({'claude-opus-5-5', 'claude-fable-5-2'})
+# On Opus 5.6 and Sonnet 5.6 thinking can not be turned off at all: "disabled", "between_tools" and budget_tokens are a 400,
+# so they are never in ANTHROPIC_NO_UPFRONT_THINKING and effort is their only lever.
+ANTHROPIC_EFFORT_MODELS = frozenset({'claude-opus-5-5', 'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6'})
 # An answer that is ALL thinking (stop_reason=max_tokens, no text: ModelOutputExhausted) is retried once at this effort,
 # the one documented lever that makes adaptive thinking spend less. Only for a model that takes an effort.
 EXHAUSTED_RETRY_EFFORT = 'low'
@@ -545,6 +553,12 @@ class OpenAICompatibleGateway:
                 # not an answer; it fails as the non-streaming refusal does. last_usage is already set: it is metered.
                 raise ModelGatewayError(f"model refused (stop_reason=refusal) after {len(content)} characters; "
                                         "the partial answer is not used")
+            if payload.get('stop_reason') == 'schema_enforcement_failed':
+                # Before the text is looked at: cut JSON here would otherwise read as "unfinished" and be sent to be
+                # continued, and the stitched answer used. last_usage is already set: it is metered.
+                raise ModelSchemaEnforcementFailed('the answer did not match the requested JSON schema '
+                                                   f'(stop_reason=schema_enforcement_failed) after {len(content)} characters; '
+                                                   'it is discarded')
             if not content.strip():
                 message = f"empty model response (stop_reason={payload.get('stop_reason')})"
                 raise (ModelOutputExhausted if payload.get('stop_reason') == 'max_tokens' else ModelGatewayError)(message)
