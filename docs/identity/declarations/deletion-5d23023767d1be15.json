@@ -5,7 +5,7 @@
  "reason": "NC6 (the meter counts only this reply) is now caught by test_p0_what_is_shown_again_is_counted_again: since #753 the restaurant conversation of the former expected test shows no key twice, so it could no longer catch it; the former test itself is unchanged",
  "pr": "753",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 2ab45c42 (2026-12-22)."
 }

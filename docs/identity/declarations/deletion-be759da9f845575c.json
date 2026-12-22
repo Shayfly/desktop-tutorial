@@ -5,7 +5,7 @@
  "reason": "NC16's anchor follows the changed condition of _chat_removal (row.complete or an open 'build without it?' question, #753), the same mutation; NC14, NC17, NC18 and NC25 are caught by more tests and lose none; NC15 and NC24 name new tests of the same behaviour (a protected part is never removed; restoring one of two leaves the other), because their former tests no longer catch the mutation: NC24's reaches it through the answer to the question, and NC15's now uses the newsletter's sending, which is no capability and never reaches the protection table; both former tests stay by name, with their examples changed",
  "pr": "753",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 2ab45c42 (2026-12-22)."
 }

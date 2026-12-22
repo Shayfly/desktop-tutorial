@@ -5,7 +5,7 @@
  "reason": "what the customer gives up is now recorded in two places, the removal record and the answer to 'build without it?', so the tests read both (gone()); the example of a part that must stay is the newsletter's sending, because a payment can now be given up by the answer to its own question (approved by the owner on 2026-12-22, #753), and two new tests pin that the removal record still never holds a payment and that the plan never offers its button for one; that multiplayer is not named as staying is now checked on the removal's own sentence, because the full reply names it as a part that is not built yet",
  "pr": "753",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 2ab45c42 (2026-12-22)."
 }

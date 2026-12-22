@@ -5,7 +5,7 @@
  "reason": "the test driver of the chat also returns when the only open question is 'unavailable', which since #753 is asked before the summary; the condition is widened, no check is removed",
  "pr": "753",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 2ab45c42 (2026-12-22)."
 }

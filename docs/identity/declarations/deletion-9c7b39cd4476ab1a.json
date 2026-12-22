@@ -5,7 +5,7 @@
  "reason": "the control's anchor line in supervisor.py now starts with 'elif' because the question about what blocks comes first (#753); the same mutation and the same expected tests",
  "pr": "753",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 2ab45c42 (2026-12-22)."
 }
