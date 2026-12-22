@@ -208,15 +208,24 @@
    "mutations": [
     {
      "file": "omni_prod/game_audio.py",
-     "old": "    return float(lengths[np.argmin([apart[np.rint(shifts * b).astype(int)].mean() for b in lengths])])\n",
+     "old": "    return float(lengths[at])\n",
      "new": "    return float(asked)\n"
     }
    ],
    "targets": [
-    "tests/test_google_music.py::test_a_loop_is_found_when_the_model_did_not_keep_the_tempo"
+    "tests/test_google_music.py::test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked"
    ],
    "expect_failed": [
-    "test_a_loop_is_found_when_the_model_did_not_keep_the_tempo"
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[121-120-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[121-120-chords]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[97-100-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[97-100-chords]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[120-116-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[120-116-chords]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[95-100-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[95-100-chords]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[105-100-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[105-100-chords]"
    ]
   },
   {
@@ -474,6 +483,202 @@
    ],
    "expect_failed": [
     "test_the_sample_receives_a_wav_that_was_cut_on_the_way_again_free"
+   ]
+  },
+  {
+   "id": "GM28",
+   "what": "the beat is looked for only within 2% of the tempo that was asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_audio.py",
+     "old": "TEMPO_ERROR = 0.15 ",
+     "new": "TEMPO_ERROR = 0.02 "
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked"
+   ],
+   "expect_failed": [
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[97-100-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[97-100-chords]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[120-116-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[120-116-chords]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[95-100-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[95-100-chords]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[105-100-melody]",
+    "test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked[105-100-chords]"
+   ]
+  },
+  {
+   "id": "GM29",
+   "what": "the best tempo of the window is taken also when there is no clear beat",
+   "mutations": [
+    {
+     "file": "omni_prod/game_audio.py",
+     "old": "    if not 2 < at < len(lengths) - 3 or unlike[at] > BEAT_LIMIT or others.min() - unlike[at] < BEAT_LEAD:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_a_piece_whose_beat_is_not_found_is_an_error_and_never_a_loop_off_the_beat"
+   ],
+   "expect_failed": [
+    "test_a_piece_whose_beat_is_not_found_is_an_error_and_never_a_loop_off_the_beat[melody]",
+    "test_a_piece_whose_beat_is_not_found_is_an_error_and_never_a_loop_off_the_beat[chords]",
+    "test_a_piece_whose_beat_is_not_found_is_an_error_and_never_a_loop_off_the_beat[no beat]"
+   ]
+  },
+  {
+   "id": "GM30",
+   "what": "music is paid for without the word about the licence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_music.py",
+     "old": "    if not commercial_use(env) and not sample_before_the_licence_word:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_without_the_word_about_the_licence_nothing_is_paid_and_only_the_sample_is_let_through"
+   ],
+   "expect_failed": [
+    "test_without_the_word_about_the_licence_nothing_is_paid_and_only_the_sample_is_let_through"
+   ]
+  },
+  {
+   "id": "GM31",
+   "what": "the answer is stored before the id of the paid request is recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        self.journal.record_task(idempotency_key, task)\n        self._arrived(prefix, plan, answer)\n",
+     "new": "        self._arrived(prefix, plan, answer)\n        self.journal.record_task(idempotency_key, task)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_the_id_of_a_paid_piece_is_recorded_before_anything_is_stored"
+   ],
+   "expect_failed": [
+    "test_the_id_of_a_paid_piece_is_recorded_before_anything_is_stored"
+   ]
+  },
+  {
+   "id": "GM32",
+   "what": "the journal of the sample holds the 20 USD of a game and not its own dollar",
+   "mutations": [
+    {
+     "file": "scripts/google_music_sample.py",
+     "old": "picture_cap=1, cap_usd=CAP_USD)",
+     "new": "picture_cap=1)"
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_the_sample_stops_at_its_dollar_also_when_the_price_grows_on_the_way"
+   ],
+   "expect_failed": [
+    "test_the_sample_stops_at_its_dollar_also_when_the_price_grows_on_the_way"
+   ]
+  },
+  {
+   "id": "GM33",
+   "what": "a fault of the cutter leaves without a name and without the paid piece",
+   "mutations": [
+    {
+     "file": "omni_prod/game_music.py",
+     "old": "    except Exception as exc:        # noqa: BLE001 -- a fault of the cutter",
+     "new": "    except ZeroDivisionError as exc:        # noqa: BLE001 -- a fault of the cutter"
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_a_click_is_a_named_failure_and_so_is_any_fault_of_the_cutter"
+   ],
+   "expect_failed": [
+    "test_a_click_is_a_named_failure_and_so_is_any_fault_of_the_cutter"
+   ]
+  },
+  {
+   "id": "GM34",
+   "what": "a click in silence breaks the search for a loop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_audio.py",
+     "old": "    if len(x) < 4 * RATE:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_a_click_is_a_named_failure_and_so_is_any_fault_of_the_cutter"
+   ],
+   "expect_failed": [
+    "test_a_click_is_a_named_failure_and_so_is_any_fault_of_the_cutter"
+   ]
+  },
+  {
+   "id": "GM35",
+   "what": "a very long piece is taken into memory whole",
+   "mutations": [
+    {
+     "file": "omni_prod/game_audio.py",
+     "old": "'-t', str(MAX_SECONDS), ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_a_very_long_piece_is_looked_at_only_in_its_first_part"
+   ],
+   "expect_failed": [
+    "test_a_very_long_piece_is_looked_at_only_in_its_first_part"
+   ]
+  },
+  {
+   "id": "GM36",
+   "what": "the tempo is lost when the record of the answer was not kept",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_music.py",
+     "old": " or self._stored(prefix + 'request-' + self._plan(now)['digest'] + '.json')",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_the_tempo_that_was_paid_for_is_read_from_what_was_kept"
+   ],
+   "expect_failed": [
+    "test_the_tempo_that_was_paid_for_is_read_from_what_was_kept[the request file]"
+   ]
+  },
+  {
+   "id": "GM37",
+   "what": "a line end in Google's text starts a line of its own in the log",
+   "mutations": [
+    {
+     "file": "scripts/google_music_sample.py",
+     "old": "        return ' '.join(redact(str(text).replace(key, '[KEY]')).split())",
+     "new": "        return redact(str(text).replace(key, '[KEY]'))"
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_what_the_sample_prints_is_one_line_each_and_never_calls_the_price_verified"
+   ],
+   "expect_failed": [
+    "test_what_the_sample_prints_is_one_line_each_and_never_calls_the_price_verified"
+   ]
+  },
+  {
+   "id": "GM38",
+   "what": "the sample states its price as if it were known",
+   "mutations": [
+    {
+     "file": "scripts/google_music_sample.py",
+     "old": "USD quoted (NOT VERIFIED / המחיר לא מאומת), cap",
+     "new": "USD quoted, cap"
+    }
+   ],
+   "targets": [
+    "tests/test_google_music.py::test_what_the_sample_prints_is_one_line_each_and_never_calls_the_price_verified"
+   ],
+   "expect_failed": [
+    "test_what_the_sample_prints_is_one_line_each_and_never_calls_the_price_verified"
    ]
   }
  ]

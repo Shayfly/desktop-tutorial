@@ -23,6 +23,7 @@ from . import game_audio as A
 from .game_video import MODES, Studio, VideoError, bought, music_prefix
 
 log = logging.getLogger(__name__)
+NO_LICENCE = "music needs OMNI_GOOGLE_MUSIC_COMMERCIAL_USE=true: the owner has not confirmed Google's terms for commercial use"
 GENRES = {
     'arcade': 'bright retro arcade electronics: square-wave melody, round synth bass, crisp electronic drums',
     'orchestral': 'full cinematic orchestra: driving low strings, bold brass, deep taiko drums, high woodwind runs',
@@ -100,12 +101,17 @@ def music_enabled(account_id, env=None) -> bool:
     if not owner_account(account_id):
         return False
     if not commercial_use(env):
-        raise RuntimeError("OMNI_GAME_MUSIC=owner needs OMNI_GOOGLE_MUSIC_COMMERCIAL_USE=true: the owner has not confirmed Google's terms for commercial use")
+        raise RuntimeError(NO_LICENCE)
     return True
 
 
-def open_band(build_id: str, *, env, journal, artifact_store, urlopen=None, **wait) -> Studio:
-    """The provider the deployment chose for music (OMNI_MEDIA_PROVIDER_SONG), or a loud error. `journal` is game_video.budget_journal's."""
+def open_band(build_id: str, *, env, journal, artifact_store, urlopen=None, sample_before_the_licence_word: bool = False, **wait) -> Studio:
+    """The provider the deployment chose for music (OMNI_MEDIA_PROVIDER_SONG), or a loud error. `journal` is game_video.budget_journal's.
+    Nothing is paid for without the owner's word about the licence. The one exception, by its name, is scripts/google_music_sample.py: the owner
+    starts it himself, after reading the terms its form points at, to hear what he is deciding about; its pieces go into no game."""
+    from .providers.google_music import commercial_use
+    if not commercial_use(env) and not sample_before_the_licence_word:
+        raise RuntimeError(NO_LICENCE)
     from .intelligence.media_providers import media_registry, resolve
     from .providers.google_music import GoogleMusicProvider
     registry = media_registry([GoogleMusicProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=wait.get('sleep'))])
@@ -123,27 +129,40 @@ def description(role: str, brief: Brief) -> str:
                      LOOP.format(bpm=bpm) if loops else f'{bpm} BPM.', 'An original composition. About 45 seconds.'])
 
 
-def buy(band: Studio, *, role: str, prompt: str):
-    """The file as Google made it: (wav, seconds, quoted, request id, reused). Every failure is a VideoError."""
+def _requirement(role: str, prompt: str):
     from .capabilities import CapabilityRequirement
     from .providers.google_music import CAPABILITY
+    return CapabilityRequirement(id=f'game-music-{role}', key=CAPABILITY, purpose='music of the game', required=False, constraints={'prompt': prompt})
+
+
+def buy(band: Studio, *, role: str, prompt: str):
+    """The file as Google made it: (wav, seconds, quoted, request id, reused). Every failure is a VideoError."""
     if band is None:
         raise VideoError('input', 'music is not on for this build (OMNI_GAME_MUSIC)')
     if not A.ready():           # before the money, not after it
         raise VideoError('no_ffmpeg', 'ffmpeg is not installed here: a piece could not be cut, so none was asked for')
-    requirement = CapabilityRequirement(id=f'game-music-{role}', key=CAPABILITY, purpose='music of the game', required=False, constraints={'prompt': prompt})
-    result, handle, quoted, reused = bought(band, requirement, music_prefix(band.build_id) + role)
+    result, handle, quoted, reused = bought(band, _requirement(role, prompt), music_prefix(band.build_id) + role)
     return result.payloads[0].data, result.artifacts[0].metadata['seconds'], quoted, handle.provider_task_id, reused
 
 
 def _paid_tempo(band: Studio, role: str, brief: Brief) -> int:
     """The tempo of the piece that was paid for: a later brief may ask for another one and still gets the first piece."""
-    asked = band.provider.asked(music_prefix(band.build_id) + role)
+    asked = band.provider.asked(music_prefix(band.build_id) + role, _requirement(role, description(role, brief)))
     found = re.search(r'exactly (\d+) BPM', asked or '')
     if found is None:
         log.warning('GAME_MUSIC_TEMPO_UNKNOWN build=%s role=%s: cut at the tempo of the present brief', band.build_id, role)
         return tempo(role, brief)
     return int(found[1])
+
+
+def cut(role: str, data: bytes, how):
+    """`how` over the sound of a paid file. Whatever goes wrong leaves as VideoError 'unusable' with the file in it: it is paid for."""
+    try:
+        return how(A.decode(data))
+    except A.AudioError as exc:
+        raise VideoError('unusable', f'{role}: {exc}', data=data) from None
+    except Exception as exc:        # noqa: BLE001 -- a fault of the cutter must not hide the piece that was paid for
+        raise VideoError('unusable', f'{role}: the sound could not be cut ({type(exc).__name__}: {exc})', data=data) from exc
 
 
 def make_piece(band: Studio, *, role: str, brief: Brief) -> Piece:
@@ -153,9 +172,5 @@ def make_piece(band: Studio, *, role: str, brief: Brief) -> Piece:
     if role not in ROLES:
         raise VideoError('input', f'a piece is one of {list(ROLES)}, not {role!r}')
     data, seconds, quoted, request_id, reused = buy(band, role=role, prompt=description(role, brief))
-    try:
-        x = A.decode(data)
-        sound = A.make_loop(x, bpm=_paid_tempo(band, role, brief)) if ROLES[role][2] else A.make_sting(x)
-    except A.AudioError as exc:
-        raise VideoError('unusable', f'{role}: {exc}', data=data) from None
+    sound = cut(role, data, lambda x: A.make_loop(x, bpm=_paid_tempo(band, role, brief)) if ROLES[role][2] else A.make_sting(x))
     return Piece(role, sound, data, seconds, quoted, PRICES[MODEL].verified, request_id, reused)

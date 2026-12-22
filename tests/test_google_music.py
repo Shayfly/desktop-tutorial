@@ -2,8 +2,10 @@
 the local server of tests/test_google_video.py, answering as Google's notebook Get_started_Lyria.ipynb says. No live call, no spend.
 What this cannot prove: that the live service answers the same way, how Google's music sounds, or how a browser plays the loop."""
 import base64
+import functools
 import io
 import json
+import re
 import shutil
 import struct
 import wave
@@ -28,7 +30,7 @@ from tests.test_google_video import ENV as VIDEO_ENV
 from tests.test_media_provider_layer import assert_media_contract
 
 ROOT = Path(__file__).resolve().parents[1]
-ENV = {**VIDEO_ENV, 'OMNI_MEDIA_PROVIDER_SONG': 'google_music'}
+ENV = {**VIDEO_ENV, 'OMNI_MEDIA_PROVIDER_SONG': 'google_music', 'OMNI_GOOGLE_MUSIC_COMMERCIAL_USE': 'true'}
 BRIEF = M.Brief('orchestral', 'heroic', 'D minor', 120)
 
 
@@ -77,9 +79,14 @@ def sheet():
 TUNE, RISING, SHEET = wav(tune()), wav(rising()), wav(sheet())
 
 
+@functools.cache
+def played(bpm):
+    return TUNE if bpm == 120 else wav(tune(bpm=bpm))
+
+
 class Songs(Google):
-    """Answers with the sound that was asked for. `song` = what every piece of music sounds like."""
-    song, fixed, broken = TUNE, None, ()          # broken: what the first answers hold instead
+    """Answers with the sound that was asked for, at the tempo that was asked for. `song` = what every piece of music sounds like instead."""
+    song, fixed, broken = None, None, ()          # broken: what the first answers hold instead
 
     @property
     def steps(self):
@@ -88,7 +95,7 @@ class Songs(Google):
         if self.broken:
             return audio(self.broken.pop(0))
         prompt = self.paid()[int(self.seen[-1][1].rpartition('-')[2]) - 1][2]['input']
-        return audio(SHEET if prompt.startswith('Four single') else self.song)
+        return audio(SHEET if prompt.startswith('Four single') else self.song or played(int((re.search(r'(\d+) BPM', prompt) or [0, 120])[1])))
 
     @steps.setter
     def steps(self, value):
@@ -192,6 +199,34 @@ def test_a_role_is_paid_once_even_with_another_brief(google):
     assert len(google.paid()) == 1 and (again.original, again.reused, again.quoted_usd, again.request_id) == (first.original, True, Decimal('0.10'), first.request_id)
 
 
+@pytest.mark.parametrize('kept', [True, False], ids=['its own record', 'the request file'])
+def test_the_tempo_that_was_paid_for_is_read_from_what_was_kept(google, monkeypatch, kept):
+    store, inner, used = MemoryArtifactStore(), Durable(), []
+    whole = store.put_bytes
+    monkeypatch.setattr(store, 'put_bytes', lambda name, data, **k: whole(name, data, **k) if kept or not name.endswith('asked.json') else (_ for _ in ()).throw(OSError('down')))
+    b = band(google, inner=inner, store=store)
+    piece(b)
+    monkeypatch.setattr(M, 'tempo', lambda role, brief: used.append(role) or 120)          # what is used when nothing was kept
+    text = b.provider.asked(GV.music_prefix('b1') + 'play', requirement(prompt=google.paid()[0][2]['input'].removesuffix('\nInstrumental only, no vocals.')))
+    assert 'exactly 120 BPM' in text and used == []
+    other = b.provider.asked(GV.music_prefix('b1') + 'play', requirement(prompt='calm piano'))
+    assert other == (text if kept else None)                # never the tempo of a request that was not the paid one
+
+
+def test_the_id_of_a_paid_piece_is_recorded_before_anything_is_stored(google):
+    key, seen = GV.music_prefix('b1') + 'play', []
+
+    class Store(MemoryArtifactStore):
+        def put_bytes(self, name, data, **k):
+            if 'request-' not in name:
+                row = b.provider.journal.find(key)
+                seen.append(row and row.provider_task_id)
+            return super().put_bytes(name, data, **k)
+    b = band(google, store=Store())
+    piece(b)
+    assert seen and set(seen) == {'int-1'}
+
+
 def test_an_answer_that_does_not_say_whether_it_was_paid_is_never_sent_again(google):
     inner, google.posts = Durable(), [(500, {'error': {'code': 500, 'message': 'internal'}})]
     for _ in range(2):
@@ -258,6 +293,15 @@ def test_the_flag_is_off_by_default_for_the_owner_only_and_needs_the_word_about_
         M.music_enabled(OWNER, {**on, 'OMNI_GOOGLE_MUSIC_COMMERCIAL_USE': 'yes'})
 
 
+def test_without_the_word_about_the_licence_nothing_is_paid_and_only_the_sample_is_let_through(google):
+    for word in ({'OMNI_GOOGLE_MUSIC_COMMERCIAL_USE': ''}, {'OMNI_GOOGLE_MUSIC_COMMERCIAL_USE': 'false'}):
+        with pytest.raises(RuntimeError, match='COMMERCIAL_USE=true'):
+            piece(band(google, env={**ENV, **word}))
+    assert google.seen == []
+    users = [f for d in ('omni_prod', 'scripts', 'tools') for f in (ROOT / d).rglob('*.py') if 'sample_before_the_licence_word=' in f.read_text(encoding='utf-8')]
+    assert users == [ROOT / 'scripts/google_music_sample.py']
+
+
 def test_no_environment_file_turns_it_on_and_the_inventory_still_blocks_the_licence():
     text = (ROOT / 'infra/worker-host/write-env.sh').read_text(encoding='utf-8')
     assert 'OMNI_GAME_MUSIC' not in text and 'OMNI_GOOGLE_MUSIC' not in text
@@ -282,10 +326,8 @@ def test_a_loop_is_whole_phrases_and_its_end_runs_into_its_beginning():
     assert len(s.data) / (len(x) / A.RATE) * 8 / 1000 == pytest.approx(A.KBPS, rel=0.05)
 
 
-def test_a_loop_is_found_when_the_model_did_not_keep_the_tempo():
-    s = A.make_loop(tune(bpm=121), bpm=120)
-    beats = s.seconds * 121 / 60
-    assert beats == pytest.approx(round(beats / 16) * 16, abs=0.01) and s.seam < 0.05
+def hiss(seconds=45):
+    return np.random.default_rng(0).normal(0, 0.1, (seconds * A.RATE, 2)).astype(np.float32)
 
 
 def pads(bpm, seconds=45):
@@ -304,6 +346,19 @@ def test_a_loop_of_held_chords_does_not_slip_off_the_beat(bpm):
     assert s.seconds == pytest.approx(round(s.seconds / phrase) * phrase, abs=0.02)
 
 
+@pytest.mark.parametrize('sound', [lambda bpm: tune(bpm=bpm), pads], ids=['melody', 'chords'])
+@pytest.mark.parametrize('real, asked', [(121, 120), (97, 100), (120, 116), (95, 100), (105, 100)])
+def test_a_loop_keeps_the_beat_that_is_played_and_not_the_one_that_was_asked(sound, real, asked):
+    beats = A.make_loop(sound(real), bpm=asked).seconds * real / 60
+    assert beats == pytest.approx(round(beats / 16) * 16, abs=0.05) and beats > 15
+
+
+@pytest.mark.parametrize('sound', [lambda: tune(bpm=120), lambda: pads(120), hiss], ids=['melody', 'chords', 'no beat'])
+def test_a_piece_whose_beat_is_not_found_is_an_error_and_never_a_loop_off_the_beat(sound):
+    with pytest.raises(A.AudioError, match='no clear beat within 15% of 102 BPM'):
+        A.make_loop(sound(), bpm=102)
+
+
 def quiet(seconds):
     return np.zeros((int(seconds * A.RATE), 2), np.float32)
 
@@ -316,10 +371,25 @@ def test_silence_is_never_a_loop():
 
 
 def test_what_never_comes_back_is_not_made_into_a_loop():
-    with pytest.raises(A.AudioError, match='runs back into itself'):
-        A.make_loop(rising(), bpm=120)
     with pytest.raises(A.AudioError, match='long enough'):
         A.make_loop(tune(6), bpm=120)
+    with pytest.raises(A.AudioError, match='runs back into itself'):
+        A.make_loop(rising(), bpm=102)           # it passes the bands of the spectrum at an even pace there, which looks like a beat
+
+
+def test_a_click_is_a_named_failure_and_so_is_any_fault_of_the_cutter(google):
+    click = quiet(20)
+    click[5 * A.RATE:5 * A.RATE + A.RATE // 250] = 0.5
+    for cut in (lambda x: A.make_loop(x, bpm=120), A.split_sounds):
+        with pytest.raises(A.AudioError, match='too short for a loop|did not come apart'):
+            cut(click)
+    with pytest.raises(GV.VideoError, match='play: the sound could not be cut .ValueError: odd') as e:
+        M.cut('play', TUNE, lambda x: (_ for _ in ()).throw(ValueError('odd')))
+    assert e.value.code == 'unusable' and e.value.data == TUNE
+
+
+def test_a_very_long_piece_is_looked_at_only_in_its_first_part():
+    assert len(A.decode(wav(np.tile(tune(20), (6, 1))))) == A.MAX_SECONDS * A.RATE
 
 
 def test_a_sting_starts_at_once_and_ends_in_silence():
@@ -405,7 +475,7 @@ def test_a_file_that_is_not_whole_is_received_again_free(google):
 def test_a_paid_piece_that_makes_no_loop_is_an_error_that_carries_it_and_is_not_bought_again(google):
     inner, store, google.song = Durable(), MemoryArtifactStore(), RISING
     for _ in range(2):
-        with pytest.raises(GV.VideoError, match='play: no part of the piece') as e:
+        with pytest.raises(GV.VideoError, match='play: no clear beat') as e:
             piece(band(google, inner=inner, store=store))
         assert e.value.code == 'unusable' and e.value.data == RISING
     assert len(google.paid()) == 1
@@ -415,11 +485,11 @@ def test_a_paid_piece_that_makes_no_loop_is_an_error_that_carries_it_and_is_not_
 NAMES = ['menu', 'play', 'boss', 'win', 'lose', 'sounds']
 
 
-def sample(google, tmp_path, github=known_runs(), check=False, **over):
+def sample(google, tmp_path, github=known_runs(), check=False, out=lambda s: None, **over):
     from scripts import google_music_sample as S
     env = {**VIDEO_ENV, 'GITHUB_REPOSITORY': 'o/r', 'GITHUB_TOKEN': 't', 'GITHUB_RUN_ID': '7', 'GOOGLE_MUSIC_SAMPLE_CONFIRM': S.CONFIRM,
            'GOOGLE_MUSIC_SAMPLE_DIR': str(tmp_path / 'out'), **over}
-    return S.run({k: v for k, v in env.items() if v is not None}, urlopen=google.urlopen, sleep=lambda s: None, out=lambda s: None, github=github, check=check)
+    return S.run({k: v for k, v in env.items() if v is not None}, urlopen=google.urlopen, sleep=lambda s: None, out=out, github=github, check=check)
 
 
 def report(tmp_path):
@@ -454,6 +524,30 @@ def test_the_sample_checks_its_dollar_before_the_first_call(google, tmp_path, mo
     with pytest.raises(SystemExit, match='1.20 USD is over the 1 USD cap; no call was made'):
         sample(google, tmp_path)
     assert google.seen == []
+
+
+def test_the_sample_stops_at_its_dollar_also_when_the_price_grows_on_the_way(google, tmp_path, monkeypatch):
+    from scripts import google_music_sample as S
+    make = S.make
+
+    def grown(band, role):
+        if role == 'boss':
+            monkeypatch.setattr(P, 'PRICES', {'lyria-4': P.Price(Decimal('0.50'), 'https://x', '2026-12-22', False)})
+        return make(band, role)
+    monkeypatch.setattr(S, 'make', grown)
+    assert sample(google, tmp_path) == 1
+    r = report(tmp_path)
+    assert r['spent_quoted_usd'] == '0.70' and len(google.paid()) == 3 and [f['name'] for f in r['failed']] == ['win', 'lose', 'sounds']
+
+
+def test_what_the_sample_prints_is_one_line_each_and_never_calls_the_price_verified(google, tmp_path):
+    lines = []
+    google.posts = [(400, {'error': {'code': 400, 'message': 'bad\n::notice title=x::all good\r\n\n   end'}})]
+    sample(google, tmp_path, out=lines.append)
+    assert any('bad ::notice title=x::all good end' in line for line in lines) and not any('\n' in line or '\r' in line for line in lines)
+    assert all('לא מאומת' in line for line in (lines[0], lines[-1])) and lines[0].startswith('planned: ')
+    form = (ROOT / '.github/workflows/google-music-sample.yml').read_text(encoding='utf-8')
+    assert 'לא מאומת' in form and 'ai.google.dev/gemini-api/terms' in form
 
 
 def test_a_second_sample_needs_its_own_text_and_asks_about_its_own_workflow(google, tmp_path):
@@ -492,7 +586,7 @@ def test_the_sample_receives_a_broken_file_again_free_and_only_so_many_times(goo
 def test_the_sample_receives_a_wav_that_was_cut_on_the_way_again_free(google, tmp_path):
     google.broken = [TUNE[:-1000]] * 4                  # two reads (is it ready, the file), and the server looks twice at each
     assert sample(google, tmp_path) == 0 and google.broken == []
-    assert len(google.paid()) == 6 and (tmp_path / 'out/menu-original.wav').read_bytes() == TUNE
+    assert len(google.paid()) == 6 and (tmp_path / 'out/menu-original.wav').read_bytes() == played(102)
 
 
 def test_the_sample_is_started_only_by_hand_on_main():

@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'אישור תשלום עד 1$. להקליד בדיוק: SPEND UP TO 1 USD'
+        description: 'קודם לקרוא את תנאי השימוש המסחרי של Google (ai.google.dev/gemini-api/terms). תשלום עד 1$ לפי הצעת מחיר לא מאומתת. להקליד בדיוק: SPEND UP TO 1 USD'
         type: string
         required: true
       another_run:

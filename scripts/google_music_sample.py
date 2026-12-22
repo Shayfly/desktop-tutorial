@@ -62,10 +62,7 @@ def make(band, role) -> tuple[bytes, float, str, list]:
         piece = M.make_piece(band, role=role, brief=BRIEF)
         return piece.original, piece.original_seconds, piece.request_id, [piece.sound]
     wav, seconds, _quoted, request_id, _reused = M.buy(band, role=role, prompt=SOUNDS_PROMPT)
-    try:
-        return wav, seconds, request_id, A.split_sounds(A.decode(wav))
-    except A.AudioError as exc:
-        raise GV.VideoError('unusable', f'{role}: {exc}', data=wav) from None
+    return wav, seconds, request_id, M.cut(role, wav, A.split_sounds)
 
 
 def page(report, folder) -> str:
@@ -81,7 +78,7 @@ def page(report, folder) -> str:
     return ('<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>דוגמת מוזיקה ראשונה</title>'
             '<style>body{font-family:sans-serif;margin:16px;background:#fff;color:#111}section{border-top:1px solid #ccc;padding:8px 0}audio{width:100%}'
             'button{font:inherit;min-height:48px;margin:4px 0;padding:0 16px;display:block}</style>'
-            f'<h1>דוגמת מוזיקה ראשונה</h1><p>הצעת מחיר: {report["spent_quoted_usd"]}$ (המחיר לא אומת בדף המחירים של גוגל)</p><button id="stop">עצור</button>{"".join(rows)}'
+            f'<h1>דוגמת מוזיקה ראשונה</h1><p>הצעת מחיר: {report["spent_quoted_usd"]}$ (המחיר לא מאומת: לא נקרא בדף המחירים של גוגל)</p><button id="stop">עצור</button>{"".join(rows)}'
             + (f'<h2>לא נוצר</h2><ul>{failed}</ul>' if failed else '') +
             '<script>var c,s;function stop(){if(s){s.stop();s=null}}document.getElementById("stop").onclick=stop;'
             'document.querySelectorAll("button[data-mp3]").forEach(function(b){b.onclick=function(){c=c||new (window.AudioContext||window.webkitAudioContext)();c.resume();stop();'
@@ -109,10 +106,11 @@ def run(env, *, urlopen=None, sleep=time.sleep, out=print, github=request.urlope
     inner = MemorySubmissionJournal()
     inner.durable = True            # for this one process: nothing is resumed after it ends
     journal = GV.budget_journal(inner, build_id=BUILD, env=cfg, picture_cap=1, cap_usd=CAP_USD)
-    band = M.open_band(BUILD, env=cfg, journal=journal, artifact_store=MemoryArtifactStore(), urlopen=urlopen, sleep=sleep)
+    band = M.open_band(BUILD, env=cfg, journal=journal, artifact_store=MemoryArtifactStore(), urlopen=urlopen, sleep=sleep,
+                       sample_before_the_licence_word=True)
     planned = sum((band.provider.quote(CapabilityRequirement(f'sample-{r}', CAPABILITY, 'the first music sample', True, constraints={'prompt': p})).maximum_cost_usd
                    for r, p in PROMPTS.items()), Decimal('0'))
-    out(f'planned: {len(PROMPTS)} pieces, {planned} USD quoted, cap {CAP_USD} USD')
+    out(f'planned: {len(PROMPTS)} pieces, {planned} USD quoted (NOT VERIFIED / המחיר לא מאומת), cap {CAP_USD} USD of quotes')
     if planned > CAP_USD:
         raise SystemExit(f'REFUSED: {planned} USD is over the {CAP_USD} USD cap; no call was made')
     if check:
@@ -120,7 +118,7 @@ def run(env, *, urlopen=None, sleep=time.sleep, out=print, github=request.urlope
     began = time.monotonic()
 
     def clean(text):
-        return redact(str(text).replace(key, '[KEY]'))
+        return ' '.join(redact(str(text).replace(key, '[KEY]')).split())       # one line: a line end in Google's text could start a workflow command
     folder = pathlib.Path(env.get('GOOGLE_MUSIC_SAMPLE_DIR') or 'google-music-sample')
     folder.mkdir(parents=True, exist_ok=True)
     report = {'planned_usd': str(planned), 'cap_usd': str(CAP_USD), 'price_verified': False, 'brief': vars(BRIEF), 'prompts': PROMPTS,
@@ -168,7 +166,7 @@ def run(env, *, urlopen=None, sleep=time.sleep, out=print, github=request.urlope
             out(f'::notice title=google-music-sample {role}::{note}; game: {[(g["seconds"], g["bytes"], g["seam"]) for g in game]}')
             save()
             break
-    out(f'::notice title=google-music-sample::{len(report["files"])} pieces, {len(report["failed"])} failed, {report["spent_quoted_usd"]} USD quoted ({CAPABILITY})')
+    out(f'::notice title=google-music-sample::{len(report["files"])} pieces, {len(report["failed"])} failed, {report["spent_quoted_usd"]} USD quoted (NOT VERIFIED / המחיר לא מאומת) ({CAPABILITY})')
     return 1 if report['failed'] else 0
 
 

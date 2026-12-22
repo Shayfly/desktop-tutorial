@@ -25,7 +25,12 @@ HOP, FRAME = 480, 1024          # 10 ms
 # published samples of 20 s at tempos we guessed, once 0.67 (2026-12-22); 0.68 on a tone that only rises and never comes back.
 SEAM_LIMIT = 0.65
 MAX_SOUNDS = 12
-TEMPO_ERROR = 0.02              # how far from the asked tempo the piece may be
+TEMPO_ERROR = 0.15              # how far from the asked tempo the beat is looked for; wider would take in 4/5 and 6/5 of it
+# The beat is there when seven of ten of its multiples find the piece like itself: at most this share of what any two moments give (1.0 = no beat), and
+# better by BEAT_LEAD than every other tempo. An ESTIMATE (2026-12-22): right tempos gave up to 0.86, wrong ones 0.90 and more, on made sounds and on one of
+# Google's two published samples; the other has no beat this can find.
+BEAT_LIMIT, BEAT_LEAD = 0.88, 0.04
+MAX_SECONDS = 90                # of a piece that is looked at: 45 are asked for, and five minutes would take a gigabyte
 SILENT = 0.003                  # of the piece's own peak (-50 dB)
 
 
@@ -62,8 +67,8 @@ def _ffmpeg(args, data=None) -> bytes:
 
 
 def decode(data: bytes) -> np.ndarray:
-    """(samples, 2) floats at RATE."""
-    raw = _ffmpeg(['-i', 'pipe:0', '-f', 's16le', '-ac', '2', '-ar', str(RATE), 'pipe:1'], data)
+    """(samples, 2) floats at RATE, of the first MAX_SECONDS."""
+    raw = _ffmpeg(['-i', 'pipe:0', '-t', str(MAX_SECONDS), '-f', 's16le', '-ac', '2', '-ar', str(RATE), 'pipe:1'], data)
     x = np.frombuffer(raw[:len(raw) // 4 * 4], '<i2').reshape(-1, 2).astype(np.float32) / 32768
     if len(x) < RATE // 10 or np.abs(x).max() < 0.001:
         raise AudioError('there is no sound in the file')
@@ -109,24 +114,33 @@ def _apart(f: np.ndarray) -> np.ndarray:
     return (power[n] - power[shifts] + power[n - shifts] - 2 * same) / ((n - shifts) * f.shape[1])
 
 
-def _beat(apart: np.ndarray, bpm: int) -> float:
-    """The length of a beat in hops, as the piece plays it: near the asked tempo (the model keeps it only about right), the one whose every
-    multiple finds the piece like itself. One second around the seam cannot tell this; the whole piece can."""
-    asked = 60 / bpm * RATE / HOP
-    shifts = np.arange(1, max(2, int(len(apart) * 0.6 / asked)))
+def _beat(f: np.ndarray, bpm: int) -> float:
+    """The length of a beat in hops, as the piece plays it: near the asked tempo (the model keeps it only about right), the one whose multiples find
+    the starts of the notes again and again. One second around the seam cannot tell this; the whole piece can. A piece with no clear beat there is an
+    AudioError: a loop off the beat stumbles at every repeat."""
+    starts = np.maximum(np.diff(f, axis=0, prepend=f[:1]), 0)
+    smooth = np.hanning(7) / np.hanning(7).sum()
+    apart = _apart(np.apply_along_axis(lambda band: np.convolve(band, smooth, 'same'), 0, starts))
+    asked, reach = 60 / bpm * RATE / HOP, int(len(apart) * 0.6)
     lengths = asked * np.arange(1 - TEMPO_ERROR, 1 + TEMPO_ERROR, 0.0002)
-    return float(lengths[np.argmin([apart[np.rint(shifts * b).astype(int)].mean() for b in lengths])])
+    times = np.arange(1, max(2, int(reach / lengths[-1])))
+    unlike = np.array([np.quantile(apart[np.rint(times * b).astype(int)], 0.7) for b in lengths]) / max(float(apart[30:reach].mean()), 1e-9)
+    at = int(np.argmin(unlike))
+    others = unlike[np.abs(lengths / lengths[at] - 1) > 0.02]
+    if not 2 < at < len(lengths) - 3 or unlike[at] > BEAT_LIMIT or others.min() - unlike[at] < BEAT_LEAD:
+        raise AudioError(f'no clear beat within {TEMPO_ERROR:.0%} of {bpm} BPM (best {6000 / lengths[at]:.1f} BPM at {unlike[at]:.2f}, next {others.min():.2f})')
+    return float(lengths[at])
 
 
 def make_loop(x: np.ndarray, *, bpm: int, longest: float = LOOP_SECONDS) -> Sound:
     """The stretch of whole 4-bar phrases, at most `longest` seconds and with no silence of a second in it, whose end runs into its beginning best."""
     heard = np.flatnonzero(_loud(x, SILENT))
     x = x[heard[0] * HOP:(heard[-1] + 1) * HOP]
+    if len(x) < 4 * RATE:
+        raise AudioError(f'the piece is too short for a loop ({len(x) / RATE:.1f} seconds of sound)')
     mono = x.mean(axis=1)
     f, near, best = _features(mono), 50, None           # half a second on each side of the seam is compared
-    if len(f) < 4 * near:
-        raise AudioError(f'the piece is too short for a loop ({len(x) / RATE:.1f} seconds)')
-    phrase = 16 * _beat(_apart(f), bpm)
+    phrase = 16 * _beat(f, bpm)
     counts = [n for n in range(1, 9) if n * phrase * HOP / RATE <= longest]
     counts = [n for n in counts if n * phrase * HOP / RATE >= longest / 2] or counts[-1:]
     if not counts:

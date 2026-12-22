@@ -113,9 +113,11 @@ class GoogleMusicProvider(GoogleVideoProvider):
         except GoogleVideoRefused:
             pass            # the id is recorded: collect asks for the same piece again, free, and says what is wrong with it
 
-    def asked(self, idempotency_key: str) -> str | None:
-        """The text of the request that was paid for under this key, whatever is asked now; None when it was not kept."""
-        raw = self._stored(self._prefix(idempotency_key) + 'asked.json')
+    def asked(self, idempotency_key: str, now) -> str | None:
+        """The text of the request that was paid for under this key, whatever is asked `now` (a requirement). When it was not kept: the present text,
+        if its own request file, written before the payment, is there. None when neither is."""
+        prefix = self._prefix(idempotency_key)
+        raw = self._stored(prefix + 'asked.json') or self._stored(prefix + 'request-' + self._plan(now)['digest'] + '.json')
         return None if raw is None else json.loads(raw)['prompt']
 
     def _facts(self, data) -> dict:
