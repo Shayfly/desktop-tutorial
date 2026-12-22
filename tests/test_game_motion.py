@@ -340,13 +340,32 @@ def test_a_refused_motion_leaves_a_log_line_and_the_build_goes_on(monkeypatch, c
 
 
 # ---- review of #905 (B1, B4, S1, S2, S3, S5, the hero of a photo) --------------------------------------------------------------------------------------
-def test_a_game_too_big_for_the_repository_asks_nothing_and_says_why(monkeypatch):
+def test_a_game_too_big_for_the_repository_buys_by_priority_while_there_is_room_and_says_what_was_left_out(monkeypatch):
     art, p = art_of(*FULL, stages=2), use(monkeypatch, FakeVideo())
-    art.files['assets/148ai-big.webp'] = (b'x' * 5_600_000, 'image/webp')           # 7.5 M characters of pictures: the videos cannot fit in what is left of 8 M
+    art.files['assets/148ai-big.webp'] = (b'x' * 4_200_000, 'image/webp')           # 5.6 M characters of pictures: some of the videos fit in what is left of 8 M, not all
     GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
-    assert p.calls == [] and art.motions == {} and art.live == {}
     v = art.report['video']
-    assert 'no clip was asked' in v['blocked'] and v['worst_case_chars'] > v['room_chars']
+    asked = [c['role'] for c in p.calls]
+    assert 0 < len(asked) < 17 and asked[0].startswith('pilot') and 'blocked' not in v          # the hero first
+    left = v['not_asked']
+    assert left and {'stage': 0} in left and 'were not asked' in v['not_asked_reason'] and v['worst_case_chars'] <= v['room_chars']
+    assert not any(c['role'].startswith('dragon') for c in p.calls) or all({'stage': n} in left for n in (0, 1))          # a background never takes the place of a character
+
+
+def test_a_game_with_no_room_at_all_asks_nothing_and_says_why(monkeypatch):
+    art, p = art_of(*FULL, stages=2), use(monkeypatch, FakeVideo())
+    art.files['assets/148ai-big.webp'] = (b'x' * 5_600_000, 'image/webp')
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
+    assert p.calls == [] and art.motions == {} and 'were not asked' in art.report['video']['blocked']
+
+
+def test_the_customers_pictures_and_the_pictures_still_to_come_are_counted_before_the_first_clip(monkeypatch):
+    art, p = art_of(('pilot', 'hero'), stages=1), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves'], held_chars=7_000_000)           # the customer's attached pictures (builder._photo_chars)
+    assert p.calls == [] and 'were not asked' in art.report['video']['blocked']
+    art2, p2 = art_of(('pilot', 'hero'), stages=1), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art2, looks=LOOKS, backgrounds=['a flag waves'])
+    assert len(p2.calls) == 8 and art2.report['video']['room_chars'] == GM.room_chars(art2) - GM.REPAIR_PICTURES * 213_334          # the room of 5 more drawings is kept
 
 
 def test_a_game_that_fits_asks_and_reports_its_room(monkeypatch):
@@ -482,10 +501,10 @@ def test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads():
     from omni_prod.game_free import builder as B
     from types import SimpleNamespace
     art = art_of(('pilot', 'hero'), stages=0)
-    art.report['video'] = {'blocked': 'the videos of this game can take 5,000,000 characters and 1,000 are left: no clip was asked'}
+    art.report['video'] = {'blocked': 'the videos of this game can take 5,000,000 characters and 1,000 are left: 17 clip(s) were not asked'}
     art.report['motions_failed'] = [{'role': 'pilot', 'motion': 'hit', 'reason': 'x'}]
     text = B._art_warning(SimpleNamespace(art=art))
-    assert 'VIDEO WARNING' in text and 'no clip was asked' in text and '1 motion(s)' in text
+    assert 'VIDEO WARNING' in text and 'were not asked' in text and '1 motion(s)' in text
     assert B._art_warning(SimpleNamespace(art=art_of(('pilot', 'hero'), stages=0))) == ''
 
 
@@ -556,3 +575,22 @@ def test_a_live_background_keeps_its_orientation_and_is_cut_to_1280_by_720_eithe
         live = GM.make_live_background(mp4_of(frames, fps=12), stage=0)
         got = probe_mp4(live.mp4)
         assert (got['width'], got['height']) == want, (size, got)
+
+
+def test_the_body_stays_where_it_stood_when_the_reach_of_a_strike_widens_the_frame_and_the_standing_height_is_the_clips_own():
+    strike = GM.make_motion(mp4_of(_strike()), role='rival', motion='strike-a', loop=False, in_place=False)
+    still = GM.make_motion(mp4_of([frame(extra=lambda d, i=i: d.rectangle((156, 100, 160 + (i % 3) * 14, 112), fill=(220, 120, 40))) for i in range(24)]), role='rival', motion='hit', loop=True, in_place=True)
+    assert 0.15 < strike.ax < 0.3 and 0.25 < still.ax < 0.4, (strike.ax, still.ax)              # the legs stood at x=128 of a frame that runs from the back (100) to the end of the reach (236, or 188 for a short one)
+    assert 150 <= strike.ref_h <= 170 and 150 <= still.ref_h <= 170, (strike.ref_h, still.ref_h)          # the standing figure, 160 px tall (head included) in the clip's own pixels, whatever the box of the motion was
+    assert strike.report['ax'] == strike.ax and strike.report['ref_h'] == strike.ref_h
+
+
+def test_a_jump_stands_on_one_line_in_its_strip_the_game_lifts_the_character_not_the_strip():
+    def up(i):
+        lift = [0, 0, 3, 9, 18, 25, 18, 9, 3, 0, 0, 0][i % 12]
+        return frame(box=(100, 60 - lift, 156, 200 - lift), extra=lambda d: d.rectangle((100 - lift * 3, 100 - lift, 100, 112 - lift), fill=(220, 120, 40)))
+    jump = GM.make_motion(mp4_of([up(i) for i in range(24)]), role='pilot', motion='jump', loop=False, in_place=False)
+    from PIL import Image
+    strip = Image.open(io.BytesIO(jump.strip)).convert('RGBA')
+    bottoms = [strip.crop((i * jump.fw, 0, (i + 1) * jump.fw, jump.fh)).getchannel('A').getbbox()[3] for i in range(jump.frames)]
+    assert max(bottoms) - min(bottoms) <= 2, bottoms

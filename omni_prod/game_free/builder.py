@@ -323,6 +323,15 @@ def _ensure_sprites(state: 'FreeState'):
                 state.art.report.setdefault('failed', []).append({'role': x['role'], 'kind': x['kind'], 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
 
 
+def _photo_chars(state: 'FreeState') -> int:
+    """The characters the customer's pictures take in the repository (as _files carries them: re-encoded to at most 1024 px, in base64), counted before the first clip is bought."""
+    total = 0
+    for data, mime, _what in _kept_photos(state):
+        data, _mime = GA.strip_photo(data, mime)
+        total += -(-len(data) * 4 // 3) + 120
+    return total
+
+
 def _ensure_videos(state: 'FreeState'):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
@@ -332,7 +341,7 @@ def _ensure_videos(state: 'FreeState'):
     plan = state.art_plan
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent)
+                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state))
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         import logging
         logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
@@ -557,7 +566,7 @@ def _art_warning(state) -> str:
         parts.append(str(photo['reason'])[:160])
     text = ('GENERATED ART WARNING: the game was built without some of its generated art (' + '; '.join(parts) + ').') if parts else ''
     video = rep.get('video') or {}
-    notes = [str(video[k])[:240] for k in ('blocked', 'error') if video.get(k)]
+    notes = [str(video[k])[:240] for k in ('blocked', 'error', 'not_asked_reason') if video.get(k)]
     failed = len(rep.get('motions_failed', [])) + len(rep.get('live_failed', []))
     if failed:
         notes.append(f'{failed} motion(s) or live background(s) did not come back or were refused and are not in the game (the report lists each with its reason)')

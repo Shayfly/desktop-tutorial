@@ -39,6 +39,8 @@ class Motion:
     loop: bool
     src_h: int              # the height in the video's own pixels of the box every frame was cut to: the game draws one motion against another by this (the same scale in every clip)
     report: dict
+    ax: float = 0.5         # where the BODY stands in a frame, as a share of the frame's width (the first frame's legs): the game draws the frame with this point at the character's x, so the body does not jump sideways when the reach of a strike widens the frame
+    ref_h: int = 0          # the height of the standing figure in the clip's own pixels (the clip's first frame: the picture the clip was asked from): the game scales every motion by src_h / ref_h, so a motion no longer depends on another one being there
     hit: int | None = None  # a strike: the index (in this strip) of the first frame where the arm or leg is at 97.5% of its farthest reach (the frame the opponent reacts to); None for the others
 
 
@@ -340,7 +342,7 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     feet = [b[3] / h for _, b, _ in keyed]
     foot_spread = max(feet) - min(feet)
     # the feet line: every frame is moved so that its lowest figure pixel is on the lowest line of the motion (the figure may jump: a jump motion keeps its own heights, so the line is the median)
-    base_y = sorted(b[3] for _, b, _ in keyed)[len(keyed) // 2] if not in_place else max(b[3] for _, b, _ in keyed)
+    base_y = max(b[3] for _, b, _ in keyed)            # every frame stands on the same line, a jump and a fall too: the game moves the character up (g.y), the strip never also lifts it (review of #905, 7)
     centres = []
     for im, box, alpha in keyed:
         low = alpha.crop((0, int(box[1] + (box[3] - box[1]) * 0.7), w, box[3]))      # the legs: the lowest 30% of the figure
@@ -350,7 +352,7 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     placed = []
     for (im, box, alpha), c in zip(keyed, centres):
         dx = round(mid - c) if in_place else 0
-        dy = round(base_y - box[3]) if in_place else 0
+        dy = round(base_y - box[3])
         canvas = Image.new('RGBA', (w + 2 * w // 2, h + 2 * h // 2), (0, 0, 0, 0))
         canvas.paste(im, (w // 2 + dx, h // 2 + dy))
         placed.append(canvas)
@@ -382,9 +384,23 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     if len(data) > STRIP_MAX_BYTES:
         raise VideoError(f'{label}: the strip is {len(data)} bytes at the smallest size ({STRIP_SIDES[-1]} px) and the lowest quality ({STRIP_WEBP_QUALITIES[-1]}) tried, at most {STRIP_MAX_BYTES}')
     src_h = union[3] - union[1]
+    ax = min(1.0, max(0.0, (w // 2 + (round(mid - centres[0]) if in_place else 0) + centres[0] - union[0]) / (union[2] - union[0])))
+    ref_h = _standing_height(decoded[0], keyed)
     hit = _hit_index(keyed) if motion in STRIKE_MOTIONS and not loop else None
-    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, hit=hit,
-                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1]} if cycle else None), 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
+    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, ax=round(ax, 4), ref_h=ref_h, hit=hit,
+                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'ax': round(ax, 4), 'ref_h': ref_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1]} if cycle else None), 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
+
+
+def _standing_height(first_png: bytes, keyed: list) -> int:
+    """The standing figure's height in this clip's own pixels: the figure of the clip's first frame (the picture the clip was asked from), else the median figure height of the frames kept."""
+    try:
+        _alpha, box = _alpha_box(_keyed(first_png, 'first frame'))
+        if box is not None:
+            return max(1, box[3] - box[1])
+    except VideoError:
+        pass
+    heights = sorted(b[3] - b[1] for _im, b, _a in keyed)
+    return max(1, heights[len(heights) // 2])
 
 
 def _mean_diff(a_png: bytes, b_png: bytes) -> float:
@@ -560,6 +576,24 @@ def repository_limit(env=None) -> int:
     return value
 
 
+KIND_RANK = {'hero': 0, 'enemy': 1, 'boss': 2}
+MOTION_RANK = {m: i for i, m in enumerate(('walk', 'idle', 'strike-a', 'hit', 'strike-b', 'jump', 'win', 'attack', 'special', 'fall'))}
+REPAIR_PICTURES = 5                  # pictures a repair round may still add (measured by the review of #905: 5 new drawings take 8,389,669 characters of a game with 23 clips): their room is kept
+MAX_SPRITE_CHARS_BYTES = 160_000     # game_studio_art.MAX_SPRITE_BYTES, the cap of one carried picture (not imported: that module needs the image libraries at import)
+
+
+def _fit_in_room(jobs: list, room: int) -> tuple[list, list, int]:
+    """The jobs, in the order given, that fit in `room` characters at their worst case; the first that does not fit and every job after it are left out (a lower priority never takes the place of a higher one)."""
+    kept, used = [], 0
+    for i, job in enumerate(jobs):
+        cost = worst_case_chars(1, 0) if job[0] == 'motion' else worst_case_chars(0, 1)
+        if used + cost > room:
+            return kept, jobs[i:], used
+        kept.append(job)
+        used += cost
+    return kept, [], used
+
+
 def room_chars(art, limit: int | None = None) -> int:
     """What is left of the repository's 8,000,000 characters (repository_patch.apply_patch) for video: the limit, minus the reserve for the page and the server, minus every file the art already holds."""
     held = sum(-(-len(data) * 4 // 3) + 120 for data, _mime in art.files.values())
@@ -578,7 +612,7 @@ def _journal_spent(studio):
 
 
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
-                budget_s: float = 1800.0, shows_person=None, consent: str | None = None) -> None:
+                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
@@ -613,19 +647,24 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         except GA.ArtError as exc:
             rep['motions_failed'].append({'role': 'hero', 'motion': None, 'reason': f'the hero of the photo has no clean figure on green: {exc}', 'asked': False})
     jobs = []
-    for role in sorted(sources, key=lambda r: (kinds.get(r) != 'hero', r)):
-        for motion in MOTIONS.get(kinds.get(role) or '', ()):
+    for role in sorted(sources, key=lambda r: (KIND_RANK.get(kinds.get(r), 9), r)):
+        for motion in sorted(MOTIONS.get(kinds.get(role) or '', ()), key=lambda m: MOTION_RANK.get(m, 99)):
             jobs.append(('motion', role, kinds.get(role), motion))
     for n, moving in enumerate(backgrounds or []):
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
     limit = repository_limit()
-    need, room = worst_case_chars(sum(1 for j in jobs if j[0] == 'motion'), sum(1 for j in jobs if j[0] == 'live')), room_chars(art, limit)
-    rep['video'].update({'worst_case_chars': need, 'room_chars': room})
-    if need > room:                                  # the build would die after the clips were paid for (repository_patch: 8,000,000 characters): nothing is asked, nothing is dropped
-        rep['video']['blocked'] = f'the videos of this game can take {need:,} characters of the repository and {room:,} are left of {limit:,}: no clip was asked'
-        logging.getLogger('omni.game_motion').error('game video: %s', rep['video']['blocked'])
+    room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
+    jobs, left_out, used = _fit_in_room(jobs, room)            # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
+    rep['video'].update({'worst_case_chars': used, 'room_chars': room})
+    if left_out:
+        rep['video']['not_asked'] = [{'role': j[1], 'motion': j[3]} if j[0] == 'motion' else {'stage': j[1]} for j in left_out]
+        rep['video']['not_asked_reason'] = (f'the repository has room for {room:,} more characters of {limit:,} (the page, the customer\'s pictures and the pictures still to come are counted): '
+                                            f'{len(left_out)} clip(s) were not asked')
+        logging.getLogger('omni.game_motion').warning('game video: %s', rep['video']['not_asked_reason'])
+    if not jobs:
+        rep['video']['blocked'] = rep['video'].get('not_asked_reason') or 'no clip to ask'
         return
     stop = {'cap': None}
     lock = threading.Lock()
@@ -696,7 +735,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
             art.files[path] = (value.strip, MOTION_MIME)
-            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, **({'hit': value.hit} if value.hit is not None else {})}
+            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, 'ax': value.ax, 'ref_h': value.ref_h, **({'hit': value.hit} if value.hit is not None else {})}
             rep['motions'].append({**value.report, 'path': path, **facts})
         else:
             path = LIVE_PATH.format(n=key)
@@ -738,7 +777,7 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
             raise ValueError(f'.omni/art.json motions entries are {{role, motion, path, frames, fw, fh, fps, src_h}}, not {m!r}')
         if m['path'] not in repository:
             raise ValueError(f'.omni/art.json names the motion file {m["path"]!r} and the repository does not hold it')
-        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {})}
+        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({k: m[k] for k in ('ax', 'ref_h') if k in m}), **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {})}
     stages: dict = {}
     for x in doc.get('live') or []:
         if not isinstance(x, dict) or 'stage' not in x or 'path' not in x:

@@ -669,6 +669,125 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "GV51",
+   "what": "the room of the pictures still to come is not kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)",
+     "new": "room_chars(art, limit) - held_chars"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_customers_pictures_and_the_pictures_still_to_come_are_counted_before_the_first_clip"
+   ],
+   "expect_failed": [
+    "test_the_customers_pictures_and_the_pictures_still_to_come_are_counted_before_the_first_clip"
+   ]
+  },
+  {
+   "id": "GV52",
+   "what": "the customer's attached pictures are not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "room_chars(art, limit) - held_chars",
+     "new": "room_chars(art, limit)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_customers_pictures_and_the_pictures_still_to_come_are_counted_before_the_first_clip"
+   ],
+   "expect_failed": [
+    "test_the_customers_pictures_and_the_pictures_still_to_come_are_counted_before_the_first_clip"
+   ]
+  },
+  {
+   "id": "GV53",
+   "what": "everything is refused when not everything fits (all or nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            return kept, jobs[i:], used\n",
+     "new": "            return [], jobs, 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_game_too_big_for_the_repository_buys_by_priority_while_there_is_room_and_says_what_was_left_out"
+   ],
+   "expect_failed": [
+    "test_a_game_too_big_for_the_repository_buys_by_priority_while_there_is_room_and_says_what_was_left_out"
+   ]
+  },
+  {
+   "id": "GV54",
+   "what": "the boss is bought before the hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "key=lambda r: (KIND_RANK.get(kinds.get(r), 9), r)):",
+     "new": "key=lambda r: (-KIND_RANK.get(kinds.get(r), 9), r)):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_game_too_big_for_the_repository_buys_by_priority_while_there_is_room_and_says_what_was_left_out"
+   ],
+   "expect_failed": [
+    "test_a_game_too_big_for_the_repository_buys_by_priority_while_there_is_room_and_says_what_was_left_out"
+   ]
+  },
+  {
+   "id": "GV55",
+   "what": "the body anchor is the middle of the widened frame again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    ax = min(1.0, max(0.0, (w // 2 + (round(mid - centres[0]) if in_place else 0) + centres[0] - union[0]) / (union[2] - union[0])))",
+     "new": "    ax = 0.5"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_body_stays_where_it_stood_when_the_reach_of_a_strike_widens_the_frame_and_the_standing_height_is_the_clips_own"
+   ],
+   "expect_failed": [
+    "test_the_body_stays_where_it_stood_when_the_reach_of_a_strike_widens_the_frame_and_the_standing_height_is_the_clips_own"
+   ]
+  },
+  {
+   "id": "GV56",
+   "what": "the standing height is the height of the motion's own box",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    ref_h = _standing_height(decoded[0], keyed)",
+     "new": "    ref_h = src_h"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_body_stays_where_it_stood_when_the_reach_of_a_strike_widens_the_frame_and_the_standing_height_is_the_clips_own"
+   ],
+   "expect_failed": [
+    "test_the_body_stays_where_it_stood_when_the_reach_of_a_strike_widens_the_frame_and_the_standing_height_is_the_clips_own"
+   ]
+  },
+  {
+   "id": "GV57",
+   "what": "a jump keeps its own heights in the strip (the game lifts it again)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        dy = round(base_y - box[3])\n",
+     "new": "        dy = round(base_y - box[3]) if in_place else 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_jump_stands_on_one_line_in_its_strip_the_game_lifts_the_character_not_the_strip"
+   ],
+   "expect_failed": [
+    "test_a_jump_stands_on_one_line_in_its_strip_the_game_lifts_the_character_not_the_strip"
+   ]
   }
  ]
 }
