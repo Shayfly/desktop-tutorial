@@ -71,12 +71,36 @@ ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
 SPRITE_PATH = re.compile(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png')      # fullmatch: no trailing newline
 
 
+MOTION_PATH = re.compile(r'^assets/148ai-motion-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(idle|walk|strike-a|strike-b|jump|hit|win|attack|special|fall)\.png$')
+LIVE_PATH = re.compile(r'^assets/148ai-live-[0-9]+\.mp4$')
+
+
+def _check_video_art(art: dict) -> None:
+    """art['motions'] is {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}} (the files of game_video.draw_videos) and art['live'] a list with a video path or None per stage."""
+    motions, live = art.get('motions') or {}, art.get('live') or []
+    if not isinstance(motions, dict) or not isinstance(live, list):
+        raise ValueError('art motions are {role: {motion: {...}}} and art live is a list of video paths')
+    for role, by in motions.items():
+        if not isinstance(by, dict):
+            raise ValueError(f'art motions of {role!r} are {{motion: {{...}}}}')
+        for motion, d in by.items():
+            m = MOTION_PATH.match(d.get('path', '') if isinstance(d, dict) else '')
+            ok = isinstance(d, dict) and set(d) == {'path', 'frames', 'fw', 'fh', 'fps', 'loop', 'src_h'} and m and m[1] == role and m[2] == motion
+            nums = ok and all(isinstance(d[k], int) and not isinstance(d[k], bool) and d[k] > 0 for k in ('frames', 'fw', 'fh', 'fps', 'src_h')) and isinstance(d['loop'], bool)
+            if not nums:
+                raise ValueError(f'a generated motion is {{path: assets/148ai-motion-<role>-<motion>.png of its own role and motion, frames, fw, fh, fps, src_h: whole numbers, loop: true|false}}, not {role!r} {motion!r}: {d!r}')
+    for n, p in enumerate(live):
+        if p is not None and not (isinstance(p, str) and LIVE_PATH.match(p)):
+            raise ValueError(f'a live background is a file assets/148ai-live-<n>.mp4 (or null for a stage with none), not {p!r} at stage {n}')
+
+
 def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
-        raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
+    if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk', 'motions', 'live'}:
+        raise ValueError(f'art has only hero, stages, sprites, kinds, sheets, walk, motions and live, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk", "motions", "live"})}')
+    _check_video_art(art)
     walk = [] if art.get('walk') is None else art['walk']
     if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()):
         raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom}')
@@ -120,7 +144,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     return (
         '<!doctype html>\n'
         f'<html lang="{lang}" dir="{direction}">\n<head>\n<meta charset="utf-8">\n'
-        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP.replace("media-src \'none\'", "media-src \'self\'") if any(art.get("live") or ()) else CSP}">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n'
         f'<title>{t}</title>\n<style>{CSS}</style>\n</head>\n<body>\n'
         f'<canvas id="game" role="img" aria-label="{t}"></canvas>\n<div id="ui"></div>\n'

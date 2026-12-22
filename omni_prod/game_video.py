@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -51,6 +52,7 @@ class Motion:
     fh: int
     fps: int
     loop: bool
+    src_h: int              # the height in the video's own pixels of the box every frame was cut to: the game draws one motion against another by this (the same scale in every clip)
     report: dict
 
 
@@ -73,7 +75,9 @@ FOOT_TOLERANCE = 0.06                # of the frame's height: how far the feet o
 MIN_MOVE = 0.01                      # the two frames that differ most must differ in this share of the box
 STRIP_MAX_BYTES = 1_500_000
 LOOP_MAX_DIFF = 0.03                 # last frame vs first: mean absolute difference (0..1) above this is a loop with a visible jump
-BG_MAX_BYTES = 6_000_000
+BG_MAX_BYTES = 2_000_000             # the platform's own limit for a carried MP4 (section_library.hero_video.MAX_BYTES)
+BG_FPS = 24
+BG_CRFS = (26, 30, 34, 38)           # tried in order until the file fits BG_MAX_BYTES
 BG_MAX_SECONDS = 10.0
 CLIP_MIN_SECONDS = 0.5
 DECODE_TIMEOUT_S = 60
@@ -215,8 +219,9 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int = MOTION_FRAM
     data = buf.getvalue()
     if len(data) > STRIP_MAX_BYTES:
         raise VideoError(f'{label}: the strip is {len(data)} bytes, at most {STRIP_MAX_BYTES}')
-    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop,
-                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
+    src_h = union[3] - union[1]
+    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h,
+                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
 
 
 def _mean_diff(a_png: bytes, b_png: bytes) -> float:
@@ -225,6 +230,57 @@ def _mean_diff(a_png: bytes, b_png: bytes) -> float:
     if a.size != b.size:
         raise VideoError(f'the first frame is {a.size} and the last {b.size}')
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean) / (3 * 255)
+
+
+_START = re.compile(b'\x00\x00\x01')
+
+
+def _annexb_nals(raw: bytes) -> list:
+    marks = [m.start() for m in _START.finditer(raw)]
+    return [raw[a + 3:(marks[i + 1] if i + 1 < len(marks) else len(raw))].rstrip(b'\x00') for i, a in enumerate(marks)]
+
+
+def platform_mp4(mp4: bytes, *, seconds: float, label: str = 'video') -> bytes:
+    """The MP4 in the layout the platform carries (section_library.hero_video: ONE layout, H.264 baseline/main, no B-frames, no sound, at most 2 MB, 10 s and 720p; a file in another layout is
+    refused by repository_assets). ffmpeg re-encodes to an Annex B stream (main profile, one slice a frame, no B-frames, even frame times, at most 1280x720, the first crf that fits the size),
+    its NAL units are cut apart here and written by hero_video.write; hero_video.check must then accept the file. VideoError with the reason otherwise."""
+    from .section_library import hero_video as HV
+    for crf in BG_CRFS:
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = os.path.join(d, 'in.mp4'), os.path.join(d, 'out.h264')
+            with open(src, 'wb') as f:
+                f.write(mp4)
+            _run([_ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-an', '-vf', f'fps={BG_FPS},scale=w=min(1280\\,iw):h=min(720\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2',
+                  '-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-bf', '0', '-refs', '1', '-g', '48', '-crf', str(crf), '-threads', '1',
+                  '-x264-params', 'slices=1:aud=0:scenecut=0:cabac=1', '-f', 'h264', dst])
+            with open(dst, 'rb') as f:
+                raw = f.read()
+        sps = pps = None
+        samples, sync = [], []
+        for nal in _annexb_nals(raw):
+            kind = nal[0] & 0x1f if nal else 0
+            if kind == 7 and sps is None:
+                sps = nal
+            elif kind == 8 and pps is None:
+                pps = nal
+            elif kind in (1, 5):
+                first, _t = HV._slice_head(memoryview(nal))
+                if first == 0 or not samples:
+                    samples.append([])
+                    if kind == 5:
+                        sync.append(len(samples))
+                samples[-1].append(len(nal).to_bytes(4, 'big') + nal)
+        if sps is None or pps is None or not samples or sync[:1] != [1]:
+            raise VideoError(f'{label}: the re-encoded video has no picture, parameter set or first key frame')
+        payload = [b''.join(x) for x in samples]
+        data = HV.write({'timescale': BG_FPS * 1000, 'runs': [(len(payload), 1000)], 'sync': sync, 'sizes': [len(x) for x in payload], 'sps': sps, 'pps': pps, 'payload': b''.join(payload)})
+        if len(data) <= BG_MAX_BYTES:
+            try:
+                HV.check(data)
+            except HV.VideoRefused as exc:
+                raise VideoError(f'{label}: the platform does not carry this video: {exc.reason}') from exc
+            return data
+    raise VideoError(f'{label}: the video does not fit {BG_MAX_BYTES} bytes even at the lowest quality tried (crf {BG_CRFS[-1]}); {seconds:.1f} s long')
 
 
 def make_live_background(mp4: bytes, *, stage: int) -> LiveBackground:
@@ -242,15 +298,7 @@ def make_live_background(mp4: bytes, *, stage: int) -> LiveBackground:
     diff = _mean_diff(frames[0], frames[-1])
     if diff > LOOP_MAX_DIFF:
         raise VideoError(f'{label}: the last frame does not meet the first (mean difference {diff:.1%}, at most {LOOP_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
-    with tempfile.TemporaryDirectory() as d:
-        src, dst = os.path.join(d, 'in.mp4'), os.path.join(d, 'out.mp4')
-        with open(src, 'wb') as f:
-            f.write(mp4)
-        _run([_ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-an', '-c:v', 'copy', '-movflags', '+faststart', dst])      # no sound: a phone refuses autoplay with it
-        with open(dst, 'rb') as f:
-            clean = f.read()
-    if len(clean) > BG_MAX_BYTES:
-        raise VideoError(f'{label}: the video is {len(clean)} bytes, at most {BG_MAX_BYTES}')
+    clean = platform_mp4(mp4, seconds=seconds, label=label)
     return LiveBackground(mp4=clean, poster=frames[0], seconds=seconds, loop_diff=diff,
                           report={'stage': stage, 'seconds': round(seconds, 2), 'loop_diff': round(diff, 4), 'bytes': len(clean), 'basis': BASIS})
 
@@ -336,6 +384,7 @@ def draw_videos(provider, art, *, build_id: str, looks: dict, genre: str = 'acti
     for n, moving in enumerate(backgrounds or []):
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
+    jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
     stop = {'cap': None}
     import threading
     lock = threading.Lock()
@@ -377,13 +426,15 @@ def draw_videos(provider, art, *, build_id: str, looks: dict, genre: str = 'acti
         if clip is not None:
             total += Decimal(str(clip.price_usd))
             rep['video']['clips'] += 1
+        if outcome != 'skipped':
+            art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
         if outcome != 'ok':
             bucket_fail.append({**label, 'reason': value, 'asked': outcome != 'skipped'})
             continue
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
             art.files[path] = (value.strip, 'image/png')
-            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop}
+            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h}
             rep['motions'].append({**value.report, 'path': path, 'seconds': round(clip.seconds, 2), 'price_usd': str(clip.price_usd), 'clip_id': clip.id})
         else:
             path = LIVE_PATH.format(n=key)
@@ -391,3 +442,59 @@ def draw_videos(provider, art, *, build_id: str, looks: dict, genre: str = 'acti
             art.live[key] = path
             rep['live'].append({**value.report, 'path': path, 'price_usd': str(clip.price_usd), 'clip_id': clip.id})
     rep['video']['price_usd'] = str(total)
+
+
+# ---- what the build writes into the page and the repository ---------------------------------------------------------------------------------------------
+def paths_of(art) -> dict:
+    """The part of window.__art that carries the videos: {'motions': {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}}, 'live': [path or None per stage]}."""
+    live = [art.live.get(n) for n in range(max(art.live) + 1)] if art.live else []
+    return {'motions': {r: dict(by) for r, by in art.motions.items()}, 'live': live}
+
+
+def file_entries(art) -> dict:
+    """The keys .omni/art.json gets when the build asked for video (and only then): what was made, what failed and why, what it cost."""
+    rep = art.report
+    return {'motions': [{k: v for k, v in m.items() if k != 'clip_id'} | {'clip_id': m.get('clip_id')} for m in rep.get('motions', [])], 'motions_failed': list(rep.get('motions_failed', [])),
+            'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {})}
+
+
+def paths_from_file(doc: dict, repository: dict) -> dict:
+    """The art paths of a repository that was built with video (an edit rebuilds the page from the files it holds): read from .omni/art.json, and only files that are really there."""
+    motions: dict = {}
+    for m in doc.get('motions') or []:
+        if not isinstance(m, dict) or not all(k in m for k in ('role', 'motion', 'path', 'frames', 'fw', 'fh', 'fps', 'src_h')):
+            raise ValueError(f'.omni/art.json motions entries are {{role, motion, path, frames, fw, fh, fps, src_h}}, not {m!r}')
+        if m['path'] not in repository:
+            raise ValueError(f'.omni/art.json names the motion file {m["path"]!r} and the repository does not hold it')
+        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h']}
+    stages: dict = {}
+    for x in doc.get('live') or []:
+        if not isinstance(x, dict) or 'stage' not in x or 'path' not in x:
+            raise ValueError(f'.omni/art.json live entries are {{stage, path}}, not {x!r}')
+        if x['path'] not in repository:
+            raise ValueError(f'.omni/art.json names the video {x["path"]!r} and the repository does not hold it')
+        stages[x['stage']] = x['path']
+    live = [stages.get(n) for n in range(max(stages) + 1)] if stages else []
+    return {'motions': motions, 'live': live}
+
+
+def asset_paths(art: dict) -> list:
+    """Every file a page's art names for the videos (the repository carries them next to the pictures)."""
+    return [m['path'] for by in (art.get('motions') or {}).values() for m in by.values()] + [p for p in (art.get('live') or []) if p]
+
+
+def parse_backgrounds(raw) -> list:
+    """The model's `backgrounds`: one line per stage saying what moves in that stage's picture (a string), or null/'' for a stage with nothing that moves. At most 5, 200 characters each;
+    anything else is ignored (no loop is asked for that stage): the model's text is a request to a painter, nothing the platform runs."""
+    if not isinstance(raw, list):
+        return []
+    return [(x.strip()[:200] if isinstance(x, str) and x.strip() else None) for x in raw[:5]]
+
+
+def model_note() -> dict:
+    """What the model is told when OMNI_GAME_VIDEO=on."""
+    return {'answer': ('Google also animates the game. Add "backgrounds" to your JSON: a list with one line per stage, in stage order, saying what MOVES in that stage\'s background picture '
+                       '(a flag waving, a traffic light changing, people walking, steam rising, water, clouds) or null when nothing should. The camera never moves and the ground stays where it is.'),
+            'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face}, fallback). state: hero '
+                    '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "walk" | "attack" | "hit"; boss "walk" | "attack" | "special" | "hit" | "fall". Pass the state the GAME is in; '
+                    'a motion with no video shows the standing picture. A character with motions is drawn by its frames only: no sx, sy, rot or bob on it.')}

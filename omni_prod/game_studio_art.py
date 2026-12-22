@@ -445,6 +445,7 @@ class ArtResult:
     sheets: dict = field(default_factory=dict)       # role -> {action: [four repository paths]} of an animation sheet (only the sheets that passed key_sheet)
     motions: dict = field(default_factory=dict)      # role -> {motion: {path, frames, fw, fh, fps, loop}}: the strips cut from Google's videos (game_video; only with OMNI_GAME_VIDEO=on)
     live: dict = field(default_factory=dict)         # stage index -> path of the MP4 loop of that stage's background (game_video)
+    video_done: set = field(default_factory=set)     # (role, motion) and ('stage', n) already asked in this build (game_video): never asked again
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
     english: str = ''                                # the game's description in English, translated once
     extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too

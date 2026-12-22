@@ -203,6 +203,23 @@
     g.hero = function () { if (heroKeyed) return heroKeyed; if (!ready(heroImg)) return null; try { heroKeyed = keyOut(heroImg); } catch (e) { heroKeyed = null; } return heroKeyed; };
     g.stage = function (i) { var im = stageImgs[i]; return ready(im) ? im : null; };
     g.stageCount = stageImgs.length;
+    // Live backgrounds (game_video.make_live_background): ART.live[i] is a muted looping MP4 of stage i whose first frame is the stage picture. The game still gets the PICTURE from g.stage(i)
+    // (the same Image, the same size, the same ground line: g.groundY reads it); c2.drawImage swaps in the playing video when it draws that picture. A video that cannot play (a phone in battery
+    // saver refuses autoplay until a touch, an error, a codec, another shape than the picture, a tab in the background) leaves the picture: nothing is lost, the stage is the drawn one.
+    var liveVids = {};
+    (ART.live || []).forEach(function (src, i) {
+      if (!src || typeof document === 'undefined' || !document.createElement) return;
+      var v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+      v.setAttribute('webkit-playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none';
+      v.addEventListener('error', function () { delete liveVids[i]; });
+      v.src = src; liveVids[i] = v; if (document.body) document.body.appendChild(v);
+      function go() { var p = v.play && v.play(); if (p && p.catch) p.catch(function () {}); }
+      v.addEventListener('canplay', go); ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (n) { document.addEventListener(n, go, { passive: true }); }); });
+    document.addEventListener('visibilitychange', function () { Object.keys(liveVids).forEach(function (i) { var v = liveVids[i]; if (document.hidden) v.pause(); else { var p = v.play(); if (p && p.catch) p.catch(function () {}); } }); });
+    function liveFor(im) {
+      var i = stageImgs.indexOf(im), v = i >= 0 ? liveVids[i] : null;
+      if (!v || v.readyState < 2 || v.paused || v.ended || !v.videoWidth || !ready(im)) return null;
+      return Math.abs(v.videoWidth / v.videoHeight - im.naturalWidth / im.naturalHeight) <= 0.02 ? v : null; }
     // The ground of a stage picture: the art manifest declares, per stage, walk_top and walk_bottom (0..1 of the picture's height from the top; declared by the request to the painter, never measured: window.__art.walk[i]).
     // g.groundY(i, frac, fallback) is the world y of the line at frac (0 = the far edge of that band, 1 = the near edge) for the picture of stage i, laid out the way Studio.art.backdrop lays it out on THIS screen
     // (cover fit, anchored to the BOTTOM; it ignores the camera, so keep g.cam.y at 0 and g.cam.zoom at 1 on a stage picture; call it every update or draw, never store it), so after a turn or at another size the feet stay on the drawn floor. Without the declaration, while the picture loads, or for a frac that is not a number it returns fallback (the game's own line), else null.
@@ -302,6 +319,7 @@
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
     g.drawSprite = function (c, role, x, y, h, o, fallback) {
       var pm = poseMark(role), mode;
+      if (motionImgs[pm ? pm[0] : role]) { var mr = drawMotion(c, pm ? pm[0] : role, pm ? pm[1] : null, x, y, h, o); if (mr) return mr; if (pm) role = pm[0]; }      // Google's video of that state, else the standing picture below
       if (pm) {          // g.poseRole of a role with sheets: the game said which state it is in
         if ((pm[1] === 'walk' || pm[1] === 'action') && sheetReady(pm[0], pm[1]) && g.sprite(pm[0])) { role = pm[0]; mode = pm[1]; }     // the sheet of that state, which has loaded
         else if ((pm[1] === 'idle' || pm[1] === 'jump') && pm[2] === pm[0]) { role = pm[0]; mode = 'still'; }                               // the standing picture at once: no walking frames
@@ -320,11 +338,40 @@
     // jump and action are <base>-jump / <base>-action. A pose with no picture gives the base role (the standing hero), so the character never disappears; an unknown state raises.
     var POSE_STATES = { idle: 1, walk: 1, jump: 1, action: 1 };
     g.poseRole = function (base, state, t) {
-      if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
       var pm = poseMark(base); if (pm) base = pm[0];      // the answer of an earlier g.poseRole is a base role too
+      if (motionImgs[base] && MOTION_STATES[state]) return base + '@' + state + '@' + base;      // a role with Google's videos: the state goes with the answer, g.drawSprite plays its motion
+      if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
       var role = state === 'idle' ? base : state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
       role = ready(spriteImgs[role]) ? role : base;
       return sheetImgs[base] ? base + '@' + state + '@' + role : role; };      // a role with sheets: the state goes with the answer, g.drawSprite plays the sheet of that state or draws the role it would have been
+    // Google's videos (game_video.py), played as frames. ART.motions[role][motion] = {path, frames, fw, fh, fps, loop, src_h}: a strip of transparent frames cut from the video of that motion.
+    // g.drawSprite plays the motion of the state the GAME says (g.poseRole(role, state, g.time)): a looping motion (idle, walk) from the game clock, any other from its first frame at each
+    // new state and holds its last one until the state changes. A role with motions is drawn by these frames ONLY: no sx, sy, rot or bob (nothing is animated in code); a state with no video
+    // shows the idle video, or the standing picture when there is none. Every motion is drawn at one scale: src_h is the height of its box in the video's own pixels, against the idle one's.
+    var motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1 };
+    Object.keys(ART.motions || {}).forEach(function (r) { motionImgs[r] = {}; Object.keys(ART.motions[r]).forEach(function (m) {
+      var d = ART.motions[r][m], im = new Image(); im.__motionRole = r; im.src = d.path; motionImgs[r][m] = { im: im, d: d }; }); });
+    function motionOf(role, state) {
+      var by = motionImgs[role]; if (!by) return null;
+      var want = state === 'action' ? (by['strike-a'] ? 'strike-a' : 'attack') : state;
+      if (by[want] && ready(by[want].im)) return { e: by[want], own: true };
+      return by.idle && ready(by.idle.im) ? { e: by.idle, own: false } : null; }
+    function motionRef(role) { var by = motionImgs[role], e = by && (by.idle || by.walk); if (e) return e.d.src_h; var k = Object.keys(by || {})[0]; return k ? by[k].d.src_h : 1; }
+    function drawMotion(c, role, state, x, y, h, o) {
+      var k = role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
+      if (!tr) { tr = { x: x, y: y, moved: -9, face: 1, step: g.steps, state: state, t0: g.time }; if (!passive) motionTrack[k] = tr; }
+      else if (!passive && tr.step !== g.steps) {
+        var dx = x - tr.x, dy = y - tr.y;
+        if (Math.abs(dx) + Math.abs(dy) > 0.25) { tr.moved = g.time; if (Math.abs(dx) > 0.25) tr.face = dx < 0 ? -1 : 1; }
+        tr.x = x; tr.y = y; tr.step = g.steps; }
+      var st = state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle');
+      if (tr.state !== st) { tr.state = st; tr.t0 = g.time; }
+      var m = motionOf(role, st); if (!m) return false;
+      var e = m.e, d = e.d, i = (d.loop || !m.own) ? Math.floor(g.time * d.fps) % d.frames : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
+      var hh = h * d.src_h / motionRef(role), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
+      c.save(); c.translate(x, y + oy); c.scale(face, 1);
+      try { c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, -dw / 2, -hh, dw, hh); } finally { c.restore(); }
+      use(role).animated += 1; return true; }
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
@@ -337,7 +384,7 @@
       var cw = c2.canvas.width, ch = c2.canvas.height;
       var vw = Math.min(cw, Math.max.apply(null, xs)) - Math.max(0, Math.min.apply(null, xs)), vh = Math.min(ch, Math.max.apply(null, ys)) - Math.max(0, Math.min.apply(null, ys));
       return vw > 0 && vh > 0 && vh >= minH * ch && vw >= minW * cw; }
-    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } else if (im && im.__role && spriteImgs[im.__role] === im) { if (seen(arguments, 0.015, 0.005)) use(im.__role).draws += 1; } else if (im && im.__sheetRole) { if (seen(arguments, 0.015, 0.005)) use(im.__sheetRole).draws += 1; } return rawDraw.apply(c2, arguments); };
+    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } else if (im && im.__role && spriteImgs[im.__role] === im) { if (seen(arguments, 0.015, 0.005)) use(im.__role).draws += 1; } else if (im && (im.__sheetRole || im.__motionRole)) { if (seen(arguments, 0.015, 0.005)) use(im.__sheetRole || im.__motionRole).draws += 1; } var live = stageImgs.length && liveVids ? liveFor(im) : null; if (live) { var a = Array.prototype.slice.call(arguments); a[0] = live; if (a.length >= 9) { var kx = live.videoWidth / im.naturalWidth, ky = live.videoHeight / im.naturalHeight; a[1] *= kx; a[2] *= ky; a[3] *= kx; a[4] *= ky; } return rawDraw.apply(c2, a); } return rawDraw.apply(c2, arguments); };
     function spriteStats() { var roles = {}, names = Object.keys(spriteImgs).concat(Object.keys(spriteUse).filter(function (r) { return !spriteImgs[r]; })), drawn = 0;
       names.forEach(function (r) { var u = use(r); roles[r] = { declared: !!spriteImgs[r], loaded: ready(spriteImgs[r]), draws: u.draws, fallback: u.fallback, loading: u.loading, animated: u.animated, sheets: Object.keys(sheetImgs[r] || {}), kind: (ART.kinds || {})[r] || null }; if (spriteImgs[r] && u.draws) drawn += 1; });
       return { declared: Object.keys(spriteImgs).length, loaded: Object.keys(spriteImgs).filter(function (r) { return ready(spriteImgs[r]); }).length, drawn: drawn, roles: roles }; }
