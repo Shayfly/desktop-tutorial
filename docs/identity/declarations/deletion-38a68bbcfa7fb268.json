@@ -3,7 +3,7 @@
  "path": ".github/workflows/browser-python.yml",
  "deleted_sha256": "aaccd3990935f5b2ec8c85e25179144f4d3a983a54a8c02b06913ce86ba30814",
  "reason": "the job game-free (one job of 52 minutes) is replaced by game-free-tests-a, game-free-tests-b, game-free-controls-a and game-free-controls-b, which run side by side, and by a job of the old name that needs the four and fails unless all of them succeeded; the lines deleted are the old job's header, its caps and its comments (the budget history is kept as a summary in the new comment); every test file and every control spec of the old job runs in exactly one part, each part that runs tests keeps the skip guard",
- "pr": "908",
+ "pr": "909",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-22",
