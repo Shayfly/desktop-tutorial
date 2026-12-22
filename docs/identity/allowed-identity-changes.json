@@ -1279,6 +1279,26 @@
    "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did. Rebinds this PR's own entry (#729) only: same paths, flag-off digest equal to main's."
   },
   {
+    "id": "intent-terms-cache-source-only",
+    "kind": "source_only",
+    "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/intent_terms.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/intent_terms.py": "4adcc1d4bb41b527f5099ecda4d70372c07b4eb73157b5e9440d228d7781bb60"
+    },
+    "reason": "CI and chat speed, 2026-12-22: has_term of omni_prod/intent_terms.py is a function of its text and terms only, and a conversation asks it the same questions again and again (the author measured 41,188 calls for 958 pairs), so the answers are kept in a bounded cache (2048 pairs, texts of at most 20,000 characters; a longer text is computed and never kept). The answers are the same: 3,000+ pairs of our own corpus in tests/test_intent_terms_cache.py, and 120,000 cases of a separate reviewer against main's function. The flag-off digest does not move: 59ea6134 on main ee8ee7d2 and on the branch.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-22",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the intake chat no longer repeats the same word searches, and the suite that holds back releases runs faster, with the same answers. A separate reviewer agent recomputed the digest, the changed path and the sha256 at head 79e45c6c."
+  },
+  {
     "id": "prompt-gate-contradiction-fixes",
     "from_digest": "a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3",
     "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",

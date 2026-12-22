@@ -1,0 +1,59 @@
+{
+ "pr": "game-serve-port-retry",
+ "sha256": [
+  "tests/test_game_serve.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a taken port is no longer retried: the CI failure of 2026-12-21 comes back",
+   "mutations": [
+    {
+     "file": "tests/test_game_serve.py",
+     "old": "if report.passed or attempts >= 3 or not _address_in_use",
+     "new": "if report.passed or attempts >= 1 or not _address_in_use"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_a_taken_port_is_retried_with_a_new_port_and_at_most_three_runs"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "every failure is retried, not only a taken port",
+   "mutations": [
+    {
+     "file": "tests/test_game_serve.py",
+     "old": "or not _address_in_use(getattr(sandbox, 'last_output', '')):\n            break",
+     "new": "or False:\n            break"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_any_other_failure_is_not_retried"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the retry reuses the same port: the other process still holds it",
+   "mutations": [
+    {
+     "file": "tests/test_game_serve.py",
+     "old": "        manifest['port'] = _free_port()\n        files = dict(files,",
+     "new": "        manifest['port'] = manifest['port']\n        files = dict(files,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_a_taken_port_is_retried_with_a_new_port_and_at_most_three_runs"
+   ]
+  }
+ ]
+}
