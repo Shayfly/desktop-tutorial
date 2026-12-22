@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "5c02b5017a7ea7df2d3f04099c2cfa4b46ff994f5592fb28ccdcfdaf39f51fa3",
+ "reason": "the walk tracks of g.drawSprite (walkFrame) are rewritten so the frame and the direction depend only on the game's state: the tracks are cleared by begin(), the call counter by each render() (not by g.frames, which only the animation loop advances), a track moves at most once per step, and the animation loop's own draw does not write them while the probe has the game frozen; 8 old lines (the SHEET_FPS declaration with callFrame, the g.frames reset of the counter, the track lookup and update, the begin() line that ends with g.steps = 0, the render() first line, the animation loop's draw) are replaced by their new versions, nothing else is removed",
+ "pr": "game-sheets-deterministic-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
