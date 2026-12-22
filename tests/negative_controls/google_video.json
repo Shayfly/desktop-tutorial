@@ -490,6 +490,93 @@
    "expect_failed": [
     "test_the_sample_keeps_what_an_earlier_try_brought_when_the_last_one_brought_nothing"
    ]
+  },
+  {
+   "id": "GV28",
+   "what": "a look that is not known runs the arcade sample",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "    if look not in SAMPLES:\n        raise SystemExit(f'REFUSED: the look must be one of {list(SAMPLES)}, not {look!r}; no call was made')\n    pictures, clips = SAMPLES[look]",
+     "new": "    pictures, clips = SAMPLES.get(look, SAMPLES['arcade'])"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_sample_refuses_before_any_call"
+   ],
+   "expect_failed": [
+    "test_the_sample_refuses_before_any_call[over6]",
+    "test_the_sample_refuses_before_any_call[over7]",
+    "test_the_sample_refuses_before_any_call[over8]"
+   ]
+  },
+  {
+   "id": "GV29",
+   "what": "the look that was chosen is not the one that is made",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "pictures, clips = SAMPLES[look]",
+     "new": "pictures, clips = SAMPLES['arcade']"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_realistic_sample_makes_two_fighters_and_a_street_under_three_dollars"
+   ],
+   "expect_failed": [
+    "test_the_realistic_sample_makes_two_fighters_and_a_street_under_three_dollars"
+   ]
+  },
+  {
+   "id": "GV30",
+   "what": "the plan leaves the clips of the chosen look out of the sum",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "for _r, _p, seconds, _a, _d in clips)",
+     "new": "for _r, _p, seconds, _a, _d in clips[:1])"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_realistic_sample_makes_two_fighters_and_a_street_under_three_dollars"
+   ],
+   "expect_failed": [
+    "test_the_realistic_sample_makes_two_fighters_and_a_street_under_three_dollars"
+   ]
+  },
+  {
+   "id": "GV31",
+   "what": "the fall is asked to end in the stance",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "last_frame=None if role in ENDS_ELSEWHERE else drawn[picture]",
+     "new": "last_frame=drawn[picture]"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_realistic_sample_makes_two_fighters_and_a_street_under_three_dollars"
+   ],
+   "expect_failed": [
+    "test_the_realistic_sample_makes_two_fighters_and_a_street_under_three_dollars"
+   ]
+  },
+  {
+   "id": "GV32",
+   "what": "the first sample changes with the second",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "('fighter-walk', 'fighter', 4,",
+     "new": "('fighter-walk', 'fighter', 3,"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_arcade_sample_asks_google_exactly_what_the_first_sample_asked"
+   ],
+   "expect_failed": [
+    "test_the_arcade_sample_asks_google_exactly_what_the_first_sample_asked"
+   ]
   }
  ]
 }

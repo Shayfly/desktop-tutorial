@@ -2,6 +2,7 @@
 local server that answers as Google's own sources say (the notebook Get_started_Omni.ipynb, google-genai 3.12.0). No live call, no spend.
 What this cannot prove: that the live service answers the same way."""
 import base64
+import hashlib
 import http.server
 import io
 import json
@@ -13,6 +14,7 @@ from types import SimpleNamespace
 from urllib import request
 
 import pytest
+import yaml
 
 from omni_prod import game_studio_art as GA
 from omni_prod import game_video as GV
@@ -471,7 +473,7 @@ def test_no_environment_file_turns_it_on():
 # ---- the first sample -------------------------------------------------------------------------------------------------------------
 def sample_env(tmp_path, **over):
     from scripts import google_video_sample as S
-    return S, {**ENV, 'GITHUB_REPOSITORY': 'o/r', 'GITHUB_TOKEN': 't', 'GITHUB_RUN_ID': '7', 'GOOGLE_VIDEO_SAMPLE_CONFIRM': S.CONFIRM, 'GOOGLE_VIDEO_SAMPLE_DIR': str(tmp_path / 'out'), **over}
+    return S, {**ENV, 'GITHUB_REPOSITORY': 'o/r', 'GITHUB_TOKEN': 't', 'GITHUB_RUN_ID': '7', 'GOOGLE_VIDEO_SAMPLE_LOOK': 'arcade', 'GOOGLE_VIDEO_SAMPLE_CONFIRM': S.CONFIRM, 'GOOGLE_VIDEO_SAMPLE_DIR': str(tmp_path / 'out'), **over}
 
 
 def known_runs(*runs):
@@ -515,13 +517,49 @@ def test_the_sample_goes_on_after_a_failed_clip_never_asks_it_again_and_ends_red
 
 
 @pytest.mark.parametrize('over', [{'GOOGLE_VIDEO_SAMPLE_CONFIRM': 'yes'}, {'GITHUB_RUN_ATTEMPT': '2'}, {'GEMINI_API_KEY': ''}, {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': ''},
-                                  {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.60'}, {'GITHUB_TOKEN': None}])
+                                  {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.60'}, {'GITHUB_TOKEN': None},
+                                  {'GOOGLE_VIDEO_SAMPLE_LOOK': 'realistic'}, {'GOOGLE_VIDEO_SAMPLE_LOOK': ''}, {'GOOGLE_VIDEO_SAMPLE_LOOK': None}])
 def test_the_sample_refuses_before_any_call(google, tmp_path, over):
     S, env = sample_env(tmp_path, **over)
     env = {k: v for k, v in env.items() if v is not None}
     with pytest.raises(SystemExit, match='no call was made'):
         sample(S, env, google)
     assert google.seen == []
+
+
+def test_the_realistic_sample_makes_two_fighters_and_a_street_under_three_dollars(google, tmp_path):
+    S, env = sample_env(tmp_path, GOOGLE_VIDEO_SAMPLE_LOOK='realistic-3d')
+    assert sample(S, env, google) == 0
+    report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
+    moves = [x for m in ('hero-stand', 'hero-walk', 'hero-combo', 'rival-stand', 'rival-fall') for x in (m, f'{m}-no-green')]
+    assert [f['name'] for f in report['files']] == ['hero', 'rival', 'street', *moves, 'street-loop'] and report['look'] == 'realistic-3d'
+    assert report['spent_quoted_usd'] == report['planned_usd'] == '2.0108' and S.CAP_USD == Decimal('3')          # 3 x 0.0336 + 23 s x 0.07 + 6 x 0.05
+    forms = [(p[2]['response_format']['duration'], p[2]['response_format']['aspect_ratio']) for p in google.paid()]
+    assert forms == [('3s', '16:9')] * 5 + [('8s', '16:9')]
+    frames = [sum(i['type'] == 'image' for i in p[2]['input']) for p in google.paid()]
+    assert frames == [2, 2, 2, 2, 1, 2]                                                      # the fall does not return to the stance
+    assert 'תלת-ממד ריאליסטי' in (tmp_path / 'out/index.html').read_text(encoding='utf-8')
+
+
+def test_the_realistic_texts_carry_what_the_first_sample_taught_and_name_no_game():
+    from scripts import google_video_sample as S
+    texts = {**{n: p for n, (_r, p) in S.REAL_PICTURES.items()}, **{c[0]: c[4] for c in S.REAL_CLIPS}}
+    on_green = {n: t for n, t in texts.items() if not n.startswith('street')}
+    assert len(on_green) == 7 and all(w in t for t in on_green.values() for w in ('no other person', 'no blood', 'no ground line', 'no shadow'))
+    assert all('80 percent' in S.REAL_PICTURES[n][1] and 'wide empty margins' in S.REAL_PICTURES[n][1] for n in ('hero', 'rival'))
+    assert 'less than half a second' in texts['hero-combo'] and 'never in slow motion' in texts['rival-fall']
+    assert all('camera is locked' in c[4] for c in S.REAL_CLIPS)
+    assert not any(name in t.lower() for t in texts.values() for name in ('tekken', 'street fighter', 'mortal kombat', 'namco', 'capcom', 'kazuya', 'jin '))
+
+
+def test_the_arcade_sample_asks_google_exactly_what_the_first_sample_asked(google, tmp_path):
+    """The digest was taken from the code of the first run (main c3463f24), without the bytes of the pictures."""
+    def bare(v):
+        return {k: bare(x) for k, x in v.items() if k != 'data'} if isinstance(v, dict) else [bare(x) for x in v] if isinstance(v, (list, tuple)) else v
+    S, env = sample_env(tmp_path)
+    assert sample(S, env, google) == 0
+    posts = bare([(s[1], s[2]) for s in google.seen if s[0] == 'POST'])
+    assert hashlib.sha256(json.dumps(posts, sort_keys=True).encode()).hexdigest() == 'deb21250986bd6a5666472f5423fdd54a3275ad029411eebcb5fbe5254955ab0'
 
 
 def test_a_second_sample_needs_its_own_text(google, tmp_path):
@@ -616,4 +654,6 @@ def test_the_sample_is_started_only_by_hand_on_main():
     assert "if: github.ref == 'refs/heads/main'" in text
     assert text.count('secrets.') == 2 and "GEMINI_API_KEY_IS_SET: ${{ secrets.GEMINI_API_KEY != '' }}" in text       # the key itself: the paid step only
     from scripts import google_video_sample as S
+    look = yaml.safe_load(text)[True]['workflow_dispatch']['inputs']['look']
+    assert (look['type'], look['default'], look['options']) == ('choice', 'realistic-3d', list(S.SAMPLES)) and text.count('SAMPLE_LOOK: ${{ inputs.look }}') == 2
     assert f"- name: '{S.PAID_STEP}'" in text and text.index('--check') < text.index(S.PAID_STEP)
