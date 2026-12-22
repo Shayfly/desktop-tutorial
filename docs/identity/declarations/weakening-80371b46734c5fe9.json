@@ -4,7 +4,7 @@
  "line_sha256": "0ce619cb93c041d243d944a97a0606af57f7202f8691c3e61916257128a1b3d5",
  "count": 1,
  "reason": "One self.skipTest('playwright is required to render the page') in the new browser test of the largest page with item pictures; the same ImportError guard as the three existing browser tests of the file (lines 65, 88, 115) for a machine without Python playwright. CI installs Chromium and playwright, where the test runs (it ran and passed locally with playwright and the preinstalled Chromium: 3 passed).",
- "pr": "895",
+ "pr": "898",
  "author": "claude-code",
  "reviewer": "pending",
  "reviewed_at": "2026-12-22",

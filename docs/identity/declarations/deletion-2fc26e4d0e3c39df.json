@@ -3,7 +3,7 @@
  "path": "omni_prod/section_library/__init__.py",
  "deleted_sha256": "6f7db78b329a8b8eb323edc5e51ca5c85fb44bdbe627a97a47262bb79ecb1c78",
  "reason": "Three lines replaced, none dropped: the three list renderers (services as a list, services as cards, process steps) each produced '<li>/<article> <h3>title</h3><p>desc</p>' and now produce the same markup with the item's picture figure in front of the title when the item has one (item_figure, empty string when it has none), so a page without item pictures is byte for byte as before; enumerate() is added to the loops.",
- "pr": "895",
+ "pr": "898",
  "author": "claude-code",
  "reviewer": "pending",
  "reviewed_at": "2026-12-22",
