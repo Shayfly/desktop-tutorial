@@ -144,3 +144,116 @@ def test_a_background_longer_than_the_limit_is_refused():
     frames = [scene(i, 24) for i in range(24)] * 6
     with pytest.raises(GV.VideoError, match='at most 10 s'):
         GV.make_live_background(mp4_of(frames, fps=5), stage=0)
+
+
+# ---- draw_videos: what is asked and what is kept ---------------------------------------------------------------------------------------------------------
+from decimal import Decimal  # noqa: E402
+
+from omni_prod import game_studio_art as GA  # noqa: E402
+
+
+def png(im):
+    out = io.BytesIO()
+    im.save(out, format='PNG')
+    return out.getvalue()
+
+
+class FakeVideo:
+    """The provider's shape (make_clip): a walking figure for a character, a looping flag for a background; `bad` maps a key-substring to 'still' | 'cap' | 'error'."""
+
+    def __init__(self, bad=None, price='0.4'):
+        self.calls, self.bad, self.price = [], bad or {}, Decimal(price)
+        self._walk, self._loop = mp4_of(walking()), mp4_of([scene(i, 24) for i in range(24)] + [scene(0, 24)])
+
+    def make_clip(self, *, first_frame, last_frame, refs, prompt, seconds, resolution, ratio, key):
+        self.calls.append({'key': key, 'prompt': prompt, 'seconds': seconds, 'ratio': ratio, 'last': last_frame is not None, 'refs': len(refs)})
+        for sub, how in self.bad.items():
+            if sub in key:
+                if how == 'cap':
+                    raise GV.VideoCapError('the cap of 20 USD for pictures and video is spent')
+                if how == 'error':
+                    raise GV.VideoError('the provider ended the clip as FAILED')
+                return GV.VideoClip(mp4_of([frame()] * 24), seconds, self.price, key)
+        return GV.VideoClip(self._loop if 'stage' in key else self._walk, seconds, self.price, key)
+
+
+def art_of(*roles, stages=2):
+    art = GA.ArtResult(english='a football game', report={'roles': []})
+    for role, kind in roles:
+        path = GA.SPRITE_PATH.format(role=role)
+        art.files[path], art.sprites[role] = (png(Image.new('RGBA', (60, 90), (200, 40, 40, 255))), 'image/png'), path
+        art.report['roles'].append({'role': role, 'kind': kind, 'source': 'google', 'path': path})
+    for n in range(stages):
+        art.files[f'assets/148ai-stage-{n + 1}.png'] = (png(scene(0, 24)), 'image/png')
+        art.stages.append(f'assets/148ai-stage-{n + 1}.png')
+    return art
+
+
+LOOKS = {'pilot': 'a girl pilot', 'bat': 'a bat', 'dragon': 'a dragon'}
+FULL = (('pilot', 'hero'), ('bat', 'enemy'), ('dragon', 'boss'))
+
+
+def test_a_hero_an_enemy_and_a_boss_get_their_own_motions_and_every_stage_a_loop():
+    art, p = art_of(*FULL, stages=2), FakeVideo()
+    GV.draw_videos(p, art, build_id='b1', looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
+    assert sorted(art.motions['pilot']) == sorted(GV.MOTIONS['hero']) and sorted(art.motions['bat']) == sorted(GV.MOTIONS['enemy']) and sorted(art.motions['dragon']) == sorted(GV.MOTIONS['boss'])
+    assert sorted(art.live) == [0, 1] and art.report['motions_failed'] == [] and art.report['live_failed'] == []
+    assert len(p.calls) == 7 + 3 + 5 + 2 and art.report['video']['clips'] == 17 and art.report['video']['price_usd'] == str(Decimal('0.4') * 17)
+    assert all(art.files[m['path']][1] == 'image/png' for by in art.motions.values() for m in by.values()) and art.files['assets/148ai-live-0.mp4'][1] == 'video/mp4'
+
+
+def test_two_heroes_both_get_the_hero_motions():
+    art, p = art_of(('pilot', 'hero'), ('rival', 'hero'), stages=0), FakeVideo()
+    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    assert len(art.motions['pilot']) == len(art.motions['rival']) == 7
+
+
+def test_in_a_sport_game_the_strikes_are_a_kick_and_a_throw():
+    assert GV.genre_of('a football game with a striker') == 'sport' and GV.genre_of('משחק כדורגל') == 'sport' and GV.genre_of('a space shooter') == 'action'
+    art, p = art_of(('pilot', 'hero'), stages=0), FakeVideo()
+    GV.draw_videos(p, art, build_id='b1', looks=LOOKS, genre='sport', backgrounds=[])
+    prompts = {c['key'].split(':')[-1]: c['prompt'] for c in p.calls}
+    assert 'kicks the ball' in prompts['strike-a'] and 'throws or hits the ball' in prompts['strike-b'] and 'kicks' not in prompts['walk']
+
+
+def test_a_background_is_asked_with_the_same_picture_first_and_last_and_what_moves_in_it():
+    art, p = art_of(stages=1), FakeVideo()
+    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=['the traffic light changes and people cross'])
+    c = p.calls[0]
+    assert c['last'] is True and 'traffic light' in c['prompt'] and 'also the last frame' in c['prompt'] and c['ratio'] == '16:9'
+
+
+def test_a_motion_that_fails_the_check_is_reported_with_its_reason_and_nothing_replaces_it():
+    art, p = art_of(('pilot', 'hero'), stages=0), FakeVideo(bad={'walk': 'still'})
+    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    assert 'walk' not in art.motions['pilot'] and len(art.motions['pilot']) == 6
+    f = art.report['motions_failed']
+    assert [x['motion'] for x in f] == ['walk'] and 'same picture' in f[0]['reason'] and f[0]['asked'] is True
+    assert art.report['video']['clips'] == 7 and art.report['video']['price_usd'] == str(Decimal('0.4') * 7)      # the clip that was refused was paid for: it counts
+
+
+def test_a_provider_error_is_reported_loudly_and_the_other_motions_go_on():
+    art, p = art_of(('pilot', 'hero'), stages=0), FakeVideo(bad={'jump': 'error'})
+    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    assert [x['motion'] for x in art.report['motions_failed']] == ['jump'] and 'FAILED' in art.report['motions_failed'][0]['reason'] and len(art.motions['pilot']) == 6
+
+
+def test_when_the_cap_is_spent_no_later_clip_is_asked():
+    art, p = art_of(('pilot', 'hero'), stages=0), FakeVideo(bad={'strike-b': 'cap'})
+    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[], parallel=1)
+    asked = [c['key'].split(':')[-1] for c in p.calls]
+    assert asked == ['idle', 'walk', 'strike-a', 'strike-b'] and len(art.report['motions_failed']) == 4        # strike-b refused, jump, hit and win never asked
+    assert [x['asked'] for x in art.report['motions_failed']] == [True, False, False, False]
+
+
+def test_a_character_without_a_picture_gets_no_video():
+    art, p = art_of(stages=0), FakeVideo()
+    art.report['roles'].append({'role': 'ghost', 'kind': 'hero', 'source': 'fallback'})
+    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    assert p.calls == [] and art.motions == {}
+
+
+def test_other_kinds_get_no_video_in_this_step():
+    art, p = art_of(('rock', 'obstacle'), ('coin', 'collectible'), stages=0), FakeVideo()
+    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    assert p.calls == []

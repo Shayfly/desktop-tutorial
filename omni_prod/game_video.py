@@ -253,3 +253,141 @@ def make_live_background(mp4: bytes, *, stage: int) -> LiveBackground:
         raise VideoError(f'{label}: the video is {len(clean)} bytes, at most {BG_MAX_BYTES}')
     return LiveBackground(mp4=clean, poster=frames[0], seconds=seconds, loop_diff=diff,
                           report={'stage': stage, 'seconds': round(seconds, 2), 'loop_diff': round(diff, 4), 'bytes': len(clean), 'basis': BASIS})
+
+
+# ---- what is asked of the provider -----------------------------------------------------------------------------------------------------------------------
+MOTIONS = {
+    'hero': ('idle', 'walk', 'strike-a', 'strike-b', 'jump', 'hit', 'win'),
+    'enemy': ('walk', 'attack', 'hit'),
+    'boss': ('walk', 'attack', 'special', 'hit', 'fall'),
+}
+LOOPING = frozenset({'idle', 'walk'})                 # the others play once and stop on their last frame
+IN_PLACE = frozenset({'idle', 'walk', 'hit', 'win'})   # the body stays on one middle; a strike, a jump and a fall are allowed to travel in the frame
+SPORT = ('football', 'soccer', 'basketball', 'tennis', 'baseball', 'volleyball', 'rugby', 'hockey', 'כדורגל', 'כדורסל', 'טניס', 'בייסבול', 'כדורעף', 'רוגבי', 'הוקי')
+SPORT_STRIKES = {'strike-a': 'kicks the ball with a full swing of the leg', 'strike-b': 'throws or hits the ball with both arms'}
+STRIKES = {'strike-a': 'attacks with a fast strike of the right arm', 'strike-b': 'attacks with a second, different strike (a sweep of the left arm)'}
+DESCRIBE = {
+    'idle': 'stands and breathes, a small relaxed movement, then returns to exactly the first pose',
+    'walk': 'walks in place to the right, a full walk cycle that ends exactly where it began',
+    'jump': 'crouches, jumps up, reaches the highest point and lands',
+    'hit': 'is hit, reels back and recovers to the standing pose',
+    'win': 'celebrates a win with both arms up',
+    'attack': 'attacks with a strong, readable strike',
+    'special': 'performs a big special attack, a clear wind-up and a strike',
+    'fall': 'is defeated and falls to the ground',
+}
+
+
+def genre_of(text: str) -> str:
+    """'sport' when the game's request names a ball sport (so the strikes are a kick and a throw), else 'action'. A keyword guess, said so in the report: it is not read from the model."""
+    t = (text or '').lower()
+    return 'sport' if any(w in t for w in SPORT) else 'action'
+
+
+def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str) -> str:
+    what = (SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
+    return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
+            f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
+            'no shadow on the ground, no text, no other characters, nothing in the green.')
+
+
+def background_prompt(moving: str, english: str) -> str:
+    return (f'A seamless loop for the 2D game "{english}": the first frame is the background of one stage and it is also the last frame. A fixed camera that does not move or zoom. Only this moves: '
+            f'{moving}. The ground and the walking line stay exactly where they are in the picture. Nothing new enters the picture and nothing leaves it; at the end everything is back where it began.')
+
+
+def _on_green(png: bytes) -> bytes:
+    """The character's transparent sprite on the flat green the video is asked on (the first frame of a motion)."""
+    from PIL import Image
+    im = Image.open(io.BytesIO(png)).convert('RGBA')
+    base = Image.new('RGBA', im.size, (0, 255, 0, 255))
+    base.alpha_composite(im)
+    buf = io.BytesIO()
+    base.convert('RGB').save(buf, format='PNG')
+    return buf.getvalue()
+
+
+class VideoCapError(VideoError):
+    """The provider refused because the build's money cap (pictures and video together) is spent: no later clip is asked."""
+
+
+MOTION_PATH = 'assets/148ai-motion-{role}-{motion}.png'
+LIVE_PATH = 'assets/148ai-live-{n}.mp4'
+RESOLUTION = '720p'
+
+
+def draw_videos(provider, art, *, build_id: str, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: float = 2.0, seconds_background: float = 4.0,
+                parallel: int = 3, budget_s: float = 600.0) -> None:
+    """Ask the provider for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two) and one live loop
+    per stage picture (`backgrounds`: what moves in each, from the planner, None = that stage has no loop), cut each MP4 (make_motion / make_live_background) and put the results on `art`
+    (art.motions, art.live, art.files). A motion or a loop that is refused, or whose request fails, is REPORTED (art.report['motions_failed'] / ['live_failed']) with its reason and is never
+    replaced by a drawing or by code; the character keeps its picture. The money is the provider's: it raises VideoCapError when the cap is spent and then nothing more is asked."""
+    from concurrent.futures import ThreadPoolExecutor
+    english = art.english or 'a 2D game'
+    rep = art.report
+    rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
+    rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'resolution': RESOLUTION, 'seconds_character': seconds_character, 'seconds_background': seconds_background, 'price_usd': '0', 'clips': 0}
+    kinds = {r['role']: r['kind'] for r in rep.get('roles', []) if r.get('kind')}
+    jobs = []
+    for role in sorted(art.sprites):
+        kind = kinds.get(role)
+        for motion in MOTIONS.get(kind or '', ()):
+            jobs.append(('motion', role, kind, motion))
+    for n, moving in enumerate(backgrounds or []):
+        if moving and n < len(art.stages):
+            jobs.append(('live', n, 'stage', moving))
+    stop = {'cap': None}
+    import threading
+    lock = threading.Lock()
+
+    def one(job):
+        what, key, kind, extra = job
+        clip = None
+        if stop['cap']:
+            return job, 'skipped', stop['cap'], None
+        try:
+            if what == 'motion':
+                role, motion = key, extra
+                sprite = art.files[art.sprites[role]][0]
+                clip = provider.make_clip(first_frame=_on_green(sprite), last_frame=None, refs=[_on_green(sprite)], prompt=motion_prompt(looks.get(role) or role, kind, motion, genre, english),
+                                          seconds=seconds_character, resolution=RESOLUTION, ratio='1:1', key=f'{build_id}:video:{role}:{motion}')
+                made = make_motion(clip.mp4, role=role, motion=motion, loop=motion in LOOPING, in_place=motion in IN_PLACE)
+                return job, 'ok', made, clip
+            n = key
+            still = art.files[art.stages[n]][0]
+            clip = provider.make_clip(first_frame=still, last_frame=still, refs=[], prompt=background_prompt(extra, english), seconds=seconds_background, resolution=RESOLUTION, ratio='16:9',
+                                      key=f'{build_id}:video:stage-{n}')
+            return job, 'ok', make_live_background(clip.mp4, stage=n), clip
+        except VideoCapError as exc:
+            with lock:
+                stop['cap'] = str(exc)
+            return job, 'cap', str(exc), clip
+        except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: the character keeps its picture, nothing is drawn in its place
+            return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
+
+    pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-video')
+    try:
+        results = list(pool.map(one, jobs, timeout=budget_s))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    total = Decimal('0')
+    for (what, key, kind, extra), outcome, value, clip in results:
+        label = {'role': key, 'motion': extra} if what == 'motion' else {'stage': key}
+        bucket_fail = rep['motions_failed'] if what == 'motion' else rep['live_failed']
+        if clip is not None:
+            total += Decimal(str(clip.price_usd))
+            rep['video']['clips'] += 1
+        if outcome != 'ok':
+            bucket_fail.append({**label, 'reason': value, 'asked': outcome != 'skipped'})
+            continue
+        if what == 'motion':
+            path = MOTION_PATH.format(role=key, motion=extra)
+            art.files[path] = (value.strip, 'image/png')
+            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop}
+            rep['motions'].append({**value.report, 'path': path, 'seconds': round(clip.seconds, 2), 'price_usd': str(clip.price_usd), 'clip_id': clip.id})
+        else:
+            path = LIVE_PATH.format(n=key)
+            art.files[path] = (value.mp4, 'video/mp4')
+            art.live[key] = path
+            rep['live'].append({**value.report, 'path': path, 'price_usd': str(clip.price_usd), 'clip_id': clip.id})
+    rep['video']['price_usd'] = str(total)

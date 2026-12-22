@@ -88,6 +88,7 @@ class ArtPlan:
     consent: str | None = None
     photo_note: str | None = None        # why no photo was sent when the customer gave pictures (several, or none of them marked as the person)
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
+    video: object | None = None          # the video provider (game_video.draw_videos): None = no video can be asked
 
 
 class ArtError(RuntimeError):
@@ -442,6 +443,8 @@ class ArtResult:
     report: dict = field(default_factory=dict)
     sprites: dict = field(default_factory=dict)      # role -> repository path of a generated sprite (only the roles Google drew)
     sheets: dict = field(default_factory=dict)       # role -> {action: [four repository paths]} of an animation sheet (only the sheets that passed key_sheet)
+    motions: dict = field(default_factory=dict)      # role -> {motion: {path, frames, fw, fh, fps, loop}}: the strips cut from Google's videos (game_video; only with OMNI_GAME_VIDEO=on)
+    live: dict = field(default_factory=dict)         # stage index -> path of the MP4 loop of that stage's background (game_video)
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
     english: str = ''                                # the game's description in English, translated once
     extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
