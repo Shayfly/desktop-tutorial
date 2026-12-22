@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "48071a014362da7bbd278fc93245a02474850422a53d6d5764c1da8915e071ea",
+ "reason": "Three hero_art arguments in the render calls are replaced by hero_art_of(route), which returns none for the owner site-art account (no line-art panel) and the same getattr(route, hero_art, None) for every other account; the replaced lines are the old arguments, behaviour unchanged for others.",
+ "pr": "887",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

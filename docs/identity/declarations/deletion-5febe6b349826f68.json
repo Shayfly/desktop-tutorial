@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "7973f713ea4d7ef9661dd8b97ade06f8d84e2a85ab7a32f7344306b3fd78cc68",
+ "reason": "Two lines replaced, none dropped: the ask() call in the job loop becomes ask_retrying() (one more try for the hero only, same key, only after a failure before anything was paid), and the final return of install() (return prompt) becomes the hero-failed check (SiteArtHeroFailed on the owner account) plus return prompt + OWNER_RULE. Owner account only (OMNI_SITE_ART=owner).",
+ "pr": "887",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

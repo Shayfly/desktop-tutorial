@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "c7395c0e55fae4b831bbf6b51c0c1838d1199ed0763ff9e53496c8121f50588b",
+ "reason": "One assertion line replaced, same checks plus one: it still expects the unchanged classification fallbacks (hero, symbol, share) and zero requests, and now expects the returned prompt to be the brief followed by OWNER_RULE (install() appends the no-drawn-pictures rule on the owner account). No assertion dropped; the PR2 tests are additive.",
+ "pr": "887",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
