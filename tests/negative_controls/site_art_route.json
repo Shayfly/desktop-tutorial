@@ -6,19 +6,19 @@
  "controls": [
   {
    "id": "R1",
-   "what": "\"several pictures\" sends the owner to the legacy path",
+   "what": "a stated number of pictures no longer leaves the route",
    "mutations": [
     {
      "file": "omni_prod/site_content/__init__.py",
-     "old": "if pictures(prompt)['asked'] > 1 and not (art and not gallery_asked(prompt)):",
-     "new": "if pictures(prompt)['asked'] > 1:"
+     "old": "    if pictures(prompt)['asked'] > 1:           # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)\n",
+     "new": "    if pictures(prompt)['asked'] > 1 and False:           # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)\n"
     }
    ],
    "targets": [
-    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_per_product_service_or_item_and_several_pictures_stay_on_the_route_for_the_owner"
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_stated_number_of_pictures_goes_to_the_old_route_for_every_account_until_the_gallery"
    ],
    "expect_failed": [
-    "test_a_picture_per_product_service_or_item_and_several_pictures_stay_on_the_route_for_the_owner"
+    "test_a_stated_number_of_pictures_goes_to_the_old_route_for_every_account_until_the_gallery"
    ]
   },
   {
@@ -32,22 +32,22 @@
     }
    ],
    "targets": [
-    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_per_product_service_or_item_and_several_pictures_stay_on_the_route_for_the_owner",
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_per_product_service_or_item_stays_on_the_route_for_the_owner",
     "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_the_fish_restaurant_takes_the_library_route_as_it_is_and_with_a_picture_for_every_dish"
    ],
    "expect_failed": [
-    "test_a_picture_per_product_service_or_item_and_several_pictures_stay_on_the_route_for_the_owner",
+    "test_a_picture_per_product_service_or_item_stays_on_the_route_for_the_owner",
     "test_the_fish_restaurant_takes_the_library_route_as_it_is_and_with_a_picture_for_every_dish"
    ]
   },
   {
    "id": "R3",
-   "what": "every account loses the old exits, not only the owner",
+   "what": "every account loses the picture-per-item exit, not only the owner",
    "mutations": [
     {
      "file": "omni_prod/site_content/__init__.py",
-     "old": "    art = site_art.site_art_enabled(_account(request))\n    if pictures",
-     "new": "    art = True\n    if pictures"
+     "old": "    if art:\n        asked = [(kind, words)",
+     "new": "    if True:\n        asked = [(kind, words)"
     }
    ],
    "targets": [
@@ -63,8 +63,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/__init__.py",
-     "old": "not (art and not gallery_asked(prompt))",
-     "new": "not art"
+     "old": "    if pictures(prompt)['asked'] > 1:           # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)\n",
+     "new": "    if pictures(prompt)['asked'] > 1 and 'גלריה' not in prompt:           # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)\n"
     }
    ],
    "targets": [
@@ -144,12 +144,12 @@
   },
   {
    "id": "R9",
-   "what": "a fish or kosher kitchen is no business type the pictures can be asked for",
+   "what": "the list of things a kosher kitchen never shows has no shrimp",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "fish seafood kosher halal grill bbq",
-     "new": "halal grill bbq"
+     "old": "KOSHER_NOT = ('shellfish', 'shrimp', ",
+     "new": "KOSHER_NOT = ('shellfish', "
     }
    ],
    "targets": [
@@ -157,6 +157,23 @@
    ],
    "expect_failed": [
     "test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve"
+   ]
+  },
+  {
+   "id": "R10",
+   "what": "the filter takes out a picture another requirement depends on, without refusing",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    if needing:\n        raise ValueError(f'requirements {needing} depend on an item picture",
+     "new": "    if False:\n        raise ValueError(f'requirements {needing} depend on an item picture"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::ThePlannerDoesNotPayTheDishesAgain::test_a_requirement_that_depends_on_an_item_picture_the_filter_takes_out_is_refused_not_guessed"
+   ],
+   "expect_failed": [
+    "test_a_requirement_that_depends_on_an_item_picture_the_filter_takes_out_is_refused_not_guessed"
    ]
   }
  ]

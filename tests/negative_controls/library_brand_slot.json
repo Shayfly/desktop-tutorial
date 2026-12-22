@@ -30,8 +30,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/__init__.py",
-     "old": "    from ..a4 import gallery_asked, pictures\n",
-     "new": "    from ..media_pipeline import _ICON_TERMS\n    if any(t in ' '.join(request_text.split()).lower() for t in _ICON_TERMS):\n        return Route(LEGACY, 'icon_image')\n    from ..a4 import gallery_asked, pictures\n"
+     "old": "    from ..a4 import pictures\n    if pictures(prompt)['asked'] > 1:",
+     "new": "    from ..media_pipeline import _ICON_TERMS\n    if any(t in ' '.join(request_text.split()).lower() for t in _ICON_TERMS):\n        return Route(LEGACY, 'icon_image')\n    from ..a4 import pictures\n    if pictures(prompt)['asked'] > 1:"
     }
    ],
    "targets": [

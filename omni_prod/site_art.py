@@ -355,6 +355,13 @@ def share_prompt(english: str) -> str:
             'calm and uncluttered (a logo is placed there later), no people\'s faces. ' + NEGATIVE)
 
 
+def used_images(spend: dict) -> int:
+    """The site pictures this BUILD holds or has asked: the roles an earlier attempt paid (or may have paid) and the fresh requests of this attempt. The
+    cap of MAX_SITE_IMAGES is per build, not per attempt (review of #910: a restart of a build that had paid 34 asked 9 more, 43)."""
+    return spend['calls'] + len(spend.get('earlier_roles', ()))
+
+
+ITEM_UNKNOWN_STOP = 3     # review of #910: one picture of an unknown outcome (a timeout) stopped all the rest (3 of 23 drawn); now three in a row stop them
 SPEND_LOCK = threading.RLock()       # one lock for every picture's caps and counts (item pictures are asked in parallel)
 
 
@@ -374,8 +381,8 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
     req = CapabilityRequirement(id=f'site-art-{role}', key=IMAGE_CAPABILITY, purpose=purpose, required=False,
                                 constraints={'prompt': prompt, 'aspect_ratio': ratio})
     with SPEND_LOCK:                                 # the item pictures are asked ITEM_WORKERS at a time: the count, the running total and the price record are one step
-        if spend['calls'] >= MAX_SITE_IMAGES:
-            raise SiteArtError(f'{role} refused before any request: {spend["calls"]} of {MAX_SITE_IMAGES} site pictures of this build are used')
+        if used_images(spend) >= MAX_SITE_IMAGES:
+            raise SiteArtError(f'{role} refused before any request: {used_images(spend)} of {MAX_SITE_IMAGES} site pictures of this build are used')
         price = quoted_price(provider, req, role=role, note=note)
         if price > MAX_IMAGE_USD:
             raise SiteArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
@@ -831,35 +838,90 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
 
 
 # What a picture of food must never show, from what the customer wrote about the kitchen (the owner, 2026-12-22: a kosher or pareve restaurant has no
-# shrimp, octopus, seafood, cheese or meat in its pictures; the same for vegan and gluten-free). Each rule: (words in the customer's text, the English
-# things to leave out). A word written as "not kosher" / "לא כשר" is not read as kosher. Nothing here is read by a model: it is a closed table.
-_NOT = r'(?<!לא )(?<!לא-)(?<!not )(?<!non-)(?<!non )'
+# shrimp, octopus, seafood, cheese or meat in its pictures; the same for vegan and gluten-free). Review of #910, the rule is now this:
+#   * a word counts only when it is affirmed: "לא כשר", "אינו כשר", "ללא תעודת כשרות", "בלי כשרות", "לא טבעוני", "לא חלבי", "not kosher", "non-vegan" are
+#     read as nothing, and a Hebrew word that only contains it ("מוכשר", "הכשרה") is not kosher;
+#   * it forbids a thing for the WHOLE site only when it describes the business itself ("מסעדה כשרה", "מאפייה ללא גלוטן"). A word that describes one
+#     dish or one more offer ("יש גם מנות טבעוניות", "וגם לחם ללא גלוטן", "אפשרות פרווה") forbids nothing for the other dishes; it forbids for the dish
+#     whose own name carries it (item_exclusions);
+#   * a kosher fish kitchen leaves out meat and poultry only when the text names no meat, and cheese only when it names no dairy;
+#   * a dish whose own name holds a forbidden thing is never forbidden that thing (item_exclusions).
+# Nothing here is read by a model: it is a closed table.
 KOSHER_NOT = ('shellfish', 'shrimp', 'prawns', 'crab', 'lobster', 'octopus', 'squid', 'seafood other than fish', 'pork')
-DIETARY_RULES = (
-    (re.compile(_NOT + r'(?:כשר|kosher)', re.I), KOSHER_NOT),
-    (re.compile(r'פרווה|פרוה|pareve|parve', re.I), ('meat', 'cheese', 'dairy', 'milk')),
-    (re.compile(r'בשרי', re.I), ('cheese', 'dairy', 'milk')),
-    (re.compile(r'חלבי', re.I), ('meat', 'poultry')),
-    (re.compile(r'טבעוני|vegan', re.I), ('meat', 'poultry', 'fish', 'seafood', 'cheese', 'dairy', 'milk', 'eggs', 'honey')),
-    (re.compile(_NOT + r'(?:צמחוני|vegetarian)', re.I), ('meat', 'poultry', 'fish', 'seafood')),
-    (re.compile(r'(?:ללא|בלי|ללא-)\s*גלוטן|גלוטן\s*פרי|gluten[- ]free', re.I), ('bread', 'pasta', 'noodles', 'pastry', 'wheat flour products')),
-    (re.compile(r'חלאל|halal', re.I), ('pork', 'alcohol', 'wine', 'beer')),
+_W = r'(?<![\w\u0590-\u05ff])'                  # a word starts here (not inside a Hebrew or Latin word)
+_E = r'(?![\w\u0590-\u05ff])'
+_P = r'[ובלכש]?'                                     # one prefix letter: and / in / to / as / that (not "מו" of "מוכשר")
+DIETARY_RULES = (            # (the word, what it forbids, whether a negator before it cancels it)
+    (re.compile(_W + _P + r'(?:כשר(?:ה|ים|ות)?|הכשר|כשרות|kosher)' + _E, re.I), KOSHER_NOT, True),
+    (re.compile(_W + _P + r'(?:פרווה|פרוה|pareve|parve)' + _E, re.I), ('meat', 'cheese', 'dairy', 'milk'), True),
+    (re.compile(_W + _P + r'בשרי(?:ת|ים|ות)?' + _E, re.I), ('cheese', 'dairy', 'milk'), True),
+    (re.compile(_W + _P + r'חלבי(?:ת|ים|ות)?' + _E, re.I), ('meat', 'poultry'), True),
+    (re.compile(_W + _P + r'(?:טבעוני(?:ת|ים|ות)?|vegan)' + _E, re.I), ('meat', 'poultry', 'fish', 'seafood', 'cheese', 'dairy', 'milk', 'eggs', 'honey'), True),
+    (re.compile(_W + _P + r'(?:צמחוני(?:ת|ים|ות)?|vegetarian)' + _E, re.I), ('meat', 'poultry', 'fish', 'seafood'), True),
+    (re.compile(r'(?:ללא|בלי|ללא-)\s*גלוטן|גלוטן\s*פרי|gluten[- ]free', re.I), ('bread', 'pasta', 'noodles', 'pastry', 'wheat flour products'), False),
+    (re.compile(_W + _P + r'(?:חלאל|halal)' + _E, re.I), ('pork', 'alcohol', 'wine', 'beer'), True),
 )
 FISH_WORDS = re.compile(r'דגים|דג\b|fish', re.I)
-KOSHER_WORD = re.compile(_NOT + r'(?:כשר|kosher)', re.I)
+MEAT_WORDS = re.compile(r'בשר|סטייק|אנטריקוט|עוף|הודו|שווארמה|קבב|המבורגר|\bmeat|steak|poultry|chicken|beef|burger', re.I)
+DAIRY_WORDS = re.compile(r'חלבי|גבינ|חלב\b|dairy|cheese|milk', re.I)
+_NEGATOR = re.compile(r"(?:^|[\s,.;(])(?:לא|אינו|אינה|אינם|אינן|אין|ללא|בלי|not|non|no|without|isn't|never)[\s\-]+(?:\S+[\s\-]+)?$", re.I)
+_ONE_DISH = re.compile(r"(?:גם|בנוסף|אפשרות|אפשרויות|אופציה|אופציות|מנה|מנות|מנת|also|as well|option|options|dish|dishes)[\s\-]+(?:\S+[\s\-]+){0,2}$", re.I)
+
+
+def _affirmed(rx, text: str, negatable: bool = True) -> list:
+    """The matches of `rx` in `text` that are neither cancelled by a negator right before them (at most one word between) nor spelled inside a longer word."""
+    out = []
+    for m in rx.finditer(text or ''):
+        before = text[max(0, m.start() - 30):m.start()]
+        if negatable and _NEGATOR.search(before):
+            continue
+        out.append(m)
+    return out
 
 
 def dietary_exclusions(text: str) -> tuple:
-    """The things a picture of food must not show, as the customer's own words about the kitchen say (kosher, pareve, meat, dairy, vegan, vegetarian,
-    gluten-free, halal). A kosher FISH kitchen also leaves out meat and cheese (the owner's example, 2026-12-22). Sorted, no repeat; () when the
-    customer wrote nothing of the kind."""
+    """The things a picture of food must not show anywhere on the site, as the customer's own words about the kitchen say (kosher, pareve, meat, dairy,
+    vegan, vegetarian, gluten-free, halal): only a word that describes the business, affirmed (see above). A kosher FISH kitchen also leaves out meat and
+    cheese (the owner's example, 2026-12-22) unless the text names meat, or dairy. Sorted, no repeat; () when the customer wrote nothing of the kind."""
     text = text or ''
     out: set = set()
-    for rx, things in DIETARY_RULES:
-        if rx.search(text):
+    kosher = False
+    for rx, things, negatable in DIETARY_RULES:
+        for m in _affirmed(rx, text, negatable):
+            if _ONE_DISH.search(text[max(0, m.start() - 40):m.start()]):
+                continue                                          # one dish or one more offer, not the kitchen: item_exclusions reads it for that dish
             out.update(things)
-    if KOSHER_WORD.search(text) and FISH_WORDS.search(text):
-        out.update(('meat', 'poultry', 'cheese'))
+            kosher = kosher or things is KOSHER_NOT
+    if kosher and FISH_WORDS.search(text):
+        if not MEAT_WORDS.search(text):
+            out.update(('meat', 'poultry'))
+        if not DAIRY_WORDS.search(text):
+            out.add('cheese')
+    return tuple(sorted(out))
+
+
+# the Hebrew words of a dish that name a thing the kitchen rules may forbid (a dish that is made of it is never forbidden it)
+NAMED_THING = {
+    'meat': r'בשר|סטייק|אנטריקוט|קציצ|המבורגר|בורגר|שווארמה|קבב|צלי|כבש|עגל|נקניק', 'poultry': r'עוף|שניצל|הודו|כנפיים', 'fish': r'דג|סלמון|טונה|בורי|דניס|לברק|פילה',
+    'seafood': r'פירות ים|קלמרי|שרימפס|חסילון', 'shrimp': r'שרימפס|חסילון', 'shellfish': r'פירות ים|שרימפס|חסילון', 'octopus': r'תמנון', 'squid': r'קלמרי',
+    'cheese': r'גבינ|מוצרלה|ריקוטה|פיצה', 'dairy': r'חלב|גבינ|יוגורט|שמנת', 'milk': r'חלב|הפוך|לאטה', 'eggs': r'ביצ|שקשוקה|חביתה', 'honey': r'דבש',
+    'bread': r'לחם|פיתה|לאפה|חלה|באגט', 'pasta': r'פסטה|ספגטי|ניוקי', 'noodles': r'אטריות', 'pastry': r'מאפה|בורקס|קרואסון|עוגה|עוגיה', 'pork': r'חזיר',
+    'alcohol': r'יין|בירה|ויסקי|וודקה', 'wine': r'יין', 'beer': r'בירה', 'prawns': r'שרימפס|חסילון', 'crab': r'סרטן', 'lobster': r'לובסטר',
+    'seafood other than fish': r'פירות ים|שרימפס|חסילון|סרטן|לובסטר|קלמרי|תמנון'}
+
+
+def item_exclusions(general: tuple, title: str, english: str = '') -> tuple:
+    """What one dish's picture must not show: the site's general list, plus what the dish's own name says it is ("פסטה טבעונית"), less every thing the
+    dish's name itself holds (an item named after a forbidden thing is not forbidden it: the customer's own menu says what the kitchen serves)."""
+    out = set(general)
+    for rx, things, negatable in DIETARY_RULES:
+        if _affirmed(rx, title or '', negatable):
+            out.update(things)
+    low = f'{title or ""} {english or ""}'.lower()
+    for thing in list(out):
+        hebrew = NAMED_THING.get(thing)
+        if (hebrew and re.search(hebrew, title or '')) or re.search(r'(?<![a-z])' + re.escape(thing.split(' ')[0]) + r'(?:s|es)?(?![a-z])', low):
+            out.discard(thing)
     return tuple(sorted(out))
 
 
@@ -1095,7 +1157,7 @@ class ItemArt:
                     continue
                 price = spend.get('price')                   # the caps are looked at BEFORE the translation is paid for (ask() checks them again with the quote); the
                 fresh = role not in spend.get('earlier_roles', ())      # pictures of this pass that are already planned count as if they had been asked
-                if spend['calls'] + planned >= MAX_SITE_IMAGES or (fresh and price is not None
+                if used_images(spend) + planned >= MAX_SITE_IMAGES or (fresh and price is not None
                                                                    and not build_cap_allows(spend['earlier'], spend['quoted'] + planned_usd, price)):
                     self._fail(role, 'refused before any request: this picture would pass a cap of the build (the count, or the 3 USD of the build with the planner pictures)')
                     continue
@@ -1123,15 +1185,22 @@ class ItemArt:
             began = self.clock()
             try:
                 data, mime = ask_retrying(self.provider, build_id=self.build_id, role=role, purpose=job['purpose'],
-                                          prompt=item_prompt(st['english'], job['english'], exclusions=self.exclusions), ratio='4:3', spend=spend,
+                                          prompt=item_prompt(st['english'], job['english'], exclusions=item_exclusions(self.exclusions, job['g']['title'], job['english'])),
+                                          ratio='4:3', spend=spend,
                                           note=job['note'])
                 got = ('ok', checked(data, mime, role=role, place='story'))
+                with SPEND_LOCK:
+                    st['unknown_in_a_row'] = 0              # a picture that came back: the failures in a row start again
                 asked_seconds.append(round(self.clock() - began, 1))
                 return got
             except Exception as exc:  # noqa: BLE001 -- handed to phase C, which records it with its reason
                 asked_seconds.append(round(self.clock() - began, 1))
-                if isinstance(exc, CapabilityOutcomeUnknown) and st['stop'] is None:
-                    st['stop'] = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'     # at once: what has not begun is not asked
+                with SPEND_LOCK:
+                    if isinstance(exc, CapabilityOutcomeUnknown):
+                        st['unknown_in_a_row'] = st.get('unknown_in_a_row', 0) + 1
+                        if st['unknown_in_a_row'] >= ITEM_UNKNOWN_STOP and st['stop'] is None:
+                            st['stop'] = (f'{st["unknown_in_a_row"]} pictures in a row ended with an unknown outcome (the last: {role}); no further picture is asked '
+                                          f'in this build')     # at once: what has not begun is not asked
                 return ('error', exc)
         phase_a_done = self.clock()
         if len(jobs) > 1 and self.workers > 1:
@@ -1146,8 +1215,6 @@ class ItemArt:
                 self._fail(role, value)
                 continue
             if state == 'error':
-                if isinstance(value, CapabilityOutcomeUnknown):
-                    st['stop'] = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'
                 self._fail(role, f'{type(value).__name__}: {str(value)[:200]}', note)
                 continue
             try:

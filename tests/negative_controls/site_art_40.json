@@ -59,7 +59,7 @@
   },
   {
    "id": "F4",
-   "what": "the steps come before the dishes when pictures run out",
+   "what": "the process steps are not drawn at all (only the services and the dishes)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
@@ -95,19 +95,19 @@
   },
   {
    "id": "F6",
-   "what": "\"not kosher\" is read as kosher",
+   "what": "a negated or misspelled diet word (\"not kosher\", \"אינו כשר\", \"מוכשר\") is read as the diet",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "_NOT = r'(?<!לא )(?<!לא-)(?<!not )(?<!non-)(?<!non )'",
-     "new": "_NOT = r''"
+     "old": "        if negatable and _NEGATOR.search(before):\n            continue\n",
+     "new": ""
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+    "tests/test_site_art_items.py::test_a_negated_or_misread_diet_word_forbids_nothing_and_an_affirmed_one_forbids"
    ],
    "expect_failed": [
-    "test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+    "test_a_negated_or_misread_diet_word_forbids_nothing_and_an_affirmed_one_forbids"
    ]
   },
   {
@@ -116,15 +116,17 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "if KOSHER_WORD.search(text) and FISH_WORDS.search(text):",
-     "new": "if False:"
+     "old": "    if kosher and FISH_WORDS.search(text):",
+     "new": "    if False:"
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+    "tests/test_site_art_items.py::test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing",
+    "tests/test_site_art_items.py::test_a_kosher_fish_kitchen_keeps_the_meat_or_the_cheese_its_text_names"
    ],
    "expect_failed": [
-    "test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+    "test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing",
+    "test_a_kosher_fish_kitchen_keeps_the_meat_or_the_cheese_its_text_names"
    ]
   },
   {
@@ -146,19 +148,22 @@
   },
   {
    "id": "F9",
-   "what": "an unknown outcome does not stop the pictures that have not begun",
+   "what": "one unknown outcome stops the pictures that have not begun, or the count of failures in a row never starts again",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "if isinstance(exc, CapabilityOutcomeUnknown) and st['stop'] is None:",
-     "new": "if False:"
+     "old": "if st['unknown_in_a_row'] >= ITEM_UNKNOWN_STOP and st['stop'] is None:",
+     "new": "if st['unknown_in_a_row'] >= 1 and st['stop'] is None:"
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either"
+    "tests/test_site_art_items.py::test_one_item_of_an_unknown_outcome_is_not_asked_again_but_the_rest_are_still_drawn",
+    "tests/test_site_art_items.py::test_three_pictures_in_a_row_of_an_unknown_outcome_stop_what_has_not_begun",
+    "tests/test_site_art_items.py::test_a_picture_that_came_back_starts_the_count_of_unknown_outcomes_again"
    ],
    "expect_failed": [
-    "test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either"
+    "test_one_item_of_an_unknown_outcome_is_not_asked_again_but_the_rest_are_still_drawn",
+    "test_a_picture_that_came_back_starts_the_count_of_unknown_outcomes_again"
    ]
   },
   {
@@ -210,6 +215,91 @@
    ],
    "expect_failed": [
     "test_the_render_puts_the_picture_of_a_dish_on_its_own_row_of_the_content_and_none_on_another"
+   ]
+  },
+  {
+   "id": "F9b",
+   "what": "a picture that came back does not start the count of unknown outcomes again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                    st['unknown_in_a_row'] = 0              # a picture that came back: the failures in a row start again",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_picture_that_came_back_starts_the_count_of_unknown_outcomes_again"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_came_back_starts_the_count_of_unknown_outcomes_again"
+   ]
+  },
+  {
+   "id": "F13",
+   "what": "one more dish or offer (\"יש גם מנות טבעוניות\") forbids the whole menu",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if _ONE_DISH.search(text[max(0, m.start() - 40):m.start()]):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_one_more_dish_or_offer_does_not_forbid_the_whole_menu_but_the_dish_that_carries_it"
+   ],
+   "expect_failed": [
+    "test_one_more_dish_or_offer_does_not_forbid_the_whole_menu_but_the_dish_that_carries_it"
+   ]
+  },
+  {
+   "id": "F14",
+   "what": "a dish named after a forbidden thing is forbidden it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            out.discard(thing)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so"
+   ]
+  },
+  {
+   "id": "F15",
+   "what": "a kosher fish kitchen forbids the meat its text names",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if not MEAT_WORDS.search(text):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_kosher_fish_kitchen_keeps_the_meat_or_the_cheese_its_text_names"
+   ],
+   "expect_failed": [
+    "test_a_kosher_fish_kitchen_keeps_the_meat_or_the_cheese_its_text_names"
+   ]
+  },
+  {
+   "id": "F16",
+   "what": "the cap of forty counts only the attempt, not the build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return spend['calls'] + len(spend.get('earlier_roles', ()))",
+     "new": "    return spend['calls']"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest"
+   ],
+   "expect_failed": [
+    "test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest"
    ]
   }
  ]

@@ -65,11 +65,21 @@ class TheRouteOfAPicturePerItem(unittest.TestCase):
                     route = decide(prompt)
                     self.assertEqual((route.route, route.reason), ('section_library', 'all preconditions hold'))
 
-    def test_a_picture_per_product_service_or_item_and_several_pictures_stay_on_the_route_for_the_owner(self):
+    def test_a_picture_per_product_service_or_item_stays_on_the_route_for_the_owner(self):
         with on():
-            for ask in ('תמונה לכל מנה בתפריט.', 'אני רוצה תמונה לכל שירות.', 'תמונה של כל מוצר.', 'אני רוצה 3 תמונות של המסעדה.'):
+            for ask in ('תמונה לכל מנה בתפריט.', 'אני רוצה תמונה לכל שירות.', 'תמונה של כל מוצר.'):
                 with self.subTest(ask):
                     self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'section_library')
+
+    def test_a_stated_number_of_pictures_goes_to_the_old_route_for_every_account_until_the_gallery(self):
+        """Review of #910: "3 pictures of the restaurant" on this route made the planner buy 3 general pictures and then failed the build (the asset plan
+        puts 2 to 3 in a gallery the route cannot render, image_place_gallery). Until the gallery of this route it leaves, as on main, for the owner too."""
+        for request in (OWNER, OTHER):
+            with on():
+                for ask in ('אני רוצה 3 תמונות של המסעדה.', 'שלוש תמונות של האוכל.', 'גלריה של 6 תמונות.'):
+                    with self.subTest(account=request['user_id'], ask=ask):
+                        got = decide(REQUEST + ask + '\n' + BRIEF, request)
+                        self.assertEqual((got.route, got.reason), ('legacy', 'several_pictures'))
 
     def test_every_other_account_and_the_flag_off_keep_the_old_exits_by_name(self):
         for flags, request in ((dict(), OTHER), (dict(OMNI_SITE_ART='off'), OTHER), (dict(OMNI_SITE_ART='off'), OWNER)):
@@ -115,6 +125,17 @@ class ThePlannerDoesNotPayTheDishesAgain(unittest.TestCase):
         self.assertEqual([r.id for r in got.requirements], [r.id for r in self.plan.requirements if r.purpose != a4.ITEM_PURPOSE])
         self.assertTrue(any(str(n).startswith('site-art-draws-item-pictures: 4') for n in got.notes), got.notes)
         self.assertTrue([r for r in got.requirements if r.key == G.IMAGE_CAPABILITY], 'the default hero stays')
+
+    def test_a_requirement_that_depends_on_an_item_picture_the_filter_takes_out_is_refused_not_guessed(self):
+        """Review of #910 (a surviving mutation): the filter refuses, by name, a plan where another requirement depends on a picture it would remove."""
+        import dataclasses
+        items = self.items(self.plan)
+        other = dataclasses.replace(self.plan.requirements[0], id='cap-depends-on-a-dish', dependency_ids=(items[0].id,))
+        plan = dataclasses.replace(self.plan, requirements=tuple(self.plan.requirements) + (other,))
+        with on():
+            with self.assertRaises(ValueError) as caught:
+                G.without_site_art_item_pictures(plan, engine=owner_engine(), request=OWNER)
+        self.assertIn('cap-depends-on-a-dish', str(caught.exception))
 
     def test_another_account_the_legacy_route_the_flag_off_and_a_menu_without_the_ask_get_the_same_plan_object(self):
         no_ask = compile_contract(RESTAURANT_NO_ASK).capability_plan

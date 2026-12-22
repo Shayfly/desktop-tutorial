@@ -115,8 +115,8 @@ def test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_a
     assert rep['cost']['calls'] == 4 + 6                                  # the failed try was given back
 
 
-def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either(monkeypatch):
-    monkeypatch.setattr(SA, 'ITEM_WORKERS', 1)                                  # one at a time: what comes after the unknown outcome is not asked at all
+def _unknown_on(roles, monkeypatch):
+    monkeypatch.setattr(SA, 'ITEM_WORKERS', 1)                                  # one at a time: what comes after the unknown outcomes is not asked at all
     from omni_prod.capability_executor import CapabilityOutcomeUnknown
     t = Transport()
     p = make_provider(t, env=REAL)
@@ -124,7 +124,7 @@ def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_no
 
     def submit(req, idempotency_key):
         seen.append(idempotency_key)
-        if idempotency_key.endswith(':step2'):
+        if idempotency_key.rsplit(':', 1)[-1] in roles:
             raise CapabilityOutcomeUnknown('lost response')
         return real(req, idempotency_key=idempotency_key)
     p.submit = submit
@@ -132,9 +132,28 @@ def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_no
     sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
     sh = sheet()
     eng.core.site_item_art(DOC, sh)
-    assert seen.count('b1:site-art:step2') == 1 and 'b1:site-art:step3' not in seen and sorted(sh.images) == ['service1', 'service2', 'service3', 'service4', 'step1']
-    assert [f['role'] for f in eng.core.site_art['failed']][0] == 'step2'
-    assert all('unknown outcome' in f['reason'] or f['role'] == 'step2' for f in eng.core.site_art['failed'])
+    return seen, sh, eng
+
+
+def test_one_item_of_an_unknown_outcome_is_not_asked_again_but_the_rest_are_still_drawn(monkeypatch):
+    """Review of #910: one timeout stopped everything not yet begun (3 of 23 drawn). One lost answer is one picture: it is not asked again (it may have been paid),
+    and the others go on."""
+    seen, sh, eng = _unknown_on({'feature2'}, monkeypatch)
+    assert seen.count('b1:site-art:feature2') == 1                                 # never asked a second time
+    assert sorted(sh.images) == ['service1', 'service3', 'service4', 'step1', 'step2', 'step3']
+    assert [f['role'] for f in eng.core.site_art['failed']] == ['feature2']
+
+
+def test_three_pictures_in_a_row_of_an_unknown_outcome_stop_what_has_not_begun(monkeypatch):
+    seen, sh, eng = _unknown_on({'feature2', 'feature3', 'feature4'}, monkeypatch)
+    assert SA.ITEM_UNKNOWN_STOP == 3
+    assert 'b1:site-art:step1' not in seen and sorted(sh.images) == ['service1']
+    assert any('in a row ended with an unknown outcome' in f['reason'] for f in eng.core.site_art['failed'])
+
+
+def test_a_picture_that_came_back_starts_the_count_of_unknown_outcomes_again(monkeypatch):
+    seen, sh, eng = _unknown_on({'feature2', 'feature3', 'step1', 'step2'}, monkeypatch)       # two, a good one (service4), two: never three in a row
+    assert 'b1:site-art:step3' in seen and sorted(sh.images) == ['service1', 'service4', 'step3']
 
 
 def test_the_hero_still_fails_the_build_loudly_and_an_item_never_does():
@@ -655,7 +674,7 @@ def test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_m
         assert thing in sent
     plain = run(doc=with_menu(['Sourdough'], ['Rye'], steps=()))
     assert 'must not show' not in json.dumps(plain.t.bodies)
-    assert SA.dietary_exclusions('לא כשר') == () and SA.dietary_exclusions('not kosher') == ()
+    assert 'meat' in SA.dietary_exclusions('מסעדה פרווה') and 'cheese' in SA.dietary_exclusions('מסעדה טבעונית') and 'bread' in SA.dietary_exclusions('ללא גלוטן')
     assert 'meat' in SA.dietary_exclusions('מסעדה פרווה') and 'cheese' in SA.dietary_exclusions('vegan') and 'bread' in SA.dietary_exclusions('ללא גלוטן')
 
 
@@ -770,3 +789,54 @@ def test_the_longest_item_pass_stays_inside_the_progress_window_and_the_build_ce
     assert call == 60.0 and worst == 360.0
     assert worst + SA.STEP_BUDGET_SECONDS + call < OWNER_BUILD_PROGRESS_WINDOW_SECONDS      # even the first pass and this one back to back
     assert worst < OWNER_BUILD_CEILING_SECONDS / 10
+
+
+def test_a_negated_or_misread_diet_word_forbids_nothing_and_an_affirmed_one_forbids():
+    """Review of #910: "לא טבעוני", "לא חלבי", "אינו כשר", "ללא תעודת כשרות", "בלי כשרות" were read as the diet, and "מוכשר", "הכשרה" as kosher."""
+    for text in ('מסעדה לא טבעונית', 'מסעדה לא חלבית', 'המסעדה אינה כשרה', 'המסעדה אינו כשר', 'ללא תעודת כשרות', 'בלי כשרות', 'לא כשר', 'not kosher',
+                 'non-vegan', 'שף מוכשר', 'הכשרה מקצועית לטבחים', 'מאפייה בבעלות שף מוכשר'):
+        assert SA.dietary_exclusions(text) == (), text
+    assert 'shrimp' in SA.dietary_exclusions('מסעדה כשרה') and 'shrimp' in SA.dietary_exclusions('מסעדה וכשרה') and 'meat' in SA.dietary_exclusions('מסעדה טבעונית')
+    assert 'shrimp' in SA.dietary_exclusions('kosher restaurant') and 'bread' in SA.dietary_exclusions('מאפייה ללא גלוטן')
+
+
+def test_one_more_dish_or_offer_does_not_forbid_the_whole_menu_but_the_dish_that_carries_it():
+    """Review of #910: "יש גם מנות טבעוניות" in a meat restaurant forbade meat in a steak's picture; "וגם לחם ללא גלוטן" in a bakery forbade bread."""
+    assert SA.dietary_exclusions('מסעדת בשר, יש גם מנות טבעוניות') == ()
+    assert SA.dietary_exclusions('מאפייה, וגם לחם ללא גלוטן') == ()
+    assert SA.dietary_exclusions('מסעדת בשר עם אפשרות פרווה') == ()
+    assert SA.item_exclusions((), 'פסטה טבעונית') and 'meat' in SA.item_exclusions((), 'פסטה טבעונית')
+    assert 'bread' in SA.item_exclusions((), 'קציצה ללא גלוטן') and 'bread' not in SA.item_exclusions((), 'לחם ללא גלוטן') and SA.item_exclusions((), 'אנטריקוט') == ()
+
+
+def test_a_kosher_fish_kitchen_keeps_the_meat_or_the_cheese_its_text_names():
+    meat_and_fish = SA.dietary_exclusions('מסעדת בשרים ודגים כשרה')
+    assert 'meat' not in meat_and_fish and 'poultry' not in meat_and_fish and 'cheese' in meat_and_fish and 'shrimp' in meat_and_fish
+    dairy_fish = SA.dietary_exclusions('מסעדת דגים חלבית כשרה')
+    assert 'cheese' not in dairy_fish and 'meat' in dairy_fish and 'poultry' in dairy_fish
+    fish = SA.dietary_exclusions('מסעדת דגים כשרה')
+    assert {'meat', 'poultry', 'cheese', 'shrimp'} <= set(fish)
+
+
+def test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so():
+    general = SA.dietary_exclusions('מסעדה כשרה')
+    assert 'shrimp' in general
+    assert 'shrimp' not in SA.item_exclusions(general, 'שרימפס בשום', 'shrimp in garlic') and 'shellfish' not in SA.item_exclusions(general, 'שרימפס בשום')
+    assert 'crab' in SA.item_exclusions(general, 'סלט ירקות', 'vegetable salad')
+    r = run(doc=with_menu(['Sea bass'], ['Tuna'], steps=()), prompt=FISH_PROMPT)
+    sent = json.dumps(r.t.bodies[4:], ensure_ascii=False)
+    assert 'must not show any of' in sent
+
+
+def test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest():
+    """Review of #910: a build that had paid 34 pictures was started again with 9 new titles and asked 43 in all (the cap counted only the attempt)."""
+    services = [f'Service number {n} of the house' for n in range(1, 25)]
+    first = with_menu(services, [f'Old dish {n}' for n in range(1, 7)], steps=())
+    t, store, journal = Transport(), MemoryArtifactStore(), Durable()
+    r1 = run(t=t, store=store, journal=journal, doc=first)
+    assert len(t.bodies) == 4 + 24 + 6
+    again = with_menu(services, [f'Old dish {n}' for n in range(1, 7)] + [f'New dish {n}' for n in range(1, 7)], steps=(
+        'A first step', 'A second step', 'A third step'))
+    r2 = run(t=t, store=store, journal=journal, doc=again, eng=engine(story_open=True))
+    assert len(t.bodies) == 40                                               # 34 paid before + 6 more, not 43
+    assert r2.rep['items_summary']['drawn'] == 24 + 12 and any('cap of the build' in f['reason'] or 'of this build are used' in f['reason'] for f in r2.rep['fallbacks'])

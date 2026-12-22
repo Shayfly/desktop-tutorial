@@ -12,7 +12,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    if spend['calls'] >= MAX_SITE_IMAGES:\n",
+     "old": "    if used_images(spend) >= MAX_SITE_IMAGES:\n",
      "new": "    if False:\n"
     }
    ],
@@ -2271,7 +2271,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "if spend['calls'] + planned >= MAX_SITE_IMAGES or (fresh and price is not None",
+     "old": "if used_images(spend) + planned >= MAX_SITE_IMAGES or (fresh and price is not None",
      "new": "if False and (fresh and price is not None"
     }
    ],

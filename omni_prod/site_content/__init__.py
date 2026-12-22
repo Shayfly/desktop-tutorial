@@ -436,15 +436,14 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     bad = [p for p in places if p not in ('hero', 'story')] + [p for p in set(places) if places.count(p) > 1]
     if bad:
         return Route(LEGACY, f'image_place_{bad[0]}')
-    from ..a4 import gallery_asked, pictures
+    from ..a4 import pictures
+    if pictures(prompt)['asked'] > 1:           # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)
+        return Route(LEGACY, 'several_pictures')
     # 2026-12-22 (the owner: "אני לא רוצה את המסלול הישן"): on the owner's account with OMNI_SITE_ART=owner, Google draws a picture for
-    # each service and each dish on THIS route (site_art.ItemArt), so "several pictures" and "a picture per item" are no reason to leave it.
-    # A gallery the customer asked for by number still goes on (the library's gallery has no content on this route yet). Any other
-    # account: exactly the old exits, the account is checked first.
+    # each service and each dish on THIS route (site_art.ItemArt), so "a picture per item" is no reason to leave it. Any other account:
+    # exactly the old exits, the account is checked first.
     from .. import site_art
     art = site_art.site_art_enabled(_account(request))
-    if pictures(prompt)['asked'] > 1 and not (art and not gallery_asked(prompt)):
-        return Route(LEGACY, 'several_pictures')
     # route-honesty (bld_3938e570): a picture per item, a page per item or separate pages, or the owner adding content
     # later is more than this route's one page holds -- the legacy path writes the site's code (its own routes and
     # pages), so the build goes there, by name, with the customer's words that asked for it (one_page.beyond)
