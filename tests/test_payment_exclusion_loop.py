@@ -70,5 +70,23 @@ class PaymentExclusionLoop(unittest.TestCase):
                          {'integration.payment': 'not_required'})
 
 
+    def test_the_other_ways_people_say_no_payment_end_the_loop(self):
+        for sentence in ('לא לחבר תשלום באשראי.', 'לא לשים תשלום באתר.', 'אל תחבר סליקה באתר.', 'האתר לא יכלול תשלום באשראי.',
+                         'אל תשים דף תשלום באתר.', 'לא מעוניין בתשלום באתר.', 'תוריד את התשלום באתר.', 'בלי סליקה.', 'no online payment.'):
+            with self.subTest(sentence=sentence):
+                brief = self._brief('אתר לסטודיו עם מחירון שיעורים. ' + sentence, sentence)
+                self.assertEqual(overrides(brief.semantic_decisions, prompt=brief.prompt), {'integration.payment': 'not_required'})
+                contract = build_requirements(brief)
+                self.assertNotIn('payments', {item['kind'] for item in contract.integrations})
+                self.assertNotIn('integration: payments', {item.item for item in assess(contract).findings})
+
+    def test_a_denied_opt_out_is_a_payment_request(self):
+        for sentence in ('אי אפשר בלי תשלום באתר.', 'אל תוריד את התשלום באתר.', 'לא להסיר את התשלום באתר.',
+                         'You cannot sell here without online payment.', 'תוריד את הטלפון ותוסיף תשלום באתר.', 'אין בעיה, תוסיף תשלום באתר.'):
+            with self.subTest(sentence=sentence):
+                brief = self._brief('אתר לסטודיו. ' + sentence, sentence)
+                self.assertEqual(overrides(brief.semantic_decisions, prompt=brief.prompt), {})
+
+
 if __name__ == '__main__':
     unittest.main()

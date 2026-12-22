@@ -138,10 +138,15 @@ def _asked(prompt: str) -> str:
 # "צריך תשלום באתר". A broad negation search would also misread "לא רק
 # תשלום" and "לא מתכוון לוותר על תשלום" as exclusions.
 _PAYMENT_EXCLUSION_BEFORE = re.compile(
-    r'(?<![\w\u0590-\u05ff])(?P<no>(?:ו?(?:בלי|ללא|אין)|אל\s+ת(?:בנה|בנו|וסיף|וסיפו)|'
-    r'לא\s+(?:צריך|צריכה|צריכים|רוצה|רוצים|רוצות|לבנות|להוסיף|תבנה|תוסיפו|יהיה|תהיה)|'
+    r'(?<![\w\u0590-\u05ff])(?P<no>(?:ו?(?:בלי|ללא|אין)|אל\s+ת(?:בנה|בנו|וסיף|וסיפו|חבר|חברו|שים|שימו|כלול|כללו)|'
+    r'לא\s+(?:צריך|צריכה|צריכים|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים|לבנות|להוסיף|לחבר|לשים|לכלול|תבנה|תוסיף|תוסיפו|תחבר|'
+    r'יכלול|תכלול|יהיה|תהיה)|'
+    r'(?:תוריד|תורידו|תסיר|תסירו|להוריד|להסיר)(?=\s+את\s)|'
     r'without|no|do\s+not\s+(?:build|add|include)|don.t\s+(?:build|add|include)))'
-    r'\s+(?:שום\s+)?(?:(?:חיבור|אפשרות|יכולת|מערכת|דף|צורך)\s+(?:ל|של|ב)\s*)?$', re.I)
+    r'\s+(?:שום\s+)?(?:את\s+)?(?:(?:חיבור|אפשרות|יכולת|מערכת|דף|צורך)\s+(?:של\s+|ל|ב)?)?[הב]?$', re.I)
+# "אי אפשר בלי תשלום", "cannot sell without payment": the opt-out word is itself denied, so the payment is asked for
+# (under_negator reads only the words right before it).
+_CANNOT_BEFORE = re.compile(r'(?:אי\s+אפשר|בלתי\s+אפשרי|\bcan.?t\b|\bcannot\b)', re.I)
 _PAYMENT_CLAUSE_BREAK = re.compile(r'[.!?;,\n]|(?<![\w\u0590-\u05ff])(?:אבל|אך|אלא|but|however)(?![\w\u0590-\u05ff])', re.I)
 
 
@@ -151,7 +156,7 @@ def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
     breaks = list(_PAYMENT_CLAUSE_BREAK.finditer(before))
     clause_start = breaks[-1].end() if breaks else 0
     direct = _PAYMENT_EXCLUSION_BEFORE.search(before[clause_start:])
-    if direct is None:
+    if direct is None or _CANNOT_BEFORE.search(before[clause_start:clause_start + direct.start('no')]):
         return False
     # "לא בלי תשלום" is a double negation, so it remains an explicit request.
     from .intake.conversation_agent import under_negator
