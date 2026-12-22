@@ -56,6 +56,9 @@ VISION_FIX_STATION = ('openai-gpt-6-1-sol', 'gemini-3-8-flash')
 # refused by the gateway in any case.
 GAME_PLAYTEST_MODELS = ('gemini-3-8-flash', 'gemini-3.8-flash')
 GAME_PLAYTEST_TASK = 'game_playtest'
+# Tasks whose cost is a fixed cap of the call site (the owner's 0.30 USD of the picture review): ONE request is ONE call. The gateway never continues a cut answer of them
+# (continuation_bound 0, 2026-12-22 review of #900: a cut answer cost up to 8 more requests), never repeats a transient failure and never tries a second route.
+SINGLE_REQUEST_TASKS = frozenset({GAME_PLAYTEST_TASK})
 # shot_fix rule 6, enforced and not left to preference (the owner, 2026-11-29): the conversation station's model is never called for
 # a screenshot fix. `eligible` compares the provider model id; the endpoint name is listed too, so a catalog that names it either way holds.
 VISION_FIX_DENY = ('claude-sonnet-5-5', 'anthropic-claude-sonnet-5-5')

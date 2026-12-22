@@ -78,8 +78,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "if owner and gateway is not None:",
-     "new": "if gateway is not None:"
+     "old": "if owner and nightly is False and gateway is not None:",
+     "new": "if nightly is False and gateway is not None:"
     }
    ],
    "targets": [
@@ -179,8 +179,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/playtest_review.py",
-     "old": "complete_json(task=TASK, **kwargs)",
-     "new": "complete_json(task='review', **kwargs)"
+     "old": "kwargs['task'] = TASK",
+     "new": "kwargs['task'] = 'review'"
     }
    ],
    "targets": [
@@ -394,6 +394,393 @@
    ],
    "targets": [
     "tests/test_game_free_playtest_review.py::TheDurableCap"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR20",
+   "what": "the call asks for 30,000 output tokens, not 1,500",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "MAX_TOKENS = 1500\n",
+     "new": "MAX_TOKENS = 30000\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices",
+    "test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR21",
+   "what": "the call does not say exact_cap: the gateway raises the output to the model maximum",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "                    kwargs['exact_cap'] = True ",
+     "new": "                    kwargs['exact_cap'] = False "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap",
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR22",
+   "what": "the call has no call id: the ledger cannot price it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "call_id = kwargs['call_id'] = new_call_id()",
+     "new": "call_id = new_call_id()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR23",
+   "what": "a cut answer of the picture task is continued",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                gateway.continuation_bound = 0       # one call",
+     "new": "                pass       # one call"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap",
+    "test_a_cut_answer_is_not_run_and_its_slot_is_counted_and_a_non_json_answer_is_not_corrected",
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR24",
+   "what": "a transient failure of the picture task is repeated",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "retries = 0 if task in SINGLE_REQUEST_TASKS else self.transient_retries",
+     "new": "retries = self.transient_retries"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR25",
+   "what": "a stop of the owner is swallowed by the review",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "        reraise_control(exc)\n                self.calls += 1",
+     "new": "        self.calls += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_and_the_builds_time_limit_are_not_swallowed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR26",
+   "what": "the customer request goes whole into the prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "self.request_text, self.request_text_cut = redacted[:REQUEST_CHARS], len(redacted) > REQUEST_CHARS",
+     "new": "self.request_text, self.request_text_cut = redacted, False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_customer_request_is_cut_and_redacted_before_it_is_sent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR27",
+   "what": "the customer request is sent unredacted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "redacted = _redacted(request_text or '')",
+     "new": "redacted = str(request_text or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_customer_request_is_cut_and_redacted_before_it_is_sent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR28",
+   "what": "the review starts with no time left in the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "        if left is not None and left < MIN_BUILD_SECONDS_LEFT:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_with_little_time_left_makes_no_call"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR29",
+   "what": "a request that is never answered is waited for without limit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "worker.join(REQUEST_SECONDS)",
+     "new": "worker.join()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_request_that_is_not_answered_in_time_is_given_up_and_counted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR30",
+   "what": "the call estimate is a guess below the worst case",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "CALL_ESTIMATE_USD = worst_call_usd()",
+     "new": "CALL_ESTIMATE_USD = Decimal('0.01')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap",
+    "test_the_worst_case_of_a_call_is_the_2027_price_at_the_ceiling_of_every_input_and_the_slots_follow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR31",
+   "what": "the worst case is priced at today, not at the price of 2027-01-01",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "WORST_PRICE_DATE = date(2027, 1, 1)",
+     "new": "WORST_PRICE_DATE = date(2026, 12, 21)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap",
+    "test_the_worst_case_of_a_call_is_the_2027_price_at_the_ceiling_of_every_input_and_the_slots_follow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR32",
+   "what": "a nightly self-test build, or a caller that did not say, gets the reviewer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if owner and nightly is False and gateway is not None:",
+     "new": "if owner and gateway is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_a_nightly_self_test_build_and_a_caller_that_did_not_say_get_no_reviewer"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR33",
+   "what": "more than six findings are kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "for row in rows[:MAX_FINDINGS]:",
+     "new": "for row in rows:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_no_more_than_six_findings_are_kept"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR34",
+   "what": "the reason of a failed call is not cut",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "reason=_redacted(f'{type(exc).__name__}: {exc}')[:300])",
+     "new": "reason=_redacted(f'{type(exc).__name__}: {exc}'))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_failed_call_is_counted_and_the_reason_is_cut_and_redacted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR35",
+   "what": "a call that failed is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "                self._pay(record, attempt, None, call_id)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_failed_call_is_counted_and_the_reason_is_cut_and_redacted",
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR36",
+   "what": "the build's stop is swallowed when the pictures are kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            reraise_control(exc)        # the owner's stop, the build's time limit and the job timeout are not a shape error (the review of #900, S2)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_and_the_builds_time_limit_are_not_swallowed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR37",
+   "what": "the build's stop is swallowed when the review is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            reraise_control(exc)\n            from ..secret_redaction import redact\n",
+     "new": "            from ..secret_redaction import redact\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_and_the_builds_time_limit_are_not_swallowed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR38",
+   "what": "the task is not a stage of the plan: a plan-governed build calls its spend a violation",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": ", 'game_playtest': 'review'}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners"
    ],
    "envs": [
     "browser"

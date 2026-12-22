@@ -228,6 +228,171 @@ class TheDurableCap(unittest.TestCase):
             self.assertTrue(B._review_journal().durable)
 
 
+class TheMoneyOnTheRealGateway(unittest.TestCase):
+    """The review of #900 (2026-12-22): the real RoutedModelGateway and the real OpenAICompatibleGateway with ONLY the wire doubled. A slot is ONE request of at most
+    MAX_TOKENS, whatever the answer is (fine, not JSON, cut every time, a timeout, a 503), and the attempt ledger of a build never passes the owner's 0.30 USD, at the
+    prices of 2026 and at the doubled prices of 2027-01-01, over seven reviews of one build."""
+    USAGE = {'prompt_tokens': 10_500, 'completion_tokens': R.MAX_TOKENS}
+
+    class Wire:
+        def __init__(self, mode):
+            self.mode, self.bodies = mode, []
+
+        def urlopen(self, req, timeout=None):
+            import io
+            import urllib.error
+            body = json.loads(req.data.decode())
+            self.bodies.append(body)
+            if self.mode == 'timeout':
+                raise TimeoutError('the read timed out')
+            if self.mode == '503':
+                raise urllib.error.HTTPError(req.full_url, 503, 'unavailable', {}, io.BytesIO(b'{"error": "busy"}'))
+            text, finish = {'fine': (json.dumps(GOOD), 'stop'), 'not_json': ('I can see a game with a green floor.', 'stop'), 'cut': ('{"findings": [{"kind": "cut_o', 'length')}[self.mode]
+            class _Resp(io.BytesIO):
+                headers = {}
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+            return _Resp(json.dumps({'id': f'r{len(self.bodies)}', 'model': 'gemini-3.8-flash', 'choices': [{'message': {'content': text}, 'finish_reason': finish}],
+                                     'usage': TheMoneyOnTheRealGateway.USAGE}).encode())
+
+    def run_build(self, mode, prices, build='bld_money', reviews=7, journal=None):
+        from omni_prod.attempt_ledger import TaskTaggedGateway
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+        cat = json.dumps([dict(name='gemini-3-8-flash', provider='x', base_url='https://x.example/v1', model='gemini-3.8-flash', api_key_env='KEY', quality=85,
+                               input_per_million=prices[0], output_per_million=prices[1])])
+        wire = self.Wire(mode)
+        gw = RoutedModelGateway(ranked=parse_model_catalog(cat, {'KEY': 'k'}), routing_policy=RoutingPolicy(minimum_quality=0),
+                                policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=Decimal('50'), max_external_calls_per_build=500),
+                                gateway_factory=lambda ep: OpenAICompatibleGateway(ep, urlopen=wire.urlopen), sleep=lambda s: None)
+        journal = journal if journal is not None else FakeJournal()
+        rv = R.PlaytestReviewer(TaskTaggedGateway(gw, 'game_playtest'), request_text='a fighting game', today=date(2026, 12, 21), journal=journal, build_id=build)
+        out = [rv.review(SHOTS) for _ in range(reviews)]
+        total = sum((r.metered_cost_usd if r.metered_cost_usd is not None else r.authorized_cost_usd) for r in gw.recorder.records)
+        return wire, gw, out, total, journal, rv
+
+    def test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices(self):
+        for mode in ('fine', 'not_json', 'cut', 'timeout', '503'):
+            for prices in (('0.75', '3.75'), ('1.5', '7.5')):                       # 2026, and the announced doubling of 2027-01-01
+                with self.subTest(mode=mode, prices=prices):
+                    wire, gw, out, total, journal, rv = self.run_build(mode, prices)
+                    self.assertTrue(all(b['max_tokens'] == 1500 for b in wire.bodies), [b['max_tokens'] for b in wire.bodies])        # the literal: the owner's cap does not follow a constant
+                    self.assertEqual(len(wire.bodies), len(journal.rows), 'one request for each slot taken: no continuation, no repeat, no second route')
+                    self.assertLessEqual(len(wire.bodies), R.MAX_SLOTS)
+                    self.assertTrue(all(c['basis'].startswith('ledger') for o in out for c in o.get('calls', [])), 'every call is priced from the attempt ledger by its call id')
+                    self.assertLessEqual(total, R.REVIEW_CAP_USD, f'the ledger holds {total} USD')
+                    self.assertLessEqual(rv.spent, R.REVIEW_CAP_USD)
+                    self.assertGreaterEqual(rv.spent, total - Decimal('0.0001'), 'the evidence never says less than the ledger holds')
+
+    def test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap(self):
+        for mode in ('fine', 'cut', 'timeout'):
+            with self.subTest(mode=mode):
+                wire, gw, out, total, journal, rv = self.run_build(mode, ('1.5', '7.5'), reviews=30)
+                self.assertEqual(len(wire.bodies), R.MAX_SLOTS)
+                self.assertEqual(out[-1]['status'], 'STOPPED')
+                self.assertLessEqual(total, R.REVIEW_CAP_USD, f'the ledger holds {total} USD')
+
+    def test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners(self):
+        from omni_prod.agent_os.recorder import MODEL_TASK_STAGE
+        self.assertEqual(MODEL_TASK_STAGE['game_playtest'], 'review')            # N3: a plan-governed build does not call this spend a violation
+        self.assertEqual((R.MAX_TOKENS, R.REVIEW_CAP_USD, R.MAX_CALLS, R.REQUEST_SECONDS), (1500, Decimal('0.30'), 2, 60))
+        self.assertIn('game_playtest', task_policy.SINGLE_REQUEST_TASKS)
+
+    def test_a_cut_answer_is_not_run_and_its_slot_is_counted_and_a_non_json_answer_is_not_corrected(self):
+        wire, gw, out, total, journal, rv = self.run_build('cut', ('0.75', '3.75'), reviews=1)
+        self.assertEqual((out[0]['status'], len(wire.bodies)), ('NOT_RUN', 1))
+        self.assertEqual(len(journal.rows), 1)
+        wire, gw, out, total, journal, rv = self.run_build('not_json', ('0.75', '3.75'), reviews=1)
+        self.assertEqual((out[0]['status'], len(wire.bodies)), ('NOT_RUN', 1), 'no correction for an answer that is not JSON')
+
+    def test_the_worst_case_of_a_call_is_the_2027_price_at_the_ceiling_of_every_input_and_the_slots_follow(self):
+        from omni_prod.intelligence.prices import price_at
+        row = price_at('gemini-3.8-flash', date(2027, 1, 1))
+        tokens_in = len(R.SYSTEM) + R.USER_CHARS + 3 * R.PICTURE_TOKENS
+        exact = (Decimal(tokens_in) * row.input_per_million + Decimal(R.MAX_TOKENS) * row.output_per_million) / Decimal(1_000_000)
+        self.assertGreaterEqual(R.CALL_ESTIMATE_USD, exact)
+        self.assertLess(R.CALL_ESTIMATE_USD - exact, Decimal('0.001'))
+        self.assertEqual(R.MAX_SLOTS, int(R.REVIEW_CAP_USD // R.CALL_ESTIMATE_USD))
+        self.assertLessEqual(R.MAX_SLOTS * R.CALL_ESTIMATE_USD, R.REVIEW_CAP_USD)
+        self.assertGreater(R.CALL_ESTIMATE_USD, R.worst_call_usd(date(2026, 12, 21)), 'the 2027 price is the higher one')
+
+    def test_the_customer_request_is_cut_and_redacted_before_it_is_sent(self):
+        secret = 'sk-' + 'a' * 40
+        wire, gw, out, total, journal, rv = self.run_build('fine', ('0.75', '3.75'), reviews=0)
+        gw2 = FakeModel(GOOD)
+        big = R.PlaytestReviewer(gw2, request_text=('x' * 70_000) + ' ' + secret, today=date(2026, 12, 21), journal=FakeJournal(), build_id='b')
+        big.review(SHOTS)
+        sent = gw2.calls[0]['user']
+        self.assertLessEqual(len(sent), R.USER_CHARS)
+        self.assertNotIn(secret, sent)
+        small = R.PlaytestReviewer(FakeModel(GOOD), request_text='hello ' + secret, today=date(2026, 12, 21), journal=FakeJournal(), build_id='b2')
+        self.assertNotIn(secret, small.request_text)
+        self.assertTrue(big.request_text_cut)
+
+    def test_a_failed_call_is_counted_and_the_reason_is_cut_and_redacted(self):
+        secret = 'sk-' + 'b' * 40
+        rv, gw = self.helper_reviewer(RuntimeError(secret + ' ' + 'z' * 900))
+        out = rv.review(SHOTS)
+        self.assertEqual(out['status'], 'NOT_RUN')
+        self.assertLessEqual(len(out['reason']), 300)
+        self.assertNotIn(secret, out['reason'])
+        self.assertEqual(len(out['calls']), 1)
+        self.assertGreater(rv.spent, 0, 'a call that failed is a paid call until the ledger says otherwise')
+
+    def helper_reviewer(self, *answers):
+        gw = FakeModel(*answers)
+        return R.PlaytestReviewer(gw, request_text='x', today=date(2026, 12, 21), journal=FakeJournal(), build_id='b'), gw
+
+    def test_no_more_than_six_findings_are_kept(self):
+        row = {'kind': 'cut_off_character', 'picture': 'open', 'problem': 'p', 'certainty': 'sure'}
+        rv, gw = self.helper_reviewer({'findings': [dict(row) for _ in range(9)], 'not_sure': []})
+        self.assertEqual(len(rv.review(SHOTS)['findings']), R.MAX_FINDINGS)
+
+    def test_a_request_that_is_not_answered_in_time_is_given_up_and_counted(self):
+        import threading
+        release = threading.Event()
+
+        class Slow(FakeModel):
+            def complete_json(self, **kw):
+                self.calls.append(kw)
+                release.wait(5)
+                return GOOD
+        gw = Slow()
+        rv = R.PlaytestReviewer(gw, request_text='x', today=date(2026, 12, 21), journal=FakeJournal(), build_id='b')
+        with mock.patch.object(R, 'REQUEST_SECONDS', 0.05):
+            out = rv.review(SHOTS)
+        release.set()
+        self.assertEqual(out['status'], 'NOT_RUN')
+        self.assertIn('no answer within', out['reason'])
+        self.assertEqual(len(rv.journal.rows), 1)
+
+    def test_a_build_with_little_time_left_makes_no_call(self):
+        gw = FakeModel(GOOD)
+        rv = R.PlaytestReviewer(gw, request_text='x', today=date(2026, 12, 21), journal=FakeJournal(), build_id='b', time_left=lambda: R.MIN_BUILD_SECONDS_LEFT - 1)
+        out = rv.review(SHOTS)
+        self.assertEqual((out['status'], gw.calls, rv.journal.rows), ('STOPPED', [], {}))
+        rv = R.PlaytestReviewer(FakeModel(GOOD), request_text='x', today=date(2026, 12, 21), journal=FakeJournal(), build_id='b', time_left=lambda: R.MIN_BUILD_SECONDS_LEFT + 1)
+        self.assertEqual(rv.review(SHOTS)['status'], 'REVIEWED')
+
+    def test_the_owners_stop_and_the_builds_time_limit_are_not_swallowed(self):
+        from omni_prod.verification_verdict import control_exceptions
+        control = control_exceptions()[0]
+        rv, gw = self.helper_reviewer(control('stop'))
+        with self.assertRaises(control):
+            rv.review(SHOTS)
+        stage = TheWiring().stage_with(True, FakeModel(GOOD))
+        stage.state = SimpleNamespace(build_id='bld_t', owner=True, request='x')
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}), mock.patch.object(R.PlaytestReviewer, 'review', side_effect=control('stop')):
+            with self.assertRaises(control):
+                stage._report(TheWiring().result())
+        broken = TheWiring().result()
+        with mock.patch.object(B.FreeProbeExecutor, '_keep_shots_unsafe', side_effect=control('stop')), self.assertRaises(control):
+            stage._keep_shots(broken)
+
+
 class TheRouting(unittest.TestCase):
     """The REAL routed gateway, with doubles only at the provider: the task goes to Google's flash and to nothing else."""
 
@@ -275,14 +440,21 @@ class TheWiring(unittest.TestCase):
     """Who gets a reviewer: the owner's build, with the flag on. Nobody else, and nothing changes with the flag off."""
 
     def engine(self, owner, gateway=None):
-        return B.free_game_engine(gateway if gateway is not None else FakeModel(GOOD), build_id='bld_t', owner=owner)
+        return B.free_game_engine(gateway if gateway is not None else FakeModel(GOOD), build_id='bld_t', owner=owner, nightly=False)
 
     def test_only_the_owners_build_gets_the_gateway(self):
         self.assertIsNone(self.engine(False).executor.review_gateway)
         self.assertIsNotNone(self.engine(True).executor.review_gateway)
 
+    def test_a_nightly_self_test_build_and_a_caller_that_did_not_say_get_no_reviewer(self):
+        """S4 of the review of #900: the nightly self-test runs on the owner's account. Not said (None) is not "not nightly": no reviewer."""
+        for nightly in (True, None):
+            ex = B.free_game_engine(FakeModel(GOOD), build_id='bld_t', owner=True, nightly=nightly).executor
+            self.assertIsNone(ex.review_gateway, nightly)
+        self.assertIsNotNone(B.free_game_engine(FakeModel(GOOD), build_id='bld_t', owner=True, nightly=False).executor.review_gateway)
+
     def test_a_build_without_a_gateway_has_none(self):
-        ex = B.free_game_engine(None, build_id='bld_t', owner=True).executor
+        ex = B.free_game_engine(None, build_id='bld_t', owner=True, nightly=False).executor
         self.assertIsNone(ex.review_gateway)
 
     def stage_with(self, owner, gateway, journal=None):
