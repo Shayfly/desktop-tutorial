@@ -2,6 +2,8 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN useradd --create-home --uid 10001 omni
+# ffmpeg and ffprobe: omni_prod/game_motion.py decodes Google's game videos (the owner's builds, OMNI_GAME_VIDEO=owner) and re-encodes the background loops; a missing tool stops that build loudly
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/* && ffmpeg -version >/dev/null && ffprobe -version >/dev/null
 COPY requirements-production.txt /app/requirements-production.txt
 RUN python -m pip install --no-cache-dir -r /app/requirements-production.txt
 COPY . /app

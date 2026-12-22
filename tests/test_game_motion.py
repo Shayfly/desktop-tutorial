@@ -307,3 +307,13 @@ def test_the_ground_line_google_keeps_under_the_feet_is_cut_away():
     for f in lined:
         ImageDraw.Draw(f).rectangle((20, 202, 290, 205), fill=(20, 20, 20))
     assert dark_pixels(lined) <= dark_pixels(plain) + 20           # the figure's own dark parts are the same; the line (4 rows across the picture, about 1900 dark pixels) is gone
+
+
+def test_a_missing_ffmpeg_or_ffprobe_stops_loudly_and_the_image_installs_both(monkeypatch):
+    monkeypatch.setattr(GM.shutil, 'which', lambda name: None)
+    with pytest.raises(GM.VideoError, match='ffmpeg is required'):
+        GM.decode_frames(b'x')
+    with pytest.raises(GM.VideoError, match='ffprobe is required'):
+        GM.probe_seconds(b'x')
+    dockerfile = open(os.path.join(os.path.dirname(__file__), '..', 'Dockerfile'), encoding='utf-8').read()
+    assert 'apt-get install -y --no-install-recommends ffmpeg' in dockerfile and 'ffprobe -version' in dockerfile
