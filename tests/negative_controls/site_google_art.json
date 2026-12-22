@@ -1803,7 +1803,7 @@
    "mutations": [
     {
      "file": "omni_prod/capability_repository.py",
-     "old": "        if row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:",
+     "old": "        if count == 1 and row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:",
      "new": "        if False:"
     }
    ],
@@ -1886,6 +1886,23 @@
    ],
    "expect_failed": [
     "test_pr4_the_worker_passes_the_planner_spend_after_the_owner_check_and_site_art_never_imports_the_repository"
+   ]
+  },
+  {
+   "id": "S105",
+   "what": "a rate limited requirement of several pictures is not counted (the first may be paid)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "        if count == 1 and row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:",
+     "new": "        if row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_rate_limited_requirement_of_several_pictures_counts_because_the_first_may_be_paid"
+   ],
+   "expect_failed": [
+    "test_pr4_a_rate_limited_requirement_of_several_pictures_counts_because_the_first_may_be_paid"
    ]
   }
  ]

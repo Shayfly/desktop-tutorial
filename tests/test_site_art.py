@@ -1247,6 +1247,12 @@ def test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_
     assert helper(row('FAILED', actual=None, maximum=None)) == (1, D('0.35'))                  # a failure that may have been paid counts, at the cap
 
 
+def test_pr4_a_rate_limited_requirement_of_several_pictures_counts_because_the_first_may_be_paid():
+    degraded = {'degraded': 'provider_rate_limited', 'provider': 'google'}
+    assert helper(row('FAILED', actual=None, maximum='0.1008', quantity=3, verification=degraded)) == (3, D('0.1008'))
+    assert helper(row('FAILED', actual=None, maximum=None, quantity=3, verification=degraded)) == (3, D('1.05'))
+
+
 def test_pr4_an_unknown_status_counts_and_a_retry_is_a_row_of_its_own():
     assert helper(row('SOMETHING_NEW', maximum='0.0336', rid='a'), row('VERIFIED', maximum='0.0336', rid='a-retry')) == (2, D('0.0672'))
 
