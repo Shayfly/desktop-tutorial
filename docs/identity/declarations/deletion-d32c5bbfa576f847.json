@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "c5c3322d9b0b6f0fcca245d1987c40887d176f804b33a382226f6a08403ff7cd",
+ "reason": "Three lines replaced, none dropped: three direct calls of SA.install (test_a_game_is_not_a_site and the two calls of the re-run test of the stored English line) end with one more argument, planner_spend=NO_PLANNER (a planner that spent nothing), because planner_spend is now a required keyword of install; every assertion of those tests is unchanged. The other tests reach install through the helpers install and install_strict, which gain the same default in their own new line.",
+ "pr": "892",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

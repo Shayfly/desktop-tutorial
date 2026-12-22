@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "014c6211bd8edb1d6d9b806baa3038ee730bfb40ffa4c2cdecb39c82d113654f",
+ "reason": "Eight lines replaced, none dropped, for the shared build cap (the capability planner's pictures of the build count in it): (1) the signature of generate() gains the required keyword planner_spend (the line is re-emitted with it); (2) the signature of install() gains the same required keyword and (3) its call to generate() passes it; (4) the check 'price * len(wanted) > MAX_BUILD_USD' becomes 'planner_usd + price * len(wanted) > MAX_BUILD_USD' (the planner spend read just before it) and (5) the two lines of its stop message are rewritten to name the planner USD in the sum; (6) 'spend[earlier] = MAX_IMAGE_USD * len(earlier_roles)' becomes the same expression plus planner_usd; (7) the one comment line above the report's build_upper_bound_usd is rewritten to say it also contains the planner's pictures. Controls S41 follows (1 line) and S81 to S92 cover the new code.",
+ "pr": "892",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

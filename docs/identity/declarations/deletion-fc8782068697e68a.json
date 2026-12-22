@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "7f785425b993cfe0c913386fbd125738c9f75accc9020cfc38918bd346c16dc1",
+ "reason": "One line replaced, no control dropped: the mutation of S41 (roles x price over the build cap is not checked up front) named the old line 'if price * len(wanted) > MAX_BUILD_USD:'; that line in omni_prod/site_art.py now reads 'if planner_usd + price * len(wanted) > MAX_BUILD_USD:', and the control mutates it to 'if False:' as before (same target test, same expected failure). S81 to S92 are new.",
+ "pr": "892",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
