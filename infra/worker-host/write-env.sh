@@ -145,15 +145,12 @@ grep -q '^OMNI_GAME_FREE=.' .env || echo "OMNI_GAME_FREE=owner" >> .env
 # (game_studio_art: MAX_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. The image provider is the Google block below (its key is already set).
 grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
-# The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): three follow-ups of the free game studio are on, each for HIS account only. A value from
-# WORKER_ENV or a secret wins, `off` in WORKER_ENV_OVERRIDES and a redeploy turns one off, the code default of each is off and an unknown value raises.
-#   OMNI_GAME_FREE_EDIT=owner  a free-form change to a game that was already built (game_free/edit.py, stage 1: no new picture); pricing.owner_account
-#   OMNI_GAME_PLAYTEST=owner   the probe turns, taps and pinches the game and writes what it saw into the evidence; it refuses nothing and calls no model
-#   OMNI_GAME_SHEETS=on        two more Google pictures a game (the hero's walk and action frames), inside the caps above; asked only where
-#                              OMNI_GAME_FREE_ART allows the account (game_studio_art.art_enabled), so `on` here is still the owner's account alone
+# The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): a free-form change to a game that was already built (game_free/edit.py, stage 1: no new
+# picture) is on for HIS account only (OMNI_GAME_FREE_EDIT=owner: pricing.owner_account; the code default is off and an unknown value raises). A value from
+# WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. NOT on yet, on purpose, after the review of 2026-12-22:
+#   OMNI_GAME_SHEETS    the walk frame depends on the browser's refresh, so the probe calls a good game nondeterministic and the build fails
+#   OMNI_GAME_PLAYTEST  a playtest that hangs takes the measured result with it, and the build fails
 grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo "OMNI_GAME_FREE_EDIT=owner" >> .env
-grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo "OMNI_GAME_PLAYTEST=owner" >> .env
-grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
 # The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
 # a missing hero, the brand symbol and icons of a site with no logo kit, the share scene) for HIS account only (OMNI_SITE_ART=owner: pricing.owner_account,
 # never a list; the code default is off and an unknown value raises). Caps stay in the code (site_art: MAX_SITE_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked

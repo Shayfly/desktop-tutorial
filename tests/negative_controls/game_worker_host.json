@@ -260,7 +260,7 @@
     "tests/test_game_worker_host.py"
    ],
    "expect_failed": [
-    "test_write_env_turns_the_free_studio_follow_ups_on_for_the_owner_only"
+    "test_write_env_turns_the_change_of_a_built_game_on_for_the_owner_only"
    ]
   },
   {
@@ -277,79 +277,11 @@
     "tests/test_game_worker_host.py"
    ],
    "expect_failed": [
-    "test_write_env_turns_the_free_studio_follow_ups_on_for_the_owner_only"
+    "test_write_env_turns_the_change_of_a_built_game_on_for_the_owner_only"
    ]
   },
   {
    "id": "NC18",
-   "what": "write-env.sh no longer turns OMNI_GAME_PLAYTEST on (the playtest pass)",
-   "mutations": [
-    {
-     "file": "infra/worker-host/write-env.sh",
-     "old": "grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo \"OMNI_GAME_PLAYTEST=owner\" >> .env\n",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_game_worker_host.py"
-   ],
-   "expect_failed": [
-    "test_write_env_turns_the_free_studio_follow_ups_on_for_the_owner_only"
-   ]
-  },
-  {
-   "id": "NC19",
-   "what": "write-env.sh overwrites an explicit OMNI_GAME_PLAYTEST=off (the revert is lost)",
-   "mutations": [
-    {
-     "file": "infra/worker-host/write-env.sh",
-     "old": "grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo \"OMNI_GAME_PLAYTEST=owner\" >> .env\n",
-     "new": "sed -i '/^OMNI_GAME_PLAYTEST=/d' .env; echo \"OMNI_GAME_PLAYTEST=owner\" >> .env\n"
-    }
-   ],
-   "targets": [
-    "tests/test_game_worker_host.py"
-   ],
-   "expect_failed": [
-    "test_write_env_turns_the_free_studio_follow_ups_on_for_the_owner_only"
-   ]
-  },
-  {
-   "id": "NC20",
-   "what": "write-env.sh no longer turns OMNI_GAME_SHEETS on (the animation sheets)",
-   "mutations": [
-    {
-     "file": "infra/worker-host/write-env.sh",
-     "old": "grep -q '^OMNI_GAME_SHEETS=.' .env || echo \"OMNI_GAME_SHEETS=on\" >> .env\n",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_game_worker_host.py"
-   ],
-   "expect_failed": [
-    "test_write_env_turns_the_free_studio_follow_ups_on_for_the_owner_only"
-   ]
-  },
-  {
-   "id": "NC21",
-   "what": "write-env.sh overwrites an explicit OMNI_GAME_SHEETS=off (the revert is lost)",
-   "mutations": [
-    {
-     "file": "infra/worker-host/write-env.sh",
-     "old": "grep -q '^OMNI_GAME_SHEETS=.' .env || echo \"OMNI_GAME_SHEETS=on\" >> .env\n",
-     "new": "sed -i '/^OMNI_GAME_SHEETS=/d' .env; echo \"OMNI_GAME_SHEETS=on\" >> .env\n"
-    }
-   ],
-   "targets": [
-    "tests/test_game_worker_host.py"
-   ],
-   "expect_failed": [
-    "test_write_env_turns_the_free_studio_follow_ups_on_for_the_owner_only"
-   ]
-  },
-  {
-   "id": "NC22",
    "what": "write-env.sh sets OMNI_GAME_FREE_EDIT=all instead of owner (widening: the code raises on it)",
    "mutations": [
     {
@@ -362,28 +294,11 @@
     "tests/test_game_worker_host.py"
    ],
    "expect_failed": [
-    "test_write_env_turns_the_free_studio_follow_ups_on_for_the_owner_only"
+    "test_write_env_turns_the_change_of_a_built_game_on_for_the_owner_only"
    ]
   },
   {
-   "id": "NC23",
-   "what": "compose pins OMNI_GAME_SHEETS to off for the worker, so what write-env.sh wrote is lost",
-   "mutations": [
-    {
-     "file": "infra/worker-host/docker-compose.yml",
-     "old": "      OMNI_OUTPUT_GAME: ${OMNI_OUTPUT_GAME:-off}\n",
-     "new": "      OMNI_OUTPUT_GAME: ${OMNI_OUTPUT_GAME:-off}\n      OMNI_GAME_SHEETS: 'off'\n"
-    }
-   ],
-   "targets": [
-    "tests/test_game_worker_host.py"
-   ],
-   "expect_failed": [
-    "test_compose_does_not_override_the_free_studio_follow_ups"
-   ]
-  },
-  {
-   "id": "NC24",
+   "id": "NC19",
    "what": "write-env.sh no longer turns OMNI_SITE_MOTION on",
    "mutations": [
     {
@@ -400,7 +315,7 @@
    ]
   },
   {
-   "id": "NC25",
+   "id": "NC20",
    "what": "write-env.sh sets OMNI_SITE_MOTION=all instead of owner (widening: the code raises on it)",
    "mutations": [
     {
@@ -417,7 +332,7 @@
    ]
   },
   {
-   "id": "NC26",
+   "id": "NC21",
    "what": "write-env.sh overwrites an explicit OMNI_SITE_MOTION=off (the revert is lost)",
    "mutations": [
     {
