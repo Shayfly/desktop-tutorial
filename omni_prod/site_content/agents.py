@@ -1267,8 +1267,8 @@ class ContentSiteRepairer:
             site = (_render_site(doc, sheet, route, design_css) if _site_kind(route) is not None else R.Rendered(*R.render(
                 doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                 year=route.year, outline_titles=route.outline_titles, order=route.order,
-                windows=route.windows, legal=route.domain is not None, placement=route.placement,
-                hero_art=hero_art_of(route), design_css=design_css, **_pack(route))))
+                windows=route.windows, legal=route.domain is not None, placement=route.placement, **_pack(route),
+                hero_art=hero_art_of(route), design_css=design_css)))
             html = site.html
             before = getattr(core, 'site_rendered', None)
             # the pages the build was written with: this run's render, or (a build resumed after a crash holds none) the

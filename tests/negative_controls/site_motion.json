@@ -576,8 +576,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "hero_art=getattr(route, 'hero_art', None), **_pack(route),\n",
-     "new": "hero_art=getattr(route, 'hero_art', None),\n"
+     "old": "hero_art=hero_art_of(route), **_pack(route),\n",
+     "new": "hero_art=hero_art_of(route),\n"
     }
    ],
    "targets": [
@@ -594,8 +594,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "design_css=design_css, **_pack(route))))",
-     "new": "design_css=design_css)))"
+     "old": "placement=route.placement, **_pack(route),\n",
+     "new": "placement=route.placement,\n"
     }
    ],
    "targets": [
