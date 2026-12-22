@@ -603,10 +603,21 @@ class FreeProbeExecutor(GameProbeExecutor):
     def _keep_shots(self, result: dict) -> None:
         """The playtest's pictures go to the build's evidence through visual QA's own sink (worker_tasks.install_visual_sink: object storage, never a third party), and
         only their keys stay in the measures. Evidence only: whatever goes wrong here is written in measures['playtest'] and never decides the build."""
+        try:
+            self._keep_shots_unsafe(result)
+        except Exception as exc:        # noqa: BLE001 -- evidence only: a shape that is not understood is written down, never raised into the build
+            self._kept_shots = None
+            pt = (result.get('measures') or {}).get('playtest') if isinstance(result.get('measures'), dict) else None
+            if isinstance(pt, dict):
+                pt['shots_error'] = f'{type(exc).__name__}: {str(exc)[:120]}'
+
+    def _keep_shots_unsafe(self, result: dict) -> None:
         import base64
         import hashlib
         pt = (result.get('measures') or {}).get('playtest')
         local = pt.pop('shots', None) if isinstance(pt, dict) else None
+        if not isinstance(local, dict):
+            local = None
         shots, self._kept_shots = dict(self._kept_shots or {}), None
         for name, text in (local or {}).items():                  # the browser ran on this machine: the pictures came in the result itself
             try:
@@ -683,10 +694,22 @@ class FreeProbeExecutor(GameProbeExecutor):
         if out is None:
             self.last_probe = {'status': 'unavailable', 'reason': 'probe produced no result', 'attempts': PROBE_ATTEMPTS}
             return failed('NOT_RUN: the browser sandbox returned no result for the game (' + '; '.join(notes)[-700:] + ')')
-        if int(result.get('returncode', 0) or 0) != 0:
+        stdout, code = str(result.get('stdout', '')), int(result.get('returncode', 0) or 0)
+        playtest = self._playtest_on()
+        # With the pass on, the measurement's result line is printed before the pass starts (probe.sandbox_main): a process that was killed or died WHILE the pass ran
+        # (exit 124, exit 1, no pass line) hands over that result and the pass is NOT_RUN with the reason; a process that failed before the pass began fails the probe as it always did.
+        pass_ran_alone = playtest and code != 0 and P.playtest_started(stdout)
+        if code != 0 and not pass_ran_alone:
             self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}"}
             return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
-        self._kept_shots = P.parse_shots(str(result.get('stdout', '')))
+        if playtest:
+            pt = P.parse_playtest(stdout)
+            if pt is None:
+                pt = {'status': 'NOT_RUN', 'info': [], 'measures': {},
+                      'reason': (f'the sandbox process ended ({describe_exit(code)}) while the pass was running' if pass_ran_alone
+                                 else 'the sandbox returned no result line for the pass')}
+            out.setdefault('measures', {})['playtest'] = pt
+        self._kept_shots = P.parse_shots(stdout) if playtest else {}
         return self._report(out)
 
 
