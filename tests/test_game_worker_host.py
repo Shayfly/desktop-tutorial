@@ -50,6 +50,46 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         code, out, dotenv = run(overrides='OMNI_GAME_FREE_ART=off')
         self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_ART'), ['off'])
 
+    def test_write_env_turns_the_free_studio_follow_ups_on_for_the_owner_only(self):
+        # The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): the change after the build, the playtest pass and the animation sheets; WORKER_ENV wins, `off` reverts.
+        from omni_prod.game_free.flag import edit_enabled, playtest_mode
+        from omni_prod.game_studio_art import art_enabled, sheets_mode
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        wanted = {'OMNI_GAME_FREE_EDIT': 'owner', 'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_SHEETS': 'on'}
+        for name, value in wanted.items():
+            self.assertEqual(values(dotenv, name), [value], name)
+        env = {name: values(dotenv, name)[0] for name in wanted} | {'OMNI_GAME_FREE_ART': 'owner'}     # the art flag has its own test
+        self.assertTrue(edit_enabled('usr_GCWlMxENgr9vpwph', env))
+        self.assertFalse(edit_enabled('usr_someone_else', env))
+        self.assertEqual((playtest_mode(env), sheets_mode(env)), ('owner', 'on'))     # the code knows both values (an unknown one raises)
+        self.assertFalse(art_enabled('usr_someone_else', env))                        # sheets are asked only behind the art, which stays the owner's
+        for name in wanted:
+            code, out, dotenv = run(overrides=f'{name}=off')
+            self.assertEqual(code, 0, out)
+            self.assertEqual(values(dotenv, name), ['off'], name)
+
+    def test_compose_does_not_override_the_free_studio_follow_ups(self):
+        worker = yaml.safe_load((ROOT / 'infra/worker-host/docker-compose.yml').read_text(encoding='utf-8'))['services']['worker']
+        files = worker['env_file'] if isinstance(worker['env_file'], list) else [worker['env_file']]
+        self.assertIn('.env', files)                                                  # the worker reads what write-env.sh wrote
+        for name in ('OMNI_GAME_FREE_EDIT', 'OMNI_GAME_PLAYTEST', 'OMNI_GAME_SHEETS'):
+            self.assertNotIn(name, worker.get('environment') or {})
+
+    def test_write_env_turns_the_site_motion_pack_on_for_the_owner_only(self):
+        # The owner 2026-12-22: OMNI_SITE_MOTION=owner (the code default is off); WORKER_ENV wins, `off` reverts; compose does not override it.
+        from omni_prod.site_motion import site_motion_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_SITE_MOTION'), ['owner'])
+        env = {'OMNI_SITE_MOTION': values(dotenv, 'OMNI_SITE_MOTION')[0]}
+        self.assertTrue(site_motion_enabled('usr_GCWlMxENgr9vpwph', env))
+        self.assertFalse(site_motion_enabled('usr_someone_else', env))
+        code, out, dotenv = run(overrides='OMNI_SITE_MOTION=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_SITE_MOTION'), ['off'])
+        self.assertNotIn('OMNI_SITE_MOTION', self.compose_worker_env())
+
     def test_write_env_turns_the_picture_reading_on_for_the_owner_only(self):
         # The owner 2026-12-19: OMNI_IMAGE_READING=on (the code default is off); WORKER_ENV wins, `off` reverts.
         code, out, dotenv = run()
