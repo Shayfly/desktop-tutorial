@@ -5,7 +5,7 @@
  "reason": "playtest picture reviewer: the assertion on the job's negative-controls line follows the added spec name game_free_playtest_review (the same check on the other two specs stays)",
  "pr": "900",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "not signed: the author does not sign; the coordinator signs under the owner's standing approval of 2026-11-28 after a separate reviewer confirms the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head d169f030 (2026-12-22)."
 }
