@@ -161,13 +161,20 @@ def test_no_item_pictures_when_the_flag_is_off_or_the_account_is_not_the_owners_
     assert {'role': 'items', 'reason': 'the customer asked for no pictures'} in eng.core.site_art['skipped']
 
 
-def test_a_business_no_type_could_name_gets_no_item_pictures_and_says_why():
-    eng = engine(story_open=True)
+def test_a_business_no_type_could_name_still_gets_the_pictures_of_its_items_and_says_the_subject_is_generic():
+    """The owner, 2026-12-22 (relayed): a business no type could name safely is no reason to draw nothing for its services and dishes. The hero, the share
+    scene and the symbol still need a type (nothing is asked for them); each item picture shows only the item the customer named."""
     from tests.test_site_art import BRIEFS
+    t = Transport()
+    eng = engine(story_open=True)
     sa_install(eng, request={'user_id': OWNER, 'prompt': BRIEFS['flower shop']}, prompt=BRIEFS['flower shop'], build_id='b1', translate=lambda s: s,
-               provider_factory=lambda: make_provider(Transport(), env=REAL), env=ON, classify=lambda text: '')
-    assert getattr(eng.core, 'site_item_art', None) is None
-    assert {'role': 'items', 'reason': SA.NO_TYPE} in eng.core.site_art['skipped']
+               provider_factory=lambda: make_provider(t, env=REAL), env=ON, classify=lambda text: '')
+    assert t.bodies == []                                                      # nothing asked at install: no hero, share or symbol of a generic business
+    assert eng.core.site_art['items_subject'].startswith('generic')
+    sh = sheet()
+    eng.core.site_item_art(with_services(['Roses', 'Tulips']), sh)
+    assert sorted(p for p in sh.images if p.startswith('service')) == ['service1', 'service2']
+    assert 'Roses' in json.dumps(t.bodies[0]) and SA.GENERIC_SUBJECT in json.dumps(t.bodies[0])
 
 
 def test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title():
@@ -727,3 +734,39 @@ def test_the_render_puts_the_picture_of_a_dish_on_its_own_row_of_the_content_and
     assert groups[1]['items'][0]['image'] == pics['dish2_1']
     sh.images = {}
     assert all('image' not in i for g in R.to_library(doc, sh, direction='formal', year='2026', outline_titles={})['pricelist']['groups'] for i in g['items'])
+
+
+def test_the_budget_of_the_item_pass_grows_with_its_work_and_stays_between_180_and_300_seconds():
+    assert SA.item_budget(0, 4) == 180 and SA.item_budget(14, 4) == 180
+    assert SA.item_budget(36, 4) == 255 and SA.item_budget(37, 4) == 280 and SA.item_budget(200, 4) == 300
+    assert SA.item_budget(36, 1) == 300 and SA.item_budget(36, 6) == 180
+
+
+def test_thirty_six_pictures_at_six_and_a_half_seconds_each_are_not_cut_by_a_fixed_budget_and_the_timing_is_recorded():
+    """Four at a time; the clock of the test is 6.5 s for each request sent: the last requests begin after 208 s of the step, 28 s past the old fixed 180 s.
+    With the budget of the work (255 s) none is cut, and the report says how long the step took."""
+    t = Transport()
+    eng = engine(story_open=True)
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+               provider_factory=lambda: make_provider(t, env=REAL, store=MemoryArtifactStore(), journal=Durable()), env=ON, store=MemoryArtifactStore(),
+               clock=lambda: 6.5 * len(t.bodies))
+    sh = sheet()
+    doc = with_menu([f'Service number {n} of the house' for n in range(1, 25)], [f'Dish number {n} of the kitchen' for n in range(1, 13)], steps=())
+    eng.core.site_item_art(doc, sh)
+    rep = eng.core.site_art
+    assert rep['items_summary']['not_drawn'] == [] and not any('budget' in f['reason'] for f in rep.get('fallbacks', []))
+    timing = rep['timing']
+    assert timing['budget_seconds'] == 255 and timing['pictures_asked'] == 36 and timing['workers'] == 4
+    assert {'prepare_seconds', 'requests_seconds', 'total_seconds', 'each_request_seconds'} <= set(timing)
+
+
+def test_the_longest_item_pass_stays_inside_the_progress_window_and_the_build_ceiling_of_the_owners_build():
+    """The worst case of the pass is its budget plus the call under way (the provider's timeout). No model step streams meanwhile, so the idle stretch must
+    stay under the progress window the build control stops at (900 s) and well under the 5400 s ceiling of the build."""
+    from omni_prod.queueing import OWNER_BUILD_CEILING_SECONDS, OWNER_BUILD_PROGRESS_WINDOW_SECONDS
+    from omni_prod.providers.image_provider import ImageProviderConfig
+    call = ImageProviderConfig.__dataclass_fields__['timeout_seconds'].default
+    worst = SA.ITEM_BUDGET_CAP_SECONDS + call
+    assert call == 60.0 and worst == 360.0
+    assert worst + SA.STEP_BUDGET_SECONDS + call < OWNER_BUILD_PROGRESS_WINDOW_SECONDS      # even the first pass and this one back to back
+    assert worst < OWNER_BUILD_CEILING_SECONDS / 10

@@ -80,6 +80,12 @@ def build_cap_allows(earlier: Decimal, quoted: Decimal, price: Decimal) -> bool:
 # A wall-clock budget for the whole step (review of 52651b99: three slow calls took about 588 s). No role is started once it is spent, and none after
 # the first call whose outcome is unknown; the worst case is the budget plus one call already under way.
 STEP_BUDGET_SECONDS = 180.0
+# The item pass (services, dishes, steps) is bounded by a budget that grows with its work (the owner, 2026-12-22, relayed: 36 pictures four at a time
+# at the measured 16 to 18 s a picture take about 155 s, too close to a fixed 180 s): 30 s plus 25 s for each round of ITEM_WORKERS pictures, never under
+# the old 180 s and never over ITEM_BUDGET_CAP_SECONDS. Time only: the count and dollar caps are untouched. It stays far under the 900 s progress window of the
+# janitor (queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) and the 5400 s build ceiling (OWNER_BUILD_CEILING_SECONDS): the worst case is this budget plus one call
+# under way (the provider's 60 s timeout).
+ITEM_BUDGET_CAP_SECONDS = 300.0
 ITEM_WORKERS = 4                   # item pictures asked at the same time (the first pass stays one after the other); every cap is one lock inside ask()
 MAX_IMAGE_BYTES = 300_000          # game_kit.schema.ART_MAX_BYTES: the bound check_image holds every picture to
 OG_SIZE = (1200, 630)
@@ -162,6 +168,12 @@ class SiteArtHeroFailed(CapabilityProviderFailure):
     and the customer gets the existing capability_gate_failed text (part of the site, the pictures for example, could not be prepared, so it was
     not handed over; there is no 'try again' line). generate() asks for no other picture once the hero failed, so the build pays for no picture it
     will not use; the pictures an earlier attempt paid for are stored under their keys."""
+
+
+def item_budget(pictures: int, workers: int) -> float:
+    """The wall-clock budget of the item pass for `pictures` requests asked `workers` at a time."""
+    rounds = -(-max(int(pictures), 0) // max(int(workers), 1))
+    return min(ITEM_BUDGET_CAP_SECONDS, max(STEP_BUDGET_SECONDS, 30.0 + 25.0 * rounds))
 
 
 def site_art_mode(env=None) -> str:
@@ -960,10 +972,11 @@ class ItemArt:
     computed and are NOT counted in it: each is one checked picture (see checked()), at most seven a build."""
 
     def __init__(self, engine, provider, *, build_id: str, translate, store, project_id, state: dict, report: dict, prompt: str,
-                 clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS, exclusions: tuple = (), workers: int | None = None):
+                 clock=time.monotonic, budget: float | None = None, exclusions: tuple = (), workers: int | None = None):
         self.engine, self.provider, self.build_id, self.translate = engine, provider, build_id, translate
         self.store, self.project_id, self.state, self.report, self.prompt = store, project_id, state, report, prompt
         self.clock, self.budget, self.exclusions, self.workers = clock, budget, tuple(exclusions), max(1, int(ITEM_WORKERS if workers is None else workers))
+        self.run_budget = STEP_BUDGET_SECONDS if budget is None else budget      # the budget of the run in progress (item_budget of its work when none was given)
         self.made: dict = {}                      # title digest -> the picture made for that title in this process (placed again, by its title, when the document is written again)
         self.local_titles: dict = {}              # role -> title digest, kept when there is no store
 
@@ -1018,6 +1031,7 @@ class ItemArt:
                 g = groups.setdefault(title_digest(place, raw), {'kind': kind, 'places': [], 'shown': {}, 'title': prompt_title})
                 g['places'].append(place)
                 g['shown'][place] = shown
+        self.run_budget = self.budget if self.budget is not None else item_budget(len(groups), self.workers)
         pools = {'step': STEP_ROLES, 'service': FEATURE_ROLES}
         kept = {r: self._title_of(r) for r in ITEM_ROLES}        # the title each role is bound to (one read of each)
         chosen, used = {}, set()
@@ -1027,6 +1041,7 @@ class ItemArt:
                     chosen[digest] = r
                     used.add(r)
                     break
+        asked_seconds: list = []                        # the seconds of each request (phase B), for the timing record
         spent: dict = {}
 
         def free(r: str) -> bool:                       # no title kept and nothing paid: the role can take a new title (unreadable: not free, fail closed)
@@ -1073,13 +1088,10 @@ class ItemArt:
             if not paid and not ask:
                 continue                                  # a repair round buys nothing
             if not paid:
-                if st['stop'] is None and self.clock() - started >= self.budget:
-                    st['stop'] = f'the step used its {self.budget:.0f} s budget before this picture was asked'
+                if st['stop'] is None and self.clock() - started >= self.run_budget:
+                    st['stop'] = f'the step used its {self.run_budget:.0f} s budget before this picture was asked'
                 if st['stop'] is not None:
                     self._fail(role, st['stop'])
-                    continue
-                if st['kind'] == 'generic':
-                    self._fail(role, NO_TYPE)
                     continue
                 price = spend.get('price')                   # the caps are looked at BEFORE the translation is paid for (ask() checks them again with the quote); the
                 fresh = role not in spend.get('earlier_roles', ())      # pictures of this pass that are already planned count as if they had been asked
@@ -1104,19 +1116,24 @@ class ItemArt:
         def fetch(job: dict):                           # phase B, ITEM_WORKERS at a time: the request, the poll and the check of one picture (the caps are one lock inside ask())
             role = job['role']
             if not job['paid']:
-                if st['stop'] is None and self.clock() - started >= self.budget:
-                    st['stop'] = f'the step used its {self.budget:.0f} s budget before this picture was asked'
+                if st['stop'] is None and self.clock() - started >= self.run_budget:
+                    st['stop'] = f'the step used its {self.run_budget:.0f} s budget before this picture was asked'
                 if st['stop'] is not None:
                     return ('stopped', st['stop'])
+            began = self.clock()
             try:
                 data, mime = ask_retrying(self.provider, build_id=self.build_id, role=role, purpose=job['purpose'],
                                           prompt=item_prompt(st['english'], job['english'], exclusions=self.exclusions), ratio='4:3', spend=spend,
                                           note=job['note'])
-                return ('ok', checked(data, mime, role=role, place='story'))
+                got = ('ok', checked(data, mime, role=role, place='story'))
+                asked_seconds.append(round(self.clock() - began, 1))
+                return got
             except Exception as exc:  # noqa: BLE001 -- handed to phase C, which records it with its reason
+                asked_seconds.append(round(self.clock() - began, 1))
                 if isinstance(exc, CapabilityOutcomeUnknown) and st['stop'] is None:
                     st['stop'] = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'     # at once: what has not begun is not asked
                 return ('error', exc)
+        phase_a_done = self.clock()
         if len(jobs) > 1 and self.workers > 1:
             from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=self.workers) as pool:
@@ -1149,6 +1166,12 @@ class ItemArt:
             self.report.setdefault('images', []).append({**note, 'place': place, **({'places': list(g['places'])} if len(g['places']) > 1 else {}),
                                                          'sha256': image.sha256, 'bytes': len(data)})
             self.report.setdefault('items', []).append({'role': role, 'place': place, 'marker': image.marker, 'file': image.uri})
+        phase_b_done = self.clock()
+        timing = {'budget_seconds': round(self.run_budget, 1), 'workers': self.workers, 'pictures_asked': len(asked_seconds),
+                  'prepare_seconds': round(phase_a_done - started, 1), 'requests_seconds': round(phase_b_done - phase_a_done, 1),
+                  'total_seconds': round(phase_b_done - started, 1), 'each_request_seconds': sorted(asked_seconds)}
+        self.report['timing'] = timing                  # the owner's first real build gives the number the plan was made without (the evidence carries `site_art`)
+        _LOG.info('SITE_ART_TIMING build=%s items=%d %s', self.build_id, len(groups), timing)
         drawn = sum(1 for g in groups.values() for p in g['places'] if p in sheet.images)
         total = sum(len(g['places']) for g in groups.values())
         self.report['items_summary'] = {'items': total, 'pictures': len(groups), 'drawn': drawn,
@@ -1214,8 +1237,10 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
     if not needs.items:
         made['report']['skipped'].append({'role': 'items', 'reason': 'the customer asked for no pictures'})
     elif made.get('second') is not None and made['second']['kind'] == 'generic':
-        made['report']['skipped'].append({'role': 'items', 'reason': NO_TYPE})
-    if needs.items and provider is not None and made.get('second') is not None and made['second']['kind'] != 'generic':
+        # 2026-12-22 (the owner, relayed): a business no type could name safely is no reason to draw nothing for its services and dishes: the item's own
+        # title is what the picture shows, and the business line is the generic one. The hero, the share scene and the symbol still need a type.
+        made['report']['items_subject'] = 'generic: the business type could not be named safely; each picture shows only the item named by the customer'
+    if needs.items and provider is not None and made.get('second') is not None:
         core.site_item_art = ItemArt(engine, provider, build_id=build_id, translate=translate, store=store, project_id=request.get('public_project_id'),
                                      state=made['second'], report=made['report'], prompt=prompt, clock=clock,
                                      exclusions=dietary_exclusions(prompt))
