@@ -25,6 +25,8 @@ import time
 from dataclasses import dataclass
 from decimal import Decimal
 
+from .providers.google_video import DEFAULT_RESOLUTION, PRICES, RESOLUTIONS
+
 MODES = ('off', 'owner')
 MAX_BUILD_USD = Decimal('20')          # the owner 2026-12-22: at most 20 USD of pictures and video together in one game
 WAIT_SECONDS, POLL_SECONDS, STATUS_FAILURES = 900, 10.0, 5
@@ -62,6 +64,7 @@ class Studio:
     """What one build needs to ask for clips: the provider (its journal holds the build's cap) and the build."""
     provider: object
     build_id: str
+    resolution: str = DEFAULT_RESOLUTION        # of every clip that does not ask for another (video_resolution)
     sleep: object = time.sleep
     clock: object = time.monotonic
 
@@ -70,6 +73,15 @@ def video_mode(env=None) -> str:
     raw = ((os.environ if env is None else env).get('OMNI_GAME_VIDEO') or 'off').strip().lower()
     if raw not in MODES:
         raise ValueError(f'OMNI_GAME_VIDEO must be one of {list(MODES)}, not {raw!r}')
+    return raw
+
+
+def video_resolution(env=None) -> str:
+    """The one resolution of the clips of a game: OMNI_GAME_VIDEO_RESOLUTION, or 720p (the owner 2026-12-22, providers/google_video.DEFAULT_RESOLUTION).
+    Only a resolution with a price; any other value raises."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_VIDEO_RESOLUTION') or DEFAULT_RESOLUTION).strip().lower()
+    if raw not in PRICES:
+        raise ValueError(f'OMNI_GAME_VIDEO_RESOLUTION must be one of {list(PRICES)}, not {raw!r}')
     return raw
 
 
@@ -102,7 +114,7 @@ def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sl
     from .intelligence.media_providers import media_registry, resolve
     from .providers.google_video import GoogleVideoProvider
     registry = media_registry([GoogleVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)])
-    return Studio(resolve('video', registry, env), build_id, sleep=sleep)
+    return Studio(resolve('video', registry, env), build_id, resolution=video_resolution(env), sleep=sleep)
 
 
 def _picture(value, label):
@@ -153,16 +165,19 @@ def _wait(studio: Studio, handle):
 
 
 def make_clip(studio: Studio, *, role: str, first_frame, description: str, seconds: int, last_frame=None, references=(),
-              resolution: str = '1080p', aspect_ratio: str = '16:9', shows_person: bool = False, consent: str | None = None) -> Clip:
+              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool = False, consent: str | None = None) -> Clip:
     """One clip. `first_frame`, `last_frame` and each of `references` (at most 6) are (bytes, mime) of a PNG, JPEG or WebP.
-    3 to 15 whole seconds, or 3 to 10 with a last frame; the same picture first and last asks for a seamless loop. 720p, 1080p or 4k.
+    3 to 15 whole seconds, or 3 to 10 with a last frame; the same picture first and last asks for a seamless loop.
+    `resolution` None is the one of the build (`studio.resolution`); 720p, 1080p and 4k have a price. 16:9 or 9:16.
+    Two threads may ask for different roles at the same time.
     `shows_person`: a picture shows a real person, and then `consent` is required."""
     from .capabilities import CapabilityRequirement
-    from .providers.google_video import CAPABILITY, PRICES, RESOLUTIONS
+    from .providers.google_video import CAPABILITY
     if studio is None:
         raise VideoError('input', 'video is not on for this build (OMNI_GAME_VIDEO)')
     if not isinstance(role, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', role):
         raise VideoError('input', f'a role is 1 to 64 lowercase letters, digits and dashes, not {role!r}')
+    resolution = studio.resolution if resolution is None else resolution
     constraints = {'prompt': description, 'first_frame': _picture(first_frame, 'the first frame'), 'seconds': seconds, 'resolution': resolution,
                    'aspect_ratio': aspect_ratio, 'references': [_picture(r, 'a reference image') for r in references],
                    'shows_person': shows_person, 'consent': consent}

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The first sample of Google's video for games (the owner 2026-12-22: a first sample at about 3 USD): one fighter (stand, walk, punch,
-hit) and one looping live background. Run by hand only, by .github/workflows/google-video-sample.yml.
+hit) and one looping live background, a night market street. Run by hand only, by .github/workflows/google-video-sample.yml.
 
 It runs the REAL code of a game build: the Google picture provider, omni_prod/game_video.make_clip, the video provider and the one-cap
 journal, here with a hard cap of 3 USD. Everything is quoted before the first call; over the cap means no call at all. A clip that
 failed is reported and never asked again. The files, sample.json and index.html (a page that plays them) go to
 GOOGLE_VIDEO_SAMPLE_DIR as soon as each exists. Exit 0 only when all were made.
 
-The journal lives in this process, so ONE start = at most 3 USD, and a second start is a new spend: a re-run of the same workflow run
-is refused. The video prices are not verified against Google (providers/google_video.PRICES): the cap is of quotes, not of the bill.
+The journal lives in this process, so ONE start = at most 3 USD, and a second start is a new spend: a re-run is refused, and a second
+run needs its own text (`another_run`: PAY AGAIN), because the owner approved one sample. The video prices are not verified against Google (providers/google_video.PRICES): the cap is of quotes, not of the bill.
 """
 from __future__ import annotations
 
@@ -16,8 +16,12 @@ import html
 import json
 import os
 import pathlib
+import shutil
+import subprocess
 import sys
+import time
 from decimal import Decimal
+from urllib import request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
@@ -33,24 +37,53 @@ from omni_prod.secret_redaction import redact  # noqa: E402
 CAP_USD = Decimal('3')
 BUILD = 'google-video-sample'
 CONFIRM = 'SPEND UP TO 3 USD'
-LOOK = 'Polished hand-painted cartoon game art, clean shapes, warm light, an original design that copies no existing character or game.'
+ANOTHER = 'PAY AGAIN'
+WORKFLOW = 'google-video-sample.yml'
+LOOK = 'Polished hand-painted cartoon game art, clean shapes, rich light, an original design that copies no existing character or game.'
 PICTURES = {      # name: (ratio, prompt)
-    'fighter': ('9:16', f'{LOOK} One full-body martial arts fighter in a red training uniform with a black belt, seen from the side facing right, in a relaxed '
+    'fighter': ('9:16', f'{LOOK} One full-body karate fighter in a white karate uniform with a red belt, seen from the side facing right, in a relaxed '
                         'fighting stance, feet on one ground line, the whole body inside the picture with room around it. Plain flat pure green (#00FF00) '
-                        'background, no shadow, no text.'),
-    'background': ('16:9', f'{LOOK} A side-view fighting stage: a stone courtyard at sunset with paper lanterns, cloth banners, distant hills and drifting '
-                           'clouds. A clear flat floor along the bottom third, no people, no text.'),
+                        'background, no shadow, nothing green on the fighter, no text.'),
+    'background': ('16:9', f'{LOOK} A side-view stage for a fighting game: a night market street with lit food stalls, steam rising from the pots, a cloth flag on '
+                           'a pole, a traffic light, and a few people walking far behind the stalls. An empty flat street floor along the whole bottom third, '
+                           'nobody in front, no readable text.'),
 }
-KEEP = ('The camera is locked and does not move. The character stays in the same place, at the same size, facing right, whole body visible. The background stays '
+KEEP = ('The camera is locked and does not move. The fighter stays in the same place, at the same size, facing right, whole body visible. The background stays '
         'plain flat pure green (#00FF00) with no shadow.')
 CLIPS = (         # role, picture (first and last frame), seconds, ratio, description
     ('fighter-stand', 'fighter', 4, '9:16', f'The fighter breathes and sways lightly in the stance, the belt ends moving. {KEEP}'),
     ('fighter-walk', 'fighter', 4, '9:16', f'The fighter walks forward on the spot with full natural steps, as on a treadmill. {KEEP}'),
     ('fighter-punch', 'fighter', 3, '9:16', f'The fighter throws one fast, powerful straight punch and returns to the stance. {KEEP}'),
     ('fighter-hit', 'fighter', 3, '9:16', f'The fighter is struck by an unseen blow, recoils with the head and chest, then recovers to the stance. {KEEP}'),
-    ('background-loop', 'background', 10, '16:9', 'The place is alive: clouds drift, lanterns sway, banners move in the wind, the light flickers softly. The camera '
-                                                  'is locked and does not move.'),
+    ('background-loop', 'background', 10, '16:9', 'The street is alive: the flag waves in the wind, the traffic light changes, people walk past in the back, steam '
+                                                  'rises from the stalls. The floor in front stays empty. The camera is locked and does not move.'),
 )
+
+
+def earlier_runs(env, urlopen=request.urlopen) -> int:
+    """How many other runs of this workflow GitHub knows, whatever became of them. An answer that cannot be read stops the run: the owner
+    approved one sample, so "unknown" is not "none"."""
+    try:
+        req = request.Request(f'https://api.github.com/repos/{env["GITHUB_REPOSITORY"]}/actions/workflows/{WORKFLOW}/runs?per_page=100',
+                              headers={'Authorization': f'Bearer {env["GITHUB_TOKEN"]}', 'Accept': 'application/vnd.github+json', 'User-Agent': '148AI'})
+        with urlopen(req, timeout=30) as response:
+            runs = json.loads(response.read())['workflow_runs']
+        return sum(1 for r in runs if str(r['id']) != env['GITHUB_RUN_ID'] and r.get('conclusion') != 'skipped')
+    except Exception as exc:        # noqa: BLE001 -- every way of not knowing ends here
+        raise SystemExit(f'REFUSED: the earlier runs could not be read ({type(exc).__name__}); no call was made') from None
+
+
+def without_green(source: pathlib.Path, target: pathlib.Path) -> None:
+    """The movement on a plain light background instead of the green, as an ordinary H.264 MP4 that a phone plays (a phone browser shows
+    no see-through MP4). The green is read from the clip's own top left corner: a drawn green is rarely exactly #00FF00."""
+    def ffmpeg(*args):
+        return subprocess.run(['ffmpeg', '-v', 'error', '-y', *args], check=True, capture_output=True, timeout=180).stdout
+    corner = ffmpeg('-i', str(source), '-frames:v', '1', '-vf', 'crop=16:16:0:0,scale=1:1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')
+    if len(corner) != 3 or not corner[1] > max(corner[0], corner[2]) + 60:
+        raise ValueError(f'the corner of the clip is not green ({corner.hex() or "nothing"})')
+    ffmpeg('-i', str(source), '-filter_complex',
+           f'[0:v]split[a][b];[a]drawbox=c=0xE6E6E6:t=fill[plain];[b]chromakey=0x{corner.hex()}:0.16:0.06,despill=type=green[figure];'
+           '[plain][figure]overlay=shortest=1,format=yuv420p', '-an', '-c:v', 'libx264', '-crf', '18', '-movflags', '+faststart', str(target))
 
 
 def picture_requirement(name):
@@ -59,7 +92,7 @@ def picture_requirement(name):
                                  constraints={'prompt': prompt, 'aspect_ratio': ratio})
 
 
-def plan_usd(images) -> Decimal:
+def plan_usd(images, resolution) -> Decimal:
     """The quotes of everything this run may ask, before any call. An unknown price stops the run here."""
     total = Decimal('0')
     for name in PICTURES:
@@ -67,7 +100,7 @@ def plan_usd(images) -> Decimal:
         if unpriced(quote.pricing_version):
             raise SystemExit('REFUSED: the picture price is not configured; no call was made')
         total += quote.maximum_cost_usd
-    return total + sum((PRICES['1080p'].usd_per_second * seconds + OVERHEAD_USD for _r, _p, seconds, _a, _d in CLIPS), Decimal('0'))
+    return total + sum((PRICES[resolution].usd_per_second * seconds + OVERHEAD_USD for _r, _p, seconds, _a, _d in CLIPS), Decimal('0'))
 
 
 def page(report) -> str:
@@ -82,11 +115,15 @@ def page(report) -> str:
             + (f'<h2>לא נוצר</h2><ul>{failed}</ul>' if failed else '') + '</html>')
 
 
-def run(env, *, urlopen=None, sleep=None, out=print) -> int:
+def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, keyed=without_green) -> int:
     if env.get('GOOGLE_VIDEO_SAMPLE_CONFIRM') != CONFIRM:
         raise SystemExit(f'REFUSED: the confirmation text is {CONFIRM!r}; no call was made')
     if env.get('GITHUB_RUN_ATTEMPT', '1') != '1':
         raise SystemExit('REFUSED: a re-run would pay again; start a new run on purpose; no call was made')
+    if not shutil.which('ffmpeg') and keyed is without_green:
+        raise SystemExit('REFUSED: ffmpeg is not installed; no call was made')
+    if env.get('GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN') != ANOTHER and earlier_runs(env, github):
+        raise SystemExit(f'REFUSED: the sample already ran once; another run needs the owner and the text {ANOTHER!r}; no call was made')
     if not str(env.get('GEMINI_API_KEY', '')).strip():
         raise SystemExit('REFUSED: GEMINI_API_KEY is not set; no call was made')
     # the explicit opt-in of this one process; the worker's own settings are not touched
@@ -101,14 +138,14 @@ def run(env, *, urlopen=None, sleep=None, out=print) -> int:
     if images is None:
         raise SystemExit('REFUSED: the Google picture provider is not configured; no call was made')
     studio = GV.open_studio(BUILD, env=cfg, journal=journal, artifact_store=store, urlopen=urlopen, **wait)
-    planned = plan_usd(images)
+    planned = plan_usd(images, studio.resolution)
     out(f'planned: {len(PICTURES)} pictures and {len(CLIPS)} clips, {planned} USD quoted, cap {CAP_USD} USD')
     if planned > CAP_USD:
         raise SystemExit(f'REFUSED: {planned} USD is over the {CAP_USD} USD cap; no call was made')
     folder = pathlib.Path(env.get('GOOGLE_VIDEO_SAMPLE_DIR') or 'google-video-sample')
     folder.mkdir(parents=True, exist_ok=True)
-    report = {'planned_usd': str(planned), 'cap_usd': str(CAP_USD), 'video_price_verified': PRICES['1080p'].verified,
-              'video_price_source': PRICES['1080p'].source, 'spent_quoted_usd': '0', 'files': [], 'failed': []}
+    report = {'planned_usd': str(planned), 'cap_usd': str(CAP_USD), 'resolution': studio.resolution, 'video_price_verified': PRICES[studio.resolution].verified,
+              'video_price_source': PRICES[studio.resolution].source, 'spent_quoted_usd': '0', 'files': [], 'failed': []}
 
     def save():
         report['spent_quoted_usd'] = str(journal.spent_usd())
@@ -136,6 +173,7 @@ def run(env, *, urlopen=None, sleep=None, out=print) -> int:
         if picture not in drawn:
             failed(role, f'not asked: its picture {picture} was not made')
             continue
+        started = time.monotonic()
         try:
             clip = GV.make_clip(studio, role=role, first_frame=drawn[picture], last_frame=drawn[picture], description=description,
                                 seconds=seconds, aspect_ratio=ratio)
@@ -143,12 +181,22 @@ def run(env, *, urlopen=None, sleep=None, out=print) -> int:
             row = journal.find(GV.video_prefix(BUILD) + role)
             failed(role, f'{exc} (request id: {(row and row.provider_task_id) or "none"})')
             continue
+        took = round(time.monotonic() - started, 1)
         (folder / f'{role}.mp4').write_bytes(clip.data)
-        note = f'{clip.width}x{clip.height}, {clip.seconds} s, sound: {clip.audio}, quoted {clip.quoted_usd} USD'
+        note = f'{clip.width}x{clip.height}, {clip.seconds} s, sound: {clip.audio}, quoted {clip.quoted_usd} USD, ready after {took} s'
         report['files'].append({'name': role, 'file': f'{role}.mp4', 'note': note + ''.join(f'; {p}' for p in clip.problems), 'request_id': clip.request_id,
-                                'sha256': clip.sha256, 'quoted_usd': str(clip.quoted_usd), 'problems': list(clip.problems)})
+                                'sha256': clip.sha256, 'quoted_usd': str(clip.quoted_usd), 'took_seconds': took, 'problems': list(clip.problems)})
         out(f'::notice title=google-video-sample {role}::{note}')
         save()
+        if picture == 'fighter':
+            file = f'{role}-no-green.mp4'
+            try:
+                keyed(folder / f'{role}.mp4', folder / file)
+            except Exception as exc:        # noqa: BLE001 -- the paid clip is already saved; only this copy is missing, and it is said
+                failed(f'{role}-no-green', f'{type(exc).__name__}: {getattr(exc, "stderr", b"") or exc}')
+                continue
+            report['files'].append({'name': f'{role}-no-green', 'file': file, 'note': 'the same clip without the green, no sound'})
+            save()
     out(f'::notice title=google-video-sample::{len(report["files"])} files, {len(report["failed"])} failed, {report["spent_quoted_usd"]} USD quoted ({CAPABILITY})')
     return 1 if report['failed'] else 0
 

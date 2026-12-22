@@ -3,6 +3,7 @@ local server that answers as Google's own sources say (the notebook Get_started_
 What this cannot prove: that the live service answers the same way."""
 import base64
 import http.server
+import io
 import json
 import threading
 from decimal import Decimal
@@ -135,16 +136,33 @@ def test_one_clip_is_asked_as_google_documents_it_and_comes_back_whole(google):
     text = body['input'][-1]['text']
     assert 'first image as the starting frame and the second image as the ending frame' in text and 'Image 3 is only a reference' in text and 'one fast punch' in text
     assert (c.data, c.seconds, c.width, c.height, c.audio) == (OK, 4.0, 1280, 720, False)
-    assert (c.quoted_usd, c.price_verified, c.request_id, c.reused, c.problems) == (Decimal('0.28'), False, 'int-1', False, ())
+    assert (c.quoted_usd, c.price_verified, c.request_id, c.reused, c.problems) == (Decimal('0.33'), False, 'int-1', False, ())
     assert c.price_source.startswith('https://')
 
 
-def test_the_default_is_1080p_and_the_same_picture_twice_asks_for_a_loop(google):
+def test_the_default_is_720p_and_the_same_picture_twice_asks_for_a_loop(google):
     c = GV.make_clip(desk(google), role='sky', first_frame=(A, 'image/png'), last_frame=(A, 'image/png'), description='clouds drift', seconds=10)
     body = google.paid()[0][2]
-    assert body['response_format']['resolution'] == '1080p' and 'seamless loop' in body['input'][-1]['text']
-    assert c.quoted_usd == Decimal('1.04')
-    assert c.problems == ('10 seconds were asked and the file has 4.0', '1080p was asked and the file is 1280x720')      # said, never silent
+    assert body['response_format']['resolution'] == '720p' and 'seamless loop' in body['input'][-1]['text']
+    assert c.quoted_usd == Decimal('0.75')                      # 10 x 0.07 + the 0.05 margin
+    assert c.problems == ('10 seconds were asked and the file has 4.0',)      # said, never silent
+
+
+def test_one_setting_raises_the_resolution_of_every_clip_and_an_unpriced_one_raises(google):
+    studio = desk(google, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '1080p'})
+    c = GV.make_clip(studio, role='sky', first_frame=(A, 'image/png'), description='clouds drift', seconds=4, aspect_ratio='9:16')
+    form = google.paid()[0][2]['response_format']
+    assert (form['resolution'], form['aspect_ratio'], c.quoted_usd) == ('1080p', '9:16', Decimal('0.466'))
+    assert c.problems == ('1080p was asked and the file is 1280x720', '9:16 was asked and the file is 1280x720')
+    for bad in ('360p', '480p', 'high'):
+        with pytest.raises(ValueError, match='OMNI_GAME_VIDEO_RESOLUTION'):
+            GV.video_resolution({'OMNI_GAME_VIDEO_RESOLUTION': bad})
+
+
+def test_a_whole_game_fits_under_the_cap():
+    """The expected use (the coordinating session, 2026-12-22): 21 movements of 3 s, 5 backgrounds of 8 s and the most pictures a game may have."""
+    video = V.PRICES[V.DEFAULT_RESOLUTION].usd_per_second * (21 * 3 + 5 * 8) + 26 * V.OVERHEAD_USD
+    assert video == Decimal('8.51') and video + 40 * Decimal('0.0336') < GV.MAX_BUILD_USD
 
 
 def test_the_clip_is_read_from_the_answer_itself_when_google_sends_it_inline(google):
@@ -231,7 +249,7 @@ def test_an_answer_that_does_not_say_whether_it_was_paid_is_never_sent_again(goo
         with pytest.raises(GV.VideoError) as e:
             clip(desk(google, inner=inner))
         assert e.value.code == 'unknown_outcome'
-    assert len(google.paid()) == 1 and desk(google, inner=inner).provider.journal.spent_usd() == Decimal('0.28')       # it stays counted
+    assert len(google.paid()) == 1 and desk(google, inner=inner).provider.journal.spent_usd() == Decimal('0.33')       # it stays counted
 
 
 def test_a_definite_refusal_is_not_counted_and_the_role_may_be_asked_again(google):
@@ -308,18 +326,18 @@ def test_the_key_is_in_no_error(google):
 # ---- one cap for pictures and video -----------------------------------------------------------------------------------------------
 def test_pictures_and_video_share_one_cap_and_nothing_is_sent_over_it(google):
     inner = Durable()
-    studio = desk(google, inner=inner, cap=Decimal('0.60'))
-    clip(studio)                                                                            # 0.28
+    studio = desk(google, inner=inner, cap=Decimal('0.65'))
+    clip(studio)                                                                            # 0.33
     journal = studio.provider.journal
     for i in range(9):
-        journal.begin(f'{GA.art_prefix("b1")}p{i}', provider='gemini-image-x')              # 9 x 0.0336 = 0.3024: 0.5824 in all
-    with pytest.raises(SubmissionCapReached, match='0.60 USD cap'):
+        journal.begin(f'{GA.art_prefix("b1")}p{i}', provider='gemini-image-x')              # 9 x 0.0336 = 0.3024: 0.6324 in all
+    with pytest.raises(SubmissionCapReached, match='0.65 USD cap'):
         journal.begin(f'{GA.art_prefix("b1")}p9', provider='gemini-image-x')
     assert journal.begin(f'{GA.art_prefix("b1")}p3', provider='gemini-image-x').preexisting  # a picture already paid for is not refused
     with pytest.raises(GV.VideoError) as e:
-        clip(desk(google, inner=inner, cap=Decimal('0.60')), role='kick')                   # a new attempt sees the same sum
+        clip(desk(google, inner=inner, cap=Decimal('0.65')), role='kick')                   # a new attempt sees the same sum
     assert e.value.code == 'cap' and len(google.paid()) == 1
-    assert journal.spent_usd() == Decimal('0.5824')
+    assert journal.spent_usd() == Decimal('0.6324')
 
 
 def test_the_budget_counts_the_hero_of_the_preview_and_keeps_the_picture_count():
@@ -398,15 +416,27 @@ def test_no_environment_file_turns_it_on():
 # ---- the first sample -------------------------------------------------------------------------------------------------------------
 def sample_env(tmp_path, **over):
     from scripts import google_video_sample as S
-    return S, {**ENV, 'GOOGLE_VIDEO_SAMPLE_CONFIRM': S.CONFIRM, 'GOOGLE_VIDEO_SAMPLE_DIR': str(tmp_path / 'out'), **over}
+    return S, {**ENV, 'GITHUB_REPOSITORY': 'o/r', 'GITHUB_TOKEN': 't', 'GITHUB_RUN_ID': '7', 'GOOGLE_VIDEO_SAMPLE_CONFIRM': S.CONFIRM, 'GOOGLE_VIDEO_SAMPLE_DIR': str(tmp_path / 'out'), **over}
+
+
+def known_runs(*runs):
+    """GitHub's answer to the question which runs of the sample exist; this run is 7."""
+    return lambda req, timeout: io.BytesIO(json.dumps({'workflow_runs': [{'id': 7}, *runs]}).encode())
+
+
+def sample(S, env, google, github=known_runs(), **kw):
+    return S.run(env, urlopen=google.urlopen, sleep=lambda s: None, out=lambda s: None, github=github,
+                 **{'keyed': lambda source, target: target.write_bytes(source.read_bytes()), **kw})
 
 
 def test_the_sample_makes_the_fighter_and_the_background_under_three_dollars(google, tmp_path):
     S, env = sample_env(tmp_path)
-    assert S.run(env, urlopen=google.urlopen, sleep=lambda s: None, out=lambda s: None) == 0
+    assert sample(S, env, google) == 0
     report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
-    assert [f['name'] for f in report['files']] == ['fighter', 'background', 'fighter-stand', 'fighter-walk', 'fighter-punch', 'fighter-hit', 'background-loop']
-    assert report['spent_quoted_usd'] == report['planned_usd'] == '2.5632' and S.CAP_USD == Decimal('3') and report['video_price_verified'] is False
+    moves = [x for m in ('stand', 'walk', 'punch', 'hit') for x in (f'fighter-{m}', f'fighter-{m}-no-green')]
+    assert [f['name'] for f in report['files']] == ['fighter', 'background', *moves, 'background-loop'] and report['resolution'] == '720p'
+    assert all(f['took_seconds'] >= 0 and f['quoted_usd'] for f in report['files'] if 'request_id' in f)
+    assert report['spent_quoted_usd'] == report['planned_usd'] == '1.9972' and S.CAP_USD == Decimal('3') and report['video_price_verified'] is False
     assert len(google.paid()) == 5 and all((tmp_path / 'out' / f['file']).stat().st_size for f in report['files'])
     assert '<video src="fighter-punch.mp4"' in (tmp_path / 'out/index.html').read_text(encoding='utf-8')
     assert KEY not in ''.join(p.read_text(encoding='utf-8') for p in (tmp_path / 'out').glob('*.[jh]*') if p.suffix in ('.json', '.html'))
@@ -415,18 +445,37 @@ def test_the_sample_makes_the_fighter_and_the_background_under_three_dollars(goo
 def test_the_sample_goes_on_after_a_failed_clip_never_asks_it_again_and_ends_red(google, tmp_path):
     S, env = sample_env(tmp_path)
     google.posts = [(500, {'error': {'code': 500, 'message': 'internal'}})]
-    assert S.run(env, urlopen=google.urlopen, sleep=lambda s: None, out=lambda s: None) == 1
+    assert sample(S, env, google) == 1
     report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
-    assert [f['name'] for f in report['failed']] == ['fighter-stand'] and len(google.paid()) == 5 and report['spent_quoted_usd'] == '2.5632'
+    assert [f['name'] for f in report['failed']] == ['fighter-stand'] and len(google.paid()) == 5 and report['spent_quoted_usd'] == '1.9972'
 
 
 @pytest.mark.parametrize('over', [{'GOOGLE_VIDEO_SAMPLE_CONFIRM': 'yes'}, {'GITHUB_RUN_ATTEMPT': '2'}, {'GEMINI_API_KEY': ''}, {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': ''},
-                                  {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.30'}])
+                                  {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.60'}, {'GITHUB_TOKEN': None}])
 def test_the_sample_refuses_before_any_call(google, tmp_path, over):
     S, env = sample_env(tmp_path, **over)
+    env = {k: v for k, v in env.items() if v is not None}
     with pytest.raises(SystemExit, match='no call was made'):
-        S.run(env, urlopen=google.urlopen, sleep=lambda s: None, out=lambda s: None)
+        sample(S, env, google)
     assert google.seen == []
+
+
+def test_a_second_sample_needs_its_own_text(google, tmp_path):
+    S, env = sample_env(tmp_path)
+    with pytest.raises(SystemExit, match='already ran once'):
+        sample(S, env, google, github=known_runs({'id': 6, 'conclusion': 'failure'}))
+    assert google.seen == []
+    assert sample(S, {**env, 'GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN': S.ANOTHER}, google, github=known_runs({'id': 6, 'conclusion': 'success'})) == 0
+
+
+def test_a_copy_without_green_that_failed_is_said_and_the_paid_clip_is_kept(google, tmp_path):
+    S, env = sample_env(tmp_path)
+
+    def broken(source, target):
+        raise ValueError('the corner of the clip is not green')
+    assert sample(S, env, google, keyed=broken) == 1
+    report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
+    assert len(report['failed']) == 4 and len(google.paid()) == 5 and (tmp_path / 'out/fighter-hit.mp4').read_bytes() == OK
 
 
 def test_the_sample_is_started_only_by_hand_on_main():

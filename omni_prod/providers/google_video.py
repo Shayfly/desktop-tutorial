@@ -41,7 +41,10 @@ NAME = 'google_video'
 MODEL = 'gemini-omni-1.2-flash'
 API = 'https://generativelanguage.googleapis.com/v1beta/'
 RESOLUTIONS = {'360p': 360, '720p': 720, '1080p': 1080, '4k': 2160}      # the short side of the picture
-DEFAULT_RESOLUTION = '1080p'
+# The owner 2026-12-22 (relayed by the coordinating session): "עדיף כרגע יצירה אפילו ב-480 או ב-720, מה שיותר זול, אם זה אפשרי. אני מאמין שזה
+# יספיק לנו כרגע. אם זה מוזיל, אז עדיף." Google offers no 480p, and 360p is under the range he gave: 720p. A game raises it by one setting,
+# OMNI_GAME_VIDEO_RESOLUTION (game_video.video_resolution), without a code change.
+DEFAULT_RESOLUTION = '720p'
 RATIOS = ('16:9', '9:16')
 MIN_SECONDS, MAX_SECONDS, MAX_SECONDS_TO_LAST_FRAME = 3, 15, 10
 MAX_REFERENCES = 6
@@ -70,9 +73,10 @@ PRICES = {
     '1080p': VideoPrice(Decimal('0.104'), _THIRD_PARTY, '2026-12-22', False),
     '4k': VideoPrice(Decimal('0.209'), _THIRD_PARTY, '2026-12-22', False),
 }
-# Added to every quote. The same pages say text, thinking and input pictures are billed apart from the seconds, so the
-# seconds alone are not a maximum. 0 until the owner answers whether to add a margin (asked 2026-12-22).
-OVERHEAD_USD = Decimal('0')
+# Added to every quote: an ESTIMATE, not a price. The same pages say text, thinking and input pictures are billed apart from the seconds
+# (1.50 USD per million input tokens, 9 USD per million output), so the seconds alone are not a maximum. It only makes the count against
+# the caps larger (agreed 2026-12-22).
+OVERHEAD_USD = Decimal('0.05')
 
 
 class GoogleVideoRefused(RuntimeError):

@@ -172,10 +172,10 @@
     }
    ],
    "targets": [
-    "tests/test_google_video.py::test_the_default_is_1080p_and_the_same_picture_twice_asks_for_a_loop"
+    "tests/test_google_video.py::test_the_default_is_720p_and_the_same_picture_twice_asks_for_a_loop"
    ],
    "expect_failed": [
-    "test_the_default_is_1080p_and_the_same_picture_twice_asks_for_a_loop"
+    "test_the_default_is_720p_and_the_same_picture_twice_asks_for_a_loop"
    ]
   },
   {
@@ -236,6 +236,23 @@
    ],
    "envs": [
     "pg"
+   ]
+  },
+  {
+   "id": "GV14",
+   "what": "a second sample starts without its own text",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "    if env.get('GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN') != ANOTHER and earlier_runs(env, github):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_second_sample_needs_its_own_text"
+   ],
+   "expect_failed": [
+    "test_a_second_sample_needs_its_own_text"
    ]
   }
  ]

@@ -1,9 +1,11 @@
 name: google-video-sample
 # The first sample of Google's video for games (the owner 2026-12-22: about 3 USD): one fighter (stand, walk, punch, hit) and one
 # looping background. A person starts it by hand, on main only, and types the confirmation text; every start is a new spend of at
-# most 3 USD in quotes (hard cap in scripts/google_video_sample.py), and "Re-run" is refused by the script.
+# most 3 USD in quotes (hard cap in scripts/google_video_sample.py). The owner approved ONE sample: "Re-run" is refused, and so is a
+# second start unless `another_run` holds its own text (the script asks GitHub for the earlier runs of this workflow).
 # The key is a repository secret given to the one step that needs it: no Claude session sees it.
-# The result is the artifact google-video-sample: the clips, the two drawings, sample.json and index.html (open it to watch).
+# The result is the artifact google-video-sample: the clips as Google made them, each movement of the fighter without the green (a plain
+# MP4 that plays on a phone), the two drawings, sample.json (price and time of each clip) and index.html (open it to watch).
 on:
   workflow_dispatch:
     inputs:
@@ -11,8 +13,13 @@ on:
         description: 'Type: SPEND UP TO 3 USD'
         type: string
         required: true
+      another_run:
+        description: 'Only for a run after the first one, which the owner must approve. Type: PAY AGAIN'
+        type: string
+        required: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: google-video-sample
   cancel-in-progress: false
@@ -29,6 +36,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: ffmpeg (takes the green out; the paid step refuses to start without it)
+        run: command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
       - name: One fighter and one background through the real providers
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -36,6 +45,8 @@ jobs:
           OMNI_GOOGLE_IMAGE_MAXIMUM_USD: '0.0336'
           OMNI_GOOGLE_IMAGE_PRICE_SOURCE: https://ai.google.dev/gemini-api/docs/pricing
           GOOGLE_VIDEO_SAMPLE_CONFIRM: ${{ inputs.confirm }}
+          GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
+          GITHUB_TOKEN: ${{ github.token }}
           GOOGLE_VIDEO_SAMPLE_DIR: google-video-sample
         run: python scripts/google_video_sample.py
       - name: The clips, for the owner to see
