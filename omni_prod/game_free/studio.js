@@ -206,19 +206,23 @@
     // Live backgrounds (game_video.make_live_background): ART.live[i] is a muted looping MP4 of stage i whose first frame is the stage picture. The game still gets the PICTURE from g.stage(i)
     // (the same Image, the same size, the same ground line: g.groundY reads it); c2.drawImage swaps in the playing video when it draws that picture. A video that cannot play (a phone in battery
     // saver refuses autoplay until a touch, an error, a codec, another shape than the picture, a tab in the background) leaves the picture: nothing is lost, the stage is the drawn one.
-    var liveVids = {};
-    (ART.live || []).forEach(function (src, i) {
-      if (!src || typeof document === 'undefined' || !document.createElement) return;
+    var liveVids = {}, liveFailed = {}, liveWanted = -1;
+    function liveStart(i) {          // made when a stage is first DRAWN, never before: a page loads the video of the stage the player is in, not the five of the game (a phone's data and memory)
+      var src = (ART.live || [])[i]; if (!src || liveFailed[i] || typeof document === 'undefined' || !document.createElement) return null;
       var v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
       v.setAttribute('webkit-playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none';
-      v.addEventListener('error', function () { delete liveVids[i]; });
-      v.src = src; liveVids[i] = v; if (document.body) document.body.appendChild(v);
-      function go() { var p = v.play && v.play(); if (p && p.catch) p.catch(function () {}); }
-      v.addEventListener('canplay', go); ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (n) { document.addEventListener(n, go, { passive: true }); }); });
-    document.addEventListener('visibilitychange', function () { Object.keys(liveVids).forEach(function (i) { var v = liveVids[i]; if (document.hidden) v.pause(); else { var p = v.play(); if (p && p.catch) p.catch(function () {}); } }); });
+      v.addEventListener('error', function () { liveFailed[i] = true; delete liveVids[i]; if (v.parentNode) v.parentNode.removeChild(v); });
+      function go() { if (document.hidden || liveWanted !== i) return; var p = v.play && v.play(); if (p && p.catch) p.catch(function () {}); }
+      v.addEventListener('canplay', go); v.__go = go;
+      ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (n) { document.addEventListener(n, go, { passive: true }); });
+      v.src = src; liveVids[i] = v; if (document.body) document.body.appendChild(v); return v; }
+    document.addEventListener('visibilitychange', function () { Object.keys(liveVids).forEach(function (i) { var v = liveVids[i]; if (document.hidden) v.pause(); else if (v.__go) v.__go(); }); });
     function liveFor(im) {
-      var i = stageImgs.indexOf(im), v = i >= 0 ? liveVids[i] : null;
-      if (!v || v.readyState < 2 || v.paused || v.ended || !v.videoWidth || !ready(im)) return null;
+      var i = stageImgs.indexOf(im); if (i < 0 || !(ART.live || [])[i]) return null;
+      if (liveWanted !== i) { Object.keys(liveVids).forEach(function (k) { if (+k !== i) liveVids[k].pause(); }); liveWanted = i; }       // one video plays at a time: the stage on the screen
+      var v = liveVids[i] || liveStart(i); if (!v) return null;
+      if (v.paused && !document.hidden && v.__go) v.__go();
+      if (v.readyState < 2 || v.paused || v.ended || !v.videoWidth || !ready(im)) return null;
       return Math.abs(v.videoWidth / v.videoHeight - im.naturalWidth / im.naturalHeight) <= 0.02 ? v : null; }
     // The ground of a stage picture: the art manifest declares, per stage, walk_top and walk_bottom (0..1 of the picture's height from the top; declared by the request to the painter, never measured: window.__art.walk[i]).
     // g.groundY(i, frac, fallback) is the world y of the line at frac (0 = the far edge of that band, 1 = the near edge) for the picture of stage i, laid out the way Studio.art.backdrop lays it out on THIS screen
