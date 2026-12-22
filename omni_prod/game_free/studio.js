@@ -360,10 +360,10 @@
     function drawMotion(c, role, state, x, y, h, o) {
       var k = role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
       if (!tr) { tr = { x: x, y: y, moved: -9, face: 1, step: g.steps, state: state, t0: g.time }; if (!passive) motionTrack[k] = tr; }
-      else if (!passive && tr.step !== g.steps) {
-        var dx = x - tr.x, dy = y - tr.y;
-        if (Math.abs(dx) + Math.abs(dy) > 0.25) { tr.moved = g.time; if (Math.abs(dx) > 0.25) tr.face = dx < 0 ? -1 : 1; }
-        tr.x = x; tr.y = y; tr.step = g.steps; }
+      else if (!passive && g.steps !== tr.step) {
+        var mx = x - tr.x, my = y - tr.y;
+        if (Math.abs(mx) + Math.abs(my) > 0.25) { tr.moved = g.time; if (Math.abs(mx) > 0.25) { tr.face = (mx < 0) ? -1 : 1; } }
+        tr.x = x; tr.step = g.steps; tr.y = y; }
       var st = state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle');
       if (tr.state !== st) { tr.state = st; tr.t0 = g.time; }
       var m = motionOf(role, st); if (!m) return false;

@@ -98,9 +98,11 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk', 'motions', 'live'}:
-        raise ValueError(f'art has only hero, stages, sprites, kinds, sheets, walk, motions and live, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk", "motions", "live"})}')
-    _check_video_art(art)
+    video = {k: art[k] for k in ('motions', 'live') if k in art}          # Google's videos (game_video): checked by their own rules below, the rest of the art by the keys it always had
+    art = {k: v for k, v in art.items() if k not in video}
+    if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
+        raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
+    _check_video_art(video)
     walk = [] if art.get('walk') is None else art['walk']
     if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()):
         raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom}')
@@ -141,10 +143,13 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         raise ValueError('the game code is refused: ' + '; '.join(problems))
     direction = 'ltr' if lang == 'en' else 'rtl'
     t = html.escape(title)
+    CSP = globals()['CSP']                      # the page's own policy: the same as the module's, and with live background videos only, its media wall opens to the page's own files (nothing else)
+    if any(video.get('live') or ()):
+        CSP = CSP.replace("media-src 'none'", "media-src 'self'")
     return (
         '<!doctype html>\n'
         f'<html lang="{lang}" dir="{direction}">\n<head>\n<meta charset="utf-8">\n'
-        f'<meta http-equiv="Content-Security-Policy" content="{CSP.replace("media-src \'none\'", "media-src \'self\'") if any(art.get("live") or ()) else CSP}">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n'
         f'<title>{t}</title>\n<style>{CSS}</style>\n</head>\n<body>\n'
         f'<canvas id="game" role="img" aria-label="{t}"></canvas>\n<div id="ui"></div>\n'
@@ -153,7 +158,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         '<button id="mute" class="chip" type="button"></button><button id="pausebtn" class="chip" type="button"></button>\n'      # the kit draws their icons (studio.js ICONS): no emoji
         '<div id="touch" hidden></div>\n'
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
-        + (f'<script>window.__art = {json.dumps({k: v for k, v in art.items() if v})};</script>\n' if any(art.values()) else '') +
+        + (f'<script>window.__art = {json.dumps({k: v for k, v in {**art, **video}.items() if v})};</script>\n' if any({**art, **video}.values()) else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
 
 

@@ -126,3 +126,12 @@ def test_the_genre_of_a_sport_request_reaches_the_strike_prompts(monkeypatch):
     s.request = 'a football game with a striker'
     B.FreeGenerator(Gateway([answer()]), s).generate(None)
     assert any('kicks the ball' in c['prompt'] for c in video.calls)
+
+
+def test_a_page_with_a_motion_or_a_live_path_that_is_not_ours_is_refused():
+    from omni_prod.game_free import assemble
+    good = {'path': 'assets/148ai-motion-pilot-walk.png', 'frames': 8, 'fw': 10, 'fh': 10, 'fps': 10, 'loop': True, 'src_h': 100}
+    for art in ({'motions': {'pilot': {'walk': {**good, 'path': 'https://evil.example/x.png'}}}}, {'motions': {'pilot': {'hit': good}}}, {'motions': {'pilot': {'walk': {**good, 'frames': 0}}}},
+                {'live': ['https://evil.example/a.mp4']}, {'live': ['assets/148ai-live-0.png']}):
+        with pytest.raises(ValueError):
+            assemble.build_page(GAME, title='t', lang='en', art=art)
