@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "a62f0deef0fe2d457cd742c58c53b49300d3a0cf78eb1c9461d178bbd923024f",
+ "reason": "game video: lines of the existing page/builder code are rewritten to carry motions and live backgrounds. With no studio on the plan (flag off, or another account) the game's files, art.json, model note and server are unchanged; the page's inlined studio.js grows by about 6.6 KB for every game (145,084 vs 138,446 bytes measured) and behaves the same without video art.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

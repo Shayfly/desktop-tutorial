@@ -1,23 +1,31 @@
 name: google-video-sample
-# The first sample of Google's video for games (the owner 2026-12-22: about 3 USD): one fighter (stand, walk, punch, hit) and one
-# looping background. A person starts it by hand, on main only, and types the confirmation text; every start is a new spend of at
-# most 3 USD in quotes (hard cap in scripts/google_video_sample.py). The owner approved ONE sample: "Re-run" is refused, and so is a
+# A sample of Google's video for games in one look: realistic-3d or arcade-90s (the owner 2026-12-22: both must work, the customer will choose).
+# Both make a hero, a rival and a street at night. The owner starts it by hand, on main only, and types the confirmation text; every start is a new spend of at
+# most 3 USD in quotes (hard cap in scripts/google_video_sample.py). Every sample needs his approval: "Re-run" is refused, and so is a
 # second start unless `another_run` holds its own text (the script asks GitHub which earlier runs
 # reached the paid step; one refused before it, for a typing mistake, does not count).
 # The key is a repository secret given to the one paid step that needs it: no Claude session sees it.
-# The result is the artifact google-video-sample: the clips as Google made them, each movement of the fighter without the green (a plain
-# MP4 that plays on a phone), the two drawings, sample.json (price and time of each clip) and index.html (open it to watch).
+# The result is the artifact google-video-sample: the clips as Google made them, each movement of the two fighters without the green (a plain
+# MP4 that plays on a phone), the drawings, sample.json (price and time of each clip) and index.html (open it to watch).
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type: SPEND UP TO 3 USD'
+        description: 'אישור תשלום עד 3$. להקליד בדיוק: SPEND UP TO 3 USD'
         type: string
         required: true
       another_run:
-        description: 'Only for a run after the first one, which the owner must approve. Type: PAY AGAIN'
+        description: 'חובה בכל הרצה. להקליד בדיוק: PAY AGAIN'
         type: string
-        required: false
+        required: true
+      look:
+        description: 'סגנון: תלת-ממד ריאליסטי או ארקייד שנות ה-90'
+        type: choice
+        options:
+          - realistic-3d
+          - arcade-90s
+        default: realistic-3d
+        required: true
 permissions:
   contents: read
   actions: read
@@ -53,6 +61,7 @@ jobs:
           OMNI_GOOGLE_IMAGE_PRICE_SOURCE: https://ai.google.dev/gemini-api/docs/pricing
           GOOGLE_VIDEO_SAMPLE_CONFIRM: ${{ inputs.confirm }}
           GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
+          GOOGLE_VIDEO_SAMPLE_LOOK: ${{ inputs.look }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/google_video_sample.py --check
       - name: 'PAID: one fighter and one background through the real providers'
@@ -63,6 +72,7 @@ jobs:
           OMNI_GOOGLE_IMAGE_PRICE_SOURCE: https://ai.google.dev/gemini-api/docs/pricing
           GOOGLE_VIDEO_SAMPLE_CONFIRM: ${{ inputs.confirm }}
           GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
+          GOOGLE_VIDEO_SAMPLE_LOOK: ${{ inputs.look }}
           GITHUB_TOKEN: ${{ github.token }}
           GOOGLE_VIDEO_SAMPLE_DIR: google-video-sample
         run: python scripts/google_video_sample.py

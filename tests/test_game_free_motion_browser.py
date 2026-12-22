@@ -1,0 +1,216 @@
+"""Google's videos in a real Chromium: g.drawSprite plays the strip of the motion the GAME names (g.poseRole), draws a role with a motion by its frames only (no tilt, no bob, no scale from the
+code), holds the last frame of a motion that plays once, and a live background that cannot play leaves the stage picture. The frames are flat colours so the canvas shows which one is on.
+Browser-only (browser-python's `game-free` job). Mutations: tests/negative_controls/game_free_motion.json (browser)."""
+from __future__ import annotations
+
+import functools
+import http.server
+import io
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+from omni_prod import game_motion as GM
+from omni_prod.game_free import assemble
+from omni_prod.game_free import probe as P
+from tests.test_game_free_browser import HAVE_BROWSER, declared
+
+IDLE = (255, 0, 0)
+WALK = [(0, 255, 255), (255, 255, 0), (255, 0, 255), (255, 128, 0)]
+HIT = [(0, 0, 255), (0, 255, 0)]
+FW = FH = 64
+
+
+def strip(colors) -> bytes:
+    im = Image.new('RGBA', (FW * len(colors), FH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i, c in enumerate(colors):
+        d.rectangle((i * FW + 8, 8, i * FW + FW - 8, FH - 1), fill=c + (255,))
+    out = io.BytesIO()
+    im.save(out, format='WEBP', lossless=True)
+    return out.getvalue()
+
+
+def still(color, size=(128, 128)) -> bytes:
+    im = Image.new('RGBA', size, color + (255,))
+    out = io.BytesIO()
+    im.save(out, format='PNG')
+    return out.getvalue()
+
+
+def entry(motion, n, loop):
+    return {'path': f'assets/148ai-motion-hero-{motion}.webp', 'frames': n, 'fw': FW, 'fh': FH, 'fps': 10, 'loop': loop, 'src_h': 100}
+
+
+SPRITE = 'assets/148ai-sprite-hero.png'
+FILES = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-walk.webp': strip(WALK), 'assets/148ai-motion-hero-hit.webp': strip(HIT)}
+ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'walk': entry('walk', 4, True), 'hit': entry('hit', 2, False)}}}
+NO_MOTION = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}}
+
+
+def game(state, extra=''):
+    return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
+            "controls: { pointer: 'drag' }, init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
+            f"g.drawSprite(c, g.poseRole('hero', '{state}', g.time), g.W * 0.5, g.H * 0.8, g.H * 0.3, {{ shadow: false {extra} }}, null); }} }});")
+
+
+def page(code, art=ART):
+    return assemble.build_page(declared(code), title='t', lang='en', art=art)
+
+
+_SAMPLE = """(colors) => new Promise(res => { const cv = document.getElementById('game'), x = cv.getContext('2d'), seen = {}; let n = 0;
+  const t = setInterval(() => { const w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data, c = {};
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < colors.length; k++) { const q = colors[k]; if (Math.abs(d[i] - q[0]) < 30 && Math.abs(d[i + 1] - q[1]) < 30 && Math.abs(d[i + 2] - q[2]) < 30 && d[i + 3] > 20) c[k] = (c[k] || 0) + 1; }
+    Object.keys(c).forEach(k => { if (c[k] > 300) seen[k] = (seen[k] || 0) + 1; });
+    if (++n >= 30) { clearInterval(t); res(seen); } }, 55); })"""
+
+
+def run(html, files, colors, seconds_before=0):
+    from playwright.sync_api import sync_playwright
+    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+        (Path(d) / 'index.html').write_text(html, encoding='utf-8')
+        for name, data in files.items():
+            (Path(d) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(d) / name).write_bytes(data)
+        handler = functools.partial(type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=d)
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = P._launch(p)
+        errors = []
+        try:
+            pg = browser.new_page(viewport={'width': 1200, 'height': 700})
+            pg.on('pageerror', lambda e: errors.append(str(e)))
+            pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
+            pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
+            pg.wait_for_timeout(500)
+            pg.click('#screen-btn')
+            if seconds_before:
+                pg.wait_for_timeout(int(seconds_before * 1000))
+            seen = pg.evaluate(_SAMPLE, [list(c) for c in colors])
+            return {int(k): v for k, v in seen.items()}, pg.evaluate('() => window.__studio.stats().art.sprites.roles.hero'), errors
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheEnginePlaysTheMotionOfTheState(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.walk = run(page(game('walk')), FILES, [IDLE] + WALK)
+        cls.idle = run(page(game('idle')), FILES, [IDLE] + WALK)                      # no idle video: the standing picture
+        cls.hit = run(page(game('hit')), FILES, [IDLE] + HIT, seconds_before=0.6)    # plays once, then holds its last frame
+        cls.plain = run(page(game('walk'), art=NO_MOTION), FILES, [IDLE] + WALK)
+        cls.tilt = run(page(game('walk', ', rot: 0.7, sy: 0.4, bob: 9')), FILES, [IDLE] + WALK)
+
+    def test_the_walk_state_plays_the_frames_of_the_walk_video_one_after_the_other(self):
+        seen, stats, errors = self.walk
+        self.assertGreaterEqual(len([k for k in seen if k >= 1]), 3, seen)
+        self.assertEqual(errors, [])
+        self.assertGreater(stats['animated'], 10, stats)
+
+    def test_a_state_with_no_video_shows_the_standing_picture_and_no_frame(self):
+        seen, stats, _ = self.idle
+        self.assertEqual([k for k in seen if k >= 1], [], seen)
+        self.assertGreater(seen.get(0, 0), 10, seen)
+
+    def test_a_motion_that_plays_once_holds_its_last_frame(self):
+        seen, _, _ = self.hit
+        self.assertGreater(seen.get(2, 0), 20, seen)           # the last frame (green) is on in nearly every sample
+        self.assertEqual(seen.get(0, 0), 0, seen)
+
+    def test_a_role_with_no_motion_draws_exactly_as_before(self):
+        seen, _, _ = self.plain
+        self.assertEqual([k for k in seen if k >= 1], [], seen)
+        self.assertGreater(seen.get(0, 0), 10, seen)
+
+    def test_the_code_adds_no_tilt_scale_or_bob_to_a_role_that_has_a_motion(self):
+        a, b = self.walk[0], self.tilt[0]
+        self.assertEqual(sorted(k for k in a if k >= 1), sorted(k for k in b if k >= 1))
+
+
+_BOX = """() => { const cv = document.getElementById('game'), x = cv.getContext('2d'), w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data; let x0 = w, x1 = 0, y0 = h, y1 = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i] > 40 || d[i + 1] > 40 || d[i + 2] > 40) { const px = (i / 4) % w, py = Math.floor(i / 4 / w); if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; } }
+  return [x0, y0, x1, y1]; }"""
+
+
+def box(html, files):
+    from playwright.sync_api import sync_playwright
+    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+        (Path(d) / 'index.html').write_text(html, encoding='utf-8')
+        for name, data in files.items():
+            (Path(d) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(d) / name).write_bytes(data)
+        handler = functools.partial(type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=d)
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = P._launch(p)
+        try:
+            pg = browser.new_page(viewport={'width': 1200, 'height': 700})
+            pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
+            pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
+            pg.wait_for_timeout(500)
+            pg.click('#screen-btn')
+            pg.wait_for_timeout(300)
+            return pg.evaluate(_BOX)
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.TestCase):
+    """The model is told the states strike-a, hit, win...: with Google's video on, a role none of whose motions came back (all refused, or the cap ended before it) is drawn standing, never an error (review of #905, B2)."""
+    ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {}}
+
+    def test_a_state_of_the_motions_with_no_motion_draws_the_standing_picture(self):
+        for state in ('strike-a', 'hit', 'win', 'attack'):
+            seen, _, errors = run(page(game(state), art=self.ART), FILES, [IDLE])
+            self.assertEqual(errors, [], (state, errors))
+            self.assertGreater(seen.get(0, 0), 10, (state, seen))
+
+    def test_without_video_a_state_that_is_not_a_pose_is_still_an_error(self):
+        _, _, errors = run(page(game('strike-a'), art=NO_MOTION), FILES, [IDLE])
+        self.assertTrue(any('state must be idle, walk, jump or action' in e for e in errors), errors)
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class NoCodeAnimationOnACharacterWithAMotion(unittest.TestCase):
+    def test_the_drawn_box_is_the_same_with_and_without_rot_sy_and_bob_from_the_game(self):
+        flat = box(page(game('hit')), FILES)
+        tilted = box(page(game('hit', ', rot: 0.7, sy: 0.4, bob: 9')), FILES)
+        self.assertEqual(flat, tilted)
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ALiveBackgroundThatCannotPlayLeavesThePicture(unittest.TestCase):
+    def test_the_stage_picture_is_drawn_when_the_video_is_not_a_video(self):
+        art = {'stages': ['assets/148ai-stage-0.png'], 'live': ['assets/148ai-live-0.mp4'], 'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}}
+        files = {SPRITE: still(IDLE, (8, 8)), 'assets/148ai-stage-0.png': still((0, 128, 255), (320, 180)), 'assets/148ai-live-0.mp4': b'not a video at all'}
+        html = page("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, init: function (g) {}, update: function (g, dt, i) {}, "
+                    "draw: function (g, c) { var im = g.stage(0); if (im) c.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, 0, 0, g.W, g.H); } });", art)
+        seen, _, errors = run(html, files, [(0, 128, 255)])
+        self.assertGreater(seen.get(0, 0), 10, seen)
+        self.assertEqual(errors, [])
+
+
+def _loop_mp4() -> bytes:
+    from tests.test_game_motion import mp4_of
+    frames = [Image.new('RGB', (320, 180), (255, 0, 0)) for _ in range(48)]
+    return GM.platform_mp4(mp4_of(frames, 24), seconds=2.0, label='test')
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ALiveBackgroundThatPlaysIsDrawnInPlaceOfThePicture(unittest.TestCase):
+    ART = {'stages': ['assets/148ai-stage-0.png'], 'live': ['assets/148ai-live-0.mp4'], 'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}}
+    CODE = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, init: function (g) {}, update: function (g, dt, i) {}, "
+            "draw: function (g, c) { var im = g.stage(0); if (im) c.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, 0, 0, g.W, g.H); } });")
+
+    def test_the_playing_video_replaces_the_picture_on_the_canvas_and_the_ground_line_is_the_pictures(self):
+        files = {SPRITE: still(IDLE, (8, 8)), 'assets/148ai-stage-0.png': still((0, 128, 255), (320, 180)), 'assets/148ai-live-0.mp4': _loop_mp4()}
+        seen, _, errors = run(page(self.CODE, self.ART), files, [(0, 128, 255), (255, 0, 0)], seconds_before=1.0)
+        self.assertGreater(seen.get(1, 0), 10, seen)           # the red video is on the canvas
+        self.assertEqual(errors, [])

@@ -1,0 +1,518 @@
+{
+ "pr": "game-video-animation",
+ "sha256": [
+  "tests/test_game_motion.py",
+  "tests/test_game_free_motion.py",
+  "tests/test_game_free_motion_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "GV2",
+   "what": "a video that does not move is accepted as a motion",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if most < MIN_MOVE:",
+     "new": "    if False and most < MIN_MOVE:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_video_that_does_not_move_is_refused_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_a_video_that_does_not_move_is_refused_with_the_reason"
+   ]
+  },
+  {
+   "id": "GV3",
+   "what": "a background that jumps at the loop point is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if diff > LOOP_MAX_DIFF:",
+     "new": "    if False and diff > LOOP_MAX_DIFF:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_background_whose_last_frame_does_not_meet_the_first_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_background_whose_last_frame_does_not_meet_the_first_is_refused"
+   ]
+  },
+  {
+   "id": "GV4",
+   "what": "a background of any length is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if not 0 < seconds <= BG_MAX_SECONDS + 0.1:",
+     "new": "    if not 0 < seconds:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_background_longer_than_the_limit_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_background_longer_than_the_limit_is_refused"
+   ]
+  },
+  {
+   "id": "GV5",
+   "what": "a motion or loop of an earlier round is asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            art.video_done.add((key, extra) if what == 'motion' else ('stage', key))",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion.py::test_a_repair_round_and_an_edit_do_not_buy_a_motion_or_a_loop_again"
+   ],
+   "expect_failed": [
+    "test_a_repair_round_and_an_edit_do_not_buy_a_motion_or_a_loop_again"
+   ]
+  },
+  {
+   "id": "GV6",
+   "what": "the page never opens the media wall for a live background",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "    if any(video.get('live') or ()):\n        CSP = CSP.replace(",
+     "new": "    if False and any(video.get('live') or ()):\n        CSP = CSP.replace("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion.py::test_with_video_the_motions_and_the_loops_reach_the_repository_the_page_and_art_json"
+   ],
+   "expect_failed": [
+    "test_with_video_the_motions_and_the_loops_reach_the_repository_the_page_and_art_json"
+   ]
+  },
+  {
+   "id": "GV8",
+   "what": "a spent cap does not stop the later clips",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                    stop['cap'] = f'{exc.code}: {exc.reason}'",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_when_the_cap_is_spent_no_later_clip_is_asked"
+   ],
+   "expect_failed": [
+    "test_when_the_cap_is_spent_no_later_clip_is_asked"
+   ]
+  },
+  {
+   "id": "GV9",
+   "what": "a clip paid for and refused is not counted in the price",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip",
+     "new": "            return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_motion_that_fails_the_check_is_reported_with_its_reason_and_nothing_replaces_it"
+   ],
+   "expect_failed": [
+    "test_a_motion_that_fails_the_check_is_reported_with_its_reason_and_nothing_replaces_it"
+   ]
+  },
+  {
+   "id": "GV10",
+   "what": "the page accepts a motion or live path that is not the build's own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "    _check_video_art(video)\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion.py::test_a_page_with_a_motion_or_a_live_path_that_is_not_ours_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_page_with_a_motion_or_a_live_path_that_is_not_ours_is_refused"
+   ]
+  },
+  {
+   "id": "GV11",
+   "what": "the state a game names is not played from the video",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (motionImgs[base] && MOTION_STATES[state]) return",
+     "new": "if (false && motionImgs[base] && MOTION_STATES[state]) return"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::TheEnginePlaysTheMotionOfTheState::test_the_walk_state_plays_the_frames_of_the_walk_video_one_after_the_other"
+   ],
+   "expect_failed": [
+    "test_the_walk_state_plays_the_frames_of_the_walk_video_one_after_the_other"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV12",
+   "what": "a motion that plays once loops instead of holding its last frame",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps))",
+     "new": "Math.floor((g.time - tr.t0) * d.fps) % d.frames"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::TheEnginePlaysTheMotionOfTheState::test_a_motion_that_plays_once_holds_its_last_frame"
+   ],
+   "expect_failed": [
+    "test_a_motion_that_plays_once_holds_its_last_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV13",
+   "what": "the code tilts a character that has a motion",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "c.save(); c.translate(x, y + oy); c.scale(face, 1);\n      try { c.drawImage(e.im,",
+     "new": "c.save(); c.translate(x, y + oy); c.scale(face, 1); if (o && o.rot) c.rotate(o.rot);\n      try { c.drawImage(e.im,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::NoCodeAnimationOnACharacterWithAMotion::test_the_drawn_box_is_the_same_with_and_without_rot_sy_and_bob_from_the_game"
+   ],
+   "expect_failed": [
+    "test_the_drawn_box_is_the_same_with_and_without_rot_sy_and_bob_from_the_game"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV14",
+   "what": "the playing live video is never drawn in place of the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var live = stageImgs.length && liveVids ? liveFor(im) : null;",
+     "new": "var live = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::ALiveBackgroundThatPlaysIsDrawnInPlaceOfThePicture::test_the_playing_video_replaces_the_picture_on_the_canvas_and_the_ground_line_is_the_pictures"
+   ],
+   "expect_failed": [
+    "test_the_playing_video_replaces_the_picture_on_the_canvas_and_the_ground_line_is_the_pictures"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV15",
+   "what": "the ground line under the feet stays in the strip",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if opaque >= GROUND_LINE_WIDTH * w and dark >= GROUND_LINE_DARK_SHARE and len(rows) < GROUND_LINE_ROWS:",
+     "new": "        if False and opaque >= GROUND_LINE_WIDTH * w and dark >= GROUND_LINE_DARK_SHARE and len(rows) < GROUND_LINE_ROWS:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_ground_line_google_keeps_under_the_feet_is_cut_away"
+   ],
+   "expect_failed": [
+    "test_the_ground_line_google_keeps_under_the_feet_is_cut_away"
+   ]
+  },
+  {
+   "id": "GV16",
+   "what": "a picture of a real person is asked without shows_person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                p = person(role, kind)\n",
+     "new": "                p = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_picture_of_a_real_person_is_asked_with_shows_person_and_the_consent"
+   ],
+   "expect_failed": [
+    "test_a_picture_of_a_real_person_is_asked_with_shows_person_and_the_consent"
+   ]
+  },
+  {
+   "id": "GV17",
+   "what": "a timeout is not asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                if exc.code in RETRY_CODES and attempt < RETRIES:",
+     "new": "                if False and exc.code in RETRY_CODES and attempt < RETRIES:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_timeout_is_asked_again_for_the_same_role_a_limited_number_of_times"
+   ],
+   "expect_failed": [
+    "test_a_timeout_is_asked_again_for_the_same_role_a_limited_number_of_times"
+   ]
+  },
+  {
+   "id": "GV18",
+   "what": "the first picture fills the frame: no margin for a punch",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    k = min(0.34 * w / im.width, 0.70 * h / im.height)",
+     "new": "    k = min(1.0 * w / im.width, 1.0 * h / im.height)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_character_is_asked_wide_with_its_own_first_picture_on_green_with_wide_margins_and_three_seconds"
+   ],
+   "expect_failed": [
+    "test_a_character_is_asked_wide_with_its_own_first_picture_on_green_with_wide_margins_and_three_seconds"
+   ]
+  },
+  {
+   "id": "GV19",
+   "what": "the problems the provider reports are dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "'problems': list(clip.problems), 'clip_size'",
+     "new": "'problems': [], 'clip_size'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_problem_the_provider_reports_is_kept_in_the_report"
+   ],
+   "expect_failed": [
+    "test_a_problem_the_provider_reports_is_kept_in_the_report"
+   ]
+  },
+  {
+   "id": "GV30",
+   "what": "a game too big for the repository still asks Google (the build dies after the clips are paid)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if need > room:                                  #",
+     "new": "    if False and need > room:                        #"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_game_too_big_for_the_repository_asks_nothing_and_says_why"
+   ],
+   "expect_failed": [
+    "test_a_game_too_big_for_the_repository_asks_nothing_and_says_why"
+   ]
+  },
+  {
+   "id": "GV31",
+   "what": "a clip that never comes back stops the build (or is not recorded)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "done, late = wait(list(futures), timeout=budget_s)",
+     "new": "done, late = wait(list(futures))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_clip_that_never_comes_back_does_not_take_the_build_with_it"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_never_comes_back_does_not_take_the_build_with_it"
+   ]
+  },
+  {
+   "id": "GV32",
+   "what": "no ffmpeg: the clips are asked (and paid) anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    try:\n        _ffmpeg()\n    except VideoError as exc:\n        rep",
+     "new": "    try:\n        pass\n    except VideoError as exc:\n        rep"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_missing_video_tool_stops_loudly_before_anything_is_asked_and_the_image_and_ci_install_it"
+   ],
+   "expect_failed": [
+    "test_a_missing_video_tool_stops_loudly_before_anything_is_asked_and_the_image_and_ci_install_it"
+   ]
+  },
+  {
+   "id": "GV33",
+   "what": "a second round wipes the money of the first",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}",
+     "new": "'quoted_usd': '0', 'clips': 0}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_money_of_an_earlier_round_is_not_wiped_by_the_next_call"
+   ],
+   "expect_failed": [
+    "test_the_money_of_an_earlier_round_is_not_wiped_by_the_next_call"
+   ]
+  },
+  {
+   "id": "GV34",
+   "what": "a loop is asked without its last picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "last_frame=(first, 'image/png') if looping else None",
+     "new": "last_frame=None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_loop_is_asked_with_the_same_first_and_last_picture_and_a_strike_with_a_first_only"
+   ],
+   "expect_failed": [
+    "test_a_loop_is_asked_with_the_same_first_and_last_picture_and_a_strike_with_a_first_only"
+   ]
+  },
+  {
+   "id": "GV35",
+   "what": "a loop that does not close is cut anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if gap > LOOP_MAX_DIFF:\n            raise VideoError(f'{label}: the last frame",
+     "new": "        if False and gap > LOOP_MAX_DIFF:\n            raise VideoError(f'{label}: the last frame"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+   ],
+   "expect_failed": [
+    "test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+   ]
+  },
+  {
+   "id": "GV36",
+   "what": "a motion plays at a fixed speed, not the clip's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "fps = fps or max(1, round(frames / span))",
+     "new": "fps = fps or 10"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+   ],
+   "expect_failed": [
+    "test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+   ]
+  },
+  {
+   "id": "GV37",
+   "what": "a wide figure lying on the ground is cut as if it were the ground line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "dark >= GROUND_LINE_DARK_SHARE and len(rows)",
+     "new": "len(rows)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_figure_lying_across_the_picture_is_not_eaten_as_a_ground_line"
+   ],
+   "expect_failed": [
+    "test_a_figure_lying_across_the_picture_is_not_eaten_as_a_ground_line"
+   ]
+  },
+  {
+   "id": "GV38",
+   "what": "the hero made from the photo gets no motions",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "if art.hero and 'hero' not in sources:",
+     "new": "if False and art.hero and 'hero' not in sources:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_hero_made_from_the_customers_photo_gets_its_motions_with_the_person_and_the_consent"
+   ],
+   "expect_failed": [
+    "test_the_hero_made_from_the_customers_photo_gets_its_motions_with_the_person_and_the_consent"
+   ]
+  },
+  {
+   "id": "GV39",
+   "what": "two clips are cut at once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "with _CUT_LOCK:\n                    made = make_motion(",
+     "new": "if True:\n                    made = make_motion("
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_only_one_clip_is_cut_at_a_time_while_the_waits_for_google_stay_parallel"
+   ],
+   "expect_failed": [
+    "test_only_one_clip_is_cut_at_a_time_while_the_waits_for_google_stay_parallel"
+   ]
+  },
+  {
+   "id": "GV40",
+   "what": "a failure of the video step takes the build with it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    except Exception as exc:                  # noqa: BLE001 -- clips already paid",
+     "new": "    except ZeroDivisionError as exc:                  # noqa: BLE001 -- clips already paid"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_step_that_raises_leaves_the_build_going_and_what_came_back"
+   ],
+   "expect_failed": [
+    "test_a_step_that_raises_leaves_the_build_going_and_what_came_back"
+   ]
+  },
+  {
+   "id": "GV41",
+   "what": "a state the model was told, on a character none of whose motions came back, throws instead of standing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (VIDEO_ON && MOTION_STATES[state] && !POSE_STATES[state]) return base;",
+     "new": "if (false && VIDEO_ON && MOTION_STATES[state] && !POSE_STATES[state]) return base;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_a_state_of_the_motions_with_no_motion_draws_the_standing_picture"
+   ],
+   "expect_failed": [
+    "test_a_state_of_the_motions_with_no_motion_draws_the_standing_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
