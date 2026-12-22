@@ -134,7 +134,9 @@ class SiteArtError(RuntimeError):
 
 class SiteArtHeroFailed(CapabilityProviderFailure):
     """The owner's site could not get its hero from Google: the build stops loudly (failure code capability_gate_failed, worker_tasks.failure_code)
-    and the customer is told to try again. The pictures already paid for are stored under their keys, so a new attempt pays for the hero only."""
+    and the customer gets the existing capability_gate_failed text (part of the site, the pictures for example, could not be prepared, so it was
+    not handed over; there is no 'try again' line). generate() asks for no other picture once the hero failed, so the build pays for no picture it
+    will not use; the pictures an earlier attempt paid for are stored under their keys."""
 
 
 def site_art_mode(env=None) -> str:
@@ -674,9 +676,18 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
                 note['mark'] = 'kit lockup' if needs.lockup is not None else ('generated symbol' if symbol_png else 'none')
         except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the code-drawn result stays
             reason = f'{type(exc).__name__}: {str(exc)[:200]}'
+            charged = False
             if isinstance(exc, CapabilityOutcomeUnknown):
                 stop = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'
-            rep['failed'].append({'role': role, 'reason': reason, **({'quote': note['quote']} if 'quote' in note else {})})
+            elif role == 'hero':
+                # The hero is the picture the owner's build stops without (install raises SiteArtHeroFailed): once it has failed nothing else is
+                # asked, so a build that stops pays for no other picture (the review of #887: 3 pictures paid for a build that stopped).
+                stop = 'the hero picture could not be made; no other picture is asked, the build stops with it'
+            if role == 'hero':
+                # said openly: a hero that was sent and counted (the provider may have charged it) and then failed or was refused is a paid failure
+                charged = note.get('source') == 'provider' and note.get('sent') is not False
+            rep['failed'].append({'role': role, 'reason': reason, **({'charged': True} if charged else {}),
+                                  **({'quote': note['quote']} if 'quote' in note else {})})
             rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
             continue
         rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})

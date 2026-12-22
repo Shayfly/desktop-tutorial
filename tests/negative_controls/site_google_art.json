@@ -670,10 +670,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+    "tests/test_site_art.py::test_a_store_that_cannot_be_read_is_a_named_fallback_and_the_owner_build_stops"
    ],
    "expect_failed": [
-    "test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+    "test_a_store_that_cannot_be_read_is_a_named_fallback_and_the_owner_build_stops"
    ]
   },
   {
@@ -1226,6 +1226,112 @@
    ],
    "expect_failed": [
     "test_pr2_the_renderer_asks_hero_art_of_the_route_in_all_three_places"
+   ]
+  },
+  {
+   "id": "S70",
+   "what": "after a failed hero the loop goes on and asks the other pictures too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                stop = 'the hero picture could not be made; no other picture is asked, the build stops with it'",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked",
+    "tests/test_site_art.py::test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked",
+    "tests/test_site_art.py::test_pr2_a_hero_with_no_picture_twice_pays_for_no_other_role"
+   ],
+   "expect_failed": [
+    "test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked",
+    "test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked",
+    "test_pr2_a_hero_with_no_picture_twice_pays_for_no_other_role"
+   ]
+  },
+  {
+   "id": "S71",
+   "what": "the hero retry has no bound",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "HERO_RETRIES = 1 ",
+     "new": "HERO_RETRIES = 5 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked"
+   ],
+   "expect_failed": [
+    "test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked"
+   ]
+  },
+  {
+   "id": "S72",
+   "what": "the route never turns the line art off (the owner keeps the panel)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "route.no_line_art = site_art.site_art_enabled(_account(request))",
+     "new": "route.no_line_art = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ],
+   "expect_failed": [
+    "test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ]
+  },
+  {
+   "id": "S73",
+   "what": "every account gets the line art turned off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "route.no_line_art = site_art.site_art_enabled(_account(request))",
+     "new": "route.no_line_art = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ],
+   "expect_failed": [
+    "test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ]
+  },
+  {
+   "id": "S74",
+   "what": "a hero that was paid and refused is not said to be charged",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "charged = note.get('source') == 'provider' and note.get('sent') is not False",
+     "new": "charged = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked"
+   ],
+   "expect_failed": [
+    "test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked"
+   ]
+  },
+  {
+   "id": "S75",
+   "what": "the failed build does not record its site pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                           'site_art': _site_art_evidence(engine),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_evidence"
+   ],
+   "expect_failed": [
+    "test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_evidence"
    ]
   }
  ]
