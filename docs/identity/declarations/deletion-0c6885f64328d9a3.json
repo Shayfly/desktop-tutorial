@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/google_video_sample.py",
+ "deleted_sha256": "37fe177d5febace5841c6d9ce5f6b45455bc6ddb9103179a0f91018236683eac",
+ "reason": "the lines that read the one fixed list of pictures and clips now read the list of the chosen look; the arcade list itself is unchanged and a test pins its requests",
+ "pr": "google-video-look-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}
