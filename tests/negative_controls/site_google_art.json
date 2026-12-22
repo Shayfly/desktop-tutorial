@@ -2,7 +2,8 @@
  "pr": "site-google-art",
  "sha256": [
   "tests/test_site_art.py",
-  "tests/test_site_art_items.py"
+  "tests/test_site_art_items.py",
+  "tests/test_site_art_planner_items.py"
  ],
  "controls": [
   {
