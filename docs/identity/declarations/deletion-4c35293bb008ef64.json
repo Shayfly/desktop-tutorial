@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/google-video-sample.yml",
+ "deleted_sha256": "1cb5efea3dd45f3ebf802ab425e745ff5c3ca69246563a2844a91f47b1e9464e",
+ "reason": "the field descriptions are in Hebrew for the owner's phone, the second text is required, and the comments describe the two looks; no step, guard or permission is removed",
+ "pr": "904",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}
