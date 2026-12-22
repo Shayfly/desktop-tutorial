@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "a7d00c981961a1abb509a570e88cdcee02775a6459441ae18251e76f26462847",
+ "reason": "the design evidence line gains the build's call and cost bound",
+ "pr": "claude/models-5-6-2",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waiting for the owner"
+}
