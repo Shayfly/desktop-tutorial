@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_poses.json",
+ "deleted_sha256": "d90f87dc70e889a1b62ac9fc0dcf7755a0f71ad392598e63cf22c5912dd6e9f8",
+ "reason": "PB1, PB2 and PB4 mutate the same poseRole return line, which is now two lines (the role is chosen, then the state is attached); their old text is the line they now mutate.",
+ "pr": "game-sheets-deterministic-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
