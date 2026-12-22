@@ -7,25 +7,18 @@
  "controls": [
   {
    "id": "WF1",
-   "what": "a stage background is asked at another ratio than the one declared; or the art file does not declare it",
+   "what": "a stage background is asked at another ratio than the one declared",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
      "old": "stage_prompt(english, n, stages), STAGE_RATIO, None))",
      "new": "stage_prompt(english, n, stages), '4:3', None))"
-    },
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": ", 'stage_ratio': GA.STAGE_RATIO} for p in state.art.stages]}",
-     "new": "} for p in state.art.stages]}"
     }
    ],
    "targets": [
-    "tests/test_game_free_world_fit.py::test_every_stage_background_is_asked_at_the_declared_ratio_and_the_art_file_says_which",
     "tests/test_game_free_world_fit.py::test_every_stage_background_is_asked_at_the_declared_ratio_and_the_art_file_says_which"
    ],
    "expect_failed": [
-    "test_every_stage_background_is_asked_at_the_declared_ratio_and_the_art_file_says_which",
     "test_every_stage_background_is_asked_at_the_declared_ratio_and_the_art_file_says_which"
    ]
   },
@@ -53,33 +46,19 @@
   },
   {
    "id": "WF4",
-   "what": "a hero, a pose and a friendly character are not told to carry no gear; or: the hero prompt of the photo path does not carry the no-gear note; or: a big object is not told to be flat, on the floor line and at the scale of the hero",
+   "what": "a hero, a pose and a friendly character are not told to carry no gear",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
      "old": "    if kind in ('hero', 'pose', 'npc'):\n        lines.append(NO_GEAR)",
      "new": "    if False:\n        lines.append(NO_GEAR)"
-    },
-    {
-     "file": "omni_prod/game_studio_art.py",
-     "old": "'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background",
-     "new": "'Standing, facing right, the whole body in view. The background"
-    },
-    {
-     "file": "omni_prod/game_studio_art.py",
-     "old": "    if kind in ('obstacle', 'prop'):\n        lines.append(OBJECT_NOTE)",
-     "new": "    if False:\n        lines.append(OBJECT_NOTE)"
     }
    ],
    "targets": [
-    "tests/test_game_free_world_fit.py::test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear",
-    "tests/test_game_free_world_fit.py::test_a_big_object_is_drawn_from_the_side_flat_on_the_floor_line_at_the_scale_of_the_hero",
-    "tests/test_game_free_world_fit.py::test_the_prompts_that_really_go_to_google_carry_the_gear_and_object_notes"
+    "tests/test_game_free_world_fit.py::test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear"
    ],
    "expect_failed": [
-    "test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear",
-    "test_a_big_object_is_drawn_from_the_side_flat_on_the_floor_line_at_the_scale_of_the_hero",
-    "test_the_prompts_that_really_go_to_google_carry_the_gear_and_object_notes"
+    "test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear"
    ]
   },
   {
@@ -221,68 +200,38 @@
   },
   {
    "id": "WF15",
-   "what": "the probe rebuilds a page with no kinds, or an art file nobody can read gives empty kinds in silence; or: the page does not carry the kinds of the roles the build decided",
+   "what": "the probe rebuilds a page with no kinds",
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
      "old": "'sprites': sprites, 'kinds': kinds}",
      "new": "'sprites': sprites, 'kinds': {}}"
-    },
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "        raise ValueError(f'.omni/art.json is not readable ({type(exc).__name__}: {str(exc)[:120]}): the kind of every role is unknown') from exc",
-     "new": "        rows = []"
-    },
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}}",
-     "new": "'kinds': {}}"
     }
    ],
    "targets": [
-    "tests/test_game_free_world_fit.py::test_the_probe_rebuilds_the_same_page_with_the_kinds_of_the_cut_roles",
-    "tests/test_game_free_world_fit.py::test_an_art_file_that_cannot_be_read_is_a_loud_failure_and_not_empty_kinds",
-    "tests/test_game_free_world_fit.py::test_the_free_probe_step_names_an_unreadable_art_file",
-    "tests/test_game_free_world_fit.py::test_the_page_carries_the_kind_of_every_role_the_build_decided_a_cut_one_included"
+    "tests/test_game_free_world_fit.py::test_the_probe_rebuilds_the_same_page_with_the_kinds_of_the_cut_roles"
    ],
    "expect_failed": [
-    "test_the_probe_rebuilds_the_same_page_with_the_kinds_of_the_cut_roles",
-    "test_an_art_file_that_cannot_be_read_is_a_loud_failure_and_not_empty_kinds",
-    "test_the_free_probe_step_names_an_unreadable_art_file",
-    "test_the_page_carries_the_kind_of_every_role_the_build_decided_a_cut_one_included"
+    "test_the_probe_rebuilds_the_same_page_with_the_kinds_of_the_cut_roles"
    ]
   },
   {
    "id": "WF16",
-   "what": "the ball exception comes back, the model is not told that a ball is its own sprite, or the change instruction tells it again to draw a new character with code",
+   "what": "the ball exception comes back in the character prompts",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
      "old": "'not even held in the hand or at the foot.')",
      "new": "'not even held in the hand or at the foot, unless this subject IS that object.')"
-    },
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. ",
-     "new": ""
-    },
-    {
-     "file": "omni_prod/game_free/edit.py",
-     "old": "'do not add a new picture role: a change cannot add a new character,",
-     "new": "'do not add a new picture role (a new character is drawn with code, with the fallback function of g.drawSprite): a change cannot add a new character,"
     }
    ],
    "targets": [
     "tests/test_game_free_world_fit.py::test_the_hero_prompt_of_a_basketball_and_a_football_brief_says_the_ball_is_never_in_the_picture",
-    "tests/test_game_free_world_fit.py::test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear",
-    "tests/test_game_free_world_fit.py::test_the_model_is_told_the_ball_is_its_own_sprite",
-    "tests/test_game_free_world_fit.py::test_the_change_instruction_no_longer_tells_the_model_to_draw_a_new_character_with_code"
+    "tests/test_game_free_world_fit.py::test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear"
    ],
    "expect_failed": [
     "test_the_hero_prompt_of_a_basketball_and_a_football_brief_says_the_ball_is_never_in_the_picture",
-    "test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear",
-    "test_the_model_is_told_the_ball_is_its_own_sprite",
-    "test_the_change_instruction_no_longer_tells_the_model_to_draw_a_new_character_with_code"
+    "test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear"
    ]
   },
   {
@@ -361,13 +310,148 @@
   },
   {
    "id": "WF24",
-   "what": "the browser tests and the browser controls of the world fit are not listed in the game-free job",
+   "what": "the browser tests of the world fit are not listed in the game-free job",
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
      "old": " tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py\n",
      "new": " tests/test_game_free_rotate_zoom_browser.py\n"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py::TheFreeGamesArePlayedInCI::test_the_job_runs_the_browser_tests_and_a_skip_fails_it"
+   ],
+   "expect_failed": [
+    "test_the_job_runs_the_browser_tests_and_a_skip_fails_it"
+   ]
+  },
+  {
+   "id": "WF25",
+   "what": "the art file does not declare the ratio of each stage",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": ", 'stage_ratio': GA.STAGE_RATIO} for p in state.art.stages]}",
+     "new": "} for p in state.art.stages]}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_every_stage_background_is_asked_at_the_declared_ratio_and_the_art_file_says_which"
+   ],
+   "expect_failed": [
+    "test_every_stage_background_is_asked_at_the_declared_ratio_and_the_art_file_says_which"
+   ]
+  },
+  {
+   "id": "WF26",
+   "what": "the hero prompt of the photo path does not carry the no-gear note",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background",
+     "new": "'Standing, facing right, the whole body in view. The background"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear"
+   ],
+   "expect_failed": [
+    "test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear"
+   ]
+  },
+  {
+   "id": "WF27",
+   "what": "a big object is not told to be flat and at the scale of the hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if kind in ('obstacle', 'prop'):\n        lines.append(OBJECT_NOTE)",
+     "new": "    if False:\n        lines.append(OBJECT_NOTE)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_a_big_object_is_drawn_from_the_side_flat_on_the_floor_line_at_the_scale_of_the_hero",
+    "tests/test_game_free_world_fit.py::test_the_prompts_that_really_go_to_google_carry_the_gear_and_object_notes"
+   ],
+   "expect_failed": [
+    "test_a_big_object_is_drawn_from_the_side_flat_on_the_floor_line_at_the_scale_of_the_hero",
+    "test_the_prompts_that_really_go_to_google_carry_the_gear_and_object_notes"
+   ]
+  },
+  {
+   "id": "WF28",
+   "what": "an art file nobody can read gives empty kinds in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        raise ValueError(f'.omni/art.json is not readable ({type(exc).__name__}: {str(exc)[:120]}): the kind of every role is unknown') from exc",
+     "new": "        rows = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_an_art_file_that_cannot_be_read_is_a_loud_failure_and_not_empty_kinds",
+    "tests/test_game_free_world_fit.py::test_the_free_probe_step_names_an_unreadable_art_file"
+   ],
+   "expect_failed": [
+    "test_an_art_file_that_cannot_be_read_is_a_loud_failure_and_not_empty_kinds",
+    "test_the_free_probe_step_names_an_unreadable_art_file"
+   ]
+  },
+  {
+   "id": "WF29",
+   "what": "the page does not carry the kind of each role the build decided",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}}",
+     "new": "'kinds': {}}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_the_page_carries_the_kind_of_every_role_the_build_decided_a_cut_one_included"
+   ],
+   "expect_failed": [
+    "test_the_page_carries_the_kind_of_every_role_the_build_decided_a_cut_one_included"
+   ]
+  },
+  {
+   "id": "WF30",
+   "what": "the model is not told that a ball is its own sprite",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_the_model_is_told_the_ball_is_its_own_sprite"
+   ],
+   "expect_failed": [
+    "test_the_model_is_told_the_ball_is_its_own_sprite"
+   ]
+  },
+  {
+   "id": "WF31",
+   "what": "the change instruction tells the model again to draw a new character with code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "'do not add a new picture role: a change cannot add a new character,",
+     "new": "'do not add a new picture role (a new character is drawn with code, with the fallback function of g.drawSprite): a change cannot add a new character,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_the_change_instruction_no_longer_tells_the_model_to_draw_a_new_character_with_code"
+   ],
+   "expect_failed": [
+    "test_the_change_instruction_no_longer_tells_the_model_to_draw_a_new_character_with_code"
+   ]
+  },
+  {
+   "id": "WF32",
+   "what": "the controls of the world fit are not run by the game-free job",
+   "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
      "old": "game_free_rights game_free_sprites game_free_world_fit\n",
@@ -375,11 +459,9 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_in_ci.py::TheFreeGamesArePlayedInCI::test_the_job_runs_the_browser_tests_and_a_skip_fails_it",
     "tests/test_game_free_in_ci.py::TheFreeGamesArePlayedInCI::test_the_browser_controls_run_there_and_only_the_declared_ones"
    ],
    "expect_failed": [
-    "test_the_job_runs_the_browser_tests_and_a_skip_fails_it",
     "test_the_browser_controls_run_there_and_only_the_declared_ones"
    ]
   }
