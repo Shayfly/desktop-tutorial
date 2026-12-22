@@ -163,5 +163,27 @@ class TheAnswerIsFinal(unittest.TestCase):
         self.assertEqual(self.left_out(), [])
 
 
+    def test_with_the_apps_own_plan_the_older_removal_goes_first_and_the_payment_answer_ends_it(self):
+        """The real supervisor of the app with its real plan and price check (tests/capability_dismissal_harness.py): a game blocked by matchmaking
+        AND by payment. "build without" takes out what the plan screen may remove; "no payment", the next answer, ends the payment question too."""
+        from unittest.mock import patch
+        from omni_prod import capability_dismissal, investor_app
+        from tests.capability_dismissal_harness import Harness, WEB_HE
+        store = MemoryConversationStore()
+        with Harness() as h, patch.object(investor_app, '_conversation_store', return_value=store), \
+                patch.object(investor_app, '_project_context', return_value=lambda pid: {}):
+            sup = lambda: investor_app._supervisor('tenant', 'usr_1')
+            say = lambda text: sup().turn(project_id='prj_1', account_id='usr_1', message=text, lang='he')
+            h.chat_start(sup, WEB_HE + ' התשלום על ההזמנה באשראי.', 'he')
+            first = say('תבנה בלי')
+            self.assertEqual(capability_dismissal.dismissed_keys(h.repo.latest('prj_1').brief), ['game.matchmaking'])
+            self.assertIn('עדיין חסומה', first.reply)
+            second = say('בלי תשלום')
+            self.assertEqual(discovery.customer_exclusions(h.repo.latest('prj_1').brief), ['integration.payment'])
+            self.assertFalse(getattr(second, 'blocked', None))
+            h.complete()
+            self.assertTrue(h.plan()['can_build'])
+
+
 if __name__ == '__main__':
     unittest.main()

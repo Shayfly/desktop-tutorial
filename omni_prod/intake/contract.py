@@ -229,7 +229,8 @@ def from_brief(brief: d.Brief, *, cost_max_usd=None) -> RequirementsContract:
     left_out = set(d.customer_exclusions(brief))
     integrations = [{'kind': k, 'detected_from': 'request text', 'status': 'requires capability check'}
                     for k, pat in _INTEGRATION_WORDS if re.search(pat, integ_text, re.I)
-                    and decided.get(_cap.get(k, '')) != 'not_required' and k not in not_built and _cap.get(k) not in left_out]
+                    and decided.get(_cap.get(k, '')) != 'not_required' and k not in not_built]
+    integrations = [i for i in integrations if _cap.get(i['kind']) not in left_out]
     reqs = fr + nfr
     content_only = d._content_only(v, login)
     ac = [{'id': 'AC1', 'covers': 'F1',

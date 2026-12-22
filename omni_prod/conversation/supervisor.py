@@ -895,14 +895,14 @@ _BLOCKED_CAP = {'integration: payments': 'integration.payment', 'integration: ma
 _BLOCKED_WORDS = {'integration.payment': r'תשלום|תשלומים|סליקה|סליקת אשראי|אשראי|payments?|checkout', 'integration.maps': r'מפה|מפות|maps?',
                   'integration.email': r'מייל|מיילים|אימייל|אימיילים|emails?', 'integration.messaging': r'הודעות|sms|ווטסאפ|וואטסאפ|whatsapp'}
 _YES_WITHOUT = re.compile(r'(?:כן|אוקיי|אוקי|בסדר|סבבה|מאשר|מאשרת|yes|ok|okay|sure)(?:[,\s]+(?:תודה|בבקשה|תבנה|תבנו|תמשיך|תמשיכו|thanks|please|go on))?[.! ]*', re.I)
-_LEAD_IN = re.compile(r'^(?:(?:טוב|אז|נו|די|אוקיי|אוקי|בסדר|סבבה|כבר אמרתי|אמרתי(?: כבר)?|well|fine|ok|okay|so)[,.!\s]+)+(?=\S)', re.I)
+_SPOKEN_OPENING = re.compile(r'^(?:(?:טוב|אז|נו|די|אוקיי|אוקי|בסדר|סבבה|כבר אמרתי|אמרתי(?: כבר)?|well|fine|ok|okay|so)[,.!\s]+)+(?=\S)', re.I)
 _REFUSES = r'(?:בלי|ללא|אין|לא|אל|תוותר|תוותרו|וותר|וותרו|תוריד|תורידו|without|no|not|don.?t|skip|drop|remove)'
 
 
 def _blocked_declines(message: str, blocked, *, asked_else: bool) -> tuple[list[str], bool]:
     """(capabilities, later): what this message, the reply to "write to me if you want it built without", declines. Read only when that sentence
     was the last thing said. A bare yes counts when it was the only thing asked; a sentence that also asks for the thing decides nothing."""
-    text = _LEAD_IN.sub('', (message or '').strip())
+    text = _SPOKEN_OPENING.sub('', (message or '').strip())
     keys = [_BLOCKED_CAP[item] for item in dict.fromkeys(blocked or ()) if item in _BLOCKED_CAP]
     if not keys or not text or len(text) > 160 or '?' in text or '؟' in text:
         return [], False
@@ -1436,7 +1436,7 @@ class ConversationSupervisor:
             meta = (prev[-1].get('interpretation') or {}) if prev else {}
             open_now = {f['item'] for f in self._feasibility(row).get('findings', []) if f['outcome'] == F.BLOCKED} if meta.get('blocked') else set()
             items, later = _blocked_declines(message, [i for i in meta.get('blocked') or () if i in open_now], asked_else=bool(meta.get('asked')))
-            if items:
+            if items and not self._removal_owns(project_id, row, items, lang):
                 noted = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
                 noted.hints['unpriced'] = ','.join(sorted(set(d.unpriced_keys(noted)) | set(items)))
                 row = self.briefs.save(project_id=project_id, account_id=account_id, brief=noted, expected_revision=row.revision)
@@ -3281,6 +3281,20 @@ class ConversationSupervisor:
         if brief.fingerprint() == row.fingerprint:
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+
+    def _removal_owns(self, project_id, row, items, lang) -> bool:
+        """Whether the plan screen's removal (_chat_removal, which can also bring a thing back) is the one to read this answer: something else is
+        blocked for want of a price, or all that is blocked can be removed there. It never removes a payment, so a payment alone is not its case."""
+        from .. import capability_dismissal as CD
+        if self.admission is None or not row.complete:
+            return False
+        try:
+            preview = self.admission(project_id, row, lang) or {}
+        except Exception:      # a bug here never silences the conversation; the answer is recorded, as without a check
+            logging.getLogger(__name__).warning('blocked answer check failed for %s', project_id, exc_info=True)
+            return False
+        priced = {k for b in preview.get('blockers') or [] if b.get('code') == 'cost_quote_unknown' for k in b.get('capability_keys') or []}
+        return bool(priced) and (not priced <= set(items) or all(CD.is_dismissible(k) for k in items))
 
     def _chat_removal(self, project_id, account_id, row, message, lang):
         """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
