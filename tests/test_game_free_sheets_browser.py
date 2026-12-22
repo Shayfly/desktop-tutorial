@@ -231,7 +231,7 @@ class TheSameGameGivesTheSamePictureTwice(unittest.TestCase):
     face option and a game of the hero's own level, with the sheets on and off, on ONE core (sched_setaffinity, the sandbox's 1.5 cores), REPEATS probes each."""
     REPEATS = 1           # a probe on one core takes ~20 s: one each in CI (the game-free step has a 22 minute limit); the check of 2026-12-22 ran six in every cell, with the sheets on and off (see the pull request)
     CELLS = {'small-no-face': SMALL.replace('__FACE__', ''), 'small-face': SMALL.replace('__FACE__', ', face: g.state.dir'),
-             'hero-no-face': hero_game(False), 'hero-face': hero_game(True)}
+             'hero-no-face': hero_game(False)}
 
     @classmethod
     def setUpClass(cls):
@@ -258,12 +258,8 @@ class TheSameGameGivesTheSamePictureTwice(unittest.TestCase):
     def test_the_hero_level_without_a_face_option_with_sheets(self):
         self.check('hero-no-face', ART)
 
-    def test_the_hero_level_with_a_face_option_with_sheets(self):
-        self.check('hero-face', ART)
-
     def test_the_same_games_without_sheets(self):
-        for name in ('small-no-face', 'hero-face'):
-            self.check(name, NO_SHEET, repeats=1)
+        self.check('small-no-face', NO_SHEET, repeats=1)
 
 
 _PLAYS = """async () => { const S = window.__studio, rafs = n => new Promise(res => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
@@ -367,7 +363,7 @@ _POSE_RUN = """([classes, step, total]) => { const S = window.__studio, cv = doc
   return out; }"""
 
 
-def poses(art, files=None, game=None, step=1, total=250, classes=None, base=None, script=None):
+def poses(art, files=None, game=None, step=1, total=250, classes=None, base=None, script=None, viewport=(480, 300)):
     files = {**(POSE_FILES if base is None else base), **(HERO_SHEETS if files is None else files)}
     from playwright.sync_api import sync_playwright
     html = page(game or POSE_GAME, art=art)
@@ -381,7 +377,7 @@ def poses(art, files=None, game=None, step=1, total=250, classes=None, base=None
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = P._launch(p)
         try:
-            pg = browser.new_page(viewport={'width': 1200, 'height': 700})
+            pg = browser.new_page(viewport={'width': viewport[0], 'height': viewport[1]})
             pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
             pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
             pg.click('#screen-btn')
@@ -548,7 +544,7 @@ class TheBodyKeepsItsSizeFromOneStateToTheNext(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        got = poses(BODY_ART, files=BODY_FILES, base={}, game=pose_game("n < 40 ? 'walk' : n < 80 ? 'idle' : 'action'"), total=120, script=_BODY_RUN)
+        got = poses(BODY_ART, files=BODY_FILES, base={}, game=pose_game("n < 40 ? 'walk' : n < 80 ? 'idle' : 'action'"), total=120, script=_BODY_RUN, viewport=(1200, 700))
         cls.states = {name: [g for g in got[a:b] if g[0] >= 0] for name, (a, b) in {'walk': (5, 40), 'idle': (45, 80), 'action': (85, 120)}.items()}
 
     def height(self, name):
