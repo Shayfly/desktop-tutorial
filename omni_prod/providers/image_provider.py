@@ -414,7 +414,7 @@ class CappedJournal:
 
 
 class BuildBudgetJournal:
-    """ONE money cap for everything one game build buys from Google, pictures and video together (the owner 2026-12-22: 20 USD a game,
+    """ONE money cap for everything one game build buys from Google, pictures, video and music together (the owner 2026-12-22: 20 USD a game,
     omni_prod/game_video.py). Counted from the durable journal in the same step that writes the row, so a re-queued attempt and a second
     worker see the same sum. No migration: a video's row carries its quoted amount in its own key (`<key>|usd=<amount>`), and a picture's
     row, whose amount the journal is not given, counts as `picture_usd`, the most a picture of this build may be quoted at.
@@ -424,19 +424,22 @@ class BuildBudgetJournal:
     MARK = '|usd='
 
     def __init__(self, inner, *, build_prefix: str, picture_prefix: str, picture_cap: int, picture_usd, video_prefix: str, cap_usd,
-                 pictures_before: int = 0) -> None:
+                 pictures_before: int = 0, music_prefix: str | None = None) -> None:
         if not build_prefix or not all(p.startswith(build_prefix) and p != build_prefix for p in (picture_prefix, video_prefix)):
             raise ValueError('the picture and video prefixes must lie under the prefix of the build')
         self.inner, self.prefix, self.picture_prefix, self.video_prefix = inner, build_prefix, picture_prefix, video_prefix
         self.cap, self.picture_usd, self.cap_usd = int(picture_cap), Decimal(picture_usd), Decimal(cap_usd)
         self.pictures_before = int(pictures_before)
+        if music_prefix is not None and not (music_prefix.startswith(build_prefix) and music_prefix != build_prefix):
+            raise ValueError('the music prefix must lie under the prefix of the build')
+        self.priced = (video_prefix,) if music_prefix is None else (video_prefix, music_prefix)       # rows that carry their own price
         if self.cap < 1 or self.pictures_before < 0 or not (self.picture_usd.is_finite() and self.picture_usd > 0 and self.cap_usd.is_finite() and self.cap_usd > 0):
             raise ValueError('a build budget needs a positive picture price, picture cap and money cap')
         self.durable = getattr(inner, 'durable', False)
 
     def _sum(self, keys) -> Decimal:
         pictures = sum(1 for k in keys if k.startswith(self.picture_prefix)) + self.pictures_before
-        return self.picture_usd * pictures + sum((Decimal(k.rpartition(self.MARK)[2]) for k in keys if k.startswith(self.video_prefix)), Decimal('0'))
+        return self.picture_usd * pictures + sum((Decimal(k.rpartition(self.MARK)[2]) for k in keys if k.startswith(self.priced)), Decimal('0'))
 
     def spent_usd(self) -> Decimal:
         return self._sum(self.inner.keys_with_prefix(self.prefix))
@@ -447,8 +450,8 @@ class BuildBudgetJournal:
             raise SubmissionCapReached(f'{what} at {usd} USD would pass the {self.cap_usd} USD cap of this build ({spent} USD used): nothing was sent')
 
     def begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
-        if idempotency_key.startswith(self.video_prefix):
-            raise ValueError('a video is begun with its price (begin_priced)')
+        if idempotency_key.startswith(self.priced):
+            raise ValueError('a video or a piece of music is begun with its price (begin_priced)')
         if not idempotency_key.startswith(self.picture_prefix):
             return self.inner.begin(idempotency_key, provider=provider)
 
@@ -462,21 +465,21 @@ class BuildBudgetJournal:
 
     def begin_priced(self, idempotency_key: str, *, provider: str, usd) -> SubmissionRecord:
         usd = Decimal(usd)
-        if not idempotency_key.startswith(self.video_prefix) or self.MARK in idempotency_key:
-            raise ValueError(f'a video key of this build starts with {self.video_prefix!r} and does not hold {self.MARK!r}')
+        if not idempotency_key.startswith(self.priced) or self.MARK in idempotency_key:
+            raise ValueError(f'a priced key of this build starts with one of {self.priced!r} and does not hold {self.MARK!r}')
         if not usd.is_finite() or usd <= 0:
-            raise ValueError('a video is begun only with a positive price')
+            raise ValueError('a video or a piece of music is begun only with a positive price')
 
         def admit(keys):
             written = [k for k in keys if k.startswith(idempotency_key + self.MARK)]
             if written:
                 return written[0]           # the row it already has, at the price it was begun with: never a second one
-            self._room(keys, usd, 'a video')
+            self._room(keys, usd, 'a video' if idempotency_key.startswith(self.video_prefix) else 'a piece of music')
             return f'{idempotency_key}{self.MARK}{usd}'
         return self.inner.begin_admitted(self.prefix, admit, provider=provider)
 
     def _key(self, key: str) -> str:
-        if not key.startswith(self.video_prefix):
+        if not key.startswith(self.priced):
             return key
         return next(iter(self.inner.keys_with_prefix(key + self.MARK)), key)
 

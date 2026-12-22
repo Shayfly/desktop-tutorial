@@ -1,0 +1,70 @@
+name: google-music-sample
+# The first sample of Google's music for games: five pieces of one game (title, play, boss, victory, defeat) and one piece of single sounds. A person
+# starts it by hand, on main only, and types the confirmation text; every start is a new spend of at most 1 USD in quotes (hard cap in
+# scripts/google_music_sample.py). "Re-run" is refused, and so is a second start unless `another_run` holds its own text (the script asks GitHub
+# which earlier runs reached the paid step; one refused before it, for a typing mistake, does not count).
+# The key is a repository secret given to the one paid step that needs it: no Claude session sees it.
+# The result is the artifact google-music-sample: each piece as Google made it (WAV) and as a game would carry it (MP3), sample.json (time, size and
+# seam of each) and index.html (open it to listen).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'אישור תשלום עד 1$. להקליד בדיוק: SPEND UP TO 1 USD'
+        type: string
+        required: true
+      another_run:
+        description: 'רק להרצה נוספת אחרי הראשונה, באישור הבעלים. להקליד בדיוק: PAY AGAIN'
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: google-music-sample
+  cancel-in-progress: false
+jobs:
+  sample:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ffmpeg and numpy (cut and compress the pieces; the paid step refuses to start without them)
+        timeout-minutes: 5
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg
+          ffmpeg -version | head -1
+          python -m pip install -q "$(grep '^numpy==' requirements-production.txt)"
+      - name: Every refusal, before anything is paid
+        env:
+          GEMINI_API_KEY_IS_SET: ${{ secrets.GEMINI_API_KEY != '' }}
+          GOOGLE_MUSIC_SAMPLE_CONFIRM: ${{ inputs.confirm }}
+          GOOGLE_MUSIC_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/google_music_sample.py --check
+      - name: 'PAID: five pieces of music and one of single sounds'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_MUSIC_SAMPLE_CONFIRM: ${{ inputs.confirm }}
+          GOOGLE_MUSIC_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GOOGLE_MUSIC_SAMPLE_DIR: google-music-sample
+        run: python scripts/google_music_sample.py
+      - name: The pieces, for the owner to hear
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: google-music-sample
+          path: google-music-sample/
+          if-no-files-found: warn
+          retention-days: 30
