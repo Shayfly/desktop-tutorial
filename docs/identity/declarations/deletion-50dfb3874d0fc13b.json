@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "ac33c1f192f72ed13c621ba99f932e82574fc125a0d2f2e30f4658bc8131f061",
+ "reason": "10 lines replaced, none dropped: the item pass reads its step budget from the work it has (item_budget of the number of pictures, 180 to 300 s) instead of the fixed STEP_BUDGET_SECONDS, so the three lines of the signature, the two budget checks and their messages now read self.run_budget; the fetch return line now also records the seconds of the request; the refusal of every item of a business whose type is generic (NO_TYPE) is removed with its two guards, because the owner asked that such a business keep the pictures of its items, and its skip note is replaced by an items_subject note",
+ "pr": "911",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
