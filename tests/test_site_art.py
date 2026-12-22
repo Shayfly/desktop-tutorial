@@ -21,6 +21,7 @@ ENV = {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.12', 'OMNI_GOOGLE_IMAGE_PRICE_SOURCE'
        'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1'}
 ON = {'OMNI_SITE_ART': 'owner'}
 OWNER = 'usr_GCWlMxENgr9vpwph'
+NO_PLANNER = lambda build: (0, SA.Decimal('0'))          # the planner spent nothing on this build: what every test before the shared cap assumed
 CUSTOMER = 'usr_someone_else'
 PROMPT = ('A website for a family bakery in Haifa that sells sourdough bread and cakes. Phone 050-1234567.\n\n'
           '--- Approved project brief\nProduct kind: CONTENT-ONLY website\n')
@@ -75,6 +76,7 @@ def engine(*, story_open=False, **core):
 
 def install(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
     """SA.install, as it is: a hero that could not be made raises SiteArtHeroFailed here too (a test that expects the stop uses stopped())."""
+    kw.setdefault('planner_spend', NO_PLANNER)
     return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
                       provider_factory=factory, env=env, **kw)
 
@@ -87,6 +89,7 @@ def stopped(eng, factory, **kw):
 
 
 def install_strict(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
+    kw.setdefault('planner_spend', NO_PLANNER)
     return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
                       provider_factory=factory, env=env, **kw)
 
@@ -279,7 +282,7 @@ def test_a_game_is_not_a_site():
     t = Transport()
     eng = engine()
     SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT, 'build_contract': {'output_family': 'game'}}, prompt=PROMPT, build_id='b1',
-               translate=lambda s: s, provider_factory=lambda: make_provider(t), env=ON)
+               translate=lambda s: s, provider_factory=lambda: make_provider(t), env=ON, planner_spend=NO_PLANNER)
     assert t.bodies == [] and eng.core.generated_images == []
 
 
@@ -371,12 +374,12 @@ def test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_
     prompt = 'אתר למאפייה משפחתית בחיפה. טלפון 050-1234567.\n\n--- Approved project brief\nProduct kind: CONTENT-ONLY website\n'   # a Hebrew category: translated
     first = engine()
     SA.install(first, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id='b1', translate=lambda s: 'a family bakery',
-               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store)
+               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store, planner_spend=NO_PLANNER)
     assert len(t.bodies) == 3 and not first.core.site_art['fallbacks']
     second, asked = engine(), []                                   # attempt 2, a fresh provider; its translator would answer differently
     SA.install(second, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id='b1',
                translate=lambda s: asked.append(s) or 'an artisan bread shop',
-               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store)
+               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store, planner_spend=NO_PLANNER)
     assert len(t.bodies) == 3 and not second.core.site_art['fallbacks']
     assert [i['source'] for i in second.core.site_art['images']] == ['stored', 'stored', 'stored']
     assert second.core.site_art['cost']['quoted_usd'] == '0' and second.core.site_art['cost']['calls'] == 0
@@ -1073,3 +1076,195 @@ def test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent
     install_strict(eng, lambda: p)
     hero = eng.core.site_art['images'][0]
     assert hero['role'] == 'hero' and hero.get('retried') == 1 and hero.get('sent') is not False
+
+
+
+
+# ---- PR4: one build cap across the planner's pictures and this module's (owner 2026-12-22: 3 USD a build, read only, no change to the planner) ----
+def planner(images, usd):
+    return lambda build: (images, SA.Decimal(str(usd)))
+
+
+def test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops():
+    t = Transport()
+    rep = stopped(engine(), lambda: make_provider(t), planner_spend=planner(88, '2.95'))      # 2.95 + 0.12 for the hero = 3.07 > 3.00
+    assert t.bodies == []
+    assert rep['planner']['images'] == 88 and rep['planner']['usd'] == '2.95'
+    assert 'planner pictures' in rep['fallbacks'][0]['reason'] and '3.00 USD' in rep['fallbacks'][0]['reason']
+
+
+def test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on():
+    t = Transport()
+    eng = engine()
+    install(eng, lambda: make_provider(t), planner_spend=planner(80, '2.80'))     # hero 2.92 fits, the next one 3.04 does not
+    rep = eng.core.site_art
+    assert len(t.bodies) == 1 and [i['role'] for i in rep['images']] == ['hero']
+    assert {f['role'] for f in rep['fallbacks']} == {'symbol', 'share'}
+    assert all('planner pictures' in f['reason'] for f in rep['fallbacks'])
+    assert SA.Decimal(rep['cost']['build_upper_bound_usd']) <= SA.MAX_BUILD_USD
+
+
+def test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it():
+    t = Transport()
+    eng = engine()
+    install(eng, lambda: make_provider(t), planner_spend=planner(80, '2.88'))      # 2.88 + 0.12 = 3.00: the hero is allowed (<=)
+    assert len(t.bodies) == 1 and eng.core.site_art['cost']['build_upper_bound_usd'] == '3.00'
+    t2 = Transport()
+    stopped(engine(), lambda: make_provider(t2), planner_spend=planner(80, '2.89'))     # 3.01: refused
+    assert t2.bodies == []
+
+
+def test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit():
+    t = Transport()
+    eng = engine()
+    install(eng, lambda: make_provider(t), planner_spend=planner(12, '2.00'))           # 2.00 + 0.36 = 2.36: all three pictures are asked
+    rep = eng.core.site_art
+    assert len(t.bodies) == 3 and rep['planner'] == {'images': 12, 'usd': '2.00', 'source': SA.PLANNER_SOURCE}
+    assert rep['cost']['build_upper_bound_usd'] == '2.36' and not rep['fallbacks']
+
+
+def test_pr4_the_planner_picture_count_is_reported_and_not_subtracted_from_the_thirty():
+    t = Transport()
+    eng = engine()
+    install(eng, lambda: make_provider(t), planner_spend=planner(50, '1.68'))           # a gallery of 50 pictures, within the owner's own cap of 50
+    assert len(t.bodies) == 3 and eng.core.site_art['planner']['images'] == 50 and not eng.core.site_art['fallbacks']
+
+
+def test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown():
+    def broken(build):
+        raise RuntimeError('database is down')
+    t = Transport()
+    rep = stopped(engine(), lambda: make_provider(t), planner_spend=broken)
+    assert t.bodies == [] and rep['planner']['read'] is False and 'RuntimeError' in rep['planner']['error']
+    assert 'planner spend' in rep['fallbacks'][0]['reason'] and rep['cost']['build_upper_bound_usd'] == 'unknown'
+
+
+@pytest.mark.parametrize('answer', [(-1, SA.Decimal('0')), (0, SA.Decimal('-0.01')), (0, SA.Decimal('NaN')), (0, SA.Decimal('Infinity')), (0, 0.5), (0, '0.5'),
+                                     (True, SA.Decimal('0')), (1.0, SA.Decimal('0')), (None, SA.Decimal('0')), None, 5, (1,), (1, SA.Decimal('0'), 3), [0, SA.Decimal('0')]])
+def test_pr4_an_unusable_planner_answer_fails_closed(answer):
+    t = Transport()
+    rep = stopped(engine(), lambda: make_provider(t), planner_spend=lambda build: answer)
+    assert t.bodies == [] and 'planner spend' in rep['fallbacks'][0]['reason']
+
+
+def test_pr4_another_account_and_the_flag_off_never_read_the_planner_spend():
+    def forbidden(build):
+        raise AssertionError('the capability repository was read')
+    for user, env in ((CUSTOMER, ON), (OWNER, {}), (OWNER, {'OMNI_SITE_ART': 'off'})):
+        t, eng = Transport(), engine()
+        assert SA.install(eng, request={'user_id': user, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+                          provider_factory=lambda: make_provider(t), env=env, planner_spend=forbidden) == PROMPT
+        assert t.bodies == [] and not hasattr(eng.core, 'site_art')
+
+
+def test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once():
+    store, journal, t = MemoryArtifactStore(), Durable(), Transport()
+    for attempt in (1, 2):
+        eng = engine()
+        install(eng, lambda: make_provider(t, store=store, journal=journal), planner_spend=planner(10, '1.00'))
+        assert len(t.bodies) == 3                       # attempt 2 asks nothing new: the three pictures are stored
+        rep = eng.core.site_art
+    assert rep['planner']['usd'] == '1.00' and rep['cost']['build_upper_bound_usd'] == '2.05'   # 1.00 + three stored pictures at the 0.35 cap, not 1.00 twice
+
+
+def test_pr4_the_worker_passes_the_planner_spend_after_the_owner_check_and_site_art_never_imports_the_repository():
+    import inspect
+    from omni_prod import worker_tasks
+    src = inspect.getsource(worker_tasks.BuildGates.install)
+    call = src[src.index('site_art.install('):]
+    call = call[:call.index('# A4 (the owner')]
+    assert 'planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),' in call
+    mod = inspect.getsource(SA)
+    assert 'from .capability_repository' not in mod and 'import capability_repository' not in mod and 'PostgresCapabilityRepository' not in mod
+
+
+# ---- the real worker helper on rows in the shape PostgreSQL returns (the production path; review of 3177e290, B1) ----
+IMG = 'media.image.generate'
+
+
+class RowsRepo:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def requirements(self, *, build_id):
+        return self.rows
+
+
+def row(status='VERIFIED', *, key=IMG, quantity=1, actual=None, maximum='0.0336', version='google-image-v1', verification=None, rid='r'):
+    dec = lambda v: None if v is None else SA.Decimal(str(v))
+    return {'build_id': 'b1', 'requirement_id': rid, 'capability_key': key, 'quantity': quantity, 'status': status, 'pricing_version': version,
+            'estimated_cost_usd': dec(maximum), 'maximum_cost_usd': dec(maximum), 'actual_cost_usd': dec(actual), 'verification': verification or {}}
+
+
+def helper(*rows):
+    from omni_prod import worker_tasks
+    return worker_tasks._site_planner_spend(object(), 'b1', repository=RowsRepo(list(rows)))
+
+
+D = SA.Decimal
+
+
+def test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept():
+    assert helper(row('VERIFIED', actual=None, maximum='0.0336')) == (1, D('0.0336'))        # how every Google picture is stored
+
+
+def test_pr4_the_actual_cost_wins_over_the_maximum():
+    assert helper(row('VERIFIED', actual='0.0300', maximum='0.0336')) == (1, D('0.0300'))
+
+
+def test_pr4_a_picture_in_flight_counts():
+    assert helper(row('RUNNING', actual=None, maximum='0.0336')) == (1, D('0.0336'))
+
+
+@pytest.mark.parametrize('status', ['PLANNED', 'QUOTED', 'BLOCKED', 'SKIPPED', 'NOT_CONFIGURED'])
+def test_pr4_a_requirement_that_was_never_sent_does_not_count(status):
+    assert helper(row(status, maximum='0.0336')) == (0, D('0'))
+
+
+def test_pr4_another_capability_is_not_a_picture_even_when_it_was_sent():
+    assert helper(row('VERIFIED', key='media.video.generate', maximum='0.50')) == (0, D('0'))
+
+
+def test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap():
+    assert helper(row('VERIFIED', quantity=3, actual=None, maximum=None)) == (3, D('1.05'))
+
+
+@pytest.mark.parametrize('cost', ['-0.01', 'NaN', 'Infinity'])
+def test_pr4_an_unusable_cost_is_an_error_not_a_number(cost):
+    with pytest.raises(ValueError):
+        helper(row('VERIFIED', actual=cost))
+
+
+def test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder():
+    assert helper(row('VERIFIED', actual=None, maximum='0', version='unpriced:google-image')) == (1, D('0.35'))
+    assert helper(*[row('VERIFIED', actual=None, maximum='0', version='unpriced:google-image', rid=f'r{i}') for i in range(50)]) == (50, D('17.50'))
+
+
+def test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count():
+    degraded = {'degraded': 'provider_rate_limited', 'provider': 'google'}
+    assert helper(*[row('FAILED', actual=None, maximum='0.0336', verification=degraded, rid=f'r{i}') for i in range(9)]) == (0, D('0'))
+    assert helper(row('FAILED', actual=None, maximum=None, verification={'degraded': 'something_else'})) == (1, D('0.35'))   # any other mark counts
+    assert helper(row('FAILED', actual=None, maximum=None)) == (1, D('0.35'))                  # a failure that may have been paid counts, at the cap
+
+
+def test_pr4_a_rate_limited_requirement_of_several_pictures_counts_because_the_first_may_be_paid():
+    degraded = {'degraded': 'provider_rate_limited', 'provider': 'google'}
+    assert helper(row('FAILED', actual=None, maximum='0.1008', quantity=3, verification=degraded)) == (3, D('0.1008'))
+    assert helper(row('FAILED', actual=None, maximum=None, quantity=3, verification=degraded)) == (3, D('1.05'))
+
+
+def test_pr4_an_unknown_status_counts_and_a_retry_is_a_row_of_its_own():
+    assert helper(row('SOMETHING_NEW', maximum='0.0336', rid='a'), row('VERIFIED', maximum='0.0336', rid='a-retry')) == (2, D('0.0672'))
+
+
+def test_pr4_the_real_worker_helper_reads_the_pool_of_the_build(monkeypatch):
+    from omni_prod import capability_repository, worker_tasks
+    seen = []
+
+    class Fake(RowsRepo):
+        def __init__(self, pool):
+            seen.append(pool)
+            super().__init__([row('VERIFIED')])
+    monkeypatch.setattr(capability_repository, 'PostgresCapabilityRepository', Fake)
+    app = type('A', (), {'_v28_pool': 'the-pool'})()
+    assert worker_tasks._site_planner_spend(app, 'b1') == (1, D('0.0336')) and seen == ['the-pool']
