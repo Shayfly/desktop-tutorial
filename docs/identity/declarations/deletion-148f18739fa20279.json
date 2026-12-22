@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/PROVIDER_MATRIX.md",
+ "deleted_sha256": "615be170fed2e83c08ba92f47ac42622f43bd86b5e31c2b6864e2e4be3f89fe2",
+ "reason": "generated file: the summary counts the new entry lyria-4 and the note of the music gap says an adapter exists; the state stays NOT_CONNECTED",
+ "pr": "game-music-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature; replaces deletion-435dffab77f9beb0.json, whose digest changed when main fed43f48 (#906) was merged"
+}
