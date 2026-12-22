@@ -140,7 +140,7 @@ def _head(s: dict, key: str, sheet, outline_titles: dict) -> dict:
 
 def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: dict,
                order: list[str] | None = None, legal: bool = False, placement: str | None = None,
-               hero_art: str | None = None) -> dict:
+               hero_art: str | None = None, motion_pack: bool = False) -> dict:
     """The section library's content dict: the model's copy, the sheet's facts. `legal`: the site has a legal page
     (warehouse 127), and the footer links to it. `hero_art` (the website crew's design brief): the hero's drawing, one of
     section_library.ARTS or 'none'; without it the hero takes its direction's drawing, as it always did."""
@@ -155,6 +155,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if legal:
         c['legal_href'] = LEGAL.HREF
     c['motion'] = 'scroll'          # 2026-11-30: GSAP scroll effects (reduced motion: none); the sections fade in after the first scroll
+    if motion_pack:                 # 2026-12-21 (OMNI_SITE_MOTION=owner, the owner's account): site_motion.py; no key at all for any other build
+        c['motion_pack'] = True
     if placement:
         c['placement'] = placement
     for key in ('whatsapp', 'email', 'address'):
@@ -271,7 +273,7 @@ def binds(sheet, contract: dict, year: str, site_kind: str | None = None) -> dic
 
 def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, year: str, outline_titles: dict,
            order: list[str] | None, windows, legal: bool = False, placement: str | None = None,
-           hero_art: str | None = None, design_css: str | None = None) -> tuple[str, list[str]]:
+           hero_art: str | None = None, design_css: str | None = None, motion_pack: bool = False) -> tuple[str, list[str]]:
     """(html, skipped). The contract must be the one the route locked; `windows` are the route's approved windows
     (Route.windows: the library renders them); `legal`: the business has a domain, so the footer links to the legal
     page; `hero_art`: the website crew's hero drawing (to_library); `design_css`: its page developer's design layer
@@ -279,7 +281,7 @@ def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, 
     if contract.get('fingerprint') != expect_fp:
         raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
-                         legal=legal, placement=placement, hero_art=hero_art)
+                         legal=legal, placement=placement, hero_art=hero_art, motion_pack=motion_pack)
     try:
         return L.page(content, contract, order=order, windows=windows, design_css=design_css)
     except (KeyError, ValueError, TypeError) as exc:
@@ -310,19 +312,20 @@ class Rendered:
 
 def render_site(doc: dict, sheet, contract: dict, *, site_kind: str | None, expect_fp: str, direction: str, year: str,
                 outline_titles: dict, order: list[str] | None, windows, legal: bool = False,
-                placement: str | None = None, hero_art: str | None = None, design_css: str | None = None) -> Rendered:
+                placement: str | None = None, hero_art: str | None = None, design_css: str | None = None,
+                motion_pack: bool = False) -> Rendered:
     """The site of a document. Without a site kind (OMNI_SITE_PAGES off), for the landing kind, and for a business whose
     content does not fill two inner pages, this is render(): the one page, byte for byte. Otherwise every page of the
     resolved plan (section_library.site_plan), from the same content and the same contract."""
     if site_kind is None:
         html, skipped = render(doc, sheet, contract, expect_fp=expect_fp, direction=direction, year=year,
                                outline_titles=outline_titles, order=order, windows=windows, legal=legal, placement=placement,
-                               hero_art=hero_art, design_css=design_css)
+                               hero_art=hero_art, design_css=design_css, motion_pack=motion_pack)
         return Rendered(html, skipped)
     if expect_fp != contract.get('fingerprint'):         # the contract the route locked, as in render()
         raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
-                         legal=legal, placement=placement, hero_art=hero_art)
+                         legal=legal, placement=placement, hero_art=hero_art, motion_pack=motion_pack)
     try:
         plan = SP.resolve(site_kind, content)
         if plan is None:
