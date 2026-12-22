@@ -3,6 +3,7 @@ video really looks like (the numbers are estimates until a real clip). Mutations
 import io
 import os
 import subprocess
+import sys
 import tempfile
 
 import pytest
@@ -29,7 +30,7 @@ def mp4_of(frames, fps=12):
         for i, f in enumerate(frames):
             f.save(os.path.join(d, f'f{i:04d}.png'))
         out = os.path.join(d, 'o.mp4')
-        subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-framerate', str(fps), '-i', os.path.join(d, 'f%04d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', out],
+        subprocess.run([GM._ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-framerate', str(fps), '-i', os.path.join(d, 'f%04d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', out],
                        check=True, capture_output=True)
         return open(out, 'rb').read()
 
@@ -40,26 +41,26 @@ def walking(n=24, drift=0):
     for i in range(n):
         s = (i % 8) - 4
         out.append(frame(box=(100 + drift * i, 60, 156 + drift * i, 200), extra=lambda d, s=s, i=i: d.rectangle((90 + s * 3 + drift * i, 160, 166 - s * 3 + drift * i, 200), fill=(40, 40, 160))))
-    return out
+    return out + ([out[0]] if not drift else [])          # a loop closes: Google is asked with the same picture first and last (a drifting video is cut as a strike, loop=False)
 
 
-def test_a_walk_video_becomes_eight_frames_of_one_size_with_the_feet_on_one_line():
+def test_a_walk_video_becomes_frames_of_one_size_with_the_feet_on_one_line():
     m = GM.make_motion(mp4_of(walking()), role='pilot', motion='walk')
-    assert m.frames == GM.MOTION_FRAMES == 8 and m.fh <= GM.FRAME_MAX_SIDE and m.fw > 0
+    assert GM.MOTION_MIN_FRAMES <= m.frames <= GM.MOTION_MAX_FRAMES and m.fh <= GM.FRAME_MAX_SIDE and m.fw > 0
     strip = Image.open(io.BytesIO(m.strip))
-    assert strip.size == (m.fw * 8, m.fh) and strip.mode == 'RGBA'
+    assert strip.format == 'WEBP' and strip.size == (m.fw * m.frames, m.fh) and strip.mode == 'RGBA' and len(m.strip) <= GM.STRIP_MAX_BYTES
     feet = []
-    for i in range(8):
+    for i in range(m.frames):
         a = strip.crop((i * m.fw, 0, (i + 1) * m.fw, m.fh)).getchannel('A').point(lambda v: 255 if v > 40 else 0)
         feet.append(a.getbbox()[3])
     assert max(feet) - min(feet) <= 2 and m.report['motion'] == 'walk'
 
 
 def test_the_body_of_an_in_place_motion_stays_on_one_middle_even_when_the_video_drifts():
-    m = GM.make_motion(mp4_of(walking(drift=3)), role='pilot', motion='walk')
+    m = GM.make_motion(mp4_of(walking(drift=3)), role='pilot', motion='walk', loop=False)
     strip = Image.open(io.BytesIO(m.strip))
     mids = []
-    for i in range(8):
+    for i in range(m.frames):
         a = strip.crop((i * m.fw, 0, (i + 1) * m.fw, m.fh)).getchannel('A').point(lambda v: 255 if v > 40 else 0)
         low = a.crop((0, int(m.fh * 0.7), m.fw, m.fh)).getbbox()
         mids.append((low[0] + low[2]) / 2)
@@ -75,7 +76,7 @@ def test_a_frame_with_no_character_rejects_the_whole_motion():
     frames = walking()
     for i in range(10, 14):
         frames[i] = frame(box=None)
-    with pytest.raises(GM.VideoError, match=r'pilot walk frame \d of 8'):
+    with pytest.raises(GM.VideoError, match=r'pilot walk frame \d+ of \d+'):
         GM.make_motion(mp4_of(frames), role='pilot', motion='walk')
 
 
@@ -101,7 +102,7 @@ def test_a_missing_or_empty_video_is_a_loud_error():
 
 
 def test_a_clip_with_fewer_frames_than_asked_is_refused():
-    with pytest.raises(GM.VideoError, match='frames, 8 are needed'):
+    with pytest.raises(GM.VideoError, match='usable frames, 8 are needed'):
         GM.make_motion(mp4_of(walking(n=5)), role='pilot', motion='walk')
 
 
@@ -123,8 +124,8 @@ def test_a_background_that_loops_keeps_its_video_a_poster_and_its_measure_and_lo
     live = GM.make_live_background(mp4, stage=2)
     assert live.mp4[4:8] == b'ftyp' and 0 < live.seconds <= GM.BG_MAX_SECONDS and live.loop_diff <= GM.LOOP_MAX_DIFF
     assert Image.open(io.BytesIO(live.poster)).size == (W, H) and live.report['stage'] == 2
-    probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '-i', '/dev/stdin'], input=live.mp4, capture_output=True)
-    assert probe.stdout.strip() == b''
+    from omni_prod.providers.google_video import probe_mp4
+    assert probe_mp4(live.mp4)['audio'] is False
 
 
 def test_a_background_whose_last_frame_does_not_meet_the_first_is_refused():
@@ -206,7 +207,7 @@ def test_a_hero_an_enemy_and_a_boss_get_their_own_motions_and_every_stage_a_loop
     assert sorted(art.motions['pilot']) == sorted(GM.MOTIONS['hero']) and sorted(art.motions['bat']) == sorted(GM.MOTIONS['enemy']) and sorted(art.motions['dragon']) == sorted(GM.MOTIONS['boss'])
     assert sorted(art.live) == [0, 1] and art.report['motions_failed'] == [] and art.report['live_failed'] == []
     assert len(p.calls) == 7 + 3 + 5 + 2 and art.report['video']['clips'] == 17 and art.report['video']['quoted_usd'] == str(Decimal('0.4') * 17)
-    assert all(art.files[m['path']][1] == 'image/png' for by in art.motions.values() for m in by.values()) and art.files['assets/148ai-live-0.mp4'][1] == 'video/mp4'
+    assert all(art.files[m['path']][1] == 'image/webp' for by in art.motions.values() for m in by.values()) and art.files['assets/148ai-live-0.mp4'][1] == 'video/mp4'
 
 
 def test_two_heroes_both_get_the_hero_motions(monkeypatch):
@@ -266,15 +267,15 @@ def test_other_kinds_get_no_video_in_this_step(monkeypatch):
     assert p.calls == []
 
 
-def test_a_character_is_asked_portrait_with_its_own_first_picture_on_green_with_wide_margins_and_three_seconds(monkeypatch):
+def test_a_character_is_asked_wide_with_its_own_first_picture_on_green_with_wide_margins_and_three_seconds(monkeypatch):
     art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
     GM.draw_videos('studio', art, looks={}, backgrounds=[])
     c = p.calls[0]
-    assert c['ratio'] == '9:16' and c['seconds'] == 3 and c['refs'] == 0 and c['last'] is False and c['person'] is False
+    assert c['ratio'] == '16:9' and c['seconds'] == 3 and c['refs'] == 0 and c['last'] is True and c['person'] is False      # idle is a loop: asked with the same picture first and last
     im = Image.open(io.BytesIO(c['first'][0])).convert('RGB')
-    assert im.size == (720, 1280) and im.getpixel((0, 0)) == (0, 255, 0) and im.getpixel((719, 1279)) == (0, 255, 0)
+    assert im.size == (1280, 720) and im.getpixel((0, 0)) == (0, 255, 0) and im.getpixel((1279, 719)) == (0, 255, 0)
     box = Image.eval(im.convert('L'), lambda v: 255 if v != 150 else 0).getbbox()
-    assert box[0] >= 720 * 0.15 and box[2] <= 720 * 0.85 and box[3] <= 1280 * 0.9           # nothing near an edge
+    assert box[0] >= 1280 * 0.25 and box[2] <= 1280 * 0.75 and box[3] <= 720 * 0.9 and box[1] >= 720 * 0.1 and (box[3] - box[1]) <= 720 * 0.75           # nothing near an edge: a wide margin on every side
 
 
 def test_a_picture_of_a_real_person_is_asked_with_shows_person_and_the_consent(monkeypatch):
@@ -309,14 +310,25 @@ def test_the_ground_line_google_keeps_under_the_feet_is_cut_away():
     assert dark_pixels(lined) <= dark_pixels(plain) + 20           # the figure's own dark parts are the same; the line (4 rows across the picture, about 1900 dark pixels) is gone
 
 
-def test_a_missing_ffmpeg_or_ffprobe_stops_loudly_and_the_image_installs_both(monkeypatch):
+def test_a_missing_video_tool_stops_loudly_before_anything_is_asked_and_the_image_and_ci_install_it(monkeypatch):
+    art, p = art_of(('pilot', 'hero'), stages=1), use(monkeypatch, FakeVideo())          # made while ffmpeg is still there: it cuts its own test videos
+    monkeypatch.setitem(sys.modules, 'imageio_ffmpeg', None)           # import raises ImportError
     monkeypatch.setattr(GM.shutil, 'which', lambda name: None)
     with pytest.raises(GM.VideoError, match='ffmpeg is required'):
         GM.decode_frames(b'x')
-    with pytest.raises(GM.VideoError, match='ffprobe is required'):
-        GM.probe_seconds(b'x')
-    dockerfile = open(os.path.join(os.path.dirname(__file__), '..', 'Dockerfile'), encoding='utf-8').read()
-    assert 'apt-get install -y --no-install-recommends ffmpeg' in dockerfile and 'ffprobe -version' in dockerfile
+    GM.draw_videos('studio', art, looks={}, backgrounds=['smoke rises'])
+    assert p.calls == [] and 'ffmpeg is required' in art.report['video']['blocked'] and art.motions == {} and art.live == {}          # nothing was paid for
+    here = os.path.join(os.path.dirname(__file__), '..')
+    read = lambda name: open(os.path.join(here, name), encoding='utf-8').read()          # noqa: E731
+    assert 'imageio-ffmpeg==' in read('requirements-video.txt') and '-r requirements-video.txt' in read('requirements-test.txt')
+    assert 'requirements-video.txt' in read('Dockerfile') and 'imageio-ffmpeg' not in read('requirements-production.txt')
+
+
+def test_the_repository_limit_this_module_counts_against_is_the_one_apply_patch_enforces():
+    import inspect
+    from omni_prod.repository_patch import apply_patch
+    assert inspect.signature(apply_patch).parameters['max_total_chars'].default == GM.REPOSITORY_MAX_CHARS
+
 
 
 def test_a_refused_motion_leaves_a_log_line_and_the_build_goes_on(monkeypatch, caplog):
@@ -325,3 +337,128 @@ def test_a_refused_motion_leaves_a_log_line_and_the_build_goes_on(monkeypatch, c
     with caplog.at_level(logging.WARNING, logger='omni.game_motion'):
         GM.draw_videos('studio', art, looks={}, backgrounds=[])
     assert any('pilot' in r.getMessage() and 'walk' in r.getMessage() and 'refused' in r.getMessage() for r in caplog.records) and len(art.motions['pilot']) == 6
+
+
+# ---- review of #905 (B1, B4, S1, S2, S3, S5, the hero of a photo) --------------------------------------------------------------------------------------
+def test_a_game_too_big_for_the_repository_asks_nothing_and_says_why(monkeypatch):
+    art, p = art_of(*FULL, stages=2), use(monkeypatch, FakeVideo())
+    art.files['assets/148ai-big.webp'] = (b'x' * 5_600_000, 'image/webp')           # 7.5 M characters of pictures: the videos cannot fit in what is left of 8 M
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
+    assert p.calls == [] and art.motions == {} and art.live == {}
+    v = art.report['video']
+    assert 'no clip was asked' in v['blocked'] and v['worst_case_chars'] > v['room_chars']
+
+
+def test_a_game_that_fits_asks_and_reports_its_room(monkeypatch):
+    art, p = art_of(('pilot', 'hero'), stages=1), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves'])
+    v = art.report['video']
+    assert 'blocked' not in v and len(p.calls) == 8 and 0 < v['worst_case_chars'] <= v['room_chars']
+
+
+def test_the_worst_case_of_one_game_in_the_owners_budget_is_counted_in_characters_of_the_repository():
+    assert GM.worst_case_chars(1, 0) == -(-GM.STRIP_MAX_BYTES * 4 // 3) and GM.worst_case_chars(0, 1) == -(-GM.BG_MAX_BYTES * 4 // 3)
+
+
+def test_a_clip_that_never_comes_back_does_not_take_the_build_with_it(monkeypatch):
+    import threading
+    release = threading.Event()
+    fake = FakeVideo()
+    original = fake.__call__
+
+    def slow(studio, **kw):
+        if kw['role'] == 'pilot-hit':
+            release.wait(30)
+            raise GM.ProviderError('timeout', 'never')
+        return original(studio, **kw)
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, slow)
+    try:
+        GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=3, budget_s=8)
+    finally:
+        release.set()
+    assert 'walk' in art.motions['pilot'] and 'hit' not in art.motions['pilot']
+    late = [f for f in art.report['motions_failed'] if f['motion'] == 'hit']
+    assert len(late) == 1 and 'not back within' in late[0]['reason'] and late[0]['asked'] is True
+
+
+def test_a_step_that_raises_leaves_the_build_going_and_what_came_back(monkeypatch):
+    from omni_prod.game_free import builder as B
+    from types import SimpleNamespace
+    art = art_of(('pilot', 'hero'), stages=0)
+    art.motions['pilot'] = {'walk': {'path': 'x'}}
+    state = SimpleNamespace(art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[])
+    monkeypatch.setattr(B.GM, 'draw_videos', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('pool broke')))
+    B._ensure_videos(state)
+    assert 'RuntimeError: pool broke' in art.report['video']['error'] and art.motions['pilot'] == {'walk': {'path': 'x'}}
+
+
+def test_the_money_of_an_earlier_round_is_not_wiped_by_the_next_call(monkeypatch):
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks={}, backgrounds=[])
+    first = Decimal(art.report['video']['quoted_usd'])
+    art.report['roles'].append({'role': 'bat', 'kind': 'enemy'})
+    art.sprites['bat'] = GA.SPRITE_PATH.format(role='bat')
+    art.files[art.sprites['bat']] = (png(Image.new('RGBA', (60, 90), (40, 40, 200, 255))), 'image/png')
+    GM.draw_videos('studio', art, looks={}, backgrounds=[])
+    assert first == Decimal('0.4') * 7 and Decimal(art.report['video']['quoted_usd']) == Decimal('0.4') * 10 and art.report['video']['clips'] == 10
+
+
+def test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip():
+    frames = walking(n=24)
+    with pytest.raises(GM.VideoError, match='does not meet the first'):
+        GM.make_motion(mp4_of(walking(n=24, drift=3)), role='pilot', motion='walk')
+    m = GM.make_motion(mp4_of(frames, fps=12), role='pilot', motion='walk')
+    played = m.frames / m.fps
+    assert abs(played - 24 / 12) < 0.6 and m.report['clip_seconds_played'] > 1.5          # frames / fps is the seconds the clip lasts: not four times as fast
+
+
+def test_a_loop_is_asked_with_the_same_first_and_last_picture_and_a_strike_with_a_first_only(monkeypatch):
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks={}, backgrounds=[])
+    by = {c['role'].split('-', 1)[1]: c['last'] for c in p.calls}
+    assert by['idle'] is True and by['walk'] is True and by['strike-a'] is False and by['hit'] is False
+
+
+def test_a_figure_lying_across_the_picture_is_not_eaten_as_a_ground_line():
+    from PIL import ImageDraw
+    def lying(i):
+        return frame(box=(30, 150, 220, 200), extra=lambda d, i=i: (d.rectangle((30 + (i % 3) * 4, 196, 220, 200), fill=(100, 200, 100)), d.ellipse((50 + (i % 6) * 20, 90, 90 + (i % 6) * 20, 140), fill=(220, 220, 40))))
+    frames = [lying(i) for i in range(24)] + [lying(0)]
+    m = GM.make_motion(mp4_of(frames), role='boss', motion='fall', loop=False, in_place=False)
+    strip = Image.open(io.BytesIO(m.strip)).convert('RGBA')
+    bottom = strip.crop((0, strip.height - 6, m.fw, strip.height)).getchannel('A').getbbox()
+    assert bottom is not None and (bottom[2] - bottom[0]) > m.fw * 0.6          # the body's lowest rows are still there
+
+
+def test_the_hero_made_from_the_customers_photo_gets_its_motions_with_the_person_and_the_consent(monkeypatch):
+    art, p = art_of(stages=0), use(monkeypatch, FakeVideo())
+    hero = Image.new('RGB', (120, 180), (0, 255, 0))
+    ImageDraw.Draw(hero).rectangle((40, 20, 80, 170), fill=(200, 40, 40))          # the cartoon of the photo is drawn on flat green (game_studio_art.hero_prompt)
+    art.files['assets/148ai-hero-1.png'] = (png(hero), 'image/png')
+    art.hero = 'assets/148ai-hero-1.png'
+    GM.draw_videos('studio', art, looks={}, backgrounds=[], consent='the owner')
+    assert sorted(art.motions.get('hero', {})) == sorted(GM.MOTIONS['hero'])
+    assert all(c['person'] is True and c['consent'] == 'the owner' for c in p.calls) and len(p.calls) == 7
+
+
+def test_only_one_clip_is_cut_at_a_time_while_the_waits_for_google_stay_parallel(monkeypatch):
+    import threading
+    import time
+    state = {'now': 0, 'most': 0}
+    guard = threading.Lock()
+    art, p = art_of(('pilot', 'hero'), ('bat', 'enemy'), stages=0), use(monkeypatch, FakeVideo())
+    real = GM.make_motion
+
+    def counted(*a, **k):
+        with guard:
+            state['now'] += 1
+            state['most'] = max(state['most'], state['now'])
+        time.sleep(0.15)
+        try:
+            return real(*a, **k)
+        finally:
+            with guard:
+                state['now'] -= 1
+    monkeypatch.setattr(GM, 'make_motion', counted)
+    GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=3)
+    assert state['most'] == 1 and len(art.motions['pilot']) == 7          # three loops cut together held 978 MB: one at a time

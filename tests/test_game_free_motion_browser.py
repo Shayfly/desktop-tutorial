@@ -30,7 +30,7 @@ def strip(colors) -> bytes:
     for i, c in enumerate(colors):
         d.rectangle((i * FW + 8, 8, i * FW + FW - 8, FH - 1), fill=c + (255,))
     out = io.BytesIO()
-    im.save(out, format='PNG')
+    im.save(out, format='WEBP', lossless=True)
     return out.getvalue()
 
 
@@ -42,11 +42,11 @@ def still(color, size=(128, 128)) -> bytes:
 
 
 def entry(motion, n, loop):
-    return {'path': f'assets/148ai-motion-hero-{motion}.png', 'frames': n, 'fw': FW, 'fh': FH, 'fps': 10, 'loop': loop, 'src_h': 100}
+    return {'path': f'assets/148ai-motion-hero-{motion}.webp', 'frames': n, 'fw': FW, 'fh': FH, 'fps': 10, 'loop': loop, 'src_h': 100}
 
 
 SPRITE = 'assets/148ai-sprite-hero.png'
-FILES = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-walk.png': strip(WALK), 'assets/148ai-motion-hero-hit.png': strip(HIT)}
+FILES = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-walk.webp': strip(WALK), 'assets/148ai-motion-hero-hit.webp': strip(HIT)}
 ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'walk': entry('walk', 4, True), 'hit': entry('hit', 2, False)}}}
 NO_MOTION = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}}
 
@@ -159,6 +159,22 @@ def box(html, files):
         finally:
             browser.close()
             server.shutdown()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.TestCase):
+    """The model is told the states strike-a, hit, win...: with Google's video on, a role none of whose motions came back (all refused, or the cap ended before it) is drawn standing, never an error (review of #905, B2)."""
+    ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {}}
+
+    def test_a_state_of_the_motions_with_no_motion_draws_the_standing_picture(self):
+        for state in ('strike-a', 'hit', 'win', 'attack'):
+            seen, _, errors = run(page(game(state), art=self.ART), FILES, [IDLE])
+            self.assertEqual(errors, [], (state, errors))
+            self.assertGreater(seen.get(0, 0), 10, (state, seen))
+
+    def test_without_video_a_state_that_is_not_a_pose_is_still_an_error(self):
+        _, _, errors = run(page(game('strike-a'), art=NO_MOTION), FILES, [IDLE])
+        self.assertTrue(any('state must be idle, walk, jump or action' in e for e in errors), errors)
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

@@ -12,11 +12,13 @@ Tests: tests/test_game_motion.py (the MP4s are made by ffmpeg from PIL frames: n
 from __future__ import annotations
 
 import io
+import logging
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -49,18 +51,27 @@ class LiveBackground:
 
 
 # ---- limits (estimates, not measured on a real Google video: tuned after the first one) ----------------------------------------------------------------
-MOTION_FRAMES = 8                    # frames kept of a clip, evenly spread
-MOTION_FPS = 10
+MOTION_MIN_FRAMES, MOTION_MAX_FRAMES = 8, 10     # frames kept of a motion's active part, evenly spread: about 8 a second of the clip, at least 8, at most 16
+MOTION_FRAMES_PER_SECOND = 8
+MOTION_FRAMES = MOTION_MIN_FRAMES    # kept for callers that ask for a fixed number
+MOTION_FPS = 10                      # the default of make_motion(fps=): draw_videos plays a motion at the clip's real speed (frames / seconds of its active part)
+MOTION_MIME = 'image/webp'           # a strip is a lossy WebP with a clean alpha (PNG was 4 times as large: the repository's 8,000,000 characters, repository_patch.apply_patch, hold it all)
+STRIP_WEBP_QUALITIES = (80, 70, 60, 50)
+STRIP_SIDES = (256, 224, 192)        # the tallest side of a frame, tried in order until the strip fits STRIP_MAX_BYTES at one of the qualities above
+RESERVE_CHARS = 900_000              # the page, the server, the manifest, the tests and the report of a game: ESTIMATE (not measured on a real build), kept out of the video's room
+REPOSITORY_MAX_CHARS = 8_000_000     # repository_patch.apply_patch(max_total_chars=): a build that exceeds it dies after the money is spent (test: tests/test_game_motion.py)
+CHARACTER_RATIO = '16:9'             # the clips of characters: wide, with a wide empty margin at each side (the punch of a 9:16 clip was cut at the edge; #904 moved to 16:9 for that reason)
+ACTIVE_EPSILON = 0.004               # a frame differs from the first (or the last) by more than this share of the picture: the motion has begun (or has not ended)
 FRAME_MAX_SIDE = 256                 # the tallest side of a frame in the strip (a phone draws a character at most this tall)
 EDGE = 2                             # pixels: a figure within this of the frame's edge is a figure cut off
 MIN_FIGURE = 0.02                    # a frame is empty when less than this share of it is the figure
 FOOT_TOLERANCE = 0.06                # of the frame's height: how far the feet of the frames may be from one line before the alignment
 MIN_MOVE = 0.01                      # the two frames that differ most must differ in this share of the box
-STRIP_MAX_BYTES = 1_500_000
+STRIP_MAX_BYTES = 80_000             # one strip as carried (bytes of the WebP): its text in the repository is a third larger
 LOOP_MAX_DIFF = 0.03                 # last frame vs first: mean absolute difference (0..1) above this is a loop with a visible jump
-BG_MAX_BYTES = 2_000_000             # the platform's own limit for a carried MP4 (section_library.hero_video.MAX_BYTES)
+BG_MAX_BYTES = 300_000               # one loop as carried (the platform's own limit is 2,000,000, section_library.hero_video.MAX_BYTES; five loops of that would be 13 M characters of the repository's 8 M)
 BG_FPS = 24
-BG_CRFS = (26, 30, 34, 38)           # tried in order until the file fits BG_MAX_BYTES
+BG_CRFS = (30, 34, 38, 42)           # tried in order until the file fits BG_MAX_BYTES (measured on a real 10 s loop of 1280x720: 465 KB at 34, 293 KB at 38, 187 KB at 42)
 BG_MAX_SECONDS = 10.0
 CLIP_MIN_SECONDS = 0.5
 DECODE_TIMEOUT_S = 60
@@ -68,9 +79,16 @@ BASIS = 'estimate, not measured: tuned after the first real Google video'
 
 
 def _ffmpeg() -> str:
+    """The ffmpeg to run: the one of the `imageio-ffmpeg` package (requirements-production.txt: a static build with libx264, about 170 MB unpacked, nothing to apt-get), else an `ffmpeg` on the PATH.
+    No tool at all is an error with the reason, never a silent skip."""
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except (ImportError, RuntimeError):
+        pass
     path = shutil.which('ffmpeg')
     if not path:
-        raise VideoError('ffmpeg is required to read a video and is not installed here')
+        raise VideoError('ffmpeg is required to read a video: the imageio-ffmpeg package is not installed and there is no ffmpeg on the PATH')
     return path
 
 
@@ -84,22 +102,12 @@ def _run(cmd: list[str]) -> None:
 
 
 def probe_seconds(mp4: bytes) -> float:
-    """The video's length from its own header (ffprobe), not from what the provider said."""
-    probe = shutil.which('ffprobe')
-    if not probe:
-        raise VideoError('ffprobe is required to read a video and is not installed here')
-    with tempfile.TemporaryDirectory() as d:
-        path = os.path.join(d, 'in.mp4')
-        with open(path, 'wb') as f:
-            f.write(mp4)
-        try:
-            done = subprocess.run([probe, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', path], capture_output=True, timeout=DECODE_TIMEOUT_S, check=False)
-        except subprocess.TimeoutExpired as exc:
-            raise VideoError('ffprobe did not finish') from exc
-        try:
-            return float(done.stdout.decode().strip())
-        except ValueError as exc:
-            raise VideoError(f'the video has no readable length: {done.stderr.decode("utf-8", "replace").strip()[-200:]}') from exc
+    """The video's length from its own boxes (providers.google_video.probe_mp4, the reader of #903), not from what the provider said."""
+    from .providers.google_video import probe_mp4
+    try:
+        return float(probe_mp4(mp4)['seconds'])
+    except ValueError as exc:
+        raise VideoError(f'the video has no readable length: {str(exc)[:200]}') from exc
 
 
 def decode_frames(mp4: bytes, *, max_frames: int = 240) -> list[bytes]:
@@ -110,7 +118,7 @@ def decode_frames(mp4: bytes, *, max_frames: int = 240) -> list[bytes]:
         src = os.path.join(d, 'in.mp4')
         with open(src, 'wb') as f:
             f.write(mp4)
-        _run([_ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-an', '-vsync', '0', os.path.join(d, 'f%04d.png')])
+        _run([_ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-an', '-fps_mode', 'passthrough', '-frames:v', str(max_frames + 1), os.path.join(d, 'f%04d.png')])
         names = sorted(n for n in os.listdir(d) if n.startswith('f') and n.endswith('.png'))
         if not names:
             raise VideoError('the video has no frame')
@@ -143,6 +151,7 @@ def _keyed(frame_png: bytes, label: str):
 
 
 GROUND_LINE_ROWS = 14                # a line drawn under the feet in the first picture is a few pixels thick; more than this is never taken for one
+GROUND_LINE_DARK, GROUND_LINE_DARK_SHARE = 90, 0.85     # the line of the real clips is black with a grey edge: its pixels are darker than this (0-255), 85% of the row's
 GROUND_LINE_WIDTH = 0.4              # of the picture's width: the opaque pixels of a row this wide are a line, a pair of feet is never that wide
 
 
@@ -154,12 +163,14 @@ def _strip_ground_line(im):
     px = im.load()
     rows = []
     for y in range(h - 1, -1, -1):
-        opaque = sum(1 for x in range(w) if px[x, y][3] > 8)        # the faint edge of the drawn line counts: the line's lowest row is mostly translucent
+        row = [px[x, y] for x in range(w) if px[x, y][3] > 8]        # the faint edge of the drawn line counts: the line's lowest row is mostly translucent
+        opaque = len(row)
         if opaque == 0:
             if rows:
                 break
             continue
-        if opaque >= GROUND_LINE_WIDTH * w and len(rows) < GROUND_LINE_ROWS:
+        dark = sum(1 for r, g, b, a in row if (r + g + b) / 3 < GROUND_LINE_DARK) / opaque
+        if opaque >= GROUND_LINE_WIDTH * w and dark >= GROUND_LINE_DARK_SHARE and len(rows) < GROUND_LINE_ROWS:       # wide AND dark: a boss lying on the ground is wide too, but it is not black
             rows.append(y)
             continue
         break
@@ -176,13 +187,42 @@ def _alpha_box(im):
     return alpha, alpha.getbbox()
 
 
-def make_motion(mp4: bytes, *, role: str, motion: str, frames: int = MOTION_FRAMES, fps: int = MOTION_FPS, loop: bool = True, in_place: bool = True) -> Motion:
+def _active_range(frames: list) -> tuple:
+    """(first, last) index of the part of a clip where something moves: the standing frames at the start (the same picture as the first) and at the end (the same as the last) are not part of
+    a strike that takes one second of a three-second clip. A clip that never settles is whole."""
+    from PIL import Image, ImageChops, ImageStat
+    small = [Image.open(io.BytesIO(f)).convert('L').resize((64, 64)) for f in frames]
+    def moved(a, b):
+        return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean) / 255 > ACTIVE_EPSILON
+    first = next((i for i, f in enumerate(small) if moved(f, small[0])), 0)
+    last = next((i for i in range(len(small) - 1, -1, -1) if moved(small[i], small[-1])), len(small) - 1)
+    a, b = max(0, first - 1), min(len(small) - 1, last + 1)
+    return (a, b) if b - a + 1 >= MOTION_MIN_FRAMES else (0, len(small) - 1)
+
+
+def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True) -> Motion:
     """The frames of one motion. Every frame is keyed from the green, its figure measured; ONE failing frame rejects the whole motion with the reason (VideoError), the build never draws
     a frame in code. The feet of every frame are put on one line, the body of an `in_place` motion (stand, walk, hit) on one middle, every frame has one size. Four copies of one
     picture are refused (a video that does not move)."""
     from PIL import Image, ImageChops
     label = f'{role} {motion}'
-    picked = _pick(decode_frames(mp4), frames)
+    decoded = decode_frames(mp4)
+    seconds = probe_seconds(mp4)
+    per = seconds / len(decoded)                       # the time of one decoded frame
+    if loop:                                           # a loop must close: the clip was asked with the same picture first and last
+        gap = _mean_diff(decoded[0], decoded[-1])
+        if gap > LOOP_MAX_DIFF:
+            raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%}, at most {LOOP_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
+        usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
+    else:
+        a, b = _active_range(decoded)
+        usable = decoded[a:b + 1]
+    if len(usable) < MOTION_MIN_FRAMES:
+        raise VideoError(f'{label}: the video has {len(usable)} usable frames, {MOTION_MIN_FRAMES} are needed')
+    span = per * len(usable)                           # seconds the picked frames cover: the motion plays at this speed, not faster
+    frames = min(frames or min(MOTION_MAX_FRAMES, max(MOTION_MIN_FRAMES, round(span * MOTION_FRAMES_PER_SECOND))), len(usable))
+    fps = fps or max(1, round(frames / span))
+    picked = _pick(usable, frames)
     keyed = []
     for i, f in enumerate(picked):
         im = _keyed(f, f'{label} frame {i + 1} of {frames}')
@@ -221,19 +261,26 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int = MOTION_FRAM
     most = max(ImageChops.difference(a, b).histogram()[255] / area for i, a in enumerate(masks) for b in masks[i + 1:])
     if most < MIN_MOVE:
         raise VideoError(f'{label}: the {len(masks)} frames are the same picture: the two that differ most differ in {most:.2%} of the box, at least {MIN_MOVE:.0%} ({BASIS})')
-    k = min(1.0, FRAME_MAX_SIDE / max(crops[0].size))
-    fw, fh = max(1, round(crops[0].width * k)), max(1, round(crops[0].height * k))
-    strip = Image.new('RGBA', (fw * len(crops), fh), (0, 0, 0, 0))
-    for i, c in enumerate(crops):
-        strip.paste(c.resize((fw, fh), Image.LANCZOS) if k < 1 else c, (i * fw, 0))
-    buf = io.BytesIO()
-    strip.save(buf, format='PNG', optimize=True)
-    data = buf.getvalue()
+    data, quality, fw, fh = b'', None, 0, 0
+    for side in STRIP_SIDES:                          # the largest picture that fits, then the best quality that fits
+        k = min(1.0, min(side, FRAME_MAX_SIDE) / max(crops[0].size))
+        fw, fh = max(1, round(crops[0].width * k)), max(1, round(crops[0].height * k))
+        strip = Image.new('RGBA', (fw * len(crops), fh), (0, 0, 0, 0))
+        for i, c in enumerate(crops):
+            strip.paste(c.resize((fw, fh), Image.LANCZOS) if k < 1 else c, (i * fw, 0))
+        for quality in STRIP_WEBP_QUALITIES:
+            buf = io.BytesIO()
+            strip.save(buf, format='WEBP', quality=quality, alpha_quality=100, method=6)
+            data = buf.getvalue()
+            if len(data) <= STRIP_MAX_BYTES:
+                break
+        if len(data) <= STRIP_MAX_BYTES:
+            break
     if len(data) > STRIP_MAX_BYTES:
-        raise VideoError(f'{label}: the strip is {len(data)} bytes, at most {STRIP_MAX_BYTES}')
+        raise VideoError(f'{label}: the strip is {len(data)} bytes at the smallest size ({STRIP_SIDES[-1]} px) and the lowest quality ({STRIP_WEBP_QUALITIES[-1]}) tried, at most {STRIP_MAX_BYTES}')
     src_h = union[3] - union[1]
     return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h,
-                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
+                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
 
 
 def _mean_diff(a_png: bytes, b_png: bytes) -> float:
@@ -357,8 +404,8 @@ def background_prompt(moving: str, english: str) -> str:
             f'{moving}. The ground and the walking line stay exactly where they are in the picture. Nothing new enters the picture and nothing leaves it; at the end everything is back where it began.')
 
 
-def _on_green(png: bytes, ratio=(9, 16)) -> bytes:
-    """The first picture of a motion: the character's transparent sprite on the flat green the video is asked on, in the shape of the clip (portrait 9:16 for a character), as large as 62% of
+def _on_green(png: bytes, ratio=(16, 9)) -> bytes:
+    """The first picture of a motion: the character's transparent sprite on the flat green the video is asked on, in the shape of the clip (16:9 for a character, as #904 asks its clips), as large as 34% of
     the width and 70% of the height with the feet at 88% of the height: a wide empty margin on every side (the real clips cut a punch at the edge of a picture the figure filled), and no
     ground line (Google keeps one that the first picture has)."""
     from PIL import Image
@@ -366,9 +413,9 @@ def _on_green(png: bytes, ratio=(9, 16)) -> bytes:
     box = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
     if box:
         im = im.crop(box)
-    h = 1280
+    h = 720
     w = h * ratio[0] // ratio[1]
-    k = min(0.62 * w / im.width, 0.70 * h / im.height)
+    k = min(0.34 * w / im.width, 0.70 * h / im.height)
     im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
     base = Image.new('RGBA', (w, h), (0, 255, 0, 255))
     base.alpha_composite(im, ((w - im.width) // 2, int(0.88 * h) - im.height))
@@ -377,7 +424,7 @@ def _on_green(png: bytes, ratio=(9, 16)) -> bytes:
     return buf.getvalue()
 
 
-MOTION_PATH = 'assets/148ai-motion-{role}-{motion}.png'
+MOTION_PATH = 'assets/148ai-motion-{role}-{motion}.webp'
 LIVE_PATH = 'assets/148ai-live-{n}.mp4'
 
 
@@ -390,30 +437,77 @@ RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the sa
 RETRIES = 2
 
 
+def worst_case_chars(motions: int, loops: int) -> int:
+    """The most the repository text of `motions` strips and `loops` live backgrounds can take: every one at its byte cap, in base64 (a third larger)."""
+    return motions * -(-STRIP_MAX_BYTES * 4 // 3) + loops * -(-BG_MAX_BYTES * 4 // 3)
+
+
+def room_chars(art) -> int:
+    """What is left of the repository's 8,000,000 characters (repository_patch.apply_patch) for video: the limit, minus the reserve for the page and the server, minus every file the art already holds."""
+    held = sum(-(-len(data) * 4 // 3) + 120 for data, _mime in art.files.values())
+    return REPOSITORY_MAX_CHARS - RESERVE_CHARS - held
+
+
+_CUT_LOCK = threading.Lock()          # one clip is cut at a time: three loops decoded together held 978 MB; the waits for Google stay parallel
+
+
+def _journal_spent(studio):
+    """What the build has spent on Google so far (pictures and video together), from the durable journal that holds the cap (game_video.budget_journal), or None when the studio has none."""
+    try:
+        return Decimal(str(studio.provider.journal.spent_usd()))
+    except AttributeError:
+        return None
+
+
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
                 budget_s: float = 1800.0, shows_person=None, consent: str | None = None) -> None:
-    """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two) and one
-    live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut each MP4 (make_motion / make_live_background) and put the results on
-    `art` (art.motions, art.live, art.files). A motion or a loop that is refused, or whose request fails, is REPORTED (art.report['motions_failed'] / ['live_failed']) with its reason and is
-    NEVER replaced by a drawing or by code; what the character does then is the owner's decision (one place: `_after_refusal`). The money is the provider's: the cap error stops every later
-    clip. `shows_person`: a callable (role, kind) -> bool for a picture that shows a real person (or was drawn from a photo of one), with `consent`."""
-    from concurrent.futures import ThreadPoolExecutor
-    import threading
+    """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
+    cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
+    each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
+    within `budget_s` is REPORTED (art.report['motions_failed'] / ['live_failed']) with its reason and is NEVER replaced by a drawing or by code; what the character does then is the owner's
+    decision (one place: `_after_refusal`). What came back in time is kept. The money is the provider's: the cap error stops every later clip. Without a video tool nothing is asked
+    (art.report['video']['blocked']): a clip paid for and then unreadable is the worst case. `shows_person`: a callable (role, kind) -> bool for a picture that shows a real person
+    (or was drawn from a photo of one), with `consent`."""
+    from concurrent.futures import ThreadPoolExecutor, wait
     english = art.english or 'a 2D game'
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
-    rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background, 'quoted_usd': '0', 'clips': 0}
+    before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
+    rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
+                    'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
+    try:
+        _ffmpeg()
+    except VideoError as exc:
+        rep['video']['blocked'] = str(exc)
+        logging.getLogger('omni.game_motion').error('game video: nothing is asked, %s', exc)
+        return
     kinds = {r['role']: r['kind'] for r in rep.get('roles', []) if r.get('kind')}
     person = shows_person if callable(shows_person) else (lambda role, kind: bool(shows_person))
+    sources = {role: art.files[path][0] for role, path in art.sprites.items()}
+    if art.hero and 'hero' not in sources:                 # the cartoon of the customer's photo (g.hero()) is the hero: it gets its motions too, drawn as the role 'hero'
+        from . import game_studio_art as GA
+        try:
+            hero = art.files[art.hero][0]
+            sources['hero'] = GA.key_pose(hero, hero)
+            kinds['hero'] = 'hero'
+            base_person = person
+            person = lambda role, kind: True if role == 'hero' else base_person(role, kind)          # noqa: E731 -- it was drawn from a photo of a real person
+        except GA.ArtError as exc:
+            rep['motions_failed'].append({'role': 'hero', 'motion': None, 'reason': f'the hero of the photo has no clean figure on green: {exc}', 'asked': False})
     jobs = []
-    for role in sorted(art.sprites):
-        kind = kinds.get(role)
-        for motion in MOTIONS.get(kind or '', ()):
-            jobs.append(('motion', role, kind, motion))
+    for role in sorted(sources, key=lambda r: (kinds.get(r) != 'hero', r)):
+        for motion in MOTIONS.get(kinds.get(role) or '', ()):
+            jobs.append(('motion', role, kinds.get(role), motion))
     for n, moving in enumerate(backgrounds or []):
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
+    need, room = worst_case_chars(sum(1 for j in jobs if j[0] == 'motion'), sum(1 for j in jobs if j[0] == 'live')), room_chars(art)
+    rep['video'].update({'worst_case_chars': need, 'room_chars': room})
+    if need > room:                                  # the build would die after the clips were paid for (repository_patch: 8,000,000 characters): nothing is asked, nothing is dropped
+        rep['video']['blocked'] = f'the videos of this game can take {need:,} characters of the repository and {room:,} are left of {REPOSITORY_MAX_CHARS:,}: no clip was asked'
+        logging.getLogger('omni.game_motion').error('game video: %s', rep['video']['blocked'])
+        return
     stop = {'cap': None}
     lock = threading.Lock()
 
@@ -434,18 +528,22 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         try:
             if what == 'motion':
                 role, motion = key, extra
-                sprite = art.files[art.sprites[role]][0]
+                first = _on_green(sources[role])
                 p = person(role, kind)
-                clip = ask(role=_role_name(role, motion), first_frame=(_on_green(sprite), 'image/png'), last_frame=None, references=(), description=motion_prompt(looks.get(role) or role, kind, motion, genre, english),
-                           seconds=seconds_character, aspect_ratio='9:16', shows_person=p, consent=consent if p else None)
-                made = make_motion(clip.data, role=role, motion=motion, loop=motion in LOOPING, in_place=motion in IN_PLACE)
+                looping = motion in LOOPING
+                clip = ask(role=_role_name(role, motion), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
+                           description=motion_prompt(looks.get(role) or role, kind, motion, genre, english), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
+                           shows_person=p, consent=consent if p else None)
+                with _CUT_LOCK:
+                    made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE)
                 return job, 'ok', made, clip
             n = key
             still = art.files[art.stages[n]][0]
             p = person('stage', 'stage')
             clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, english),
                        seconds=seconds_background, aspect_ratio='16:9', shows_person=p, consent=consent if p else None)
-            return job, 'ok', make_live_background(clip.data, stage=n), clip
+            with _CUT_LOCK:
+                return job, 'ok', make_live_background(clip.data, stage=n), clip
         except ProviderError as exc:
             if exc.code == 'cap':
                 with lock:
@@ -455,11 +553,13 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
     pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-video')
+    futures = {pool.submit(one, j): j for j in jobs}
     try:
-        results = list(pool.map(one, jobs, timeout=budget_s))
+        done, late = wait(list(futures), timeout=budget_s)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
-    total = Decimal('0')
+    results = [f.result() if f in done else (futures[f], 'timeout', f'not back within {budget_s:.0f} s: what the provider may still have charged is in the build journal', None) for f in futures]
+    total = Decimal(str(rep['video']['quoted_usd']))
     for (what, key, kind, extra), outcome, value, clip in results:
         label = {'role': key, 'motion': extra} if what == 'motion' else {'stage': key}
         bucket_fail = rep['motions_failed'] if what == 'motion' else rep['live_failed']
@@ -467,16 +567,16 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             if not getattr(clip, 'reused', False):
                 total += Decimal(str(clip.quoted_usd))
             rep['video']['clips'] += 1
-        if outcome != 'skipped':
+        if outcome not in ('skipped', 'timeout'):
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
         if outcome != 'ok':
-            bucket_fail.append({**label, 'reason': value, 'asked': outcome != 'skipped', **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
+            bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
             _after_refusal(art, what, key, extra)
             continue
         facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
-            art.files[path] = (value.strip, 'image/png')
+            art.files[path] = (value.strip, MOTION_MIME)
             art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h}
             rep['motions'].append({**value.report, 'path': path, **facts})
         else:
@@ -485,6 +585,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             art.live[key] = path
             rep['live'].append({**value.report, 'path': path, **facts})
     rep['video']['quoted_usd'] = str(total)
+    spent = _journal_spent(studio)
+    if spent is not None:
+        rep['video']['build_spent_usd'] = str(spent)            # the journal's own sum (pictures and video): the report above is what this process saw, this is what was charged
 
 
 def _after_refusal(art, what, key, extra) -> None:
@@ -498,7 +601,7 @@ def _after_refusal(art, what, key, extra) -> None:
 def paths_of(art) -> dict:
     """The part of window.__art that carries the videos: {'motions': {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}}, 'live': [path or None per stage]}."""
     live = [art.live.get(n) for n in range(max(art.live) + 1)] if art.live else []
-    return {'motions': {r: dict(by) for r, by in art.motions.items()}, 'live': live}
+    return {'motions': {r: dict(by) for r, by in art.motions.items()}, 'live': live, 'video_on': True}
 
 
 def file_entries(art) -> dict:
@@ -525,7 +628,7 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
             raise ValueError(f'.omni/art.json names the video {x["path"]!r} and the repository does not hold it')
         stages[x['stage']] = x['path']
     live = [stages.get(n) for n in range(max(stages) + 1)] if stages else []
-    return {'motions': motions, 'live': live}
+    return {'motions': motions, 'live': live, 'video_on': True}
 
 
 def asset_paths(art: dict) -> list:

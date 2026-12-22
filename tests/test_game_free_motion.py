@@ -39,7 +39,7 @@ def test_a_build_without_video_asks_none_and_writes_main_s_files(monkeypatch):
 def test_with_video_the_motions_and_the_loops_reach_the_repository_the_page_and_art_json(monkeypatch):
     s, gw, files, fake = build(monkeypatch)
     for motion in GM.MOTIONS['hero']:
-        assert f'assets/148ai-motion-pilot-{motion}.png' in files
+        assert f'assets/148ai-motion-pilot-{motion}.webp' in files
     assert 'assets/148ai-live-0.mp4' in files and 'assets/148ai-live-1.mp4' in files and 'assets/148ai-live-2.mp4' not in files
     assert not any('motion-rock' in p for p in files)                                   # an obstacle has no video in this step
     art = json.loads(files['.omni/art.json'])
@@ -56,7 +56,7 @@ def test_with_video_the_motions_and_the_loops_reach_the_repository_the_page_and_
 
 def test_a_page_without_a_live_background_keeps_the_media_wall_shut(monkeypatch):
     s, gw, files, fake = build(monkeypatch, bg=None)
-    assert "media-src 'none'" in files['index.html'] and 'assets/148ai-live-0.mp4' not in files and 'assets/148ai-motion-pilot-walk.png' in files
+    assert "media-src 'none'" in files['index.html'] and 'assets/148ai-live-0.mp4' not in files and 'assets/148ai-motion-pilot-walk.webp' in files
 
 
 def test_the_page_is_rebuilt_from_the_repository_for_an_edit_with_the_same_art(monkeypatch):
@@ -91,7 +91,7 @@ def test_a_refused_motion_does_not_stop_the_build_and_nothing_replaces_it(monkey
     s, gw, files, fake = build(monkeypatch, fake=FakeVideo(bad={'walk': 'still'}))
     art = json.loads(files['.omni/art.json'])
     assert [m['motion'] for m in art['motions_failed']] == ['walk'] and 'same picture' in art['motions_failed'][0]['reason']
-    assert 'assets/148ai-motion-pilot-walk.png' not in files and 'assets/148ai-sprite-pilot.png' in files
+    assert 'assets/148ai-motion-pilot-walk.webp' not in files and 'assets/148ai-sprite-pilot.png' in files
     blob = json.loads(files['index.html'].split('window.__art = ')[1].split(';</script>')[0])
     assert 'walk' not in blob['motions']['pilot']
 
@@ -110,7 +110,7 @@ def test_the_genre_of_a_sport_request_reaches_the_strike_prompts(monkeypatch):
 
 def test_a_page_with_a_motion_or_a_live_path_that_is_not_ours_is_refused():
     from omni_prod.game_free import assemble
-    good = {'path': 'assets/148ai-motion-pilot-walk.png', 'frames': 8, 'fw': 10, 'fh': 10, 'fps': 10, 'loop': True, 'src_h': 100}
+    good = {'path': 'assets/148ai-motion-pilot-walk.webp', 'frames': 8, 'fw': 10, 'fh': 10, 'fps': 10, 'loop': True, 'src_h': 100}
     for art in ({'motions': {'pilot': {'walk': {**good, 'path': 'https://evil.example/x.png'}}}}, {'motions': {'pilot': {'hit': good}}}, {'motions': {'pilot': {'walk': {**good, 'frames': 0}}}},
                 {'live': ['https://evil.example/a.mp4']}, {'live': ['assets/148ai-live-0.png']}):
         with pytest.raises(ValueError):

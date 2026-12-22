@@ -344,6 +344,7 @@
     g.poseRole = function (base, state, t) {
       var pm = poseMark(base); if (pm) base = pm[0];      // the answer of an earlier g.poseRole is a base role too
       if (motionImgs[base] && MOTION_STATES[state]) return base + '@' + state + '@' + base;      // a role with Google's videos: the state goes with the answer, g.drawSprite plays its motion
+      if (VIDEO_ON && MOTION_STATES[state] && !POSE_STATES[state]) return base;      // the model was told these states: a character none of whose motions survived is drawn standing, never an error
       if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
       var role = state === 'idle' ? base : state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
       role = ready(spriteImgs[role]) ? role : base;
@@ -352,7 +353,7 @@
     // g.drawSprite plays the motion of the state the GAME says (g.poseRole(role, state, g.time)): a looping motion (idle, walk) from the game clock, any other from its first frame at each
     // new state and holds its last one until the state changes. A role with motions is drawn by these frames ONLY: no sx, sy, rot or bob (nothing is animated in code); a state with no video
     // shows the idle video, or the standing picture when there is none. Every motion is drawn at one scale: src_h is the height of its box in the video's own pixels, against the idle one's.
-    var motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1 };
+    var VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1 };
     Object.keys(ART.motions || {}).forEach(function (r) { motionImgs[r] = {}; Object.keys(ART.motions[r]).forEach(function (m) {
       var d = ART.motions[r][m], im = new Image(); im.__motionRole = r; im.src = d.path; motionImgs[r][m] = { im: im, d: d }; }); });
     function motionOf(role, state) {

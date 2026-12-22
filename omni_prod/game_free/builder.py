@@ -172,7 +172,7 @@ def _take_sprites(state: FreeState, data) -> None:
         state.sprites, state.dropped = [], []
         return
     named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
-    if state.art_plan is not None and state.art_plan.video is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
+    if getattr(state.art_plan, 'video', None) is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
         state.backgrounds = GM.parse_backgrounds(data.get('backgrounds')) or state.backgrounds
     decided = set(state.art.decided) if state.art else set()
     fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
@@ -270,7 +270,7 @@ def art_paths(repository: dict) -> dict:
             sheets.setdefault(m[1], {}).setdefault(m[2], []).append(p)
     ordered = sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1)))
     found = {'hero': hero[0] if hero else None, 'stages': ordered, 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
-    if isinstance(doc, dict) and (doc.get('motions') or doc.get('live')):          # only a build that asked for video (OMNI_GAME_VIDEO=owner) carries these keys
+    if isinstance(doc, dict) and (doc.get('motions') or doc.get('live') or doc.get('video')):          # only a build that asked for video (OMNI_GAME_VIDEO=owner) carries these keys
         found.update(GM.paths_from_file(doc, repository))
     found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)
     return found
@@ -326,12 +326,17 @@ def _ensure_sprites(state: 'FreeState'):
 def _ensure_videos(state: 'FreeState'):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
-    if state.art_plan is None or state.art is None or state.art_plan.video is None:
+    if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
         return
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
     plan = state.art_plan
-    GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                   shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent)
+    try:
+        GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
+                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent)
+    except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
+        import logging
+        logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
+        state.art.report.setdefault('video', {})['error'] = f'{type(exc).__name__}: {str(exc)[:300]}'
 
 
 def _check_flags(state: 'FreeState') -> None:
@@ -380,7 +385,7 @@ def _files(state: FreeState) -> dict[str, str]:
     art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites), 'sheets': {r: dict(a) for r, a in state.art.sheets.items()}, 'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}} if state.art else None
     if art:
         art['walk'] = stage_walk(list(state.art.stages), art_file(state)['stages'])
-        if state.art.motions or state.art.live:
+        if 'video' in state.art.report:                       # the build asked for Google video (even when nothing came back: the page then knows the states are legal)
             art.update(GM.paths_of(state.art))
     return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
@@ -478,7 +483,7 @@ def _sprite_note(state: FreeState) -> dict:
                       f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
                       f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
                       f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
-    if state.art_plan is not None and state.art_plan.video is not None:          # only a build that asks for Google's videos is told this
+    if getattr(state.art_plan, 'video', None) is not None:          # only a build that asks for Google's videos is told this
         note['video'] = GM.model_note()
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
         note['poses'] += (' Give the answer of g.poseRole straight to g.drawSprite and nothing else: never compare it, print it or use it as a key (it can carry the state the hero is in).')
