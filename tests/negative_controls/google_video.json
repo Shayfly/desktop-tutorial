@@ -112,19 +112,19 @@
   },
   {
    "id": "GV7",
-   "what": "the key follows a redirect",
+   "what": "the key follows a redirect to another host",
    "mutations": [
     {
      "file": "omni_prod/providers/google_video.py",
-     "old": "        return request.Request(newurl, headers={'User-Agent': '148AI-google-video/1'}, method='GET')",
-     "new": "        return request.Request(newurl, headers=dict(req.header_items()), method='GET')"
+     "old": "        if key and to.netloc.lower() == API_HOST:",
+     "new": "        if key:"
     }
    ],
    "targets": [
-    "tests/test_google_video.py::test_the_key_follows_a_redirect_nowhere_and_another_host_is_refused"
+    "tests/test_google_video.py::test_the_key_follows_no_redirect_to_another_host_and_a_foreign_host_is_refused"
    ],
    "expect_failed": [
-    "test_the_key_follows_a_redirect_nowhere_and_another_host_is_refused"
+    "test_the_key_follows_no_redirect_to_another_host_and_a_foreign_host_is_refused"
    ]
   },
   {
@@ -253,6 +253,189 @@
    ],
    "expect_failed": [
     "test_a_second_sample_needs_its_own_text"
+   ]
+  },
+  {
+   "id": "GV15",
+   "what": "a download that closed early is not compared with its stated length",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        if stated.isdigit() and len(raw) < int(stated):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_connection_that_closed_early_is_not_a_clip_and_is_received_again_free"
+   ],
+   "expect_failed": [
+    "test_a_connection_that_closed_early_is_not_a_clip_and_is_received_again_free"
+   ]
+  },
+  {
+   "id": "GV16",
+   "what": "the MP4 is read only up to its moov",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        whole = list(boxes(0, len(data)))",
+     "new": "        whole = [(b'mdat', 0, len(data))]"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_file_that_ends_inside_its_pictures_is_never_the_result"
+   ],
+   "expect_failed": [
+    "test_a_file_that_ends_inside_its_pictures_is_never_the_result[inside_mdat]",
+    "test_a_file_that_ends_inside_its_pictures_is_never_the_result[before_mdat]",
+    "test_a_file_that_ends_inside_its_pictures_is_never_the_result[one_byte]"
+   ]
+  },
+  {
+   "id": "GV17",
+   "what": "the key is dropped on a redirect inside the API host",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        if key and to.netloc.lower() == API_HOST:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_key_stays_with_a_redirect_inside_the_api_host_only"
+   ],
+   "expect_failed": [
+    "test_the_key_stays_with_a_redirect_inside_the_api_host_only"
+   ]
+  },
+  {
+   "id": "GV18",
+   "what": "a caller that does not say whether a person is shown sends the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "shows_person: bool, consent",
+     "new": "shows_person: bool = False, consent"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_who_is_in_the_picture_must_be_said"
+   ],
+   "expect_failed": [
+    "test_who_is_in_the_picture_must_be_said"
+   ]
+  },
+  {
+   "id": "GV19",
+   "what": "a file larger than asked is silent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "abs(min(w, h) - asked) > asked * 0.05",
+     "new": "asked - min(w, h) > asked * 0.05"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_file_larger_than_asked_is_said"
+   ],
+   "expect_failed": [
+    "test_a_file_larger_than_asked_is_said"
+   ]
+  },
+  {
+   "id": "GV20",
+   "what": "the sample gives up a paid clip after one failed download",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "tries < FREE_TRIES and",
+     "new": "tries < 1 and"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_sample_receives_a_paid_clip_again_free_when_the_download_failed"
+   ],
+   "expect_failed": [
+    "test_the_sample_receives_a_paid_clip_again_free_when_the_download_failed"
+   ]
+  },
+  {
+   "id": "GV21",
+   "what": "the bytes of a paid clip that did not pass the check are thrown away",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "                if exc.data:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_sample_keeps_the_bytes_and_the_id_of_a_clip_that_did_not_pass"
+   ],
+   "expect_failed": [
+    "test_the_sample_keeps_the_bytes_and_the_id_of_a_clip_that_did_not_pass[cut]",
+    "test_the_sample_keeps_the_bytes_and_the_id_of_a_clip_that_did_not_pass[html]"
+   ]
+  },
+  {
+   "id": "GV22",
+   "what": "a run refused before the paid step counts as the first sample",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": " and not refused_before_paying(r))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_run_refused_before_the_paid_step_is_not_the_first_sample"
+   ],
+   "expect_failed": [
+    "test_a_run_refused_before_the_paid_step_is_not_the_first_sample"
+   ]
+  },
+  {
+   "id": "GV23",
+   "what": "every earlier run is taken for a refused one",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": " and not refused_before_paying(r))",
+     "new": " and False)"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_second_sample_needs_its_own_text"
+   ],
+   "expect_failed": [
+    "test_a_second_sample_needs_its_own_text"
+   ]
+  },
+  {
+   "id": "GV24",
+   "what": "the value of the key is written to the files of the sample",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "        return redact(str(text).replace(key, '[KEY]'))",
+     "new": "        return redact(str(text))"
+    },
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "indent=1).replace(key, '[KEY]')",
+     "new": "indent=1)"
+    },
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "page(report).replace(key, '[KEY]')",
+     "new": "page(report)"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_value_of_the_key_is_in_no_file_of_the_sample"
+   ],
+   "expect_failed": [
+    "test_the_value_of_the_key_is_in_no_file_of_the_sample"
    ]
   }
  ]

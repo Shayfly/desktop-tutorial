@@ -39,7 +39,8 @@ from ..provider_contracts import (CapabilityArtifact, ProviderArtifactPayload, P
 CAPABILITY = 'media.video.generate'
 NAME = 'google_video'
 MODEL = 'gemini-omni-1.2-flash'
-API = 'https://generativelanguage.googleapis.com/v1beta/'
+API_HOST = 'generativelanguage.googleapis.com'
+API = f'https://{API_HOST}/v1beta/'
 RESOLUTIONS = {'360p': 360, '720p': 720, '1080p': 1080, '4k': 2160}      # the short side of the picture
 # The owner 2026-12-22 (relayed by the coordinating session): "עדיף כרגע יצירה אפילו ב-480 או ב-720, מה שיותר זול, אם זה אפשרי. אני מאמין שזה
 # יספיק לנו כרגע. אם זה מוזיל, אז עדיף." Google offers no 480p, and 360p is under the range he gave: 720p. A game raises it by one setting,
@@ -81,11 +82,12 @@ OVERHEAD_USD = Decimal('0.05')
 
 class GoogleVideoRefused(RuntimeError):
     """A named reason this clip was not made. `definite`: nothing was created or charged, so the same request may be asked again;
-    otherwise the request may have been paid for and is never sent again."""
+    otherwise the request may have been paid for and is never sent again. `data`: the bytes that came and did not pass the check; they are
+    never stored as the result, and a caller may keep them."""
 
-    def __init__(self, message: str, *, definite: bool) -> None:
+    def __init__(self, message: str, *, definite: bool, data: bytes | None = None) -> None:
         super().__init__(message)
-        self.definite = definite
+        self.definite, self.data = definite, data
 
     def as_capability_error(self):
         from ..capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
@@ -93,14 +95,19 @@ class GoogleVideoRefused(RuntimeError):
 
 
 class _GoogleRedirect(request.HTTPRedirectHandler):
-    """A download may be redirected only to Google's own https hosts, and the key never follows it."""
+    """A download may be redirected only to Google's own https hosts. The key follows only to the API's own host (it needs the key there too),
+    never to another one, a storage host of Google included."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         to = parse.urlsplit(newurl)
         host = (to.hostname or '').lower()
         if req.get_method() != 'GET' or to.scheme != 'https' or not host.endswith(('.googleapis.com', '.googleusercontent.com')):
             raise GoogleVideoRefused('Google video: a redirect to another host was refused', definite=False)
-        return request.Request(newurl, headers={'User-Agent': '148AI-google-video/1'}, method='GET')
+        onward = request.Request(newurl, headers={'User-Agent': '148AI-google-video/1'}, method='GET')
+        key = req.get_header('X-goog-api-key')
+        if key and to.netloc.lower() == API_HOST:       # the whole netloc: no other port, no user part
+            onward.add_unredirected_header('x-goog-api-key', key)
+        return onward
 
 
 def readiness(env) -> dict:
@@ -111,7 +118,7 @@ def readiness(env) -> dict:
 
 def probe_mp4(data: bytes) -> dict:
     """{'seconds', 'width', 'height', 'audio'} read from the file's own boxes (moov/mvhd, trak/tkhd/hdlr). ValueError when the bytes
-    are not a readable MP4 with a picture track. It measures what Google returned; it is not a decoder and proves no frame."""
+    are not a readable MP4 with a picture track, or when the file does not reach the end of its last box (a download that was cut). It measures what Google returned; it is not a decoder and proves no frame."""
     def boxes(start, end):
         while start + 8 <= end:
             size, kind = struct.unpack('>I4s', data[start:start + 8])
@@ -130,6 +137,9 @@ def probe_mp4(data: bytes) -> dict:
     try:
         if data[4:8] != b'ftyp':
             raise ValueError('not an MP4 (no ftyp box)')
+        whole = list(boxes(0, len(data)))       # to the end of the file: a cut file whose moov came first still reads well up to there
+        if not whole or whole[-1][2] != len(data) or not any(kind == b'mdat' for kind, _a, _b in whole):
+            raise ValueError('the MP4 is cut short: its pictures are not all there')
         moov = inside((0, len(data)), b'moov')
         mvhd = inside(moov, b'mvhd') if moov else None
         if mvhd is None:
@@ -226,6 +236,8 @@ class GoogleVideoProvider:
         if len(references) > MAX_REFERENCES:
             raise ValueError(f'at most {MAX_REFERENCES} reference images, not {len(references)}')
         pictures += [self._picture(r, f'reference image {i}') for i, r in enumerate(references, 1)]
+        if type(c.get('shows_person')) is not bool:
+            raise ValueError('shows_person must be said: True when a picture shows a real person or was drawn from a photo of one, else False')
         if c.get('shows_person') and not str(c.get('consent') or '').strip():
             raise PermissionError('a picture that shows a person is sent to Google only with a recorded consent')
         # the notebook binds each picture to its role in words, by its position
@@ -266,20 +278,26 @@ class GoogleVideoProvider:
         try:
             with self.urlopen(req, timeout=POST_TIMEOUT if method == 'POST' else GET_TIMEOUT) as response:
                 raw = response.read(limit + 1)
+                stated = str(response.headers.get('Content-Length') or '')
         except error.HTTPError:
             raise
         except (OSError, http.client.HTTPException) as exc:
             raise GoogleVideoRefused(f'Google video {method} did not complete ({type(exc).__name__})', definite=False) from None
         if len(raw) > limit:
             raise GoogleVideoRefused(f'Google video answer is over {limit} bytes', definite=False)
+        if stated.isdigit() and len(raw) < int(stated):         # read(n) says nothing when the connection closed early
+            raise GoogleVideoRefused(f'the answer was cut: {len(raw)} of {stated} bytes came; ask again with the same key', definite=False, data=raw)
         return raw
 
-    @staticmethod
-    def _said(exc) -> str:
-        """Google's own error message, bounded and redacted; '' when there is none."""
+    def _clean(self, text) -> str:
+        """Without the key itself, whatever its shape (the redaction layer knows only some), and only then cut to a length by the caller."""
         from ..secret_redaction import redact
+        return redact(str(text).replace(self.env['GEMINI_API_KEY'].strip(), '[KEY]'))
+
+    def _said(self, exc) -> str:
+        """Google's own error message, bounded and redacted; '' when there is none."""
         try:
-            return redact(str(json.loads(exc.read(20_000))['error']['message']))[:240]
+            return self._clean(json.loads(exc.read(20_000))['error']['message'])[:240]
         except Exception:       # noqa: BLE001 -- an unreadable error body adds nothing; the HTTP code is always reported
             return ''
 
@@ -417,10 +435,9 @@ class GoogleVideoProvider:
             return ProviderTaskState('SUCCEEDED', 1.0)
         if status in ('queued', 'in_progress'):
             return ProviderTaskState('QUEUED' if status == 'queued' else 'RUNNING')
-        from ..secret_redaction import redact
         said = '; '.join(str(e.get('message')) for e in answer.get('errors') or [] if isinstance(e, dict) and e.get('message'))
         return ProviderTaskState('CANCELLED' if status == 'cancelled' else 'FAILED', error_code=str(status)[:60],
-                                 error_message=redact(said)[:300] or f'Google ended the video as {str(status)[:60]}')
+                                 error_message=self._clean(said)[:300] or f'Google ended the video as {str(status)[:60]}')
 
     def _download(self, video) -> bytes:
         if video.get('data'):
@@ -464,7 +481,7 @@ class GoogleVideoProvider:
             try:
                 facts = probe_mp4(data)
             except ValueError as exc:
-                raise GoogleVideoRefused(f'Google returned a file that is not a usable MP4: {exc}', definite=False) from None
+                raise GoogleVideoRefused(f'Google returned a file that is not a usable MP4: {exc}', definite=False, data=data) from None
             sha = hashlib.sha256(data).hexdigest()
             self._put(prefix + sha + '.mp4', data)
             raw = json.dumps({**facts, 'sha256': sha, 'model': self.model, 'usage': answer.get('usage') or {}}).encode()

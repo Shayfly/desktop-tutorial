@@ -35,11 +35,12 @@ WAIT_SECONDS, POLL_SECONDS, STATUS_FAILURES = 900, 10.0, 5
 class VideoError(RuntimeError):
     """`code`: input | consent | no_price | cap | spend_disabled | refused | rate_limited | unknown_outcome | failed | timeout | unusable.
     Only after `refused` and `rate_limited` may the same role be asked again as a new request; `timeout` and `unusable` ask again
-    for the SAME paid clip; `unknown_outcome` and `failed` close the role."""
+    for the SAME paid clip; `unknown_outcome` and `failed` close the role.
+    `data`: the bytes of a clip that came and did not pass the check (cut, or not an MP4). They are never a result."""
 
-    def __init__(self, code: str, reason: str) -> None:
+    def __init__(self, code: str, reason: str, *, data: bytes | None = None) -> None:
         super().__init__(f'{code}: {reason}')
-        self.code, self.reason = code, reason
+        self.code, self.reason, self.data = code, reason, data
 
 
 @dataclass(frozen=True)
@@ -138,7 +139,7 @@ def _named(exc) -> VideoError:
                         (ModelPolicyViolation, 'spend_disabled'), ((AmbiguousSubmission, CapabilityOutcomeUnknown), 'unknown_outcome'),
                         (CapabilityProviderFailure, 'refused'), (GoogleVideoRefused, 'unusable'), ((ValueError, LookupError), 'input')):
         if isinstance(exc, kinds):
-            return VideoError(code, redact(str(exc))[:400])
+            return VideoError(code, redact(str(exc))[:400], data=getattr(exc, 'data', None))
     return VideoError('unusable', redact(f'{type(exc).__name__}: {exc}')[:400])
 
 
@@ -165,12 +166,12 @@ def _wait(studio: Studio, handle):
 
 
 def make_clip(studio: Studio, *, role: str, first_frame, description: str, seconds: int, last_frame=None, references=(),
-              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool = False, consent: str | None = None) -> Clip:
+              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool, consent: str | None = None) -> Clip:
     """One clip. `first_frame`, `last_frame` and each of `references` (at most 6) are (bytes, mime) of a PNG, JPEG or WebP.
     3 to 15 whole seconds, or 3 to 10 with a last frame; the same picture first and last asks for a seamless loop.
     `resolution` None is the one of the build (`studio.resolution`); 720p, 1080p and 4k have a price. 16:9 or 9:16.
     Two threads may ask for different roles at the same time.
-    `shows_person`: a picture shows a real person, and then `consent` is required."""
+    `shows_person` has no default: True when a picture shows a real person or was drawn from a photo of one, and then `consent` is required."""
     from .capabilities import CapabilityRequirement
     from .providers.google_video import CAPABILITY
     if studio is None:
@@ -206,7 +207,7 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     w, h, asked = facts['width'], facts['height'], RESOLUTIONS.get(resolution)
     if type(seconds) is int and abs(facts['seconds'] - seconds) > 0.5:
         problems.append(f'{seconds} seconds were asked and the file has {facts["seconds"]}')
-    if asked and min(w, h) < asked * 0.95:
+    if asked and abs(min(w, h) - asked) > asked * 0.05:         # smaller or larger
         problems.append(f'{resolution} was asked and the file is {w}x{h}')
     if (w > h) != (aspect_ratio == '16:9'):
         problems.append(f'{aspect_ratio} was asked and the file is {w}x{h}')

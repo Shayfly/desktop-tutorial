@@ -39,6 +39,10 @@ BUILD = 'google-video-sample'
 CONFIRM = 'SPEND UP TO 3 USD'
 ANOTHER = 'PAY AGAIN'
 WORKFLOW = 'google-video-sample.yml'
+PAID_STEP = 'PAID: one fighter and one background through the real providers'        # the step's name in the workflow; earlier_runs reads it
+FREE_TRIES = 4                  # of receiving a clip that is already paid for; none of them sends a paid request
+FREE_PAUSE_SECONDS = 20         # times the number of the try
+FREE_UNTIL_SECONDS = 45 * 60    # no new try after this long: the other clips and the upload need the rest of the job
 LOOK = 'Polished hand-painted cartoon game art, clean shapes, rich light, an original design that copies no existing character or game.'
 PICTURES = {      # name: (ratio, prompt)
     'fighter': ('9:16', f'{LOOK} One full-body karate fighter in a white karate uniform with a red belt, seen from the side facing right, in a relaxed '
@@ -61,14 +65,23 @@ CLIPS = (         # role, picture (first and last frame), seconds, ratio, descri
 
 
 def earlier_runs(env, urlopen=request.urlopen) -> int:
-    """How many other runs of this workflow GitHub knows, whatever became of them. An answer that cannot be read stops the run: the owner
-    approved one sample, so "unknown" is not "none"."""
-    try:
-        req = request.Request(f'https://api.github.com/repos/{env["GITHUB_REPOSITORY"]}/actions/workflows/{WORKFLOW}/runs?per_page=100',
-                              headers={'Authorization': f'Bearer {env["GITHUB_TOKEN"]}', 'Accept': 'application/vnd.github+json', 'User-Agent': '148AI'})
+    """How many other runs of this workflow reached the paid step. A run that was refused before it (a typing mistake) is not one: GitHub
+    says its paid step was skipped. A run GitHub does not describe that clearly counts, and an answer that cannot be read stops the run:
+    the owner approved one sample, so "unknown" is not "none"."""
+    base = f'https://api.github.com/repos/{env.get("GITHUB_REPOSITORY")}/actions/'
+
+    def ask(path):
+        req = request.Request(base + path, headers={'Authorization': f'Bearer {env["GITHUB_TOKEN"]}', 'Accept': 'application/vnd.github+json', 'User-Agent': '148AI'})
         with urlopen(req, timeout=30) as response:
-            runs = json.loads(response.read())['workflow_runs']
-        return sum(1 for r in runs if str(r['id']) != env['GITHUB_RUN_ID'] and r.get('conclusion') != 'skipped')
+            return json.loads(response.read())
+
+    def refused_before_paying(run):
+        jobs = ask(f'runs/{int(run["id"])}/jobs?filter=all&per_page=100')['jobs']
+        return run.get('status') == 'completed' and bool(jobs) and all(
+            job.get('conclusion') == 'skipped' or [s.get('conclusion') for s in job.get('steps') or [] if s.get('name') == PAID_STEP] == ['skipped'] for job in jobs)
+    try:
+        runs = ask(f'workflows/{WORKFLOW}/runs?per_page=100')['workflow_runs']
+        return sum(1 for r in runs if str(r['id']) != env['GITHUB_RUN_ID'] and not refused_before_paying(r))
     except Exception as exc:        # noqa: BLE001 -- every way of not knowing ends here
         raise SystemExit(f'REFUSED: the earlier runs could not be read ({type(exc).__name__}); no call was made') from None
 
@@ -106,7 +119,8 @@ def plan_usd(images, resolution) -> Decimal:
 def page(report) -> str:
     rows = ''.join(
         f'<figure><figcaption>{html.escape(r["name"])}: {html.escape(r.get("note", ""))}</figcaption>'
-        + (f'<video src="{r["file"]}" autoplay loop muted controls playsinline></video>' if r['file'].endswith('.mp4') else f'<img src="{r["file"]}" alt="">')
+        + (f'<video src="{r["file"]}" autoplay loop muted controls playsinline></video>' if r['file'].endswith('.mp4') else
+           f'<a href="{r["file"]}">{r["file"]}</a>' if r['file'].endswith('.bin') else f'<img src="{r["file"]}" alt="">')
         + '</figure>' for r in report['files'])
     failed = ''.join(f'<li>{html.escape(f["name"])}: {html.escape(f["reason"])}</li>' for f in report['failed'])
     return ('<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>דוגמת וידאו ראשונה</title>'
@@ -115,7 +129,8 @@ def page(report) -> str:
             + (f'<h2>לא נוצר</h2><ul>{failed}</ul>' if failed else '') + '</html>')
 
 
-def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, keyed=without_green) -> int:
+def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, keyed=without_green, check=False) -> int:
+    """`check`: every refusal, then stop before the first call (the workflow's step before the paid one)."""
     if env.get('GOOGLE_VIDEO_SAMPLE_CONFIRM') != CONFIRM:
         raise SystemExit(f'REFUSED: the confirmation text is {CONFIRM!r}; no call was made')
     if env.get('GITHUB_RUN_ATTEMPT', '1') != '1':
@@ -142,6 +157,12 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
     out(f'planned: {len(PICTURES)} pictures and {len(CLIPS)} clips, {planned} USD quoted, cap {CAP_USD} USD')
     if planned > CAP_USD:
         raise SystemExit(f'REFUSED: {planned} USD is over the {CAP_USD} USD cap; no call was made')
+    if check:
+        return 0
+    key, began = str(env['GEMINI_API_KEY']).strip(), time.monotonic()
+
+    def clean(text):
+        return redact(str(text).replace(key, '[KEY]'))
     folder = pathlib.Path(env.get('GOOGLE_VIDEO_SAMPLE_DIR') or 'google-video-sample')
     folder.mkdir(parents=True, exist_ok=True)
     report = {'planned_usd': str(planned), 'cap_usd': str(CAP_USD), 'resolution': studio.resolution, 'video_price_verified': PRICES[studio.resolution].verified,
@@ -149,12 +170,13 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
 
     def save():
         report['spent_quoted_usd'] = str(journal.spent_usd())
-        (folder / 'sample.json').write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
-        (folder / 'index.html').write_text(page(report), encoding='utf-8')
+        # the repository is public, and the redaction layer does not know every shape of a key: the value itself is taken out
+        (folder / 'sample.json').write_text(json.dumps(report, ensure_ascii=False, indent=1).replace(key, '[KEY]'), encoding='utf-8')
+        (folder / 'index.html').write_text(page(report).replace(key, '[KEY]'), encoding='utf-8')
 
     def failed(name, reason):
-        report['failed'].append({'name': name, 'reason': redact(reason)[:400]})
-        out(f'::error title=google-video-sample {name}::{redact(reason)[:400]}')
+        report['failed'].append({'name': name, 'reason': clean(reason)[:400]})
+        out(f'::error title=google-video-sample {name}::{clean(reason)[:400]}')
         save()
     save()
     drawn = {}
@@ -173,13 +195,29 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         if picture not in drawn:
             failed(role, f'not asked: its picture {picture} was not made')
             continue
-        started = time.monotonic()
-        try:
-            clip = GV.make_clip(studio, role=role, first_frame=drawn[picture], last_frame=drawn[picture], description=description,
-                                seconds=seconds, aspect_ratio=ratio)
-        except GV.VideoError as exc:
-            row = journal.find(GV.video_prefix(BUILD) + role)
-            failed(role, f'{exc} (request id: {(row and row.provider_task_id) or "none"})')
+        started, tries, clip = time.monotonic(), 0, None
+        while clip is None:
+            tries += 1
+            try:
+                clip = GV.make_clip(studio, role=role, first_frame=drawn[picture], last_frame=drawn[picture], description=description,
+                                    seconds=seconds, aspect_ratio=ratio, shows_person=False)
+            except GV.VideoError as exc:
+                row = journal.find(GV.video_prefix(BUILD) + role)
+                request_id = row.provider_task_id if row else None
+                # with Google's id recorded the clip is paid for, and asking again only receives it
+                if request_id and exc.code in ('unusable', 'timeout') and tries < FREE_TRIES and time.monotonic() - began < FREE_UNTIL_SECONDS:
+                    out(f'{role}: {clean(exc)[:200]}; receiving it again, free (try {tries + 1} of {FREE_TRIES})')
+                    (sleep or time.sleep)(FREE_PAUSE_SECONDS * tries)
+                    continue
+                if exc.data:
+                    video = exc.data[4:8] == b'ftyp'
+                    file = f'{role}-unchecked.{"mp4" if video else "bin"}'
+                    (folder / file).write_bytes(exc.data if video else exc.data.replace(key.encode(), b'[KEY]'))
+                    report['files'].append({'name': f'{role}-unchecked', 'file': file, 'note': 'DID NOT PASS THE CHECK: the bytes as they came',
+                                            'request_id': request_id, 'checked': False})
+                failed(role, f'{exc} (request id: {request_id or "none"}, tries: {tries})')
+                break
+        if clip is None:
             continue
         took = round(time.monotonic() - started, 1)
         (folder / f'{role}.mp4').write_bytes(clip.data)
@@ -202,4 +240,8 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
 
 
 if __name__ == '__main__':
-    sys.exit(run(dict(os.environ)))
+    ENV = dict(os.environ)
+    if '--check' in sys.argv[1:]:       # this step gets only whether the key is there, never the key
+        ENV['GEMINI_API_KEY'] = 'present' if ENV.get('GEMINI_API_KEY_IS_SET') == 'true' else ''
+        sys.exit(run(ENV, check=True))
+    sys.exit(run(ENV))

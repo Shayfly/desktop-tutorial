@@ -5,6 +5,7 @@ import base64
 import http.server
 import io
 import json
+import struct
 import threading
 from decimal import Decimal
 from pathlib import Path
@@ -37,21 +38,22 @@ class Google:
 
     def __init__(self):
         self.seen, self.posts, self.statuses, self.video = [], [], [], OK
-        self.files, self.inline, self.redirect, self.uri, self.download_code, self.steps = ['ACTIVE'], False, None, None, 200, None
+        self.files, self.inline, self.redirect, self.uri, self.download_codes, self.steps = ['ACTIVE'], False, None, None, [], None
+        self.cut = None         # the connection closes after this many bytes of the file, with the full Content-Length stated
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
 
-            def send(self, code, body, headers=()):
+            def send(self, code, body, headers=(), cut=None):
                 raw = body if isinstance(body, bytes) else json.dumps(body).encode()
                 self.send_response(code)
                 for k, v in headers:
                     self.send_header(k, v)
                 self.send_header('Content-Length', str(len(raw)))
                 self.end_headers()
-                self.wfile.write(raw)
+                self.wfile.write(raw[:cut])
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -78,8 +80,8 @@ class Google:
                 if self.path == '/v1beta/files/clip-1:download?alt=media':
                     if outer.redirect:
                         return self.send(302, b'', [('Location', outer.redirect)])
-                    return self.send(outer.download_code, outer.video)
-                if self.path == '/moved/clip.mp4':
+                    return self.send(outer.download_codes.pop(0) if outer.download_codes else 200, outer.video, cut=outer.cut)
+                if self.path in ('/moved/clip.mp4', '/download/v1beta/files/clip-1?alt=media'):
                     return self.send(200, outer.video)
                 self.send(404, {'error': {'code': 404, 'message': 'no such path'}})
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -121,7 +123,7 @@ def desk(google, *, inner=None, store=None, build='b1', cap=GV.MAX_BUILD_USD, en
 
 
 def clip(studio, role='punch', **kw):
-    return GV.make_clip(studio, **{'role': role, 'first_frame': (A, 'image/png'), 'description': 'one fast punch', 'seconds': 4, 'resolution': '720p', **kw})
+    return GV.make_clip(studio, **{'role': role, 'first_frame': (A, 'image/png'), 'description': 'one fast punch', 'seconds': 4, 'resolution': '720p', 'shows_person': False, **kw})
 
 
 # ---- what is sent and what comes back ---------------------------------------------------------------------------------------------
@@ -141,7 +143,7 @@ def test_one_clip_is_asked_as_google_documents_it_and_comes_back_whole(google):
 
 
 def test_the_default_is_720p_and_the_same_picture_twice_asks_for_a_loop(google):
-    c = GV.make_clip(desk(google), role='sky', first_frame=(A, 'image/png'), last_frame=(A, 'image/png'), description='clouds drift', seconds=10)
+    c = GV.make_clip(desk(google), role='sky', first_frame=(A, 'image/png'), last_frame=(A, 'image/png'), description='clouds drift', shows_person=False, seconds=10)
     body = google.paid()[0][2]
     assert body['response_format']['resolution'] == '720p' and 'seamless loop' in body['input'][-1]['text']
     assert c.quoted_usd == Decimal('0.75')                      # 10 x 0.07 + the 0.05 margin
@@ -150,7 +152,7 @@ def test_the_default_is_720p_and_the_same_picture_twice_asks_for_a_loop(google):
 
 def test_one_setting_raises_the_resolution_of_every_clip_and_an_unpriced_one_raises(google):
     studio = desk(google, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '1080p'})
-    c = GV.make_clip(studio, role='sky', first_frame=(A, 'image/png'), description='clouds drift', seconds=4, aspect_ratio='9:16')
+    c = GV.make_clip(studio, role='sky', first_frame=(A, 'image/png'), description='clouds drift', shows_person=False, seconds=4, aspect_ratio='9:16')
     form = google.paid()[0][2]['response_format']
     assert (form['resolution'], form['aspect_ratio'], c.quoted_usd) == ('1080p', '9:16', Decimal('0.466'))
     assert c.problems == ('1080p was asked and the file is 1280x720', '9:16 was asked and the file is 1280x720')
@@ -174,13 +176,13 @@ def test_the_clip_is_read_from_the_answer_itself_when_google_sends_it_inline(goo
 def test_the_contract_of_every_media_provider_holds_for_the_real_one(google):
     studio = desk(google)
     picture = {'mime': 'image/png', 'data': base64.b64encode(A).decode()}
-    assert_media_contract(studio.provider, 'video', key='b1:game-video:k1', constraints={'prompt': 'x', 'first_frame': picture, 'seconds': 3})
+    assert_media_contract(studio.provider, 'video', key='b1:game-video:k1', constraints={'prompt': 'x', 'first_frame': picture, 'seconds': 3, 'shows_person': False})
     assert len(google.paid()) == 1
 
 
 @pytest.mark.parametrize('bad', [{'seconds': 2}, {'seconds': 16}, {'seconds': 4.5}, {'seconds': 11, 'last_frame': (B, 'image/png')}, {'description': ' '},
                                  {'resolution': '8k'}, {'aspect_ratio': '1:1'}, {'first_frame': None}, {'first_frame': (b'x', 'image/png')},
-                                 {'references': [(C, 'image/png')] * 7}, {'role': 'Bad Role'}, {'role': 'a|usd=0'}])
+                                 {'references': [(C, 'image/png')] * 7}, {'role': 'Bad Role'}, {'role': 'a|usd=0'}, {'shows_person': None}])
 def test_a_request_outside_the_documented_limits_is_refused_before_any_call(google, bad):
     with pytest.raises(GV.VideoError) as e:
         clip(desk(google), **bad)
@@ -306,7 +308,56 @@ def test_a_missing_or_broken_file_is_named_and_can_be_fetched_again_without_payi
     assert clip(desk(google, inner=inner, store=store)).data == OK and len(google.paid()) == 1
 
 
-def test_the_key_follows_a_redirect_nowhere_and_another_host_is_refused(google):
+def test_a_connection_that_closed_early_is_not_a_clip_and_is_received_again_free(google):
+    inner, store = Durable(), MemoryArtifactStore()
+    google.cut = len(OK) // 4                           # ok.mp4 has its moov first: the quarter alone reads as a 4 second clip
+    with pytest.raises(GV.VideoError, match=f'was cut: {len(OK) // 4} of {len(OK)} bytes') as e:
+        clip(desk(google, inner=inner, store=store))
+    assert e.value.code == 'unusable' and e.value.data == OK[:len(OK) // 4]
+    google.cut = None
+    c = clip(desk(google, inner=inner, store=store))
+    assert c.data == OK and c.reused and len(google.paid()) == 1
+
+
+@pytest.mark.parametrize('keep', [len(OK) // 4, 1068, len(OK) - 1], ids=['inside_mdat', 'before_mdat', 'one_byte'])
+def test_a_file_that_ends_inside_its_pictures_is_never_the_result(google, keep):
+    inner, store = Durable(), MemoryArtifactStore()
+    google.video = OK[:keep]                            # the length stated is the length sent: only the file itself can tell
+    with pytest.raises(GV.VideoError, match='cut short') as e:
+        clip(desk(google, inner=inner, store=store))
+    assert e.value.code == 'unusable' and e.value.data == OK[:keep]
+    google.video = OK
+    assert clip(desk(google, inner=inner, store=store)).data == OK and len(google.paid()) == 1
+
+
+def test_a_whole_file_with_its_moov_last_is_still_read():
+    assert V.probe_mp4(SOUND)['audio'] is True and V.probe_mp4(OK)['seconds'] == 4.0
+
+
+def test_a_file_larger_than_asked_is_said(google):
+    google.video = OK.replace(struct.pack('>II', 1280 << 16, 720 << 16), struct.pack('>II', 1920 << 16, 1080 << 16))      # the size its track states
+    assert clip(desk(google)).problems == ('720p was asked and the file is 1920x1080',)
+
+
+def test_the_key_stays_with_a_redirect_inside_the_api_host_only(google):
+    google.redirect = GOOGLE + 'download/v1beta/files/clip-1?alt=media'
+    assert clip(desk(google)).data == OK
+    assert [s[3] for s in google.seen if s[0] == 'GET' and s[1].startswith('/download/')] == [KEY]
+    for elsewhere in ('https://generativelanguage.googleapis.com:8443/x', 'https://eu-generativelanguage.googleapis.com/x', 'https://lh3.googleusercontent.com/x'):
+        req = request.Request(GOOGLE + 'v1beta/files/clip-1:download?alt=media')
+        req.add_unredirected_header('x-goog-api-key', KEY)
+        assert V._GoogleRedirect().redirect_request(req, None, 302, '', {}, elsewhere).get_header('X-goog-api-key') is None
+    with pytest.raises(V.GoogleVideoRefused, match='another host'):
+        V._GoogleRedirect().redirect_request(req, None, 302, '', {}, 'http://generativelanguage.googleapis.com/x')
+
+
+def test_who_is_in_the_picture_must_be_said(google):
+    with pytest.raises(TypeError, match='shows_person'):
+        GV.make_clip(desk(google), role='punch', first_frame=(A, 'image/png'), description='x', seconds=4)
+    assert google.seen == []
+
+
+def test_the_key_follows_no_redirect_to_another_host_and_a_foreign_host_is_refused(google):
     google.redirect = 'https://storage.googleapis.com/moved/clip.mp4'
     assert clip(desk(google)).data == OK
     assert [s[3] for s in google.seen if s[1] == 'storage.googleapis.com'] == [None]
@@ -320,7 +371,11 @@ def test_the_key_is_in_no_error(google):
     google.posts = [(403, {'error': {'code': 403, 'message': f'API key {KEY} AIzaSyA1234567890abcdefghijklmnopqrstuvw is not allowed'}})]
     with pytest.raises(GV.VideoError) as e:
         clip(desk(google))
-    assert 'AIzaSyA1234567890' not in str(e.value)
+    assert 'AIzaSyA1234567890' not in str(e.value) and KEY not in str(e.value) and '[KEY]' in str(e.value)
+    google.posts = [(403, {'error': {'code': 403, 'message': 'x' * 230 + KEY}})]            # the cut to a length must not leave half a key
+    with pytest.raises(GV.VideoError) as e:
+        clip(desk(google))
+    assert KEY[:8] not in str(e.value)
 
 
 # ---- one cap for pictures and video -----------------------------------------------------------------------------------------------
@@ -421,7 +476,16 @@ def sample_env(tmp_path, **over):
 
 def known_runs(*runs):
     """GitHub's answer to the question which runs of the sample exist; this run is 7."""
-    return lambda req, timeout: io.BytesIO(json.dumps({'workflow_runs': [{'id': 7}, *runs]}).encode())
+    def answer(req, timeout):
+        found = [r for r in runs if f'/runs/{r["id"]}/jobs' in req.full_url]
+        return io.BytesIO(json.dumps({'jobs': found[0]['jobs']} if found else {'workflow_runs': [{'id': 7}, *runs]}).encode())
+    return answer
+
+
+def one_run(paid_step, status='completed'):
+    from scripts import google_video_sample as S
+    steps = [{'name': 'Every refusal, before anything is paid', 'conclusion': 'failure'}] + ([{'name': S.PAID_STEP, 'conclusion': paid_step}] if paid_step else [])
+    return {'id': 6, 'status': status, 'jobs': [{'conclusion': 'failure', 'steps': steps}]}
 
 
 def sample(S, env, google, github=known_runs(), **kw):
@@ -462,10 +526,49 @@ def test_the_sample_refuses_before_any_call(google, tmp_path, over):
 
 def test_a_second_sample_needs_its_own_text(google, tmp_path):
     S, env = sample_env(tmp_path)
-    with pytest.raises(SystemExit, match='already ran once'):
-        sample(S, env, google, github=known_runs({'id': 6, 'conclusion': 'failure'}))
+    for before in (one_run('failure'), one_run('success'), one_run('cancelled'), one_run(None), one_run('skipped', 'in_progress'), {**one_run('skipped'), 'jobs': []}):
+        with pytest.raises(SystemExit, match='already ran once'):
+            sample(S, env, google, github=known_runs(before))
     assert google.seen == []
-    assert sample(S, {**env, 'GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN': S.ANOTHER}, google, github=known_runs({'id': 6, 'conclusion': 'success'})) == 0
+    assert sample(S, {**env, 'GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN': S.ANOTHER}, google, github=known_runs(one_run('success'))) == 0
+
+
+def test_a_run_refused_before_the_paid_step_is_not_the_first_sample(google, tmp_path):
+    S, env = sample_env(tmp_path)
+    assert sample(S, env, google, github=known_runs(one_run('skipped')), check=True) == 0
+    assert google.seen == [] and not (tmp_path / 'out').exists()                            # the check itself calls nobody
+    assert sample(S, env, google, github=known_runs(one_run('skipped'))) == 0
+
+
+def test_the_sample_receives_a_paid_clip_again_free_when_the_download_failed(google, tmp_path):
+    S, env = sample_env(tmp_path)
+    google.download_codes = [503] * (S.FREE_TRIES - 1)
+    assert sample(S, env, google) == 0
+    assert len(google.paid()) == 5 and (tmp_path / 'out/fighter-stand.mp4').read_bytes() == OK
+
+
+@pytest.mark.parametrize('came,file', [(OK[:30_000], 'unchecked.mp4'), (f'<html>{KEY}</html>'.encode(), 'unchecked.bin')], ids=['cut', 'html'])
+def test_the_sample_keeps_the_bytes_and_the_id_of_a_clip_that_did_not_pass(google, tmp_path, came, file):
+    S, env = sample_env(tmp_path)
+    google.video = came
+    assert sample(S, env, google) == 1
+    report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
+    kept = [f for f in report['files'] if f.get('checked') is False]
+    assert len(google.paid()) == len(kept) == len(report['failed']) == 5 and report['spent_quoted_usd'] == '1.9972'
+    assert [f['request_id'] for f in kept] == [f'int-{i}' for i in range(1, 6)] and all('DID NOT PASS' in f['note'] for f in kept)
+    assert (tmp_path / 'out' / f'fighter-stand-{file}').read_bytes() == came.replace(KEY.encode(), b'[KEY]')
+    assert len([s for s in google.seen if s[0] == 'GET' and ':download' in s[1]]) == 5 * S.FREE_TRIES          # bounded
+
+
+def test_the_value_of_the_key_is_in_no_file_of_the_sample(google, tmp_path):
+    secret = 'AQ.Ab8-this-shape-is-not-known-to-the-redaction-layer'
+    S, env = sample_env(tmp_path, GEMINI_API_KEY=secret)
+
+    def leaky(source, target):
+        raise ValueError(f'went wrong with {secret}')
+    assert sample(S, env, google, keyed=leaky) == 1
+    texts = [(tmp_path / 'out' / n).read_text(encoding='utf-8') for n in ('sample.json', 'index.html')]
+    assert all(secret not in t and '[KEY]' in t for t in texts)
 
 
 def test_a_copy_without_green_that_failed_is_said_and_the_paid_clip_is_kept(google, tmp_path):
@@ -482,4 +585,7 @@ def test_the_sample_is_started_only_by_hand_on_main():
     text = (Path(__file__).resolve().parents[1] / '.github/workflows/google-video-sample.yml').read_text(encoding='utf-8')
     triggers = text.split('\non:\n')[1].split('\npermissions:')[0]
     assert triggers.strip().startswith('workflow_dispatch:') and not any(t in triggers for t in ('push', 'schedule', 'pull_request', 'workflow_run'))
-    assert "if: github.ref == 'refs/heads/main'" in text and text.count('secrets.') == 1
+    assert "if: github.ref == 'refs/heads/main'" in text
+    assert text.count('secrets.') == 2 and "GEMINI_API_KEY_IS_SET: ${{ secrets.GEMINI_API_KEY != '' }}" in text       # the key itself: the paid step only
+    from scripts import google_video_sample as S
+    assert f"- name: '{S.PAID_STEP}'" in text and text.index('--check') < text.index(S.PAID_STEP)
