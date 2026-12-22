@@ -5,7 +5,7 @@
  "reason": "the smoke helper of the game-serve tests moves into _smoke(): a taken port (Address already in use) is retried at most 3 runs with a new port, any other failure is not retried and the output is printed; _Sandbox._run keeps its output (one line gains it)",
  "pr": "897",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 79e45c6c (2026-12-22)."
 }
