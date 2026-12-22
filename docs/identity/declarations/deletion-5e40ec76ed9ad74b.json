@@ -5,7 +5,7 @@
  "reason": "Three lines replaced, none dropped: (1) the ask() call in the job loop becomes ask_retrying() (one more try for the hero only, same key, only after a failure before anything was paid); (2) the rep failed append in the except block is rewritten with one more key, charged (true when the hero was sent and counted and then failed or was refused), same role, reason and quote keys; (3) the final return prompt of install() becomes the hero-failed check (SiteArtHeroFailed on the owner account) plus return prompt + OWNER_RULE. Owner account only (OMNI_SITE_ART=owner).",
  "pr": "887",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e47814d (2026-12-22)."
 }
