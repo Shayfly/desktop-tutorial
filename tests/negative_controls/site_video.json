@@ -5,7 +5,8 @@
   "omni_prod/site_video.py",
   "omni_prod/section_library/hero_video.py",
   "omni_prod/site_content/render.py",
-  "omni_prod/site_art.py"
+  "omni_prod/site_art.py",
+  "omni_prod/game_motion.py"
  ],
  "controls": [
   {
@@ -58,6 +59,7 @@
    ],
    "expect_failed": [
     "test_a_clip_that_does_not_fit_the_cap_is_never_asked",
+    "test_a_re_queued_build_with_one_clip_paid_asks_only_the_other_and_only_if_it_fits",
     "test_the_pictures_still_to_come_are_kept_inside_the_cap_too",
     "test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
    ]
@@ -94,7 +96,8 @@
     "tests/test_site_video.py"
    ],
    "expect_failed": [
-    "test_a_clip_is_carried_counted_and_recorded"
+    "test_a_clip_is_carried_counted_and_recorded",
+    "test_a_re_queued_build_gets_its_paid_clips_back_whatever_the_cap_says_and_counts_them_once"
    ]
   },
   {
@@ -421,8 +424,61 @@
    ],
    "expect_failed": [
     "test_a_clip_that_does_not_fit_the_cap_is_never_asked",
+    "test_a_re_queued_build_with_one_clip_paid_asks_only_the_other_and_only_if_it_fits",
     "test_the_pictures_still_to_come_are_kept_inside_the_cap_too",
     "test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
+   ]
+  },
+  {
+   "id": "SV25",
+   "what": "a clip an earlier attempt paid for is not read back when the cap is tight",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "paid = {r: p for r in CLIP['ratios'] if (p := paid_usd(studio, build_id, r)) is not None}",
+     "new": "paid = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_re_queued_build_gets_its_paid_clips_back_whatever_the_cap_says_and_counts_them_once",
+    "test_a_re_queued_build_with_one_clip_paid_asks_only_the_other_and_only_if_it_fits"
+   ]
+  },
+  {
+   "id": "SV26",
+   "what": "a paid clip with no price in its row counts as nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "else estimate_usd(ratios=[ratio])",
+     "new": "else Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_paid_clip_with_no_price_in_its_row_counts_at_the_quote"
+   ]
+  },
+  {
+   "id": "SV27",
+   "what": "the 9:16 clip is cut to the landscape box again (405 wide)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "scale=w=if(gt(iw\\\\,ih)\\\\,min(1280\\\\,iw)\\\\,min(720\\\\,iw)):h=if(gt(iw\\\\,ih)\\\\,min(720\\\\,ih)\\\\,min(1280\\\\,ih))",
+     "new": "scale=w=min(1280\\\\,iw):h=min(720\\\\,ih)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_9_16_clip_keeps_its_720_pixel_width_in_the_platforms_file"
    ]
   }
  ]

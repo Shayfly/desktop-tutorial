@@ -244,7 +244,7 @@ def test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_othe
         core, files = run_install(make, spend_=spend(earlier=earlier, calls=0))
     assert [k['aspect_ratio'] for k in make.calls] == ['16:9']
     assert list(files) == ['assets/148ai-video-1.mp4'] and not hasattr(core, 'site_video_content_portrait')
-    assert any("only ['16:9'] is asked" in f['reason'] for f in core.site_video['failed'])
+    assert any("only ['16:9'] is made" in f['reason'] for f in core.site_video['failed'])
 
 
 def test_no_hero_picture_no_clip():
@@ -417,3 +417,63 @@ def test_every_picture_slot_and_both_clips_together_never_pass_the_cap_of_the_bu
     assert len(files) == len(SV.CLIP['ratios']), 'the clips of the default parameter all fit next to a full set of pictures'
     worst = sp['earlier'] + sp['quoted'] + price * (SA.MAX_SITE_IMAGES - 1)
     assert worst <= SA.MAX_BUILD_USD, (worst, SA.MAX_SITE_IMAGES)
+
+
+def paid_studio(paid: dict):
+    """A studio whose journal already holds the clips of an earlier attempt of this build: {ratio: usd}."""
+    from omni_prod.game_video import video_prefix
+    keys = {video_prefix('b1') + SV.ROLE.format(ratio=r.replace(':', 'x')): Decimal(u) for r, u in paid.items()}
+    journal = SimpleNamespace(priced_at=lambda k: keys.get(k))
+    return SimpleNamespace(provider=SimpleNamespace(stored=lambda k: object() if k in keys else None, journal=journal))
+
+
+@needs_ffmpeg
+def test_a_re_queued_build_gets_its_paid_clips_back_whatever_the_cap_says_and_counts_them_once():
+    ratios = SV.CLIP['ratios']
+    make = Make(make_mp4(bar_scene(0)))
+    sp = spend(earlier=Decimal('2.9'))                      # nothing new would fit now
+    core, files = run_install(make, spend_=sp, factory=lambda planner: paid_studio({r: '0.61' for r in ratios}))
+    assert len(files) == len(ratios) and core.site_video['failed'] == []
+    assert sp['quoted'] == Decimal('0.0336') + Decimal('0.40') * len(ratios), 'each clip is added to the running total once'
+
+
+@needs_ffmpeg
+def test_a_re_queued_build_with_one_clip_paid_asks_only_the_other_and_only_if_it_fits():
+    ratios = ('16:9', '9:16')
+    make = Make(make_mp4(bar_scene(0)))
+    with mock.patch.dict(SV.CLIP, {'ratios': ratios}):
+        core, files = run_install(make, spend_=spend(earlier=Decimal('2.9')), factory=lambda planner: paid_studio({ratios[0]: '0.61'}))
+    assert [k['aspect_ratio'] for k in make.calls] == [ratios[0]] and len(files) == 1
+    assert any('is made' in f['reason'] for f in core.site_video['failed'])
+
+
+def test_a_paid_clip_with_no_price_in_its_row_counts_at_the_quote():
+    studio = paid_studio({'16:9': '1'})
+    studio.provider.journal.priced_at = lambda k: None
+    assert SV.paid_usd(studio, 'b1', '16:9') == SV.estimate_usd(ratios=['16:9'])
+    assert SV.paid_usd(studio, 'b1', '9:16') is None
+
+
+def portrait_scene(i, n):
+    import math
+    im = Image.new('RGB', (720, 1280), (40, 80, 120))
+    y = 100 + int(30 * math.sin(2 * math.pi * i / n))              # one full cycle: the last frame meets the first
+    ImageDraw.Draw(im).rectangle((100, y, 620, y + 100), fill=(210, 160, 70))
+    return im
+
+
+@needs_ffmpeg
+def test_a_9_16_clip_keeps_its_720_pixel_width_in_the_platforms_file():
+    """The platform's limit is 1280 on the long side and 720 on the short one, either way up: a phone held upright is shown 720 x 1280, not 405 x 720."""
+    mp4 = make_mp4(portrait_scene, frames=48)
+    out = SV.make_clip_file(SimpleNamespace(), (hero_png((720, 1280)), 'image/png'), ratio='9:16', make=Make(mp4))
+    got = HV.check(out['mp4'])
+    assert (got['width'], got['height']) == (720, 1280), got
+    assert out['path'] == 'assets/148ai-video-2.mp4' and len(out['mp4']) <= HV.MAX_BYTES
+
+
+@needs_ffmpeg
+def test_a_16_9_clip_is_still_1280_by_720():
+    out = SV.make_clip_file(SimpleNamespace(), (hero_png(), 'image/png'), ratio='16:9', make=Make(make_mp4(bar_scene(0), frames=48)))
+    got = HV.check(out['mp4'])
+    assert (got['width'], got['height']) == (1280, 720), got

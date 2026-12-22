@@ -206,6 +206,20 @@ def make_clip_file(studio, hero: tuple, *, ratio: str = '16:9', seconds: int | N
     return {'mp4': mp4, 'path': carried.path, 'content': content, 'report': report}
 
 
+def paid_usd(studio, build_id: str, ratio: str):
+    """What an earlier attempt of this build paid (or was quoted) for this ratio's clip, or None when it has none: the journal's row for the clip's key.
+    The same key make_clip reads back, so a re-queued build gets its clips again and never buys them twice."""
+    from . import game_video as GV
+    provider = getattr(studio, 'provider', None)
+    if provider is None or not callable(getattr(provider, 'stored', None)):
+        return None
+    key = GV.video_prefix(build_id) + ROLE.format(ratio=ratio.replace(':', 'x'))
+    if provider.stored(key) is None:
+        return None
+    kept = provider.journal.priced_at(key)
+    return Decimal(kept) if kept is not None else estimate_usd(ratios=[ratio])     # a row with no price: counted at what a clip is quoted at (never below what was spent)
+
+
 def install(core, *, hero, spend: dict, studio_factory, build_id: str, planner_usd, env=None, make=None) -> dict:
     """The worker's step after site_art made the hero: asks for the clips CLIP names and records the outcome in `core.site_video`. Returns the
     files to carry ({path: (bytes, 'video/mp4')}). Never raises: a clip that could not be made leaves the picture and says why."""
@@ -229,21 +243,25 @@ def install(core, *, hero, spend: dict, studio_factory, build_id: str, planner_u
         # the 16:9 clip alone is tried; when not even that fits, no clip is asked.
         slots = max(len(site_art.ITEM_ROLES), int(getattr(site_art, 'MAX_SITE_IMAGES', 0)) - int(spend.get('calls') or 0))
         reserve = (spend.get('price') or site_art.MAX_IMAGE_USD) * slots
-        ratios = list(CLIP['ratios'])
+        studio = studio_factory(Decimal(planner_usd))
+        # A clip an earlier attempt of this build already paid for is read back and costs nothing now, whatever the cap says (`earlier` holds the
+        # pictures only: the clips' own prices are in the journal's rows, so they are counted here, once, as quoted when they were paid).
+        paid = {r: p for r in CLIP['ratios'] if (p := paid_usd(studio, build_id, r)) is not None}
+        quoted += sum(paid.values(), Decimal('0'))
+        ratios = [r for r in CLIP['ratios'] if r not in paid]
         while ratios and not site_art.build_cap_allows(earlier + reserve, quoted, estimate_usd(ratios=ratios)):
             ratios.pop()
-        if not ratios:
+        if not ratios and not paid:
             report['failed'].append({'reason': f'the cap of {site_art.MAX_BUILD_USD} USD of this build does not fit the clip: {earlier} spent before, {quoted} quoted now, '
                                                f'{reserve} kept for the pictures still to come, {estimate_usd(ratios=CLIP["ratios"][:1])} for one clip'})
             return files
-        if len(ratios) < len(CLIP['ratios']):
-            report['failed'].append({'reason': f'the cap does not fit the clips for {CLIP["ratios"]}: only {ratios} is asked'})
-        studio = studio_factory(Decimal(planner_usd))
+        if len(ratios) + len(paid) < len(CLIP['ratios']):
+            report['failed'].append({'reason': f'the cap does not fit the clips for {CLIP["ratios"]}: only {[r for r in CLIP["ratios"] if r in paid or r in ratios]} is made'})
     except Exception as exc:  # noqa: BLE001 -- anything that stops the price or the provider from being read leaves the picture
         report['failed'].append({'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
         _LOG.warning('SITE_VIDEO_FALLBACK build=%s %s', build_id, report['failed'][-1]['reason'])
         return files
-    for ratio in ratios:
+    for ratio in [r for r in CLIP['ratios'] if r in paid or r in ratios]:
         try:
             made = make_clip_file(studio, (hero[0], hero[1]), ratio=ratio, make=make)
         except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the hero picture stays
