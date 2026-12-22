@@ -5,7 +5,7 @@
  "reason": "Eleven lines replaced, none dropped, for the shared build cap (the capability planner's pictures of the build count in it, owner's account only): (1) four comment lines that said this module counts only its own pictures and the two counts are not joined are rewritten to say the USD cap is one cap for the whole build and the picture count stays on this module; (2) the refusal text of one picture 'included) plus {price} is over the cap of the site pictures of one build' now names the planner pictures; (3) the signatures of generate() and install() gain the required keyword planner_spend, and (4) the call of generate() in install() passes it; (5) 'spend[earlier] = MAX_IMAGE_USD * len(earlier_roles)' gains '+ planner_usd'; (6) the comment above build_upper_bound_usd now names the planner's pictures and (7) the line 'build_upper_bound_usd': str(build) if build else '0' says 'unknown' when the planner spend was not read. The up-front check 'price * len(wanted) > MAX_BUILD_USD' is unchanged (the hero alone is checked against the running total). Controls S81 to S104 cover the new code; S41 is unchanged.",
  "pr": "892",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 9776d78b (2026-12-22)."
 }

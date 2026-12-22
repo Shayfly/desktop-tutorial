@@ -5,7 +5,7 @@
  "reason": "Three lines replaced, none dropped: three direct calls of SA.install (test_a_game_is_not_a_site and the two calls of the re-run test of the stored English line) end with one more argument, planner_spend=NO_PLANNER (a planner that spent nothing), because planner_spend is now a required keyword of install; every assertion of those tests is unchanged. The other tests reach install through the helpers install and install_strict, which gain the same default in their own new line.",
  "pr": "892",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 9776d78b (2026-12-22)."
 }
