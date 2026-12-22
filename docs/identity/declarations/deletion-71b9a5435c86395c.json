@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_playtest.json",
+ "deleted_sha256": "f80882a70834f791433e7fd8c07beb7cdf60f1352d4172a847349c9b114642a0",
+ "reason": "playtest safety: NCP17 and NCP18 target the one test they break instead of the whole class of the real-browser file (the class now also holds the 60 s lock-up test, which they do not need to run), and the new test is NCP21's target",
+ "pr": "895",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: the author does not sign; the coordinator signs under the owner's standing approval of 2026-11-28 after a separate reviewer confirms the exact head"
+}

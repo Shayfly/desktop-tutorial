@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_playtest_shots.json",
+ "deleted_sha256": "3210734f6bd4e9de0b203fd6e3584e9db0b84d75b8102b62afd45ff94cf9e381",
+ "reason": "playtest safety: NCS5's anchor and description follow the move of the picture printing into sandbox_main (the pass's result line now carries them)",
+ "pr": "895",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: the author does not sign; the coordinator signs under the owner's standing approval of 2026-11-28 after a separate reviewer confirms the exact head"
+}
