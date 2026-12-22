@@ -490,7 +490,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
-            return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
+            return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
         if probe is None:
             try:
                 probe = P.probe_html
@@ -502,7 +502,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             from ..repository_assets import AssetCarryError, decode
             try:
                 files = {p: decode(p, repository[p]) for p in assets}
-                if ART_FILE in repository:
+                if ART_FILE in repository and self._art_for_playtest():
                     files[ART_FILE] = repository[ART_FILE].encode('utf-8')            # the playtest reads it (probe._read_art); the page itself does not
             except AssetCarryError as exc:
                 return failed(f'a customer picture is not what it says: {exc}')
@@ -512,6 +512,13 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return failed(f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
         return self._report(result)
+
+    def _art_for_playtest(self) -> bool:
+        """The art file travels only when the playtest is on, so a build with the flag off sends exactly what it sent before. A bad flag value is not raised here: it raises where the pass is asked for."""
+        try:
+            return self._playtest_on()
+        except ValueError:
+            return False
 
     def _playtest_on(self) -> bool:
         """OMNI_GAME_PLAYTEST=owner and this build is the owner's (FreeState.owner). A bad value raises, here and now."""

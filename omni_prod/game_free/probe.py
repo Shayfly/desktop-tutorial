@@ -824,6 +824,15 @@ def playtest(browser, url: str, art: dict | None = None) -> dict:
     return out
 
 
+def _playtest_safely(browser, url: str, art: dict | None) -> dict:
+    """playtest() never decides the build: whatever it raises (a browser that cannot open a context, a context that cannot be closed) is one information line and a NOT_RUN, never an error of the probe."""
+    try:
+        return playtest(browser, url, art)
+    except Exception as exc:            # noqa: BLE001 -- information only: a pass that broke is said, and the verdict of the build is the one it had without the pass
+        message = f'{type(exc).__name__}: {str(exc)[:200]}'
+        return {'status': 'NOT_RUN', 'reason': message, 'info': [{'kind': 'playtest_error', 'message': message}], 'measures': {}}
+
+
 def _read_art(directory: str) -> dict | None:
     """.omni/art.json next to the page (the stages' declared walkways), or None: a game without it is not measured against a floor."""
     try:
@@ -850,7 +859,7 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = Tr
                     findings += f
                     measures[where] = m
                 if play:
-                    measures['playtest'] = playtest(browser, url, _read_art(directory))         # information only: never in `findings`
+                    measures['playtest'] = _playtest_safely(browser, url, _read_art(directory))         # information only: never in `findings`
             finally:
                 browser.close()
     finally:

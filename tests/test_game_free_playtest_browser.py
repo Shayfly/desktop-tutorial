@@ -189,3 +189,27 @@ class TheFeetAgainstTheDeclaredFloor(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
+    def played(self, patch):
+        from unittest import mock
+        html = assemble.build_page(SAMPLES['ski'], title='ski', lang='en')
+        plain = P.probe_html(html, passes=('phone',), bot=False)
+        with mock.patch.object(P, 'playtest', patch):
+            asked = P.probe_html(html, passes=('phone',), bot=False, play=True)
+        return plain, asked
+
+    def test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was(self):
+        def no_context(browser, url, art=None):
+            browser.new_context = None                                   # the next call on the real browser then raises, as a browser that cannot open a context does
+            return P.playtest_original(browser, url, art)
+        P.playtest_original = P.playtest
+        try:
+            plain, asked = self.played(no_context)
+        finally:
+            del P.playtest_original
+        self.assertEqual((asked['ok'], asked['findings']), (plain['ok'], plain['findings']))
+        self.assertEqual(asked['measures']['playtest']['status'], 'NOT_RUN')
+        self.assertEqual(asked['measures']['playtest']['info'][0]['kind'], 'playtest_error')

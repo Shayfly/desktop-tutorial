@@ -461,7 +461,7 @@ jobs:
 
   # The free game's playtest pass (2026-12-21, OMNI_GAME_PLAYTEST, the owner's account; new task to upgrade what the customer sees): the game turned sideways mid-play,
   # tapped fast and pinched, in real Chromium (tests/test_game_free_playtest_browser.py) and its browser controls (tests/negative_controls/game_free_playtest.json). A job of its own, so
-  # `game-free` (85 minutes, its steps already sum to 84) is not raised. The limit is the sum of the step limits: 9 + 6 + 10 + 1 = 26, rounded up to 28. A skip fails here.
+  # `game-free` (85 minutes, its steps already sum to 84) is not raised. The limit is the sum of the step limits: 9 + 8 + 14 + 1 = 32, rounded up to 36. A skip fails here.
   game-free-playtest:
     runs-on: ubuntu-latest
     timeout-minutes: 36

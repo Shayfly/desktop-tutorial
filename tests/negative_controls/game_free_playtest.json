@@ -51,8 +51,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "measures['playtest'] = playtest(browser, url, _read_art(directory))         # information only: never in `findings`",
-     "new": "measures['playtest'] = playtest(browser, url, _read_art(directory)); findings += [dict(i, where='playtest') for i in measures['playtest']['info']]"
+     "old": "measures['playtest'] = _playtest_safely(browser, url, _read_art(directory))         # information only: never in `findings`",
+     "new": "measures['playtest'] = _playtest_safely(browser, url, _read_art(directory)); findings += [dict(i, where='playtest') for i in measures['playtest']['info']]"
     }
    ],
    "targets": [
@@ -144,6 +144,7 @@
    ],
    "expect_failed": [
     "test_it_is_on_only_for_the_owners_build",
+    "test_the_art_file_travels_only_when_the_playtest_is_on",
     "test_the_probe_is_asked_for_the_playtest_only_for_the_owner_with_the_flag_on",
     "test_the_sandbox_run_gets_the_word_playtest_in_its_argv_only_when_it_is_on"
    ],
@@ -327,7 +328,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "**({ART_FILE: repository[ART_FILE]} if ART_FILE in repository else {})})        # .omni/art.json: the playtest measures feet against its declared floor band",
+     "old": "**({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band",
      "new": "})"
     }
    ],
@@ -335,7 +336,90 @@
     "tests/test_game_free_playtest.py::TheWiring"
    ],
    "expect_failed": [
+    "test_the_art_file_travels_only_when_the_playtest_is_on",
     "test_the_art_file_travels_to_the_probe_on_both_roads_so_the_floor_can_be_measured"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP17",
+   "what": "the probe calls the pass directly: what the pass raises is an error of the probe",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "measures['playtest'] = _playtest_safely(browser, url, _read_art(directory))",
+     "new": "measures['playtest'] = playtest(browser, url, _read_art(directory))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame"
+   ],
+   "expect_failed": [
+    "test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP18",
+   "what": "a pass that raises is not said (no information line)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "'info': [{'kind': 'playtest_error', 'message': message}]",
+     "new": "'info': []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::ThePassNeverBreaksTheProbe",
+    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame"
+   ],
+   "expect_failed": [
+    "test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was",
+    "test_a_pass_that_raises_is_one_information_line_and_not_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP19",
+   "what": "the art file is sent to the sandbox with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if ART_FILE in repository and self._art_for_playtest() else {})})",
+     "new": "if ART_FILE in repository else {})})"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_art_file_travels_only_when_the_playtest_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP20",
+   "what": "the art file is sent to the local probe with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if ART_FILE in repository and self._art_for_playtest():\n                    files[ART_FILE]",
+     "new": "if ART_FILE in repository:\n                    files[ART_FILE]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_art_file_travels_only_when_the_playtest_is_on"
    ],
    "envs": [
     "browser"

@@ -88,26 +88,49 @@ class TheWiring(unittest.TestCase):
         self.assertEqual(stage.last_probe['measures']['playtest']['info'][0]['kind'], 'zoomed_after_pinch')
 
     def test_the_art_file_travels_to_the_probe_on_both_roads_so_the_floor_can_be_measured(self):
+        with self.with_flag('owner'):
+            repo = dict(self.repo(), **{B.ART_FILE: '{"stages": []}'})
+            seen = {}
+
+            def probe(page, files=None, **kw):
+                seen['local'] = sorted(files or {})
+                return OK
+            self.assertTrue(self.stage(True, probe).execute(repository=repo, spec=None).passed)
+            self.assertIn(B.ART_FILE, seen['local'])
+
+            class Sandbox:
+                def _run(self, files, argv, name, profile=None):
+                    seen['sandbox'] = sorted(files)
+                    return {'returncode': 0, 'stdout': P.RESULT_PREFIX + json.dumps(OK)}
+            stage = B.FreeProbeExecutor(None, Sandbox())
+            stage.state = B.FreeState(build_id='b', owner=True)
+            self.assertTrue(stage.execute(repository=repo, spec=None).passed)
+            self.assertTrue(any(B.ART_FILE in name for name in seen['sandbox']), seen['sandbox'])
+            seen.clear()
+            self.assertTrue(self.stage(True, probe).execute(repository=self.repo(), spec=None).passed)
+            self.assertNotIn(B.ART_FILE, seen['local'])                    # a game without generated art sends nothing new
+
+    def test_the_art_file_travels_only_when_the_playtest_is_on(self):
         repo = dict(self.repo(), **{B.ART_FILE: '{"stages": []}'})
-        seen = {}
+        for value, owner, expect in (('owner', True, True), ('owner', False, False), ('off', True, False)):
+            seen = {}
 
-        def probe(page, files=None, **kw):
-            seen['local'] = sorted(files or {})
-            return OK
-        self.assertTrue(self.stage(True, probe).execute(repository=repo, spec=None).passed)
-        self.assertIn(B.ART_FILE, seen['local'])
+            def probe(page, files=None, **kw):
+                seen['files'] = sorted(files or {})
+                return OK
+            with self.with_flag(value):
+                self.assertTrue(self.stage(owner, probe).execute(repository=repo, spec=None).passed, (value, owner))
+            self.assertEqual(B.ART_FILE in seen['files'], expect, (value, owner))
 
-        class Sandbox:
-            def _run(self, files, argv, name, profile=None):
-                seen['sandbox'] = sorted(files)
-                return {'returncode': 0, 'stdout': P.RESULT_PREFIX + json.dumps(OK)}
-        stage = B.FreeProbeExecutor(None, Sandbox())
-        stage.state = B.FreeState(build_id='b', owner=True)
-        self.assertTrue(stage.execute(repository=repo, spec=None).passed)
-        self.assertTrue(any(B.ART_FILE in name for name in seen['sandbox']), seen['sandbox'])
-        seen.clear()
-        self.assertTrue(self.stage(True, probe).execute(repository=self.repo(), spec=None).passed)
-        self.assertNotIn(B.ART_FILE, seen['local'])                    # a game without generated art sends nothing new
+            class Sandbox:
+                def _run(self, files, argv, name, profile=None):
+                    seen['sandbox'] = sorted(files)
+                    return {'returncode': 0, 'stdout': P.RESULT_PREFIX + json.dumps(OK)}
+            stage = B.FreeProbeExecutor(None, Sandbox())
+            stage.state = B.FreeState(build_id='b', owner=owner)
+            with self.with_flag(value):
+                self.assertTrue(stage.execute(repository=repo, spec=None).passed, (value, owner))
+            self.assertEqual(any(B.ART_FILE in name for name in seen['sandbox']), expect, ('sandbox', value, owner))
 
     def test_the_sandbox_run_gets_the_word_playtest_in_its_argv_only_when_it_is_on(self):
         class Sandbox:
@@ -297,3 +320,23 @@ class TheFloorMeasure(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ThePassNeverBreaksTheProbe(unittest.TestCase):
+    """The pass is information only: what it raises is one information line, and the probe returns what it would have without the pass."""
+
+    def test_a_pass_that_raises_is_one_information_line_and_not_run(self):
+        def broken(browser, url, art=None):
+            raise RuntimeError('cannot open a context')
+        import unittest.mock as mock
+        with mock.patch.object(P, 'playtest', broken):
+            out = P._playtest_safely(object(), 'http://x', None)
+        self.assertEqual(out['status'], 'NOT_RUN')
+        self.assertEqual([i['kind'] for i in out['info']], ['playtest_error'])
+        self.assertIn('RuntimeError: cannot open a context', out['reason'])
+
+    def test_a_pass_that_works_is_returned_as_it_is(self):
+        import unittest.mock as mock
+        done = {'status': 'done', 'info': [], 'measures': {}}
+        with mock.patch.object(P, 'playtest', lambda browser, url, art=None: done):
+            self.assertIs(P._playtest_safely(object(), 'http://x', None), done)
