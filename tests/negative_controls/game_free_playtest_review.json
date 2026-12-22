@@ -785,6 +785,107 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCR39",
+   "what": "the worker does not pass the nightly marker: the reviewer never runs in production",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                                nightly=_review_is_nightly(request),",
+     "new": "                                "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWorkerPassesTheNightlyMarker"
+   ],
+   "expect_failed": [
+    "test_an_ordinary_owner_build_gets_the_reviewer"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR40",
+   "what": "the worker says every build is not the nightly self-test",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "nightly=_review_is_nightly(request),",
+     "new": "nightly=False,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWorkerPassesTheNightlyMarker"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_unreadable_quote_gets_none",
+    "test_the_nightly_self_test_gets_none"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR41",
+   "what": "a missing or unreadable quote is read as not nightly",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if not isinstance(components, Mapping) or not components:\n            return True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWorkerPassesTheNightlyMarker"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_unreadable_quote_gets_none"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR42",
+   "what": "an unreadable quote is read as not nightly",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    except Exception:\n        return True\n",
+     "new": "    except Exception:\n        return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWorkerPassesTheNightlyMarker"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_unreadable_quote_gets_none"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR43",
+   "what": "every task, not only the picture review, loses its continuations, repeats and second route",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "retries = 0 if task in SINGLE_REQUEST_TASKS else self.transient_retries",
+     "new": "retries = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::AnotherTaskIsUntouchedByTheSingleRequestRule"
+   ],
+   "expect_failed": [
+    "test_review_sends_the_requests_main_sends"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

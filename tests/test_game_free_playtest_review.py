@@ -436,6 +436,85 @@ class TheRouting(unittest.TestCase):
         self.assertEqual(price_at('gemini-3.8-flash', date(2026, 12, 21)).input_per_million, Decimal('0.75'))
 
 
+class AnotherTaskIsUntouchedByTheSingleRequestRule(unittest.TestCase):
+    """routed_gateway.py is shared code. A task that is not in SINGLE_REQUEST_TASKS (here `review`) sends exactly the requests main sends: 1 for a good answer,
+    18 for an answer cut every time (continuations, 9 on the first route and 3 on the second) and 6 for a 503 (3 tries on each of 2 routes). The three numbers
+    were measured on origin/main adbd7fad with the same two-route catalog and the same wire, and are the same on this branch."""
+
+    def run_task(self, mode, task):
+        import io
+        import urllib.error
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+        bodies = []
+
+        def urlopen(req, timeout=None):
+            bodies.append(json.loads(req.data.decode()))
+            if mode == '503':
+                raise urllib.error.HTTPError(req.full_url, 503, 'u', {}, io.BytesIO(b'{}'))
+            text, fin = ('{"a": "cut', 'length') if mode == 'cut' else ('{"ok": true}', 'stop')
+
+            class _Resp(io.BytesIO):
+                headers = {}
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+            return _Resp(json.dumps({'id': 'r', 'model': 'm1', 'choices': [{'message': {'content': text}, 'finish_reason': fin}],
+                                     'usage': {'prompt_tokens': 100, 'completion_tokens': 50}}).encode())
+        rows = [dict(name=n, provider=n, base_url=f'https://{n}.example/v1', model=n, api_key_env='KEY', quality=q, input_per_million='0.75', output_per_million='3.75')
+                for n, q in (('m1', 85), ('m2', 80))]
+        gw = RoutedModelGateway(ranked=parse_model_catalog(json.dumps(rows), {'KEY': 'k'}), routing_policy=RoutingPolicy(minimum_quality=0),
+                                policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=Decimal('50'), max_external_calls_per_build=500),
+                                gateway_factory=lambda ep: OpenAICompatibleGateway(ep, urlopen=urlopen), sleep=lambda s: None)
+        try:
+            gw.complete_json(system='sys', user='user', max_tokens=500, task=task)
+        except Exception:
+            pass
+        return len(bodies)
+
+    def test_review_sends_the_requests_main_sends(self):
+        self.assertEqual([self.run_task(m, 'review') for m in ('fine', 'cut', '503')], [1, 18, 6])
+
+
+class TheWorkerPassesTheNightlyMarker(unittest.TestCase):
+    """The real worker_tasks.game_engine_for and the real free_game_engine (only the sandbox, the rollout and the journal are doubled): the picture
+    reviewer is wired for the owner's ordinary build, and for no other build (the review of #900: without this wiring it never ran)."""
+
+    def reviewer_gateway(self, quote, user_id=None, owner_flag='owner'):
+        from omni_prod import worker_tasks as W
+        from omni_prod.pricing import OWNER_ACCOUNT_ID
+        request = {'user_id': user_id or OWNER_ACCOUNT_ID, 'prompt': 'a football game', 'public_project_id': 'p1', 'output_kind': 'game'}
+        if quote is not None:
+            request['economics_quote'] = quote
+        jobs = SimpleNamespace(get_request=lambda build_id: request)
+        env = {'OMNI_GAME_FREE': owner_flag, 'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner', 'OMNI_GAME_FREE_ART': 'off'}
+        with mock.patch.dict(os.environ, env), mock.patch('omni_prod.game_kit.builder.is_game_build', return_value=True), \
+                mock.patch('omni_prod.feature_flags.output_rollout', return_value=True), \
+                mock.patch('omni_prod.remote_sandbox.remote_executor_from_env', return_value=object()):
+            engine = W.game_engine_for(jobs, 'bld_w', object(), object())
+        return engine.executor.review_gateway
+
+    def test_an_ordinary_owner_build_gets_the_reviewer(self):
+        self.assertIsNotNone(self.reviewer_gateway({'components': {'llm_maximum_usd': '1.0', 'nightly_selftest': False}}))
+        self.assertIsNotNone(self.reviewer_gateway({'components': {'llm_maximum_usd': '1.0'}}))        # no marker: not the nightly self-test
+
+    def test_the_nightly_self_test_gets_none(self):
+        self.assertIsNone(self.reviewer_gateway({'components': {'llm_maximum_usd': '1.0', 'nightly_selftest': True}}))
+
+    def test_a_missing_or_unreadable_quote_gets_none(self):
+        for quote in (None, {}, {'components': None}, {'components': {}}, {'components': 'x'}, {'components': {'nightly_selftest': 'no'}},
+                      {'components': {'llm_maximum_usd': '1.0', 'nightly_selftest': 1}}):
+            self.assertIsNone(self.reviewer_gateway(quote), quote)
+
+    def test_the_helper_is_one_decision(self):
+        from omni_prod.worker_tasks import _review_is_nightly
+        self.assertFalse(_review_is_nightly({'economics_quote': {'components': {'a': 1}}}))
+        self.assertTrue(_review_is_nightly({'economics_quote': {'components': {'a': 1, 'nightly_selftest': True}}}))
+        self.assertTrue(_review_is_nightly(None))
+
+
 class TheWiring(unittest.TestCase):
     """Who gets a reviewer: the owner's build, with the flag on. Nobody else, and nothing changes with the flag off."""
 
