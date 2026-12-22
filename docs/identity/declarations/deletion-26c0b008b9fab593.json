@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/site_google_art.json",
  "deleted_sha256": "6477ce3c7d5a2f779f939085bd8872f33267600405c4c26308d4cd6909d9cf85",
- "reason": "21 lines replaced, none dropped, in 10 existing controls of the #892 spec (S18, S24, S41, S42, S51, S52, S55, S58, S64, S82): each keeps its id, its test and its failing expectation and has its mutation text (old/new) moved to the code that replaced the mutated line when the second pass of item pictures changed it (the role set ALL_ROLES, ITEM_RETRIES, the earlier spend as the sum of the prices kept before each request and not MAX_IMAGE_USD x roles, the up-front price check), or its target list widened by the new test of the shared cap (S82). Every control still runs and fails on its mutation (129 of 129 by scripts/run_negative_controls.py site_google_art); 24 controls are added (net +24, none removed).",
+ "reason": "21 lines replaced, none dropped, in 10 existing controls of the #892 spec (S18, S24, S41, S42, S51, S52, S55, S58, S64, S82): each keeps its id, its test and its failing expectation and has its mutation text (old/new) moved to the code that replaced the mutated line when the second pass of item pictures changed it (the role set ALL_ROLES, ITEM_RETRIES, the earlier spend as the sum of the prices kept before each request and not MAX_IMAGE_USD x roles, the up-front price check), or its target list widened by the new test of the shared cap (S82). Every control still runs and fails on its mutation (132 of 132 by scripts/run_negative_controls.py site_google_art); 27 controls are added (net +27, none removed).",
  "pr": "895",
  "author": "claude-code",
  "reviewer": "pending",

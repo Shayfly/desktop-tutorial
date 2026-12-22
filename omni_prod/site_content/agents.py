@@ -1268,6 +1268,9 @@ class ContentSiteRepairer:
             problems = V.validate(doc, sheet, offered, route.outline_titles)
             if V.blocking(problems):
                 raise SiteContentInvalid('the repair rewrite made the document invalid', problems)
+            item_art = getattr(core, 'site_item_art', None)
+            if item_art is not None:
+                item_art.replace(doc, sheet)          # the owner's item pictures follow their titles into the rewritten copy; a repair asks for no picture
             design_css = self._design_css(design)
             site = (_render_site(doc, sheet, route, design_css) if _site_kind(route) is not None else R.Rendered(*R.render(
                 doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,

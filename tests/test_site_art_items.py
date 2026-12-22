@@ -541,3 +541,56 @@ def test_an_unknown_outcome_in_the_first_pass_stops_the_second_pass_too():
     sh = sheet()
     eng.core.site_item_art(DOC, sh)
     assert sh.images == {} and not [k for k in seen if ':step' in k or ':feature' in k]
+
+
+def test_a_paid_picture_whose_title_record_is_lost_is_never_placed_even_when_the_order_changed():
+    first = run()
+    for key in [k for k in first.store.objects if k.endswith('price.txt') and 'site-art-title' in k]:
+        del first.store.objects[key]                                                          # the records of the titles are lost; the pictures are stored and paid
+    titles = ['Catering', 'Pastries', 'Birthday cakes', 'Sourdough bread']
+    again = run(t=first.t, store=first.store, journal=first.journal, eng=engine(story_open=True), doc=with_services(titles))
+    assert len(again.t.bodies) == len(first.t.bodies)                                         # nothing new was asked
+    assert [p for p in again.sheet.images if p.startswith('service')] == []                   # a paid role without its title is not free, so it is placed nowhere
+
+
+def test_replace_places_again_by_title_and_asks_for_nothing():
+    r = run()
+    asked = len(r.t.bodies)
+    sh = sheet()
+    r.eng.core.site_item_art.replace(with_services(['Catering', 'Wedding cakes', 'Birthday cakes', 'Sourdough bread']), sh)
+    assert len(r.t.bodies) == asked
+    assert sorted(p for p in sh.images if p.startswith('service')) == ['service1', 'service3', 'service4']      # 'Wedding cakes' has no picture
+    assert [sh.images[f'service{n}']['alt'] for n in (1, 3, 4)] == ['Catering', 'Birthday cakes', 'Sourdough bread']
+    fresh = run(t=r.t, store=r.store, journal=r.journal, eng=engine(story_open=True))
+    other = sheet()
+    fresh.eng.core.site_item_art.replace(with_services(['Catering', 'Pastries']), other)       # a new process: the pictures are read back by their titles
+    assert len(r.t.bodies) == asked and sorted(p for p in other.images if p.startswith('service')) == ['service1', 'service2']
+
+
+def test_replace_buys_nothing_even_when_a_role_is_free_for_a_new_title():
+    r = run(doc=with_services(['Sourdough bread', 'Pastries']))                              # two of the four service roles are paid; two are free
+    asked = len(r.t.bodies)
+    sh = sheet()
+    r.eng.core.site_item_art.replace(with_services(['Sourdough bread', 'Pastries', 'Wedding cakes']), sh)
+    assert len(r.t.bodies) == asked and sorted(p for p in sh.images if p.startswith('service')) == ['service1', 'service2']
+
+
+def test_replace_does_not_ask_again_for_a_title_whose_request_was_refused_before():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t = Transport()
+    p = make_provider(t, env=REAL)
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if idempotency_key.endswith(':feature1'):
+            raise CapabilityProviderFailure('HTTP 503')
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    eng = engine(story_open=True)
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
+    eng.core.site_item_art(DOC, sheet())
+    before = list(seen)
+    sh = sheet()
+    eng.core.site_item_art.replace(DOC, sh)
+    assert seen == before and 'service1' not in sh.images and 'service2' in sh.images

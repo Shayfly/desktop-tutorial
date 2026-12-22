@@ -269,7 +269,8 @@ def price_key(project_id, build_id: str, role: str) -> str:
 def price_recorder(store, project_id, build_id: str):
     """record(role, price): keep the quote of one picture in the durable store, written before the request is sent. Write-once: a second write of
     the same price is the same record (a re-queued attempt); a different price for the same key refuses (fail closed, the sum would be wrong).
-    No store (tests, a build without one): None, and the sum falls back to the picture cap per role."""
+    That refusal is the behaviour of the memory store (put_bytes raises KeyError for a key that exists); the production artifact store overwrites
+    the object instead and does not refuse. No store (tests, a build without one): None, and the sum falls back to the picture cap per role."""
     if store is None:
         return None
 
@@ -285,8 +286,8 @@ def price_recorder(store, project_id, build_id: str):
 
 
 def recorded_price(store, project_id, build_id: str, role: str) -> Decimal | None:
-    """The price kept for this role, or None when no record exists (or the store has none). An unreadable record raises: the caller falls back to
-    the picture cap, the larger and so the safe number."""
+    """The price kept for this role, or None when no record exists, the store has none, or the record cannot be read (_cached turns any read error
+    into None): the caller then counts the picture cap, the larger and so the safe number. A record that reads but is not a number in range raises."""
     from .image_prompt import _cached
     text = _cached(store, price_key(project_id, build_id, role))
     if text is None:
@@ -862,7 +863,10 @@ def title_key(project_id, build_id: str, role: str) -> str:
 
 
 def record_title(store, project_id, build_id: str, role: str, digest: str) -> None:
-    """Write-once: the title this role is paid for. The same digest again is the same record; another digest for the role refuses (fail closed)."""
+    """Keep the title this role is paid for, before the request is sent. On the memory store a second write of the same digest is the same record
+    and another digest refuses (KeyError, then the comparison below); the production artifact store overwrites instead of refusing, so a record can
+    be replaced there. What keeps a paid picture off a wrong title is that a role with no readable record is neither matched nor free once it was
+    paid (already_spent), not the write-once of the store."""
     key = title_key(project_id, build_id, role)
     try:
         store.put_bytes(key, digest.encode('ascii'))
@@ -873,7 +877,8 @@ def record_title(store, project_id, build_id: str, role: str, digest: str) -> No
 
 
 def recorded_title(store, project_id, build_id: str, role: str):
-    """The digest kept for this role, or None. An unreadable record raises: the role is then not free and not matched."""
+    """The digest kept for this role, or None when there is none or it cannot be read (_cached turns any read error into None). A paid role with
+    no readable record is neither matched nor free: its picture is never placed."""
     if store is None:
         return None
     from .image_prompt import _cached
@@ -889,7 +894,8 @@ class ItemArt:
     picture takes a role that is free, or has none. Nothing a former run put in the sheet stays: each run places again. At most one role per
     item place is ever paid (7 item pictures a build). The prompt is made from the cleaned title (no control characters, at most MAX_ITEM_TITLE
     characters, no price reference). Called by the site content engine (core.site_item_art) with the document and the fact sheet, before the copy
-    is judged and rendered; a copy the check then rejects is written again and the pass is run again on the new titles. It puts each picture in
+    is judged and rendered; a copy the check then rejects is written again and the pass is run again on the new titles. A repair round (the content
+    repairer) writes new text and renders again without a new request: it calls replace(), which places again by title and asks for nothing. It puts each picture in
     the sheet (sheet.images['step2'], ['service1'], ...) and binds it like the hero (add_generated). It never raises: an item that gets no
     picture stays without one -- nothing is drawn in its place -- and the reason is in the build evidence (report failed / fallbacks, and a
     warning in the log). Only the hero fails a build. The item pictures are made after the asset plan's page-fit figure (core.image_fit) was
@@ -904,8 +910,11 @@ class ItemArt:
         self.local_titles: dict = {}              # role -> title digest, kept when there is no store
 
     def __call__(self, doc: dict, sheet) -> None:
+        self._guarded(doc, sheet, ask=True)
+
+    def _guarded(self, doc: dict, sheet, ask: bool) -> None:
         try:
-            self._run(doc, sheet)
+            self._run(doc, sheet, ask)
         except Exception as exc:  # noqa: BLE001 -- the pass itself broke: every item stays without a picture, said once
             reason = f'{type(exc).__name__}: {str(exc)[:200]}'
             self.report.setdefault('failed', []).append({'role': 'items', 'reason': reason})
@@ -930,7 +939,11 @@ class ItemArt:
             record_title(self.store, self.project_id, self.build_id, role, digest)
         self.local_titles[role] = digest
 
-    def _run(self, doc: dict, sheet) -> None:
+    def replace(self, doc: dict, sheet) -> None:
+        """Place again by title, asking for nothing: a picture already made or paid for goes next to its own title, any other item stays without one."""
+        self._guarded(doc, sheet, ask=False)
+
+    def _run(self, doc: dict, sheet, ask: bool = True) -> None:
         from .capability_executor import CapabilityOutcomeUnknown
         from .generated_images import GeneratedImage, add_generated, alt_text
         from .image_prompt import FILENAME, english_for
@@ -953,7 +966,7 @@ class ItemArt:
                     used.add(r)
                     break
         for n, (place, roles, digest, _shown, _title) in enumerate(items):      # then: a title with no picture takes a role that is free (no title kept, nothing paid)
-            if n in chosen:
+            if n in chosen or not ask:
                 continue
             first = roles[int(place[len(place.rstrip('0123456789')):]) - 1]
             for r in (first,) + tuple(x for x in roles if x != first):
@@ -968,7 +981,8 @@ class ItemArt:
         for n, (place, roles, digest, shown, prompt_title) in enumerate(items):
             role = chosen.get(n)
             if role is None:
-                self._fail(roles[0], 'no picture is free for this title: every role of its kind is bound to another title, or was paid for another; the item stays without one')
+                if ask:                                   # (recorded under the role of the item's own place: a limit of the report, said in the PR)
+                    self._fail(roles[int(place[len(place.rstrip('0123456789')):]) - 1], f'{place}: no picture is free for this title: every role of its kind is bound to another title, or was paid for another; the item stays without one')
                 continue
             if digest in self.made:
                 sheet.images[place] = {**self.made[digest], 'alt': alt_text(self.prompt, SERVICE_PURPOSE if role in FEATURE_ROLES else STEP_PURPOSE, subject=shown)}
@@ -980,6 +994,8 @@ class ItemArt:
             except Exception as exc:  # noqa: BLE001 -- the store cannot be read: nothing is asked for this item
                 self._fail(role, f'the stored picture could not be read: {type(exc).__name__}: {str(exc)[:160]}')
                 continue
+            if not paid and not ask:
+                continue                                  # a repair round buys nothing
             if not paid:
                 if st['stop'] is None and self.clock() - started >= self.budget:
                     st['stop'] = f'the step used its {self.budget:.0f} s budget before this picture was asked'

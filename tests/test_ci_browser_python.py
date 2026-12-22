@@ -114,6 +114,7 @@ class TheBrowserJob(unittest.TestCase):
             ('hero_overlay_stacking', None, 'declared'),
             ('font_load_deterministic', None, 'declared'),
             ('site_crew_design', None, 'declared'),     # #737: GC-49..GC-51 mutate the browser check of the crew's page
+            ('site_google_art', None, 'declared'),      # site art 5: the repair round places the item pictures again (SF1)
             ('float_overlap', None, 'declared')], key=str))     # 2026-12-13: FO1-FO10, FO15-FO20, FO23-FO26 and FO30-FO36 drive the floating-element scan in Chromium
         for k in self.shards():
             self.assertTrue(self.nc_runs(k), f'shard {k} runs no control')

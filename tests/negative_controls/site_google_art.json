@@ -2332,6 +2332,60 @@
    "expect_failed": [
     "test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
    ]
+  },
+  {
+   "id": "S130",
+   "what": "a paid role whose title record is lost counts as free",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": " and self._title_of(r) is None and not already_spent(self.provider, idempotency_key(self.build_id, r))",
+     "new": " and self._title_of(r) is None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_paid_picture_whose_title_record_is_lost_is_never_placed_even_when_the_order_changed"
+   ],
+   "expect_failed": [
+    "test_a_paid_picture_whose_title_record_is_lost_is_never_placed_even_when_the_order_changed"
+   ]
+  },
+  {
+   "id": "S131",
+   "what": "a repair round's item pass buys a picture that is not paid",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if not paid and not ask:\n                continue",
+     "new": "            if False:\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_replace_does_not_ask_again_for_a_title_whose_request_was_refused_before"
+   ],
+   "expect_failed": [
+    "test_replace_does_not_ask_again_for_a_title_whose_request_was_refused_before"
+   ]
+  },
+  {
+   "id": "S132",
+   "what": "the repair round renders the copy without placing the item pictures again by title",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "                item_art.replace(doc, sheet)          # the owner's item pictures",
+     "new": "                pass          # the owner's item pictures"
+    }
+   ],
+   "targets": [
+    "tests/test_site_content_engine.py::TheRouteThroughTheRealChain::test_a_repair_round_places_the_item_pictures_again_by_title_before_it_renders_and_asks_for_none"
+   ],
+   "expect_failed": [
+    "test_a_repair_round_places_the_item_pictures_again_by_title_before_it_renders_and_asks_for_none"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
