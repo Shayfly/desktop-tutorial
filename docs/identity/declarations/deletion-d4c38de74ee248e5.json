@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "d6ab2b57e23fad0ed3a13f66733221f3f32d904250d225b58484d5810fbea324",
+ "reason": "One line of the browser-tests job changes: timeout-minutes 16 becomes 20 (with a comment), because the job gains the step node tests/site_motion_browser.cjs (about 2.5 minutes measured in this container, its own step limit 6). No other job or step changes; a longer limit weakens no check.",
+ "pr": "#886",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}

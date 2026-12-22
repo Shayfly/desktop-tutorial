@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/site_content/render.py",
  "deleted_sha256": "ba28abd5e320d0ead97cf892d391fd5b2ec387e68415b52a2484d81fa8767a72",
- "reason": "Lines edited to thread the owner-only motion pack (OMNI_SITE_MOTION=owner): a new keyword argument on a signature or call, a counter marker on a numbers-strip cell, the section-marker branch. No behaviour of a build without the pack changes (sha256 of the pages main builds, tests/fixtures/site_motion_main_pages.json).",
- "pr": "site-motion-pack-1 (number after the PR is opened)",
+ "reason": "Six lines gain only the parameter or argument motion_pack (default False): the signatures of to_library, render and render_site, and the three calls that pass it on (render's to_library call, render_site's render call and its to_library call). Nothing else in them changes; with motion_pack False no key is added to the content and the page is the page main builds (tests/test_site_motion.py, tests/fixtures/site_motion_main_pages.json).",
+ "pr": "#886",
  "author": "claude",
  "reviewer": "pending",
- "reviewed_at": "2026-12-21",
+ "reviewed_at": "2026-12-22",
  "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
 }
