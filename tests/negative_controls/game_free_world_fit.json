@@ -11,8 +11,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "stage_prompt(english, n, stages), STAGE_RATIO, None))",
-     "new": "stage_prompt(english, n, stages), '4:3', None))"
+     "old": "stage_prompt(english, n, stages, look), STAGE_RATIO, None))",
+     "new": "stage_prompt(english, n, stages, look), '4:3', None))"
     }
    ],
    "targets": [

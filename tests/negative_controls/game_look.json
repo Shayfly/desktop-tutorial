@@ -1,0 +1,626 @@
+{
+ "pr": "game-look",
+ "sha256": {
+  "tests/test_game_look.py": "95d5d89a638e3061007937376e0253a4bfab9dda0a7f4a40c5134e7e6a8bc8f8"
+ },
+ "controls": [
+  {
+   "id": "GL1",
+   "what": "a negation is not read: \"not realistic\" draws a realistic game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "refused = _negated(words, i)  ",
+     "new": "refused = False  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ],
+   "expect_failed": [
+    "test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ]
+  },
+  {
+   "id": "GL2",
+   "what": "two looks in one request: the first one is chosen in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "    if len(found) > 1:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_worker_passes_the_look_of_the_request_to_the_pictures",
+    "tests/test_game_look.py::test_two_looks_in_one_request_choose_none_and_say_so"
+   ],
+   "expect_failed": [
+    "test_the_worker_passes_the_look_of_the_request_to_the_pictures",
+    "test_two_looks_in_one_request_choose_none_and_say_so"
+   ]
+  },
+  {
+   "id": "GL3",
+   "what": "\"arcade game\", a kind of game, is taken for a look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "        if nineties or ((_near(",
+     "new": "        if True or ((_near("
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ]
+  },
+  {
+   "id": "GL4",
+   "what": "realistic physics is taken for a look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "return None if any(_UNSEEN.fullmatch(w) for w in described) or _near(",
+     "new": "return None if _near("
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ]
+  },
+  {
+   "id": "GL5",
+   "what": "a negation before \"but\" still governs what comes after it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "        if _TURN.fullmatch(before[n]):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ]
+  },
+  {
+   "id": "GL6",
+   "what": "90 seconds is read as the nineties",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": " and n > 0 and _DECADE_OF.fullmatch(words[n - 1]))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ]
+  },
+  {
+   "id": "GL7",
+   "what": "the platform's own brief lines are read as the customer's words",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "for t in (request_text(full_prompt), ",
+     "new": "for t in (full_prompt, "
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_only_the_customers_words_are_read_not_the_platforms_brief"
+   ],
+   "expect_failed": [
+    "test_only_the_customers_words_are_read_not_the_platforms_brief"
+   ]
+  },
+  {
+   "id": "GL8",
+   "what": "an unknown look is drawn as the arcade",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "    if look not in LOOKS:\n        raise ValueError(f'the look must be one of {list(LOOKS)}, not {look!r}')",
+     "new": "    look = look if look in LOOKS else 'arcade-90s'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_an_unknown_look_raises_and_is_never_drawn_as_something_else"
+   ],
+   "expect_failed": [
+    "test_an_unknown_look_raises_and_is_never_drawn_as_something_else"
+   ]
+  },
+  {
+   "id": "GL9",
+   "what": "the hero of the photo stays a cartoon",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "hero_prompt(english, hero_look), '3:4'",
+     "new": "hero_prompt(english), '3:4'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_hero_from_the_photo_is_drawn_in_the_look",
+    "tests/test_game_look.py::test_the_preview_draws_the_hero_in_the_look_and_the_approval_finds_it",
+    "tests/test_game_look.py::test_the_preview_route_reads_the_look_from_the_whole_request_not_only_from_the_photos_message",
+    "tests/test_game_look.py::test_the_preview_route_says_when_the_request_could_not_be_read"
+   ],
+   "expect_failed": [
+    "test_the_hero_from_the_photo_is_drawn_in_the_look",
+    "test_the_preview_draws_the_hero_in_the_look_and_the_approval_finds_it",
+    "test_the_preview_route_reads_the_look_from_the_whole_request_not_only_from_the_photos_message",
+    "test_the_preview_route_says_when_the_request_could_not_be_read"
+   ]
+  },
+  {
+   "id": "GL10",
+   "what": "the backgrounds stay a cartoon",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "stage_prompt(english, n, stages, look), STAGE_RATIO",
+     "new": "stage_prompt(english, n, stages), STAGE_RATIO"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[arcade-90s]",
+    "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ],
+   "expect_failed": [
+    "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[arcade-90s]",
+    "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ]
+  },
+  {
+   "id": "GL11",
+   "what": "heroes, rivals, poses and objects stay a cartoon",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "reference=ref is not None, art_look=look)",
+     "new": "reference=ref is not None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[arcade-90s]",
+    "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ],
+   "expect_failed": [
+    "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[arcade-90s]",
+    "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ]
+  },
+  {
+   "id": "GL12",
+   "what": "the animation sheets stay a cartoon",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "prompt=sheet_prompt(english, action, art.look),",
+     "new": "prompt=sheet_prompt(english, action),"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[arcade-90s]",
+    "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]"
+   ],
+   "expect_failed": [
+    "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[arcade-90s]",
+    "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]"
+   ]
+  },
+  {
+   "id": "GL13",
+   "what": "the pictures of a game with no look change",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if look is not None:\n        from .game_look import style\n",
+     "new": "    if True:\n        from .game_look import style\n        look = look or 'arcade-90s'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_build_with_no_look_says_nothing_about_one",
+    "tests/test_game_look.py::test_with_no_look_every_prompt_is_mains_byte_for_byte"
+   ],
+   "expect_failed": [
+    "test_a_build_with_no_look_says_nothing_about_one",
+    "test_with_no_look_every_prompt_is_mains_byte_for_byte"
+   ]
+  },
+  {
+   "id": "GL14",
+   "what": "the hero's own cartoon words stay beside another look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "else ('a full-body game character in exactly this art style', 'natural proportions'))",
+     "new": "else ('a full-body game character in exactly this art style', 'thick clean outlines, a big head'))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon[arcade-90s]",
+    "tests/test_game_look.py::test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon[realistic-3d]"
+   ],
+   "expect_failed": [
+    "test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon[arcade-90s]",
+    "test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon[realistic-3d]"
+   ]
+  },
+  {
+   "id": "GL15",
+   "what": "the background's own cartoon words stay beside another look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "else ('A', 'Wide scene in exactly this art style', 'a street'))",
+     "new": "else ('An illustrated', 'Wide painterly cartoon scene', 'a painted street'))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon[arcade-90s]",
+    "tests/test_game_look.py::test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon[realistic-3d]"
+   ],
+   "expect_failed": [
+    "test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon[arcade-90s]",
+    "test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon[realistic-3d]"
+   ]
+  },
+  {
+   "id": "GL16",
+   "what": "the plan loses the look on its way to the pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)",
+     "new": "ready_hero=plan.ready_hero)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[arcade-90s]",
+    "tests/test_game_look.py::test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "tests/test_game_look.py::test_the_hero_from_the_photo_is_drawn_in_the_look"
+   ],
+   "expect_failed": [
+    "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[arcade-90s]",
+    "test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look[realistic-3d]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "test_the_hero_from_the_photo_is_drawn_in_the_look"
+   ]
+  },
+  {
+   "id": "GL17",
+   "what": "the worker does not pass the look",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "look=asked.look, look_note='; '",
+     "new": "look=None, look_note='; '"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too[arcade]",
+    "tests/test_game_look.py::test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too[realistic]",
+    "tests/test_game_look.py::test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation[arcade]",
+    "tests/test_game_look.py::test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation[realistic]",
+    "tests/test_game_look.py::test_the_worker_passes_the_look_of_the_request_to_the_pictures",
+    "tests/test_game_look.py::test_the_worker_says_that_an_approved_hero_is_in_another_look"
+   ],
+   "expect_failed": [
+    "test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too[arcade]",
+    "test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too[realistic]",
+    "test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation[arcade]",
+    "test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation[realistic]",
+    "test_the_worker_passes_the_look_of_the_request_to_the_pictures",
+    "test_the_worker_says_that_an_approved_hero_is_in_another_look"
+   ]
+  },
+  {
+   "id": "GL18",
+   "what": "the worker does not say why a look was not used",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "look_note='; '.join(n for n in look_notes if n) or None,",
+     "new": "look_note=None,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_worker_passes_the_look_of_the_request_to_the_pictures",
+    "tests/test_game_look.py::test_the_worker_says_that_an_approved_hero_is_in_another_look"
+   ],
+   "expect_failed": [
+    "test_the_worker_passes_the_look_of_the_request_to_the_pictures",
+    "test_the_worker_says_that_an_approved_hero_is_in_another_look"
+   ]
+  },
+  {
+   "id": "GL19",
+   "what": "the preview draws the hero as a cartoon",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "stages=0, look=look)",
+     "new": "stages=0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_preview_draws_the_hero_in_the_look_and_the_approval_finds_it",
+    "tests/test_game_look.py::test_the_preview_route_reads_the_look_from_the_whole_request_not_only_from_the_photos_message",
+    "tests/test_game_look.py::test_the_preview_route_says_when_the_request_could_not_be_read"
+   ],
+   "expect_failed": [
+    "test_the_preview_draws_the_hero_in_the_look_and_the_approval_finds_it",
+    "test_the_preview_route_reads_the_look_from_the_whole_request_not_only_from_the_photos_message",
+    "test_the_preview_route_says_when_the_request_could_not_be_read"
+   ]
+  },
+  {
+   "id": "GL20",
+   "what": "a second hero is paid for when the look changes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    for look in (None, *LOOKS):\n        data = _get(store, hero_key(project_id, photo_sha, look))",
+     "new": "    for look in (LOOKS):\n        data = _get(store, hero_key(project_id, photo_sha, look))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_kept_hero_in_another_look_is_not_paid_for_again_and_it_is_said",
+    "tests/test_game_look.py::test_the_worker_says_that_an_approved_hero_is_in_another_look"
+   ],
+   "expect_failed": [
+    "test_a_kept_hero_in_another_look_is_not_paid_for_again_and_it_is_said",
+    "test_the_worker_says_that_an_approved_hero_is_in_another_look"
+   ]
+  },
+  {
+   "id": "GL21",
+   "what": "a kept hero in another look is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if data is None or drawn == look:\n",
+     "new": "    if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_kept_hero_in_another_look_is_not_paid_for_again_and_it_is_said",
+    "tests/test_game_look.py::test_the_worker_says_that_an_approved_hero_is_in_another_look"
+   ],
+   "expect_failed": [
+    "test_a_kept_hero_in_another_look_is_not_paid_for_again_and_it_is_said",
+    "test_the_worker_says_that_an_approved_hero_is_in_another_look"
+   ]
+  },
+  {
+   "id": "GL22",
+   "what": "the preview reads the look from the message of the photo only",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "asked = game_look.asked(description + '\\n' + (row.brief.prompt or '') if row is not None else description)",
+     "new": "asked = game_look.asked(description)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_preview_route_reads_the_look_from_the_whole_request_not_only_from_the_photos_message"
+   ],
+   "expect_failed": [
+    "test_the_preview_route_reads_the_look_from_the_whole_request_not_only_from_the_photos_message"
+   ]
+  },
+  {
+   "id": "GL23",
+   "what": "a request that could not be read is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "'the look was read from this message only: the saved request could not be read')",
+     "new": "'')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_preview_route_says_when_the_request_could_not_be_read"
+   ],
+   "expect_failed": [
+    "test_the_preview_route_says_when_the_request_could_not_be_read"
+   ]
+  },
+  {
+   "id": "GL24",
+   "what": "the sample keeps its own copy of a look",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "        **LOOK_TEXTS['arcade-90s'],\n",
+     "new": "        'title': 'ארקייד שנות ה-90', 'style': 'Professional hand-drawn 2D art.', 'keep': 'Keep it.',\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_sample_and_the_games_read_one_text_of_each_look"
+   ],
+   "expect_failed": [
+    "test_the_sample_and_the_games_read_one_text_of_each_look"
+   ]
+  },
+  {
+   "id": "GL25",
+   "what": "a list of what can be realistic: a realistic goalkeeper is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "or _near(words, i, _PARTLY, before=1, after=0) else 'realistic-3d'",
+     "new": "or _near(words, i, _PARTLY, before=1, after=0) or not _near(words, i, _LOOK, before=4, after=4) else 'realistic-3d'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "tests/test_game_look.py::test_the_worker_passes_the_look_of_the_request_to_the_pictures"
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "test_the_worker_passes_the_look_of_the_request_to_the_pictures"
+   ]
+  },
+  {
+   "id": "GL26",
+   "what": "the arcade of the 80s is drawn as the 90s",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "        if not nineties and any(_OTHER_DECADE.fullmatch(w) for w in sentence):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+   ]
+  },
+  {
+   "id": "GL27",
+   "what": "\"not only realistic\" is read as a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "_TURN = _word(r'אלא|אבל|אך|ועם|כן|רק'",
+     "new": "_TURN = _word(r'אלא|אבל|אך|ועם|כן'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ],
+   "expect_failed": [
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+   ]
+  },
+  {
+   "id": "GL28",
+   "what": "a customer's photo becomes a realistic figure under a consent for a cartoon",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "    if look is None or look in PHOTO_LOOKS:\n",
+     "new": "    if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "tests/test_game_look.py::test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
+   ],
+   "expect_failed": [
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
+    "test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
+   ]
+  },
+  {
+   "id": "GL29",
+   "what": "a pose of the customer's hero is drawn realistic",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                    look = of_a_photo(look)[0]   ",
+     "new": "                    look = art.look   "
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ],
+   "expect_failed": [
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ]
+  },
+  {
+   "id": "GL30",
+   "what": "the customer's hero is sent as the reference of a realistic enemy",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                    ref, person = None, False  ",
+     "new": "                    pass  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ],
+   "expect_failed": [
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ]
+  },
+  {
+   "id": "GL31",
+   "what": "the report does not say that the photo's hero stays a cartoon",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "photo_look_note if photo is not None or ready_hero is not None else None)",
+     "new": "None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ],
+   "expect_failed": [
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[off]",
+    "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]"
+   ]
+  },
+  {
+   "id": "GL32",
+   "what": "the preview does not say that the hero stays a cartoon",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "for n in (note, look_note, photo_note, other",
+     "new": "for n in (note, look_note, other"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
+   ],
+   "expect_failed": [
+    "test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
+   ]
+  }
+ ]
+}

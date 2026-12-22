@@ -1,0 +1,354 @@
+"""The look of a game's pictures by the customer's own words (owner 2026-12-22): arcade of the 90s, realistic 3D, or none (the pictures of today, byte for byte).
+Only the HTTP transport to Google is a fake: the real connector, game_studio_art, the free builder, the worker's wiring and the real conversation run."""
+import hashlib
+import json
+import os
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(__file__))
+from omni_prod import discovery as d
+from omni_prod import game_hero_preview as HP
+from omni_prod import game_look as GL
+from omni_prod import game_studio_art as GA
+from omni_prod.game_free import builder as B
+from omni_prod.memory_adapters import MemoryArtifactStore
+from omni_prod.pricing import OWNER_ACCOUNT_ID
+from tests import test_game_free_art as FA
+from tests import test_game_free_sprites as SP
+from tests.test_game_free_sheets import SheetTransport
+
+ARCADE = (
+    'ארקייד קלאסי, ציור יד מקצועי שנות התשעים',
+    '90s arcade fighter',
+    'I want 90s-style arcade art, not 3D',
+    'I want a game. It should not look realistic. Use 1990s arcade graphics.',
+    'رسم أركيد احترافي من التسعينات',
+    'משחק קרב ברחוב בסגנון ארקייד של שנות ה-90',
+    'אני רוצה ציור ארקייד מקצועי בשנות ה-90',
+    'משחק מכות עם גרפיקה של ארקייד',
+    'משחק ארקייד משנות התשעים',
+    'A 1990s arcade style fighting game',
+    "a '90s arcade fighting game",
+    'hand-drawn arcade art, like the nineties',
+    'in the style of a classic arcade game',
+    'لعبة قتال بأسلوب أركيد التسعينات',
+    'لعبة قتال برسوم أركيد',
+    'ציור ארקייד ולא תלת ממד ריאליסטי',
+    'arcade art instead of realistic 3D',
+    'ארקייד של שנות ה90',
+    'ציור מקצועי של משחקי ארקייד',
+    'ارسمها بأسلوب ألعاب الأركيد في التسعينيات',
+)
+REALISTIC = (
+    'לא ארקייד אלא מראה ריאליסטי',
+    'אני רוצה שהלוחמים ייראו אמיתיים, ריאליסטיים לגמרי',
+    'משחק כדורגל: שוער ריאליסטי ואצטדיון ריאליסטי',
+    'סימולטור טיסה ריאליסטי',
+    'realistic goalkeeper and a realistic stadium',
+    'משחק ארקייד עם דמויות ריאליסטיות',
+    'أريد لعبة قتال برسوم واقعية ثلاثية الأبعاد',
+    'משחק קרב תלת ממד ריאליסטי',
+    'מי שרוצה מתחת מימד ריאליסטי',
+    'משחק קרב בתלת־ממד ריאליסטי כמו Tekken',
+    'משחק מכות עם גרפיקה תלת ממדית ריאליסטית',
+    'משחק קרב במראה ריאליסטי',
+    'שהדמויות ייראו ריאליסטיות',
+    'A fighting game with a realistic 3D look',
+    'a photo-realistic fighting game',
+    'make the characters look realistic',
+    'لعبة قتال ثلاثية الأبعاد واقعية',
+    'لعبة قتال بمظهر واقعي',
+    'לא ארקייד אלא תלת ממד ריאליסטי',
+    'not a 90s arcade look but realistic 3D graphics',
+    'סגנון ארקייד.\nבעצם לא ארקייד, אני רוצה מראה ריאליסטי',
+    'לא רק מראה ריאליסטי, גם צבעוני',
+    'אני רוצה ריאליסטי',
+    'שיהיה ריאליסטי',
+    'make it realistic',
+    'أريد مظهرا واقعيا',
+    'أريدها واقعية وليس كرتون',
+)
+NONE = (
+    'לא חייב להיות ריאליסטי',
+    'זה לא צריך להיראות ריאליסטי',
+    'realistic difficulty and cartoon graphics',
+    'the physics should be very realistic',
+    'لا أريد رسوما واقعية',
+    'an arcade game, art by my son',
+    'תקציב ריאליסטי ומשחק מצויר',
+    'no realistic graphics, please make it cartoon',
+    'משחק קרב לא ריאליסטי',
+    'משחק קרב בלי מראה ארקייד',
+    'בלי סגנון ארקייד של שנות ה-90',
+    'a game that is not realistic',
+    'no arcade style please',
+    "I don't want a realistic look",
+    'لعبة قتال بدون أسلوب أركيد',
+    'لعبة غير واقعية',
+    'a non-realistic game',
+    'משחק ארקייד לטלפון',
+    'an arcade game for my phone',
+    'משחק מירוצים בתלת מימד',
+    'משחק כדורגל עם פיזיקה ריאליסטית',
+    'a football game with realistic ball physics',
+    'תנועה ריאליסטית של הדמויות',
+    'סגנון ארקייד של שנות ה-80',
+    'arcade style controls',
+    'משחק ארקייד עם גרפיקה צבעונית',
+    'משחק כדורגל עם הבן שלי',
+    '',
+    'משחק במציאות מדומה',
+    'לא ייראה ריאליסטי',
+    'semi-realistic characters',
+    'משחק ארקייד של 90 שניות',
+    'a 90 second arcade game',
+    'משחק ארקייד עם מוזיקה משנות ה-90',
+    'an arcade game with 90s music',
+    'שהפיזיקה תהיה ריאליסטית',
+    'משחק מצויר ולא ריאליסטי',
+    'cartoon, nothing realistic',
+    'אל תעשה את זה ריאליסטי',
+    "the look shouldn't be realistic",
+    'it isn’t a realistic game',
+)
+TWO = ('משחק קרב בסגנון ארקייד שנות ה-90 עם גרפיקה תלת ממד ריאליסטית', 'a 90s arcade look with realistic 3D characters', 'لعبة بأسلوب أركيد التسعينات وشخصيات واقعية')
+
+
+# ---- the words -------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('look,texts', [('arcade-90s', ARCADE), ('realistic-3d', REALISTIC), (None, NONE)], ids=['arcade', 'realistic', 'none'])
+def test_the_look_is_read_from_real_sentences_in_three_languages(look, texts):
+    wrong = [(t, GL.read(t)) for t in texts if GL.read(t).look != look or GL.read(t).note]
+    assert wrong == []
+
+
+def test_two_looks_in_one_request_choose_none_and_say_so():
+    for text in TWO:
+        asked = GL.read(text)
+        assert asked.look is None and asked.wanted == ('realistic-3d', 'arcade-90s') and 'asks for 2 looks' in asked.note, text
+
+
+def test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one():
+    assert GL.read('ציור ארקייד של שנות ה-90\nבעצם לא ארקייד').look is None
+    assert GL.read('בלי ארקייד\nטוב, בכל זאת ציור ארקייד').look == 'arcade-90s'
+
+
+def test_an_unknown_look_raises_and_is_never_drawn_as_something_else():
+    with pytest.raises(ValueError, match='the look must be one of'):
+        GA.style_anchor('a football game', 'pixel')
+
+
+def test_only_the_customers_words_are_read_not_the_platforms_brief():
+    brief = 'משחק כדורגל\n' + d.BRIEF_MARKER + ' (binding; fingerprint 0123456789abcdef) ---\nDesign: style realistic 3D look; a 90s arcade look\n'
+    assert GL.asked(brief) == GL.Asked()
+    from omni_prod.capability_planner import PICTURE_SUBJECT_ANSWER
+    assert GL.asked(brief + PICTURE_SUBJECT_ANSWER + 'שוער בלילה, ציור ארקייד\n').look == 'arcade-90s'          # their recorded answer about the picture is their words
+
+
+# ---- the prompts -----------------------------------------------------------------------------------------------------------------------
+def every_prompt(look=None):
+    e = 'a football game with my son.'
+    out = [GA.style_anchor(e, look), GA.hero_prompt(e, look)] + [GA.stage_prompt(e, n, 5, look) for n in range(1, 6)]
+    out += [GA.sprite_prompt(e, k, 'a purple bat', reference=r, art_look=look) for k in GA.SPRITE_KINDS for r in (False, True) if k != 'pose' or r]
+    return out + [GA.sheet_prompt(e, a, look) for a in sorted(GA.SHEET_ACTIONS)]
+
+
+def test_with_no_look_every_prompt_is_mains_byte_for_byte():
+    # the digest of the same 28 prompts, made by main's own game_studio_art.py (c3463f24) on 2026-12-22
+    assert len(every_prompt()) == 28
+    assert hashlib.sha256('\0'.join(every_prompt()).encode()).hexdigest() == '2fd8951068c5d3ae9315bb813e5c36e884230bcca7241b60c1895c21328e1459'
+
+
+@pytest.mark.parametrize('look', list(GL.LOOKS))
+def test_every_kind_of_picture_opens_with_the_look_and_keeps_no_word_of_the_cartoon(look):
+    for prompt in every_prompt(look):
+        assert GL.LOOKS[look]['style'] in prompt.split('\n')[0], prompt[:200]
+        rest = prompt.lower().replace(GL.LOOKS[look]['style'].lower(), '')
+        assert not [w for w in ('cartoon', 'cel shading', 'thick clean', 'big head', 'painted', 'painterly', 'illustrated', 'bright saturated') if w in rest], prompt
+
+
+# ---- the pictures a build really asks Google for -------------------------------------------------------------------------------------
+KINDS = [{'role': 'pilot', 'kind': 'hero', 'look': 'a girl pilot'}, {'role': 'pilot-jump', 'kind': 'pose', 'look': 'the girl pilot mid-jump'}, {'role': 'bat', 'kind': 'enemy', 'look': 'a purple bat'},
+         {'role': 'king', 'kind': 'boss', 'look': 'a bat king'}, {'role': 'rock', 'kind': 'obstacle', 'look': 'a grey rock'}, {'role': 'star', 'kind': 'collectible', 'look': 'a gold star'}]
+
+
+def sent(transport):
+    return [c['body']['contents'][0]['parts'][0]['text'] for c in transport.calls]
+
+
+def build(monkeypatch, **plan):
+    monkeypatch.setenv('OMNI_GAME_SHEETS', 'on')
+    t = SheetTransport()
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(SP.provider(t), lambda x: x, **plan))
+    s.request = 'a space courier game'
+    files = {f.path: f.content for f in B.FreeGenerator(SP.Gateway([SP.answer(sprites_=KINDS)]), s).generate(None)}
+    return s, sent(t), files
+
+
+@pytest.mark.parametrize('look', list(GL.LOOKS))
+def test_a_build_asks_the_hero_rivals_poses_sheets_backgrounds_and_objects_in_one_look(monkeypatch, look):
+    plain, usual, _ = build(monkeypatch)
+    s, texts, files = build(monkeypatch, look=look)
+    assert len(texts) == len(usual) and s.art.report['cost'] == plain.art.report['cost']                    # the same number of pictures at the same quote
+    for part in ('Stage 1 of', 'the hero (the character', 'in another pose', 'an enemy', 'a boss enemy', 'an obstacle', 'a collectible item', 'A character animation sheet'):
+        assert [t for t in texts if part in t], part
+    assert {t.split('\n')[0] for t in texts} == {GA.style_anchor('a space courier game', look)}              # one first line for the whole set
+    assert s.art.report['look'] == {'look': look, 'note': None}
+    assert json.loads(files['.omni/design.json'])['generated_art']['look']['look'] == look
+
+
+def test_a_build_with_no_look_says_nothing_about_one(monkeypatch):
+    s, texts, files = build(monkeypatch)
+    assert {t.split('\n')[0] for t in texts} == {f'Art style for every picture of this game (a space courier game): {GA.STYLE}.'}
+    assert 'look' not in s.art.report and 'look' not in json.loads(files['.omni/design.json'])['generated_art']
+
+
+def test_the_hero_from_the_photo_is_drawn_in_the_look():
+    t = FA.Transport()
+    GA.run_plan(GA.ArtPlan(FA.provider(t), lambda x: x, FA.PHOTO, FA.CONSENT, look='arcade-90s'), build_id='b1', description='a karate game')
+    hero = [b['contents'][0]['parts'][0]['text'] for b in t.bodies if FA.inline_images(b)]
+    assert len(hero) == 1 and hero[0].split('\n')[0] == GA.style_anchor('a karate game', 'arcade-90s') and 'the person in the attached photo' in hero[0]
+
+
+@pytest.mark.parametrize('reference', ['off', 'player'])
+def test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it(reference):
+    """The recorded consent is for a cartoon: the hero of the photo and its poses stay in the usual look, everything else is realistic and never carries that person's picture."""
+    t = SP.Transport()
+    prov = SP.provider(t)
+    art = GA.run_plan(GA.ArtPlan(prov, lambda x: x, SP.PHOTO, SP.CONSENT, look='realistic-3d'), build_id='b1', description='a karate game')
+    GA.draw_sprites(prov, art, build_id='b1', reference=reference, consent=SP.CONSENT,
+                    sprites=[{'role': 'hero-jump', 'kind': 'pose', 'look': 'the boy mid-jump'}, {'role': 'bat', 'kind': 'enemy', 'look': 'a purple bat'}])
+    with_picture = [c['body']['contents'][0]['parts'] for c in t.calls if any('inlineData' in p for p in c['body']['contents'][0]['parts'])]
+    without = [x for c, x in zip(t.calls, sent(t)) if not any('inlineData' in p for p in c['body']['contents'][0]['parts'])]
+    assert len(with_picture) == 2 and {parts[0]['text'].split('\n')[0] for parts in with_picture} == {GA.style_anchor('a karate game')}         # the hero and its pose
+    assert len(without) == GA.STAGES + 1 and {x.split('\n')[0] for x in without} == {GA.style_anchor('a karate game', 'realistic-3d')}
+    assert art.report['look']['look'] == 'realistic-3d' and 'the recorded consent is for a cartoon' in art.report['look']['note']
+
+
+def test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why():
+    store, t = MemoryArtifactStore(), FA.Transport()
+    out = make(store, t, 'realistic-3d')
+    assert t.bodies[0]['contents'][0]['parts'][0]['text'].split('\n')[0] == GA.style_anchor('a karate game') and 'the recorded consent is for a cartoon' in out['note']
+    assert HP.other_look_note(store, project_id='prj_x', photo_sha=out['photo_sha256'], look='realistic-3d') is None          # not said twice: this is the look it should be in
+
+
+# ---- the worker ----------------------------------------------------------------------------------------------------------------------
+ON = {'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner'}
+
+
+def plan_of(monkeypatch, prompt, env=ON, user=FA.OWNER):
+    return FA.worker_engine(monkeypatch, dict(FA.GAME, prompt=prompt, user_id=user), env, image_provider=object())[1].get('art_plan')
+
+
+def test_the_worker_passes_the_look_of_the_request_to_the_pictures(monkeypatch):
+    assert plan_of(monkeypatch, 'משחק קרב בציור ארקייד של שנות ה-90').look == 'arcade-90s'
+    assert plan_of(monkeypatch, 'משחק קרב תלת ממד ריאליסטי').look == 'realistic-3d'
+    plain = plan_of(monkeypatch, 'משחק כדורגל')
+    assert plain.look is None and plain.look_note is None
+    two = plan_of(monkeypatch, TWO[0])
+    assert two.look is None and 'asks for 2 looks' in two.look_note
+
+
+def test_with_the_art_flag_off_no_look_is_read(monkeypatch):
+    def never(*a):
+        raise AssertionError('the look was read')
+    monkeypatch.setattr(GL, 'asked', never)
+    assert plan_of(monkeypatch, 'משחק קרב תלת ממד ריאליסטי', dict(ON, OMNI_GAME_FREE_ART='off')) is None
+
+
+# ---- the hero preview --------------------------------------------------------------------------------------------------------------------
+def make(store, transport, look=None):
+    return HP.preview(FA.provider(transport), store=store, translate=lambda s: s, account_id=FA.OWNER, project_id='prj_x', build_id='pv', description='a karate game', photo=FA.PHOTO, role='person', look=look)
+
+
+def test_the_preview_draws_the_hero_in_the_look_and_the_approval_finds_it():
+    store, t = MemoryArtifactStore(), FA.Transport()
+    out = make(store, t, 'arcade-90s')
+    assert GL.LOOKS['arcade-90s']['style'] in t.bodies[0]['contents'][0]['parts'][0]['text'] and out['note'] is None
+    HP.approve(store, project_id='prj_x', photo_sha=out['photo_sha256'], hero_sha=out['hero_sha256'])
+    assert HP.approved_hero(store, project_id='prj_x', photo_sha=out['photo_sha256'])[0] == out['hero_png']
+    assert HP.other_look_note(store, project_id='prj_x', photo_sha=out['photo_sha256'], look='arcade-90s') is None
+
+
+def test_a_kept_hero_in_another_look_is_not_paid_for_again_and_it_is_said():
+    store, t = MemoryArtifactStore(), FA.Transport()
+    make(store, t)
+    again = make(store, t, 'arcade-90s')
+    assert len(t.bodies) == 1 and again['reused'] is True and 'already drawn in the look usual' in again['note'] and 'the look arcade-90s' in again['note']
+
+
+def test_the_worker_says_that_an_approved_hero_is_in_another_look(monkeypatch):
+    from omni_prod import investor_app
+    store, t = MemoryArtifactStore(), FA.Transport()
+    out = make(store, t)
+    sha = out['photo_sha256']
+    store.put_bytes(HP.approved_key('p1', sha), json.dumps({'photo_sha256': sha, 'hero_sha256': out['hero_sha256']}).encode())
+    store.put_bytes(HP.hero_key('p1', sha), out['hero_png'])
+    monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=store))), raising=False)
+    plan = plan_of(monkeypatch, 'משחק קרב בציור ארקייד של שנות ה-90 ' + FA.binding())
+    assert plan.ready_hero[0] == out['hero_png'] and plan.look == 'arcade-90s' and 'already drawn in the look usual' in plan.look_note
+
+
+def test_the_preview_route_reads_the_look_from_the_whole_request_not_only_from_the_photos_message(monkeypatch):
+    from omni_prod import investor_app as IA
+    from tests.test_game_hero_preview import BODY, URL, _client
+    client, _store, t = _client(monkeypatch)
+    row = SimpleNamespace(brief=d.Brief(prompt='משחק קרב\nציור ארקייד של שנות ה-90'))
+    monkeypatch.setattr(IA, '_brief_repo', lambda: SimpleNamespace(latest=lambda project_id: row if project_id == 'prj_x' else None))
+    assert client.post(URL, json=BODY).status_code == 200
+    assert GL.LOOKS['arcade-90s']['style'] in t.bodies[0]['contents'][0]['parts'][0]['text']
+
+
+def test_the_preview_route_says_when_the_request_could_not_be_read(monkeypatch):
+    from omni_prod import investor_app as IA
+    from tests.test_game_hero_preview import BODY, URL, _client
+    client, _store, t = _client(monkeypatch)
+
+    def broken():
+        raise RuntimeError('db')
+    monkeypatch.setattr(IA, '_brief_repo', broken)
+    got = client.post(URL, json=dict(BODY, description='a karate game with 90s arcade art')).json()
+    assert 'the saved request could not be read' in got['note'] and GL.LOOKS['arcade-90s']['style'] in t.bodies[0]['contents'][0]['parts'][0]['text']
+
+
+# ---- the real road: the conversation, the approved brief, the look -------------------------------------------------------------------------
+GAME = 'בנה לי משחק קרב לטלפון. מנצחים כשמפילים את היריב ומפסידים כשנגמרים החיים. 3 שלבים. שליטה בכפתורים על המסך.'
+
+
+def approved_prompt(first, later=None):
+    from tests import test_star_courier_intake as SC
+
+    def script(n, message, led, brief):
+        if later and n == 1:
+            return SC.LC.reply('עדכנתי.', ready=True, changes=[later])
+        return SC.LC.reply('הבנתי, משחק קרב. מה עוד חשוב לכם?') if n == 0 else SC.LC.reply('מצוין, אסכם.', ready=True)
+    with SC.T._env('owner_led', **SC.LC.ENV, **SC.T.GAME_ENV):
+        sup = SC.R._Supervisor(SC.LC.LedModel(script))
+        sup.admission = SC.real_admission
+        turns = [sup.turn(project_id=SC.LC.PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he') for m in (first, later or 'תחליטו אתם')]
+    assert any(a['type'] == 'approve_spec' for a in turns[-1].actions), turns[-1].reply              # the request is not blocked
+    return d.build_prompt(sup.briefs.latest(SC.LC.PROJECT).brief)[0], turns[-1].reply
+
+
+@pytest.mark.parametrize('words,look', [('אני רוצה ציור ארקייד מקצועי בשנות ה-90.', 'arcade-90s'), ('המראה תלת ממד ריאליסטי.', 'realistic-3d'), ('', None)], ids=['arcade', 'realistic', 'none'])
+def test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation(monkeypatch, words, look):
+    prompt, _ = approved_prompt(f'{GAME} {words}'.strip())
+    assert plan_of(monkeypatch, prompt).look == look
+
+
+@pytest.mark.parametrize('words,look', [('תעשה את הציור בסגנון ארקייד של שנות ה-90', 'arcade-90s'), ('שהמראה יהיה תלת ממד ריאליסטי', 'realistic-3d')], ids=['arcade', 'realistic'])
+def test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too(monkeypatch, words, look):
+    prompt, _ = approved_prompt(GAME, words)
+    assert plan_of(monkeypatch, prompt).look == look
+
+
+# ---- one source -------------------------------------------------------------------------------------------------------------------------
+def test_the_sample_and_the_games_read_one_text_of_each_look():
+    from scripts import google_video_sample as sample
+    assert list(sample.LOOKS) == list(GL.LOOKS)
+    for look, words in GL.LOOKS.items():
+        assert {k: sample.LOOKS[look][k] for k in words} == words
+    source = open(sample.__file__, encoding='utf-8').read()
+    assert not [w for words in GL.LOOKS.values() for w in (words['style'], words['keep']) if w in source]                 # no second copy
