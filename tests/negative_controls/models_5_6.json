@@ -1,7 +1,8 @@
 {
  "pr": "models-5-6",
  "sha256": [
-  "tests/test_models_5_6.py"
+  "tests/test_models_5_6.py",
+  "tests/test_stage_catalog_check.py"
  ],
  "controls": [
   {
@@ -223,6 +224,167 @@
     "test_a_schema_failure_is_never_continued_and_ends_after_one_try_per_model",
     "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[schema_enforcement_failed]",
     "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[schema_enforcement_failed]"
+   ]
+  },
+  {
+   "id": "N12",
+   "what": "Repair escalates by calls inside a round again: Opus 5.5 writes the first repair.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "if task == 'repair' and self.repair_round is not None:\n            return",
+     "new": "if False:\n            return"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5",
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_a_failed_call_inside_round_one_falls_back_and_the_next_call_is_sonnet_5_6_again",
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two"
+   ],
+   "expect_failed": [
+    "test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5",
+    "test_a_failed_call_inside_round_one_falls_back_and_the_next_call_is_sonnet_5_6_again",
+    "test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two"
+   ]
+  },
+  {
+   "id": "N13",
+   "what": "The engine does not say which repair round starts.",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            begin_repair_round(self.repairer, rounds)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5"
+   ],
+   "expect_failed": [
+    "test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5"
+   ]
+  },
+  {
+   "id": "N14",
+   "what": "A pre-flight fix uses up the first round.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "return max(0, self.repair_round - 1)",
+     "new": "return self.repair_round"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5",
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two"
+   ],
+   "expect_failed": [
+    "test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5",
+    "test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two"
+   ]
+  },
+  {
+   "id": "N15",
+   "what": "Sonnet 5.6 has no output floor of its own: a small repair call leaves no room to think.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"min_output_tokens\": 16000,",
+     "new": "\"min_output_tokens\": 0,"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_a_small_repair_call_leaves_sonnet_5_6_room_to_think_and_the_fallback_keeps_the_stage_floor"
+   ],
+   "expect_failed": [
+    "test_a_small_repair_call_leaves_sonnet_5_6_room_to_think_and_the_fallback_keeps_the_stage_floor"
+   ]
+  },
+  {
+   "id": "N16",
+   "what": "A catalog without the plan's models lets the deploy go on to the drain.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_catalog_check.py",
+     "old": "'WORKER_ENV_OVERRIDES, remove it (the repository catalog is then used) and deploy again')\n        return 1",
+     "new": "'WORKER_ENV_OVERRIDES, remove it (the repository catalog is then used) and deploy again')\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_an_older_catalog_kept_in_the_secret_fails_and_names_the_missing_models_only",
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_a_model_without_its_key_fails"
+   ],
+   "expect_failed": [
+    "test_an_older_catalog_kept_in_the_secret_fails_and_names_the_missing_models_only",
+    "test_a_model_without_its_key_fails"
+   ]
+  },
+  {
+   "id": "N17",
+   "what": "The check requires the plan's models even when stage routing is off.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_catalog_check.py",
+     "old": "if stage_routing_mode() != 'owner':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_an_older_catalog_passes_when_stage_routing_is_off"
+   ],
+   "expect_failed": [
+    "test_an_older_catalog_passes_when_stage_routing_is_off"
+   ]
+  },
+  {
+   "id": "N18",
+   "what": "A failed catalog check does not stop the deploy.",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        id: stage_catalog\n",
+     "new": "        id: stage_catalog\n        continue-on-error: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_the_deploy_runs_it_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ],
+   "expect_failed": [
+    "test_the_deploy_runs_it_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ]
+  },
+  {
+   "id": "N19",
+   "what": "The pre-flight fix does not say it is before the first round: its second call goes to Opus 5.5.",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                    begin_repair_round(self.repairer, round_index)      # a pre-flight fix uses up no round\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_the_engines_preflight_fix_is_sonnet_5_6_and_round_one_is_still_sonnet_5_6"
+   ],
+   "expect_failed": [
+    "test_the_engines_preflight_fix_is_sonnet_5_6_and_round_one_is_still_sonnet_5_6"
+   ]
+  },
+  {
+   "id": "N20",
+   "what": "A reviewer's return is not counted as a repair round.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        begin_repair_round(core.repairer)",
+     "new": "        begin_repair_round(None)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain::test_at_most_two_returns"
+   ],
+   "expect_failed": [
+    "test_at_most_two_returns"
    ]
   }
  ]

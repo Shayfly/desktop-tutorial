@@ -251,9 +251,10 @@ class RoutedModelGateway:
         # reviewer can prefer a model other than the one that wrote the code.
         self.models_by_task: dict[str, set[str]] = {}
         # The owner's per-stage plan (omni_prod.stage_routing), None = the normal routing. `stage_calls` counts the calls
-        # of each staged task, so a plan can escalate a task after its first call (repair: Sonnet, then Opus).
+        # of each staged task, so a plan can escalate a task after its first call; repair escalates after its first ROUND (`repair_round`).
         self.stage_plan = None
         self.stage_calls: dict[str, int] = {}
+        self.repair_round: int | None = None      # as the engine says it (stage_routing.begin_repair_round); None = not said
         # T3: every rejected JSON answer, raw and diagnosed (bounded: the last 10, each up to 200k characters).
         self.rejected_json: list[dict] = []
         self.rejected_json_manifest: list[dict] = []   # every rejection of the build (no raw text): the evidence row
@@ -328,7 +329,21 @@ class RoutedModelGateway:
                     validate_effort(effort, api_style=ep.api_style, model=ep.model)
         self.stage_plan = plan
         self.stage_calls = {}
+        self.repair_round = None
         return plan.evidence()
+
+    def begin_repair_round(self, number: int | None = None) -> None:
+        if number is None:
+            number = (self.stage_calls.get('repair', 0) if self.repair_round is None else self.repair_round) + 1
+        if type(number) is not int or number < 0:
+            raise ValueError(f'a repair round is a whole number from 0, not {number!r}')
+        self.repair_round = number
+
+    def _stage_position(self, task: str) -> int:
+        """How many rounds (repair, when the engine says its round) or calls of this task came before this one."""
+        if task == 'repair' and self.repair_round is not None:
+            return max(0, self.repair_round - 1)
+        return self.stage_calls.get(task, 0)
 
     def _staged_routes(self, kwargs: dict, task: str) -> list[tuple]:
         """The plan's models for this call, in the plan's order, with the stage's output floor. The catalog quality floors
@@ -344,7 +359,7 @@ class RoutedModelGateway:
             requested = int(kwargs.get('max_tokens', 4096))
         have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
         out = []
-        for name in plan.models_for(task, self.stage_calls.get(task, 0), has_images=bool(kwargs.get('images'))):
+        for name in plan.models_for(task, self._stage_position(task), has_images=bool(kwargs.get('images'))):
             model = have.get(name)
             if model is None or not model.option.enabled:
                 raise ModelGatewayError(f'stage routing: {name} is not enabled in the catalog (task {task})')
@@ -965,7 +980,8 @@ class RoutedModelGateway:
             # counted here, once per logical call and never per retry.
             number = self.stage_calls.get(task, 0)
             self.stage_calls[task] = number + 1
-            routes = [(r, k, f'stage routing (owner measurement) for {task}, call #{number + 1}: '
+            said = f' (repair round {self.repair_round})' if task == 'repair' and self.repair_round is not None else ''
+            routes = [(r, k, f'stage routing (owner measurement) for {task}, call #{number + 1}{said}: '
                              + ('planned model' if i == 0 else f'planned escalation #{i} after the earlier model failed'), o)
                       for i, (r, k, _, o) in enumerate(x for x in routes if x[3] is not None)]
         for route, why_not in refused:

@@ -13,17 +13,22 @@ import json
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 from urllib.error import HTTPError
 
 import pytest
 
 from omni_prod import stage_routing as S
-from omni_prod.agentic_repair import ACTION_SCHEMA
+from omni_prod.agentic_repair import ACTION_SCHEMA, AgenticRepairAgent
+from omni_prod.attempt_ledger import TaskTaggedGateway
+from omni_prod.autonomous_agents import RepairAgent
+from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
 from omni_prod.model_catalog import parse_model_catalog
 from omni_prod.model_gateway import ModelGatewayError, OpenAICompatibleGateway
 from omni_prod.model_policy import ModelUsePolicy
 from omni_prod.model_router import RoutingPolicy
+from omni_prod.repository_patch import parse_patch
 from omni_prod.routed_gateway import RoutedModelGateway
 from omni_prod.site_content import page_developer
 from tests.test_stage_routing import OWNER, _Ctx, _on, _stream
@@ -61,7 +66,7 @@ class Wire:
         refused = _refused_parameter(body)
         if refused or isinstance(how, int):
             raise HTTPError(req.full_url, 400 if refused else how, 'refused', {}, io.BytesIO((refused or 'no').encode()))
-        text, stop = ('{"ok": ', how) if how else ('{"ok": true}', 'end_turn')       # a failed answer is cut JSON
+        text, stop = ('{"ok": ', how) if how else (self.answer(), 'end_turn')       # a failed answer is cut JSON
         if body.get('stream'):
             raw = _stream([text], stop=stop, model=body['model'])
         else:
@@ -70,6 +75,9 @@ class Wire:
         resp = io.BytesIO(raw)
         resp.headers = {}
         return _Ctx(resp)
+
+    def answer(self):
+        return '{"ok": true}'
 
     @property
     def models(self):
@@ -96,6 +104,96 @@ def _repair(gw):
 FAILURES = (400, 404, 503, 529, 'refusal', 'schema_enforcement_failed')
 
 
+class _Spec:
+    summary = 'a page'
+
+    def to_dict(self):
+        return {'title': 'T'}
+
+
+class _Step(Wire):
+    """The repairer's own actions, in order; the wire stays as strict as Wire."""
+
+    def __init__(self, *actions, **fail):
+        super().__init__(**fail)
+        self.actions = list(actions)
+
+    def answer(self):
+        return json.dumps(self.actions.pop(0))
+
+
+def _edit(n):
+    return {'action': 'edit', 'edits': [{'path': 'app.py', 'old': f'V = {n}', 'new': f'V = {n + 1}'}], 'files': []}
+
+
+def _repairer(gw):
+    tagged = TaskTaggedGateway(gw, 'repair')
+    return AgenticRepairAgent(tagged, fallback=RepairAgent(tagged), max_steps=6)
+
+
+class TheFirstRepairRound(unittest.TestCase):
+    """The owner asked that Sonnet 5.6 REPAIRS. A round of the real agentic repairer is several calls: read, edit, submit."""
+
+    READ, SUBMIT = {'action': 'read', 'paths': ['app.py']}, {'action': 'submit', 'note': 'fixed'}
+
+    def engine(self, gw, *reports):
+        reports = list(reports)                      # each: what the checks say ('' = pass); the same text twice is no progress
+        executor = SimpleNamespace(execute=lambda **k: ExecutionReport(
+            not reports[0], tuple(AcceptanceFailure('A1', m, 'app.py:1') for m in (reports.pop(0),) if m), 'checked'))
+        return AutonomousProductEngine(architect=SimpleNamespace(create_spec=lambda *a, **k: _Spec()), generator=SimpleNamespace(
+            generate=lambda *a, **k: parse_patch({'files': [{'path': 'app.py', 'content': 'V = 1\n'}]})),
+            repairer=_repairer(gw), executor=executor, max_repair_rounds=3)
+
+    def test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5(self):
+        wire = _Step(self.READ, _edit(1), self.SUBMIT, self.READ, _edit(2), self.SUBMIT)
+        gw = _gateway(wire)
+        with mock.patch.dict('os.environ', {'OMNI_ROUND_PREFLIGHT': '0'}):
+            result = self.engine(gw, 'V is 1', 'V is 2', '').build('a page')
+        self.assertEqual((result.repair_rounds, result.repository['app.py']), (2, 'V = 3\n'))
+        self.assertEqual(wire.models, [S56] * 3 + [O55] * 3)
+        self.assertIn('call #3 (repair round 1)', gw.recorder.records[2].selection_reason)
+
+    def test_the_engines_preflight_fix_is_sonnet_5_6_and_round_one_is_still_sonnet_5_6(self):
+        broken = {'action': 'edit', 'edits': [{'path': 'app.py', 'old': 'V = (', 'new': 'V = 1'}], 'files': []}
+        wire = _Step(broken, self.SUBMIT, _edit(1), self.SUBMIT)
+        gw = _gateway(wire)
+        engine = self.engine(gw, 'V is 1', '')
+        engine.generator.generate = lambda *a, **k: parse_patch({'files': [{'path': 'app.py', 'content': 'V = (\n'}]})
+        result = engine.build('a page')
+        self.assertEqual((result.repair_rounds, result.repository['app.py']), (1, 'V = 2\n'))
+        self.assertEqual(wire.models, [S56] * 4)
+
+    def test_a_failed_call_inside_round_one_falls_back_and_the_next_call_is_sonnet_5_6_again(self):
+        wire = _Step(self.READ, _edit(1), self.SUBMIT)
+        gw = _gateway(wire)
+        repairer = _repairer(gw)
+        S.begin_repair_round(repairer, 1)
+        real, seen = wire.urlopen, []
+
+        def once(req, timeout=None):               # the second Sonnet 5.6 request of the round is overloaded
+            seen.append(json.loads(req.data)['model'])
+            wire.fail = {S56: 529} if seen.count(S56) == 2 and seen[-1] == S56 else {}
+            return real(req, timeout)
+        gw.gateway_factory = lambda ep: OpenAICompatibleGateway(ep, urlopen=once)
+        repairer.repair(spec=_Spec(), repo_summary={'_repository': {'app.py': 'V = 1\n'}}, failures=[{'message': 'x'}])
+        self.assertEqual(wire.models, [S56, S56, S55, S56])
+
+    def test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two(self):
+        gw = _gateway(Wire())
+        repairer = _repairer(gw)
+        for number, model in ((0, S56), (1, S56), (1, S56), (2, O55), (None, O55)):
+            S.begin_repair_round(repairer, number)
+            _repair(gw)
+            self.assertEqual(gw.recorder.records[-1].model, model, number)
+        self.assertEqual(gw.repair_round, 3)
+        fresh = _gateway(Wire())                    # another worker took the build over in round 2
+        S.begin_repair_round(_repairer(fresh), 2)
+        _repair(fresh)
+        self.assertEqual(fresh.recorder.records[-1].model, O55)
+        with self.assertRaises(ValueError):
+            gw.begin_repair_round(-1)
+
+
 class TheRequestThatIsSent(unittest.TestCase):
     def test_the_owners_code_goes_to_opus_5_6_at_medium_with_no_thinking_field(self):
         wire = Wire()
@@ -116,6 +214,11 @@ class TheRequestThatIsSent(unittest.TestCase):
         self.assertEqual(body['output_config'], {'format': {'type': 'json_schema', 'schema': ACTION_SCHEMA}, 'effort': 'low'})
         self.assertEqual((body['max_tokens'], body['stream']), (32000, True))
 
+    def test_a_small_repair_call_leaves_sonnet_5_6_room_to_think_and_the_fallback_keeps_the_stage_floor(self):
+        wire = Wire(claude_sonnet_5_6=404)
+        _gateway(wire).complete_json(system='s', user='u', max_tokens=2000, task='repair')
+        self.assertEqual([(b['model'], b['max_tokens']) for b in wire.bodies], [(S56, 16000), (S55, 8000)])
+
     def test_the_second_repair_the_review_and_the_architecture_are_as_they_were(self):
         wire = Wire()
         gw = _gateway(wire)
@@ -130,7 +233,7 @@ class TheRequestThatIsSent(unittest.TestCase):
 
     def test_the_evidence_states_who_repairs_and_the_one_constant_moves_the_later_repairs(self):
         repair = S.StagePlan(dict(S.MEASUREMENT_PLAN)).evidence()['stages']['repair']       # what is in force today
-        self.assertEqual((repair['models'], repair['then'], repair['after_calls'], repair['model_effort']),
+        self.assertEqual((repair['models'], repair['then'], repair['after_rounds'], repair['model_effort']),
                          ([S.SONNET_5_6, S.SONNET, S.OPUS], [S.OPUS, S.SONNET], 1, {S.SONNET_5_6: 'low'}))
         self.assertEqual(S.repair_stage(S.LATER_REPAIR_MODEL), S.MEASUREMENT_PLAN['repair'])
         wire = Wire(claude_opus_5_6=529)                                                    # the move, if he orders it
