@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "AGENTS.md",
  "deleted_sha256": "77412f4951eaee9419e8dff87898bd803da3d7e353d12bc68a8b6c47d1f4751a",
- "reason": "Three lines of law 5 are replaced: 'thirty-two parallel shards' becomes 'thirty-six', 'negative-controls (1) to negative-controls (32)' becomes '(36)', and 'the thirty-two checks negative-controls (1) to (32) should be required' becomes thirty-six and (36); the history sentence gains the entry of 2026-12-21 (PR #885). Nothing else changes.",
+ "reason": "Four lines of law 5 are replaced: 'thirty-two parallel shards' becomes 'thirty-six', 'negative-controls (1) to negative-controls (32)' becomes '(36)', and 'the thirty-two checks negative-controls (1) to (32) should be required' becomes thirty-six and (36); the fourth is the history sentence, which gains the entry of 2026-12-21 (PR #885). Nothing else changes.",
  "pr": "885",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "not signed: pending a separate reviewer of the exact head"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head a4986806 (2026-12-22)."
 }

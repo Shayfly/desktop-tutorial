@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": ".github/workflows/v24-ci.yml",
  "deleted_sha256": "fc4623ca1126da9626a3f450a55ffc3b94615eb576ecf1c148ded4fd3949d9c7",
- "reason": "Two lines are replaced: the matrix list of the negative-controls job gains the entries 33 to 36 (every old entry stays) and NC_SHARD changes its divisor from /32 to /36 so that it matches the matrix. Nothing else changes.",
+ "reason": "Two lines are replaced: the matrix list of the negative-controls job gains the entries 33 to 36 (every old entry stays) and NC_SHARD changes its divisor from /32 to /36 so that it matches the matrix. Two comment lines with the history of this change are added above the 2026-11-30 entry; nothing else changes.",
  "pr": "885",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "not signed: pending a separate reviewer of the exact head"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head a4986806 (2026-12-22)."
 }
