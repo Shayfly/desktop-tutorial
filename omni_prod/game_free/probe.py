@@ -663,6 +663,12 @@ SHOT_PREFIX = 'OMNI_FREE_GAME_SHOT '
 PLAYTEST_FLOOR_TOLERANCE = 0.10        # of the band's height: feet this far outside the band are reported (the declared band is a request, not a measurement)
 PLAYTEST_FLOOR_FRESH_MS = 600          # a picture not drawn in this long is not on the screen now
 PLAYTEST_FLOOR_ROWS = 6
+PLAYTEST_PREFIX = 'OMNI_FREE_GAME_PLAYTEST '        # the pass's own result, on a line of its own AFTER the measurement's result line (2026-12-22)
+PLAYTEST_START = 'OMNI_FREE_GAME_PLAYTEST_START'     # printed (flushed) once the measurement is complete: everything after it belongs to the pass
+SANDBOX_STEP_SECONDS = 150                          # omni_prod/sandbox_service.py: the browser profile's timeout; the measurement and the pass share it
+PLAYTEST_BUDGET_SECONDS = 120                       # seconds from the script's start until the pass is given up (a margin of 30 s for the start and the end of the sandbox)
+PLAYTEST_MIN_SECONDS = 15                           # less than this left after the measurement: the pass is not started
+PLAYTEST_OP_MS = 8_000                              # one page operation of the pass
 _DRAW_HOOK = """(() => { const P = CanvasRenderingContext2D.prototype, orig = P.drawImage; window.__draws = {};
   P.drawImage = function (img, ...a) { try { const cv = typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement && img !== this.canvas, src = cv ? 'canvas' : img && (img.currentSrc || img.src || '');
     if (src && src.slice(0, 5) !== 'data:' && (cv ? img.width : img.naturalWidth)) { const nw = cv ? img.width : img.naturalWidth, nh = cv ? img.height : img.naturalHeight; let sx = 0, sy = 0, sw = nw, sh = nh, dx, dy, dw, dh;
@@ -738,6 +744,7 @@ def playtest(browser, url: str, art: dict | None = None) -> dict:
         out['info'].append({'kind': kind, 'message': message})
     ctx = browser.new_context(viewport=PHONE, has_touch=True, is_mobile=True, device_scale_factor=1)
     page = ctx.new_page()
+    page.set_default_timeout(PLAYTEST_OP_MS)
     errors: list[str] = []
     page.on('pageerror', lambda e: errors.append(str(e)[:300]))
     page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
@@ -864,7 +871,7 @@ def _read_art(directory: str) -> dict | None:
         return None
 
 
-def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True, play: bool = False) -> dict:
+def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True, play: bool = False, on_measured=None) -> dict:
     """Play the page in `directory` on every pass (or only the named ones). A game with pictures next to it is served over HTTP."""
     server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
     if (Path(directory) / 'assets').is_dir():
@@ -880,7 +887,10 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = Tr
                     f, m = _run(browser, url, phone=phone, sideways=sideways, where=where, bot=bot)
                     findings += f
                     measures[where] = m
-                if play:
+                skip = on_measured({'ok': not findings, 'findings': findings, 'measures': measures}) if (play and on_measured) else None   # the measurement is complete: the caller may print it now
+                if play and skip:
+                    measures['playtest'] = {'status': 'NOT_RUN', 'reason': str(skip)[:300], 'info': [], 'measures': {}}
+                elif play:
                     measures['playtest'] = _playtest_safely(browser, url, _read_art(directory))         # information only: never in `findings`
             finally:
                 browser.close()
@@ -1206,16 +1216,68 @@ def missing_save(request: str, result: dict) -> list[dict]:
 
 RESULT_PREFIX = 'OMNI_FREE_GAME_PROBE '
 _FUTURE = 'from __future__ import annotations\n'
+
+
+def sandbox_main(play: bool, *, started: float | None = None, budget: float = PLAYTEST_BUDGET_SECONDS, probe=None, emit=None, exit_now=None) -> None:
+    """What the sandbox runs (the game is the working directory). Without the pass: one measurement and ONE result line, as before. With it (2026-12-22): the
+    measurement's result line is printed and flushed the moment the measurement is complete, then PLAYTEST_START, then the pass runs under its own clock (the budget
+    is counted from `started`; the pass is not started when PLAYTEST_MIN_SECONDS are not left, and a watchdog gives it up and ends the process with exit 0 when the
+    budget runs out), then the pictures, the pass's result on a line of its own, and the measurement's result line AGAIN last (the sandbox keeps the tail of stdout)."""
+    import threading
+    import time
+    started = time.monotonic() if started is None else started
+    exit_now = exit_now or os._exit
+    lock = threading.Lock()
+    gate = threading.Lock()                 # who finishes the run: the watchdog or the pass (only one of them does)
+    state = {'over': False}
+
+    def out(line: str) -> None:
+        with lock:
+            (emit or (lambda text: print(text, flush=True)))(line)
+    if not play:
+        out(RESULT_PREFIX + json.dumps(probe('.') if probe else probe_dir('.'), ensure_ascii=False))
+        return
+    timer: list = []
+
+    def give_up() -> None:
+        with gate:
+            first, state['over'] = not state['over'], True
+        if first:
+            out(PLAYTEST_PREFIX + json.dumps({'status': 'NOT_RUN', 'reason': f'the pass did not finish within {budget:.0f} s of the start; it was given up', 'info': [], 'measures': {}}))
+            exit_now(0)
+
+    def measured(first: dict) -> str | None:
+        out(RESULT_PREFIX + json.dumps(first, ensure_ascii=False))
+        out(PLAYTEST_START)
+        left = budget - (time.monotonic() - started)
+        if left < PLAYTEST_MIN_SECONDS:
+            return f'only {max(0.0, left):.0f} s were left after the measurement (the pass needs {PLAYTEST_MIN_SECONDS})'
+        timer.append(threading.Timer(left, give_up))
+        timer[0].daemon = True
+        timer[0].start()
+        return None
+    result = (probe or probe_dir)('.', play=True, on_measured=measured)
+    if timer:
+        timer[0].cancel()
+    with gate:
+        first, state['over'] = not state['over'], True
+    if not first:
+        return
+    pt = (result.get('measures') or {}).pop('playtest', None)
+    shots = (pt.pop('shots', None) if isinstance(pt, dict) else None) or {}
+    for name, b64 in shots.items():          # one picture a line, BEFORE the lines that must come through whole
+        out(SHOT_PREFIX + json.dumps({'name': name, 'b64': b64}))
+    out(PLAYTEST_PREFIX + json.dumps(pt if isinstance(pt, dict) else {'status': 'NOT_RUN', 'reason': 'the pass returned nothing', 'info': [], 'measures': {}}, ensure_ascii=False))
+    out(RESULT_PREFIX + json.dumps(result, ensure_ascii=False))
+
+
 _MAIN = '''
 
 if __name__ == '__main__':      # staged into the sandbox: the game is the working directory
-    import json as _json
     import sys as _sys
-    _r = probe_dir('.', play=True) if 'playtest' in _sys.argv[1:] else probe_dir('.')
-    for _name, _b64 in ((_r.get('measures', {}).get('playtest') or {}).pop('shots', None) or {}).items():      # one picture a line, BEFORE the result line (the sandbox keeps the tail of stdout)
-        print(SHOT_PREFIX + _json.dumps({'name': _name, 'b64': _b64}))
-    print(%r + _json.dumps(_r, ensure_ascii=False))
-''' % RESULT_PREFIX
+    _budget = [a[7:] for a in _sys.argv[1:] if a.startswith('budget=')]
+    sandbox_main('playtest' in _sys.argv[1:], **({'budget': float(_budget[0])} if _budget else {}))
+'''
 
 
 def sandbox_script() -> str:
@@ -1254,7 +1316,28 @@ def parse_result(stdout: str) -> dict | None:
             try:
                 out = json.loads(line[len(RESULT_PREFIX):])
             except ValueError:
-                return None
+                continue                # a cut or partial line is not a result: the complete copy printed earlier (with the pass on) is
             return out if (isinstance(out, dict) and isinstance(out.get('ok'), bool) and isinstance(out.get('findings'), list)
                            and isinstance(out.get('measures'), dict)) else None
+    return None
+
+
+def playtest_started(stdout: str) -> bool:
+    """The measurement was complete (and printed) before the pass began: only then may a process that did not end well still hand over its result."""
+    return PLAYTEST_START in (stdout or '').splitlines()
+
+
+def parse_playtest(stdout: str) -> dict | None:
+    """The pass's own result line, or None when there is none. A line that is cut, not JSON or of another shape is NOT_RUN with the reason, never an exception."""
+    for line in reversed((stdout or '').splitlines()):
+        if not line.startswith(PLAYTEST_PREFIX):
+            continue
+        try:
+            row = json.loads(line[len(PLAYTEST_PREFIX):])
+        except ValueError:
+            continue
+        if (isinstance(row, dict) and row.get('status') in ('done', 'NOT_RUN') and isinstance(row.get('info'), list) and isinstance(row.get('measures'), dict)
+                and all(isinstance(i, dict) for i in row['info'])):
+            return row
+        return {'status': 'NOT_RUN', 'reason': 'the pass returned a result of a shape that is not understood', 'info': [], 'measures': {}}
     return None

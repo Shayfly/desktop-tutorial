@@ -89,12 +89,12 @@
   },
   {
    "id": "NCS5",
-   "what": "the pictures stay in the result line (it can outgrow what the sandbox keeps)",
+   "what": "the pictures stay in the pass's result line (it can outgrow what the sandbox keeps)",
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": ".pop('shots', None) or {}).items():",
-     "new": ".get('shots', None) or {}).items():"
+     "old": "shots = (pt.pop('shots', None) if isinstance(pt, dict) else None) or {}",
+     "new": "shots = (pt.get('shots', None) if isinstance(pt, dict) else None) or {}"
     }
    ],
    "targets": [
