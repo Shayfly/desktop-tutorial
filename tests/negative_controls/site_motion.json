@@ -1,0 +1,731 @@
+{
+ "pr": "site-motion-pack-1",
+ "sha256": [
+  "omni_prod/site_motion.py",
+  "omni_prod/section_library/__init__.py",
+  "omni_prod/site_content/agents.py",
+  "omni_prod/site_content/__init__.py",
+  "omni_prod/site_content/render.py",
+  "omni_prod/visual_qa.py",
+  "tests/test_site_motion.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an unknown OMNI_SITE_MOTION value silently means off instead of raising",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "        raise ValueError(f'{SITE_MOTION_FLAG} must be one of {list(SITE_MOTION_MODES)}, not {raw!r}')\n    return raw",
+     "new": "        return 'off'\n    return raw"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_fails_the_owners_install_and_not_a_customers",
+    "test_an_unknown_value_raises_and_never_defaults",
+    "test_it_reads_the_process_environment_when_none_is_given"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the account is not checked: any customer's site gets the pack when the flag is on",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "    if not owner_account(account_id):\n        return False\n    return site_motion_mode(env) != 'off'",
+     "new": "    return site_motion_mode(env) != 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_fails_the_owners_install_and_not_a_customers",
+    "test_a_typo_fails_the_owners_build_only_never_a_customers",
+    "test_it_is_off_by_default_and_for_every_account",
+    "test_it_reads_the_process_environment_when_none_is_given",
+    "test_the_route_carries_the_decision_by_account",
+    "test_the_routes_evidence_says_the_pack_was_on_only_when_it_was"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the route decision ignores the account: every route asks for the pack",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    route.motion_pack = motion_pack\n",
+     "new": "    route.motion_pack = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_fails_the_owners_install_and_not_a_customers",
+    "test_the_route_carries_the_decision_by_account",
+    "test_the_routes_evidence_says_the_pack_was_on_only_when_it_was"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the render keyword is built even when the route did not ask for the pack",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "    return {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}",
+     "new": "    return {'motion_pack': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_route_asks_for_the_pack_only_when_the_owners_flag_set_it",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the counter marker is written on a page without the pack",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    if not c.get('motion_pack'):\n        return ''\n    from .. import site_motion as SM\n    return SM.count_attr(value)",
+     "new": "    from .. import site_motion as SM\n    return SM.count_attr(value)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_hero_panels_row_counts_its_numbers_too_when_the_direction_merges_it_into_the_strip",
+    "test_the_library_page_with_the_pack_differs_from_main_only_by_the_pack",
+    "test_the_library_pages_equal_what_main_built"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a bare year (or a phone, or a Hebrew year) is counted up",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "or (not suffix and ',' not in digits and len(digits) >= 4)",
+     "new": "or False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_counter_marks_only_the_numbers_of_the_sheet_the_strip_prints_and_keeps_their_text",
+    "test_everything_else_stays_still"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a number followed by words or a range is counted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "([%+]?)$')",
+     "new": "([%+]?)')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_everything_else_stays_still"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the page's own text is not written back when the count ends",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "el.removeAttribute(\"data-tick\");el.textContent=txt;st(el,\"done\")}",
+     "new": "el.removeAttribute(\"data-tick\");st(el,\"done\")}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_script_never_replaces_the_pages_text_while_counting_and_marks_the_state"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a number on the first screen counts like the others instead of being done at once",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "if(seen(el))st(el,\"done\");else{",
+     "new": "if(false)st(el,\"done\");else{"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_script_never_replaces_the_pages_text_while_counting_and_marks_the_state"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the pack's rules apply under reduced motion",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "return ('@media (prefers-reduced-motion:no-preference){'",
+     "new": "return ('@media all{'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the pack's script runs under reduced motion",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "'if(w.matchMedia&&w.matchMedia(\"(prefers-reduced-motion: reduce)\").matches||!(\"IntersectionObserver\" in w)){A.call(cs,function(el){st(el,\"done\")});return}'",
+     "new": "'if(!(\"IntersectionObserver\" in w)){A.call(cs,function(el){st(el,\"done\")});return}'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only",
+    "test_the_script_never_replaces_the_pages_text_while_counting_and_marks_the_state"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a section of cards fades in whole instead of item by item",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "        staggered = any(k in part.split('</section>', 1)[0] for k in STAGGER_MARKERS)",
+     "new": "        staggered = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_section_of_cards_arrives_item_by_item_and_the_others_fade_in_whole"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the stylesheet alone hides the items (before the script armed the section)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "'[data-mp-armed] [data-mp-i]:not([data-mp-in]){opacity:0;",
+     "new": "'[data-mp-i]:not([data-mp-in]){opacity:0;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_an_inner_page_has_no_hero_so_it_gets_no_zoom_and_the_home_page_does",
+    "test_nothing_is_hidden_by_the_stylesheet_alone",
+    "test_the_render_of_a_site_carries_the_pack_on_every_path_of_render_site",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the zoom is written for a page with no hero picture",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "SM.css(hero_picture=bool(c[\"hero\"].get(\"image\")) and not inner)",
+     "new": "SM.css(hero_picture=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_an_inner_page_has_no_hero_so_it_gets_no_zoom_and_the_home_page_does",
+    "test_no_hero_picture_no_ken_burns",
+    "test_the_library_page_with_the_pack_differs_from_main_only_by_the_pack"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "an inner page of a multi-page site (no hero) gets the zoom rule",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": ".get(\"image\")) and not inner)",
+     "new": ".get(\"image\")))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_an_inner_page_has_no_hero_so_it_gets_no_zoom_and_the_home_page_does"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the zoom is written as a transform over the GSAP parallax",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "@keyframes mp-kb{from{scale:1}to{scale:1.08}}",
+     "new": "@keyframes mp-kb{from{transform:scale(1)}to{transform:scale(1.08)}}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_zoom_uses_the_scale_property_so_it_composes_with_the_parallax_transform"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the zoom keeps running while the page is hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "'html[data-mp-hidden] .hero-bg .hero-img,html[data-mp-hidden] .panel--photo>.panel-photo{animation-play-state:paused}') if hero_picture else ''",
+     "new": "'') if hero_picture else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_zoom_uses_the_scale_property_so_it_composes_with_the_parallax_transform"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a focused button gets no lift (a keyboard user is left out)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "'.btn:focus-visible{transform:translateY(-2px)}'",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_keyboard_user_gets_the_lift_a_mouse_gets"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "an item is watched only when all of it shows (a long group never does)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "{threshold:0}",
+     "new": "{threshold:1}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "an item that is already above the screen when the observer reports stays hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "if(!x.isIntersecting&&x.boundingClientRect.top>=0)return;",
+     "new": "if(!x.isIntersecting)return;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a revealed item is never marked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "it.setAttribute(\"data-mp-in\",\"\");",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the count has no end of its own (the 1.8 s timer)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "setTimeout(done,1800);",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the ticker runs up to twice the real number",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "end*(1-Math.pow(1-p,3))",
+     "new": "2*end*(1-Math.pow(1-p,3))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a section on the screen at the first scroll is armed too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "if(!its.length||sec.getBoundingClientRect().top<w.innerHeight)return;",
+     "new": "if(!its.length)return;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the count does not stop when it reaches the number",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "if(p>=1){done();return}",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the cards are not among the repeated items",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "ITEM_SELECTOR = '.cards>.card,",
+     "new": "ITEM_SELECTOR = '"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden",
+    "test_the_motion_walks_end_visible_covers_the_staggered_items_too"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the pack is left out of the render of the site's single page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "hero_art=hero_art, design_css=design_css, motion_pack=motion_pack)\n        return Rendered(html, skipped)",
+     "new": "hero_art=hero_art, design_css=design_css)\n        return Rendered(html, skipped)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_render_of_a_site_carries_the_pack_on_every_path_of_render_site",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the pack is left out of the content of a multi-page site",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "hero_art=hero_art, motion_pack=motion_pack)\n    try:\n        plan = SP.resolve",
+     "new": "hero_art=hero_art)\n    try:\n        plan = SP.resolve"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_an_inner_page_has_no_hero_so_it_gets_no_zoom_and_the_home_page_does",
+    "test_the_render_of_a_site_carries_the_pack_on_every_path_of_render_site",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the pack is left out of render() of the one page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "hero_art=hero_art, motion_pack=motion_pack)\n    try:\n        return L.page(",
+     "new": "hero_art=hero_art)\n    try:\n        return L.page("
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_counter_marks_only_the_numbers_of_the_sheet_the_strip_prints_and_keeps_their_text",
+    "test_a_section_of_cards_arrives_item_by_item_and_the_others_fade_in_whole",
+    "test_the_render_of_a_site_carries_the_pack_on_every_path_of_render_site",
+    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "to_library ignores the pack",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if motion_pack:                 # 2026-12-21",
+     "new": "    if False:                 # 2026-12-21"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_counter_marks_only_the_numbers_of_the_sheet_the_strip_prints_and_keeps_their_text",
+    "test_a_section_of_cards_arrives_item_by_item_and_the_others_fade_in_whole",
+    "test_an_inner_page_has_no_hero_so_it_gets_no_zoom_and_the_home_page_does",
+    "test_the_render_of_a_site_carries_the_pack_on_every_path_of_render_site",
+    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the multi-page render of the agents leaves the pack out",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "design_css=design_css,\n                         **_pack(route))",
+     "new": "design_css=design_css)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_render_call_of_the_site_content_agents_carries_the_route_decision",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the generator's single-page render leaves the pack out",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "hero_art=hero_art_of(route), **_pack(route),\n",
+     "new": "hero_art=hero_art_of(route),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_render_call_of_the_site_content_agents_carries_the_route_decision",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the repair re-render leaves the pack out",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "placement=route.placement, **_pack(route),\n",
+     "new": "placement=route.placement,\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_every_render_call_of_the_site_content_agents_carries_the_route_decision"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "the numbers strip carries no counter marker",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "<dd{_count(c, value)}>{e(value)}</dd></div>' for value, label in stats_shown(c))",
+     "new": "<dd>{e(value)}</dd></div>' for value, label in stats_shown(c))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_counter_marks_only_the_numbers_of_the_sheet_the_strip_prints_and_keeps_their_text"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the hero panel's merged row carries no counter marker",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "<dd{_count(c, v)}>{e(v)}</dd></div>' for v, k in row",
+     "new": "<dd>{e(v)}</dd></div>' for v, k in row"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_hero_panels_row_counts_its_numbers_too_when_the_direction_merges_it_into_the_strip"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the page does not carry the pack's script",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "f'{SM.SCRIPT if pack else \"\"}'",
+     "new": "f''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_an_inner_page_has_no_hero_so_it_gets_no_zoom_and_the_home_page_does",
+    "test_the_render_of_a_site_carries_the_pack_on_every_path_of_render_site",
+    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only",
+    "test_the_site_content_agents_pass_the_decision_on_to_the_render"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the sections are not marked item by item or whole",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "body = SM.mark_sections(body)",
+     "new": "body = body.replace('<section class=\"section', '<section data-reveal class=\"section')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_section_of_cards_arrives_item_by_item_and_the_others_fade_in_whole"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the route's evidence does not say the pack was on",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        if self.motion_pack:            # OMNI_SITE_MOTION=owner",
+     "new": "        if False:            # OMNI_SITE_MOTION=owner"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_routes_evidence_says_the_pack_was_on_only_when_it_was"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "visual_qa's walk does not look at the staggered items (STATE)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "return {reveal: [...document.querySelectorAll('[data-reveal],[data-stagger] .cards>.card,[data-stagger] .svc-list>li,[data-stagger] .steps>li,[data-stagger] .price-group')].map(eff),",
+     "new": "return {reveal: [...document.querySelectorAll('[data-reveal]')].map(eff),"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_motion_walks_end_visible_covers_the_staggered_items_too"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "visual_qa's walk names the wrong elements (NAMES)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "NAMES = r\"\"\"() => [...document.querySelectorAll('[data-reveal],[data-stagger] .cards>.card,[data-stagger] .svc-list>li,[data-stagger] .steps>li,[data-stagger] .price-group')]",
+     "new": "NAMES = r\"\"\"() => [...document.querySelectorAll('[data-reveal]')]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_motion_walks_end_visible_covers_the_staggered_items_too"
+   ]
+  }
+ ]
+}

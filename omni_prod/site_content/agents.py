@@ -624,11 +624,18 @@ def _site_kind(route) -> str | None:
     return getattr(route, 'site_kind', None)
 
 
+def _pack(route) -> dict:
+    """The motion pack's keyword for a render: {'motion_pack': True} on the owner's flagged build, {} for every other build (the render call is then
+    exactly the one main makes)."""
+    return {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
+
+
 def _render_site(doc, sheet, route, design_css=None):
     return R.render_site(doc, sheet, route.contract, site_kind=_site_kind(route), expect_fp=route.contract_fp,
                          direction=route.direction, year=route.year, outline_titles=route.outline_titles,
                          legal=route.domain is not None, placement=route.placement, order=route.order,
-                         windows=route.windows, hero_art=hero_art_of(route), design_css=design_css)
+                         windows=route.windows, hero_art=hero_art_of(route), design_css=design_css,
+                         **_pack(route))
 
 
 def _developer(core):
@@ -974,7 +981,7 @@ class ContentSiteGenerator:
     def _render(self, doc, sheet, route, design_css=None):
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
-                        placement=route.placement, hero_art=hero_art_of(route),
+                        placement=route.placement, hero_art=hero_art_of(route), **_pack(route),
                         order=route.order, windows=route.windows, design_css=design_css)
 
     def _render_site(self, doc, sheet, route, design_css=None):
@@ -1260,7 +1267,7 @@ class ContentSiteRepairer:
             site = (_render_site(doc, sheet, route, design_css) if _site_kind(route) is not None else R.Rendered(*R.render(
                 doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                 year=route.year, outline_titles=route.outline_titles, order=route.order,
-                windows=route.windows, legal=route.domain is not None, placement=route.placement,
+                windows=route.windows, legal=route.domain is not None, placement=route.placement, **_pack(route),
                 hero_art=hero_art_of(route), design_css=design_css)))
             html = site.html
             before = getattr(core, 'site_rendered', None)

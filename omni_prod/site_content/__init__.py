@@ -259,6 +259,8 @@ class Route:
     site_why: str | None = None
     # the website crew's design brief (OMNI_SITE_CREW=owner): the hero's drawing; None unless the art director set it
     hero_art: str | None = None
+    # 2026-12-21 (OMNI_SITE_MOTION=owner, the owner's account): the page gets the motion pack (site_motion.py); False for every other build
+    motion_pack: bool = False
     # the owner's account with OMNI_SITE_ART=owner (site_art.py; the owner, 2026-12-21: no picture is drawn in code): the hero has no line-art panel.
     # False for every other account and with the flag off, which keep the direction's drawing.
     no_line_art: bool = False
@@ -276,6 +278,8 @@ class Route:
             out.update(site_kind=self.site_kind, site_why=self.site_why)
         if self.hero_art is not None:
             out['hero_art'] = self.hero_art
+        if self.motion_pack:            # OMNI_SITE_MOTION=owner: the build's evidence says the pack was on (no key at all for any other build)
+            out['motion_pack'] = True
         if self.no_line_art:
             out['no_line_art'] = True
         return out
@@ -489,7 +493,10 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
     crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
     crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
+    from ..site_motion import site_motion_enabled
+    motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
+    route.motion_pack = motion_pack
     if route.route != ROUTE:
         core.site_route = route
         _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,

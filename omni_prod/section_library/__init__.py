@@ -449,7 +449,7 @@ def hero(c: dict, tone: str, direction: str, merge_stats: bool = False) -> str:
     if merge_stats:
         # elegant (round 2): the panel figure and the numbers strip are one row in the first screen, not two bands
         row = ([(h['panel_figure'], h.get('panel_caption', ''))] if h.get('panel_figure') else []) + stats_shown(c)
-        figure = '<dl class="panel-stats">' + ''.join(f'<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>' for v, k in row) + '</dl>'
+        figure = '<dl class="panel-stats">' + ''.join(f'<div><dt>{e(k)}</dt><dd{_count(c, v)}>{e(v)}</dd></div>' for v, k in row) + '</dl>'
     if h.get('video'):          # warehouse 137: page() checked the video and computed the card's opacity (_scrim)
         return _hero_video(c, h, copy, facts, figure)
     if c.get('placement') in ('full', 'fixed') and h.get('image'):
@@ -499,8 +499,16 @@ def stats_shown(c: dict) -> list:
     return [(v, label) for v, label in c.get('stats') or () if v != figure]
 
 
+def _count(c: dict, value: str) -> str:
+    """The motion pack's counter marker on a numbers-strip value (site_motion.count_attr); '' for every build without the pack."""
+    if not c.get('motion_pack'):
+        return ''
+    from .. import site_motion as SM
+    return SM.count_attr(value)
+
+
 def stats(c: dict, tone: str) -> str:
-    items = ''.join(f'<div class="stat"><dt>{e(label)}</dt><dd>{e(value)}</dd></div>' for value, label in stats_shown(c))
+    items = ''.join(f'<div class="stat"><dt>{e(label)}</dt><dd{_count(c, value)}>{e(value)}</dd></div>' for value, label in stats_shown(c))
     label = c.get('stats_label') or f'{c["name"]} במספרים'
     return f'<section class="stats" aria-label="{ea(label)}"><div class="wrap"><dl>{items}</dl></div></section>'
 
@@ -1067,8 +1075,14 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
         # no hero photo and no brand image: the page's first image is the first one the browser meets -- not deferred.
         # With a brand image in the header THAT is the first image (eager); G4 allows one, every later one is lazy.
         body = body.replace(' loading="lazy"', ' loading="eager"', 1)
+    pack = bool(c.get('motion_pack'))          # the owner's motion pack (site_motion.py); absent for every other account: nothing below changes
+    if pack:
+        from .. import site_motion as SM
     if motion == 'scroll':
-        body = body.replace('<section class="section', '<section data-reveal class="section')   # the sections after the hero fade in
+        if pack:
+            body = SM.mark_sections(body)      # a section of repeated items arrives item by item, any other fades in whole
+        else:
+            body = body.replace('<section class="section', '<section data-reveal class="section')   # the sections after the hero fade in
     script, locked = page_fonts(contract)
     if locked is not None:
         single = locked['display']['weights'] == [400]
@@ -1088,6 +1102,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
               f'{HV.SCRIPT if "data-hero-video" in body else ""}'
               f'{OR.script_tags(OR.MENU) if has_menu else ""}'
               f'{OR.script_tags(OR.MOTION) if motion == "scroll" else ""}'
+              f'{SM.SCRIPT if pack else ""}'
               f'{OR.script_tags(OR.MAP) if c.get("map") and "contact" in rendered else ""}')
     T.check_headings(markup, script)            # a heading longer than its script's limit raises (warehouse 129)
     classes = {k for m in re.findall(r'class="([^"]*)"', markup) for k in m.split()}
@@ -1101,7 +1116,8 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'<meta property="og:type" content="website"><meta property="og:locale" content="{T.script(script)["og_locale"]}">'
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
             f'{LP.head_links() if c.get("brand_kit") else ""}'
-            f'{font_links(contract)}<style>{contract["css"]}\n{purge(library_css, classes, attrs) if PURGE else library_css}{channel_css}{crew_css}</style>'
+            f'{font_links(contract)}<style>{contract["css"]}\n{purge(library_css, classes, attrs) if PURGE else library_css}{channel_css}{crew_css}'
+            f'{SM.css(hero_picture=bool(c["hero"].get("image")) and not inner) if pack else ""}</style>'
             f'{OR.style_tags(OR.MENU_CSS) if has_menu else ""}'
             f'{"" if inner else _schema(c)}')            # the business's structured data is said once, on the home page
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'

@@ -1,0 +1,12 @@
+{
+ "_about": "sha256 of the pages main builds (origin/main 860535dec25f4a74dbf9c519f9efedf54ee4bed5, before the motion pack) for the library variants and for the owner's production law-firm row; tests/test_site_motion.py::TestOtherAccountsAreMain requires every build without the pack to still equal them. Written once from main, never regenerated from this branch.",
+ "main_sha": "860535dec25f4a74dbf9c519f9efedf54ee4bed5",
+ "library_pages": {
+  "plain": "d6e3c011a4f40342c2459e1da3eaf079994e0386022892b594582e7fb7b581b3",
+  "scroll": "0fce2b54d9707ed7a5da9bbe78a3bb8f695314033f44a85a21ac41d3531520b7",
+  "scroll_hero_full": "0d1eaa29e4d30c5650f56248f81b81b6c41b713f4db81be020f8bb3100c6d677",
+  "scroll_hero_fixed": "679a68c9393a89592ef537e24593a623ee0ebf98f49439ba7e664380e38ed05b",
+  "scroll_hero_None": "221d5c75e15da7d902e9b63cecac92b2fa15ba25937af4be6e67d5d3fc384cc5"
+ },
+ "production_row_render": "5e7d2f15eeba4ce7a27d9132509835296ea49a89401aa5a5ee4419c9aca570d4"
+}
