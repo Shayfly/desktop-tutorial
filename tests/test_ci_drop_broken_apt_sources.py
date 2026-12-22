@@ -127,7 +127,7 @@ class Workflows(unittest.TestCase):
                 for step in job.get('steps', []):
                     run_text = str(step.get('run', ''))
                     # a backslash continuation is one command line; echo lines and comments only MENTION an install
-                    lines = [ln.strip() for ln in run_text.replace('\\\n', ' ').splitlines()]
+                    lines = [re.sub(r'\s+', ' ', ln).strip() for ln in run_text.replace('\\\n', ' ').splitlines()]   # the indentation of the next line is no part of the command
                     hit_at = next((i for i, ln in enumerate(lines)
                                    if not ln.startswith(('#', 'echo ')) and re.search(r'playwright install|apt-get update', ln)),
                                   None)
