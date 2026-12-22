@@ -354,7 +354,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame"
+    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame::test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was"
    ],
    "expect_failed": [
     "test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was"
@@ -375,7 +375,7 @@
    ],
    "targets": [
     "tests/test_game_free_playtest.py::ThePassNeverBreaksTheProbe",
-    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame"
+    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame::test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was"
    ],
    "expect_failed": [
     "test_a_context_that_cannot_be_opened_leaves_the_verdict_of_the_probe_as_it_was",
@@ -420,6 +420,171 @@
    ],
    "expect_failed": [
     "test_the_art_file_travels_only_when_the_playtest_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP21",
+   "what": "the measurement's result line is not printed before the pass starts",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        out(RESULT_PREFIX + json.dumps(first, ensure_ascii=False))\n        out(PLAYTEST_START)",
+     "new": "        out(PLAYTEST_START)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheSandboxMain",
+    "tests/test_game_free_playtest_browser.py::ThePassThatBreaksIsNotAFailureOfTheGame::test_a_game_that_locks_up_during_the_pass_ends_by_itself_with_the_measurement_and_a_pass_that_is_not_run"
+   ],
+   "expect_failed": [
+    "test_a_measurement_that_left_no_time_starts_no_pass_and_says_why",
+    "test_a_pass_that_is_still_running_when_its_time_is_over_is_given_up_with_the_measurement_already_printed",
+    "test_the_measurement_is_printed_first_then_the_start_then_the_pictures_the_pass_and_the_measurement_again",
+    "test_a_game_that_locks_up_during_the_pass_ends_by_itself_with_the_measurement_and_a_pass_that_is_not_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP22",
+   "what": "the pass has no clock of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        timer.append(threading.Timer(left, give_up))\n        timer[0].daemon = True\n        timer[0].start()\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheSandboxMain"
+   ],
+   "expect_failed": [
+    "test_a_pass_that_is_still_running_when_its_time_is_over_is_given_up_with_the_measurement_already_printed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP23",
+   "what": "a pass is started when no time is left for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if left < PLAYTEST_MIN_SECONDS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheSandboxMain"
+   ],
+   "expect_failed": [
+    "test_a_measurement_that_left_no_time_starts_no_pass_and_says_why"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP24",
+   "what": "a process that died while the pass ran fails the probe",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        pass_ran_alone = playtest and code != 0 and P.playtest_started(stdout)",
+     "new": "        pass_ran_alone = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::ThePassCannotCostTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_failing_measurement_fails_the_build_the_same_way_whatever_happened_to_the_pass",
+    "test_a_pass_that_was_killed_for_time_after_the_measurement_is_not_run_and_the_build_is_what_it_was"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP25",
+   "what": "a process that ended before the pass began keeps its result",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    return PLAYTEST_START in (stdout or '').splitlines()",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::ThePassCannotCostTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_process_that_ended_before_the_pass_began_is_what_it_always_was"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP26",
+   "what": "a cut result line stops the search for the whole one before it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            except ValueError:\n                continue                # a cut or partial line",
+     "new": "            except ValueError:\n                return None             # a cut or partial line"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::ThePassCannotCostTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_partial_last_result_line_is_not_a_result_and_the_whole_one_before_it_is"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP27",
+   "what": "a pass line of another shape is taken as the pass",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if (isinstance(row, dict) and row.get('status') in ('done', 'NOT_RUN') and isinstance(row.get('info'), list)",
+     "new": "        if (isinstance(row, dict) and True and isinstance(row.get('info'), list)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::ThePassCannotCostTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_pass_with_no_line_a_cut_line_or_a_line_of_another_shape_is_not_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP28",
+   "what": "a shots field of another shape raises into the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        except Exception as exc:        # noqa: BLE001 -- evidence only: a shape",
+     "new": "        except KeyError as exc:        # noqa: BLE001 -- evidence only: a shape"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::ThePassCannotCostTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_shots_field_of_another_shape_is_written_down_and_never_raised"
    ],
    "envs": [
     "browser"

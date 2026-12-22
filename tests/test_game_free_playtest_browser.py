@@ -87,16 +87,26 @@ class ThePicturesAreTaken(unittest.TestCase):
         lines = done.stdout.splitlines()
         self.assertEqual(done.returncode, 0, done.stderr[-500:])
         shot_lines = [i for i, line in enumerate(lines) if line.startswith(P.SHOT_PREFIX)]
-        result_line = [i for i, line in enumerate(lines) if line.startswith(P.RESULT_PREFIX)]
+        result_lines = [i for i, line in enumerate(lines) if line.startswith(P.RESULT_PREFIX)]
+        pass_line = [i for i, line in enumerate(lines) if line.startswith(P.PLAYTEST_PREFIX)]
+        started = [i for i, line in enumerate(lines) if line == P.PLAYTEST_START]
         self.assertEqual(len(shot_lines), 3)
-        self.assertEqual(len(result_line), 1)
-        self.assertLess(max(shot_lines), result_line[0])
+        self.assertEqual(len(result_lines), 2)                      # the measurement's line, printed before the pass starts, and again last
+        self.assertEqual((len(pass_line), len(started)), (1, 1))
+        self.assertLess(result_lines[0], started[0])
+        self.assertLess(started[0], min(shot_lines))
+        self.assertLess(max(shot_lines), pass_line[0])
+        self.assertLess(pass_line[0], result_lines[1])
         self.assertEqual(sorted(P.parse_shots(done.stdout)), sorted(P.PLAYTEST_SHOTS))
         parsed = P.parse_result(done.stdout)
-        self.assertNotIn('shots', parsed['measures']['playtest'])
-        self.assertLess(len(done.stdout.splitlines()[result_line[0]]), 20_000)
+        self.assertNotIn('playtest', parsed['measures'])
+        pt = P.parse_playtest(done.stdout)
+        self.assertEqual(pt['status'], 'done')
+        self.assertNotIn('shots', pt)
+        self.assertLess(len(lines[result_lines[1]]), 20_000)
         tail = done.stdout[-100_000:]                              # what the sandbox keeps
         self.assertIsNotNone(P.parse_result(tail))
+        self.assertIsNotNone(P.parse_playtest(tail))
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
@@ -209,6 +219,36 @@ class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
         self.assertEqual((asked['ok'], asked['findings']), (plain['ok'], plain['findings']))
         self.assertEqual(asked['measures']['playtest']['status'], 'NOT_RUN')
         self.assertEqual(asked['measures']['playtest']['info'][0]['kind'], 'playtest_error')
+
+    # 2026-12-22: a game that locks up once the pass taps the turn's notice (after the screen was turned) used to cost the whole sandbox step: exit 124 with no result
+    # line, three attempts, a failed build. The measurement's line is printed before the pass starts, and the pass has its own clock.
+    def test_a_game_that_locks_up_during_the_pass_ends_by_itself_with_the_measurement_and_a_pass_that_is_not_run(self):
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        import time
+        page = assemble.build_page(SAMPLES['ski'], title='ski', lang='en')
+        stuck = ("<script>['pointerdown', 'touchstart', 'click'].forEach(function (n) { document.addEventListener(n, function (e) { "
+                 "if (e.target && e.target.closest && e.target.closest('#screen-fit')) { for (;;) {} } }, true); });</script></body>")      # the game locks up when the turn's notice is tapped
+        page = page.replace('</body>', stuck)
+        self.assertIn('for (;;)', page)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'index.html').write_text(page, encoding='utf-8')
+            (Path(d) / 'probe_main.py').write_text(P.sandbox_script(), encoding='utf-8')
+            began = time.monotonic()
+            done = subprocess.run([sys.executable, 'probe_main.py', 'playtest', 'budget=60'], cwd=d, capture_output=True, text=True, timeout=300, env=dict(os.environ))
+            took = time.monotonic() - began
+        self.assertEqual(done.returncode, 0, done.stderr[-500:])
+        self.assertLess(took, P.SANDBOX_STEP_SECONDS - 20, took)                 # well inside the 150 s of the step
+        result = P.parse_result(done.stdout)
+        self.assertIsNotNone(result, done.stdout[-500:])
+        self.assertTrue(result['ok'], result['findings'])
+        self.assertNotIn('playtest', result['measures'])
+        pt = P.parse_playtest(done.stdout)
+        self.assertIsNotNone(pt)
+        self.assertEqual(pt['status'], 'NOT_RUN')
+        self.assertTrue(P.playtest_started(done.stdout))
 
 
 if __name__ == '__main__':
