@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "db17259b31f179ed3ca62fdbc5d6766296d5691e82b90579a6fd55d53d68a8c5",
+ "reason": "One comment of key_sheet said the sheet frames are as tight as the idle sprite, which is false (the idle keeps its margin); it now says what studio.js does. No code changed.",
+ "pr": "game-sheets-deterministic-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
