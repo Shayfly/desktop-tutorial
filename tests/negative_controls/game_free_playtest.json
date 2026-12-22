@@ -431,7 +431,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "        out(RESULT_PREFIX + json.dumps(first, ensure_ascii=False))\n        out(PLAYTEST_START)",
+     "old": "        out(RESULT_PREFIX + one_line(first))\n        out(PLAYTEST_START)",
      "new": "        out(PLAYTEST_START)"
     }
    ],
@@ -628,6 +628,26 @@
    ],
    "expect_failed": [
     "test_the_pass_gives_up_well_before_the_step_that_holds_the_measurement_is_killed"
+   ]
+  },
+  {
+   "id": "NCP31",
+   "what": "a game error with U+2028, U+2029 or U+0085 cuts the result line in two",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    for raw, escaped in _LINE_BREAKS:\n",
+     "new": "    for raw, escaped in ():\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheSandboxMain"
+   ],
+   "expect_failed": [
+    "test_a_game_error_with_a_line_separator_in_it_does_not_cut_the_result_line_in_two"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

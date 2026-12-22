@@ -2178,6 +2178,21 @@ def carries_own_pictures(engine) -> bool:
     return bool(getattr(engine, 'handles_uploaded_photos', False))
 
 
+def _review_is_nightly(request) -> bool:
+    """True when the picture review must NOT run for this build: the nightly self-test's quote says so, or the quote is missing or
+    unreadable (fail closed: a build whose quote cannot be read gets no review; review of #900, S4). The marker is read as strictly
+    as the stage plan reads it (stage_routing.quote_nightly_selftest raises on a non-boolean), and a raise here is `True`."""
+    from collections.abc import Mapping
+    from .stage_routing import quote_nightly_selftest
+    try:
+        components = ((request or {}).get('economics_quote') or {}).get('components')
+        if not isinstance(components, Mapping) or not components:
+            return True
+        return quote_nightly_selftest(components)
+    except Exception:
+        return True
+
+
 def game_engine_for(jobs, build_id: str, engine, gateway):
     """The builder of the build's output profile (omni_prod/output_profile). A game (`canvas_game_v1`, S12.1) is built by the
     same AutonomousProductEngine with the game agents (omni_prod/game_kit/builder.py); every other build keeps `engine`
@@ -2238,6 +2253,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
                                 owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)
+                                nightly=_review_is_nightly(request),         # the picture review runs only for a build the quote says is not the nightly self-test (a missing or unreadable quote: no review)
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None

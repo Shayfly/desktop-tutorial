@@ -54,3 +54,22 @@ def playtest_enabled(is_owner: bool, env=None) -> bool:
     if playtest_mode(env) == 'off':
         return False
     return bool(is_owner)
+
+
+REVIEW_MODES = ('off', 'owner')
+
+
+def playtest_review_mode(env=None) -> str:
+    """OMNI_GAME_PLAYTEST_REVIEW (2026-12-22, the coordinator): the picture reviewer has a flag of its own, off by default, so that turning the playtest on (OMNI_GAME_PLAYTEST)
+    never turns a paid model call on with it. An unknown value raises."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_PLAYTEST_REVIEW') or 'off').strip().lower()
+    if raw not in REVIEW_MODES:
+        raise ValueError(f'OMNI_GAME_PLAYTEST_REVIEW must be one of {list(REVIEW_MODES)}, not {raw!r}')
+    return raw
+
+
+def playtest_review_enabled(is_owner: bool, env=None) -> bool:
+    """The reviewer needs its own flag AND the playtest's (the pictures exist only when the pass ran) AND the owner's build."""
+    if playtest_review_mode(env) == 'off':
+        return False
+    return playtest_enabled(is_owner, env)
