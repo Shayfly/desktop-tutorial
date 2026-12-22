@@ -343,11 +343,11 @@ POSE_ART_NO_SHEETS = {'sprites': POSE_SPRITES}
 _ST_DEFAULT = "['walk', 'idle', 'action', 'jump', 'action'][Math.floor(n / 50) % 5]"
 
 
-def pose_game(state=_ST_DEFAULT, nest=False):
+def pose_game(state=_ST_DEFAULT, nest=False, move=True):
     """The hero as the model writes it, its state given by the expression `state` of the step n (and g.state.x moves right in walk and jump)."""
     return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
             "theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, controls: { pointer: 'drag' }, init: function (g) { g.state.x = g.W * 0.2; g.state.n = 0; g.state.st = 'walk'; }, "
-            "update: function (g, dt, input) { var n = g.state.n++; g.state.st = " + state + "; if (g.state.st === 'walk' || g.state.st === 'jump') g.state.x += 3; }, "
+            "update: function (g, dt, input) { var n = g.state.n++; g.state.st = " + state + "; if (" + ("g.state.st === 'walk' || g.state.st === 'jump'" if move else 'false') + ") g.state.x += 3; }, "
             "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
             "g.drawSprite(c, " + ("g.poseRole(g.poseRole('hero', 'idle', g.time), g.state.st, g.time)" if nest else "g.poseRole('hero', g.state.st, g.time)") + ", g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false }, null); } });")
 
@@ -363,7 +363,7 @@ _POSE_RUN = """([classes, step, total]) => { const S = window.__studio, cv = doc
   return out; }"""
 
 
-def poses(art, files=None, game=None, step=1, total=250, classes=None, base=None, script=None, viewport=(480, 300)):
+def poses(art, files=None, game=None, step=1, total=250, classes=None, base=None, script=None, viewport=(480, 300), init=None):
     files = {**(POSE_FILES if base is None else base), **(HERO_SHEETS if files is None else files)}
     from playwright.sync_api import sync_playwright
     html = page(game or POSE_GAME, art=art)
@@ -378,6 +378,8 @@ def poses(art, files=None, game=None, step=1, total=250, classes=None, base=None
         browser = P._launch(p)
         try:
             pg = browser.new_page(viewport={'width': viewport[0], 'height': viewport[1]})
+            if init:
+                pg.add_init_script(init)
             pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
             pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
             pg.click('#screen-btn')
@@ -476,6 +478,17 @@ class TheActionPlaysWhateverTheRateOfDraws(unittest.TestCase):
         self.assertEqual(got[27], 'action-sheet-0', got)
         self.assertNotEqual(got[25], 'action-sheet-0', got)                          # the first action had gone on (an action that went on would be at its 4th frame here, not its first)
 
+    def test_a_new_action_after_a_jump_with_its_own_picture_starts_from_its_first_frame(self):
+        got = self.frames("n < 26 ? 'action' : n === 26 ? 'jump' : 'action'", 1, 50)
+        self.assertEqual(got[26], 'jump', got)
+        self.assertEqual(got[27], 'action-sheet-0', got)
+        self.assertNotEqual(got[25], 'action-sheet-0', got)
+
+    def test_the_pictures_are_measured_when_they_are_in_and_not_in_the_middle_of_the_game(self):
+        n = poses(BODY_ART, files=BODY_FILES, base={}, game=pose_game("'idle'", move=False), total=1,
+                  script="() => window.__gid", init="window.__gid = 0; const o = CanvasRenderingContext2D.prototype.getImageData; CanvasRenderingContext2D.prototype.getImageData = function (...a) { window.__gid++; return o.apply(this, a); };")
+        self.assertGreaterEqual(n, 10, n)          # the standing picture, 4 + 4 sheet frames and the jump picture, all before the first jump or strike
+
     def test_an_action_not_drawn_for_more_than_a_dozen_steps_starts_again(self):
         got = self.frames("'action'", 20, 100)
         self.assertEqual(set(got), {'action-sheet-0'}, got)
@@ -505,11 +518,13 @@ TORSO, ARM, FOOT = (255, 0, 0), (0, 255, 0), (0, 0, 255)
 # One body (a torso 60 x 120, an arm 20 x 60 hanging beside it, a foot 30 x 10 that sticks out in two walk frames, the same arm raised above the head in the action frames), drawn by Google at a
 # different size in each picture (the walk sheet at 85%, the action sheet at 115% of the standing picture): the standing picture keeps a margin of 10% all round, the frames of a sheet are cut
 # to the union of their figures.
-def _body(f, arm, foot=False, wide=False):
+def _body(f, arm, foot=False, wide=False, sword=False):
     t = (round(60 * f), round(120 * f)); a = (round(20 * f), round(60 * f)); ft = (round(30 * f), round(10 * f))
     if arm == 'raised':
         boxes = [(0, a[1], t[0], a[1] + t[1], TORSO), (round(20 * f), 0, round(20 * f) + a[0], a[1], ARM)]
-        return (t[0], a[1] + t[1]), boxes
+        if sword:          # a blade out to the right of the torso, as a kick or a sword is: it widens the box on one side only
+            boxes.append((t[0], a[1] + round(40 * f), t[0] + round(40 * f), a[1] + round(40 * f) + round(8 * f), FOOT))
+        return (t[0] + (round(40 * f) if sword else 0), a[1] + t[1]), boxes
     ax = a[0]
     boxes = [(ax, 0, ax + t[0], t[1], TORSO), (0, round(10 * f), ax, round(10 * f) + a[1], ARM)]
     size = (ax + t[0] + (ft[0] if (foot or wide) else 0), t[1])
@@ -526,14 +541,16 @@ def _pad(size, boxes, share):      # a margin of `share` of the figure's size on
 BODY_FILES = {
     'assets/148ai-sprite-hero.png': figure(*_pad(*_body(1.0, 'down'), 0.10)),
     **{f'assets/148ai-sheet-hero-walk-{i}.png': figure(*_body(0.85, 'down', foot=(i % 2 == 0), wide=True)) for i in range(4)},
-    **{f'assets/148ai-sheet-hero-action-{i}.png': figure(*_body(1.15, 'raised')) for i in range(4)}}
-BODY_ART = {'sprites': {'hero': 'assets/148ai-sprite-hero.png'}, 'sheets': {'hero': {'walk': [f'assets/148ai-sheet-hero-walk-{i}.png' for i in range(4)],
+    **{f'assets/148ai-sheet-hero-action-{i}.png': figure(*_body(1.15, 'raised', sword=(i % 2 == 1))) for i in range(4)},
+    'assets/148ai-sprite-hero-jump.png': figure(*_pad(*_body(0.7, 'down'), 0.25))}      # the jump picture: smaller and with a wider margin than the standing one
+BODY_ART = {'sprites': {'hero': 'assets/148ai-sprite-hero.png', 'hero-jump': 'assets/148ai-sprite-hero-jump.png'}, 'sheets': {'hero': {'walk': [f'assets/148ai-sheet-hero-walk-{i}.png' for i in range(4)],
                                                                                      'action': [f'assets/148ai-sheet-hero-action-{i}.png' for i in range(4)]}}}
 _BODY_RUN = """([classes, step, total]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = [];
   S.freeze(true); S.persist(false); S.start();
   for (let i = 0; i < total; i += step) { S.advance(step); const w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data; let top = -1, bottom = -1;
-    for (let y = 0; y < h; y++) { let n = 0; for (let X = 0; X < w; X++) { const p = (y * w + X) * 4; if (d[p] > 200 && d[p + 1] < 60 && d[p + 2] < 60) n++; } if (n > 3) { if (top < 0) top = y; bottom = y; } }
-    out.push([top, bottom]); }
+    let sx = 0, an = 0;
+    for (let y = 0; y < h; y++) { let n = 0; for (let X = 0; X < w; X++) { const p = (y * w + X) * 4; if (d[p] > 200 && d[p + 1] < 60 && d[p + 2] < 60) n++; if (Math.max(d[p], d[p + 1], d[p + 2]) > 200) { sx += X; an++; } } if (n > 3) { if (top < 0) top = y; bottom = y; } }
+    out.push([top, bottom, an ? sx / an : -1]); }
   return out; }"""
 
 
@@ -544,17 +561,25 @@ class TheBodyKeepsItsSizeFromOneStateToTheNext(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        got = poses(BODY_ART, files=BODY_FILES, base={}, game=pose_game("n < 40 ? 'walk' : n < 80 ? 'idle' : 'action'"), total=120, script=_BODY_RUN, viewport=(1200, 700))
-        cls.states = {name: [g for g in got[a:b] if g[0] >= 0] for name, (a, b) in {'walk': (5, 40), 'idle': (45, 80), 'action': (85, 120)}.items()}
+        got = poses(BODY_ART, files=BODY_FILES, base={}, game=pose_game("n < 40 ? 'walk' : n < 80 ? 'idle' : n < 120 ? 'action' : 'jump'", move=False), total=160, script=_BODY_RUN, viewport=(1200, 700))
+        cls.states = {name: [g for g in got[a:b] if g[0] >= 0] for name, (a, b) in {'walk': (5, 40), 'idle': (45, 80), 'action': (85, 120), 'jump': (125, 160)}.items()}
 
     def height(self, name):
-        return sorted(b - t + 1 for t, b in self.states[name])[len(self.states[name]) // 2]
+        return sorted(g[1] - g[0] + 1 for g in self.states[name])[len(self.states[name]) // 2]
 
-    def test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent(self):
+    def test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent(self):
         hs = {n: self.height(n) for n in self.states}
         self.assertTrue(all(h > 100 for h in hs.values()), hs)
         self.assertLessEqual((max(hs.values()) - min(hs.values())) / max(hs.values()), 0.03, hs)
 
-    def test_the_feet_are_on_the_same_row_in_all_three(self):
-        feet = {n: sorted(b for _, b in self.states[n])[len(self.states[n]) // 2] for n in self.states}
+    def test_the_feet_are_on_the_same_row_in_all_four(self):
+        feet = {n: sorted(g[1] for g in self.states[n])[len(self.states[n]) // 2] for n in self.states}
         self.assertLessEqual(max(feet.values()) - min(feet.values()), 2, feet)
+
+    def test_the_jump_picture_is_drawn_at_the_size_of_the_standing_one(self):
+        hs = {n: self.height(n) for n in ('idle', 'jump')}
+        self.assertLessEqual(abs(hs['idle'] - hs['jump']) / hs['idle'], 0.03, hs)          # it was 20% smaller: its box kept its margin
+
+    def test_a_blade_on_one_side_does_not_slide_the_body(self):
+        mid = {n: sorted(g[2] for g in self.states[n])[len(self.states[n]) // 2] for n in self.states}
+        self.assertLessEqual(max(mid.values()) - min(mid.values()), 4, mid)          # the middle of the figure on the screen: without the symmetric box the action's blade moved it by 20 px

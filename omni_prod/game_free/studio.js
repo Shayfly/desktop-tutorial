@@ -261,9 +261,9 @@
       var m = null;
       try {
         var w = im.naturalWidth, hh = im.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
-        var cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); var d = cx.getImageData(0, 0, w, hh).data, x0 = w, y0 = hh, x1 = -1, y1 = -1, n = 0, X, Y;
-        for (Y = 0; Y < hh; Y++) for (X = 0; X < w; X++) if (d[(Y * w + X) * 4 + 3] > 40) { n++; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
-        if (n) m = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, area: n };
+        var cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); var d = cx.getImageData(0, 0, w, hh).data, x0 = w, y0 = hh, x1 = -1, y1 = -1, n = 0, sx = 0, X, Y;
+        for (Y = 0; Y < hh; Y++) for (X = 0; X < w; X++) if (d[(Y * w + X) * 4 + 3] > 40) { n++; sx += X; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+        if (n) m = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, area: n, cx: sx / n + 0.5 };
       } catch (e) { m = null; }
       im.__m = m; return m; }
     function bodyOf(role, action) {      // { im: the frames' union box set on each of them, k: the draw height of this state over the standing one's } or null
@@ -275,14 +275,29 @@
         var x0 = Math.min.apply(null, ms.map(function (m) { return m.x; })), y0 = Math.min.apply(null, ms.map(function (m) { return m.y; })),
             x1 = Math.max.apply(null, ms.map(function (m) { return m.x + m.w; })), y1 = Math.max.apply(null, ms.map(function (m) { return m.y + m.h; })),
             area = ms.reduce(function (a, m) { return a + m.area; }, 0) / ms.length;
-        frames.forEach(function (f) { f.bbox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; });
-        out = { k: ((y1 - y0) / mi.h) * Math.sqrt(mi.area / area), idle: mi };
+        var cs = ms.map(function (m) { return m.cx; }).sort(function (a, b) { return a - b; }), c = (cs[(cs.length - 1) >> 1] + cs[cs.length >> 1]) / 2,      // the body's middle: the median of the frames' centres of area
+            hw = Math.max.apply(null, ms.map(function (m) { return Math.max(c - m.x, m.x + m.w - c); }));
+        frames.forEach(function (f) { f.bbox = { x: c - hw, y: y0, w: 2 * hw, h: y1 - y0 }; });      // widened both ways round the centre: a kick or a sword on one side does not slide the body
+        out = { k: ((y1 - y0) / mi.h) * Math.sqrt(mi.area / area), idle: sym(mi) };
       }
       idle[key] = out; return out; }
+    function sym(m) { var hw = Math.max(m.cx - m.x, m.x + m.w - m.cx); return { x: m.cx - hw, y: m.y, w: 2 * hw, h: m.h }; }      // a picture's figure box, widened both ways round its centre of area
+    function poseBody(base, role) {      // a pose picture of a role with sheets (-walk-a, -walk-b, -jump, -action): the same body size and the same middle as the standing picture, or null
+      var im = spriteImgs[role], idle = spriteImgs[base];
+      if (!ready(im) || !ready(idle) || !(bodyOf(base, 'walk') || bodyOf(base, 'action'))) return null;
+      if (im.__pb !== undefined) return im.__pb;
+      var m = measure(im), mi = measure(idle), out = null;
+      if (m && mi) out = { k: (m.h / mi.h) * Math.sqrt(mi.area / m.area), box: sym(m) };
+      im.__pb = out; return out; }
+    function warmBodies() {      // measure the pictures once they are in, not in the middle of the first jump or strike (one picture is about 100 ms)
+      Object.keys(sheetImgs).forEach(function (r) {
+        if (!ready(spriteImgs[r]) || !sheetReady(r, 'walk') || !sheetReady(r, 'action') || spriteImgs[r].__warm) return;
+        bodyOf(r, 'walk'); bodyOf(r, 'action'); ['-walk-a', '-walk-b', '-jump', '-action'].forEach(function (s) { if (ready(spriteImgs[r + s])) poseBody(r, r + s); });
+        spriteImgs[r].__warm = true; }); }
     function drawIdle(c, role, im, x, y, h, o) {      // the standing picture, cut to its figure when the role's sheets are in (so its feet are on y), as before otherwise
       var b = bodyOf(role, 'walk') || bodyOf(role, 'action');
       if (!b) return window.StudioArt.sprite(c, im, x, y, h, o);
-      im.bbox = { x: b.idle.x, y: b.idle.y, w: b.idle.w, h: b.idle.h };
+      im.bbox = b.idle;
       try { return window.StudioArt.sprite(c, im, x, y, h, o); } finally { delete im.bbox; } }
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
     g.drawSprite = function (c, role, x, y, h, o, fallback) {
@@ -295,6 +310,9 @@
       var im = g.sprite(role);
       if (im && sheetImgs[role]) { var w = walkFrame(role, x, y, o, mode); o = Object.assign({}, o || {}, { face: w.face }); if (w.frames) { use(role).animated += 1; var bd = bodyOf(role, w.action); return window.StudioArt.sprite(c, w.frames[w.index], x, y, bd ? h * bd.k : h, o); }
         if (w.stand) return drawIdle(c, role, im, x, y, h, o); }
+      if (im && pm && role !== pm[0] && sheetImgs[pm[0]]) {      // a pose picture of a role with sheets: it also leaves the action track (a new action after a jump starts from its first frame), and has the standing body's size and middle
+        walkFrame(pm[0], x, y, o, 'still'); var pb = poseBody(pm[0], role);
+        if (pb) { im.bbox = pb.box; try { return window.StudioArt.sprite(c, im, x, y, h * pb.k, o); } finally { delete im.bbox; } } }
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
       if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
@@ -719,7 +737,7 @@
     }
     var drawHUDRaw = drawHUD; drawHUD = function (c) { kitText += 1; try { drawHUDRaw(c); } finally { kitText -= 1; } };      // the kit's own HUD words are not the game's: they are not measured as the game's text
     function render() {
-      codeDrawing = false; callIdx = {};
+      codeDrawing = false; callIdx = {}; warmBodies();
       drawnArcs = []; drawnTexts = []; readTopInset();
       var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);

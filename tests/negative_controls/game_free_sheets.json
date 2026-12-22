@@ -787,10 +787,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent"
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent"
    ],
    "expect_failed": [
-    "test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent"
+    "test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent"
    ],
    "envs": [
     "browser"
@@ -807,10 +807,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_feet_are_on_the_same_row_in_all_three"
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_feet_are_on_the_same_row_in_all_four"
    ],
    "expect_failed": [
-    "test_the_feet_are_on_the_same_row_in_all_three"
+    "test_the_feet_are_on_the_same_row_in_all_four"
    ],
    "envs": [
     "browser"
@@ -827,10 +827,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent"
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent"
    ],
    "expect_failed": [
-    "test_the_body_is_as_tall_in_walk_idle_and_action_within_three_percent"
+    "test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent"
    ],
    "envs": [
     "browser"
@@ -891,6 +891,108 @@
    ],
    "expect_failed": [
     "test_a_hero_stuck_at_the_left_wall_whose_left_key_changes_the_picture_is_not_listed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH48",
+   "what": "the frames' box is the union of the figures, not widened both ways round the body's middle: a blade on one side slides the body",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "frames.forEach(function (f) { f.bbox = { x: c - hw, y: y0, w: 2 * hw, h: y1 - y0 }; });",
+     "new": "frames.forEach(function (f) { f.bbox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; });"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_a_blade_on_one_side_does_not_slide_the_body"
+   ],
+   "expect_failed": [
+    "test_a_blade_on_one_side_does_not_slide_the_body"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH49",
+   "what": "the jump picture is not measured: it keeps its margin and the hero is drawn 20% smaller in the air",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (m && mi) out = { k: (m.h / mi.h)",
+     "new": "if (false) out = { k: (m.h / mi.h)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_jump_picture_is_drawn_at_the_size_of_the_standing_one",
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_feet_are_on_the_same_row_in_all_four"
+   ],
+   "expect_failed": [
+    "test_the_jump_picture_is_drawn_at_the_size_of_the_standing_one",
+    "test_the_feet_are_on_the_same_row_in_all_four"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH50",
+   "what": "a pose picture with its own sheet's role does not leave the action track: an action after a jump goes on instead of starting",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "walkFrame(pm[0], x, y, o, 'still'); var pb = poseBody(pm[0], role);",
+     "new": "var pb = poseBody(pm[0], role);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_a_new_action_after_a_jump_with_its_own_picture_starts_from_its_first_frame"
+   ],
+   "expect_failed": [
+    "test_a_new_action_after_a_jump_with_its_own_picture_starts_from_its_first_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH51",
+   "what": "the pictures are measured at the first strike, not when they are in (a hitch of 100 ms in the middle of the game)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "callIdx = {}; warmBodies();",
+     "new": "callIdx = {};"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_the_pictures_are_measured_when_they_are_in_and_not_in_the_middle_of_the_game"
+   ],
+   "expect_failed": [
+    "test_the_pictures_are_measured_when_they_are_in_and_not_in_the_middle_of_the_game"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH52",
+   "what": "the standing picture's box is not widened both ways round its middle: its body sits off the others",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "idle: sym(mi) };",
+     "new": "idle: mi };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_a_blade_on_one_side_does_not_slide_the_body"
+   ],
+   "expect_failed": [
+    "test_a_blade_on_one_side_does_not_slide_the_body"
    ],
    "envs": [
     "browser"
