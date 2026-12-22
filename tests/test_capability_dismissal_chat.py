@@ -165,6 +165,22 @@ class ChatRemoval(unittest.TestCase):
         self.say('תחזיר את המפה')
         self.assertEqual(self.gone(), ['game.matchmaking'])      # the lobby stays removed
 
+    def test_the_way_back_of_one_of_two_removed_by_the_button_leaves_the_other_removed(self):
+        self.start(WEB_HE)
+        for key in ('media.image.generate', 'game.matchmaking'):
+            self.h.dismiss(key)
+        self.assertEqual(sorted(self.dismissed()), ['game.matchmaking', 'media.image.generate'])
+        self.say('תחזיר את הלובי')
+        self.assertEqual(self.dismissed(), ['media.image.generate'])
+
+    def test_a_protected_part_that_blocks_is_named_as_staying_and_never_removed(self):
+        blocked = ['game.matchmaking', 'integration.payment']
+        for text in ('תבנה בלי', 'build without it', 'בלי לובי'):
+            reading = CR.read(text, plan_keys=blocked, blocked=blocked, dismissed=[])
+            self.assertEqual((reading.action, reading.keys, reading.left), ('remove', ['game.matchmaking'], ['integration.payment']), text)
+            self.assertIn('תשלום', CR.say(reading, 'he'), text)
+            self.assertNotIn('לאשר את התוכנית שוב', CR.say(reading, 'he'), text)
+
     def test_a_question_about_the_way_back_does_not_bring_anything_back(self):
         self.start(WITH_MAP)
         self.say('תבנו בלי')

@@ -177,7 +177,8 @@
     "test_a_change_of_mind_brings_the_payment_back",
     "test_a_doubt_is_asked_again_with_the_buttons_however_often",
     "test_every_plain_answer_ends_the_question_for_good",
-    "test_no_emails_is_an_answer_and_not_a_crash"
+    "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
    ]
   },
   {
@@ -215,11 +216,13 @@
     "test_a_change_of_mind_brings_the_payment_back",
     "test_a_doubt_is_asked_again_with_the_buttons_however_often",
     "test_a_yes_counts_only_right_after_the_sentence_that_asked",
-    "test_each_thing_is_named_and_left_out_by_its_own_answer",
     "test_every_plain_answer_ends_the_question_for_good",
     "test_no_emails_is_an_answer_and_not_a_crash",
     "test_the_button_ends_it_too",
-    "test_wanting_the_payment_is_not_an_answer_to_build_without_it"
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it",
+    "test_a_named_refusal_leaves_out_only_what_it_names",
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
    ]
   },
   {
