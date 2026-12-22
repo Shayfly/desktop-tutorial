@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_media_provider_layer.py",
+ "deleted_sha256": "39be2ce72f6cb8251f8fd111c166c53ac5651ce46b167d0b97df92897c09f962",
+ "reason": "the production list test asserts exactly google_video instead of an empty list, for both kinds; the contract function takes a key and constraints so the real provider runs through it",
+ "pr": "google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}

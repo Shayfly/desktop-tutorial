@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/media_provider_layer.json",
+ "deleted_sha256": "5818c61a21158181ed7e0ea7a9be988d87341fafe28a6198a626a27426c75a50",
+ "reason": "control NC3 follows the new production list and the renamed test; it still proves that a provider added without an owner decision is caught",
+ "pr": "google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}

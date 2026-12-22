@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intelligence/media_providers.py",
+ "deleted_sha256": "0fca6da5d21ea0d200a39c597bca4ecf48482f6a67540ab77049c0db7115da8c",
+ "reason": "PRODUCTION_PROVIDERS holds google_video by the owner's decision of 2026-12-22, and the texts that said no provider exists are corrected; the refusals are unchanged",
+ "pr": "google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}

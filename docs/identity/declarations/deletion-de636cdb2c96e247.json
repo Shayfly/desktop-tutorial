@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "7a95fa30febac0f0c1c72853961ea7eb6f048730cf14549980eaceb04bcef450",
+ "reason": "the build cap of the pictures is read through build_cap(provider): still MAX_BUILD_USD (1.50) for every build without video, and the one 20 USD cap of pictures and video when OMNI_GAME_VIDEO is on (the owner 2026-12-22)",
+ "pr": "google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}
