@@ -61,8 +61,8 @@
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "        elif named.search(clause):\n            return False\n",
-     "new": "        elif named.search(clause):\n            continue  # NEGATIVE CONTROL\n"
+     "old": "            if not courtesies_only(clause):",
+     "new": "            if False and not courtesies_only(clause):"
     }
    ],
    "targets": [
@@ -380,7 +380,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "    return bool(_LATER_RX.search(follow + rest)) or not (",
+     "old": "    return courtesies_only(tail) or not (",
      "new": "    return True or not ("
     }
    ],
@@ -448,7 +448,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "not (key == 'integration.payment' and _IN_PERSON.search(clause)) and",
+     "old": "not (key == 'integration.payment' and _IN_PERSON.search(clause) and not _ONLINE.search(clause)) and",
      "new": "True and"
     }
    ],
@@ -465,15 +465,66 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "bool(_LATER_RX.search(message)) and not _CANNOT_WITHOUT.search(message)",
-     "new": "bool(_LATER_RX.search(message))"
+     "old": "    return {k for k in items if k in REFUSED_WORDS and",
+     "new": "    return {k for k in items if not _LATER_RX.search(message) and k in REFUSED_WORDS and"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_insisting_on_a_map_or_on_mail_never_drops_it"
+    "test_later_does_not_excuse_what_they_cannot_do_without"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "A WhatsApp number beside the mail counts as sending messages",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "_MESSAGE_CHANNEL.search(c) and _SENDS.search(c) and",
+     "new": "_MESSAGE_CHANNEL.search(c) and"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "A refusal with its reason is asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if not m or not plain_refusal(text[:m.start()], key):",
+     "new": "    if True or not plain_refusal(text[:m.start()], key):"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_with_its_reason_ends_the_question"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "What follows the refusal is not read: \"only at the cart\", \"put it at the end\"",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " or _IT.search(rest) or takes_back(rest):",
+     "new": " or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_with_its_reason_ends_the_question"
    ]
   },
   {

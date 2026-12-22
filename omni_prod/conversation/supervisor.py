@@ -854,25 +854,27 @@ _PRIVACY_ROW = {'he': ('מידע מהמבקרים', 'האתר לא שומר שו
 # talking about their site, not an answer.
 _CUE = (r'(?:בלי|ללא|בלעדי(?:ו|ה)|תוותרו על|תוותר על|וותרו על|ויתרו על|תורידו את|תוריד את|לא צריך(?: את)?|אין צורך ב|'
         r'לא חייבים|without|skip|drop|remove|no need for|بدون|من دون|بلا)')
-_TAIL = r'(?:\s*(?:[,.!;]|$)|\s+(?:אבל|רק|ו(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|but\b|and\b|now\b|thanks\b))'
-_FOLLOW = (r'(?:ו?(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|תבנו|תבנה|בנו|תתחילו|נמשיך|ו?תמשי(?:ך|כי|כו)|'
-           r'and\b|now\b|thanks\b|later\b|please\b|go on\b|continue\b|build\b)')
-_WHOLE = re.compile(r'(?:(?:כן|ok|okay|yes)[,.! ]+)?(?:(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)\s+)?' + _CUE +
-                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that|هذا|هذه|ذلك))?\s*(?:[,.!]\s*)?(?:(?P<follow>' + _FOLLOW + r')(?P<rest>.*))?[.!]*\s*', re.I)
+_TAIL = r'(?:\s*(?:[,،.!;]|$)|\s+(?:אבל|רק|ו(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|but\b|and\b|now\b|thanks\b))'
+_FOLLOW = (r'(?:ו?(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|ואין בעיה|אין בעיה|תבנו|תבנה|בנו|תתחילו|נמשיך|ו?תמשי(?:ך|כי|כו)|'
+           r'and\b|now\b|thanks\b|later\b|please\b|no problem\b|go on\b|continue\b|build\b|شكرا|شكرًا)')
+_WHOLE = re.compile(r'(?:(?:כן|ok|okay|yes|نعم)[,،.! ]+)?(?:(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)\s+)?' + _CUE +
+                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that|هذا|هذه|ذلك))?\s*(?:[,،.!]\s*)?(?P<tail>(?P<follow>' + _FOLLOW + r').*)?[.!]*\s*', re.I)
 _NEGATED = re.compile(r'(?:אל|לא|don\'t|do not|never)\s+(?:\S+\s+){0,2}$', re.I)
 _LATER_RX = re.compile(r'אחר כך|אחר-כך|בנפרד|מאוחר יותר|\blater\b|\bseparately\b', re.I)
-_COURTESY = re.compile(r'(?:עכשיו|בבקשה|תודה|now|thanks|please)\b', re.I)
-_SECOND_THOUGHT = re.compile(r'(?<![א-ת\w])[ושה]{0,2}(?:לא|אי|אין|אסור)(?![א-ת\w])|\b(?:not|no|never|cannot|useless|(?:do|does|did|is|are|was|ca|wo|would|should|could)n[\'\u2019]?t)\b', re.I)
+_COURTESY = re.compile(r'(?:עכשיו|בבקשה|תודה|now|thanks|please|شكرا|شكرًا)(?!\w)', re.I)
+_SECOND_THOUGHT = re.compile(r'(?<![א-ת\w])[ושה]{0,2}(?:לא|אי|אין|אסור|חייב|חייבת|חייבים|חובה|סוגר|סוגרת|סוגרים|עוזב|עוזבת|עוזבים|מבטל|מבטלת|מבטלים)(?![א-ת\w])|'
+                             r'\b(?:not|no|never|cannot|useless|must|leave|leaving|quit|cancel|(?:do|does|did|is|are|was|ca|wo|would|should|could)n[\'\u2019]?t)\b', re.I)
 
 
 def _says_without(text: str) -> bool:
     """The WHOLE reply is "build without it", with a courtesy or "we will add it later" after it. "Without it now the site is useless" and "בלי זה תודה
     רבה אבל לא מתאים לי" begin the same way and are no such answer (the third review of #753)."""
+    from ..semantic_capabilities import courtesies_only
     m = _WHOLE.fullmatch(text)
     if not m:
         return False
-    follow, rest = m.group('follow') or '', m.group('rest') or ''
-    return bool(_LATER_RX.search(follow + rest)) or not (_SECOND_THOUGHT.search(rest) or (_COURTESY.match(follow) and len(rest.split()) > 3))
+    tail = m.group('tail') or ''
+    return courtesies_only(tail) or not (_SECOND_THOUGHT.search(tail) or (_COURTESY.match(tail) and len(tail.split()) > 4))
 
 
 def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str], bool]:
@@ -909,31 +911,54 @@ _SPOKEN_OPENING = re.compile(r'^(?:(?:טוב|אז|נו|די|אוקיי|אוקי|
 
 def _blocked_declines(message: str, pending, *, alone: bool) -> tuple[list[str], bool]:
     """(capabilities, later): what the reply to "this is not available yet; build without it?" declines. A yes counts when nothing else was asked
-    (`alone`); a refusal counts when it is the WHOLE reply (semantic_capabilities.plain_refusal). Everything else decides nothing and is asked again."""
-    from ..semantic_capabilities import REFUSED_WORDS, plain_refusal
+    (`alone`); a refusal counts when it is the WHOLE reply, or comes with its reason (_refuses). Everything else decides nothing and is asked again."""
+    from ..semantic_capabilities import REFUSED_WORDS
     text = _SPOKEN_OPENING.sub('', (message or '').strip())
     keys = [k for k in pending if k in REFUSED_WORDS]
     if not keys or not text or len(text) > 160 or '?' in text or '؟' in text:
         return [], False
     if _says_without(text) or (alone and (_YES_WITHOUT.fullmatch(text) or _YES_WITHOUT.fullmatch((message or '').strip()))):
         return list(pending), bool(_LATER_RX.search(text))
-    return [k for k in keys if plain_refusal(text, k)], bool(_LATER_RX.search(text))
+    return [k for k in keys if _refuses(text, k)], bool(_LATER_RX.search(text))
+
+
+# A refusal with its reason ("לא צריך מפה, יש לנו קישור לוויז", "בלי מפה כי אין לנו מקום קבוע", "בלי מפה אבל עם כתובת"). "בלי X, ..." alone is no reason: it opens
+# a condition as often ("בלי מפה, אין לי עסק"), so after a bare comma only "I do not need it" counts, and only when nothing after it denies or takes back.
+_REASON = re.compile(r'\s*,?\s+(?P<why>כי|בגלל|מכיוון|because|since)\s|\s*,?\s+(?P<with>אבל\s+עם|but\s+with)\s|\s*[,،]\s*', re.I)
+_NO_NEED = re.compile(r'(?:אני|אנחנו|i|we)?\s*(?:ש?לא\s+(?:צריך|צריכה|צריכים|צריכות|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים)|ש?אין\s+צורך|no\s+need|(?:do\s+not|don[\'\u2019]?t)\s+(?:want|need))(?!\w)', re.I)
+_IT = re.compile(r'(?<![א-ת\w])[ושה]?(?:אותו|אותה|אותם|אותן|it|them|instead|במקום)(?![א-ת\w])', re.I)
+
+
+def _refuses(text: str, key: str) -> bool:
+    from ..semantic_capabilities import REFUSED_WORDS, plain_refusal, takes_back
+    if plain_refusal(text, key):
+        return True
+    m = _REASON.search(text)
+    if not m or not plain_refusal(text[:m.start()], key):
+        return False
+    rest = text[m.end():]
+    if re.search(REFUSED_WORDS[key], rest, re.I) or _IT.search(rest) or takes_back(rest):
+        return False
+    return bool(m.group('why') or not _SECOND_THOUGHT.search(rest) and (m.group('with') or _NO_NEED.match(text)))
 
 
 def _in_doubt(message: str, items: list[str]) -> set[str]:
-    """What a reply names without plainly refusing it: "תבנה בלי ותוסיפו תשלום", "אי אפשר בלי המפה", "בלי מיילים אין לי עסק". It is never dropped by such a
-    reply; the question is asked again with its two buttons. "Later" is a fair answer, but not beside "I cannot do without it"."""
-    from ..semantic_capabilities import REFUSED_WORDS, plain_refusal
+    """What a reply names without refusing it: "תבנה בלי ותוסיפו תשלום", "אי אפשר בלי המפה", "בלי תשלום, אין לי עסק, נדבר אחר כך". It is never dropped by
+    such a reply; the question is asked again with its two buttons."""
+    from ..semantic_capabilities import REFUSED_WORDS, courtesies_only
     text = _SPOKEN_OPENING.sub('', message.strip())
-    fair = bool(_LATER_RX.search(message)) and not _CANNOT_WITHOUT.search(message)
-    return {k for k in items if k in REFUSED_WORDS and not fair and re.search(REFUSED_WORDS[k], message, re.I) and not plain_refusal(text, k)}
+    whole = _WHOLE.fullmatch(text)
+    if whole and courtesies_only(whole.group('tail') or ''):      # "build without it, we will add the map later"
+        return set()
+    return {k for k in items if k in REFUSED_WORDS and re.search(REFUSED_WORDS[k], message, re.I) and not _refuses(text, k)}
 
 
-_WANTS = re.compile(r'(?<![א-ת\w])[ושכ]{0,2}(?:רוצה|רוצים|רוצות|צריך|צריכה|צריכים|צריכות|חייב|חייבת|חייבים|חייבות|תחזיר|תחזירי|תחזירו|החזר|החזירו|תוסיף|תוסיפי|תוסיפו|להוסיף|להחזיר|שיהיה|שיהיו|אשמח|נשמח)(?![א-ת\w])|^\s*(?:כן\s+)?עם\s|'
+_WANTS = re.compile(r'(?<![א-ת\w])[ושכ]{0,2}(?:רוצה|רוצים|רוצות|צריך|צריכה|צריכים|צריכות|חייב|חייבת|חייבים|חייבות|תחזיר|תחזירי|תחזירו|החזר|החזירו|תוסיף|תוסיפי|תוסיפו|להוסיף|להחזיר|שיהיה|שיהיו|אשמח|נשמח)(?![א-ת\w])|^\s*(?:כן\s+)?עם\s|(?<!لا )(?:أريد|نريد|أحتاج|نحتاج)|'
                     r'\b(?:want|need|add|must have|bring back|put back|restore|would like)\b', re.I)
+_ONLINE = re.compile(r'באתר|אונליין|מקוון|באשראי|\bonline\b|on the (?:web)?site', re.I)
 _IN_PERSON = re.compile(r'במזומן|בסטודיו|במקום|בחנות|בקליניקה|אצלנו|\b(?:cash|in person|at the (?:studio|shop|store|clinic))\b', re.I)      # paid there, not on the site
 _CANNOT_WITHOUT = re.compile(r'(?:אי[- ]?אפשר|אסור|אין מצב|לא (?:רוצה|מוכן|מוכנה|יכול|יכולה|יעבוד)[^,.;!?]{0,20}|לא)\s+(?:בלי|ללא)\s|\b(?:can.?t|cannot|not|don.?t|impossible|no way)\b[^,.;!?]{0,30}\bwithout\b', re.I)
-_NOT_WANTED = re.compile(r'(?<![א-ת\w])[ושה]{0,2}(?:לא|אל|בלי|ללא|אין)(?![א-ת\w])|\b(?:not|no|without|never|(?:do|does|did|is|are|was|ca|wo|would|should|could)n[\'\u2019]?t)\b', re.I)
+_NOT_WANTED = re.compile(r'(?<![א-ת\w])[ושה]{0,2}(?:לא|אל|בלי|ללא|אין|להסיר|להוריד|למחוק|לבטל|לוותר|יוסר|יוסרו|יימחק|ימחק|יימחקו|ימחקו|תמחק|תמחקו)(?![א-ת\w])|\b(?:not|no|without|never|remove|removed|delete|deleted|drop|get rid|(?:do|does|did|is|are|was|ca|wo|would|should|could)n[\'\u2019]?t)\b', re.I)
 
 
 def _asks_back(message: str, declined) -> list[str]:
@@ -948,7 +973,7 @@ def _asks_back(message: str, declined) -> list[str]:
             continue
         rx = re.compile(rf'(?<![א-ת\w])[ושהבל]{{0,2}}(?:{REFUSED_WORDS[key]})(?![א-ת\w])', re.I)
         for clause in re.split(r'[,.;!\n]|\s(?:אבל|but)\s', text):
-            if rx.search(clause) and not (key == 'integration.payment' and _IN_PERSON.search(clause)) and (_CANNOT_WITHOUT.search(clause) or (_WANTS.search(clause) and not _NOT_WANTED.search(clause))):
+            if rx.search(clause) and not (key == 'integration.payment' and _IN_PERSON.search(clause) and not _ONLINE.search(clause)) and (_CANNOT_WITHOUT.search(clause) or (_WANTS.search(clause) and not _NOT_WANTED.search(clause))):
                 out.append(key)
                 break
     return out

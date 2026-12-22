@@ -263,14 +263,19 @@ def _without_declined_channels(text: str | None, declined) -> str | None:
     return text
 
 
+_SENDS = re.compile(r"(?<![\u05d0-\u05ea\w])[ושהלב]{0,2}(?:שליחת|שליחה|לשלוח|ישלח|תשלח|ישלחו|שולח|שולחת|שולחים|נשלח|נשלחת|נשלחות|יישלח|תישלח|יקבל|תקבל|יקבלו|מקבל|מקבלת|מקבלים|לקבל|קבלת|תזכורת|תזכורות|התראה|התראות|אישור)"
+                    r"(?![\u05d0-\u05ea\w])|\b(?:send|sends|sending|sent|receive|receives|get|gets|reminders?|notifications?|confirmations?|alerts?)\b", re.I)
+_VISITOR_WRITES = re.compile(r"(?<![\u05d0-\u05ea\w])(?:לנו|אלינו|לי|אליי|לעסק|לבעל|לבעלת|לסטודיו)(?![\u05d0-\u05ea\w])|\b(?:us|me)\b", re.I)
 _MESSAGE_CHANNEL = re.compile(r"\bsms\b|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס|הודע(?:ת|ות)\s+טקסט|\btext messages?\b", re.I)
 
 
 def still_sends_messages(text: str | None, declined) -> bool:
-    """They gave up mail, and the request also asks to send WhatsApp or text messages: without the mail words nothing else says "send", so it would be
-    built without that too and never said (the third review of #753). A WhatsApp link or button is no sending."""
-    return bool('integration.email' in declined and 'integration.messaging' not in declined and text and _requires_outbound_delivery(text)
-                and _MESSAGE_CHANNEL.search(strip_whatsapp_links(text)))
+    """They gave up mail, and the request also asks to SEND WhatsApp or text messages: without the mail words nothing else says "send", so it would be
+    built without that too and never said (the third review of #753). The channel and the sending stand in one clause; a number, an icon, "contact us on
+    WhatsApp" or a visitor who writes to the business sends nothing."""
+    return bool('integration.email' in declined and 'integration.messaging' not in declined and text
+                and any(_MESSAGE_CHANNEL.search(c) and _SENDS.search(c) and not _VISITOR_WRITES.search(c)
+                        for c in re.split(r'[,.;:!?\n]', strip_whatsapp_links(text))))
 
 
 def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None, declined=()) -> tuple[InfrastructureRequirement, ...]:

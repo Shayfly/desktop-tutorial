@@ -321,6 +321,33 @@ class WithTheAppsOwnPlan(unittest.TestCase):
                 self.assertEqual(self._after(wish, 'בלי מיילים', 'כן')[0], [self.MAIL, 'integration.messaging'])
         self.assertEqual(self._after('שליחת מייל אישור ללקוח. כפתור וואטסאפ בתחתית העמוד.', 'בלי מיילים'), ([self.MAIL], []))     # a link sends nothing
 
+    def test_a_contact_on_whatsapp_beside_mail_sends_nothing(self):
+        """The fourth review of #753: a WhatsApp number beside the mail blocked the build once mail was given up."""
+        for link in ('וואטסאפ: 050-1234567.', 'יצירת קשר בוואטסאפ 050-1234567.', 'הזמנת תור דרך וואטסאפ.', 'טלפון, מייל ווואטסאפ בעמוד צור קשר.', 'אייקון וואטסאפ בפוטר.',
+                     'שיתוף בוואטסאפ.', 'Contact us on WhatsApp.', 'שלחו לנו הודעת וואטסאפ.'):
+            with self.subTest(link=link):
+                self.assertEqual(self._after('שליחת מייל אישור ללקוח. ' + link, 'בלי מיילים'), ([self.MAIL], []))
+
+    def test_later_does_not_excuse_what_they_cannot_do_without(self):
+        for wish, item, said in (('התשלום על ההזמנה באשראי.', 'integration: payments', 'בלי תשלום באתר, אין לי עסק, נדבר אחר כך'),
+                                 ('צריך מפה אינטראקטיבית.', 'integration: maps', 'בלי המפה, אין טעם, אחר כך נדבר'),
+                                 ('צריך מפה אינטראקטיבית.', 'integration: maps', 'בלי זה, אחר כך נדבר, אי אפשר לעבוד'),
+                                 ('שליחת מייל אישור ללקוח. ניוזלטר שבועי.', 'integration: email', 'אי אפשר בלי ניוזלטר')):
+            with self.subTest(said=said):
+                self.assertEqual(self._after(wish, said), ([], [item]))
+
+    def test_a_refusal_with_its_reason_ends_the_question(self):
+        for said in ('לא צריך מפה, יש לנו קישור לוויז', 'בלי מפה כי אין לנו מקום קבוע', 'בלי מפה אבל עם כתובת', 'לא צריך את המפה הזאת', 'בלי זה תודה רבה ושיהיה לך יום טוב',
+                     'תבנה בלי ואין בעיה', 'without it now, no problem', 'תבנה בלי, נוסיף מפה אחר כך', 'بدون هذا، شكرا', 'نعم بدون هذا', 'بدون خريطة'):
+            with self.subTest(said=said):
+                self.assertEqual(self._after('צריך מפה אינטראקטיבית.', said), ([self.MAP], []))
+        for said in ('לא צריך מפה, אותה תשים בסוף', 'לא רוצה מפה, אני רוצה שתי מפות', 'בלי מפה, האתר חסר ערך'):       # a reason that takes it back
+            with self.subTest(said=said):
+                self.assertEqual(self._after('צריך מפה אינטראקטיבית.', said), ([], ['integration: maps']))
+        for said in ('לא צריך תשלום באתר, רק בסל', 'לא צריך תשלום באתר, תחבר לטרנזיל'):
+            with self.subTest(said=said):
+                self.assertEqual(self._after('התשלום על ההזמנה באשראי.', said)[0], [])
+
     def test_a_newsletter_goes_with_the_mail(self):
         for said in ('בלי מיילים', 'תבנה בלי'):
             with self.subTest(said=said), Harness() as h:
@@ -339,7 +366,8 @@ class WithTheAppsOwnPlan(unittest.TestCase):
 
     def test_paying_at_the_studio_does_not_ask_for_online_payment_again(self):
         for said, back in (('תוסיף משפט: התשלום במזומן בסטודיו', []), ('אני רוצה שהתשלום יהיה בסטודיו', []), ('בלי תשלום באתר', []),
-                           ('שיהיה תשלום באתר', [PAYMENT]), ('עם תשלום באתר', [PAYMENT]), ('we would like online payment', [PAYMENT])):
+                           ('שיהיה תשלום באתר', [PAYMENT]), ('עם תשלום באתר', [PAYMENT]), ('we would like online payment', [PAYMENT]),
+                           ('אני רוצה תשלום באתר במקום בסטודיו', [PAYMENT]), ('אני רוצה להסיר את התשלום', []), ('אני רוצה שכל מה שקשור לתשלום ימחק', [])):
             with self.subTest(said=said):
                 self.assertEqual(supervisor._asks_back(said, [PAYMENT]), back)
 
