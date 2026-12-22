@@ -138,6 +138,13 @@ def _head(s: dict, key: str, sheet, outline_titles: dict) -> dict:
     return out
 
 
+def _item_images(sheet, prefix: str, count: int) -> dict:
+    """{'item_images': [image | None per item]} when the sheet holds a picture for at least one item of this list (sheet.images 'service1', 'step2', ...,
+    set by the site art's second pass, after the document was written); {} otherwise, so a page without them is byte for byte as before."""
+    pics = [sheet.images.get(f'{prefix}{n + 1}') for n in range(count)]
+    return {'item_images': [dict(p) if p else None for p in pics]} if any(pics) else {}
+
+
 def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: dict,
                order: list[str] | None = None, legal: bool = False, placement: str | None = None,
                hero_art: str | None = None, motion_pack: bool = False) -> dict:
@@ -200,7 +207,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if 'services' in sec:
         s = sec['services']
         c['services'] = {**_head(s, 'services', sheet, outline_titles),
-                         'items': [(_sub(i['title'], sheet), _sub(i['desc'], sheet)) for i in s['items']]}
+                         'items': [(_sub(i['title'], sheet), _sub(i['desc'], sheet)) for i in s['items']],
+                         **_item_images(sheet, 'service', len(s['items']))}
     if 'about' in sec:
         s = sec['about']
         about = {**_head(s, 'about', sheet, outline_titles), 'paragraphs': [_sub(p, sheet) for p in s['paragraphs']]}
@@ -212,7 +220,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if 'process' in sec:
         s = sec['process']
         c['process'] = {**_head(s, 'process', sheet, outline_titles),
-                        'steps': [(_sub(i['title'], sheet), _sub(i['desc'], sheet)) for i in s['steps']]}
+                        'steps': [(_sub(i['title'], sheet), _sub(i['desc'], sheet)) for i in s['steps']],
+                        **_item_images(sheet, 'step', len(s['steps']))}
     if 'faq' in sec:
         s = sec['faq']
         c['faq'] = {**_head(s, 'faq', sheet, outline_titles),

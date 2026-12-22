@@ -115,7 +115,8 @@ jobs:
           NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; b=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer; c=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py site_crew_design; d=$?     # #737: GC-49..GC-51, the browser check's own controls
-          exit $(( a | b | c | d ))
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_google_art; e=$?       # site art 5: the repair round places the item pictures again (one control, one engine build, about 60 s locally: an estimate for CI)
+          exit $(( a | b | c | d | e ))
       - name: Negative controls (browser, shard 2)
         if: always() && matrix.shard == 2
         timeout-minutes: 12

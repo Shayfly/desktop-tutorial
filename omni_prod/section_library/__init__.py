@@ -517,12 +517,19 @@ def _layout(c: dict, axis: str) -> str:
     return c['_layout'][axis] if '_layout' in c else LAYOUTS[axis][0]
 
 
+def item_figure(images, n: int) -> str:
+    """The picture of the n-th item of a services or process list (item_images, parallel to the items; None for an item with none)."""
+    image = images[n] if images and n < len(images) else None
+    return f'<figure class="item-img">{img(image)}</figure>' if image else ''
+
+
 def services(c: dict, tone: str) -> str:
     s = c['services']
+    pics = s.get('item_images')
     if _layout(c, 'services') == 'list':           # an editorial numbered list: rows on hairlines, no boxes
-        rows = ''.join(f'<li><h3>{e(t)}</h3><p>{e(d)}</p></li>' for t, d in s['items'])
+        rows = ''.join(f'<li>{item_figure(pics, n)}<h3>{e(t)}</h3><p>{e(d)}</p></li>' for n, (t, d) in enumerate(s['items']))
         return _section('services', tone, f'{_head(s, "services")}<ol class="svc-list">{rows}</ol>')
-    cards = ''.join(f'<article class="card"><h3>{e(t)}</h3><p>{e(d)}</p></article>' for t, d in s['items'])
+    cards = ''.join(f'<article class="card">{item_figure(pics, n)}<h3>{e(t)}</h3><p>{e(d)}</p></article>' for n, (t, d) in enumerate(s['items']))
     return _section('services', tone, f'{_head(s, "services")}<div class="cards">{cards}</div>')
 
 
@@ -618,7 +625,8 @@ def gallery(c: dict, tone: str) -> str:
 
 def process(c: dict, tone: str) -> str:
     p = c['process']
-    steps = ''.join(f'<li><h3>{e(t)}</h3><p>{e(d)}</p></li>' for t, d in p['steps'])
+    pics = p.get('item_images')
+    steps = ''.join(f'<li>{item_figure(pics, n)}<h3>{e(t)}</h3><p>{e(d)}</p></li>' for n, (t, d) in enumerate(p['steps']))
     if _layout(c, 'process') == 'timeline':       # a vertical rail beside the heading
         return _section('process', tone, f'{_head(p, "process")}<ol class="steps steps--timeline">{steps}</ol>', 'aside-layout')
     return _section('process', tone, f'{_head(p, "process")}<ol class="steps">{steps}</ol>')
