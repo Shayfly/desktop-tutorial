@@ -530,6 +530,9 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if h != idle1:
                 changed.append(name)
         m['inputs_that_change_the_picture'] = changed
+        if changed:     # the replays above draw once, at the end of a play: a role that walks is seen walking only by a play that draws while it moves (here every 3rd step, after the comparisons)
+            page.evaluate('() => window.__studio.start()')
+            page.evaluate('([n, s]) => window.__studio.run(n, s, 3)', [RUN_STEPS, next(sc for nm, sc in _scripts(W, H, '') if nm in changed)])
         if not changed:
             bad('input_ignored', 'no ' + ('control a finger has (drag, tap, buttons, stick)' if phone else 'key, drag or tap') + ' changed the picture compared with a play that does nothing')
         if phone:

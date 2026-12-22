@@ -458,7 +458,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "    g.sprite = function (role) { var im = spriteImgs[role]; return ready(im) ? im : null; };",
+     "old": "    g.sprite = function (role) { var pm = poseMark(role), im = spriteImgs[pm ? pm[2] : role]; return ready(im) ? im : null; };",
      "new": "    g.sprite = function (role) { return null; };"
     }
    ],

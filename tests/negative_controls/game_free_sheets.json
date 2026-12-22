@@ -236,8 +236,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "var walking = g.time - tr.moved < 0.2,",
-     "new": "var walking = false,"
+     "old": "mode === 'walk' ? true : g.time - tr.moved < 0.2;",
+     "new": "mode === 'walk' ? true : false;"
     }
    ],
    "targets": [
@@ -256,8 +256,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "var walking = g.time - tr.moved < 0.2,",
-     "new": "var walking = true,"
+     "old": "mode === 'walk' ? true : g.time - tr.moved < 0.2;",
+     "new": "mode === 'walk' ? true : true;"
     }
    ],
    "targets": [
@@ -318,8 +318,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "face: (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face }; }",
-     "new": "face: tr.face }; }"
+     "old": "var face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, frames, at;",
+     "new": "var face = tr.face, frames, at;"
     }
    ],
    "targets": [
@@ -544,6 +544,186 @@
      "file": "omni_prod/game_free/studio.js",
      "old": "else if (!passive && tr.step !== g.steps) {",
      "new": "else if (!passive) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "expect_failed": [
+    "test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH31",
+   "what": "g.poseRole of a role with sheets does not carry the state, so the sheets never play for a hero drawn the way the model is told",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return sheetImgs[base] ? base + '@' + state + '@' + role : role;",
+     "new": "return role;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_walking_plays_the_walk_sheet_and_never_a_pose_picture"
+   ],
+   "expect_failed": [
+    "test_walking_plays_the_walk_sheet_and_never_a_pose_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH32",
+   "what": "a hero that stops keeps walking in place for 0.2 s",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var walking = mode === 'still' ? false : mode === 'walk' ? true :",
+     "new": "var walking = mode === 'walk' ? true :"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_stopping_shows_the_standing_picture_at_once"
+   ],
+   "expect_failed": [
+    "test_stopping_shows_the_standing_picture_at_once"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH33",
+   "what": "an action plays on from the game's clock and not from its own first frame",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.floor((g.time - at) * SHEET_FPS)",
+     "new": "Math.floor(g.time * SHEET_FPS)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_an_action_plays_its_sheet_from_the_first_frame"
+   ],
+   "expect_failed": [
+    "test_an_action_plays_its_sheet_from_the_first_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH34",
+   "what": "a jump with no jump picture walks in the air",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(pm[1] === 'idle' || pm[1] === 'jump') && pm[2] === pm[0]",
+     "new": "pm[1] === 'idle' && pm[2] === pm[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_a_jump_with_no_jump_picture_shows_the_standing_hero_and_not_a_walk_in_the_air"
+   ],
+   "expect_failed": [
+    "test_a_jump_with_no_jump_picture_shows_the_standing_hero_and_not_a_walk_in_the_air"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH35",
+   "what": "a sheet that did not load is played anyway (nothing is drawn, or the standing hero, instead of the pose picture)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "sheetReady(pm[0], pm[1]) && g.sprite(pm[0])",
+     "new": "g.sprite(pm[0])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_a_sheet_whose_pictures_did_not_load_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_a_sheet_whose_pictures_did_not_load_changes_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH36",
+   "what": "the second action does not start from its first frame",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (tr.aStep === undefined || g.steps - tr.aStep > 1) tr.aAt = g.time;",
+     "new": "if (tr.aStep === undefined) tr.aAt = g.time;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_a_second_action_plays_from_its_first_frame_again"
+   ],
+   "expect_failed": [
+    "test_a_second_action_plays_from_its_first_frame_again"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH37",
+   "what": "the probe does not look at the walk while it moves (a hero that moves only on a key is named as never played)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if changed:     # the replays above draw once",
+     "new": "        if False:     # the replays above draw once"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_hero_that_moves_only_on_a_key_is_not_listed_either"
+   ],
+   "expect_failed": [
+    "test_a_hero_that_moves_only_on_a_key_is_not_listed_either"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH38",
+   "what": "two characters of one role share one track",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var k = role + '#' + (callIdx[role] = (callIdx[role] || 0) + 1), tr = walkTrack[k];",
+     "new": "var k = role, tr = walkTrack[k];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TwoCharactersOfOneRoleKeepTheirOwnTrack::test_the_one_that_stands_stays_idle"
+   ],
+   "expect_failed": [
+    "test_the_one_that_stands_stays_idle"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH39",
+   "what": "the step of a track is never saved, so a second draw in a step later than the first counts as a move",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "tr.x = x; tr.y = y; tr.step = g.steps;",
+     "new": "tr.x = x; tr.y = y;"
     }
    ],
    "targets": [

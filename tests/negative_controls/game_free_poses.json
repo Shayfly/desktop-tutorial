@@ -579,8 +579,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      return ready(spriteImgs[role]) ? role : base; };",
-     "new": "      return base; };"
+     "old": "      role = ready(spriteImgs[role]) ? role : base;",
+     "new": "      role = base;"
     }
    ],
    "targets": [
@@ -599,8 +599,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      return ready(spriteImgs[role]) ? role : base; };",
-     "new": "      return role; };"
+     "old": "      role = ready(spriteImgs[role]) ? role : base;",
+     "new": "      role = role;"
     }
    ],
    "targets": [
@@ -639,8 +639,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      return ready(spriteImgs[role]) ? role : base; };",
-     "new": "      return spriteImgs[role] ? role : base; };"
+     "old": "      role = ready(spriteImgs[role]) ? role : base;",
+     "new": "      role = spriteImgs[role] ? role : base;"
     }
    ],
    "targets": [

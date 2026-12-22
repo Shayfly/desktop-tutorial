@@ -190,6 +190,10 @@ class TheProbeNamesASheetThatNeverPlayed(unittest.TestCase):
         self.assertIn('sheet_not_played: walker', info[0])
         self.assertNotIn('sheet_not_played', kinds(r))
 
+    def test_a_hero_that_moves_only_on_a_key_is_not_listed_either(self):
+        r, info = self.info(SMALL.replace('__FACE__', ''))               # it stands until the probe presses a key: only a play that draws while it moves shows the walk
+        self.assertEqual(info, [], r['findings'])
+
     def test_a_game_that_draws_the_picture_itself_is_listed_too(self):
         r, info = self.info(game(True, draw="c.drawImage(g.sprite('walker'), g.state.x, g.H * 0.5, g.H * 0.3, g.H * 0.3);"))
         self.assertEqual(len(info), 1, (info, r['findings']))
@@ -218,7 +222,7 @@ class TheSameGameGivesTheSamePictureTwice(unittest.TestCase):
     the pictures, and the animation loop keeps drawing between its calls. With the sheets on, the walk frame used to depend on that timing (tracks that lived outside the game, a call counter reset by
     g.frames): a deterministic game failed as 'nondeterministic' and sometimes 'input_ignored', on a machine of one core most of the time. Every pass of the probe, a game with and without the
     face option and a game of the hero's own level, with the sheets on and off, on ONE core (sched_setaffinity, the sandbox's 1.5 cores), REPEATS probes each."""
-    REPEATS = 2           # a probe on one core takes ~20 s: two each in CI; the check of 2026-12-22 ran six in every cell, with the sheets on and off (see the pull request)
+    REPEATS = 1           # a probe on one core takes ~20 s: one each in CI (the game-free step has a 22 minute limit); the check of 2026-12-22 ran six in every cell, with the sheets on and off (see the pull request)
     CELLS = {'small-no-face': SMALL.replace('__FACE__', ''), 'small-face': SMALL.replace('__FACE__', ', face: g.state.dir'),
              'hero-no-face': hero_game(False), 'hero-face': hero_game(True)}
 
@@ -235,7 +239,7 @@ class TheSameGameGivesTheSamePictureTwice(unittest.TestCase):
         html = page(self.CELLS[name], art=art)
         for i in range(repeats or self.REPEATS):
             r = P.probe_html(html, files=FILES)
-            bad = [f for f in r['findings'] if f.get('kind') in ('nondeterministic', 'input_ignored')]
+            bad = [f for f in r['findings'] if f.get('kind') in ('nondeterministic', 'input_ignored', 'page_error')]
             self.assertEqual(bad, [], (name, i, bad))
 
     def test_small_game_without_a_face_option_with_sheets(self):
@@ -262,7 +266,7 @@ _PLAYS = """async () => { const S = window.__studio, rafs = n => new Promise(res
   return { a, b, c, d, animated: n1 - n0 }; }"""
 
 _WOBBLE = """async () => { const S = window.__studio, rafs = n => new Promise(res => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
-  S.freeze(true); S.persist(false); S.start(); S.run(3, []); const before = S.stats().art.sprites.roles.walker.animated; await rafs(1); S.advance(0);
+  S.freeze(true); S.persist(false); S.start(); S.run(3, []); S.advance(1); const before = S.stats().art.sprites.roles.walker.animated; await rafs(1); S.advance(0);
   return { before, after: S.stats().art.sprites.roles.walker.animated }; }"""
 
 
@@ -319,3 +323,124 @@ class TheWalkFollowsTheGameAndNotTheRefresh(unittest.TestCase):
         r = run_in_page(page(game(True, draw="g.drawSprite(c, 'walker', g.state.x + (g.frames % 2) * 10, g.H * 0.8, g.H * 0.3, { shadow: false }, null);").replace(
             "g.state.x = g.W * 0.2 + (g.steps * 3 % (g.W * 0.6));", "g.state.x = g.W * 0.5;")), FILES, _WOBBLE)
         self.assertEqual(r['after'], r['before'], r)            # the picture moved by 10 px between two draws of the SAME step (the refresh, not the game): that is not a step of the walk
+
+
+POSE_FILES = {'assets/148ai-sprite-hero.png': png(IDLE), 'assets/148ai-sprite-hero-walk-a.png': png((0, 100, 0)), 'assets/148ai-sprite-hero-walk-b.png': png((0, 0, 120)),
+              'assets/148ai-sprite-hero-jump.png': png((255, 255, 255)), 'assets/148ai-sprite-hero-action.png': png((128, 128, 128))}
+ACTION_COLORS = [(0, 128, 255), (128, 255, 0), (255, 0, 128), (128, 0, 255)]
+HERO_WALK = [f'assets/148ai-sheet-hero-walk-{i}.png' for i in range(4)]
+HERO_ACTION = [f'assets/148ai-sheet-hero-action-{i}.png' for i in range(4)]
+HERO_SHEETS = {**{p: png(c) for p, c in zip(HERO_WALK, COLORS)}, **{p: png(c) for p, c in zip(HERO_ACTION, ACTION_COLORS)}}
+POSE_SPRITES = {'hero': 'assets/148ai-sprite-hero.png', 'hero-walk-a': 'assets/148ai-sprite-hero-walk-a.png', 'hero-walk-b': 'assets/148ai-sprite-hero-walk-b.png',
+                'hero-jump': 'assets/148ai-sprite-hero-jump.png', 'hero-action': 'assets/148ai-sprite-hero-action.png'}
+POSE_ART = {'sprites': POSE_SPRITES, 'sheets': {'hero': {'walk': HERO_WALK, 'action': HERO_ACTION}}}
+POSE_ART_NO_SHEETS = {'sprites': POSE_SPRITES}
+# The hero as the model writes it (builder.py: g.drawSprite(c, g.poseRole(hero, state, t), x, feetY, h, {face}, fallback)): 50 steps each walking right, standing, acting, jumping (still
+# moving right) and acting again.
+POSE_GAME = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
+             "theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, controls: { pointer: 'drag' }, init: function (g) { g.state.x = g.W * 0.2; g.state.n = 0; g.state.st = 'walk'; }, "
+             "update: function (g, dt, input) { var n = g.state.n++; g.state.st = ['walk', 'idle', 'action', 'jump', 'action'][Math.floor(n / 50) % 5]; if (g.state.st === 'walk' || g.state.st === 'jump') g.state.x += 3; }, "
+             "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
+             "g.drawSprite(c, g.poseRole('hero', g.state.st, g.time), g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false }, null); } });")
+_CLASSES = [('idle', IDLE), ('walk-a', (0, 100, 0)), ('walk-b', (0, 0, 120)), ('jump', (255, 255, 255)), ('action-pose', (128, 128, 128)),
+            *[(f'walk-sheet-{i}', c) for i, c in enumerate(COLORS)], *[(f'action-sheet-{i}', c) for i, c in enumerate(ACTION_COLORS)]]
+_POSE_RUN = """(classes) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = [];
+  S.freeze(true); S.persist(false); S.start();
+  for (let i = 0; i < 250; i++) { S.advance(1); const d = x.getImageData(0, 0, cv.width, cv.height).data, n = classes.map(() => 0);
+    for (let p = 0; p < d.length; p += 4) for (let k = 0; k < classes.length; k++) { const q = classes[k][1]; if (Math.abs(d[p] - q[0]) < 30 && Math.abs(d[p + 1] - q[1]) < 30 && Math.abs(d[p + 2] - q[2]) < 30 && d[p + 3] > 200) n[k]++; }
+    let best = -1, top = 400; n.forEach((v, k) => { if (v > top) { top = v; best = k; } }); out.push(best < 0 ? 'none' : classes[best][0]); }
+  return out; }"""
+
+
+def poses(art, files=None, extra=None):
+    files = {**POSE_FILES, **(HERO_SHEETS if files is None else files)}
+    from playwright.sync_api import sync_playwright
+    html = page(POSE_GAME, art=art)
+    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+        (Path(d) / 'index.html').write_text(html, encoding='utf-8')
+        for name, data in files.items():
+            (Path(d) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(d) / name).write_bytes(data)
+        handler = functools.partial(type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=d)
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = P._launch(p)
+        try:
+            pg = browser.new_page(viewport={'width': 1200, 'height': 700})
+            pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
+            pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
+            pg.click('#screen-btn')
+            pg.wait_for_timeout(500)
+            return pg.evaluate(_POSE_RUN, [[n, list(c)] for n, c in _CLASSES])
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheHeroOfThePosesPlaysItsSheets(unittest.TestCase):
+    """A hero drawn the way the model is told to draw it (g.poseRole, then g.drawSprite): with its sheets loaded, walk plays the walk sheet, action the action sheet from its first frame,
+    idle and jump never show a frame of a walk; without a sheet, or when its pictures did not load, every state draws the picture poseRole gave before the sheets."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sheets = poses(POSE_ART)
+        cls.plain = poses(POSE_ART_NO_SHEETS, files={})
+        cls.broken = poses(POSE_ART, files={})                  # the sheets are declared and their files are not there
+        cls.nojump = poses({'sprites': {k: v for k, v in POSE_SPRITES.items() if k != 'hero-jump'}, 'sheets': POSE_ART['sheets']}, files={**HERO_SHEETS})     # no jump picture: the standing hero is drawn
+
+    def phase(self, run, n):
+        return run[n * 50: (n + 1) * 50]
+
+    def test_walking_plays_the_walk_sheet_and_never_a_pose_picture(self):
+        walk = self.phase(self.sheets, 0)
+        self.assertTrue(all(c.startswith('walk-sheet-') for c in walk), walk)
+        self.assertGreaterEqual(len({c for c in walk}), 3, walk)
+
+    def test_stopping_shows_the_standing_picture_at_once(self):
+        self.assertEqual(set(self.phase(self.sheets, 1)), {'idle'}, self.phase(self.sheets, 1))
+
+    def test_an_action_plays_its_sheet_from_the_first_frame(self):
+        act = self.phase(self.sheets, 2)
+        self.assertEqual(act[0], 'action-sheet-0', act)
+        self.assertTrue(all(c.startswith('action-sheet-') for c in act), act)
+        self.assertGreaterEqual(len({c for c in act}), 3, act)
+
+    def test_a_jump_shows_the_jump_picture_and_no_walk(self):
+        self.assertEqual(set(self.phase(self.sheets, 3)), {'jump'}, self.phase(self.sheets, 3))
+
+    def test_a_second_action_plays_from_its_first_frame_again(self):
+        again = self.phase(self.sheets, 4)
+        self.assertEqual(again[0], 'action-sheet-0', again)
+
+    def test_a_jump_with_no_jump_picture_shows_the_standing_hero_and_not_a_walk_in_the_air(self):
+        self.assertEqual(set(self.phase(self.nojump, 3)), {'idle'}, self.phase(self.nojump, 3))      # it keeps moving right while it jumps
+
+    def test_without_a_sheet_every_state_draws_the_picture_it_always_did(self):
+        self.assertTrue(all(c in ('walk-a', 'walk-b') for c in self.phase(self.plain, 0)), self.phase(self.plain, 0))
+        self.assertEqual(set(self.phase(self.plain, 1)), {'idle'})
+        self.assertEqual(set(self.phase(self.plain, 2)), {'action-pose'})
+        self.assertEqual(set(self.phase(self.plain, 3)), {'jump'})
+
+    def test_a_sheet_whose_pictures_did_not_load_changes_nothing(self):
+        self.assertEqual(self.broken, self.plain)
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TwoCharactersOfOneRoleKeepTheirOwnTrack(unittest.TestCase):
+    """One role drawn twice in a frame, one walking and one standing: the one that stands never shows a frame of a walk (a track per draw, not per role)."""
+
+    def test_the_one_that_stands_stays_idle(self):
+        two = ("g.drawSprite(c, 'walker', g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false }, null); "
+               "g.drawSprite(c, 'walker', g.W * 0.9, g.H * 0.8, g.H * 0.3, { shadow: false }, null);")
+        got = run_in_page(page(game(True, draw=two)), FILES, _STANDER)
+        self.assertEqual(got['seen'], [0], got)                  # at the right edge only the idle picture (class 0) is ever on the canvas, whatever the walker beside it does
+        self.assertGreater(got['walkerFrames'], 5, got)
+
+
+_STANDER = """() => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'); S.freeze(true); S.persist(false); S.start();
+  const seen = new Set(); let frames = 0;
+  for (let i = 0; i < 80; i++) { S.advance(1); const w = cv.width, h = cv.height, d = x.getImageData(Math.floor(w * 0.8), 0, w - Math.floor(w * 0.8), h).data;
+    const hit = [[255, 0, 0], [0, 255, 255], [255, 255, 0], [255, 0, 255], [255, 128, 0]].map(q => { let n = 0; for (let p = 0; p < d.length; p += 4) if (Math.abs(d[p] - q[0]) < 30 && Math.abs(d[p + 1] - q[1]) < 30 && Math.abs(d[p + 2] - q[2]) < 30 && d[p + 3] > 200) n++; return n; });
+    hit.forEach((n, k) => { if (n > 400) seen.add(k); }); }
+  frames = S.stats().art.sprites.roles.walker.animated; return { seen: Array.from(seen).sort(), walkerFrames: frames }; }"""
