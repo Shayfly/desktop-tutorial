@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/fast_suite.txt",
+ "deleted_sha256": "ec03266a9e9efbe09f1bbd2e086a5187a635fda78a060ceef07c3819c9b70ece",
+ "reason": "tests/fast_suite.txt is re-measured on main 48fb5a9f (891 test files, 100 more than the 791 of the last measurement; the test that demands it was red on main): same method as the header, 127 files (were 122); 43 files that the order by time alone no longer puts under the 13 s cap leave the list (they still run in the full suite), 48 come in, and the line that names the measured count changes from 791 to 891. Nothing else changes.",
+ "pr": "889",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
