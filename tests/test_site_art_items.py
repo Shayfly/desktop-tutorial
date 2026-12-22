@@ -14,7 +14,12 @@ import pytest
 from omni_prod import site_art as SA
 from omni_prod.generated_images import MARKER_PREFIX
 from omni_prod.memory_adapters import MemoryArtifactStore
-from tests.test_site_art import (ENV, ON, OWNER, PROMPT, Durable, Transport, engine, install, install_strict, make_provider)
+from tests.test_site_art import (ENV, NO_PLANNER, ON, OWNER, PROMPT, Durable, Transport, engine, install, install_strict, make_provider)
+
+
+def sa_install(*args, **kw):
+    kw.setdefault('planner_spend', NO_PLANNER)          # the planner spent nothing on these builds
+    return SA.install(*args, **kw)
 
 REAL = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.0336'}          # the price of one Google picture (write-env.sh)
 DOC = {'sections': {'process': {'steps': [{'title': 'Choose the loaf'}, {'title': 'We bake it fresh'}, {'title': 'Pick it up warm'},
@@ -34,7 +39,7 @@ def run(*, t=None, store=None, journal=None, env=REAL, doc=DOC, eng=None, build=
     store = store or MemoryArtifactStore()
     journal = journal or Durable()
     eng = eng or engine(story_open=story_open)
-    out = SA.install(eng, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id=build, translate=translate,
+    out = sa_install(eng, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id=build, translate=translate,
                      provider_factory=lambda: make_provider(t, env=env, store=store, journal=journal), env=ON, store=store)
     sh = sheet()
     hook = getattr(eng.core, 'site_item_art', None)
@@ -100,7 +105,7 @@ def test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_a
         return real(req, idempotency_key=idempotency_key)
     p.submit = submit
     eng = engine(story_open=True)
-    SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
     sh = sheet()
     eng.core.site_item_art(DOC, sh)                                       # does not raise
     assert 'service2' not in sh.images and len(sh.images) == 6
@@ -124,7 +129,7 @@ def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_no
         return real(req, idempotency_key=idempotency_key)
     p.submit = submit
     eng = engine(story_open=True)
-    SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
     sh = sheet()
     eng.core.site_item_art(DOC, sh)
     assert seen.count('b1:site-art:step2') == 1 and 'b1:site-art:step3' not in seen and sorted(sh.images) == ['step1']
@@ -136,10 +141,10 @@ def test_the_hero_still_fails_the_build_loudly_and_an_item_never_does():
     t = Transport(fail_on={1, 2})                                         # the hero's request and its retry both fail
     eng = engine(story_open=True)
     with pytest.raises(SA.SiteArtHeroFailed):
-        SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+        sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
                    provider_factory=lambda: make_provider(t, env=REAL), env=ON)
     t2, eng2 = Transport(), engine(story_open=True)
-    SA.install(eng2, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b2', translate=lambda s: s,
+    sa_install(eng2, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b2', translate=lambda s: s,
                provider_factory=lambda: make_provider(t2, env=REAL), env=ON)
     t2.fail_on = {len(t2.bodies) + n for n in range(1, 30)}              # every item request now fails
     with mock.patch.object(SA.ItemArt, '_run', side_effect=RuntimeError('the pass broke')):
@@ -150,7 +155,7 @@ def test_the_hero_still_fails_the_build_loudly_and_an_item_never_does():
 def test_no_item_pictures_when_the_flag_is_off_or_the_account_is_not_the_owners_or_the_customer_wants_none():
     for user, env, prompt in ((OWNER, {}, PROMPT), ('usr_someone_else', ON, PROMPT), (OWNER, ON, PROMPT.replace('Phone', 'No images please. Phone'))):
         eng = engine(story_open=True)
-        SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id='b1', translate=lambda s: s,
+        sa_install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id='b1', translate=lambda s: s,
                    provider_factory=lambda: make_provider(Transport(), env=REAL), env=env)
         assert getattr(eng.core, 'site_item_art', None) is None
     assert {'role': 'items', 'reason': 'the customer asked for no pictures'} in eng.core.site_art['skipped']
@@ -159,7 +164,7 @@ def test_no_item_pictures_when_the_flag_is_off_or_the_account_is_not_the_owners_
 def test_a_business_no_type_could_name_gets_no_item_pictures_and_says_why():
     eng = engine(story_open=True)
     from tests.test_site_art import BRIEFS
-    SA.install(eng, request={'user_id': OWNER, 'prompt': BRIEFS['flower shop']}, prompt=BRIEFS['flower shop'], build_id='b1', translate=lambda s: s,
+    sa_install(eng, request={'user_id': OWNER, 'prompt': BRIEFS['flower shop']}, prompt=BRIEFS['flower shop'], build_id='b1', translate=lambda s: s,
                provider_factory=lambda: make_provider(Transport(), env=REAL), env=ON, classify=lambda text: '')
     assert getattr(eng.core, 'site_item_art', None) is None
     assert {'role': 'items', 'reason': SA.NO_TYPE} in eng.core.site_art['skipped']
@@ -189,7 +194,7 @@ def test_a_price_that_cannot_be_kept_sends_nothing():
     store = Full()
     eng = engine(story_open=True)
     with pytest.raises(SA.SiteArtHeroFailed):                             # the hero is the one picture that stops a build
-        SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+        sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
                    provider_factory=lambda: make_provider(t, env=REAL, store=store), env=ON, store=store)
     assert not t.bodies and 'disk full' in eng.core.site_art['failed'][0]['reason']      # no price record, no request
 
@@ -332,3 +337,80 @@ def test_a_role_the_first_attempt_never_asked_is_not_blocked_by_the_roles_it_did
     assert len(first.t.bodies) == 8 and not first.rep['failed']
     again = run(env=env, doc=small, t=first.t, store=first.store, journal=first.journal, eng=engine(story_open=True))
     assert len(again.t.bodies) == 9 and not again.rep['failed'] and again.rep['cost']['build_upper_bound_usd'] == '2.70'
+
+
+# ---- PR5: the item pictures under the one build cap of the planner and this module (the coordinator, 2026-12-22) -----------------------------------
+def planner_of(usd):
+    return lambda build: (0, Decimal(str(usd)))
+
+
+def total_paid(rep):
+    return Decimal(rep['cost']['build_upper_bound_usd'])
+
+
+def test_the_items_share_the_build_cap_with_the_planner_the_hero_first_and_the_total_never_passes_three_usd():
+    t = Transport()
+    store, journal, eng = MemoryArtifactStore(), Durable(), engine(story_open=True)
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, planner_spend=planner_of('2.60'),
+               provider_factory=lambda: make_provider(t, env=ENV, store=store, journal=journal), env=ON, store=store)     # ENV prices a picture at 0.12
+    sh = sheet()
+    eng.core.site_item_art(DOC, sh)
+    rep = eng.core.site_art
+    assert rep['images'][0]['role'] == 'hero'                                     # the hero was asked first and alone fits
+    assert total_paid(rep) <= Decimal('3.00') and rep['planner']['usd'] == '2.60'
+    refused = [f for f in rep['fallbacks'] if 'planner pictures' in f['reason']]
+    assert refused and all(f['role'] in SEVEN + ['symbol', 'share', 'story'] for f in refused)
+    assert len(sh.images) == len([i for i in rep['images'] if i['role'] in SEVEN]) and len(sh.images) < 7       # some items stay without a picture, the build goes on
+
+
+def test_a_spent_build_cap_stops_the_hero_and_no_item_is_asked():
+    t = Transport()
+    with pytest.raises(SA.SiteArtHeroFailed):                                    # 2.95 + 0.12 > 3.00: the hero is refused, the build stops, no item is asked
+        sa_install(engine(story_open=True), request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+                   planner_spend=planner_of('2.95'), provider_factory=lambda: make_provider(t, env=ENV), env=ON)
+    assert t.bodies == []
+
+
+def test_the_bound_of_the_second_pass_is_unknown_when_the_planner_spend_was_never_read():
+    eng, rep = engine(story_open=True), {}
+    state = {'spend': {'earlier': Decimal('0'), 'quoted': Decimal('0'), 'calls': 0, 'earlier_roles': set()}, 'unavailable': None,
+             'stop': 'the planner spend could not be read', 'kind': 'bakery', 'english': 'a bakery'}
+    SA.ItemArt(eng, None, build_id='b1', translate=lambda s: s, store=None, project_id=None, state=state, report=rep, prompt=PROMPT)(DOC, sheet())
+    assert rep['cost']['build_upper_bound_usd'] == 'unknown' and [f['role'] for f in rep['fallbacks']] == SEVEN
+    rep['planner'] = {'images': 0, 'usd': '0', 'source': SA.PLANNER_SOURCE}                  # read: the bound is a number again
+    SA.ItemArt(eng, None, build_id='b1', translate=lambda s: s, store=None, project_id=None, state=state, report=rep, prompt=PROMPT)(DOC, sheet())
+    assert rep['cost']['build_upper_bound_usd'] == '0'
+
+
+def test_eleven_pictures_in_a_row_add_a_measured_time_and_the_second_pass_is_bounded_by_its_budget():
+    from tests.test_site_art import Clock
+    for seconds, retried in ((15, False), (15, True)):
+        clock = Clock()
+        t = Transport(clock=clock, seconds=seconds)
+        store, journal, eng = MemoryArtifactStore(), Durable(), engine(story_open=True)
+        p = make_provider(t, env=REAL, store=store, journal=journal)
+        if retried:                                              # every item fails once before payment and is retried: 14 calls, not 7
+            real, seen = p.submit, {}
+
+            def submit(req, idempotency_key, real=real, seen=seen):
+                seen[idempotency_key] = seen.get(idempotency_key, 0) + 1
+                if ':feature' in idempotency_key or ':step' in idempotency_key:
+                    if seen[idempotency_key] == 1:
+                        clock.now += seconds
+                        from omni_prod.capability_executor import CapabilityProviderFailure
+                        raise CapabilityProviderFailure('HTTP 503')
+                return real(req, idempotency_key=idempotency_key)
+            p.submit = submit
+        sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p,
+                   env=ON, store=store, clock=clock)
+        first = clock.now - 1000.0
+        sh = sheet()
+        eng.core.site_item_art(DOC, sh)
+        second = clock.now - 1000.0 - first
+        assert first <= 4 * seconds + 1                                                     # the first pass: four pictures
+        if not retried:
+            assert second == 7 * seconds and len(sh.images) == 7                             # 105 s: the items add less than two minutes
+        else:
+            assert second <= SA.STEP_BUDGET_SECONDS + seconds                               # never past the step budget plus the call under way
+            assert len(sh.images) < 7 and eng.core.site_art['fallbacks']                    # the items the budget cut stay without a picture, said so
+            assert any('budget' in f['reason'] for f in eng.core.site_art['fallbacks'])

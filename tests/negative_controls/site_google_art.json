@@ -723,7 +723,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "if spend['earlier'] + price * len(fresh_roles) > MAX_BUILD_USD:",
+     "old": "if price * len(wanted) > MAX_BUILD_USD:",
      "new": "if False:"
     }
    ],
@@ -917,12 +917,12 @@
   },
   {
    "id": "S52",
-   "what": "the earlier pictures are valued at today's price, not at the picture cap (an under-report when the price drops)",
+   "what": "a stored picture with no kept price is valued at 0, not at the picture cap (an under-report)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])",
-     "new": "            spend['earlier'] = price * len(spend['earlier_roles'])"
+     "old": "total += kept if kept is not None else MAX_IMAGE_USD",
+     "new": "total += kept if kept is not None else Decimal('0')"
     }
    ],
    "targets": [
@@ -1455,21 +1455,23 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": " + planner_usd   # the planner's pictures count as earlier spend",
-     "new": ""
+     "old": "            spend['earlier'] += planner_usd\n",
+     "new": "            pass\n"
     }
    ],
    "targets": [
     "tests/test_site_art.py::test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
     "tests/test_site_art.py::test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
     "tests/test_site_art.py::test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
-    "tests/test_site_art.py::test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once"
+    "tests/test_site_art.py::test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once",
+    "tests/test_site_art_items.py::test_the_items_share_the_build_cap_with_the_planner_the_hero_first_and_the_total_never_passes_three_usd"
    ],
    "expect_failed": [
     "test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
     "test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
     "test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
-    "test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once"
+    "test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once",
+    "test_the_items_share_the_build_cap_with_the_planner_the_hero_first_and_the_total_never_passes_three_usd"
    ]
   },
   {
@@ -2126,12 +2128,12 @@
   },
   {
    "id": "S118",
-   "what": "the build cap counts every role this attempt wants as new, the stored ones too",
+   "what": "the earlier pictures are valued at the picture cap, not at the price kept for them (a blocked new picture)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "fresh_roles = [r for r in wanted if r not in spend['earlier_roles']]",
-     "new": "fresh_roles = list(wanted)"
+     "old": "total += kept if kept is not None else MAX_IMAGE_USD",
+     "new": "total += MAX_IMAGE_USD"
     }
    ],
    "targets": [
@@ -2139,6 +2141,40 @@
    ],
    "expect_failed": [
     "test_a_role_the_first_attempt_never_asked_is_not_blocked_by_the_roles_it_did_ask_that_are_stored"
+   ]
+  },
+  {
+   "id": "S119",
+   "what": "the second pass says a number for the build bound when the planner spend was not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        known = planner is not None and planner.get('read', True) is not False",
+     "new": "        known = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_bound_of_the_second_pass_is_unknown_when_the_planner_spend_was_never_read"
+   ],
+   "expect_failed": [
+    "test_the_bound_of_the_second_pass_is_unknown_when_the_planner_spend_was_never_read"
+   ]
+  },
+  {
+   "id": "S120",
+   "what": "the Google provider is not chosen when the worker names a Google model",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if _clean(env, 'OMNI_GOOGLE_IMAGE_MODEL'):\n        # The owner 2026-12-12",
+     "new": "    if False:\n        # The owner 2026-12-12"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_planner_items.py::TheMenuOfARestaurant::test_a_menu_with_the_ask_gets_one_google_picture_per_dish_each_placed_next_to_its_dish"
+   ],
+   "expect_failed": [
+    "test_a_menu_with_the_ask_gets_one_google_picture_per_dish_each_placed_next_to_its_dish"
    ]
   }
  ]

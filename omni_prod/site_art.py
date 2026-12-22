@@ -903,8 +903,11 @@ class ItemArt:
             self.report.setdefault('images', []).append({**note, 'place': place, 'sha256': image.sha256, 'bytes': len(data)})
             self.report.setdefault('items', []).append({'role': role, 'place': place, 'marker': image.marker, 'file': image.uri})
         spend_now = spend['earlier'] + spend['quoted']
+        planner = self.report.get('planner')
+        known = planner is not None and planner.get('read', True) is not False        # the planner's spend was read: the bound is a number
         self.report['cost'] = {**(self.report.get('cost') or {}), 'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0',
-                               'calls': spend['calls'], 'build_upper_bound_usd': str(spend_now) if spend_now else '0'}
+                               'calls': spend['calls'],
+                               'build_upper_bound_usd': ((str(spend_now) if spend_now else '0') if known else 'unknown')}
 
 
 def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, planner_spend, env=None, store=None,
