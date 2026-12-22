@@ -462,3 +462,27 @@ def test_only_one_clip_is_cut_at_a_time_while_the_waits_for_google_stay_parallel
     monkeypatch.setattr(GM, 'make_motion', counted)
     GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=3)
     assert state['most'] == 1 and len(art.motions['pilot']) == 7          # three loops cut together held 978 MB: one at a time
+
+
+def test_the_limit_the_guard_counts_against_is_one_parameter_with_the_repositorys_default(monkeypatch):
+    assert GM.repository_limit({}) == 8_000_000 == GM.REPOSITORY_MAX_CHARS
+    assert GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': '14000000'}) == 14_000_000
+    for bad in ('lots', '7999999', '14000001'):
+        with pytest.raises(ValueError, match='OMNI_GAME_REPO_MAX_CHARS'):
+            GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': bad})
+    art, p = art_of(*FULL, stages=2), use(monkeypatch, FakeVideo())
+    art.files['assets/148ai-big.webp'] = (b'x' * 5_600_000, 'image/webp')
+    monkeypatch.setenv('OMNI_GAME_REPO_MAX_CHARS', '14000000')
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
+    assert len(p.calls) == 17 and 'blocked' not in art.report['video']          # the same game that was refused at 8 M is asked at 14 M
+
+
+def test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads():
+    from omni_prod.game_free import builder as B
+    from types import SimpleNamespace
+    art = art_of(('pilot', 'hero'), stages=0)
+    art.report['video'] = {'blocked': 'the videos of this game can take 5,000,000 characters and 1,000 are left: no clip was asked'}
+    art.report['motions_failed'] = [{'role': 'pilot', 'motion': 'hit', 'reason': 'x'}]
+    text = B._art_warning(SimpleNamespace(art=art))
+    assert 'VIDEO WARNING' in text and 'no clip was asked' in text and '1 motion(s)' in text
+    assert B._art_warning(SimpleNamespace(art=art_of(('pilot', 'hero'), stages=0))) == ''

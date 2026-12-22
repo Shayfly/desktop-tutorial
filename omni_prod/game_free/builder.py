@@ -555,7 +555,15 @@ def _art_warning(state) -> str:
     photo = rep.get('photo') or {}
     if photo.get('reason'):
         parts.append(str(photo['reason'])[:160])
-    return ('GENERATED ART WARNING: the game was built without some of its generated art (' + '; '.join(parts) + ').') if parts else ''
+    text = ('GENERATED ART WARNING: the game was built without some of its generated art (' + '; '.join(parts) + ').') if parts else ''
+    video = rep.get('video') or {}
+    notes = [str(video[k])[:240] for k in ('blocked', 'error') if video.get(k)]
+    failed = len(rep.get('motions_failed', [])) + len(rep.get('live_failed', []))
+    if failed:
+        notes.append(f'{failed} motion(s) or live background(s) did not come back or were refused and are not in the game (the report lists each with its reason)')
+    if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
+        text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
+    return text
 
 
 class FreeProbeExecutor(GameProbeExecutor):

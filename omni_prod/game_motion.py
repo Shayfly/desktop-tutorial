@@ -442,10 +442,24 @@ def worst_case_chars(motions: int, loops: int) -> int:
     return motions * -(-STRIP_MAX_BYTES * 4 // 3) + loops * -(-BG_MAX_BYTES * 4 // 3)
 
 
-def room_chars(art) -> int:
+def repository_limit(env=None) -> int:
+    """The characters of one version the guard counts against: OMNI_GAME_REPO_MAX_CHARS or REPOSITORY_MAX_CHARS (8,000,000, what repository_patch.apply_patch enforces). A larger value only moves THIS guard: apply_patch has its own limit, which is the owner's decision and is not touched here."""
+    raw = (os.environ if env is None else env).get('OMNI_GAME_REPO_MAX_CHARS')
+    if raw in (None, ''):
+        return REPOSITORY_MAX_CHARS
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be a whole number, not {raw!r}') from None
+    if not REPOSITORY_MAX_CHARS <= value <= 14_000_000:
+        raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be between {REPOSITORY_MAX_CHARS} and 14000000, not {value}')
+    return value
+
+
+def room_chars(art, limit: int | None = None) -> int:
     """What is left of the repository's 8,000,000 characters (repository_patch.apply_patch) for video: the limit, minus the reserve for the page and the server, minus every file the art already holds."""
     held = sum(-(-len(data) * 4 // 3) + 120 for data, _mime in art.files.values())
-    return REPOSITORY_MAX_CHARS - RESERVE_CHARS - held
+    return (REPOSITORY_MAX_CHARS if limit is None else limit) - RESERVE_CHARS - held
 
 
 _CUT_LOCK = threading.Lock()          # one clip is cut at a time: three loops decoded together held 978 MB; the waits for Google stay parallel
@@ -502,10 +516,11 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
-    need, room = worst_case_chars(sum(1 for j in jobs if j[0] == 'motion'), sum(1 for j in jobs if j[0] == 'live')), room_chars(art)
+    limit = repository_limit()
+    need, room = worst_case_chars(sum(1 for j in jobs if j[0] == 'motion'), sum(1 for j in jobs if j[0] == 'live')), room_chars(art, limit)
     rep['video'].update({'worst_case_chars': need, 'room_chars': room})
     if need > room:                                  # the build would die after the clips were paid for (repository_patch: 8,000,000 characters): nothing is asked, nothing is dropped
-        rep['video']['blocked'] = f'the videos of this game can take {need:,} characters of the repository and {room:,} are left of {REPOSITORY_MAX_CHARS:,}: no clip was asked'
+        rep['video']['blocked'] = f'the videos of this game can take {need:,} characters of the repository and {room:,} are left of {limit:,}: no clip was asked'
         logging.getLogger('omni.game_motion').error('game video: %s', rep['video']['blocked'])
         return
     stop = {'cap': None}
