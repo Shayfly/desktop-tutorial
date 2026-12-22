@@ -329,7 +329,7 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     elif loop and motion == 'idle':                    # a breath with no short cycle: the whole clip, end to end, 8 frames, played forward and back (no seam to jump at)
         usable, pingpong = decoded, True
     elif loop:                                         # no clear cycle: the old way, the whole clip, which must close (the clip was asked with the same picture first and last)
-        gap, inside = _mean_diff(decoded[0], decoded[-1]), _figure_diff(decoded[0], decoded[-1])
+        gap, inside = _mean_diff(decoded[0], decoded[-1]), _figure_diff(decoded[0], decoded[-1], label)
         if gap > LOOP_MAX_DIFF or inside > LOOP_FIGURE_MAX_DIFF:
             raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%} of the picture, at most {LOOP_MAX_DIFF:.0%}; {inside:.1%} inside the box of the figure, at most {LOOP_FIGURE_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
         usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
@@ -418,12 +418,12 @@ def _standing_height(first_png: bytes, keyed: list) -> int:
     return max(1, heights[len(heights) // 2])
 
 
-def _figure_diff(a_png: bytes, b_png: bytes) -> float:
+def _figure_diff(a_png: bytes, b_png: bytes, label: str = 'loop check') -> float:
     """The mean difference (0..1) between two frames inside the box that holds the figure of either (the green round it is the same in both and says nothing): a walk that ends mid-step is a small share of the picture and a large one of the figure."""
     from PIL import Image, ImageChops, ImageStat
     boxes = []
-    for png in (a_png, b_png):
-        _alpha, box = _alpha_box(_keyed(png, 'loop check'))
+    for which, png in (('frame 1', a_png), ('last frame', b_png)):
+        _alpha, box = _alpha_box(_keyed(png, f'{label} {which}'))
         if box is None:
             raise VideoError('the first or last frame of the loop has no figure')
         boxes.append(box)

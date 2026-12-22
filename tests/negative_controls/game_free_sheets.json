@@ -502,7 +502,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": " walkTrack = {}; callIdx = {};\n      parts = [];",
+     "old": " walkTrack = {}; motionTrack = {}; callIdx = {};\n      parts = [];",
      "new": "\n      parts = [];"
     }
    ],

@@ -450,6 +450,7 @@ def test_a_figure_lying_across_the_picture_is_not_eaten_as_a_ground_line():
     strip = Image.open(io.BytesIO(m.strip)).convert('RGBA')
     bottom = strip.crop((0, strip.height - 6, m.fw, strip.height)).getchannel('A').getbbox()
     assert bottom is not None and (bottom[2] - bottom[0]) > m.fw * 0.6          # the body's lowest rows are still there
+    assert m.src_h >= 108, m.src_h          # and none of the figure's own rows (90 to 200 in the clip) were taken for a ground line
 
 
 def test_the_hero_made_from_the_customers_photo_gets_its_motions_with_the_person_and_the_consent(monkeypatch):
@@ -581,10 +582,11 @@ def test_a_live_background_keeps_its_orientation_and_is_cut_to_1280_by_720_eithe
 
 def test_the_body_stays_where_it_stood_when_the_reach_of_a_strike_widens_the_frame_and_the_standing_height_is_the_clips_own():
     strike = GM.make_motion(mp4_of(_strike()), role='rival', motion='strike-a', loop=False, in_place=False)
-    still = GM.make_motion(mp4_of([frame(extra=lambda d, i=i: d.rectangle((156, 100, 160 + (i % 3) * 14, 112), fill=(220, 120, 40))) for i in range(24)]), role='rival', motion='hit', loop=True, in_place=True)
-    assert 0.15 < strike.ax < 0.3 and 0.25 < still.ax < 0.4, (strike.ax, still.ax)              # the legs stood at x=128 of a frame that runs from the back (100) to the end of the reach (236, or 188 for a short one)
+    still = GM.make_motion(mp4_of([frame(extra=lambda d, i=i: d.rectangle((150, 42 - (i % 3) * 14, 160, 110), fill=(220, 120, 40))) for i in range(24)]), role='rival', motion='hit', loop=True, in_place=True)          # the arm goes up above the head: the box is taller than the figure standing
+    assert 0.15 < strike.ax < 0.3 and 0.4 < still.ax < 0.7, (strike.ax, still.ax)              # the legs stood at x=128 of a frame that runs from the back (100) to the end of the reach (236, or 188 for a short one)
     assert 150 <= strike.ref_h <= 170 and 150 <= still.ref_h <= 170, (strike.ref_h, still.ref_h)          # the standing figure, 160 px tall (head included) in the clip's own pixels, whatever the box of the motion was
     assert strike.report['ax'] == strike.ax and strike.report['ref_h'] == strike.ref_h
+    assert still.src_h > still.ref_h + 20, (still.src_h, still.ref_h)          # the standing height is not the height of the motion's own box (a raised arm makes that taller)
 
 
 def test_a_jump_stands_on_one_line_in_its_strip_the_game_lifts_the_character_not_the_strip():

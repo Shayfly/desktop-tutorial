@@ -309,19 +309,19 @@
   },
   {
    "id": "GV30",
-   "what": "a game too big for the repository still asks Google (the build dies after the clips are paid)",
+   "what": "a game too big for the repository is bought whole anyway (the build dies after the clips were paid for)",
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "    if need > room:                                  #",
-     "new": "    if False and need > room:                        #"
+     "old": "        if used + cost > room:\n",
+     "new": "        if False and used + cost > room:\n"
     }
    ],
    "targets": [
-    "tests/test_game_motion.py::test_a_game_too_big_for_the_repository_asks_nothing_and_says_why"
+    "tests/test_game_motion.py::test_a_game_too_big_for_the_repository_buys_by_priority_while_there_is_room_and_says_what_was_left_out"
    ],
    "expect_failed": [
-    "test_a_game_too_big_for_the_repository_asks_nothing_and_says_why"
+    "test_a_game_too_big_for_the_repository_buys_by_priority_while_there_is_room_and_says_what_was_left_out"
    ]
   },
   {
@@ -347,8 +347,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "    try:\n        _ffmpeg()\n    except VideoError as exc:\n        rep",
-     "new": "    try:\n        pass\n    except VideoError as exc:\n        rep"
+     "old": "    try:\n        exe = _ffmpeg()\n",
+     "new": "    try:\n        exe = 'ffmpeg'\n"
     }
    ],
    "targets": [
@@ -398,8 +398,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "        if gap > LOOP_MAX_DIFF:\n            raise VideoError(f'{label}: the last frame",
-     "new": "        if False and gap > LOOP_MAX_DIFF:\n            raise VideoError(f'{label}: the last frame"
+     "old": "        if gap > LOOP_MAX_DIFF or inside > LOOP_FIGURE_MAX_DIFF:",
+     "new": "        if False and (gap > LOOP_MAX_DIFF or inside > LOOP_FIGURE_MAX_DIFF):"
     }
    ],
    "targets": [
@@ -415,15 +415,15 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "fps = fps or max(1, round(frames / span))",
-     "new": "fps = fps or 30"
+     "old": "else MOTION_MIN_FRAMES if pingpong else max(1, round(frames / span)))",
+     "new": "else MOTION_MIN_FRAMES if pingpong else 30)"
     }
    ],
    "targets": [
-    "tests/test_game_motion.py::test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+    "tests/test_game_motion.py::test_a_loop_with_no_clear_cycle_keeps_the_whole_clip_at_its_real_speed_and_says_so"
    ],
    "expect_failed": [
-    "test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+    "test_a_loop_with_no_clear_cycle_keeps_the_whole_clip_at_its_real_speed_and_says_so"
    ]
   },
   {
