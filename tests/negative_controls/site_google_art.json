@@ -1401,6 +1401,29 @@
     "test_the_build_cap_is_a_running_total_not_a_product",
     "test_the_build_stops_at_the_request_that_would_cross_the_cap_whatever_the_picture_count"
    ]
+  },
+  {
+   "id": "S80",
+   "what": "the picture cap is raised to 0.70 USD (the owner's cap is 0.35)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('3.00')",
+     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.70'), Decimal('3.00')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused",
+    "tests/test_site_art.py::test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "tests/test_site_art.py::test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again",
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
+   ],
+   "expect_failed": [
+    "test_a_picture_quoted_over_the_image_cap_is_refused",
+    "test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again",
+    "test_the_build_cap_is_a_running_total_not_a_product"
+   ]
   }
  ]
 }

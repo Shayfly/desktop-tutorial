@@ -53,9 +53,11 @@ MAX_SITE_IMAGES = 30
 # Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner, 2026-12-21: up to 3 USD a
 # build and up to 0.35 USD a picture, his account only (this whole module is). They replace 0.50 / 0.125 (0.16 before the story role). Nothing here
 # assumes N x picture cap <= build cap any more (30 x 0.35 = 10.5): the build cap is a RUNNING TOTAL, `build_cap_allows`, checked before every
-# request that would be paid (what earlier attempts may have paid, at the picture cap, plus what this attempt quoted, plus this quote), so the build
-# stops loudly at the request that would cross it. A quote over the picture cap is refused, never trimmed. The worker's configured price is 0.0336
-# a picture (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, infra/worker-host/write-env.sh), about 0.4 USD for a typical site; the tests use 0.12.
+# request that would be paid (what earlier attempts may have paid, at the picture cap, plus what this attempt quoted, plus this quote), so a role whose
+# request would cross it is refused before any request: the hero's refusal stops the build, another role's refusal is recorded as a fallback and the
+# build goes on. A quote over the picture cap is refused, never trimmed. The worker's configured price is 0.0336 a picture
+# (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, infra/worker-host/write-env.sh): this module asks at most ROLES (4) pictures, so 4 x 0.0336 = 0.1344 USD a build at most
+# (the worst case of this module; the 30 pictures and 3 USD are ceilings no real path reaches today); the tests use 0.12.
 MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('3.00')
 
 
