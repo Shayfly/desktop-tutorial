@@ -1,0 +1,146 @@
+"""From an MP4 to what the game plays (omni_prod/game_video.py). Every MP4 here is made by ffmpeg from PIL frames: no provider, no Google call, no money. NOT tested here: what Google's
+video really looks like (the numbers are estimates until a real clip). Mutations: tests/negative_controls/game_video.json."""
+import io
+import os
+import subprocess
+import tempfile
+
+import pytest
+from PIL import Image, ImageDraw
+
+from omni_prod import game_video as GV
+
+W = H = 256
+
+
+def frame(box=(100, 60, 156, 200), sky=(0, 255, 0), extra=None):
+    im = Image.new('RGB', (W, H), sky)
+    d = ImageDraw.Draw(im)
+    if box:
+        d.rectangle(box, fill=(200, 40, 40))
+        d.ellipse((box[0] + 8, box[1] - 18, box[2] - 8, box[1] + 14), fill=(230, 190, 150))
+    if extra:
+        extra(d)
+    return im
+
+
+def mp4_of(frames, fps=12):
+    with tempfile.TemporaryDirectory() as d:
+        for i, f in enumerate(frames):
+            f.save(os.path.join(d, f'f{i:04d}.png'))
+        out = os.path.join(d, 'o.mp4')
+        subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-framerate', str(fps), '-i', os.path.join(d, 'f%04d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', out],
+                       check=True, capture_output=True)
+        return open(out, 'rb').read()
+
+
+def walking(n=24, drift=0):
+    """A figure whose legs open and close (its width changes), feet on y=200, a little sway; `drift` moves its middle."""
+    out = []
+    for i in range(n):
+        s = (i % 8) - 4
+        out.append(frame(box=(100 + drift * i, 60, 156 + drift * i, 200), extra=lambda d, s=s, i=i: d.rectangle((90 + s * 3 + drift * i, 160, 166 - s * 3 + drift * i, 200), fill=(40, 40, 160))))
+    return out
+
+
+def test_the_mode_is_off_by_default_and_an_unknown_value_raises():
+    assert GV.video_mode({}) == 'off' and GV.video_mode({'OMNI_GAME_VIDEO': ' ON '}) == 'on'
+    with pytest.raises(ValueError, match='OMNI_GAME_VIDEO must be one of'):
+        GV.video_mode({'OMNI_GAME_VIDEO': 'yes'})
+
+
+def test_a_walk_video_becomes_eight_frames_of_one_size_with_the_feet_on_one_line():
+    m = GV.make_motion(mp4_of(walking()), role='pilot', motion='walk')
+    assert m.frames == GV.MOTION_FRAMES == 8 and m.fh <= GV.FRAME_MAX_SIDE and m.fw > 0
+    strip = Image.open(io.BytesIO(m.strip))
+    assert strip.size == (m.fw * 8, m.fh) and strip.mode == 'RGBA'
+    feet = []
+    for i in range(8):
+        a = strip.crop((i * m.fw, 0, (i + 1) * m.fw, m.fh)).getchannel('A').point(lambda v: 255 if v > 40 else 0)
+        feet.append(a.getbbox()[3])
+    assert max(feet) - min(feet) <= 2 and m.report['motion'] == 'walk'
+
+
+def test_the_body_of_an_in_place_motion_stays_on_one_middle_even_when_the_video_drifts():
+    m = GV.make_motion(mp4_of(walking(drift=3)), role='pilot', motion='walk')
+    strip = Image.open(io.BytesIO(m.strip))
+    mids = []
+    for i in range(8):
+        a = strip.crop((i * m.fw, 0, (i + 1) * m.fw, m.fh)).getchannel('A').point(lambda v: 255 if v > 40 else 0)
+        low = a.crop((0, int(m.fh * 0.7), m.fw, m.fh)).getbbox()
+        mids.append((low[0] + low[2]) / 2)
+    assert max(mids) - min(mids) <= 6
+
+
+def test_a_video_that_does_not_move_is_refused_with_the_reason():
+    with pytest.raises(GV.VideoError, match='same picture'):
+        GV.make_motion(mp4_of([frame()] * 24), role='pilot', motion='walk')
+
+
+def test_a_frame_with_no_character_rejects_the_whole_motion():
+    frames = walking()
+    for i in range(10, 14):
+        frames[i] = frame(box=None)
+    with pytest.raises(GV.VideoError, match=r'pilot walk frame \d of 8'):
+        GV.make_motion(mp4_of(frames), role='pilot', motion='walk')
+
+
+def test_a_character_cut_off_at_the_edge_rejects_the_motion():
+    frames = walking()
+    for i in range(10, 14):
+        frames[i] = frame(box=(1, 60, 57, 200))
+    with pytest.raises(GV.VideoError, match='touches the edge|no flat green background'):
+        GV.make_motion(mp4_of(frames), role='pilot', motion='walk')
+
+
+def test_a_video_on_a_ground_that_is_not_green_is_refused():
+    frames = [frame(sky=(120, 120, 200)) for _ in range(24)]
+    with pytest.raises(GV.VideoError, match='pilot walk frame'):
+        GV.make_motion(mp4_of(frames), role='pilot', motion='walk')
+
+
+def test_a_missing_or_empty_video_is_a_loud_error():
+    with pytest.raises(GV.VideoError, match='empty'):
+        GV.make_motion(b'', role='pilot', motion='walk')
+    with pytest.raises(GV.VideoError, match='refused the video'):
+        GV.make_motion(b'not a video at all', role='pilot', motion='walk')
+
+
+def test_a_clip_with_fewer_frames_than_asked_is_refused():
+    with pytest.raises(GV.VideoError, match='frames, 8 are needed'):
+        GV.make_motion(mp4_of(walking(n=5)), role='pilot', motion='walk')
+
+
+# ---- live backgrounds -----------------------------------------------------------------------------------------------------------------------------------
+def scene(t, n):
+    """A sky and a flag: the flag swings back to where it began at t == n (a loop)."""
+    import math
+    im = Image.new('RGB', (W, H), (30, 90, 160))
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 200, W, H), fill=(60, 120, 60))
+    d.line((40, 200, 40, 80), fill=(240, 240, 240), width=4)
+    d.polygon([(40, 80), (40 + 60 + 15 * math.sin(2 * math.pi * t / n), 100), (40, 120)], fill=(220, 40, 40))
+    return im
+
+
+def test_a_background_that_loops_keeps_its_video_a_poster_and_its_measure_and_loses_its_sound():
+    n = 24
+    mp4 = mp4_of([scene(i, n) for i in range(n)] + [scene(0, n)])
+    live = GV.make_live_background(mp4, stage=2)
+    assert live.mp4[4:8] == b'ftyp' and 0 < live.seconds <= GV.BG_MAX_SECONDS and live.loop_diff <= GV.LOOP_MAX_DIFF
+    assert Image.open(io.BytesIO(live.poster)).size == (W, H) and live.report['stage'] == 2
+    probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '-i', '/dev/stdin'], input=live.mp4, capture_output=True)
+    assert probe.stdout.strip() == b''
+
+
+def test_a_background_whose_last_frame_does_not_meet_the_first_is_refused():
+    n = 24
+    frames = [scene(i, n) for i in range(n)] + [Image.new('RGB', (W, H), (250, 250, 20))]
+    with pytest.raises(GV.VideoError, match='does not meet the first'):
+        GV.make_live_background(mp4_of(frames), stage=0)
+
+
+def test_a_background_longer_than_the_limit_is_refused():
+    frames = [scene(i, 24) for i in range(24)] * 6
+    with pytest.raises(GV.VideoError, match='at most 10 s'):
+        GV.make_live_background(mp4_of(frames, fps=5), stage=0)
