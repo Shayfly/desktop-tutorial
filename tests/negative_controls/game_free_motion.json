@@ -7,25 +7,6 @@
  ],
  "controls": [
   {
-   "id": "GV1",
-   "what": "an unknown OMNI_GAME_VIDEO value reads as something",
-   "mutations": [
-    {
-     "file": "omni_prod/game_motion.py",
-     "old": "    if raw not in VIDEO_MODES:\n        raise ValueError(f'OMNI_GAME_VIDEO",
-     "new": "    if False and raw not in VIDEO_MODES:\n        raise ValueError(f'OMNI_GAME_VIDEO"
-    }
-   ],
-   "targets": [
-    "tests/test_game_motion.py::test_the_mode_is_off_by_default_and_an_unknown_value_raises",
-    "tests/test_game_free_motion.py::test_an_unknown_value_stops_the_build_it_is_not_read_as_off"
-   ],
-   "expect_failed": [
-    "test_the_mode_is_off_by_default_and_an_unknown_value_raises",
-    "test_an_unknown_value_stops_the_build_it_is_not_read_as_off"
-   ]
-  },
-  {
    "id": "GV2",
    "what": "a video that does not move is accepted as a motion",
    "mutations": [
@@ -65,7 +46,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "    if not 0 < seconds <= BG_MAX_SECONDS:",
+     "old": "    if not 0 < seconds <= BG_MAX_SECONDS + 0.1:",
      "new": "    if not 0 < seconds:"
     }
    ],
@@ -104,27 +85,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_motion.py::test_with_the_flag_on_the_motions_and_the_loops_reach_the_repository_the_page_and_art_json"
+    "tests/test_game_free_motion.py::test_with_video_the_motions_and_the_loops_reach_the_repository_the_page_and_art_json"
    ],
    "expect_failed": [
-    "test_with_the_flag_on_the_motions_and_the_loops_reach_the_repository_the_page_and_art_json"
-   ]
-  },
-  {
-   "id": "GV7",
-   "what": "flag on with no video provider builds on without video",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "        if GV.video_mode() == 'on' and state.art_plan.video is None:",
-     "new": "        if False and GV.video_mode() == 'on' and state.art_plan.video is None:"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_motion.py::test_with_the_flag_on_and_no_video_provider_the_build_stops_loudly"
-   ],
-   "expect_failed": [
-    "test_with_the_flag_on_and_no_video_provider_the_build_stops_loudly"
+    "test_with_video_the_motions_and_the_loops_reach_the_repository_the_page_and_art_json"
    ]
   },
   {
@@ -133,8 +97,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "                stop['cap'] = str(exc)",
-     "new": "                pass"
+     "old": "                    stop['cap'] = f'{exc.code}: {exc.reason}'",
+     "new": "                    pass"
     }
    ],
    "targets": [
@@ -256,6 +220,91 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "GV15",
+   "what": "the ground line under the feet stays in the strip",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if opaque >= GROUND_LINE_WIDTH * w and len(rows) < GROUND_LINE_ROWS:",
+     "new": "        if False and opaque >= GROUND_LINE_WIDTH * w and len(rows) < GROUND_LINE_ROWS:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_ground_line_google_keeps_under_the_feet_is_cut_away"
+   ],
+   "expect_failed": [
+    "test_the_ground_line_google_keeps_under_the_feet_is_cut_away"
+   ]
+  },
+  {
+   "id": "GV16",
+   "what": "a picture of a real person is asked without shows_person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                p = person(role, kind)\n",
+     "new": "                p = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_picture_of_a_real_person_is_asked_with_shows_person_and_the_consent"
+   ],
+   "expect_failed": [
+    "test_a_picture_of_a_real_person_is_asked_with_shows_person_and_the_consent"
+   ]
+  },
+  {
+   "id": "GV17",
+   "what": "a timeout is not asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                if exc.code in RETRY_CODES and attempt < RETRIES:",
+     "new": "                if False and exc.code in RETRY_CODES and attempt < RETRIES:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_timeout_is_asked_again_for_the_same_role_a_limited_number_of_times"
+   ],
+   "expect_failed": [
+    "test_a_timeout_is_asked_again_for_the_same_role_a_limited_number_of_times"
+   ]
+  },
+  {
+   "id": "GV18",
+   "what": "the first picture fills the frame: no margin for a punch",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    k = min(0.62 * w / im.width, 0.70 * h / im.height)",
+     "new": "    k = min(1.0 * w / im.width, 1.0 * h / im.height)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_character_is_asked_portrait_with_its_own_first_picture_on_green_with_wide_margins_and_three_seconds"
+   ],
+   "expect_failed": [
+    "test_a_character_is_asked_portrait_with_its_own_first_picture_on_green_with_wide_margins_and_three_seconds"
+   ]
+  },
+  {
+   "id": "GV19",
+   "what": "the problems the provider reports are dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "'problems': list(clip.problems), 'clip_size'",
+     "new": "'problems': [], 'clip_size'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_problem_the_provider_reports_is_kept_in_the_report"
+   ],
+   "expect_failed": [
+    "test_a_problem_the_provider_reports_is_kept_in_the_report"
    ]
   }
  ]

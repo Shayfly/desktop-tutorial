@@ -89,7 +89,6 @@ class ArtPlan:
     photo_note: str | None = None        # why no photo was sent when the customer gave pictures (several, or none of them marked as the person)
     video: object = None                 # game_video.Studio for game_video.make_clip; None unless OMNI_GAME_VIDEO=owner and the build is the owner's
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
-    video: object | None = None          # the video provider (game_motion.draw_videos): None = no video can be asked
 
 
 class ArtError(RuntimeError):

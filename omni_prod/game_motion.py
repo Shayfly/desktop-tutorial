@@ -20,28 +20,11 @@ import tempfile
 from dataclasses import dataclass
 from decimal import Decimal
 
-VIDEO_MODES = ('off', 'on')
-
-
-def video_mode(env=None) -> str:
-    """OMNI_GAME_VIDEO: 'off' (default) or 'on'. Anything else raises: a typo must not read as off."""
-    raw = ((os.environ if env is None else env).get('OMNI_GAME_VIDEO') or 'off').strip().lower()
-    if raw not in VIDEO_MODES:
-        raise ValueError(f'OMNI_GAME_VIDEO must be one of {list(VIDEO_MODES)}, not {raw!r}')
-    return raw
+from .game_video import VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
 
 
 class VideoError(RuntimeError):
     """The video could not be turned into what the game plays (the reason is in the message). The caller says so and shows the still picture; it never draws a substitute."""
-
-
-@dataclass(frozen=True)
-class VideoClip:
-    """What the provider returns: the MP4, its length in seconds, what it cost (USD, the provider's own number) and its id (the idempotency key's result)."""
-    mp4: bytes
-    seconds: float
-    price_usd: Decimal
-    id: str
 
 
 @dataclass(frozen=True)
@@ -156,7 +139,36 @@ def _keyed(frame_png: bytes, label: str):
         data = GA.key_pose(frame_png, frame_png)
     except GA.ArtError as exc:
         raise VideoError(f'{label}: {exc}') from exc
-    return Image.open(io.BytesIO(data)).convert('RGBA')
+    return _strip_ground_line(Image.open(io.BytesIO(data)).convert('RGBA'))
+
+
+GROUND_LINE_ROWS = 14                # a line drawn under the feet in the first picture is a few pixels thick; more than this is never taken for one
+GROUND_LINE_WIDTH = 0.4              # of the picture's width: the opaque pixels of a row this wide are a line, a pair of feet is never that wide
+
+
+def _strip_ground_line(im):
+    """Google keeps a thin line under the feet when the first picture has one (the real clips: 4 rows across the picture, dark with a grey edge). From the lowest opaque row up, the rows whose
+    opaque pixels span at least GROUND_LINE_WIDTH of the picture (at most GROUND_LINE_ROWS of them) are made transparent, and one row above them for the edge of the line's drawing; the feet
+    above are untouched because a figure is never as wide as the picture."""
+    w, h = im.size
+    px = im.load()
+    rows = []
+    for y in range(h - 1, -1, -1):
+        opaque = sum(1 for x in range(w) if px[x, y][3] > 8)        # the faint edge of the drawn line counts: the line's lowest row is mostly translucent
+        if opaque == 0:
+            if rows:
+                break
+            continue
+        if opaque >= GROUND_LINE_WIDTH * w and len(rows) < GROUND_LINE_ROWS:
+            rows.append(y)
+            continue
+        break
+    if rows:
+        rows.append(min(rows) - 1)
+    for y in rows:
+        for x in range(w):
+            px[x, y] = (0, 0, 0, 0)
+    return im
 
 
 def _alpha_box(im):
@@ -290,7 +302,7 @@ def make_live_background(mp4: bytes, *, stage: int) -> LiveBackground:
     if not mp4:
         raise VideoError(f'{label}: the video is empty')
     seconds = probe_seconds(mp4)
-    if not 0 < seconds <= BG_MAX_SECONDS:
+    if not 0 < seconds <= BG_MAX_SECONDS + 0.1:          # the container's duration is a hair over the frames' (a 10 s clip reads 10.01)
         raise VideoError(f'{label}: the video is {seconds:.1f} s, at most {BG_MAX_SECONDS:.0f} s')
     frames = decode_frames(mp4)
     if len(frames) < 2:
@@ -336,7 +348,8 @@ def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str) -
     what = (SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
             f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
-            'no shadow on the ground, no text, no other characters, nothing in the green.')
+            'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
+            'from any edge. The whole character, hands and feet included, stays inside the picture with a wide empty green margin on both sides at every moment.')
 
 
 def background_prompt(moving: str, english: str) -> str:
@@ -344,38 +357,54 @@ def background_prompt(moving: str, english: str) -> str:
             f'{moving}. The ground and the walking line stay exactly where they are in the picture. Nothing new enters the picture and nothing leaves it; at the end everything is back where it began.')
 
 
-def _on_green(png: bytes) -> bytes:
-    """The character's transparent sprite on the flat green the video is asked on (the first frame of a motion)."""
+def _on_green(png: bytes, ratio=(9, 16)) -> bytes:
+    """The first picture of a motion: the character's transparent sprite on the flat green the video is asked on, in the shape of the clip (portrait 9:16 for a character), as large as 62% of
+    the width and 70% of the height with the feet at 88% of the height: a wide empty margin on every side (the real clips cut a punch at the edge of a picture the figure filled), and no
+    ground line (Google keeps one that the first picture has)."""
     from PIL import Image
     im = Image.open(io.BytesIO(png)).convert('RGBA')
-    base = Image.new('RGBA', im.size, (0, 255, 0, 255))
-    base.alpha_composite(im)
+    box = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
+    if box:
+        im = im.crop(box)
+    h = 1280
+    w = h * ratio[0] // ratio[1]
+    k = min(0.62 * w / im.width, 0.70 * h / im.height)
+    im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+    base = Image.new('RGBA', (w, h), (0, 255, 0, 255))
+    base.alpha_composite(im, ((w - im.width) // 2, int(0.88 * h) - im.height))
     buf = io.BytesIO()
     base.convert('RGB').save(buf, format='PNG')
     return buf.getvalue()
 
 
-class VideoCapError(VideoError):
-    """The provider refused because the build's money cap (pictures and video together) is spent: no later clip is asked."""
-
-
 MOTION_PATH = 'assets/148ai-motion-{role}-{motion}.png'
 LIVE_PATH = 'assets/148ai-live-{n}.mp4'
-RESOLUTION = '720p'
 
 
-def draw_videos(provider, art, *, build_id: str, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: float = 2.0, seconds_background: float = 4.0,
-                parallel: int = 3, budget_s: float = 600.0) -> None:
-    """Ask the provider for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two) and one live loop
-    per stage picture (`backgrounds`: what moves in each, from the planner, None = that stage has no loop), cut each MP4 (make_motion / make_live_background) and put the results on `art`
-    (art.motions, art.live, art.files). A motion or a loop that is refused, or whose request fails, is REPORTED (art.report['motions_failed'] / ['live_failed']) with its reason and is never
-    replaced by a drawing or by code; the character keeps its picture. The money is the provider's: it raises VideoCapError when the cap is spent and then nothing more is asked."""
+def _role_name(*parts) -> str:
+    """The provider's role (a build pays once per role): lowercase letters, digits and dashes, at most 64."""
+    return re.sub(r'[^a-z0-9]+', '-', '-'.join(str(x).lower() for x in parts)).strip('-')[:64] or 'clip'
+
+
+RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the same role again, nothing is paid twice
+RETRIES = 2
+
+
+def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
+                budget_s: float = 1800.0, shows_person=None, consent: str | None = None) -> None:
+    """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two) and one
+    live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut each MP4 (make_motion / make_live_background) and put the results on
+    `art` (art.motions, art.live, art.files). A motion or a loop that is refused, or whose request fails, is REPORTED (art.report['motions_failed'] / ['live_failed']) with its reason and is
+    NEVER replaced by a drawing or by code; what the character does then is the owner's decision (one place: `_after_refusal`). The money is the provider's: the cap error stops every later
+    clip. `shows_person`: a callable (role, kind) -> bool for a picture that shows a real person (or was drawn from a photo of one), with `consent`."""
     from concurrent.futures import ThreadPoolExecutor
+    import threading
     english = art.english or 'a 2D game'
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
-    rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'resolution': RESOLUTION, 'seconds_character': seconds_character, 'seconds_background': seconds_background, 'price_usd': '0', 'clips': 0}
+    rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background, 'quoted_usd': '0', 'clips': 0}
     kinds = {r['role']: r['kind'] for r in rep.get('roles', []) if r.get('kind')}
+    person = shows_person if callable(shows_person) else (lambda role, kind: bool(shows_person))
     jobs = []
     for role in sorted(art.sprites):
         kind = kinds.get(role)
@@ -386,8 +415,16 @@ def draw_videos(provider, art, *, build_id: str, looks: dict, genre: str = 'acti
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
     stop = {'cap': None}
-    import threading
     lock = threading.Lock()
+
+    def ask(**kw):
+        for attempt in range(RETRIES + 1):
+            try:
+                return make_clip(studio, **kw)
+            except ProviderError as exc:
+                if exc.code in RETRY_CODES and attempt < RETRIES:
+                    continue
+                raise
 
     def one(job):
         what, key, kind, extra = job
@@ -398,20 +435,23 @@ def draw_videos(provider, art, *, build_id: str, looks: dict, genre: str = 'acti
             if what == 'motion':
                 role, motion = key, extra
                 sprite = art.files[art.sprites[role]][0]
-                clip = provider.make_clip(first_frame=_on_green(sprite), last_frame=None, refs=[_on_green(sprite)], prompt=motion_prompt(looks.get(role) or role, kind, motion, genre, english),
-                                          seconds=seconds_character, resolution=RESOLUTION, ratio='1:1', key=f'{build_id}:video:{role}:{motion}')
-                made = make_motion(clip.mp4, role=role, motion=motion, loop=motion in LOOPING, in_place=motion in IN_PLACE)
+                p = person(role, kind)
+                clip = ask(role=_role_name(role, motion), first_frame=(_on_green(sprite), 'image/png'), last_frame=None, references=(), description=motion_prompt(looks.get(role) or role, kind, motion, genre, english),
+                           seconds=seconds_character, aspect_ratio='9:16', shows_person=p, consent=consent if p else None)
+                made = make_motion(clip.data, role=role, motion=motion, loop=motion in LOOPING, in_place=motion in IN_PLACE)
                 return job, 'ok', made, clip
             n = key
             still = art.files[art.stages[n]][0]
-            clip = provider.make_clip(first_frame=still, last_frame=still, refs=[], prompt=background_prompt(extra, english), seconds=seconds_background, resolution=RESOLUTION, ratio='16:9',
-                                      key=f'{build_id}:video:stage-{n}')
-            return job, 'ok', make_live_background(clip.mp4, stage=n), clip
-        except VideoCapError as exc:
-            with lock:
-                stop['cap'] = str(exc)
-            return job, 'cap', str(exc), clip
-        except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: the character keeps its picture, nothing is drawn in its place
+            p = person('stage', 'stage')
+            clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, english),
+                       seconds=seconds_background, aspect_ratio='16:9', shows_person=p, consent=consent if p else None)
+            return job, 'ok', make_live_background(clip.data, stage=n), clip
+        except ProviderError as exc:
+            if exc.code == 'cap':
+                with lock:
+                    stop['cap'] = f'{exc.code}: {exc.reason}'
+            return job, 'cap' if exc.code == 'cap' else 'failed', f'{exc.code}: {exc.reason}'[:300], clip
+        except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
     pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-video')
@@ -424,24 +464,33 @@ def draw_videos(provider, art, *, build_id: str, looks: dict, genre: str = 'acti
         label = {'role': key, 'motion': extra} if what == 'motion' else {'stage': key}
         bucket_fail = rep['motions_failed'] if what == 'motion' else rep['live_failed']
         if clip is not None:
-            total += Decimal(str(clip.price_usd))
+            if not getattr(clip, 'reused', False):
+                total += Decimal(str(clip.quoted_usd))
             rep['video']['clips'] += 1
         if outcome != 'skipped':
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
         if outcome != 'ok':
-            bucket_fail.append({**label, 'reason': value, 'asked': outcome != 'skipped'})
+            bucket_fail.append({**label, 'reason': value, 'asked': outcome != 'skipped', **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
+            _after_refusal(art, what, key, extra)
             continue
+        facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
             art.files[path] = (value.strip, 'image/png')
             art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h}
-            rep['motions'].append({**value.report, 'path': path, 'seconds': round(clip.seconds, 2), 'price_usd': str(clip.price_usd), 'clip_id': clip.id})
+            rep['motions'].append({**value.report, 'path': path, **facts})
         else:
             path = LIVE_PATH.format(n=key)
             art.files[path] = (value.mp4, 'video/mp4')
             art.live[key] = path
-            rep['live'].append({**value.report, 'path': path, 'price_usd': str(clip.price_usd), 'clip_id': clip.id})
-    rep['video']['price_usd'] = str(total)
+            rep['live'].append({**value.report, 'path': path, **facts})
+    rep['video']['quoted_usd'] = str(total)
+
+
+def _after_refusal(art, what, key, extra) -> None:
+    """What happens after a motion or a loop was refused or failed. THE ONE PLACE: the owner has not decided it (2026-12-22, asked through the orchestrator), so nothing happens here but the
+    report that draw_videos already wrote: the character keeps its standing picture and the stage its still one, and no default is chosen. Replace this body when the owner answers."""
+    return None
 
 
 # ---- what the build writes into the page and the repository ---------------------------------------------------------------------------------------------

@@ -95,7 +95,7 @@ class FreeState(GameState):
         self.art_plan = art_plan             # game_studio_art.ArtPlan or None: generated hero and stage backgrounds (owner only, flagged)
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
-        self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=on only): [str or None per stage]
+        self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
         self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
         self.code = ''
@@ -172,7 +172,7 @@ def _take_sprites(state: FreeState, data) -> None:
         state.sprites, state.dropped = [], []
         return
     named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
-    if GM.video_mode() == 'on':
+    if state.art_plan is not None and state.art_plan.video is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
         state.backgrounds = GM.parse_backgrounds(data.get('backgrounds')) or state.backgrounds
     decided = set(state.art.decided) if state.art else set()
     fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
@@ -270,7 +270,7 @@ def art_paths(repository: dict) -> dict:
             sheets.setdefault(m[1], {}).setdefault(m[2], []).append(p)
     ordered = sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1)))
     found = {'hero': hero[0] if hero else None, 'stages': ordered, 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
-    if isinstance(doc, dict) and (doc.get('motions') or doc.get('live')):          # only a build that asked for video (OMNI_GAME_VIDEO=on) carries these keys
+    if isinstance(doc, dict) and (doc.get('motions') or doc.get('live')):          # only a build that asked for video (OMNI_GAME_VIDEO=owner) carries these keys
         found.update(GM.paths_from_file(doc, repository))
     found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)
     return found
@@ -324,12 +324,14 @@ def _ensure_sprites(state: 'FreeState'):
 
 
 def _ensure_videos(state: 'FreeState'):
-    """OMNI_GAME_VIDEO=on: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
+    """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
-    if state.art_plan is None or state.art is None or GM.video_mode() != 'on':
+    if state.art_plan is None or state.art is None or state.art_plan.video is None:
         return
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
-    GM.draw_videos(state.art_plan.video, state.art, build_id=state.build_id, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []))
+    plan = state.art_plan
+    GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
+                   shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent)
 
 
 def _check_flags(state: 'FreeState') -> None:
@@ -337,8 +339,6 @@ def _check_flags(state: 'FreeState') -> None:
     build with the ValueError instead of being logged as a failed sprite step and ignored (review of #888, B2)."""
     if state.art_plan is not None:
         GA.sheets_mode()
-        if GM.video_mode() == 'on' and state.art_plan.video is None:
-            raise ValueError('OMNI_GAME_VIDEO=on but this build has no video provider: nothing is asked and nothing is animated in code')
 
 
 def _stop_on_art_failure(state: 'FreeState') -> None:
@@ -478,7 +478,7 @@ def _sprite_note(state: FreeState) -> dict:
                       f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
                       f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
                       f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
-    if (os.environ.get('OMNI_GAME_VIDEO') or '').strip().lower() == 'on':          # only a build that asks for Google's videos is told this (an unknown value is _check_flags' to refuse)
+    if state.art_plan is not None and state.art_plan.video is not None:          # only a build that asks for Google's videos is told this
         note['video'] = GM.model_note()
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
         note['poses'] += (' Give the answer of g.poseRole straight to g.drawSprite and nothing else: never compare it, print it or use it as a key (it can carry the state the hero is in).')
