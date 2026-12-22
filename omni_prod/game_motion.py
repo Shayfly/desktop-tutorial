@@ -413,7 +413,7 @@ def platform_mp4(mp4: bytes, *, seconds: float, label: str = 'video') -> bytes:
             src, dst = os.path.join(d, 'in.mp4'), os.path.join(d, 'out.h264')
             with open(src, 'wb') as f:
                 f.write(mp4)
-            _run([_ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-an', '-vf', f'fps={BG_FPS},scale=w=min(1280\\,iw):h=min(720\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2',
+            _run([_ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-an', '-vf', f'fps={BG_FPS},scale=w=if(gt(iw\\,ih)\\,min(1280\\,iw)\\,min(720\\,iw)):h=if(gt(iw\\,ih)\\,min(720\\,ih)\\,min(1280\\,ih)):force_original_aspect_ratio=decrease:force_divisible_by=2',
                   '-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-bf', '0', '-refs', '1', '-g', '48', '-crf', str(crf), '-threads', '1',
                   '-x264-params', 'slices=1:aud=0:scenecut=0:cabac=1', '-f', 'h264', dst])
             with open(dst, 'rb') as f:

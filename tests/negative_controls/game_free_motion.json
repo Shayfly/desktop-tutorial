@@ -632,6 +632,23 @@
    "expect_failed": [
     "test_the_limit_the_guard_counts_against_is_one_parameter_with_the_repositorys_default"
    ]
+  },
+  {
+   "id": "GV49",
+   "what": "a portrait live background is shrunk to 405x720 (blurry on a phone)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "scale=w=if(gt(iw\\\\,ih)\\\\,min(1280\\\\,iw)\\\\,min(720\\\\,iw)):h=if(gt(iw\\\\,ih)\\\\,min(720\\\\,ih)\\\\,min(1280\\\\,ih)):force",
+     "new": "scale=w=min(1280\\\\,iw):h=min(720\\\\,ih):force"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_live_background_keeps_its_orientation_and_is_cut_to_1280_by_720_either_way"
+   ],
+   "expect_failed": [
+    "test_a_live_background_keeps_its_orientation_and_is_cut_to_1280_by_720_either_way"
+   ]
   }
  ]
 }

@@ -544,3 +544,15 @@ def test_the_hit_is_the_first_frame_at_97_percent_of_the_reach_and_speed_lines_a
     lines = GM.make_motion(mp4_of(_strike(speed_line=True)), role='rival', motion='strike-a', loop=False, in_place=False)
     assert plain.hit is not None and plain.hit >= plain.frames // 3 and lines.hit == plain.hit          # the white line is as far as the arm in every frame, and is not measured
     assert GM.make_motion(mp4_of(_strike()), role='rival', motion='hit', loop=False, in_place=True).hit is None          # only a strike has a hit frame
+
+
+def test_a_live_background_keeps_its_orientation_and_is_cut_to_1280_by_720_either_way():
+    from omni_prod.providers.google_video import probe_mp4
+    for size, want in (((1920, 1080), (1280, 720)), ((1080, 1920), (720, 1280)), ((640, 360), (640, 360))):
+        n = 12
+        frames = [Image.new('RGB', size, (30 + 10 * (i % 2) * 0, 90, 160)) for i in range(n)]
+        d = ImageDraw.Draw(frames[3]); d.rectangle((10, 10, 60, 60), fill=(250, 250, 0))
+        frames.append(frames[0])
+        live = GM.make_live_background(mp4_of(frames, fps=12), stage=0)
+        got = probe_mp4(live.mp4)
+        assert (got['width'], got['height']) == want, (size, got)
