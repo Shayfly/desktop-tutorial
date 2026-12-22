@@ -3,29 +3,29 @@
  "as_of": "2026-11-30",
  "summary": {
   "credential_state": {
-   "CREDENTIAL_PRESENT": 16,
+   "CREDENTIAL_PRESENT": 17,
    "CREDENTIAL_UNKNOWN": 10
   },
   "connection_state": {
    "CONNECTION_TESTED": 7,
-   "NOT_CONNECTED": 19
+   "NOT_CONNECTED": 20
   },
   "verification_state": {
    "REAL_EXECUTION_VERIFIED": 4,
-   "UNVERIFIED": 22
+   "UNVERIFIED": 23
   },
   "availability": {
    "AVAILABLE": 3,
    "DEPRECATED": 1,
-   "NOT_ROUTED": 20,
+   "NOT_ROUTED": 21,
    "UNKNOWN": 2
   },
   "implementation_status": {
-   "IMPLEMENTED": 19,
+   "IMPLEMENTED": 20,
    "NOT_IMPLEMENTED": 3,
    "REAL_SERVER_VERIFIED": 4
   },
-  "models": 26
+  "models": 27
  },
  "models": [
   {
@@ -1344,6 +1344,70 @@
   },
   {
    "provider_key": "gemini",
+   "model_key": "gemini-omni-1-2-flash",
+   "provider_model_id": "gemini-omni-1.2-flash",
+   "id_source": "Google cookbook Get_started_Omni.ipynb (read 2026-12-22)",
+   "model_family": "Gemini Omni",
+   "provider_type": "video",
+   "capability_types": [
+    "media.video.generate"
+   ],
+   "intended_task_types": [
+    "video_asset"
+   ],
+   "execution_adapter": "Google interactions (direct video)",
+   "adapter_implementation_path": "omni_prod/providers/google_video.py",
+   "supported_modalities": [
+    "text",
+    "image",
+    "video"
+   ],
+   "supported_languages": [
+    "he",
+    "en"
+   ],
+   "context_window": null,
+   "maximum_output_tokens": null,
+   "supports_tool_calls": false,
+   "supports_structured_output": false,
+   "supports_streaming": false,
+   "supports_reasoning": false,
+   "supports_vision": true,
+   "supports_function_calling": false,
+   "credential_reference_names": [
+    "GEMINI_API_KEY"
+   ],
+   "credential_scope": "worker",
+   "credential_state": "CREDENTIAL_PRESENT",
+   "connection_state": "NOT_CONNECTED",
+   "verification_state": "UNVERIFIED",
+   "implementation_status": "IMPLEMENTED",
+   "health": "UNKNOWN",
+   "availability": "NOT_ROUTED",
+   "last_verified_at": "2026-10-10T20:17Z",
+   "evidence_reference": [
+    "deploy-worker run 38083162363 (annotation \"model catalog\") @ 2026-10-10T20:17Z (commit 67a0765): all six catalog routes CONFIGURED on the worker; OPENAI_API_KEY and ANTHROPIC_API_KEY added from GitHub secrets"
+   ],
+   "price_schedule_reference": null,
+   "price_in_force": null,
+   "price_changes_announced": [],
+   "deprecation_state": "ACTIVE",
+   "replacement_model": null,
+   "deprecation_warning": null,
+   "commercial_status": "COMMERCIAL_APPROVED",
+   "commercial_plan": "Gemini API paid tier (billing enabled by the founder, Tier 1, 2026-10-08)",
+   "commercial_usage_constraints": "Gemini API paid tier: outputs usable commercially; paid-tier prompts not used to improve products",
+   "security_constraints": "secret references only; customer screenshots never sent to third-party AI; prompts carry no secrets",
+   "known_limitations": "never called live; the price per second comes from third-party pages only (providers/google_video.PRICES, verified=False); off unless OMNI_GAME_VIDEO=owner",
+   "fallback_eligibility": "none",
+   "in_worker_catalog": false,
+   "catalog_quality": null,
+   "eligible_tasks": [],
+   "current_operational_status": "direct video adapter implemented; off by default; generation and price unverified",
+   "blocker": ""
+  },
+  {
+   "provider_key": "gemini",
    "model_key": "gemini-3-8-flash-lite-tts",
    "provider_model_id": "gemini-3.8-flash-lite-tts",
    "id_source": "Gemini deprecations page (2026-10-11)",
@@ -2523,7 +2587,7 @@
   {
    "capability": "media.video.generate",
    "state": "NOT_CONNECTED",
-   "note": "provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)"
+   "note": "adapter written (providers/google_video.py) for games of the owner's account (owner decision 2026-12-22), off by default (OMNI_GAME_VIDEO); no clip was ever generated and the price is unverified; video for websites stays in the warehouse (137/153)"
   },
   {
    "capability": "review.independent_provider",

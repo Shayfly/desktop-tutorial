@@ -87,6 +87,7 @@ class ArtPlan:
     photo: tuple | None = None
     consent: str | None = None
     photo_note: str | None = None        # why no photo was sent when the customer gave pictures (several, or none of them marked as the person)
+    video: object = None                 # game_video.Studio for game_video.make_clip; None unless OMNI_GAME_VIDEO=owner and the build is the owner's
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
     video: object | None = None          # the video provider (game_motion.draw_videos): None = no video can be asked
 
@@ -530,6 +531,14 @@ def _ask_retry(provider, **kw) -> tuple[bytes, str]:
             raise ArtError(f'{type(second).__name__}: {str(second)[:160]} (after one retry; the first try: {str(first)[:100]})') from second
 
 
+def build_cap(provider) -> Decimal:
+    """The money cap of the pictures of one build: MAX_BUILD_USD, or, when the build also buys video, the one cap of both, which is kept in its journal
+    (the owner 2026-12-22, game_video.MAX_BUILD_USD; the durable count is BuildBudgetJournal's)."""
+    from .providers.image_provider import BuildBudgetJournal
+    journal = getattr(provider, 'journal', None)
+    return journal.cap_usd if isinstance(journal, BuildBudgetJournal) else MAX_BUILD_USD
+
+
 def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict,
          shows_person: bool = True, transparent: bool = False, lock=None) -> tuple[bytes, str]:
     from .capabilities import CapabilityRequirement
@@ -567,8 +576,8 @@ def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio
     if price > MAX_IMAGE_USD:
         raise ArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
     with (lock or _NO_LOCK):                                       # parallel sprites: the check and the sum are one step
-        if spend['quoted'] + price > MAX_BUILD_USD:
-            raise ArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the {MAX_BUILD_USD} USD cap of the art of one build')
+        if spend['quoted'] + price > (cap := build_cap(provider)):
+            raise ArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the {cap} USD cap of the art of one build')
         spend['quoted'] += price
     note['requested'] = True                                     # from here the request may reach the provider: it counts against MAX_IMAGES
     if photo is not None:
@@ -769,7 +778,7 @@ def _role(art: ArtResult, role: str, kind: str, *, source: str = 'fallback', rea
 
 
 def _cost(art: ArtResult, provider, build_id: str) -> None:
-    art.report['cost'] = {'quoted_usd': str(art.spend['quoted']), 'image_cap_usd': str(MAX_IMAGE_USD), 'build_cap_usd': str(MAX_BUILD_USD),
+    art.report['cost'] = {'quoted_usd': str(art.spend['quoted']), 'image_cap_usd': str(MAX_IMAGE_USD), 'build_cap_usd': str(build_cap(provider)),
                           'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     art.report.setdefault('cap', {}).update(max_images=MAX_IMAGES, counted=counted(art, provider, build_id))
 

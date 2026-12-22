@@ -220,6 +220,12 @@ INVENTORY: tuple[ModelEntry, ...] = (
                ('text', 'image', 'video'), LANG_HE_EN, None, None, False, False, False, False, True, False,
                ('GEMINI_API_KEY',), 'worker', S.CREDENTIAL_PRESENT, S.NOT_CONNECTED, S.UNVERIFIED, (DEPLOY_NOTICE,),
                _GEM_COMMERCIAL, _NO_SECRETS, 'no adapter; long-running jobs need polling + artifact storage', 'none'),
+    ModelEntry('gemini', 'gemini-omni-1-2-flash', 'gemini-omni-1.2-flash', 'Google cookbook Get_started_Omni.ipynb (read 2026-12-22)',
+               'Gemini Omni', 'video', ('media.video.generate',), ('video_asset',), 'Google interactions (direct video)',
+               'omni_prod/providers/google_video.py', ('text', 'image', 'video'), LANG_HE_EN, None, None, False, False, False, False, True, False,
+               ('GEMINI_API_KEY',), 'worker', S.CREDENTIAL_PRESENT, S.NOT_CONNECTED, S.UNVERIFIED, (DEPLOY_NOTICE,),
+               _GEM_COMMERCIAL, _NO_SECRETS, 'never called live; the price per second comes from third-party pages only '
+               '(providers/google_video.PRICES, verified=False); off unless OMNI_GAME_VIDEO=owner', 'none'),
     ModelEntry('gemini', 'gemini-3-8-flash-lite-tts', 'gemini-3.8-flash-lite-tts', 'Gemini deprecations page (2026-10-11)',
                'Gemini TTS', 'audio', ('media.speech.generate',), ('voice_asset',), 'none (adapter not written)', '',
                ('text', 'audio'), LANG_HE_EN, None, None, False, False, False, False, False, False,
@@ -256,7 +262,8 @@ GAPS = (
     {'capability': 'media.music.generate', 'state': 'NOT_CONNECTED',
      'note': 'provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)'},
     {'capability': 'media.video.generate', 'state': 'NOT_CONNECTED',
-     'note': 'provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)'},
+     'note': 'adapter written (providers/google_video.py) for games of the owner\'s account (owner decision 2026-12-22), off by default '
+             '(OMNI_GAME_VIDEO); no clip was ever generated and the price is unverified; video for websites stays in the warehouse (137/153)'},
     {'capability': 'review.independent_provider', 'state': 'BLOCKED',
      'note': 'needs a second provider with credit (OpenAI or Anthropic); same-model review is not independent'},
 )

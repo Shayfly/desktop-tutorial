@@ -2218,6 +2218,10 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
             return _verification_executor(None, game_stage=stage)
         photos, art_plan = [], None
         from . import game_studio_art as GA
+        from . import game_video as GV
+        with_video = GV.video_enabled(request.get('user_id'))         # OMNI_GAME_VIDEO=owner and the owner's account; off (the default): nothing below changes
+        if with_video and not GA.art_enabled(request.get('user_id')):
+            raise RuntimeError('OMNI_GAME_VIDEO=owner needs OMNI_GAME_FREE_ART=owner: a clip starts from a drawn picture')
         if GA.art_enabled(request.get('user_id')):
             # ALL of the generated-art wiring is here, behind OMNI_GAME_FREE_ART=owner and the owner's account: with the flag off the free builder gets no photos and no
             # plan, the request reaches it unchanged and the website's main-image step runs as before (tests/test_game_free_art.py::TestFlagOffIsMain).
@@ -2244,11 +2248,14 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
             # the owner's pictures of one game (MAX_IMAGES, 40 since 2026-12-21) are counted per BUILD in the durable journal (the review of #842, S1): the key past the cap of this build's art is refused
             # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of them.
             journal = CappedJournal(PostgresSubmissionJournal(pool), prefix=GA.art_prefix(build_id), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))
+            if with_video:         # pictures and video under one cap (game_video.MAX_BUILD_USD), counted in the same durable journal; the picture count stays capped
+                journal = GV.budget_journal(journal.inner, build_id=build_id, env=os.environ, picture_cap=journal.cap, pictures_before=1 if ready is not None else 0)
             provider = build_image_provider(os.environ, journal=journal, artifact_store=store)
             if provider is None:
                 raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             art_plan = GA.ArtPlan(provider=provider, translate=gateway_translator(gateway), photo=photo,
                                   consent=GA.consent_text(request.get('user_id')) if photo else None,
+                                  video=GV.open_studio(build_id, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
                                   photo_note=note or defaulted, ready_hero=ready)
         return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,

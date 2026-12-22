@@ -1,4 +1,4 @@
-"""Warehouse 153 (extends 137): the provider-independent song/video layer. No provider, no network, no spend."""
+"""Warehouse 153 (extends 137): the provider-independent song/video layer. No network, no spend (the one real provider: tests/test_google_video.py)."""
 from __future__ import annotations
 
 import ast
@@ -59,16 +59,16 @@ class FakeMediaProvider:
         return None
 
 
-def assert_media_contract(provider, kind):
-    """The contract every media provider must meet, run on the fake here and on any real one when one is chosen."""
+def assert_media_contract(provider, kind, *, key='k1', constraints=None):
+    """The contract every media provider must meet, run on the fake here and on the real one in tests/test_google_video.py."""
     assert isinstance(provider, CapabilityProvider)
     cap = M.MEDIA_CAPABILITY[kind]
     assert cap in {c.capability_key for c in provider.capabilities()}
-    req = CapabilityRequirement(id='r1', key=cap, purpose='test', required=True)
+    req = CapabilityRequirement(id='r1', key=cap, purpose='test', required=True, constraints=constraints or {})
     q = provider.quote(req)
     assert q.capability_key == cap and q.provider == provider.name
-    h1 = provider.submit(req, idempotency_key='k1')
-    h2 = provider.submit(req, idempotency_key='k1')
+    h1 = provider.submit(req, idempotency_key=key)
+    h2 = provider.submit(req, idempotency_key=key)
     assert h1.provider_task_id == h2.provider_task_id, 'same idempotency key must not start a second paid task'
     assert provider.poll(h1).terminal
     assert provider.collect(h1).artifacts
@@ -91,16 +91,17 @@ def test_the_contract_catches_a_provider_that_double_submits():
 def test_no_provider_configured_is_a_loud_error_for_each_kind():
     reg = M.media_registry()
     for kind in ('song', 'video'):
-        with pytest.raises(M.MediaProviderNotConfigured, match='no provider exists yet'):
+        with pytest.raises(M.MediaProviderNotConfigured, match=M.ENV_FLAG[kind] + ' is not set'):
             M.resolve(kind, reg, {})
         with pytest.raises(M.MediaProviderNotConfigured):
             M.resolve(kind, reg, {M.ENV_FLAG[kind]: '   '})
 
 
-def test_the_production_list_is_empty_and_the_real_environment_resolves_nothing():
-    assert M.PRODUCTION_PROVIDERS == ()
-    with pytest.raises(M.MediaProviderNotConfigured):
-        M.resolve('song', M.media_registry(), {})
+def test_the_production_list_holds_only_what_the_owner_chose_and_an_empty_environment_resolves_nothing():
+    assert M.PRODUCTION_PROVIDERS == ('google_video',)          # the owner 2026-12-22, video of games in his account; song: none
+    for kind in M.MEDIA_CAPABILITY:
+        with pytest.raises(M.MediaProviderNotConfigured):
+            M.resolve(kind, M.media_registry(), {})
 
 
 def test_unknown_kind_and_unregistered_name_raise():
