@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "d60889668acd63c26845f82412e3f0dad8558cec8d67fd20f1a46877e7e986d6",
+ "reason": "72 lines replaced by the item pass that serves 24 services, the dishes and the steps, none dropped without a replacement: MAX_SITE_IMAGES 30 to 40 and FEATURE_ROLES 4 to 36 (comment and fallback text updated); the reservation steps of ask() (count, quote, picture and build caps, price record, counting, refund) moved under SPEND_LOCK with the same checks and the same order; item_prompt gains the exclusions argument; item_list and the ItemArt run are rewritten (grouped by title digest, a service and a dish of one title share a picture, requests in ITEM_WORKERS at a time, an unknown outcome stops what has not begun); ITEM_PLACES becomes PLACE_RX; the ItemArt constructor and install pass exclusions and workers.",
+ "pr": "908",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

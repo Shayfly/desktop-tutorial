@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "110bba65557432607fb5b8cd795e69c1658e2c79a794baac276d99fcb1b7e7d3",
+ "reason": "17 lines replaced, no control removed (132 before, 132 after): the controls S46, S113, S121, S122, S126 and S130 point at the code text that moved in omni_prod/site_art.py (S113 now caps the services at 24 and names the two tests of that rule; S122 now targets the one test that catches it, test_replace_does_not_keep_the_picture_of_a_title_that_was_rewritten; each of the six was run and caught).",
+ "pr": "908",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
