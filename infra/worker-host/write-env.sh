@@ -149,8 +149,12 @@ grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
 # picture) is on for HIS account only (OMNI_GAME_FREE_EDIT=owner: pricing.owner_account; the code default is off and an unknown value raises). A value from
 # WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. NOT on yet, on purpose, after the review of 2026-12-22:
 #   OMNI_GAME_SHEETS    the walk frame depends on the browser's refresh, so the probe can call a good game nondeterministic and the build fails
-#   OMNI_GAME_PLAYTEST  a playtest that hangs takes the measured result with it, and the build fails
 grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo "OMNI_GAME_FREE_EDIT=owner" >> .env
+# The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): the playtest pass of the free game's probe (game_free/probe.py playtest, #884) is on for HIS
+# account only (OMNI_GAME_PLAYTEST=owner: pricing.owner_account; the code default is off and an unknown value raises). Information only: its findings never fail a build.
+# Since #895 the measured result is printed before the pass starts and the pass gives up after PLAYTEST_BUDGET_SECONDS, so a pass that hangs or dies costs time and
+# not the build. No model call and no picture. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo "OMNI_GAME_PLAYTEST=owner" >> .env
 # The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
 # a missing hero, the brand symbol and icons of a site with no logo kit, the share scene) for HIS account only (OMNI_SITE_ART=owner: pricing.owner_account,
 # never a list; the code default is off and an unknown value raises). Caps stay in the code (site_art: MAX_SITE_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked
