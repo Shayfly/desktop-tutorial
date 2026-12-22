@@ -101,6 +101,15 @@ def art_mode(env=None) -> str:
     return raw
 
 
+def sheets_mode(env=None) -> str:
+    """OMNI_GAME_SHEETS: 'off' (default) or 'on'. The animation sheets cost money (step 1: at most 2 pictures a game, the hero's, on top of the others, inside the same cap of MAX_IMAGES and MAX_BUILD_USD), so they
+    are asked only when the owner's environment says so, and only where the art itself is on (art_enabled). Any other value raises: a flag is never read as off by accident."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_SHEETS') or 'off').strip().lower()
+    if raw not in ('off', 'on'):
+        raise ValueError(f'OMNI_GAME_SHEETS must be one of [\'off\', \'on\'], not {raw!r}')
+    return raw
+
+
 def art_enabled(account_id, env=None) -> bool:
     """May THIS account's free-form game get generated art (and its photo go to the provider)? `owner` is the owner's own account,
     hard-coded (pricing.owner_account), never an operator list."""
@@ -133,13 +142,24 @@ def hero_prompt(english: str) -> str:
     return (style_anchor(english) + '\n'
             'Turn the person in the attached photo into a full-body 2D cartoon game character: keep the face, hair, skin tone and expression recognisable and friendly, '
             'thick clean outlines, soft cel shading, a big head, a simple outfit that fits this game: ' + english.rstrip('.') + '. '
-            'Standing, facing right, the whole body in view. The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
+            'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
 
 
 # The walkway every stage background is ASKED to have (owner 2026-12-21, plan step 1): the band of the picture, as fractions of its height from the top, where the characters
 # stand. It is what the REQUEST to Google says, declared in .omni/art.json per stage (walk_top, walk_bottom) with WALK_BASIS; nobody measured the picture.
 WALK_TOP, WALK_BOTTOM = 0.67, 0.95
 WALK_BASIS = 'declared by the request to Google, not measured'
+# The aspect ratio every stage background is ASKED at (one picture per stage, whatever the screen). The kit draws it as a cover fit anchored to the BOTTOM (art.js backdrop), so the
+# walkway band stays visible on any screen; declared in .omni/art.json per stage (stage_ratio) and what the connector receives is checked against it.
+STAGE_RATIO = '16:9'
+# The note every picture of a character carries (hero, pose, friendly character), with NO exception (the owner's basketball build, 2026-12-21: a hero holding a ball in his picture and a moving ball
+# beside him are two balls): what the game moves separately is its own picture (a ball is an item of its own), never part of a character.
+NO_GEAR = ('The ball, the hoop or the goal, and any vehicle or weapon that the game moves separately are separate objects and are NEVER drawn in a character picture, '
+           'not even held in the hand or at the foot.')
+# The note every obstacle or prop carries: a big object (a goal, a gate) drawn from the side, flat, standing on the floor line and no bigger than OBJECT_MAX_RATIO heroes tall.
+OBJECT_MAX_RATIO = 2
+OBJECT_NOTE = (f'Seen straight from the side, flat (no three-quarter view, no perspective), standing on a flat ground line at the bottom of the picture, '
+               f'and at the scale it has next to the hero: at most {OBJECT_MAX_RATIO} times the height of the hero.')
 
 
 def stage_prompt(english: str, n: int, total: int) -> str:
@@ -169,6 +189,10 @@ def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False
     lines = [style_anchor(english),
              f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
              f'around it, {_ISOLATED if kind != "pose" else _GREEN}.']
+    if kind in ('hero', 'pose', 'npc'):
+        lines.append(NO_GEAR)
+    if kind in ('obstacle', 'prop'):
+        lines.append(OBJECT_NOTE)
     if kind == 'pose':
         if not reference:
             raise ValueError('a pose is always asked with the hero as its reference')
@@ -243,6 +267,93 @@ def key_pose(data: bytes, reference: bytes) -> bytes:
     buf = io.BytesIO()
     keyed.save(buf, format='PNG')
     return buf.getvalue()
+
+
+# ---- the animation sheet (owner 2026-12-21, "real animation"; step 1, a sheet of frames from Google): ONE picture of a character in a 2x2 grid of four frames of one action, cut here
+# into four pictures. Drawn on flat green with the character's picture as the reference (like a pose) and keyed per cell with key_pose. The numbers below are ESTIMATES, not measured
+# on a real sheet: they are tuned after the first real sheet of the owner.
+SHEET_GRID = (2, 2)                                   # columns, rows: the cells in reading order
+SHEET_FRAMES = SHEET_GRID[0] * SHEET_GRID[1]
+SHEET_RATIO = '1:1'                                   # what the request to Google carries (a strip of 4x1 is not a ratio the connector accepts)
+SHEET_FOOT_TOLERANCE = 0.04                           # the feet (the bottom of the character) of the four cells may differ by this share of a cell's height
+SHEET_MIN_FIGURE = 0.05                               # of a cell's pixels, the least the character keeps after the key
+SHEET_EDGE = 1                                        # pixels from a cell's edge that the character must not reach
+SHEET_ACTIONS = {                                     # the frames asked, in reading order: fixed here, not chosen by the model
+    'walk': 'mid-stride with the left foot forward, the passing pose with the feet together, mid-stride with the right foot forward, the passing pose with the feet together',
+    'action': 'the wind-up, the strike at its peak, the follow-through, back to the standing pose',
+}
+SHEET_MIN_DIFFERENCE = 0.01                           # the two frames that differ most must differ in this share of the box's pixels (their silhouettes): four copies of one picture are not an animation
+SHEET_BASIS = 'estimate, not measured: tuned after the first real sheet'
+
+
+def sheet_prompt(english: str, action: str) -> str:
+    """The prompt of an animation sheet: the same character four times, in a 2x2 grid, one flat green ground. The attached image is the character."""
+    if action not in SHEET_ACTIONS:
+        raise ValueError(f'a sheet is one of {sorted(SHEET_ACTIONS)}, not {action!r}')
+    return '\n'.join([
+        style_anchor(english),
+        'A character animation sheet for this game. The attached image is the character of this same game. Draw the SAME character (the same face, hair, outfit, colours, '
+        'proportions, line and rendering) four times, in a 2 by 2 grid of four equal square cells, in reading order: ' + SHEET_ACTIONS[action] + '.',
+        'Each cell holds ONE whole character, the same size in all four cells, facing right, with the feet on the same horizontal line at the bottom of its cell and an empty margin '
+        'around it that touches no edge of the cell and no line between the cells. ' + _GREEN + '; no text, no numbers and no grid lines.',
+        NO_GEAR,
+        NEGATIVE])
+
+
+def key_sheet(data: bytes) -> list[bytes]:
+    """The four transparent PNGs of a sheet Google drew on flat green. Raises ArtError, naming the cell, when the picture is not an image or not square enough for the grid, when a cell
+    has no flat green ground or is empty (key_pose), when the character touches the edge of its cell (a frame cut off), or when the feet of the four cells are not on one line (within
+    SHEET_FOOT_TOLERANCE of a cell's height). One failing cell fails the whole sheet: the build never draws a frame in code and never swaps in another picture."""
+    import io
+    from PIL import Image, UnidentifiedImageError
+    try:
+        sheet = Image.open(io.BytesIO(data))
+        sheet.load()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ArtError(f'the sheet is not an image: {exc}') from exc
+    cols, rows = SHEET_GRID
+    w, h = sheet.size
+    if abs((w / h) - 1) > POSE_ASPECT_TOLERANCE:
+        raise ArtError(f'the sheet is {w}x{h}: not the square it was asked at (off by {abs(w / h - 1):.0%}, at most {POSE_ASPECT_TOLERANCE:.0%})')
+    cw, ch = w // cols, h // rows
+    frames, feet = [], []
+    for i in range(cols * rows):
+        x, y = (i % cols) * cw, (i // cols) * ch
+        buf = io.BytesIO()
+        sheet.crop((x, y, x + cw, y + ch)).convert('RGB').save(buf, format='PNG')
+        cell = buf.getvalue()
+        try:
+            keyed = key_pose(cell, cell)
+        except ArtError as exc:
+            raise ArtError(f'sheet cell {i + 1} of {cols * rows}: {exc}') from exc
+        im = Image.open(io.BytesIO(keyed))
+        alpha = im.getchannel('A').point(lambda a: 255 if a > 40 else 0)
+        box = alpha.getbbox()
+        if box is None or alpha.histogram()[255] / (im.width * im.height) < SHEET_MIN_FIGURE:
+            raise ArtError(f'sheet cell {i + 1} of {cols * rows} is empty: less than {SHEET_MIN_FIGURE:.0%} of it is the character')
+        if box[0] <= SHEET_EDGE or box[1] <= SHEET_EDGE or box[2] >= im.width - SHEET_EDGE or box[3] >= im.height - SHEET_EDGE:
+            raise ArtError(f'sheet cell {i + 1} of {cols * rows}: the character touches the edge of its cell (box {box} of {im.width}x{im.height}): a frame cut off')
+        frames.append((im, box))
+        feet.append(box[3] / im.height)
+    if max(feet) - min(feet) > SHEET_FOOT_TOLERANCE:
+        raise ArtError(f'the feet of the {len(feet)} frames are not on one line: they differ by {max(feet) - min(feet):.1%} of a cell, at most {SHEET_FOOT_TOLERANCE:.0%} ({SHEET_BASIS})')
+    # every frame is cut to the SAME box (the union of the four characters): the cell's empty margin goes, the frames keep their place against each other (the feet stay on one line)
+    # and the picture is as tight as the idle sprite, so g.drawSprite's height means the same for both
+    ux0, uy0 = min(b[0] for _, b in frames), min(b[1] for _, b in frames)
+    ux1, uy1 = max(b[2] for _, b in frames), max(b[3] for _, b in frames)
+    out = []
+    for im, _ in frames:
+        buf = io.BytesIO()
+        im.crop((ux0, uy0, ux1, uy1)).save(buf, format='PNG')
+        out.append(buf.getvalue())
+    # four copies of one picture pass every check above and would be paid for, shown as 'animated' and not move: the two frames that differ most must differ (silhouette)
+    from PIL import ImageChops
+    masks = [im.crop((ux0, uy0, ux1, uy1)).getchannel('A').point(lambda a: 255 if a > 40 else 0) for im, _ in frames]
+    area = masks[0].width * masks[0].height
+    most = max(ImageChops.difference(a, b).histogram()[255] / area for i, a in enumerate(masks) for b in masks[i + 1:])
+    if most < SHEET_MIN_DIFFERENCE:
+        raise ArtError(f'the {len(masks)} frames are the same picture: the two that differ most differ in {most:.2%} of the box, at least {SHEET_MIN_DIFFERENCE:.0%} ({SHEET_BASIS})')
+    return out
 
 
 # What the planner keeps first when the game's own plan names more pictures than MAX_IMAGES allows (owner 2026-12-21): the hero, the STAGES backgrounds, then enemies, bosses, items,
@@ -329,6 +440,7 @@ class ArtResult:
     stages: list = field(default_factory=list)
     report: dict = field(default_factory=dict)
     sprites: dict = field(default_factory=dict)      # role -> repository path of a generated sprite (only the roles Google drew)
+    sheets: dict = field(default_factory=dict)       # role -> {action: [four repository paths]} of an animation sheet (only the sheets that passed key_sheet)
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
     english: str = ''                                # the game's description in English, translated once
     extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
@@ -547,7 +659,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
     if ready_hero is not None:
         jobs = [j for j in jobs if j[0] != 'hero']          # the approved picture is the hero: nothing is asked for it
     for n in range(1, stages + 1):
-        jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), '16:9', None))
+        jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), STAGE_RATIO, None))
     for role, purpose, prompt, ratio, ph in jobs:
         note = {'role': role}
         kind = 'hero' if role == 'hero' else 'background'
@@ -911,8 +1023,88 @@ def pick_person(photos) -> tuple[tuple | None, str | None, str | None]:
                   'which one shows the person is not known, so none was sent and no hero was made'), None
 
 
+SHEET_PATH = 'assets/148ai-sheet-{role}-{action}-{i}.png'
+
+
+def sheet_jobs(art: ArtResult) -> list[tuple[str, str, str]]:
+    """(role, kind, action) of the sheets this build may still ask: step 1 is the HERO only, two sheets (walk, action). Enemies and the boss keep their one picture until a real build
+    has shown what a sheet costs and how often the cells pass key_sheet (the reviewer's decision on #888). Only a role whose picture Google drew has a sheet (the sheet is asked with that
+    picture as the reference); the cartoon of the customer's photo has none in step 1 (its sheet would need the photo's consent). At most 2 pictures, taken after this round's roles
+    were decided, so a role the model names in a later repair round is still inside MAX_IMAGES (40) with 2 slots used."""
+    kinds = {r['role']: r['kind'] for r in art.report.get('roles', []) if r.get('kind')}
+    return [(role, 'hero', action) for role in sorted(r for r in art.sprites if kinds.get(r) == 'hero') for action in SHEET_ACTIONS]
+
+
+def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_PARALLEL, budget_s: float = ART_BUDGET_S) -> ArtResult:
+    """Ask for the animation sheets (SHEET_ACTIONS) of the characters that have a picture: ONE picture each, 2x2 frames, drawn on green with that character's picture as the reference,
+    cut by key_sheet. Inside the cap of MAX_IMAGES and MAX_BUILD_USD like every picture: the slot is taken once per sheet (its key is `sheet-<role>-<action>`; the one retry of _ask_retry
+    uses the same key, so it is never counted twice and never goes over the cap). A sheet that fails (the request, the key, a cell empty or cut, the feet not on one line) is thrown away whole:
+    the character stays in its idle picture, nothing is drawn in code and no other picture is put in its place; the report says the role, the action and the reason. Never raises for a picture."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    if parallel < 1 or not budget_s > 0:
+        raise ValueError('parallel is at least 1 and budget_s is a positive number of seconds')
+    rep = art.report
+    rep.setdefault('sheets', []), rep.setdefault('sheets_failed', [])
+    english = art.english or 'a 2D game'
+    deadline = time.monotonic() + budget_s
+    todo = [j for j in sheet_jobs(art) if f'sheet-{j[0]}-{j[2]}' not in art.decided]
+
+    def one(job):        # a worker thread: it returns what happened and never touches the report or the files
+        role, kind, action = job
+        key = f'sheet-{role}-{action}'
+        note = {'role': key}
+        if time.monotonic() >= deadline:
+            return 'late', None, note
+        with art.lock:
+            if key in art.pending:
+                return 'inflight', None, note
+        try:
+            if not _take_slot(art, provider, build_id, key):
+                return 'cap', f'over the cap of {MAX_IMAGES} generated pictures per game: the {action} sheet is not asked', note
+            ref = art.files[art.sprites[role]]
+            try:
+                data, _mime = _ask_retry(provider, build_id=build_id, role=key, purpose=f'game {kind} {action} sheet', ratio=SHEET_RATIO, prompt=sheet_prompt(english, action),
+                                         photo=ref, consent=None, shows_person=False, transparent=False, note=note, spend=art.spend, lock=art.lock)
+            finally:
+                _settle_slot(art, key, note)
+            frames = [_fit_png(f, f'{role} {action} frame {i + 1}', sides=SPRITE_SIDES, max_bytes=MAX_SPRITE_BYTES)[0] for i, f in enumerate(key_sheet(data))]
+        except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the sheet is dropped whole
+            return 'failed', f'{type(exc).__name__}: {str(exc)[:240]}', note
+        return 'ok', frames, note
+
+    if todo:
+        pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-sheet')
+        try:
+            futures = {pool.submit(one, j): j for j in todo}
+            done, _late = wait(futures, timeout=max(0.0, deadline - time.monotonic()))
+            for f in futures:
+                role, kind, action = futures[f]
+                key = f'sheet-{role}-{action}'
+                outcome, value, note = f.result() if f in done else ('late', None, {'role': key})
+                if outcome in ('late', 'inflight'):
+                    rep['sheets_failed'].append({'role': role, 'action': action, 'reason': 'not done within the art budget of this round' if outcome == 'late' else 'its request of an earlier round is still in flight', 'asked': False})
+                    continue
+                art.decided.add(key)
+                if outcome != 'ok':
+                    rep['sheets_failed'].append({'role': role, 'action': action, 'reason': value, 'asked': outcome == 'failed'})
+                    continue
+                paths = []
+                for i, frame in enumerate(value):
+                    path = SHEET_PATH.format(role=role, action=action, i=i)
+                    art.files[path] = (frame, 'image/png')
+                    paths.append(path)
+                art.sheets.setdefault(role, {})[action] = paths
+                rep['sheets'].append({'role': role, 'action': action, 'frames': SHEET_FRAMES, 'grid': 'x'.join(str(n) for n in SHEET_GRID), 'paths': paths, 'foot_tolerance': SHEET_FOOT_TOLERANCE,
+                                      'min_figure': SHEET_MIN_FIGURE, 'basis': SHEET_BASIS, 'sha256': [hashlib.sha256(files).hexdigest() for files in (art.files[q][0] for q in paths)]})
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+    _cost(art, provider, build_id)
+    return art
+
+
 def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[dict]) -> ArtResult:
-    return draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent)
+    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent)
+    return draw_sheets(plan.provider, art, build_id=build_id) if sheets_mode() == 'on' else art
 
 
 def run_plan(plan: ArtPlan, *, build_id: str, description: str) -> ArtResult:

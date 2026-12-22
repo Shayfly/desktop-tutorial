@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/site_content/agents.py",
  "deleted_sha256": "48071a014362da7bbd278fc93245a02474850422a53d6d5764c1da8915e071ea",
- "reason": "Three call lines of the library renders (the generator's single-page render, the multi-page render_site call, the repair re-render) gain the keyword **_pack(route), which is an empty dict unless the owner's flagged route asked for the pack (OMNI_SITE_MOTION=owner): the lines are rewritten only to carry that keyword; no argument, order or other text of the calls changes. tests/test_site_motion.py (TheWiring) runs two of the paths and reads all three in the source.",
- "pr": "#886",
- "author": "claude",
- "reviewer": "pending",
+ "reason": "Three hero_art arguments in the render calls are replaced by hero_art_of(route), which returns none for the owner site-art account (no line-art panel) and the same getattr(route, hero_art, None) for every other account; the replaced lines are the old arguments, behaviour unchanged for others.",
+ "pr": "887",
+ "author": "claude-code",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e47814d (2026-12-22)."
 }

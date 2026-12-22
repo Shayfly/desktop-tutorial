@@ -601,6 +601,19 @@ def _site_route_evidence(engine):
         return None
 
 
+def _site_art_evidence(engine):
+    """The owner's site-pictures report for a build that raised (law 6): which pictures were made, which failed and why (a hero that was paid and
+    then refused says 'charged'), the hero_failed reason and the cost. None when no site art ran. Evidence must never fail a build."""
+    if engine is None:
+        return None
+    try:
+        report = getattr(getattr(engine, 'core', engine), 'site_art', None)
+        return json.loads(json.dumps(report, default=str)) if report is not None else None
+    except Exception:
+        logging.getLogger(__name__).warning('site art evidence failed', exc_info=True)
+        return None
+
+
 def _request_cut_evidence(prompt):
     """The owner, 2026-11-26: what the build prompt says it cut from the customer's request (discovery.build_prompt),
     for the build evidence; None when nothing was cut. Evidence never fails a build."""
@@ -2094,6 +2107,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            'provider_spend_usd': str(build_spend(gateway, spent)),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'site_route': _site_route_evidence(engine),
+                           'site_art': _site_art_evidence(engine),
                            'request_cut': _request_cut_evidence(prompt),
                            'model_budget_binding': model_budget_binding, **memory_evidence},
             actual_provider_cost_usd=actual_cost,

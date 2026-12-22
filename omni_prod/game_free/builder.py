@@ -94,6 +94,7 @@ class FreeState(GameState):
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
+        self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
         self.code = ''
         self.title = ''
         self.lang = 'he'
@@ -239,11 +240,24 @@ if __name__ == '__main__':
 
 
 def art_paths(repository: dict) -> dict:
-    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}}."""
+    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json, 'sheets': {role: {action: [four paths]}}}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
     hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
     stages = [p for p in repository if re.match(r'^assets/148ai-stage-[0-9]+\.(png|jpg|webp)$', p)]
     sprites = {m[1]: p for p in sorted(repository) if (m := re.fullmatch(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png', p))}
-    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites}
+    try:
+        rows = json.loads(repository['.omni/art.json'])['roles'] if '.omni/art.json' in repository else []
+        if not isinstance(rows, list):
+            raise TypeError('roles is not a list')
+    except (ValueError, KeyError, TypeError) as exc:
+        # no silent default (CLAUDE.md section 3): empty kinds would turn every critical role into a warning. The page is not rebuilt; the probe step fails and says why.
+        raise ValueError(f'.omni/art.json is not readable ({type(exc).__name__}: {str(exc)[:120]}): the kind of every role is unknown') from exc
+    kinds = {r['role']: r['kind'] for r in rows if isinstance(r, dict) and r.get('role') and r.get('kind')}
+    sheets = {}
+    for p in sorted(repository):
+        m = re.fullmatch(r'assets/148ai-sheet-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(walk|action)-([0-3])\.png', p)
+        if m:
+            sheets.setdefault(m[1], {}).setdefault(m[2], []).append(p)
+    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
 
 
 def _req(state: 'FreeState', text: str) -> str:
@@ -283,6 +297,13 @@ def _ensure_sprites(state: 'FreeState'):
                 state.art.report.setdefault('failed', []).append({'role': x['role'], 'kind': x['kind'], 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
 
 
+def _check_flags(state: 'FreeState') -> None:
+    """With generated art on, read the flags the art code reads, HERE, outside the broad `except` of _ensure_sprites: a value it does not know (OMNI_GAME_SHEETS=yes) stops the
+    build with the ValueError instead of being logged as a failed sprite step and ignored (review of #888, B2)."""
+    if state.art_plan is not None:
+        GA.sheets_mode()
+
+
 def _stop_on_art_failure(state: 'FreeState') -> None:
     """With generated art on, a picture Google could not draw (after one retry) stops the build with GameArtFailed: nothing is drawn in code in its place. A pose is the one
     exception: with no picture it shows the standing hero (g.poseRole), which is a picture, not a drawing in code. Not a failure: a role cut by the planner, a role over the cap,
@@ -319,7 +340,7 @@ def _files(state: FreeState) -> dict[str, str]:
     server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
-    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites)} if state.art else None
+    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites), 'sheets': {r: dict(a) for r, a in state.art.sheets.items()}, 'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}} if state.art else None
     return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
@@ -352,9 +373,14 @@ def art_file(state: FreeState) -> dict:
     and nobody decided (no art plan for them) are listed as fallbacks too, so the file names every sprite the game draws."""
     rep = GA.public_report(state.art.report)
     rows = art_rows(state)
-    return {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
+    out = {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
             'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback'], 'dropped': [r['role'] for r in rows if r['source'] == 'dropped'],
-            'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS} for p in state.art.stages]}
+            'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS, 'stage_ratio': GA.STAGE_RATIO} for p in state.art.stages]}
+    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:       # only a build that ASKED for sheets (OMNI_GAME_SHEETS=on) says so: with the flag off the file is the one main writes, letter for letter
+        out['sheets'] = [{k: v for k, v in s.items() if k != 'sha256'} for s in (rep.get('sheets') or [])]
+        out['sheets_failed'] = list(rep.get('sheets_failed') or [])
+        out['sheet_numbers'] = {'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_difference': GA.SHEET_MIN_DIFFERENCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge': GA.SHEET_EDGE, 'grid': list(GA.SHEET_GRID), 'ratio': GA.SHEET_RATIO, 'basis': GA.SHEET_BASIS}
+    return out
 
 
 def _patch(state: FreeState, got: tuple[str, str, str, str]):
@@ -412,7 +438,7 @@ def _sprite_note(state: FreeState) -> dict:
     note['world_rule'] = ('GENERATED ART IS ON: every thing the player sees in the world is a picture from the art studio, not a drawing of yours. The ground is part of each stage background (g.stage(i): a continuous '
                           f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
                           'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
-                          'Text, the HUD and the buttons stay the kit\'s.')
+                          'A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. Text, the HUD and the buttons stay the kit\'s.')
     note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '
                         f'what is left goes to the hero\'s poses (at least {GA.MIN_POSES}). A plan over that is cut in this order, and the cut roles are reported as dropped: they are not drawn at all.')
     if state.dropped:
@@ -430,6 +456,7 @@ class FreeGenerator:
         self.gateway, self.state = gateway, state
 
     def generate(self, spec: ProductSpec) -> tuple:
+        _check_flags(self.state)
         _ensure_art(self.state)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
@@ -445,6 +472,7 @@ class FreeRepairer:
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         if not self.state.code:
             raise ValueError('nothing to repair: no game was written in this build')
+        _check_flags(self.state)
         findings = [{'id': f.get('acceptance_id'), 'message': str(f.get('message', ''))[:700]} for f in failures[:14]]
         if self.state.rejection:
             # the checker's own words first, whichever stage of the chain failed (the production chain's threshold fails on the files test before the stage that
@@ -483,7 +511,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
-            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values())
+            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
@@ -589,6 +617,8 @@ class FreeProbeExecutor(GameProbeExecutor):
         self._keep_shots(result)
         extra = P.missing_move_control(getattr(getattr(self, 'state', None), 'request', '') or '', result)      # the brief's own words against what a phone shows
         extra = extra + P.missing_save(getattr(getattr(self, 'state', None), 'request', '') or '', result)       # and against what the game saves
+        if getattr(getattr(self, 'state', None), 'edit', False):                                                   # a change after the build (edit.py): a role with no picture and no kind is invisible
+            extra = extra + P.unknown_art_roles(result)
         if extra:
             result = dict(result, ok=False, findings=[*result['findings'], *extra])
         self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'], 'measures': result.get('measures')}

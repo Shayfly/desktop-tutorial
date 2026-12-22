@@ -670,10 +670,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+    "tests/test_site_art.py::test_a_store_that_cannot_be_read_is_a_named_fallback_and_the_owner_build_stops"
    ],
    "expect_failed": [
-    "test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+    "test_a_store_that_cannot_be_read_is_a_named_fallback_and_the_owner_build_stops"
    ]
   },
   {
@@ -1088,6 +1088,269 @@
    ],
    "expect_failed": [
     "test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ]
+  },
+  {
+   "id": "S62",
+   "what": "the hero is not asked a second time after a definite provider failure",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "HERO_RETRIES = 1 ",
+     "new": "HERO_RETRIES = 0 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_the_provider_definitely_failed_is_asked_once_more_with_the_same_key_and_paid_once"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_the_provider_definitely_failed_is_asked_once_more_with_the_same_key_and_paid_once"
+   ]
+  },
+  {
+   "id": "S63",
+   "what": "a hero whose outcome is unknown is asked again (a second payment for what may have been drawn)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if n + 1 < tries and exc.__class__ is CapabilityProviderFailure:",
+     "new": "if n + 1 < tries:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops"
+   ]
+  },
+  {
+   "id": "S64",
+   "what": "every role is retried, not only the hero",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "tries = 1 + (HERO_RETRIES if role == 'hero' else 0)",
+     "new": "tries = 1 + HERO_RETRIES"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_only_the_hero_is_retried"
+   ],
+   "expect_failed": [
+    "test_pr2_only_the_hero_is_retried"
+   ]
+  },
+  {
+   "id": "S65",
+   "what": "a hero that could not be made no longer stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if why != NO_TYPE:  ",
+     "new": "        if False:  "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_that_could_not_be_made_stops_the_build_with_a_named_code_and_the_other_pictures_stay_stored",
+    "tests/test_site_art.py::test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_that_could_not_be_made_stops_the_build_with_a_named_code_and_the_other_pictures_stay_stored",
+    "test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops"
+   ]
+  },
+  {
+   "id": "S66",
+   "what": "a business no type could name is failed instead of left without a hero",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if why != NO_TYPE:  ",
+     "new": "        if True:  "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_hero_of_a_business_no_type_could_name_is_not_a_failure"
+   ],
+   "expect_failed": [
+    "test_pr2_the_hero_of_a_business_no_type_could_name_is_not_a_failure"
+   ]
+  },
+  {
+   "id": "S67",
+   "what": "the owner rule against code-drawn pictures is not in the build prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return prompt + '\\n\\n' + OWNER_RULE",
+     "new": "    return prompt"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_site_with_a_hero_does_not_raise_and_the_prompt_carries_the_owner_rule"
+   ],
+   "expect_failed": [
+    "test_pr2_a_site_with_a_hero_does_not_raise_and_the_prompt_carries_the_owner_rule"
+   ]
+  },
+  {
+   "id": "S68",
+   "what": "the owner's library hero keeps its line-art panel",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "return 'none' if getattr(route, 'no_line_art', False) else getattr(route, 'hero_art', None)",
+     "new": "return getattr(route, 'hero_art', None)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_owners_library_hero_has_no_line_art_and_every_other_site_keeps_its_drawing"
+   ],
+   "expect_failed": [
+    "test_pr2_the_owners_library_hero_has_no_line_art_and_every_other_site_keeps_its_drawing"
+   ]
+  },
+  {
+   "id": "S69",
+   "what": "the repairer's render still takes the brief's drawing, not the owner's none",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "                hero_art=hero_art_of(route), design_css=design_css)))",
+     "new": "                hero_art=getattr(route, 'hero_art', None), design_css=design_css)))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_renderer_asks_hero_art_of_the_route_in_all_three_places"
+   ],
+   "expect_failed": [
+    "test_pr2_the_renderer_asks_hero_art_of_the_route_in_all_three_places"
+   ]
+  },
+  {
+   "id": "S70",
+   "what": "after a failed hero the loop goes on and asks the other pictures too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                stop = 'the hero picture could not be made; no other picture is asked, the build stops with it'",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked",
+    "tests/test_site_art.py::test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked",
+    "tests/test_site_art.py::test_pr2_a_hero_with_no_picture_twice_pays_for_no_other_role"
+   ],
+   "expect_failed": [
+    "test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked",
+    "test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked",
+    "test_pr2_a_hero_with_no_picture_twice_pays_for_no_other_role"
+   ]
+  },
+  {
+   "id": "S71",
+   "what": "the hero retry has no bound",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "HERO_RETRIES = 1 ",
+     "new": "HERO_RETRIES = 5 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked"
+   ],
+   "expect_failed": [
+    "test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked"
+   ]
+  },
+  {
+   "id": "S72",
+   "what": "the route never turns the line art off (the owner keeps the panel)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "route.no_line_art = site_art.site_art_enabled(_account(request))",
+     "new": "route.no_line_art = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ],
+   "expect_failed": [
+    "test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ]
+  },
+  {
+   "id": "S73",
+   "what": "every account gets the line art turned off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "route.no_line_art = site_art.site_art_enabled(_account(request))",
+     "new": "route.no_line_art = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ],
+   "expect_failed": [
+    "test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ]
+  },
+  {
+   "id": "S74",
+   "what": "a hero that was paid and refused is not said to be charged",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "charged = note.get('source') == 'provider' and note.get('sent') is not False",
+     "new": "charged = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked"
+   ],
+   "expect_failed": [
+    "test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked"
+   ]
+  },
+  {
+   "id": "S75",
+   "what": "the failed build does not record its site pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                           'site_art': _site_art_evidence(engine),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_evidence"
+   ],
+   "expect_failed": [
+    "test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_evidence"
+   ]
+  },
+  {
+   "id": "S76",
+   "what": "the retried hero's report keeps the first try's sent False (a charged picture reported as not sent)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                kw['note'].pop('sent', None)       # the first try was given back (sent False); the next one is sent and counted again: the report must not keep the old answer\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged",
+    "tests/test_site_art.py::test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged",
+    "test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent"
    ]
   }
  ]

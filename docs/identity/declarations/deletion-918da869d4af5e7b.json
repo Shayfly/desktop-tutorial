@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_sprites.json",
+ "deleted_sha256": "4612252de4206541dc4feb0f3721e913b5fe0f59d656c0b3d3c94342c0f94340",
+ "reason": "Control SB2 follows the renamed browser test (nothing is drawn for the role that fell back while generated art is on); the mutation is unchanged and still fails the test.",
+ "pr": "883",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ae5f051 (2026-12-22)."
+}

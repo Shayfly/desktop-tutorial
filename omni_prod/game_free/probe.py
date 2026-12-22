@@ -57,6 +57,9 @@ from pathlib import Path
 # omni_prod/game_serve.IMAGE_TYPES, and tests/test_game_serve.py keeps the two equal.
 IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
 
+# The kinds of picture a player cannot do without: the hero, the enemies, the boss, the things to collect (collectible, powerup) and the obstacles (a gate, a goal). A prop, an npc, a projectile or a pose that has no picture is only a warning.
+CRITICAL_ART_KINDS = ('hero', 'enemy', 'boss', 'collectible', 'powerup', 'obstacle')
+
 DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
@@ -582,6 +585,22 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if wc['big_rects']:
                 m['art_warnings'] = [f"world_drawn_in_code: the game's own draw() filled {wc['big_rects']} large rectangle(s) with code (the largest {wc['largest_share']:.0%} of the screen) while generated art is on: "
                                      'a floor, a wall or a backdrop is a picture from the art studio (g.stage(i), g.drawSprite), not a fillRect']
+            # a role the build decided and did not draw (cut by the planner, or named late) that the game still asks for: the kit draws NOTHING for it (no fallback with generated art on).
+            # An object the player needs (CRITICAL_ART_KINDS) that is not seen is a gameplay bug: a finding, so a repair round names it, and if it stays the build stops.
+            gone = {r: x for r, x in (spr.get('roles') or {}).items() if not x.get('declared') and x.get('fallback')}
+            critical = sorted(r for r, x in gone.items() if x.get('kind') in CRITICAL_ART_KINDS)
+            if critical:
+                bad('art_role_missing', f'the game asks for {", ".join(critical[:8])} and has no picture for it (the planner cut it or it was named late); with generated art on nothing is drawn for a role without a picture, '
+                                        'so the player cannot see it: use the roles that have a picture, or drop it from the game')
+            m['art_unknown_roles'] = sorted(r for r, x in gone.items() if not x.get('kind'))      # no kind: nobody decided it (a role a change after the build added): builder.FreeProbeExecutor._report blocks it on that road
+            minor = sorted(set(gone) - set(critical))
+            if minor:
+                m['art_warnings'] = [*m.get('art_warnings', []), f'art_role_missing: no picture for {", ".join(minor[:8])}; nothing is drawn for them']
+            # a role that has an animation sheet and was drawn in the probe's play without the engine ever playing a frame of it: the game draws it some other way (a drawImage of its own), or it
+            # never moved. INFO only in step 1 (m['art_info'], never a refusal): the count is what the engine saw, so a role that stood still all the play is listed too
+            unplayed = sorted(r for r, x in (spr.get('roles') or {}).items() if x.get('sheets') and x.get('draws') and not x.get('animated'))
+            if unplayed:
+                m['art_info'] = [f'sheet_not_played: {", ".join(unplayed[:8])} {"has" if len(unplayed) == 1 else "have"} an animation sheet and the probe saw the role drawn but never a frame of its walk: it stood still, or the game draws it without g.drawSprite']
         _save_checks(page, bad, m, W, H, where)
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)
@@ -1155,6 +1174,19 @@ def wants_saved_progress(request: str) -> bool:
                     continue
                 return True
     return False
+
+
+def unknown_art_roles(result: dict) -> list[dict]:
+    """A change AFTER the build (edit.py) that makes the game draw a role through g.drawSprite that has no picture and that nobody decided (no kind): with generated art on nothing is drawn for it,
+    so "add a dragon" would ship an invisible dragon. A finding that FAILS the step, naming the roles (a repair round gets the names; one still there in the last round is not ready). A normal build
+    does not use this: there an undecided role is only a warning, as before."""
+    out = []
+    for where, m in (result.get('measures') or {}).items():
+        roles = (m or {}).get('art_unknown_roles') or []
+        if roles:
+            out.append({'kind': 'art_role_missing', 'where': where, 'message': f'the change makes the game draw {", ".join(roles[:8])} with g.drawSprite and there is no picture for it: with generated art on nothing '
+                        'is drawn, so the player cannot see it. A change cannot add a new picture: use a role that already has one (see existing_art.sprite_roles), or leave that part out'})
+    return out
 
 
 def missing_save(request: str, result: dict) -> list[dict]:

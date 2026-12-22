@@ -75,8 +75,21 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    if set(art) - {'hero', 'stages', 'sprites'}:
-        raise ValueError(f'art has only hero, stages and sprites, not {sorted(set(art) - {"hero", "stages", "sprites"})}')
+    if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets'}:
+        raise ValueError(f'art has only hero, stages, sprites, kinds and sheets, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets"})}')
+    sheets = art.get('sheets') or {}
+    if not isinstance(sheets, dict):
+        raise ValueError('art sheets are {role: {action: [four paths]}}')
+    for role, by_action in sheets.items():
+        if not isinstance(by_action, dict):
+            raise ValueError('art sheets are {role: {action: [four paths]}}')
+        for action, paths in by_action.items():
+            want = [f'assets/148ai-sheet-{role}-{action}-{i}.png' for i in range(4)]
+            if action not in ('walk', 'action') or paths != want:
+                raise ValueError(f'a generated sheet is the four files assets/148ai-sheet-<role>-<walk|action>-<0..3>.png of its own role, not {role!r} {action!r}: {paths!r}')
+    kinds = art.get('kinds') or {}
+    if not isinstance(kinds, dict) or any(not isinstance(r, str) or not isinstance(k, str) for r, k in kinds.items()):
+        raise ValueError('art kinds are {role: kind}: the kind of every role the build decided, a picture or not')
     for p in ([art['hero']] if art.get('hero') else []) + list(art.get('stages') or ()):
         if not ART_PATH.match(p):
             raise ValueError(f'generated art is a file under assets/ named 148ai-hero-<n> or 148ai-stage-<n>, not {p!r}')
