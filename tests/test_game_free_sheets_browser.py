@@ -7,6 +7,7 @@ from __future__ import annotations
 import functools
 import http.server
 import io
+import os
 import tempfile
 import threading
 import unittest
@@ -17,6 +18,7 @@ from PIL import Image, ImageDraw
 from omni_prod.game_free import assemble
 from omni_prod.game_free import probe as P
 from tests.test_game_free_browser import HAVE_BROWSER, declared, kinds
+from tests.test_game_free_browser import SAMPLES
 
 COLORS = [(0, 255, 255), (255, 255, 0), (255, 0, 255), (255, 128, 0)]
 IDLE = (255, 0, 0)
@@ -192,3 +194,128 @@ class TheProbeNamesASheetThatNeverPlayed(unittest.TestCase):
         r, info = self.info(game(True, draw="c.drawImage(g.sprite('walker'), g.state.x, g.H * 0.5, g.H * 0.3, g.H * 0.3);"))
         self.assertEqual(len(info), 1, (info, r['findings']))
         self.assertIn('walker', info[0])
+
+
+SMALL = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
+         "theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, controls: { move: 'lr' }, init: function (g) { g.state.x = g.W * 0.5; g.state.dir = 1; }, "
+         "update: function (g, dt, input) { g.state.x = Math.max(0, Math.min(g.W, g.state.x + input.x * 240 * dt)); if (input.x) g.state.dir = input.x < 0 ? -1 : 1; }, "
+         "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
+         "g.drawSprite(c, 'walker', g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false__FACE__ }, null); } });")
+_HERO_CALL = "A.character(c, p.x + p.w / 2, p.y + p.h,"
+
+
+def hero_game(face: bool) -> str:
+    """The hero sample with its code-drawn character replaced by the sheet role: the same level, the same physics, drawn by g.drawSprite with or without a face option."""
+    code = SAMPLES['hero']
+    i = code.index(_HERO_CALL)
+    j = code.index('});', i) + 3
+    return code[:i] + "g.drawSprite(c, 'walker', p.x + p.w / 2, p.y + p.h, 56, { shadow: false" + (', face: p.face' if face else '') + " }, null);" + code[j:]
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheSameGameGivesTheSamePictureTwice(unittest.TestCase):
+    """The frame and the direction of a walker are a function of the game's state, not of the screen's refresh: the probe plays a game twice from the same seed with the same input and compares
+    the pictures, and the animation loop keeps drawing between its calls. With the sheets on, the walk frame used to depend on that timing (tracks that lived outside the game, a call counter reset by
+    g.frames): a deterministic game failed as 'nondeterministic' and sometimes 'input_ignored', on a machine of one core most of the time. Every pass of the probe, a game with and without the
+    face option and a game of the hero's own level, with the sheets on and off, on ONE core (sched_setaffinity, the sandbox's 1.5 cores), REPEATS probes each."""
+    REPEATS = 2           # a probe on one core takes ~20 s: two each in CI; the check of 2026-12-22 ran six in every cell, with the sheets on and off (see the pull request)
+    CELLS = {'small-no-face': SMALL.replace('__FACE__', ''), 'small-face': SMALL.replace('__FACE__', ', face: g.state.dir'),
+             'hero-no-face': hero_game(False), 'hero-face': hero_game(True)}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cpus = os.sched_getaffinity(0)
+        os.sched_setaffinity(0, {min(cls.cpus)})
+
+    @classmethod
+    def tearDownClass(cls):
+        os.sched_setaffinity(0, cls.cpus)
+
+    def check(self, name, art, repeats=None):
+        html = page(self.CELLS[name], art=art)
+        for i in range(repeats or self.REPEATS):
+            r = P.probe_html(html, files=FILES)
+            bad = [f for f in r['findings'] if f.get('kind') in ('nondeterministic', 'input_ignored')]
+            self.assertEqual(bad, [], (name, i, bad))
+
+    def test_small_game_without_a_face_option_with_sheets(self):
+        self.check('small-no-face', ART)
+
+    def test_small_game_with_a_face_option_with_sheets(self):
+        self.check('small-face', ART)
+
+    def test_the_hero_level_without_a_face_option_with_sheets(self):
+        self.check('hero-no-face', ART)
+
+    def test_the_hero_level_with_a_face_option_with_sheets(self):
+        self.check('hero-face', ART)
+
+    def test_the_same_games_without_sheets(self):
+        for name in ('small-no-face', 'hero-face'):
+            self.check(name, NO_SHEET, repeats=1)
+
+
+_PLAYS = """async () => { const S = window.__studio, rafs = n => new Promise(res => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+  S.freeze(true); S.persist(false);
+  const play = async wait => { S.start(); if (wait) await rafs(3); const out = S.sample(60, 3).map(x => x.h); return out; };
+  const n0 = S.stats().art.sprites.roles.walker.animated, a = await play(false), n1 = S.stats().art.sprites.roles.walker.animated, b = await play(true), c = await play(false), d = await play(true);
+  return { a, b, c, d, animated: n1 - n0 }; }"""
+
+_WOBBLE = """async () => { const S = window.__studio, rafs = n => new Promise(res => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+  S.freeze(true); S.persist(false); S.start(); S.run(3, []); const before = S.stats().art.sprites.roles.walker.animated; await rafs(1); S.advance(0);
+  return { before, after: S.stats().art.sprites.roles.walker.animated }; }"""
+
+
+_FRESH = """() => { const S = window.__studio; S.freeze(true); S.persist(false); S.start(); const before = S.stats().art.sprites.roles.walker.animated; S.advance(0);
+  return { before, after: S.stats().art.sprites.roles.walker.animated }; }"""
+
+
+def run_in_page(html, files, script):
+    from playwright.sync_api import sync_playwright
+    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+        (Path(d) / 'index.html').write_text(html, encoding='utf-8')
+        for name, data in files.items():
+            (Path(d) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(d) / name).write_bytes(data)
+        handler = functools.partial(type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=d)
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = P._launch(p)
+        try:
+            pg = browser.new_page(viewport={'width': 1200, 'height': 700})
+            pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
+            pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
+            pg.click('#screen-btn')
+            pg.wait_for_timeout(200)
+            return pg.evaluate(script)
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheWalkFollowsTheGameAndNotTheRefresh(unittest.TestCase):
+    """Deterministic checks of the same fact (the class above is the end-to-end proof, and a race): the pictures of a replay are the same whether or not the animation loop drew between the
+    calls of the probe, a replay starts from clean tracks, the animation is still seen by a replay that draws more than once, and a second draw in the same step changes nothing."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.plays = run_in_page(page(game(True)), FILES, _PLAYS)
+
+    def test_a_replay_gives_the_same_pictures_whether_or_not_the_animation_loop_drew_in_between(self):
+        r = self.plays
+        self.assertEqual(r['a'], r['b'], 'the animation loop drew between start() and the first picture of the second play')
+        self.assertEqual(r['a'], r['c'], 'a play after another play (the tracks of the first were still there)')
+        self.assertEqual(r['a'], r['d'])
+
+    def test_a_replay_that_draws_more_than_once_still_shows_the_frames_of_the_walk(self):
+        self.assertGreater(self.plays['animated'], 10, self.plays)          # the frames drawn by the 20 pictures of ONE play (sample(60, 3)), counted by the engine
+
+    def test_a_new_play_starts_from_clean_tracks(self):
+        r = run_in_page(page(game(True)), FILES, _FRESH)         # the page played live for a while (its tracks hold the places of that play); start(), then the first draw of the new play
+        self.assertEqual(r['after'], r['before'], r)              # the first draw of a play is a role that has not moved yet: its idle picture, not a frame
+
+    def test_a_draw_in_the_same_step_does_not_count_as_a_move(self):
+        r = run_in_page(page(game(True, draw="g.drawSprite(c, 'walker', g.state.x + (g.frames % 2) * 10, g.H * 0.8, g.H * 0.3, { shadow: false }, null);").replace(
+            "g.state.x = g.W * 0.2 + (g.steps * 3 % (g.W * 0.6));", "g.state.x = g.W * 0.5;")), FILES, _WOBBLE)
+        self.assertEqual(r['after'], r['before'], r)            # the picture moved by 10 px between two draws of the SAME step (the refresh, not the game): that is not a step of the walk

@@ -470,6 +470,91 @@
    "expect_failed": [
     "test_with_the_flag_off_art_json_has_exactly_the_keys_main_writes"
    ]
+  },
+  {
+   "id": "SH27",
+   "what": "the walk frame depends on the screen's refresh again (the call counter is cleared by g.frames, not at the start of each render)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "codeDrawing = false; callIdx = {};",
+     "new": "codeDrawing = false;"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var k = role + '#' + (callIdx[role]",
+     "new": "if (window.__cf !== g.frames) { window.__cf = g.frames; callIdx = {}; } var k = role + '#' + (callIdx[role]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_replay_that_draws_more_than_once_still_shows_the_frames_of_the_walk"
+   ],
+   "expect_failed": [
+    "test_a_replay_that_draws_more_than_once_still_shows_the_frames_of_the_walk"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH28",
+   "what": "a new play does not clear the tracks of the last one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": " walkTrack = {}; callIdx = {};\n      parts = [];",
+     "new": "\n      parts = [];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_new_play_starts_from_clean_tracks"
+   ],
+   "expect_failed": [
+    "test_a_new_play_starts_from_clean_tracks"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH29",
+   "what": "the animation loop's draw while the probe has the game frozen writes the tracks",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "passive = frozen; try",
+     "new": "passive = false; try"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_replay_gives_the_same_pictures_whether_or_not_the_animation_loop_drew_in_between"
+   ],
+   "expect_failed": [
+    "test_a_replay_gives_the_same_pictures_whether_or_not_the_animation_loop_drew_in_between"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH30",
+   "what": "a second draw in the same step counts as a move",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "else if (!passive && tr.step !== g.steps) {",
+     "new": "else if (!passive) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "expect_failed": [
+    "test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

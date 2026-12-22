@@ -213,15 +213,21 @@
     // The animation sheets (game_studio_art.draw_sheets): per role, the frames of its walk (and its action) that Google drew, four pictures each. g.drawSprite plays them BY ITSELF, with
     // no call from the game: the same role drawn at a place that changes between frames is walking (the frames change at SHEET_FPS), drawn at the same place it stands (the idle picture).
     // The direction is the sign of its last x change unless the game passes o.face. No frame is ever drawn by the code; a role with no sheet draws exactly as before.
-    var SHEET_FPS = 8, sheetImgs = {}, walkTrack = {}, callIdx = {}, callFrame = -1;
+    var SHEET_FPS = 8, sheetImgs = {}, walkTrack = {}, callIdx = {}, passive = false;
     Object.keys(ART.sheets || {}).forEach(function (r) { sheetImgs[r] = {}; Object.keys(ART.sheets[r]).forEach(function (a) {
       sheetImgs[r][a] = ART.sheets[r][a].map(function (src) { var im = new Image(); im.__sheetRole = r; im.src = src; return im; }); }); });
     function sheetReady(r, a) { var f = sheetImgs[r] && sheetImgs[r][a]; return !!f && f.length > 0 && f.every(ready) ? f : null; }
     function walkFrame(role, x, y, o) {
-      if (callFrame !== g.frames) { callFrame = g.frames; callIdx = {}; }
-      var k = role + '#' + (callIdx[role] = (callIdx[role] || 0) + 1), tr = walkTrack[k] || (walkTrack[k] = { x: x, y: y, moved: -9, face: 1 }), dx = x - tr.x, dy = y - tr.y;
-      if (Math.abs(dx) + Math.abs(dy) > 0.25) { tr.moved = g.time; if (Math.abs(dx) > 0.25) tr.face = dx < 0 ? -1 : 1; }
-      tr.x = x; tr.y = y;
+      // The frame and the direction are a function of the GAME's state only (its step count and where the role was drawn at each step), never of the screen's refresh: the track is read per
+      // draw of the role in a render pass (callIdx, cleared at the start of render()), updated at most once per step, and not at all by the render of the animation loop while the probe has the game
+      // frozen (passive). begin() clears every track, so a replay from the same seed and the same input gives the same picture whatever the browser did in between.
+      var k = role + '#' + (callIdx[role] = (callIdx[role] || 0) + 1), tr = walkTrack[k];
+      if (!tr) { if (passive) tr = { x: x, y: y, moved: -9, face: 1, step: g.steps }; else tr = walkTrack[k] = { x: x, y: y, moved: -9, face: 1, step: g.steps }; }
+      else if (!passive && tr.step !== g.steps) {
+        var dx = x - tr.x, dy = y - tr.y;
+        if (Math.abs(dx) + Math.abs(dy) > 0.25) { tr.moved = g.time; if (Math.abs(dx) > 0.25) tr.face = dx < 0 ? -1 : 1; }
+        tr.x = x; tr.y = y; tr.step = g.steps;
+      }
       var walking = g.time - tr.moved < 0.2, frames = walking ? sheetReady(role, 'walk') : null;
       return { frames: frames, index: frames ? Math.floor(g.time * SHEET_FPS) % frames.length : 0, face: (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face }; }
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
@@ -529,7 +535,7 @@
     function begin() {
       lock = null; noticed = false; turnedShown = false; fit(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
-      g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
+      g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
@@ -651,7 +657,7 @@
     }
     var drawHUDRaw = drawHUD; drawHUD = function (c) { kitText += 1; try { drawHUDRaw(c); } finally { kitText -= 1; } };      // the kit's own HUD words are not the game's: they are not measured as the game's text
     function render() {
-      codeDrawing = false;
+      codeDrawing = false; callIdx = {};
       drawnArcs = []; drawnTexts = []; readTopInset();
       var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
@@ -678,7 +684,7 @@
       acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
       if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
       while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
-      g.frames += 1; render(); requestAnimationFrame(frame);
+      g.frames += 1; passive = frozen; try { render(); } finally { passive = false; } requestAnimationFrame(frame);
     }
 
     // ---- what the probe may read and drive (read-only state, a deterministic stepper)
