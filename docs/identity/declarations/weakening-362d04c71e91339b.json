@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_section_library.py",
+ "line_sha256": "55a4a9b31b47333a8ab2f4d14a06157e60630df4a784c3103c4b11bf4a0c618b",
+ "count": 1,
+ "reason": "1 net new skipTest line, in the new browser test test_the_largest_price_list_with_a_picture_on_every_dish_fits_every_width: the same guard (skip when playwright is not installed) that the neighbouring browser tests of ItemMaxima carry, because the required 'test' job has no browser; the test itself runs in browser-python.yml and ran here with Chromium (1 passed). No existing test is skipped or loosened.",
+ "pr": "908",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
