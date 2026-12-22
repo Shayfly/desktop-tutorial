@@ -37,7 +37,13 @@ jobs:
         with:
           python-version: '3.12'
       - name: ffmpeg (takes the green out; the paid step refuses to start without it)
-        run: command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+        timeout-minutes: 5
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg
+          ffmpeg -version | head -1
       - name: One fighter and one background through the real providers
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
