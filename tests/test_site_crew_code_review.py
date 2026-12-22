@@ -736,6 +736,16 @@ class TheReturnPathGuards(unittest.TestCase):
     def setUp(self):
         Provider.reset()
 
+    def test_the_first_return_of_a_restarted_build_follows_the_rounds_done_before_the_restart(self):
+        """Another worker, a fresh gateway: the build had one repair round, so this return is round 2, not round 1."""
+        gateway = routed_gateway()
+        developer = Developer({'index.html': PAGE_V2})
+        developer.gateway = TaskTaggedGateway(gateway, 'repair')
+        stage = CR.ReviewStage(gateway)
+        stage.record.update(returns=[])
+        stage._return(core_for(developer), None, plan_repo(), review('fix', [FINDING]), SimpleNamespace(repair_rounds=1))
+        self.assertEqual((stage.record['returns'][0]['round_index'], gateway.repair_round), (2, 2))
+
     def test_the_plan_floor_holds_after_the_pre_flight(self):
         """S1: the pre-flight may edit the plan (round_preflight PLAN_PATH); the floor is enforced again after it."""
         def preflight(candidate, spec, index):

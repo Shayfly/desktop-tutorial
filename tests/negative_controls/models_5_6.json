@@ -306,8 +306,8 @@
    "mutations": [
     {
      "file": "omni_prod/stage_catalog_check.py",
-     "old": "'WORKER_ENV_OVERRIDES, remove it (the repository catalog is then used) and deploy again')\n        return 1",
-     "new": "'WORKER_ENV_OVERRIDES, remove it (the repository catalog is then used) and deploy again')\n        return 0"
+     "old": "{_remedy(plan)}')\n        return 1",
+     "new": "{_remedy(plan)}')\n        return 0"
     }
    ],
    "targets": [
@@ -376,7 +376,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_review.py",
-     "old": "        begin_repair_round(core.repairer)",
+     "old": "        begin_repair_round(core.repairer, index)",
      "new": "        begin_repair_round(None)"
     }
    ],
@@ -385,6 +385,40 @@
    ],
    "expect_failed": [
     "test_at_most_two_returns"
+   ]
+  },
+  {
+   "id": "N21",
+   "what": "A return gives no round number, so after a restart it starts again at round 1.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "begin_repair_round(core.repairer, index)",
+     "new": "begin_repair_round(core.repairer)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards::test_the_first_return_of_a_restarted_build_follows_the_rounds_done_before_the_restart"
+   ],
+   "expect_failed": [
+    "test_the_first_return_of_a_restarted_build_follows_the_rounds_done_before_the_restart"
+   ]
+  },
+  {
+   "id": "N22",
+   "what": "A missing key is answered with the advice to remove the catalog.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_catalog_check.py",
+     "old": "    if any(n not in entries for n in needed):",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_a_model_without_its_key_fails"
+   ],
+   "expect_failed": [
+    "test_a_model_without_its_key_fails"
    ]
   }
  ]
