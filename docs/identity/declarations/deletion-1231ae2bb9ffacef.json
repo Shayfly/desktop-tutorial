@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/PROVIDER_MATRIX.md",
+ "deleted_sha256": "784d0a1ffe6e6074fb69ba90564c48f797f18b5b396f84a9c4290e15e2f845cb",
+ "reason": "generated file: the model counts change because the catalog gained two entries",
+ "pr": "claude/models-5-6-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waiting for the owner"
+}

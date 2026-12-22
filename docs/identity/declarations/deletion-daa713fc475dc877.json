@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_stage_routing.py",
+ "deleted_sha256": "347ad7eedf18a9200a74fe80179bf52377a4836803f32d72c7af311193c2003d",
+ "reason": "expectations follow the new order and effort; no assertion is removed",
+ "pr": "claude/models-5-6-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waiting for the owner"
+}
