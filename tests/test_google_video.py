@@ -560,6 +560,34 @@ def test_the_sample_keeps_the_bytes_and_the_id_of_a_clip_that_did_not_pass(googl
     assert len([s for s in google.seen if s[0] == 'GET' and ':download' in s[1]]) == 5 * S.FREE_TRIES          # bounded
 
 
+def test_the_sample_keeps_what_an_earlier_try_brought_when_the_last_one_brought_nothing(google, tmp_path):
+    S, env = sample_env(tmp_path)
+    google.cut, google.download_codes = 30_000, ([200] * (S.FREE_TRIES - 1) + [503]) * 5
+    assert sample(S, env, google) == 1
+    assert len(google.paid()) == 5 and google.download_codes == []
+    assert all((tmp_path / 'out' / f'{role}-unchecked.mp4').read_bytes() == OK[:30_000] for role, *_ in S.CLIPS)
+
+
+def test_a_key_saved_with_a_line_end_is_sent_clean_for_pictures_and_video(google, tmp_path):
+    S, env = sample_env(tmp_path, GEMINI_API_KEY=KEY + '\n')
+    assert sample(S, env, google) == 0
+    assert {s[3] for s in google.seen} == {KEY}
+
+
+@pytest.mark.parametrize('bad', ['AQ.first\nsecond', 'AQ.first second', 'AQ.first\u05d0second'], ids=['line_end', 'space', 'letter'])
+def test_a_key_that_cannot_be_sent_is_refused_without_its_text(google, bad):
+    from omni_prod.providers.google_image import GoogleImageRefused
+    from omni_prod.providers.image_provider import build_image_provider
+    env = {**ENV, 'GEMINI_API_KEY': bad}
+    with pytest.raises(ValueError, match='cannot be sent') as video:
+        desk(google, env=env)
+    pictures = build_image_provider(env, journal=Durable(), artifact_store=MemoryArtifactStore(), urlopen=google.urlopen)
+    with pytest.raises(GoogleImageRefused, match='cannot be sent') as picture:
+        pictures._generate('a door', '1:1')
+    assert picture.value.definite and google.seen == []
+    assert not any(part in str(e.value) for e in (video, picture) for part in ('first', 'second'))
+
+
 def test_the_value_of_the_key_is_in_no_file_of_the_sample(google, tmp_path):
     secret = 'AQ.Ab8-this-shape-is-not-known-to-the-redaction-layer'
     S, env = sample_env(tmp_path, GEMINI_API_KEY=secret)

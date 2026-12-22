@@ -365,7 +365,7 @@
    "mutations": [
     {
      "file": "scripts/google_video_sample.py",
-     "old": "                if exc.data:",
+     "old": "                if came:",
      "new": "                if False:"
     }
    ],
@@ -436,6 +436,59 @@
    ],
    "expect_failed": [
     "test_the_value_of_the_key_is_in_no_file_of_the_sample"
+   ]
+  },
+  {
+   "id": "GV25",
+   "what": "a key saved with a line end is sent with it",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "    key = str(env.get('GEMINI_API_KEY', '')).strip()",
+     "new": "    key = str(env.get('GEMINI_API_KEY', ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_key_saved_with_a_line_end_is_sent_clean_for_pictures_and_video"
+   ],
+   "expect_failed": [
+    "test_a_key_saved_with_a_line_end_is_sent_clean_for_pictures_and_video"
+   ]
+  },
+  {
+   "id": "GV26",
+   "what": "a key that no header can carry reaches the request, whose own error prints it",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "    if not key or not all('!' <= c <= '~' for c in key):",
+     "new": "    if not key:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_a_key_that_cannot_be_sent_is_refused_without_its_text"
+   ],
+   "expect_failed": [
+    "test_a_key_that_cannot_be_sent_is_refused_without_its_text[line_end]",
+    "test_a_key_that_cannot_be_sent_is_refused_without_its_text[space]",
+    "test_a_key_that_cannot_be_sent_is_refused_without_its_text[letter]"
+   ]
+  },
+  {
+   "id": "GV27",
+   "what": "the bytes of an earlier try are lost when the last one brings nothing",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "came = exc.data or came",
+     "new": "came = exc.data"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_sample_keeps_what_an_earlier_try_brought_when_the_last_one_brought_nothing"
+   ],
+   "expect_failed": [
+    "test_the_sample_keeps_what_an_earlier_try_brought_when_the_last_one_brought_nothing"
    ]
   }
  ]

@@ -195,7 +195,7 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         if picture not in drawn:
             failed(role, f'not asked: its picture {picture} was not made')
             continue
-        started, tries, clip = time.monotonic(), 0, None
+        started, tries, clip, came = time.monotonic(), 0, None, None
         while clip is None:
             tries += 1
             try:
@@ -204,15 +204,16 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
             except GV.VideoError as exc:
                 row = journal.find(GV.video_prefix(BUILD) + role)
                 request_id = row.provider_task_id if row else None
+                came = exc.data or came         # a later try that brought nothing does not lose what an earlier one brought
                 # with Google's id recorded the clip is paid for, and asking again only receives it
                 if request_id and exc.code in ('unusable', 'timeout') and tries < FREE_TRIES and time.monotonic() - began < FREE_UNTIL_SECONDS:
                     out(f'{role}: {clean(exc)[:200]}; receiving it again, free (try {tries + 1} of {FREE_TRIES})')
                     (sleep or time.sleep)(FREE_PAUSE_SECONDS * tries)
                     continue
-                if exc.data:
-                    video = exc.data[4:8] == b'ftyp'
+                if came:
+                    video = came[4:8] == b'ftyp'
                     file = f'{role}-unchecked.{"mp4" if video else "bin"}'
-                    (folder / file).write_bytes(exc.data if video else exc.data.replace(key.encode(), b'[KEY]'))
+                    (folder / file).write_bytes(came if video else came.replace(key.encode(), b'[KEY]'))
                     report['files'].append({'name': f'{role}-unchecked', 'file': file, 'note': 'DID NOT PASS THE CHECK: the bytes as they came',
                                             'request_id': request_id, 'checked': False})
                 failed(role, f'{exc} (request id: {request_id or "none"}, tries: {tries})')

@@ -177,6 +177,8 @@ class GoogleVideoProvider:
         if readiness(env)['status'] != 'PARTIAL':
             raise ValueError(readiness(env)['reason'])
         self.env = dict(env)
+        from .google_image import api_key
+        self.key = api_key(env)         # the one place it is read: sent, and taken out of every text, as this same value
         self.model = MODEL
         self.journal = journal
         self.store = artifact_store
@@ -274,7 +276,7 @@ class GoogleVideoProvider:
         if body is not None:
             headers['Content-Type'] = 'application/json'
         req = request.Request(url, data=body, method=method, headers=headers)
-        req.add_unredirected_header('x-goog-api-key', self.env['GEMINI_API_KEY'])
+        req.add_unredirected_header('x-goog-api-key', self.key)
         try:
             with self.urlopen(req, timeout=POST_TIMEOUT if method == 'POST' else GET_TIMEOUT) as response:
                 raw = response.read(limit + 1)
@@ -292,7 +294,7 @@ class GoogleVideoProvider:
     def _clean(self, text) -> str:
         """Without the key itself, whatever its shape (the redaction layer knows only some), and only then cut to a length by the caller."""
         from ..secret_redaction import redact
-        return redact(str(text).replace(self.env['GEMINI_API_KEY'].strip(), '[KEY]'))
+        return redact(str(text).replace(self.key, '[KEY]'))
 
     def _said(self, exc) -> str:
         """Google's own error message, bounded and redacted; '' when there is none."""
