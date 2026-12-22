@@ -1,7 +1,7 @@
 {
  "pr": "game-look",
  "sha256": {
-  "tests/test_game_look.py": "a269b152ac68b6a25740d7076a0519d0ffa1f6c08ca799d6cb65a6756a0daac6"
+  "tests/test_game_look.py": "99072698a7b3799ee956df03d50a2fd732af7bfce525a72175b3a9975b019d19"
  },
  "controls": [
   {
@@ -18,13 +18,25 @@
     "tests/test_game_look.py::test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: professional 1990s arcade drawing.-arcade-90s-texts1]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ],
    "expect_failed": [
     "test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one",
     "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: professional 1990s arcade drawing.-arcade-90s-texts1]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ]
   },
   {
@@ -52,17 +64,23 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "        if nineties or ((_near(",
-     "new": "        if True or ((_near("
+     "old": "    if nineties or ((_near(",
+     "new": "    if True or ((_near("
     }
    ],
    "targets": [
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ],
    "expect_failed": [
     "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ]
   },
   {
@@ -71,16 +89,14 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "    if any(_UNSEEN.fullmatch(w) for w in things[:2]):\n        return 'other'\n",
+     "old": "    if any(_UNSEEN.fullmatch(w) for w in things[:2]):\n        return None\n",
      "new": ""
     }
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ],
    "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ]
   },
@@ -490,15 +506,29 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "        return {'look': 'realistic-3d', 'other': None, None: DOUBT}[_about(words, i)]",
-     "new": "        return {'look': 'realistic-3d', 'other': None, None: 'realistic-3d'}[_about(words, i)]"
+     "old": "        return ('realistic-3d' if level else None), level",
+     "new": "        return 'realistic-3d', level or STRONG"
     }
    ],
    "targets": [
-    "tests/test_game_look.py::test_realistic_about_anything_else_changes_no_look_and_the_report_says_it"
+    "tests/test_game_look.py::test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "tests/test_game_look.py::test_realistic_about_anything_else_changes_no_look_and_the_report_says_it",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: professional 1990s arcade drawing.-arcade-90s-texts1]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]"
    ],
    "expect_failed": [
-    "test_realistic_about_anything_else_changes_no_look_and_the_report_says_it"
+    "test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "test_realistic_about_anything_else_changes_no_look_and_the_report_says_it",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: professional 1990s arcade drawing.-arcade-90s-texts1]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]"
    ]
   },
   {
@@ -507,8 +537,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "        if not nineties and any(_OTHER_DECADE.fullmatch(w) for w in sentence):",
-     "new": "        if False:"
+     "old": "    if not nineties and any(_OTHER_DECADE",
+     "new": "    if False and any(_OTHER_DECADE"
     }
    ],
    "targets": [
@@ -770,17 +800,19 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": " or 'realistic-3d' in read(t).wanted for t in texts):",
+     "old": " or 'realistic-3d' in read(t).wanted + read(t).hinted for t in texts):",
      "new": " for t in texts):"
     }
    ],
    "expect_failed": [
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
-    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
+    "test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request"
    ],
    "targets": [
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
-    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
+    "tests/test_game_look.py::test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request"
    ]
   },
   {
@@ -795,11 +827,15 @@
    ],
    "expect_failed": [
     "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]"
    ],
    "targets": [
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]"
    ]
   },
   {
@@ -813,10 +849,12 @@
     }
    ],
    "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]"
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts4]"
    ]
   },
   {
@@ -846,12 +884,8 @@
      "new": "        if False:"
     }
    ],
-   "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
-   ]
+   "expect_failed": [],
+   "targets": []
   },
   {
    "id": "GL42",
@@ -859,17 +893,25 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "                    if _takes_back(near, k):",
-     "new": "                    if True:"
+     "old": "_takes_back(near, k)\n",
+     "new": "STRONG\n"
     }
    ],
    "expect_failed": [
     "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ],
    "targets": [
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ]
   },
   {
@@ -878,15 +920,17 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "        if any(_UNSEEN.fullmatch(w) for w in beside):",
-     "new": "        if False:"
+     "old": "    if any(_UNSEEN.fullmatch(w) for w in beside + [",
+     "new": "    if False and any(_UNSEEN.fullmatch(w) for w in beside + ["
     }
    ],
    "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ]
   },
   {
@@ -914,15 +958,19 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "            return 'arcade-90s' if drawn and not any(_AROUND.fullmatch(w) for w in sentence) else None",
-     "new": "            return 'arcade-90s'"
+     "old": "        return ('arcade-90s' if drawn and not any(_AROUND.fullmatch(w) for w in sentence) else None), STRONG",
+     "new": "        return 'arcade-90s', STRONG"
     }
    ],
    "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ]
   },
   {
@@ -931,15 +979,19 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "            return 'arcade-90s' if drawn and not",
-     "new": "            return 'arcade-90s' if False and not"
+     "old": "        return ('arcade-90s' if drawn and not",
+     "new": "        return ('arcade-90s' if False and not"
     }
    ],
    "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-arcade-90s-texts5]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-arcade-90s-texts8]"
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-arcade-90s-texts5]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-arcade-90s-texts8]"
    ]
   },
   {
@@ -948,7 +1000,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "                    doubts.append(' '.join(near[max(0, k - 2):k + 3])[:80])",
+     "old": "                    doubts.append(said_here)",
      "new": "                    pass"
     }
    ],
@@ -970,10 +1022,12 @@
     }
    ],
    "expect_failed": [
-    "test_realistic_about_anything_else_changes_no_look_and_the_report_says_it"
+    "test_realistic_about_anything_else_changes_no_look_and_the_report_says_it",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]"
    ],
    "targets": [
-    "tests/test_game_look.py::test_realistic_about_anything_else_changes_no_look_and_the_report_says_it"
+    "tests/test_game_look.py::test_realistic_about_anything_else_changes_no_look_and_the_report_says_it",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]"
    ]
   },
   {
@@ -1063,6 +1117,174 @@
     "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
     "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
     "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]"
+   ]
+  },
+  {
+   "id": "GL52",
+   "what": "one realistic thing (a street) is as strong as the look that was asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "else WEAK if _SEEN.fullmatch(thing) else None",
+     "new": "else STRONG if _SEEN.fullmatch(thing) else None"
+    }
+   ],
+   "expect_failed": [
+    "test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-arcade-90s-texts8]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: professional 1990s arcade drawing.-arcade-90s-texts1]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-arcade-90s-texts8]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: professional 1990s arcade drawing.-arcade-90s-texts1]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05e6\\u05d9\\u05d5\\u05e8 \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05de\\u05e7\\u05e6\\u05d5\\u05e2\\u05d9 \\u05e9\\u05dc \\u05e9\\u05e0\\u05d5\\u05ea \\u05d4-90.-arcade-90s-texts0]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
+   ]
+  },
+  {
+   "id": "GL53",
+   "what": "a realistic thing alone (a car) picks no look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": " or tuple(look for look in LOOKS if things.get(look) and wanted.get(look) is not False)",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-arcade-90s-texts8]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts6]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts7]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-arcade-90s-texts8]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts6]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts7]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]"
+   ]
+  },
+  {
+   "id": "GL54",
+   "what": "\"the street need not be realistic\" cancels the realistic look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "                    if level is STRONG:\n                        wanted[name] = False",
+     "new": "                    if level:\n                        wanted[name] = False"
+    }
+   ],
+   "expect_failed": [
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
+   ]
+  },
+  {
+   "id": "GL55",
+   "what": "a realistic thing brings back a look that was refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": " and wanted.get(look) is not False)",
+     "new": ")"
+    }
+   ],
+   "expect_failed": [
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-None-texts10]"
+   ]
+  },
+  {
+   "id": "GL56",
+   "what": "\"arcade feel\" is as strong as a look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "    level = WEAK if any(_FEEL.fullmatch(w) for w in beside) else STRONG",
+     "new": "    level = STRONG"
+    }
+   ],
+   "expect_failed": [
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[Street fighting game. Art style: realistic 3D.-realistic-3d-texts3]"
+   ]
+  },
+  {
+   "id": "GL57",
+   "what": "a realistic thing that did not change the look is not said in the report",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "    if hinted:\n        notes.append(",
+     "new": "    if False:\n        notes.append("
+    }
+   ],
+   "expect_failed": [
+    "test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for"
+   ]
+  },
+  {
+   "id": "GL58",
+   "what": "a realistic thing beside an arcade look stays in the person's request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "read(t).wanted + read(t).hinted",
+     "new": "read(t).wanted"
+    }
+   ],
+   "expect_failed": [
+    "test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request"
+   ]
+  },
+  {
+   "id": "GL59",
+   "what": "\"not too realistic in the violence\" cancels the look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "    elif any(w[0] == 'ב' and",
+     "new": "    elif False and any(w[0] == 'ב' and"
+    }
+   ],
+   "expect_failed": [
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[-realistic-3d-texts9]",
+    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d1. \\u05e1\\u05d2\\u05e0\\u05d5\\u05df \\u05d4\\u05e6\\u05d9\\u05d5\\u05e8: \\u05ea\\u05dc\\u05ea \\u05de\\u05de\\u05d3 \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9.-realistic-3d-texts2]"
    ]
   }
  ]

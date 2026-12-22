@@ -136,6 +136,8 @@ REALISTIC = (
     'أريدها واقعية وليس كرتون',
 )
 NONE = (
+    'let me control the players realistically',
+    'the computer moves the enemies realistically',
     'אל תעשה לי את זה ריאליסטי',
     'תוריד את המראה הריאליסטי',
     'נמאס לי ממשחקים ריאליסטיים',
@@ -233,9 +235,9 @@ NONE = (
     "the look shouldn't be realistic",
     'it isn’t a realistic game',
 )
-TWO = ('משחק קרב בסגנון ארקייד שנות ה-90 עם גרפיקה תלת ממד ריאליסטית', 'a 90s arcade look with realistic 3D characters', 'لعبة بأسلوب أركيد التسعينات وشخصيات واقعية')
+TWO = ('משחק קרב בסגנון ארקייד שנות ה-90 עם גרפיקה תלת ממד ריאליסטית', 'a 90s arcade look with realistic 3D characters', 'لعبة بأسلوب أركيد التسعينات وجرافيك واقعي')
 
-# "realistic" about a noun that is neither a picture, a character, a place nor the game, and that no list knows: the look stays as it was, and the report says it was read
+# "realistic" about what happens in the game (a punch, a throw) or about a noun that no list knows: the look stays as it was, and the report says it was read
 DOUBT = (
     ('Fights should feel realistic', None),
     ('זריקות ריאליסטיות לסל', None),
@@ -246,28 +248,191 @@ DOUBT = (
     ('חבטות השחקן ריאליסטיות', None),
     ('realistic player combos', None),
     ('realistic combat', None),
-    ('realistic weapons', None),
     ('קומבו ריאליסטי', None),
     ('ציור ארקייד של שנות ה-90 עם קרבות ריאליסטיים', 'arcade-90s'),
     ('ציור ארקייד שנות ה-90 וחבטות ריאליסטיות', 'arcade-90s'),
     ('90s arcade art with realistic combat', 'arcade-90s'),
-    ('90s arcade art, realistic weapons', 'arcade-90s'),
     ('90s arcade style. Fights should feel realistic', 'arcade-90s'),
     ('90s arcade art with realistic combos', 'arcade-90s'),
-    ('מכוניות ריאליסטיות', None),
+)
+
+# the separate review's sentences, each after the look it was said beside ("" when alone), and sentences written after the rule was, to see that it is a rule and not a list
+REVIEWED = (
+    ('משחק קרב. סגנון הציור: ציור ארקייד מקצועי של שנות ה-90.', 'arcade-90s', (
+        'רחוב ריאליסטי.',
+        'הרחוב ריאליסטי מאוד.',
+        'דם ריאליסטי.',
+        'בלי דם ריאליסטי.',
+        'הלוחמים זזים בצורה ריאליסטית.',
+        'הבעיטות מרגישות ריאליסטיות.',
+        'קהל ריאליסטי שצועק.',
+        'נשק ריאליסטי.',
+        'האויבים חכמים וריאליסטיים.',
+        'חבטות ריאליסטיות.',
+        'קרבות ריאליסטיים.',
+        'קומבו ריאליסטי.',
+        'אגרוף חזק וריאליסטי.',
+        'לא יותר מדי ריאליסטי.',
+        'בלי תלת ממד.',
+        'פחות ריאליסטי ויותר מצויר.',
+        'קצב מהיר כמו משחק ארקייד אמיתי.',
+        'לא משחק ארקייד ישן.',
+        'אפקטים ריאליסטיים של אש.',
+        'תאורה ריאליסטית.',
+        'גשם ריאליסטי.',
+    )),
+    ('Street fighting game. Art style: professional 1990s arcade drawing.', 'arcade-90s', (
+        'Realistic combat.',
+        'Realistic fights.',
+        'Realistic weapons.',
+        'Realistic city street.',
+        'Realistic combos.',
+        'Realistic crowd noise.',
+        'Not too realistic.',
+        'No realistic gore.',
+        'Realistic lighting on the street.',
+        'Fights should feel realistic.',
+        'Realistic AI opponents.',
+    )),
+    ('משחק קרב. סגנון הציור: תלת ממד ריאליסטי.', 'realistic-3d', (
+        'בלי דם ריאליסטי.',
+        'לא מצויר.',
+        'בלי מראה של ארקייד.',
+        'שלא ייראה כמו ציור.',
+        'הנזק לא ריאליסטי.',
+        'הבעיטות לא צריכות להיות ריאליסטיות.',
+        'מכות פחות ריאליסטיות.',
+        'הרחוב לא חייב להיות ריאליסטי.',
+        'הקרבות לא ריאליסטיים.',
+        'משחק ארקייד מהיר.',
+        'כמו משחקי ארקייד של פעם.',
+        'קצב של ארקייד משנות ה-90.',
+        'מכונת ארקייד ברחוב.',
+        'לא ריאליסטי מדי באלימות.',
+        'הכוח של הדמויות לא ריאליסטי.',
+    )),
+    ('Street fighting game. Art style: realistic 3D.', 'realistic-3d', (
+        'The jumps are not realistic.',
+        'No realistic gore.',
+        'Fights are less realistic, more fun.',
+        'The damage is too realistic in other games.',
+        'Fast like an arcade game.',
+        'Not a cartoon.',
+        'The power moves are not realistic.',
+        'Arcade feel from the 90s.',
+        'The street need not be realistic.',
+    )),
+    ('', None, (
+        'עדיף שלא יהיה ריאליסטי',
+        'קצת פחות ריאליסטי מהפעם הקודמת',
+        'זה יצא ריאליסטי מדי',
+        'it came out way too realistic for me',
+        'avoid realistic graphics',
+        "it doesn't have to be realistic",
+        'בלי שום גרפיקה ריאליסטית בבקשה',
+        'מכוניות עם נזק ריאליסטי מהתנגשות',
+        'משחק כדורגל עם בעיטות ריאליסטיות לשער',
+        'realistic ball physics',
+        'משחק ארקייד של כדורגל',
+    )),
+    ('', 'arcade-90s', (
+        'draw it like the arcades of the nineties',
+        'גרפיקה של ארקייד משנות ה-90, מצויר ביד',
+        'לא תלת ממד, ארקייד מצויר של שנות ה-90',
+        'ארקייד של פעם, שנות ה-90, ציור מקצועי',
+        'כמו משחקי מכות במכונות ארקייד של שנות ה-90, ציור מקצועי',
+        '90s arcade hall fighting game art',
+        'אני רוצה ציור ארקייד בשנות ה-90 של לוחם',
+    )),
+    ('', 'realistic-3d', (
+        'תלת מימד ריאליסטי',
+        'גרפיקה תלת-ממדית ריאליסטית כמו בקונסולה',
+        'לא ציור, תלת ממד ריאליסטי אמיתי',
+        'realistic 3D fighters on a real street',
+        'I want realistic 3D not arcade',
+        'תלת ממד ריאליסטי ולא ארקייד',
+        'הדמויות והרחוב בתלת ממד ריאליסטי',
+        'לוחמים ריאליסטיים ורחוב ריאליסטי',
+    )),
+    ('', 'realistic-3d', (
+        'משחק מרוצים עם מכוניות ריאליסטיות',
+        'הבן שלי ריאליסטי',
+        'מכוניות ריאליסטיות',
+        'a racing game with realistic cars',
+        'משחק כדורגל עם דשא ריאליסטי וקהל',
+    )),
+    ('', 'arcade-90s', (
+        '90s arcade graphics, my son as a realistic hero',
+        'גרפיקת ארקייד שנות ה-90, הגשם ריאליסטי',
+        'I want a 90s arcade vibe',
+        'arcade machine art from the 90s, realistic buildings',
+        'رسم أركيد التسعينات مع شارع واقعي',
+        '90s arcade drawing. the cars should look realistic',
+        'סגנון הציור: ארקייד של שנות ה-90',
+    )),
+    ('', 'realistic-3d', (
+        'משחק כדורסל עם קהל ריאליסטי ותאורה יפה',
+        'game with a realistic dog that runs',
+        'realistic graphics, 90s arcade vibe',
+        'גרפיקה ריאליסטית עם אווירת ארקייד של שנות ה-90',
+        'realistic 3D cars, no arcade look',
+        'משחק ריאליסטי, הרחוב לא חייב להיות ריאליסטי',
+        'גרפיקה ריאליסטית אבל לא ריאליסטי מדי במכות',
+        'اريد سيارات واقعية',
+        'the cars should look realistic',
+        'סגנון הציור: ריאליסטי',
+        'הדמות של הבן שלי ריאליסטית',
+    )),
+    ('', None, (
+        'משחק עם ריבאונדים ריאליסטיים',
+        'the enemies should not be realistic',
+        'no realistic graphics, but realistic cars',
+        'מכוניות עם פיזיקה ריאליסטית',
+        'add a 90s arcade machine in the corner of the room',
+        'יש ברחוב מכונת ארקייד משנות ה-90',
+        'أريد ضربات واقعية',
+        'the crowd noise should be realistic',
+        'הזריקות של השחקן ריאליסטיות',
+        'realistic car handling',
+        'realistic car crash',
+    )),
+)
+# one thing that is drawn is realistic: a look when the request names no other, and never against the look it names
+A_THING = (
+    ('realistic weapons', '90s arcade art, realistic weapons'),
+    ('מכוניות ריאליסטיות', 'ציור ארקייד של שנות ה-90 עם מכוניות ריאליסטיות'),
+    ('הבן שלי ריאליסטי', 'ציור ארקייד של שנות ה-90, הבן שלי ריאליסטי'),
+    ('شخصيات واقعية', 'لعبة بأسلوب أركيد التسعينات وشخصيات واقعية'),
 )
 
 
 # ---- the words -------------------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize('look,texts', [('arcade-90s', ARCADE), ('realistic-3d', REALISTIC), (None, NONE)], ids=['arcade', 'realistic', 'none'])
 def test_the_look_is_read_from_real_sentences_in_three_languages(look, texts):
-    wrong = [(t, GL.read(t)) for t in texts if GL.read(t).look != look or GL.read(t).note]
+    wrong = [(t, GL.read(t)) for t in texts if GL.read(t).look != look or 'asks for' in (GL.read(t).note or '')]
     assert wrong == []
 
 
 def test_realistic_about_anything_else_changes_no_look_and_the_report_says_it():
     wrong = [(t, GL.read(t)) for t, look in DOUBT if GL.read(t).look != look or 'not read as a look' not in (GL.read(t).note or '')]
     assert wrong == []
+
+
+@pytest.mark.parametrize('base,look,texts', REVIEWED)
+def test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with(base, look, texts):
+    wrong = [(t, GL.read(f'{base} {t}')) for t in ('', *texts) if (base or t) and GL.read(f'{base} {t}').look != look]
+    assert wrong == []
+
+
+def test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for():
+    for alone, beside in A_THING:
+        assert GL.read(alone).look == 'realistic-3d' and GL.read(alone).note is None, alone
+        both = GL.read(beside)
+        assert (both.look, both.wanted, both.hinted) == ('arcade-90s', ('arcade-90s',), ('realistic-3d',)) and 'said of one thing in the picture' in both.note, beside
+
+
+def test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request():
+    assert GL.for_a_person('arcade-90s', '90s arcade drawing of a boxer on a realistic street') == (True, ('90s arcade drawing of a boxer on street',))
 
 
 def test_two_looks_in_one_request_choose_none_and_say_so():

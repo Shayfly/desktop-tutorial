@@ -6,7 +6,8 @@ LOOKS is the ONE source of the two looks' words: game_studio_art (every picture 
 
 `read` finds the look in the customer's own words (Hebrew, English, Arabic), with no model. A customer who named no look gets the pictures of today, byte for byte.
 What counts as naming one: "arcade" beside the 90s or beside a word of looks (style, art, graphics), so an "arcade game" alone is a kind of game and not a look ("retro arcade" is one);
-"realistic" about the pictures, a character, the background or the game: any other noun is something that happens in the game ("realistic tackles") and changes nothing. A refusal of the look itself cancels what was
+"realistic" about the pictures, 3D or the game always is one; about a thing that is drawn (a car, a street, a person) only when no other look is asked for; about what happens in the game
+("realistic tackles") never. A refusal of the look itself cancels what was
 said before it, a refusal of one thing in the game does not, and a later wish replaces a cancelled one. TWO looks wanted at once are not decided here: `look` is None and `note` says so.
 """
 from __future__ import annotations
@@ -26,7 +27,7 @@ LOOKS = {         # `style` opens every picture; `keep` belongs to a clip made f
         'style': 'Professional hand-drawn 2D art of a top 1990s arcade game: rich hand painting, sharp dark outlines, cel shading in several clear steps, saturated colors.',
         'keep': 'Keep the hand-drawn 2D arcade look of the first image in every frame: sharp outlines, stepped shading, saturated colors, never a 3D render.'},
 }
-DOUBT = object()          # "realistic" about a noun that no list knows: said in the report, and no look is chosen by it
+STRONG, WEAK = 'strong', 'weak'          # how surely a word names a look (see _SEEN)
 _ONE_SET = 'One consistent set: light from the top left, the same proportions and rendering in every picture.'
 
 
@@ -40,6 +41,7 @@ class Asked:
     look: str | None = None        # a key of LOOKS, or None: the pictures of today
     note: str | None = None        # why a named look was not used, for the build's report
     wanted: tuple = ()             # every look the words ask for, in the order of LOOKS
+    hinted: tuple = ()             # a look that was only said of one thing in the picture, beside another look
 
 
 def style(look: str) -> str:
@@ -80,15 +82,21 @@ _UNSEEN = _word(_HE + r'(?:פיזיקה|פיזיקת|תנועה|תנועת|תנ�
                 r'economic|economy|business|management',
                 _AR + r'(?:[فق]يزياء|حركة|حركات|صوت|[أا]صوات|موسيقى|قصة|تحكم|قيادة|سرعة|عنف|قواعد|سلوك|جاذبية|ميزانية|سعر|توقعات|خطة|صعوبة|ضرب(?:ة|ات)|لكمات|ركلات|ضرر|[أا]ضرار|دم|دماء|ارتداد|اقتصادي(?:ة)?|يتصرف|تتصرف|يتحرك|تتحرك)')
 _DRY = _word(_HE + r'(?:כלכלי(?:ת|ים|ות)?|כלכלה|ניהול|עסקי(?:ת|ים|ות)?)', r'economic|economy|business|management', _AR + r'اقتصادي(?:ة)?')
-_GAME = _word(_HE + r'(?:משחק|משחקים|משחקי|סימולטור|סימולציה)', r'games?|simulators?', _AR + r'(?:لعبة|[أا]لعاب|محاكاة)')
-# what a PICTURE of a game shows: its characters and the place behind them. "Realistic" picks a look only about these, about the game, or about the pictures themselves (_LOOK, 3D). Every other
-# noun is taken for something that happens in the game and the look is left as it is: a closed rule, so a word nobody thought of never changes a picture (and the report says it was read).
-_SEEN = _word(_HE + r'(?:דמות|דמויות|גיבור(?:ה|ים|ות)?|לוחם|לוחמת|לוחמים|לוחמות|מתאגרף|מתאגרפים|שחקן|שחקנית|שחקנים|שחקני|שוער|שוערים|אויב|אויבים|יריב|יריבים|אדם|אנשים|ילד|ילדה|ילדים|פנים|פרצוף|פרצופים|חיה|חיות|מפלצת|מפלצות|'
-              r'רקע|רקעים|רקעי|תפאורה|נוף|נופים|עולם|עולמות|סביבה|זירה|אצטדיון|רחוב|רחובות|תלת|ממד|ממדי|ממדית|ממדיים|ממדיות)',
-              r"characters?|heroe?s?|fighters?|boxers?|players?|goalkeepers?|keepers?|enem(?:y|ies)|rivals?|opponents?|people|persons?|humans?|kids?|faces?|animals?|monsters?|backgrounds?|backdrops?|scenery|scenes?|landscapes?|worlds?|environments?|stadiums?|arenas?|streets?|3d|three|dimensional|version",
-              _AR + r'(?:شخصي(?:ة|ات)|بطل|[أا]بطال|مقاتل(?:ة|ون|ين)?|لاعب(?:ة|ون|ين)?|حارس|[أا]عداء|خصم|وجه|وجوه|ناس|خلفي(?:ة|ات)|عالم|مشهد|مشاهد|ملعب|شارع|ثلاثية?|[أا]بعاد)')
+# "Realistic" is read by what it describes. STRONG: the pictures themselves (_LOOK), 3D, the game, or nothing named ("make it realistic"): it sets the look. WEAK: one thing that is drawn on the
+# screen (_SEEN): it sets the look only when the request names no other. Every other noun is taken for something that happens in the game (a punch, physics) and never touches the look: a closed
+# rule, so a word nobody thought of never changes a picture. What was read and set nothing is said in the report.
+_GAME = _word(_HE + r'(?:משחק|משחקים|משחקי|סימולטור|סימולציה)', r'games?|simulators?|version', _AR + r'(?:لعبة|[أا]لعاب|محاكاة)')
+_3D = _word(_HE + r'(?:תלת|ממד|ממדי|ממדית|ממדיים|ממדיות)', r'3d|three|dimensional', _AR + r'(?:ثلاثية?|[أا]بعاد)')
+_SEEN = _word(_HE + r'(?:דמות|דמויות|גיבור(?:ה|ים|ות)?|לוחם|לוחמת|לוחמים|לוחמות|מתאגרף|מתאגרפים|שחקן|שחקנית|שחקנים|שחקני|שוער|שוערים|אויב|אויבים|יריב|יריבים|אדם|אנשים|איש|אישה|ילד|ילדה|ילדים|בן|בת|בני|פנים|פרצוף|פרצופים|קהל|אוהדים|'
+              r'חיה|חיות|כלב|כלבים|חתול|חתולים|סוס|סוסים|מפלצת|מפלצות|רקע|רקעים|רקעי|תפאורה|נוף|נופים|עולם|עולמות|סביבה|זירה|אצטדיון|רחוב|רחובות|עיר|כביש|מסלול|מגרש|בית|בתים|בניין|בניינים|דשא|עץ|עצים|שמיים|מים|גשם|שלג|אש|תאורה|אור|אורות|צל|צללים|'
+              r'מכונית|מכוניות|רכב|רכבים|אופנוע|אופנועים|מטוס|מטוסים|נשק|נשקים|כלי|בגדים|כדור)',
+              r"characters?|heroe?s?|fighters?|boxers?|players?|goalkeepers?|keepers?|enem(?:y|ies)|rivals?|opponents?|people|persons?|humans?|man|men|woman|women|boys?|girls?|son|daughter|child(?:ren)?|kids?|faces?|crowds?|fans|"
+              r"animals?|dogs?|cats?|horses?|monsters?|backgrounds?|backdrops?|scenery|scenes?|landscapes?|worlds?|environments?|stadiums?|arenas?|streets?|city|cities|roads?|tracks?|pitch|houses?|buildings?|grass|trees?|sky|water|rain|snow|fire|lighting|lights?|shadows?|"
+              r"cars?|vehicles?|motorcycles?|bikes?|planes?|weapons?|swords?|guns?|clothes|balls?",
+              _AR + r'(?:شخصي(?:ة|ات)|بطل|[أا]بطال|مقاتل(?:ة|ون|ين)?|لاعب(?:ة|ون|ين)?|حارس|[أا]عداء|خصم|وجه|وجوه|ناس|ابني|ولد|بنت|جمهور|حيوان(?:ات)?|خلفي(?:ة|ات)|عالم|مشهد|مشاهد|ملعب|شارع|مدينة|مبنى|مباني|عشب|مطر|[إا]ضاءة|سيارة|سيارات|سلاح|[أا]سلحة)')
 _BREAK = _word(r'עם|ועם|בלי|ובלי|שבו|שבה|שבהם|שיש|כי|עד|כש\S*|על|ליד|מול|כמו', r'with|without|and|or|who|whose|where|when|while|about|on|in|at|for|from|like|because|that|which|by|of|to|as', r'مع|بدون|الذي|التي|حيث|على|في|مثل|عن')
 _DRAW = _word(r'[ולש]*(?:צייר|תצייר|תציירו|תציירי|לצייר|יצויר|יצוירו|מצויר(?:ת|ים|ות)?)', r'draw|drawn|paint|painted', r'[وف]?(?:ارسم|ارسمها|ترسم|مرسوم(?:ة)?)')
+_LIKE, _FEEL = _word(r'כמו', r'like', r'مثل'), _word(_HE + r'(?:תחושה|תחושת|אווירה|אווירת|וייב)', r'feel|feeling|vibes?|atmosphere', _AR + r'(?:[أا]جواء|[إا]حساس)')
 _AROUND = _word(r'ברקע|בפינה|מאחור|בחדר', r'background|corner|behind|room', r'(?:ال|في)?خلفية')
 _MACHINE = _word(_HE + r'(?:מכונה|מכונת|מכונות|אולם|אולמות|כפתורי|פינת)', r'machines?|cabinets?|buttons?|halls?|cent(?:er|re)s?|rooms?|corner', _AR + r'(?:آلة|[آأا]لات|جهاز|[أا]جهزة|صالة)')
 _RETRO, _PIXEL = _word(_HE + r'רטרו', r'retro', _AR + r'(?:ريترو|رترو)'), _word(_HE + r'(?:פיקסל|פיקסלים)', r'pixels?|pixelated|8', _AR + r'بكسل')
@@ -158,9 +166,13 @@ def _many(word: str) -> bool:
     return word.endswith(('ים', 'ות'))
 
 
+def _level(thing: str) -> str | None:
+    return STRONG if any(p.fullmatch(thing) for p in (_LOOK, _3D, _GAME)) else WEAK if _SEEN.fullmatch(thing) else None
+
+
 def _about(words: list, i: int) -> str | None:
-    """What the word at `i` ("realistic") describes: 'look' (the pictures, a character, the place, the game, or nothing named: "make it realistic"), 'other' (something known not to be a picture:
-    physics, blood) or None, a noun nobody listed. Hebrew and Arabic: the noun before it, the one that agrees with it in number ("the punches of the player are realistic": the punches).
+    """What the word at `i` ("realistic") describes: STRONG (the pictures, 3D, the game, or nothing named: "make it realistic"), WEAK (one thing that is drawn: a car, a street, a person) or None
+    (anything else: physics, a punch). Hebrew and Arabic: the noun before it, the one that agrees with it in number ("the punches of the player are realistic": the punches).
     English: the last word of the phrase after it ("realistic player combos": combos), and with none there the noun before it."""
     word = words[i]
     if word.isascii():
@@ -174,65 +186,68 @@ def _about(words: list, i: int) -> str | None:
                 after.append(w)
         if after:
             if any(_DRY.fullmatch(w) for w in after):
-                return 'other'
-            if any(_LOOK.fullmatch(w) for w in after[:3]):
-                return 'look'
-            return 'other' if _UNSEEN.fullmatch(after[-1]) else 'look' if _SEEN.fullmatch(after[-1]) or _GAME.fullmatch(after[-1]) else None
+                return None
+            return STRONG if any(_LOOK.fullmatch(w) or _3D.fullmatch(w) for w in after[:3]) else _level(after[-1])
+    elif any(w[0] == 'ב' and _UNSEEN.fullmatch(w) for w in [w for w in words[i + 1:i + 1 + _REACH] if not _SKIP.fullmatch(w)][:1]):
+        return None                                                       # "not too realistic in the violence"
     things = _phrase(reversed(words[:i]), not word.isascii())
     if not things or _LOOK.fullmatch(things[0]):
-        return 'look'
+        return STRONG
     if any(_DRY.fullmatch(w) for w in things):
-        return 'other'
+        return None
     if word.isascii():
-        return 'other' if any(_UNSEEN.fullmatch(w) for w in things[:2]) else 'look' if _SEEN.fullmatch(things[0]) or _GAME.fullmatch(things[0]) else None
-    if re.search('[א-ת]', word):
+        return None if any(_UNSEEN.fullmatch(w) for w in things[:2]) else _level(things[0])
+    hebrew = re.search('[א-ת]', word)
+    if hebrew:
         if not _many(word) and any(_GAME.fullmatch(w) and not _many(w) for w in things[1:]) and word.endswith('סטי'):
-            return 'look'                                                 # "a football game, realistic": the game, whatever its kind
+            return STRONG                                                 # "a football game, realistic": the game, whatever its kind
         agree = [w for w in things if _many(w) == _many(word)] or things
         things = agree if not _many(things[0]) == _many(word) else things
     if any(_UNSEEN.fullmatch(w) for w in things[:2]):
-        return 'other'
-    if not re.search('[א-ת]', word) and any(_GAME.fullmatch(w) for w in things):
-        return 'look'                                                     # Arabic: "a football game, realistic"
-    return 'look' if any(p.fullmatch(w) for w in things[:2] for p in (_SEEN, _GAME, _LOOK)) else None
+        return None
+    if not hebrew and any(_GAME.fullmatch(w) for w in things):
+        return STRONG                                                     # Arabic: "a football game, realistic"
+    return next((level for level in map(_level, things[:2]) if level), None)
 
 
-def _named(words: list, i: int, sentence: list, at: int) -> str | None:
-    """The look that the word at `i` of its clause (at `at` of its sentence) names; None when it is about something else. The words after it are read in its own clause
-    only; what was said before a comma, and the decade, belong to the sentence ("classic arcade, hand-drawn, the nineties")."""
+def _named(words: list, i: int, sentence: list, at: int) -> tuple:
+    """(the look that the word at `i` of its clause (at `at` of its sentence) names, STRONG or WEAK); the look is None when the word is about something else. The words after it are read in
+    its own clause only; what was said before a comma, and the decade, belong to the sentence ("classic arcade, hand-drawn, the nineties")."""
     word = words[i]
     if _PHOTOREAL.fullmatch(word):
-        return 'realistic-3d'
+        return 'realistic-3d', STRONG
     if _REAL.fullmatch(word):
         if _near(words, i, _PARTLY, before=1, after=0):
-            return None
+            return None, None
         if _ADVERB.fullmatch(word) or (i and _ADVERB.fullmatch(words[i - 1])):
-            return 'realistic-3d' if any(_LOOK.fullmatch(w) and not _ADVERB.fullmatch(w) for w in words[max(0, i - _REACH):i]) else None
-        return {'look': 'realistic-3d', 'other': None, None: DOUBT}[_about(words, i)]
-    if _ARCADE.fullmatch(word):
-        beside = (words[i + 1:i + 2] if word.isascii() else []) + words[max(0, i - 1):i]
-        if any(_UNSEEN.fullmatch(w) for w in beside):
-            return None                                                                        # arcade sounds
-        drawn = any(_LOOK.fullmatch(w) or _DRAW.fullmatch(w) for w in sentence[max(0, at - _REACH - 1):at])
-        if any(_MACHINE.fullmatch(w) or re.match('ב?אולמ', w) for w in beside):                # an arcade machine is a thing in the game, unless the pictures are to look like the ones on it
-            return 'arcade-90s' if drawn and not any(_AROUND.fullmatch(w) for w in sentence) else None
-        nineties = any(_of_the_nineties(sentence, n) for n in range(max(0, at - _DECADE_REACH), min(len(sentence), at + 1 + _DECADE_REACH)))
-        if not nineties and any(_OTHER_DECADE.fullmatch(w) for w in sentence):
-            return None                                                                        # the arcade of another decade is not this look
-        if _near(words, i, _RETRO, before=1, after=1) and not any(_PIXEL.fullmatch(w) for w in sentence):
-            return 'arcade-90s'
-        after = 2 if word.isascii() else 0                                                     # "arcade style" in English; the word of looks comes first in Hebrew and Arabic
-        if nineties or ((_near(sentence, at, _LOOK, before=_REACH, after=0) or _near(words, i, _LOOK, before=0, after=after)) and not any(_UNSEEN.fullmatch(w) for w in words[i + 1:i + 3])):
-            return 'arcade-90s'
-    return None
+            return ('realistic-3d', STRONG) if any(_LOOK.fullmatch(w) and not _ADVERB.fullmatch(w) for w in words[max(0, i - _REACH):i]) else (None, None)
+        level = _about(words, i)
+        return ('realistic-3d' if level else None), level
+    beside = (words[i + 1:i + 2] if word.isascii() else []) + words[max(0, i - 1):i]
+    if any(_UNSEEN.fullmatch(w) for w in beside + [w for w in words[max(0, i - 2):i - 1] if words[i - 1] == 'של']):
+        return None, None                                                                      # arcade sounds, the pace of an arcade
+    level = WEAK if any(_FEEL.fullmatch(w) for w in beside) else STRONG                        # "arcade feel" is said of the play as much as of the pictures
+    drawn = any(_LOOK.fullmatch(w) or _DRAW.fullmatch(w) for w in sentence[max(0, at - _REACH - 1):at])
+    if any(_MACHINE.fullmatch(w) or re.match('ב?אולמ', w) for w in beside):                    # an arcade machine is a thing in the game, unless the pictures are to look like the ones on it
+        drawn = drawn or (any(_LIKE.fullmatch(w) for w in sentence[max(0, at - _REACH - 1):at]) and any(_LOOK.fullmatch(w) for w in sentence)) or bool([w for w in _phrase(words[i + 1:], False)[-1:] if _LOOK.fullmatch(w)])
+        return ('arcade-90s' if drawn and not any(_AROUND.fullmatch(w) for w in sentence) else None), STRONG
+    nineties = any(_of_the_nineties(sentence, n) for n in range(max(0, at - _DECADE_REACH), min(len(sentence), at + 1 + _DECADE_REACH)))
+    if not nineties and any(_OTHER_DECADE.fullmatch(w) for w in sentence):
+        return None, None                                                                      # the arcade of another decade is not this look
+    if _near(words, i, _RETRO, before=1, after=1) and not any(_PIXEL.fullmatch(w) for w in sentence):
+        return 'arcade-90s', level
+    after = 2 if word.isascii() else 0                                                         # "arcade style" in English; the word of looks comes first in Hebrew and Arabic
+    if nineties or ((_near(sentence, at, _LOOK, before=_REACH, after=0) or _near(words, i, _LOOK, before=0, after=after)) and not any(_UNSEEN.fullmatch(w) for w in words[i + 1:i + 3])):
+        return 'arcade-90s', level
+    return None, None
 
 
-def _takes_back(words: list, i: int) -> bool:
-    """Is the refused word at `i` about the look itself (then a look asked before it is off), and not about one thing in the game ("no realistic blood", "not an arcade cabinet")?"""
+def _takes_back(words: list, i: int) -> str | None:
+    """How much the refused word at `i` takes back: STRONG, the look itself; WEAK, one thing that is drawn ("the street need not be realistic"); None, neither ("no realistic blood")."""
     if not _ARCADE.fullmatch(words[i]):
-        return _about(words, i) == 'look'
+        return _about(words, i)
     things = _phrase(words[i + 1:] if words[i].isascii() else reversed(words[:i]), False)
-    return not things or bool(_LOOK.fullmatch(things[0]))
+    return STRONG if not things or _LOOK.fullmatch(things[0]) else None
 
 
 def read(text: str) -> Asked:
@@ -243,8 +258,8 @@ def read(text: str) -> Asked:
     said = re.sub('[-\u05be–—_/]', ' ', said)
     said = re.sub(r'(ממד(?:י|ית|יים|יות)?\s+)ריאלי(?:ת|ים|ות)?(?!\w)', r'\1ריאליסטי', said.replace('מימד', 'ממד'))
     said = re.sub(r'(?i)\blifelike(?=(?:\s+\w+)?\s+(?:graphics|look|art|visuals|style)\b)', 'realistic', said)
-    wanted: dict[str, bool] = {}
-    doubts = []
+    wanted, things = {}, {}          # look -> is it asked for: by a strong word, by a thing that is drawn
+    doubts, weak = [], []
     for part in _SENTENCES.split(said):
         clauses = [c.split() for c in _CLAUSES.split(part)]
         sentence, start = [w for c in clauses for w in c], 0
@@ -255,21 +270,32 @@ def read(text: str) -> Asked:
                 lo, hi = max(0, i - _CLAUSE_REACH), i + 1 + _CLAUSE_REACH          # bounded, however long a clause with no comma is
                 near, k = words[lo:hi], i - lo
                 if _negated(near, k):          # "not arcade" takes back what was said before it, and a later wish may bring it back
-                    if _takes_back(near, k):
-                        wanted['arcade-90s' if _ARCADE.fullmatch(word) else 'realistic-3d'] = False
+                    name, level = 'arcade-90s' if _ARCADE.fullmatch(word) else 'realistic-3d', _takes_back(near, k)
+                    if level:
+                        things[name] = False
+                    if level is STRONG:
+                        wanted[name] = False
                     continue
                 around = max(0, start + i - _CLAUSE_REACH)
-                look = _named(near, k, sentence[around:start + i + 1 + _CLAUSE_REACH], start + i - around)
-                if look is DOUBT:
-                    doubts.append(' '.join(near[max(0, k - 2):k + 3])[:80])
-                elif look:
-                    wanted[look] = True
+                look, level = _named(near, k, sentence[around:start + i + 1 + _CLAUSE_REACH], start + i - around)
+                said_here = ' '.join(near[max(0, k - 2):k + 3])[:80]
+                if look:
+                    (wanted if level is STRONG else things)[look] = True
+                    if level is WEAK:
+                        weak.append((look, said_here))
+                elif not _ARCADE.fullmatch(word):
+                    doubts.append(said_here)
             start += len(words)
-    found = tuple(look for look in LOOKS if wanted.get(look))
+    found = tuple(look for look in LOOKS if wanted.get(look)) or tuple(look for look in LOOKS if things.get(look) and wanted.get(look) is not False)
+    hinted = tuple(look for look in LOOKS if things.get(look) and look not in found)
     if len(found) > 1:
-        return Asked(None, f'the request asks for {len(found)} looks ({", ".join(found)}): none was chosen, the pictures are drawn in the usual look', found)
-    doubt = f'not read as a look, because it does not describe the pictures, a character, the background or the game: {"; ".join(dict.fromkeys(doubts[:3]))}' if doubts and 'realistic-3d' not in found else None
-    return Asked(found[0] if found else None, doubt, found)
+        return Asked(None, f'the request asks for {len(found)} looks ({", ".join(found)}): none was chosen, the pictures are drawn in the usual look', found, hinted)
+    notes = []
+    if hinted:
+        notes.append('said of one thing in the picture, so the look asked for in the request stays: ' + '; '.join(dict.fromkeys([w for look, w in weak if look in hinted][:3])))
+    if doubts and 'realistic-3d' not in found:
+        notes.append('not read as a look, because it does not describe the pictures or anything that is drawn: ' + '; '.join(dict.fromkeys(doubts[:3])))
+    return Asked(found[0] if found else None, '. '.join(notes) or None, found, hinted)
 
 
 CARTOON_ONLY = '2D cartoon only, never photorealistic.'
@@ -283,7 +309,7 @@ _REALISTIC_WORDS = re.compile(r"(?i)\b(?:(?:in\s+)?(?:an?\s+)?)?(?:(?:photo|hype
 def for_a_person(look: str | None, *texts: str) -> tuple:
     """(is this request to be a cartoon in so many words, the texts for it). A request that carries a customer's photo, or a drawing made from it, may not bring a realistic look in through the
     description of the game: when the look was refused for the photo (of_a_photo), or the texts themselves ask for a realistic one, the words of that look are taken out of them."""
-    if of_a_photo(look)[1] is None and not any(_LIKE_A_PHOTO.search(t) or 'realistic-3d' in read(t).wanted for t in texts):
+    if of_a_photo(look)[1] is None and not any(_LIKE_A_PHOTO.search(t) or 'realistic-3d' in read(t).wanted + read(t).hinted for t in texts):
         return False, texts
     def clean(t):
         t = _REALISTIC_WORDS.sub(' ', _LIKE_A_PHOTO.sub(' ', t))
