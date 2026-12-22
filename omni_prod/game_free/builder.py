@@ -651,6 +651,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
         self._review_shots(pt, shots)
 
+    review_journal = None          # the durable journal of the call slots (playtest_review): None means the worker's own pool, taken when the review runs
     review_gateway = None          # a gateway tagged game_playtest: set by free_game_engine for the owner's build ONLY (None: no picture is ever sent to a model)
     _reviewer = None
 
@@ -665,7 +666,9 @@ class FreeProbeExecutor(GameProbeExecutor):
                 return
             from .playtest_review import PlaytestReviewer
             if self._reviewer is None:
-                self._reviewer = PlaytestReviewer(self.review_gateway, request_text=getattr(getattr(self, 'state', None), 'request', '') or '')
+                state = getattr(self, 'state', None)
+                self._reviewer = PlaytestReviewer(self.review_gateway, request_text=getattr(state, 'request', '') or '', journal=self.review_journal or _review_journal(),
+                                                  build_id=getattr(state, 'build_id', '') or '')
             pt['review'] = self._reviewer.review(shots)
         except Exception as exc:        # noqa: BLE001 -- the review never decides the build
             pt['review'] = {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {str(exc)[:200]}', 'information_only': True}
@@ -731,6 +734,17 @@ class FreeProbeExecutor(GameProbeExecutor):
             out.setdefault('measures', {})['playtest'] = pt
         self._kept_shots = P.parse_shots(stdout) if playtest else {}
         return self._report(out)
+
+
+def _review_journal():
+    """The submission journal on the worker's pool (the one site_art's pictures use), or None when this process has no database pool: then the picture review makes no call."""
+    import sys
+    app = sys.modules.get('omni_prod.investor_app')
+    pool = getattr(app, '_v28_pool', None)
+    if pool is None:
+        return None
+    from ..providers.image_provider import PostgresSubmissionJournal
+    return PostgresSubmissionJournal(pool)
 
 
 def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repair_rounds: int = 3, probe=None, sandbox=None,

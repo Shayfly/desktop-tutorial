@@ -33,14 +33,35 @@ class FakeModel:
         self.calls.append(kw)
         self.last_usage = SimpleNamespace(model=self.model, input_tokens=self.tokens[0], output_tokens=self.tokens[1])
         out = self.answers.pop(0)
-        if isinstance(out, Exception):
+        if isinstance(out, BaseException):
             raise out
         return out
+
+
+class FakeJournal:
+    """The submission journal of providers.image_provider as a durable double: rows survive the reviewer (a process that crashed), the count and the write are one step."""
+    durable = True
+
+    def __init__(self, fail=None):
+        self.rows, self.fail, self.seen_by_the_call = {}, fail, []
+
+    def begin_capped(self, key, *, provider, prefix, cap):
+        from omni_prod.providers.image_provider import SubmissionCapReached, SubmissionRecord
+        if self.fail:
+            raise self.fail
+        if key in self.rows:
+            return SubmissionRecord(key, provider, 'INTENT', None, True)
+        if sum(1 for k in self.rows if k.startswith(prefix)) >= cap:
+            raise SubmissionCapReached(f'{cap} submissions of {prefix!r}')
+        self.rows[key] = provider
+        return SubmissionRecord(key, provider, 'INTENT', None, False)
 
 
 class TheReview(unittest.TestCase):
     def reviewer(self, *answers, **kw):
         gw = FakeModel(*answers, **{k: kw.pop(k) for k in ('model', 'tokens') if k in kw})
+        kw.setdefault('journal', FakeJournal())
+        kw.setdefault('build_id', 'bld_t')
         return R.PlaytestReviewer(gw, request_text='a fighting game', today=date(2026, 12, 21), **kw), gw
 
     def test_one_call_carries_the_three_pictures_and_what_to_check_and_the_answer_is_information(self):
@@ -66,7 +87,7 @@ class TheReview(unittest.TestCase):
         self.assertEqual(Decimal(out['calls'][0]['usd']), Decimal('0.0075'))
         self.assertEqual(out['calls'][0]['model'], 'gemini-3.8-flash')
         self.assertEqual(out['spent_usd'], '0.0075')
-        later = R.PlaytestReviewer(FakeModel(GOOD), today=date(2027, 1, 1))              # the announced price rise of 2027-01-01 is the schedule's, not this module's
+        later = R.PlaytestReviewer(FakeModel(GOOD), today=date(2027, 1, 1), journal=FakeJournal(), build_id='bld_t')              # the announced price rise of 2027-01-01 is the schedule's, not this module's
         self.assertEqual(Decimal(later.review(SHOTS)['calls'][0]['usd']), Decimal('0.015'))
 
     def test_a_call_that_cannot_be_metered_costs_the_estimate_never_zero(self):
@@ -128,7 +149,7 @@ class TheReview(unittest.TestCase):
     def test_the_prompt_and_the_answer_stay_in_the_evidence_shortened_and_without_secrets(self):
         secret = 'AIza' + 'A' * 35
         answer = dict(GOOD, findings=[dict(GOOD['findings'][0], problem=('the key ' + secret + ' ') + 'x' * 5000)])
-        rv = R.PlaytestReviewer(FakeModel(answer), request_text='make a fighting game ' + secret, today=date(2026, 12, 21))
+        rv = R.PlaytestReviewer(FakeModel(answer), request_text='make a fighting game ' + secret, today=date(2026, 12, 21), journal=FakeJournal(), build_id='bld_t')
         out = rv.review(SHOTS)
         text = json.dumps(out, ensure_ascii=False)
         self.assertNotIn(secret, text)
@@ -140,6 +161,71 @@ class TheReview(unittest.TestCase):
         src = open(R.__file__, encoding='utf-8').read()
         self.assertNotIn('autonomous_core', src)           # it does not even import the type of a failure
         self.assertNotIn('findings.append', src)
+
+
+class TheDurableCap(unittest.TestCase):
+    """The owner's 0.30 USD is the cap of a BUILD. A build can run again after a crash, and the running total in memory starts from 0 then: the cap is held by the
+    durable journal, one row per call written BEFORE the call (the way site_art holds the cost of its pictures)."""
+
+    def fresh(self, journal, *answers, build='bld_t'):
+        """A new reviewer on the same journal: a worker that came back after a crash (its memory is empty)."""
+        gw = FakeModel(*answers)
+        return R.PlaytestReviewer(gw, request_text='x', today=date(2026, 12, 21), journal=journal, build_id=build), gw
+
+    def test_the_row_of_a_call_is_written_before_the_call(self):
+        journal, seen = FakeJournal(), []
+        rv, gw = self.fresh(journal, GOOD)
+        original = gw.complete_json
+        gw.complete_json = lambda **kw: (seen.append(sorted(journal.rows)), original(**kw))[1]
+        self.assertEqual(rv.review(SHOTS)['status'], 'REVIEWED')
+        self.assertEqual(seen, [['bld_t:playtest-review:1']])
+
+    def test_a_crash_between_the_call_and_its_result_leaves_the_row_and_it_counts_as_paid(self):
+        journal = FakeJournal()
+        rv, gw = self.fresh(journal, SystemExit('the worker was killed'))
+        with self.assertRaises(SystemExit):
+            rv.review(SHOTS)
+        self.assertEqual(sorted(journal.rows), ['bld_t:playtest-review:1'])
+
+    def test_three_attempts_and_repair_rounds_after_crashes_never_pass_the_cap(self):
+        journal, calls = FakeJournal(), 0
+        for attempt in range(10):                                                    # ten workers, each of them dies in its first call or reviews a round and dies
+            rv, gw = self.fresh(journal, *([SystemExit('killed')] if attempt % 2 else [GOOD, GOOD]))
+            try:
+                for _ in range(3):                                                    # three repair rounds of that attempt
+                    rv.review(SHOTS)
+            except SystemExit:
+                pass
+            calls += len(gw.calls)
+        self.assertEqual(calls, R.MAX_SLOTS)
+        self.assertLessEqual(R.MAX_SLOTS * R.CALL_ESTIMATE_USD, R.REVIEW_CAP_USD)
+        self.assertEqual(len(journal.rows), R.MAX_SLOTS)
+        last, gw = self.fresh(journal, GOOD)
+        out = last.review(SHOTS)
+        self.assertEqual((out['status'], gw.calls), ('STOPPED', []))
+        self.assertIn('durable record', out['reason'])
+
+    def test_no_journal_a_journal_that_does_not_survive_or_one_that_fails_means_no_call(self):
+        from omni_prod.providers.image_provider import MemorySubmissionJournal
+        for journal in (None, MemorySubmissionJournal(), FakeJournal(fail=RuntimeError('the database is down'))):
+            rv, gw = self.fresh(journal, GOOD)
+            out = rv.review(SHOTS)
+            self.assertEqual((out['status'], gw.calls), ('STOPPED', []), journal)
+        rv, gw = self.fresh(FakeJournal(), GOOD, build='')
+        self.assertEqual((rv.review(SHOTS)['status'], gw.calls), ('STOPPED', []))              # no build id: no key, no call
+
+    def test_the_slots_are_the_builds_not_the_whole_workers(self):
+        journal = FakeJournal()
+        for build in ('bld_a', 'bld_b'):
+            rv, gw = self.fresh(journal, GOOD, build=build)
+            self.assertEqual(rv.review(SHOTS)['status'], 'REVIEWED')
+        self.assertEqual(sorted(journal.rows), ['bld_a:playtest-review:1', 'bld_b:playtest-review:1'])
+
+    def test_the_default_journal_is_the_workers_pool_and_none_without_one(self):
+        self.assertIsNone(B._review_journal())                                       # this process has no pool: no call is possible
+        app = SimpleNamespace(_v28_pool=object())
+        with mock.patch.dict('sys.modules', {'omni_prod.investor_app': app}):
+            self.assertTrue(B._review_journal().durable)
 
 
 class TheRouting(unittest.TestCase):
@@ -199,10 +285,11 @@ class TheWiring(unittest.TestCase):
         ex = B.free_game_engine(None, build_id='bld_t', owner=True).executor
         self.assertIsNone(ex.review_gateway)
 
-    def stage_with(self, owner, gateway):
+    def stage_with(self, owner, gateway, journal=None):
         from omni_prod.visual_qa import VisualQAExecutor
         engine = self.engine(owner, gateway)
         stage = engine.executor
+        stage.review_journal = journal if journal is not None else FakeJournal()
         visual = VisualQAExecutor(stage)
         visual.screenshot_sink = lambda name, data: f'key/{name}'
         engine.executor = visual
@@ -224,7 +311,7 @@ class TheWiring(unittest.TestCase):
     def test_flag_owner_and_the_owners_build_one_call_and_the_result_is_information_only(self):
         gw = FakeModel(GOOD)
         stage = self.stage_with(True, gw)
-        stage.state = SimpleNamespace(owner=True, request='a fighting game')
+        stage.state = SimpleNamespace(build_id='bld_t', owner=True, request='a fighting game')
         with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}):
             report = stage._report(self.result())
         self.assertTrue(report.passed, 'a finding of the picture review never fails the game')
@@ -252,14 +339,14 @@ class TheWiring(unittest.TestCase):
         for env in ({'OMNI_GAME_PLAYTEST': 'owner'}, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'off'}):
             gw = FakeModel(GOOD)
             stage = self.stage_with(True, gw)
-            stage.state = SimpleNamespace(owner=True, request='x')
+            stage.state = SimpleNamespace(build_id='bld_t', owner=True, request='x')
             with mock.patch.dict(os.environ, env):
                 self.assertTrue(stage._report(self.result()).passed)
             self.assertEqual(gw.calls, [], env)
             self.assertNotIn('review', stage.last_probe['measures']['playtest'])
         gw = FakeModel(GOOD)
         stage = self.stage_with(True, gw)
-        stage.state = SimpleNamespace(owner=True, request='x')
+        stage.state = SimpleNamespace(build_id='bld_t', owner=True, request='x')
         with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'on'}):
             self.assertTrue(stage._report(self.result()).passed)                    # the build goes on
         self.assertEqual(gw.calls, [])
@@ -270,7 +357,7 @@ class TheWiring(unittest.TestCase):
     def test_the_review_flag_alone_without_the_playtest_makes_no_call(self):
         gw = FakeModel(GOOD)
         stage = self.stage_with(True, gw)
-        stage.state = SimpleNamespace(owner=True, request='x')
+        stage.state = SimpleNamespace(build_id='bld_t', owner=True, request='x')
         with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'off', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}):
             stage._report(self.result())
         self.assertEqual(gw.calls, [])
@@ -278,7 +365,7 @@ class TheWiring(unittest.TestCase):
     def test_a_gateway_that_is_set_but_a_build_that_is_not_the_owners_makes_no_call(self):
         gw = FakeModel(GOOD)
         stage = self.stage_with(True, gw)
-        stage.state = SimpleNamespace(owner=False, request='x')            # the account is not the owner's: the flag alone is not enough
+        stage.state = SimpleNamespace(build_id='bld_t', owner=False, request='x')            # the account is not the owner's: the flag alone is not enough
         with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}):
             stage._report(self.result())
         self.assertEqual(gw.calls, [])
@@ -286,7 +373,7 @@ class TheWiring(unittest.TestCase):
     def test_the_running_total_is_the_builds_not_the_rounds(self):
         gw = FakeModel(*[GOOD] * 20, tokens=(1_000_000, 0))                 # 0.75 USD a call: over the cap after the first
         stage = self.stage_with(True, gw)
-        stage.state = SimpleNamespace(owner=True, request='x')
+        stage.state = SimpleNamespace(build_id='bld_t', owner=True, request='x')
         with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}):
             for _ in range(3):                                                # three repair rounds of one build
                 stage._report(self.result())
@@ -296,7 +383,7 @@ class TheWiring(unittest.TestCase):
     def test_a_review_that_raises_changes_no_verdict(self):
         gw = FakeModel(GOOD)
         stage = self.stage_with(True, gw)
-        stage.state = SimpleNamespace(owner=True, request='x')
+        stage.state = SimpleNamespace(build_id='bld_t', owner=True, request='x')
         with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}), mock.patch.object(R.PlaytestReviewer, 'review', side_effect=ValueError('boom')):
             self.assertTrue(stage._report(self.result()).passed)
         self.assertEqual(stage.last_probe['measures']['playtest']['review']['status'], 'NOT_RUN')

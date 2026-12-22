@@ -34,6 +34,13 @@ REVIEW_CAP_USD = Decimal('0.30')
 # cost replaces it. A call whose cost cannot be metered counts at this amount, never at zero.
 CALL_ESTIMATE_USD = Decimal('0.05')
 MAX_TOKENS = 1500
+# The owner's 0.30 USD is a cap of the BUILD, and a build can run more than once (the janitor requeues a worker that stopped answering: maintenance.MAX_RECOVERY, and a
+# repair round is another look at new pictures), so the running total in memory is not enough: it restarts from 0 after a crash. The durable record is the submission
+# journal that site_art uses (providers.image_provider, table media_provider_submissions): one row per CALL, written BEFORE the call, with the key
+# `<build>:playtest-review:<n>`. A row that exists counts as paid (a crash between the call and its result leaves it), whatever the call returned. The slots of a build are
+# floor(cap / estimate) = 6, so the estimates of the rows can never pass the cap. No journal, a journal that is not durable or one that cannot be read or written: no call.
+JOURNAL_PROVIDER = 'playtest-review'
+MAX_SLOTS = int(REVIEW_CAP_USD // CALL_ESTIMATE_USD)
 MAX_CALLS = 2                     # the call and the ONE correction of an answer that is not what was asked for
 MAX_FINDINGS = 6
 EVIDENCE_CHARS = 1500             # the prompt and the answer, shortened, in the evidence (the false-finding rate is measured from them later)
@@ -116,9 +123,10 @@ def _spent(usage, today) -> tuple[Decimal, str]:
 class PlaytestReviewer:
     """One per build (it lives on the free executor), so `spent` is the running total of the whole build, repair rounds included."""
 
-    def __init__(self, gateway, *, request_text: str = '', cap: Decimal = REVIEW_CAP_USD, today=None):
+    def __init__(self, gateway, *, request_text: str = '', cap: Decimal = REVIEW_CAP_USD, today=None, journal=None, build_id: str = ''):
         from ..output_continuation import customer_text
         self.gateway, self.cap, self._today = gateway, Decimal(cap), today
+        self.journal, self.build_id = journal, str(build_id or '')
         self.request_text, self.request_text_cut = customer_text(request_text, where='playtest_review.request_text')
         self.spent, self.calls, self.reviews = Decimal('0'), 0, []
 
@@ -127,6 +135,25 @@ class PlaytestReviewer:
 
     def _affordable(self) -> bool:
         return self.spent + CALL_ESTIMATE_USD <= self.cap
+
+    def _reserve(self) -> str:
+        """Take the next free call slot of this build in the durable journal, BEFORE the call. '' when taken, else the reason no call may be made."""
+        j = self.journal
+        if j is None or not getattr(j, 'durable', False) or not self.build_id:
+            return 'no durable record of the calls of this build (no journal, or one that does not survive a crash): no call is made'
+        try:
+            from ..providers.image_provider import SubmissionCapReached
+            prefix = f'{self.build_id}:{JOURNAL_PROVIDER}:'
+            for n in range(1, MAX_SLOTS + 1):
+                try:
+                    row = j.begin_capped(f'{prefix}{n}', provider=JOURNAL_PROVIDER, prefix=prefix, cap=MAX_SLOTS)
+                except SubmissionCapReached:
+                    break
+                if not getattr(row, 'preexisting', True):        # a new row: this slot is ours; an old one is a call of an earlier attempt, paid or not
+                    return ''
+        except Exception as exc:        # noqa: BLE001 -- an unreadable record counts as paid: nothing is sent
+            return f'the durable record could not be read or written ({type(exc).__name__}): no call is made'
+        return f'the {MAX_SLOTS} calls of this build ({self.cap} USD at {CALL_ESTIMATE_USD} USD) are all in the durable record, earlier attempts included'
 
     def review(self, shots: dict) -> dict:
         """The three pictures ({name: JPEG bytes}) in, one record out. Never raises: whatever goes wrong is the record's status."""
@@ -144,6 +171,10 @@ class PlaytestReviewer:
         for attempt in range(1, MAX_CALLS + 1):
             if not self._affordable():
                 record.update(status='STOPPED', reason=f'the cap of this build ({self.cap} USD) would be passed before call {attempt}: {self.spent} USD spent so far')
+                return self._record(record)
+            blocked = self._reserve()
+            if blocked:
+                record.update(status='STOPPED', reason=blocked[:300])
                 return self._record(record)
             ask = user if attempt == 1 else user + '\n' + CORRECTION.format(why=why)
             try:
