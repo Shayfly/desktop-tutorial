@@ -1,7 +1,8 @@
 """The motion pack of generated sites (owner order 2026-12-21: maximum animation; first on his account only). No browser: the pack's markup, CSS and
 script are read as the page carries them, and the same page without the pack is compared byte for byte with what main built (the sha256 in
 tests/fixtures/site_motion_main_pages.json, taken from origin/main 860535d before this change). What a real Chromium measures (computed transform and
-opacity at known times, the counter's text, reduced motion, layout shift, console) is in scripts/site_motion_measure.py and the pull request."""
+opacity at known times, the counter's text, reduced motion, layout shift, console, a menu of 120 dishes on a phone) is in tests/site_motion_browser.cjs, which
+the CI job browser-tests runs (v24-ci.yml); it also plants eight faults in the pack's script and requires each to fail."""
 import copy
 import hashlib
 import json
@@ -153,7 +154,7 @@ class TestCountAttr(unittest.TestCase):
 
     def test_everything_else_stays_still(self):
         for value in ('2008', '1999', '2100', '0', '007', '050', '0%', '1,200 לקוחות', '3-5', '3–5', '+1,500', '1,5', '1,5000', '12,34', '10,000,000',
-                      '₪250', '24/7', '09:00', '1.5', '', ' 3', '3 ', 'שלושה', 'כ-300', '98.6%', '12345678'):
+                      '₪250', '24/7', '09:00', '1.5', '', ' 3', '3 ', 'שלושה', 'כ-300', '98.6%', '12345678', '1850', '5785', '5551234', '1500', '1000'):
             with self.subTest(value=value):
                 self.assertEqual(SM.count_attr(value), '')
 
@@ -272,7 +273,7 @@ class ThePackPage(unittest.TestCase):
 
     def test_nothing_is_hidden_by_the_stylesheet_alone(self):
         css = SM.css(hero_picture=True)
-        self.assertIn('[data-mp-armed]:not([data-mp-in]) [data-mp-i]{opacity:0;', css)       # hidden only after the script armed the section
+        self.assertIn('[data-mp-armed] [data-mp-i]:not([data-mp-in]){opacity:0;', css)       # hidden only after the script armed the section
         self.assertEqual(css.count('opacity:0'), 2)                                         # the stagger's start, the counter's transparent real text
         self.assertIn('.mp-final{opacity:0}', css)
         for hide in ('display:none', 'visibility:hidden', 'height:0', 'clip'):
@@ -295,6 +296,125 @@ class ThePackPage(unittest.TestCase):
         self.assertIn('d.hidden', js)
         self.assertIn('pagehide', js)
         self.assertIn('.mp-counting::after{content:attr(data-tick);content:attr(data-tick) / ""', SM.css(hero_picture=False))
+
+
+    def test_every_item_is_watched_on_its_own_so_a_tall_section_is_never_left_hidden(self):
+        """Reviewer, 2026-12-22 (B1): the section as a whole was watched at 12%, and a menu of 12 groups of 30 dishes is taller than eight phone screens, so it never
+        got there and stayed at opacity 0. Each item is observed (threshold 0), an item already above the screen is shown, and the section itself is not observed."""
+        js = SM.SCRIPT
+        self.assertIn('A.call(its,function(it){io.observe(it)})', js)
+        self.assertIn('{threshold:0}', js)
+        self.assertNotIn('io.observe(sec)', js)
+        self.assertNotIn('threshold:.12', js)
+        self.assertIn('if(!x.isIntersecting&&x.boundingClientRect.top>=0)return;', js)
+        self.assertIn('it.setAttribute("data-mp-in","")', js)
+        self.assertIn('if(!its.length||sec.getBoundingClientRect().top<w.innerHeight)return;', js)       # a section on the first screen is never armed
+        self.assertIn(SM.ITEM_SELECTOR, js)
+        self.assertEqual(SM.ITEM_SELECTOR, '.cards>.card,.svc-list>li,.steps>li,.price-group')
+        self.assertIn('setTimeout(done,1800)', js)                                  # the count has an end of its own, whatever the browser paints
+        self.assertIn('if(p>=1){done();return}', js)
+        self.assertIn('end*(1-Math.pow(1-p,3))', js)
+        self.assertNotIn('2*end', js)
+
+
+class TheVisualQaSeesTheItems(unittest.TestCase):
+    def test_the_motion_walks_end_visible_covers_the_staggered_items_too(self):
+        from omni_prod import visual_qa as V
+        selector = '[data-reveal],' + ','.join('[data-stagger] ' + one for one in SM.ITEM_SELECTOR.split(','))
+        self.assertEqual(V.MOTION_SCRIPT.count(selector), 2)           # STATE and NAMES read the same elements, in the same order
+        self.assertNotIn("querySelectorAll('[data-reveal]')].map(eff)", V.MOTION_SCRIPT)
+
+
+class TheWiring(unittest.TestCase):
+    """The pack reaches every real build path, and only when asked (reviewer, 2026-12-22, S1: the pack could be unplugged from any of them and stay green)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import types
+        from omni_prod.site_content import facts as Fx
+        from tests.test_site_content_render import ORDER, TITLES
+        cls.ct = prod_contract()
+        cls.doc = json.loads((ROOT / 'tests' / 'fixtures' / 'site_content_bld_b0eb47a5.json').read_text(encoding='utf-8'))['scripted_content']
+        cls.sheet = Fx.fact_sheet(PROMPT)
+        cls.sheet.images['hero'] = dict(IMG)
+        cls.kw = dict(expect_fp=cls.ct['fingerprint'], direction='formal', year='2026', outline_titles=TITLES, order=ORDER, windows=())
+        cls.route = staticmethod(lambda pack, kind=None: types.SimpleNamespace(
+            contract=cls.ct, contract_fp=cls.ct['fingerprint'], direction='formal', year='2026', outline_titles=TITLES, order=ORDER, windows=(),
+            domain=None, placement=None, hero_art=None, motion_pack=pack, site_kind=kind))
+
+    @staticmethod
+    def packed(html: str) -> bool:
+        return SM.SCRIPT in html and '[data-mp-armed] [data-mp-i]:not([data-mp-in])' in html
+
+    def pages(self, rendered) -> dict:
+        return {'home': rendered.html, **dict(rendered.pages or {})}
+
+    def test_the_render_of_a_site_carries_the_pack_on_every_path_of_render_site(self):
+        for kind, label in ((None, 'one page, no site kind'), ('landing', 'the landing kind falls back to one page'), ('office', 'a site of several pages')):
+            with self.subTest(label):
+                on = R.render_site(self.doc, self.sheet, self.ct, site_kind=kind, motion_pack=True, **self.kw)
+                off = R.render_site(self.doc, self.sheet, self.ct, site_kind=kind, **self.kw)
+                self.assertTrue(all(self.packed(h) for h in self.pages(on).values()), kind)
+                self.assertFalse(any('data-mp' in h or 'mp-kb' in h for h in self.pages(off).values()), kind)
+        self.assertGreater(len(R.render_site(self.doc, self.sheet, self.ct, site_kind='office', motion_pack=True, **self.kw).pages), 1)
+
+    def test_the_site_content_agents_pass_the_decision_on_to_the_render(self):
+        gen = A.ContentSiteGenerator.__new__(A.ContentSiteGenerator)
+        for kind in (None, 'office', 'landing'):
+            with self.subTest(kind=kind):
+                on, off = self.route(True, kind), self.route(False, kind)
+                for call in (lambda r: gen._render_site(self.doc, self.sheet, r), lambda r: A._render_site(self.doc, self.sheet, r)):
+                    self.assertTrue(all(self.packed(h) for h in self.pages(call(on)).values()))
+                    self.assertFalse(any('data-mp' in h for h in self.pages(call(off)).values()))
+        html, _ = gen._render(self.doc, self.sheet, self.route(True))
+        self.assertTrue(self.packed(html))
+        html, _ = gen._render(self.doc, self.sheet, self.route(False))
+        self.assertNotIn('data-mp', html)
+
+    def test_every_render_call_of_the_site_content_agents_carries_the_route_decision(self):
+        """The repairer's re-render (ContentSiteRepairer.repair) is not run here: the call is read in the source, with the other two."""
+        import ast
+        tree = ast.parse((ROOT / 'omni_prod' / 'site_content' / 'agents.py').read_text(encoding='utf-8'))
+        calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+                 and n.func.value.id == 'R' and n.func.attr in ('render', 'render_site')]
+        self.assertEqual(sorted(c.func.attr for c in calls), ['render', 'render', 'render_site'])      # the generator's, the repairer's, the multi-page one
+        for call in calls:
+            with self.subTest(line=call.lineno):
+                starred = [k for k in call.keywords if k.arg is None and isinstance(k.value, ast.Call) and getattr(k.value.func, 'id', None) == '_pack'
+                           and [getattr(a, 'id', None) for a in k.value.args] == ['route']]
+                self.assertEqual(len(starred), 1)
+
+    def test_an_inner_page_has_no_hero_so_it_gets_no_zoom_and_the_home_page_does(self):
+        rendered = R.render_site(self.doc, self.sheet, self.ct, site_kind='office', motion_pack=True, **self.kw)
+        self.assertIn('@keyframes mp-kb', rendered.html)
+        self.assertTrue(rendered.pages)
+        for name, html in rendered.pages.items():
+            with self.subTest(name):
+                self.assertNotIn('mp-kb', html)
+                self.assertTrue(self.packed(html))
+
+    def test_the_hero_panels_row_counts_its_numbers_too_when_the_direction_merges_it_into_the_strip(self):
+        """Reviewer S3: in the elegant direction the panel figure and the strip are one row (<dl class="panel-stats">), and its cells carry the counter
+        marker too; in the other directions the panel figure is plain text."""
+        content = copy.deepcopy(D.CONTENT)
+        content['hero'] = dict(content['hero'], image=dict(IMG), panel_figure='850', panel_caption='לקוחות מרוצים')
+        content['stats'] = [('1,500', 'תיקים'), ('3', 'עורכי דין')]
+        _, ct, _ = D.build()
+        merged = L.page(dict(content, direction='elegant', motion_pack=True), ct)[0]
+        self.assertIn('<dl class="panel-stats">', merged)
+        row = re.search(r'<dl class="panel-stats">(.*?)</dl>', merged, re.S).group(1)
+        self.assertEqual(re.findall(r'<dd data-count="(\d+)">', row), ['850', '1500', '3'])
+        plain = L.page(dict(content, direction='elegant'), ct)[0]
+        self.assertNotIn('data-count', re.search(r'<dl class="panel-stats">(.*?)</dl>', plain, re.S).group(1))
+        formal = L.page(dict(content, direction='formal', motion_pack=True), ct)[0]
+        self.assertIn('<p class="panel-figure">850</p>', formal)
+        self.assertNotIn('<dd data-count="850"', formal)
+
+    def test_the_routes_evidence_says_the_pack_was_on_only_when_it_was(self):
+        on, off = install_for(OWNER, OMNI_SITE_MOTION='owner'), install_for(OWNER, OMNI_SITE_MOTION='off')
+        self.assertIs(on.to_dict().get('motion_pack'), True)
+        self.assertNotIn('motion_pack', off.to_dict())
+        self.assertNotIn('motion_pack', install_for('usr_customer', OMNI_SITE_MOTION='owner').to_dict())
 
 
 if __name__ == '__main__':

@@ -60,14 +60,15 @@ def site_motion_enabled(account_id, env=None) -> bool:
 
 def count_attr(value: str) -> str:
     """` data-count="N"` (and ` data-suffix`) for a numbers-strip value the counter may animate, else ''. The value must be, character for
-    character, ONE plain number: digits with optional thousands commas, optionally followed by one % or +. Anything else stays still: a year
-    (it does not count up), a number with a word or unit ("1,200 לקוחות", "3-5"), a zero-led run, a zero, a number past COUNT_MAX."""
+    character, ONE plain number: digits with optional thousands commas, optionally followed by one % or +. Anything else stays still: a bare run of
+    four or more digits with no comma and no suffix (a year such as 2008 or 1850, the Hebrew year 5785, the rest of a phone number: it is not a count),
+    a number with a word or unit ("1,200 לקוחות", "3-5"), a zero-led run, a zero, a number past COUNT_MAX."""
     m = _COUNTABLE.match((value or '').strip())
     if not m or value != value.strip():
         return ''
     digits, suffix = m.group(1), m.group(2)
     number = int(digits.replace(',', ''))
-    if number > COUNT_MAX or (not suffix and 1900 <= number <= 2100):
+    if number > COUNT_MAX or (not suffix and ',' not in digits and len(digits) >= 4):
         return ''
     return f' data-count="{number}"' + (f' data-suffix="{suffix}"' if suffix else '')
 
@@ -95,8 +96,8 @@ def css(*, hero_picture: bool) -> str:
             '.card:focus-within{transform:translateY(-4px)}'
             '@media (hover:hover){.btn:hover{transform:translateY(-2px)}.card:hover{transform:translateY(-4px)}}'
             '.btn:active{transform:translateY(1px) scale(.98)}'
-            '[data-mp-armed]:not([data-mp-in]) [data-mp-i]{opacity:0;transform:translateY(1rem);transition:none}'
-            '[data-mp-in] [data-mp-i]{transition:opacity var(--motion-base) var(--motion-ease),transform var(--motion-base) var(--motion-ease)}'
+            '[data-mp-armed] [data-mp-i]:not([data-mp-in]){opacity:0;transform:translateY(1rem);transition:none}'
+            '[data-mp-i][data-mp-in]{transition:opacity var(--motion-base) var(--motion-ease),transform var(--motion-base) var(--motion-ease)}'
             '.mp-counting{position:relative}'
             '.mp-final{opacity:0}'
             '.mp-counting::after{content:attr(data-tick);content:attr(data-tick) / "";position:absolute;inset:0;font-variant-numeric:tabular-nums}'
@@ -125,11 +126,15 @@ SCRIPT = (
     'function s(n){if(over)return;if(d.hidden){done();return}if(t0===null)t0=n;var p=Math.min(1,(n-t0)/1100);'
     'if(p>=1){done();return}el.setAttribute("data-tick",f(Math.floor(end*(1-Math.pow(1-p,3)))));w.requestAnimationFrame(s)}'
     'w.requestAnimationFrame(s)}}'
-    # stagger: armed on the first scroll, a section already on the screen is left alone
+    # stagger: armed on the first scroll; a section already on the screen is left alone. EVERY ITEM is watched on its own (threshold 0): a section of
+    # twelve groups of thirty dishes is taller than eight screens and never reaches any share of itself on a phone, so watching the section left its items
+    # hidden for good (reviewer, 2026-12-22). An item that is already above the screen when the observer reports is shown at once.
     'var on=0;function arm(){if(on)return;on=1;todo.forEach(count);A.call(d.querySelectorAll("[data-stagger]"),function(sec){'
     f'var its=sec.querySelectorAll("{ITEM_SELECTOR}");'
     'if(!its.length||sec.getBoundingClientRect().top<w.innerHeight)return;'
     'A.call(its,function(it,i){it.setAttribute("data-mp-i",i)});sec.setAttribute("data-mp-armed","");'
-    'var io=new IntersectionObserver(function(es){es.forEach(function(x){if(!x.isIntersecting)return;io.disconnect();A.call(its,function(it,i){it.style.transitionDelay=(i%8*70)+"ms"});sec.setAttribute("data-mp-in","");'
-    'setTimeout(function(){A.call(its,function(it){it.style.transitionDelay=""})},1500)})},{threshold:.12});io.observe(sec)})}'
+    'var io=new IntersectionObserver(function(es){var n=0;es.forEach(function(x){var it=x.target;if(!x.isIntersecting&&x.boundingClientRect.top>=0)return;'
+    'io.unobserve(it);it.style.transitionDelay=(n++%8*70)+"ms";it.setAttribute("data-mp-in","");'
+    'setTimeout(function(){it.style.transitionDelay=""},1500)})},{threshold:0});'
+    'A.call(its,function(it){io.observe(it)})})}'
     'w.addEventListener("scroll",arm,{passive:true,once:true})})()</script>')

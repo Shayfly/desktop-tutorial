@@ -1,15 +1,28 @@
-/* The measurement behind the motion pack's claims (owner order 2026-12-21): a real Chromium, the pages scripts/site_motion_pages.py wrote.
+/* The motion pack in a real Chromium (owner order 2026-12-21; the CI step "node tests/site_motion_browser.cjs" of v24-ci.yml's browser-tests job).
    Computed transform / opacity / scale at known times, the counter's text from the first frame to the last, reduced motion, no JavaScript,
-   layout shift and console errors. Prints one JSON document; exit 1 when any check fails. Run one at a time:
+   layout shift, console errors, a menu of 120 dishes on a phone, visual_qa's own page audit and LCP. It writes the pages itself
+   (scripts/site_motion_pages.py), prints one JSON document and exits 1 when any check fails. It then PLANTS eight faults in the pack's script,
+   one at a time, in the page the browser loads, and requires the check that names each fault to fail (a check that cannot fail proves nothing).
 
-     python3 scripts/site_motion_pages.py /tmp/mp && flock /tmp/browser.lock node scripts/site_motion_measure.js /tmp/mp
+     node tests/site_motion_browser.cjs            # pages in a temporary directory
+     node tests/site_motion_browser.cjs /tmp/mp    # pages already written by `python3 scripts/site_motion_pages.py /tmp/mp`
 
-   WebKit and Firefox are not measured (only Chromium is installed here): said in the pull request. */
+   Run one browser test at a time (flock /tmp/browser.lock on the owner's machine).
+   Not covered, said plainly: WebKit and Firefox (only Chromium runs), a real touch screen and `hover: none`, and the visual_qa MOTION walk inside its sandbox. */
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
-const DIR = process.argv[2];
+const os = require('os'), cp = require('child_process');
+const ROOT = path.resolve(__dirname, '..');
+let DIR = process.argv[2];
+if (!DIR) {
+  DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'site-motion-'));
+  const r = cp.spawnSync('python3', [path.join(ROOT, 'scripts', 'site_motion_pages.py'), DIR], { cwd: ROOT, encoding: 'utf8' });
+  if (r.status !== 0) { console.error(r.stderr || r.stdout); process.exit(2); }
+}
+DIR = path.resolve(DIR);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.jpg': 'image/jpeg' };
 const checks = [];
+const mutation = { active: null };       // [old, new]: a fault planted in the page the server sends (see MUTATIONS)
 const check = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail }); };
 const near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 const mat = (s) => (s === 'none' ? [1, 0, 0, 1, 0, 0] : s.replace(/matrix\(|\)/g, '').split(',').map(Number));
@@ -42,7 +55,8 @@ async function open(browser, url, opts = {}) {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  if (opts.javaScriptEnabled !== false) await page.addInitScript(INIT);
+  if (opts.stopFrames) await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });     // a browser that never paints a frame
+  else if (opts.javaScriptEnabled !== false) await page.addInitScript(INIT);
   await page.goto(url, { waitUntil: 'load' });
   return { ctx, page, errors };
 }
@@ -57,12 +71,102 @@ const settle = async (page) => {
 };
 const css = (page, sel, prop, idx = 0) => page.evaluate(([s, p, i]) => { const e = document.querySelectorAll(s)[i]; return e ? getComputedStyle(e)[p] : null; }, [sel, prop, idx]);
 
+
+// ---- the checks that the planted faults must break: each has an id, and MUTATIONS names the id(s) that must fail ----
+const walk = async (page) => {           // a visitor who scrolls to the end of the page, 250 px at a time
+  const h = await page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y <= h; y += 250) { await page.evaluate((t) => window.scrollTo({ top: t, behavior: 'instant' }), y); await page.waitForTimeout(110); }
+  await page.waitForTimeout(1700);
+};
+async function quick(browser, base, only) {         // `only`: the ids to run (a planted fault runs just the checks that must catch it)
+  const r = [];
+  const want = (id) => !only || only.includes(id);
+  const q = (id, ok, detail) => r.push({ id, ok: !!ok, detail });
+  // Q1/Q2: the tallest section the schema allows (6 groups x 20 dishes) on two phones: nothing may stay hidden, and the later groups still wait their turn
+  for (const [id, vp] of [['Q1', { width: 390, height: 844 }], ['Q2', { width: 360, height: 640 }]]) {
+    if (!want(id)) continue;
+    const { ctx, page } = await open(browser, base + 'menu-pack.html', { viewport: vp, isMobile: true, hasTouch: true });
+    await page.evaluate(() => window.scrollBy({ top: 1, behavior: 'instant' })); await page.waitForTimeout(300);
+    const waiting = await page.evaluate(() => [...document.querySelectorAll('#pricelist .price-group')].map((e) => getComputedStyle(e).opacity));
+    await walk(page);
+    const end = await page.evaluate(() => ({ ops: [...document.querySelectorAll('#pricelist .price-group')].map((e) => getComputedStyle(e).opacity),
+      marked: [...document.querySelectorAll('#pricelist .price-group')].filter((e) => e.hasAttribute('data-mp-in')).length,
+      all: [...document.querySelectorAll('[data-mp-i]')].map((e) => getComputedStyle(e).opacity), n: document.querySelectorAll('#pricelist .price-group').length }));
+    q(id, end.n === 6 && end.ops.every((o) => o === '1') && end.all.every((o) => o === '1') && end.marked === 6 && waiting.slice(-2).every((o) => o === '0'),
+      { viewport: vp, waitingBeforeArrival: waiting, atTheEnd: end });
+    await ctx.close();
+  }
+  // Q3: cards arrive after the first scroll and end at opacity 1; Q4: a section already on the screen at the first scroll is left alone
+  if (want('Q4')) {
+    const { ctx, page } = await open(browser, base + 'pack.html', { viewport: { width: 1280, height: 1500 } });
+    const onScreen = await page.evaluate(() => [...document.querySelectorAll('[data-stagger]')].filter((e) => e.getBoundingClientRect().top < innerHeight).map((e) => e.id));
+    await page.evaluate(() => window.scrollBy({ top: 1, behavior: 'instant' })); await page.waitForTimeout(300);
+    const armedOnScreen = await page.evaluate((ids) => ids.filter((i) => document.getElementById(i).hasAttribute('data-mp-armed')), onScreen);
+    q('Q4', onScreen.length >= 1 && armedOnScreen.length === 0, { onScreen, armedOnScreen });
+    await ctx.close();
+  }
+  if (want('Q3')) {
+    const { ctx, page } = await open(browser, base + 'pack.html');
+    await page.evaluate(() => window.scrollBy({ top: 1, behavior: 'instant' })); await page.waitForTimeout(300);
+    const hidden = await page.evaluate(() => [...document.querySelectorAll('.cards>.card')].map((e) => getComputedStyle(e).opacity));
+    await walk(page);
+    const end = await page.evaluate(() => [...document.querySelectorAll('.cards>.card')].map((e) => getComputedStyle(e).opacity));
+    q('Q3', hidden.length >= 2 && hidden.every((o) => o === '0') && end.every((o) => o === '1'), { hidden, end });
+    await ctx.close();
+  }
+  // Q5: the counters, a real count: the page text is final in every sample, the ticker never passes the number, the count is over in 1.4 s
+  if (want('Q5')) {
+    const { ctx, page } = await open(browser, base + 'pack.html');
+    await jump(page, '.stats'); await page.waitForTimeout(3000);
+    const log = await page.evaluate(() => window.__mp.log);
+    const wanted = await page.evaluate(() => [...document.querySelectorAll('[data-count]')].map((e) => ({ end: +e.dataset.count, text: e.textContent })));
+    const bad = [];
+    log.forEach((l, i) => {
+      const w = wanted[i], counting = l.filter((x) => x.counting), nums = counting.map((x) => Number(String(x.tick).replace(/[^\d]/g, '')));
+      const doneAt = (l.find((x) => x.state === 'done' && x.t > (counting[0] ? counting[0].t : 0)) || { t: Infinity }).t;
+      if (!(l.every((x) => x.text === w.text) && nums.every((n) => n <= w.end) && counting.length > 0 && l[l.length - 1].state === 'done' && doneAt - counting[0].t <= 1400)) bad.push({ w, snapshots: l.length, over: nums.filter((n) => n > w.end).slice(0, 3), doneIn: doneAt - (counting[0] ? counting[0].t : 0) });
+    });
+    q('Q5', log.length === 3 && bad.length === 0, bad);
+    await ctx.close();
+  }
+  // Q6: a browser that never paints a frame: the count still ends, and ends on the real number
+  if (want('Q6')) {
+    const { ctx, page } = await open(browser, base + 'pack.html', { stopFrames: true });
+    await jump(page, '.stats'); await page.waitForTimeout(2600);
+    const st = await page.evaluate(() => [...document.querySelectorAll('[data-count]')].map((e) => ({ state: e.getAttribute('data-count-state'), text: e.textContent, ticking: e.classList.contains('mp-counting') })));
+    q('Q6', st.length === 3 && st.every((x) => x.state === 'done' && !x.ticking) && st.map((x) => x.text).join('|') === '1,500|3|98%', st);
+    await ctx.close();
+  }
+  // Q7: a number on the first screen is done at once and never counts
+  if (want('Q7')) {
+    const { ctx, page } = await open(browser, base + 'pack.html', { viewport: { width: 1280, height: 1500 } });
+    await page.waitForTimeout(700);
+    const st = await page.evaluate(() => ({ states: [...document.querySelectorAll('[data-count]')].map((e) => e.getAttribute('data-count-state')), log: window.__mp.log.map((l) => l.filter((x) => x.counting).length) }));
+    q('Q7', st.states.length === 3 && st.states.every((x) => x === 'done') && st.log.every((n) => n === 0), st);
+    await ctx.close();
+  }
+  return r;
+}
+// the faults: [what the page's script says, what it is made to say, the check ids that must fail]
+const MUTATIONS = [
+  ['an item is watched only when 100% of it shows (a long group never does)', '{threshold:0}', '{threshold:1}', ['Q1', 'Q2']],
+  ['a revealed item is never marked', 'it.setAttribute("data-mp-in","");', '', ['Q1', 'Q2', 'Q3']],
+  ['the count has no end of its own (1.8 s timer)', 'setTimeout(done,1800);', '', ['Q6']],
+  ['the ticker runs up to twice the real number', 'end*(1-Math.pow(1-p,3))', '2*end*(1-Math.pow(1-p,3))', ['Q5']],
+  ['a section on the screen at the first scroll is armed too', 'if(!its.length||sec.getBoundingClientRect().top<w.innerHeight)return;', 'if(!its.length)return;', ['Q4']],
+  ['the count does not stop when it reaches the number', 'if(p>=1){done();return}', '', ['Q5']],
+  ['the cards are not among the items', '.cards>.card,', '', ['Q3']],
+  ['a number on the first screen counts like the others', 'if(seen(el))st(el,"done");else{', 'if(false)st(el,"done");else{', ['Q7']],
+];
+
 async function main() {
   const server = http.createServer((req, res) => {
     const f = path.join(DIR, decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '') || 'index.html');
     if (!f.startsWith(path.resolve(DIR)) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
-    res.end(fs.readFileSync(f));
+    let body = fs.readFileSync(f);
+    if (mutation.active && path.extname(f) === '.html') body = Buffer.from(body.toString('utf8').replace(mutation.active[0], mutation.active[1]));
+    res.end(body);
   }).listen(0);
   const base = 'http://127.0.0.1:' + server.address().port + '/';
   const browser = await chromium.launch();
@@ -267,6 +371,26 @@ async function main() {
     N.rule = await page.evaluate(() => [...document.querySelectorAll('style')].some((t) => /mp-kb/.test(t.textContent)));
     check('no hero picture: no Ken Burns animation and no rule for it in the page', !N.animations.includes('mp-kb') && N.rule === false, N);
     await ctx.close();
+  }
+
+  // ---- E. the checks of the tall menu, the counters and the arming, then the same checks against eight planted faults ----
+  {
+    const clean = await quick(browser, base);
+    clean.forEach((c) => check(`quick ${c.id}: ${c.id === 'Q1' ? 'a menu of 120 dishes on a 390x844 phone ends fully visible' : c.id === 'Q2' ? 'the same on a 360x640 phone' : c.id === 'Q3' ? 'cards wait after the first scroll and all arrive' : c.id === 'Q4' ? 'a section on the screen at the first scroll is never armed' : c.id === 'Q5' ? 'counters: text always final, ticker never past the number, over in 1.4 s' : c.id === 'Q6' ? 'a browser with no frames: the count still ends on the real number' : 'a first-screen number is done at once'}`, c.ok, c.detail));
+    out.quick = clean;
+    const html = fs.readFileSync(path.join(DIR, 'pack.html'), 'utf8') + fs.readFileSync(path.join(DIR, 'menu-pack.html'), 'utf8');
+    out.planted = [];
+    for (const [what, oldText, newText, mustFail] of MUTATIONS) {
+      const n = html.split(oldText).length - 1;
+      const onePage = (t) => t.split(oldText).length - 1;
+      const eachOnce = [fs.readFileSync(path.join(DIR, 'pack.html'), 'utf8'), fs.readFileSync(path.join(DIR, 'menu-pack.html'), 'utf8')].every((t) => onePage(t) === 1);
+      mutation.active = [oldText, newText];
+      const res = await quick(browser, base, mustFail);
+      mutation.active = null;
+      const failed = res.filter((c) => !c.ok).map((c) => c.id);
+      out.planted.push({ what, failed });
+      check(`planted fault: ${what} -> ${mustFail.join(', ')} must fail`, eachOnce && mustFail.every((id) => failed.includes(id)), { occurrences: n, failed });
+    }
   }
 
   await browser.close(); server.close();

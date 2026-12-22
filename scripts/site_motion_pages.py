@@ -1,4 +1,4 @@
-"""Writes the page set scripts/site_motion_measure.js measures (owner order 2026-12-21, motion pack): the section library's demo page, with and without
+"""Writes the page set tests/site_motion_browser.cjs loads (owner order 2026-12-21, motion pack): the section library's demo page, with and without
 the pack, a stand-in hero picture (a plain gradient file made here for the measurement only, never shipped) and the vendored GSAP files the page names.
 
     python3 scripts/site_motion_pages.py OUT_DIR
@@ -30,12 +30,21 @@ def content(pack: bool, picture: bool = True) -> dict:
     return c
 
 
+def menu(pack: bool) -> dict:
+    """The tallest section the schema allows (a menu of 6 groups of 20 dishes: 120 items), on a page that also has the usual first screen."""
+    c = content(pack, False)
+    c['pricelist'] = {'title': 'התפריט', 'groups': [{'title': f'קבוצה {g + 1}', 'items': [
+        {'name': f'מנה {g + 1}.{i + 1}', 'price': f'{20 + i}', 'desc': 'תיאור קצר של המנה'} for i in range(20)]} for g in range(6)]}
+    return c
+
+
 def main(out: Path) -> None:
     from PIL import Image
     out = Path(out)
     (out / 'assets').mkdir(parents=True, exist_ok=True)
     _, contract, _ = D.build()
-    pages = {'pack.html': content(True), 'plain.html': content(False), 'pack-nopic.html': content(True, False)}
+    pages = {'pack.html': content(True), 'plain.html': content(False), 'pack-nopic.html': content(True, False),
+             'menu-pack.html': menu(True), 'menu-plain.html': menu(False)}
     for name, c in pages.items():
         html = L.page(c, contract)[0]
         (out / name).write_text(html, encoding='utf-8')

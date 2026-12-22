@@ -275,6 +275,8 @@ class Route:
             out.update(site_kind=self.site_kind, site_why=self.site_why)
         if self.hero_art is not None:
             out['hero_art'] = self.hero_art
+        if self.motion_pack:            # OMNI_SITE_MOTION=owner: the build's evidence says the pack was on (no key at all for any other build)
+            out['motion_pack'] = True
         return out
 
 
