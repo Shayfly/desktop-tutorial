@@ -8,6 +8,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
 
+from tests.fake_modules import fake_modules
 from omni_prod.game_free import builder as B, flag as F, playtest_review as R
 from omni_prod.intelligence import task_policy
 from omni_prod.model_catalog import parse_model_catalog
@@ -224,7 +225,7 @@ class TheDurableCap(unittest.TestCase):
     def test_the_default_journal_is_the_workers_pool_and_none_without_one(self):
         self.assertIsNone(B._review_journal())                                       # this process has no pool: no call is possible
         app = SimpleNamespace(_v28_pool=object())
-        with mock.patch.dict('sys.modules', {'omni_prod.investor_app': app}):
+        with fake_modules({'omni_prod.investor_app': app}):
             self.assertTrue(B._review_journal().durable)
 
 
