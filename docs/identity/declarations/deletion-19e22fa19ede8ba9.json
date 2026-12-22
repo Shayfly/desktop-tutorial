@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_intake_explicit_brief.py",
+ "deleted_sha256": "9ade96c512a142fc13949df6c7abb9fad798415fd984066d2c06518c5f41551f",
+ "reason": "P2 pinned that a brief whose map is not available yet ends with no question; since #753 it ends with the one question 'build without it?', and the test asserts exactly that question",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/intake_lead.json",
+ "deleted_sha256": "c275cad9ec80561bbdc97a95a54ce5de5b1a8fc1c89ed34d121e2fbd068fe535",
+ "reason": "NC6 (the meter counts only this reply) is now caught by test_p0_what_is_shown_again_is_counted_again: since #753 the restaurant conversation of the former expected test shows no key twice, so it could no longer catch it; the former test itself is unchanged",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending"
+}

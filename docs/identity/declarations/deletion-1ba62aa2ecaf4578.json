@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "7d96c1bb6ed1ce6ce606834c4b1163bd87346c29b847bbdaeed353f155aeea25",
+ "reason": "the reply to 'this is not available yet; build without it?' is now read by the removal too: the removal takes the answer already given (decided), reads the plan as it will be after it, and does not promise an approval while something is open; the summary branch follows the new question about what blocks; each replaced line has its successor in the same place (#753)",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending"
+}

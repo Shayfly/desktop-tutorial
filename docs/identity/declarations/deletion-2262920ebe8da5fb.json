@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_capability_dismissal_chat.py",
+ "deleted_sha256": "3a0ab3ced3f7c554c053ac9b7548ada26f1583a85c7acbb5dcab2880243f51cb",
+ "reason": "what the customer gives up is now recorded in two places, the removal record and the answer to 'build without it?', so the tests read both (gone()); the example of a part that must stay is the newsletter's sending, because a payment can now be given up by the answer to its own question (approved by the owner on 2026-12-22, #753), and a new test pins that the removal record still never holds a payment",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending"
+}

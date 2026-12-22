@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "6a053b35c554815f2c8d27c5c193ca53ba8148e216c37efdf9e3af7784aa3e8e",
+ "reason": "_infer_infrastructure and its two calls also take the sending channels the customer gave up (declined), so mail or SMS that was given up is not read again as a sending service that must stay; two calls of _without_excluded pass the customer's own words (intent) instead of the whole brief (clean), which also holds our own note about the refusal (#753)",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending"
+}

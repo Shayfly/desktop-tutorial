@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/plan_dismiss_capability.json",
+ "deleted_sha256": "34127fabf6974375857ff9548359e64e625edd7408b986a1987c37261bf6e4e0",
+ "reason": "NC16's anchor follows the changed condition of _chat_removal (row.complete or an open 'build without it?' question, #753); the same mutation and the same expected test",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending"
+}
