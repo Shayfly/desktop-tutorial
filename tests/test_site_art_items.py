@@ -24,9 +24,8 @@ def sa_install(*args, **kw):
 REAL = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.0336'}          # the price of one Google picture (write-env.sh)
 DOC = {'sections': {'process': {'steps': [{'title': 'Choose the loaf'}, {'title': 'We bake it fresh'}, {'title': 'Pick it up warm'},
                                           {'title': 'A fourth step is not drawn'}]},
-                    'services': {'items': [{'title': 'Sourdough bread'}, {'title': 'Birthday cakes'}, {'title': 'Pastries'}, {'title': 'Catering'},
-                                           {'title': 'A fifth service is not drawn'}]}}}
-SEVEN = ['step1', 'step2', 'step3', 'feature1', 'feature2', 'feature3', 'feature4']
+                    'services': {'items': [{'title': 'Sourdough bread'}, {'title': 'Birthday cakes'}, {'title': 'Pastries'}, {'title': 'Catering'}]}}}
+SEVEN = ['feature1', 'feature2', 'feature3', 'feature4', 'step1', 'step2', 'step3']      # the order of priority: the services, then the steps
 
 
 def sheet():
@@ -56,7 +55,7 @@ def test_after_the_document_each_step_and_service_gets_its_own_picture_from_its_
     asked = json.dumps(r.t.bodies[4:])
     for title in ('Choose the loaf', 'We bake it fresh', 'Pick it up warm', 'Sourdough bread', 'Birthday cakes', 'Pastries', 'Catering'):
         assert title in asked
-    assert 'A fourth step' not in asked and 'A fifth service' not in asked      # up to 3 steps and 4 services, as the owner said
+    assert 'A fourth step' not in asked      # up to 3 steps; every service is drawn (up to 24), the owner 2026-12-22
     assert 'No text, no letters' in json.dumps(r.t.bodies[-1])
     assert [i['role'] for i in r.rep['images']][4:] == SEVEN
     assert r.sheet.images['step2']['src'].startswith(MARKER_PREFIX) and r.sheet.images['step2']['alt'] == 'We bake it fresh'
@@ -116,7 +115,8 @@ def test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_a
     assert rep['cost']['calls'] == 4 + 6                                  # the failed try was given back
 
 
-def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either():
+def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either(monkeypatch):
+    monkeypatch.setattr(SA, 'ITEM_WORKERS', 1)                                  # one at a time: what comes after the unknown outcome is not asked at all
     from omni_prod.capability_executor import CapabilityOutcomeUnknown
     t = Transport()
     p = make_provider(t, env=REAL)
@@ -132,7 +132,7 @@ def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_no
     sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
     sh = sheet()
     eng.core.site_item_art(DOC, sh)
-    assert seen.count('b1:site-art:step2') == 1 and 'b1:site-art:step3' not in seen and sorted(sh.images) == ['step1']
+    assert seen.count('b1:site-art:step2') == 1 and 'b1:site-art:step3' not in seen and sorted(sh.images) == ['service1', 'service2', 'service3', 'service4', 'step1']
     assert [f['role'] for f in eng.core.site_art['failed']][0] == 'step2'
     assert all('unknown outcome' in f['reason'] or f['role'] == 'step2' for f in eng.core.site_art['failed'])
 
@@ -170,10 +170,16 @@ def test_a_business_no_type_could_name_gets_no_item_pictures_and_says_why():
     assert {'role': 'items', 'reason': SA.NO_TYPE} in eng.core.site_art['skipped']
 
 
-def test_item_list_takes_the_first_three_steps_and_four_services_and_skips_an_item_with_no_title():
+def test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title():
     doc = {'sections': {'process': {'steps': [{'title': 'a'}, {'title': ' '}, {'desc': 'x'}, {'title': 'd'}]}, 'services': {'items': []}}}
-    assert SA.item_list(doc) == [('step1', 'step1', 'a')]
+    assert SA.item_list(doc) == [('step', 'step1', 'a')]
     assert SA.item_list({}) == [] and len(SA.item_list(DOC)) == 7
+    big = {'sections': {'services': {'items': [{'title': f's{n}'} for n in range(30)]},
+                        'pricelist': {'groups': [{'items': [{'name': 'x'}, {'name': ' '}]}, {'items': [{'name': 'y'}]}]},
+                        'process': {'steps': [{'title': 'a'}]}}}
+    got = SA.item_list(big)
+    assert [p for _k, p, _t in got][:24] == [f'service{n}' for n in range(1, 25)]            # up to 24 services, in the customer's order
+    assert [(k, p) for k, p, _t in got][24:] == [('service', 'dish1_1'), ('service', 'dish2_1'), ('step', 'step1')]   # then the dishes, then the steps
 
 
 # ---- the price record and the running total ---------------------------------------------------------------------------------------
@@ -445,11 +451,13 @@ def test_a_title_the_model_rewrote_gets_no_picture_that_belongs_to_another_title
     sh = sheet()
     r.eng.core.site_item_art(DOC, sh)                                                          # the same sheet the engine keeps between its rounds
     assert 'service1' in sh.images
+    first_src = sh.images['service1']['src']
     r.eng.core.site_item_art(with_services(['Wedding cakes', 'Birthday cakes', 'Pastries', 'Catering']), sh)      # the first service was rewritten
-    assert 'service1' not in sh.images                                                         # not the picture of 'Sourdough bread'
-    assert sorted(sh.images) == ['service2', 'service3', 'service4', 'step1', 'step2', 'step3']
+    assert role_of(r.rep, 'service1') in SA.FEATURE_ROLES and sh.images['service1']['alt'] == 'Wedding cakes'
+    assert sh.images['service1']['src'] != first_src                                           # not the picture of 'Sourdough bread': a role of its own, asked for the new title
+    assert sorted(sh.images) == ['service1', 'service2', 'service3', 'service4', 'step1', 'step2', 'step3']
     assert [sh.images[f'service{n}']['alt'] for n in (2, 3, 4)] == ['Birthday cakes', 'Pastries', 'Catering']
-    assert len(r.t.bodies) == old_asked                                                        # and nothing more was paid: at most seven item pictures a build
+    assert len(r.t.bodies) == old_asked + 1                                                    # one new picture for the one new title; the others were not asked again
 
 
 def test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_under_the_new_one():
@@ -471,9 +479,9 @@ def test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_
     assert 'service1' not in first.images
     sh = sheet()
     eng.core.site_item_art(with_services(['Wedding cakes', 'Birthday cakes', 'Pastries', 'Catering']), sh)
-    assert 'service1' not in sh.images                                                         # the role stays bound to the first title: no picture, no request
-    assert seen.count('b1:site-art:feature1') == 2
-    assert 'Wedding cakes' not in json.dumps(t.bodies)
+    assert seen.count('b1:site-art:feature1') == 2                                             # the role stays bound to the first title: it is not asked again for another
+    assert sh.images['service1']['alt'] == 'Wedding cakes' and 'b1:site-art:feature5' in seen  # the new title has a role of its own
+    assert 'Sourdough bread' not in json.dumps(t.bodies)                                       # and the refused title was never asked under it
 
 
 def test_a_price_reference_in_a_title_is_the_span_in_the_alt_and_never_reaches_the_prompt_or_the_translator():
@@ -548,9 +556,12 @@ def test_a_paid_picture_whose_title_record_is_lost_is_never_placed_even_when_the
     for key in [k for k in first.store.objects if k.endswith('price.txt') and 'site-art-title' in k]:
         del first.store.objects[key]                                                          # the records of the titles are lost; the pictures are stored and paid
     titles = ['Catering', 'Pastries', 'Birthday cakes', 'Sourdough bread']
+    before = len(first.t.bodies)
     again = run(t=first.t, store=first.store, journal=first.journal, eng=engine(story_open=True), doc=with_services(titles))
-    assert len(again.t.bodies) == len(first.t.bodies)                                         # nothing new was asked
-    assert [p for p in again.sheet.images if p.startswith('service')] == []                   # a paid role without its title is not free, so it is placed nowhere
+    assert len(again.t.bodies) == before + 4                                     # a paid role without its title is not free: each title asks for a role of its own
+    assert all(role_of(again.rep, f'service{n}') not in SA.FEATURE_ROLES[:4] for n in range(1, 5))   # and no title is shown with a paid picture whose title was lost
+    assert [again.sheet.images[f'service{n + 1}']['alt'] for n in range(4)] == titles
+    assert not [p for p in again.sheet.images if p.startswith('step')]                        # the steps' paid roles lost their records too, and the pool of steps has no free role
 
 
 def test_replace_places_again_by_title_and_asks_for_nothing():
@@ -594,3 +605,125 @@ def test_replace_does_not_ask_again_for_a_title_whose_request_was_refused_before
     sh = sheet()
     eng.core.site_item_art.replace(DOC, sh)
     assert seen == before and 'service1' not in sh.images and 'service2' in sh.images
+
+
+# ---- the owner, 2026-12-22: up to 40 pictures a build; a picture for each service and each dish; kosher and the like ---------------------------------
+FISH_PROMPT = ('A website for a kosher fish restaurant in Haifa. Phone 050-1234567.\n\n'
+               '--- Approved project brief\nProduct kind: CONTENT-ONLY website\n')
+
+
+def with_menu(services, dishes, steps=('Choose', 'Cook', 'Serve')):
+    return {'sections': {'process': {'steps': [{'title': t} for t in steps]}, 'services': {'items': [{'title': t} for t in services]},
+                         'pricelist': {'groups': [{'title': 'Mains', 'items': [{'name': d, 'price': '@price:1'} for d in dishes]}]}}}
+
+
+def test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once():
+    r = run(doc=with_menu(['Grilled sea bass', 'Fish soup'], ['Grilled sea bass', 'Tuna steak'], steps=()))
+    assert len(r.t.bodies) == 4 + 3                                                           # 3 different titles: one request each, never a second one for the same title
+    assert r.sheet.images['service1']['src'] == r.sheet.images['dish1_1']['src']
+    assert r.sheet.images['dish1_1']['alt'] == 'Grilled sea bass' and r.sheet.images['dish1_2']['alt'] == 'Tuna steak'
+    assert r.rep['items_summary'] == {'items': 4, 'pictures': 3, 'drawn': 4, 'not_drawn': []}
+    assert [i for i in r.rep['images'] if i.get('places')][0]['places'] == ['service1', 'dish1_1']
+
+
+def test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said():
+    services = [f'Service {n}' for n in range(1, 31)]                                         # a page lists at most 24 services
+    dishes = [f'Dish {n}' for n in range(1, 15)]
+    r = run(doc=with_menu(services, dishes))
+    drawn = sorted(r.sheet.images)
+    assert [p for p in drawn if p.startswith('service')] == sorted(f'service{n}' for n in range(1, 25))
+    asked = len(r.t.bodies)
+    assert asked == 40                                                                        # the cap of the module: 4 first-pass pictures + 36
+    summary = r.rep['items_summary']
+    assert summary['drawn'] == len(r.sheet.images) and summary['not_drawn'] == [p for p in summary['not_drawn'] if p not in r.sheet.images]
+    assert 'step1' in summary['not_drawn'] and 'service1' not in summary['not_drawn']         # what is left out is the lowest priority, and it is written down
+    assert any('cap of the build' in f['reason'] for f in r.rep['fallbacks'])
+
+
+def test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing():
+    r = run(doc=with_menu(['Sea bass'], ['Tuna'], steps=()), prompt=FISH_PROMPT)
+    sent = json.dumps(r.t.bodies[4:], ensure_ascii=False)
+    assert 'must not show any of' in sent
+    for thing in ('shrimp', 'octopus', 'shellfish', 'cheese', 'meat'):
+        assert thing in sent
+    plain = run(doc=with_menu(['Sourdough'], ['Rye'], steps=()))
+    assert 'must not show' not in json.dumps(plain.t.bodies)
+    assert SA.dietary_exclusions('לא כשר') == () and SA.dietary_exclusions('not kosher') == ()
+    assert 'meat' in SA.dietary_exclusions('מסעדה פרווה') and 'cheese' in SA.dietary_exclusions('vegan') and 'bread' in SA.dietary_exclusions('ללא גלוטן')
+
+
+def test_a_dish_with_a_picture_sits_next_to_its_own_name_and_a_dish_without_one_is_a_plain_row():
+    from omni_prod import section_library as L
+    import re
+    content = {'name': 'n', 'phone': '050-1234567', 'hero': {'title': 't', 'lead': 'l', 'cta': 'c'},
+               'pricelist': {'title': 'Menu', 'nav': 'menu', 'groups': [{'title': 'Mains', 'items': [
+                   {'name': 'Tuna', 'price': '50 NIS', 'image': {'src': '148ai-image-1', 'alt': 'Tuna', 'width': 320, 'height': 240}},
+                   {'name': 'Soup', 'price': '30 NIS'}]}]}}
+    html = L.pricelist(content, 'plain')
+    rows = re.findall(r'<li>(.*?)</li>', html, re.S)
+    assert len(rows) == 2 and 'item-img' in rows[0] and 'src="148ai-image-1"' in rows[0] and '<h4>Tuna</h4>' in rows[0]
+    assert 'item-img' not in rows[1] and '<h4>Soup</h4>' in rows[1]
+    assert 'loading="lazy"' in rows[0] and 'width="320"' in rows[0] and 'height="240"' in rows[0]     # lazy, with its size: the row does not jump
+
+
+def test_the_plan_counts_a_dish_picture_on_the_page_that_shows_its_row_and_the_teaser_cuts_the_rows_with_their_pictures():
+    from omni_prod.section_library import site_plan as SP
+    img = lambda n: {'src': f'148ai-image-{n}', 'alt': f'dish {n}'}        # noqa: E731
+    pricelist = {'title': 'Menu', 'nav': 'menu', 'groups': [{'title': 'A', 'items': [{'name': 'a', 'price': '1', 'image': img(1)}, {'name': 'b', 'price': '2'}]},
+                                                             {'title': 'B', 'items': [{'name': 'c', 'price': '3', 'image': img(3)}]}]}
+    content = {'pricelist': pricelist}
+    full = SP.planned_images(content, {'pages': [{'file': 'menu.html', 'sections': ['pricelist'], 'teasers': {}}]})
+    assert [(i['place'], i['src'], i['file']) for i in full] == [('dish', '148ai-image-1', 'menu.html'), ('dish', '148ai-image-3', 'menu.html')]
+    home = SP.planned_images(content, {'pages': [{'file': 'index.html', 'sections': ['pricelist'], 'teasers': {'pricelist': 2}}]})
+    assert [i['src'] for i in home] == ['148ai-image-1']                                  # the home page shows the first two rows only, so only the first picture
+
+
+def test_replace_does_not_keep_the_picture_of_a_title_that_was_rewritten():
+    r = run()
+    assert 'service1' in r.sheet.images
+    r.eng.core.site_item_art.replace(with_services(['Wedding cakes', 'Birthday cakes', 'Pastries', 'Catering']), r.sheet)     # the same sheet, the first title rewritten, nothing bought
+    assert 'service1' not in r.sheet.images and sorted(p for p in r.sheet.images if p.startswith('service')) == ['service2', 'service3', 'service4']
+
+
+def test_the_cap_holds_when_pictures_are_asked_at_the_same_time():
+    """Eight threads ask for the last two pictures of the count cap at once; the price record is slow (it is written inside the reserving step), so
+    without the one lock every thread would pass the check before the first has counted."""
+    import threading
+    import time
+    t = Transport()
+    p = make_provider(t, env=REAL)
+    spend = {'earlier': Decimal('0'), 'quoted': Decimal('0'), 'calls': SA.MAX_SITE_IMAGES - 2, 'earlier_roles': set(),
+             'record': lambda role, price: time.sleep(0.05)}
+    results = []
+
+    def one(n):
+        try:
+            SA.ask(p, build_id='b1', role=SA.FEATURE_ROLES[n], purpose='service picture', prompt='x', ratio='4:3', spend=spend, note={})
+            results.append('ok')
+        except SA.SiteArtError:
+            results.append('refused')
+    threads = [threading.Thread(target=one, args=(n,)) for n in range(8)]
+    [th.start() for th in threads]
+    [th.join() for th in threads]
+    assert results.count('ok') == 2 and results.count('refused') == 6 and spend['calls'] == SA.MAX_SITE_IMAGES
+
+
+def test_the_render_puts_the_picture_of_a_dish_on_its_own_row_of_the_content_and_none_on_another():
+    from omni_prod.site_content import render as R
+
+    class Sheet(SimpleNamespace):
+        def __getattr__(self, name):                                   # only what the content route reads; everything else is empty
+            if name.startswith('__'):
+                raise AttributeError(name)
+            return None
+    pics = {'dish1_1': {'src': 'assets/a.webp', 'alt': 'Tuna'}, 'dish2_1': {'src': 'assets/c.webp', 'alt': 'Cake'}}
+    sh = Sheet(name='N', phone='050-1234567', phones=[], images=pics, price=lambda ref: {'span': '50 NIS'})
+    doc = {'name': 'N', 'tagline': 't', 'description': 'd', 'sections': {
+        'hero': {'title': 'h', 'lead': 'l', 'cta': 'c'},
+        'pricelist': {'title': 'Menu', 'nav': 'menu', 'groups': [{'title': 'A', 'items': [{'name': 'Tuna', 'price': '@price:1'}, {'name': 'Soup', 'price': '@price:2'}]},
+                                                                  {'title': 'B', 'items': [{'name': 'Cake', 'price': '@price:3'}]}]}}}
+    groups = R.to_library(doc, sh, direction='formal', year='2026', outline_titles={})['pricelist']['groups']
+    assert groups[0]['items'][0]['image'] == pics['dish1_1'] and 'image' not in groups[0]['items'][1]
+    assert groups[1]['items'][0]['image'] == pics['dish2_1']
+    sh.images = {}
+    assert all('image' not in i for g in R.to_library(doc, sh, direction='formal', year='2026', outline_titles={})['pricelist']['groups'] for i in g['items'])

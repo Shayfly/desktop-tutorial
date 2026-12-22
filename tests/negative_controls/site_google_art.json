@@ -820,8 +820,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    fresh = role not in spend.get('earlier_roles', ())",
-     "new": "    fresh = True"
+     "old": "    fresh = role not in spend.get('earlier_roles', ())  # a role an earlier attempt",
+     "new": "    fresh = True  # a role an earlier attempt"
     }
    ],
    "targets": [
@@ -2038,21 +2038,21 @@
   },
   {
    "id": "S113",
-   "what": "more than three steps and four services are drawn",
+   "what": "more than twenty-four services are drawn",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "for n, item in enumerate(((sec.get(key) or {}).get(field) or ())[:len(roles)]):",
-     "new": "for n, item in enumerate(((sec.get(key) or {}).get(field) or ())[:99]):"
+     "old": "or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):",
+     "new": "or {}).get('items') or ())[:99]):"
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_item_list_takes_the_first_three_steps_and_four_services_and_skips_an_item_with_no_title",
-    "tests/test_site_art_items.py::test_after_the_document_each_step_and_service_gets_its_own_picture_from_its_real_title"
+    "tests/test_site_art_items.py::test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title",
+    "tests/test_site_art_items.py::test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
    ],
    "expect_failed": [
-    "test_item_list_takes_the_first_three_steps_and_four_services_and_skips_an_item_with_no_title",
-    "test_after_the_document_each_step_and_service_gets_its_own_picture_from_its_real_title"
+    "test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title",
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
    ]
   },
   {
@@ -2184,8 +2184,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "if r not in used and self._title_of(r) == digest:",
-     "new": "if r not in used and self._title_of(r) is not None:"
+     "old": "if r not in used and kept[r] == digest:",
+     "new": "if r not in used and kept[r] is not None:"
     }
    ],
    "targets": [
@@ -2206,10 +2206,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_a_title_the_model_rewrote_gets_no_picture_that_belongs_to_another_title_and_the_others_keep_theirs"
+    "tests/test_site_art_items.py::test_replace_does_not_keep_the_picture_of_a_title_that_was_rewritten"
    ],
    "expect_failed": [
-    "test_a_title_the_model_rewrote_gets_no_picture_that_belongs_to_another_title_and_the_others_keep_theirs"
+    "test_replace_does_not_keep_the_picture_of_a_title_that_was_rewritten"
    ]
   },
   {
@@ -2271,8 +2271,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "if spend['calls'] >= MAX_SITE_IMAGES or (role not in spend.get('earlier_roles', ())",
-     "new": "if False and (role not in spend.get('earlier_roles', ())"
+     "old": "if spend['calls'] + planned >= MAX_SITE_IMAGES or (fresh and price is not None",
+     "new": "if False and (fresh and price is not None"
     }
    ],
    "targets": [
@@ -2339,8 +2339,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": " and self._title_of(r) is None and not already_spent(self.provider, idempotency_key(self.build_id, r))",
-     "new": " and self._title_of(r) is None"
+     "old": "spent[r] = already_spent(self.provider, idempotency_key(self.build_id, r))",
+     "new": "spent[r] = False"
     }
    ],
    "targets": [

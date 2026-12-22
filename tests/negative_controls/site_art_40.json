@@ -1,0 +1,216 @@
+{
+ "pr": "site-art-40",
+ "sha256": [
+  "tests/test_site_art_items.py"
+ ],
+ "controls": [
+  {
+   "id": "F1",
+   "what": "the count cap of a build is not forty",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "MAX_SITE_IMAGES = 40\n",
+     "new": "MAX_SITE_IMAGES = 41\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+   ],
+   "expect_failed": [
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+   ]
+  },
+  {
+   "id": "F2",
+   "what": "a dish named like a service is asked a second time",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "g = groups.setdefault(title_digest(place, raw), {",
+     "new": "g = groups.setdefault(place, {"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once"
+   ]
+  },
+  {
+   "id": "F3",
+   "what": "the dishes of the price list get no picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if title(item, 'name'):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once",
+    "tests/test_site_art_items.py::test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once",
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+   ]
+  },
+  {
+   "id": "F4",
+   "what": "the steps come before the dishes when pictures run out",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "for n, item in enumerate(((sec.get('process') or {}).get('steps') or ())[:len(STEP_ROLES)]):\n        if title(item, 'title'):\n            out.append(('step', f'step{n + 1}', title(item, 'title')))\n    return out",
+     "new": "    return out"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
+    "tests/test_site_art_items.py::test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title"
+   ],
+   "expect_failed": [
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
+    "test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title"
+   ]
+  },
+  {
+   "id": "F5",
+   "what": "a kitchen the customer called kosher gets no list of things to leave out",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if exclusions else ''",
+     "new": "if exclusions and False else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+   ],
+   "expect_failed": [
+    "test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+   ]
+  },
+  {
+   "id": "F6",
+   "what": "\"not kosher\" is read as kosher",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "_NOT = r'(?<!לא )(?<!לא-)(?<!not )(?<!non-)(?<!non )'",
+     "new": "_NOT = r''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+   ],
+   "expect_failed": [
+    "test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+   ]
+  },
+  {
+   "id": "F7",
+   "what": "a kosher fish kitchen may show meat and cheese",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if KOSHER_WORD.search(text) and FISH_WORDS.search(text):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+   ],
+   "expect_failed": [
+    "test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing"
+   ]
+  },
+  {
+   "id": "F8",
+   "what": "the pictures asked at the same time pass the count cap together",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    with SPEND_LOCK:                                 # the item pictures are asked ITEM_WORKERS at a time: the count, the running total and the price record are one step\n",
+     "new": "    if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_cap_holds_when_pictures_are_asked_at_the_same_time"
+   ],
+   "expect_failed": [
+    "test_the_cap_holds_when_pictures_are_asked_at_the_same_time"
+   ]
+  },
+  {
+   "id": "F9",
+   "what": "an unknown outcome does not stop the pictures that have not begun",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if isinstance(exc, CapabilityOutcomeUnknown) and st['stop'] is None:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either"
+   ],
+   "expect_failed": [
+    "test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either"
+   ]
+  },
+  {
+   "id": "F10",
+   "what": "the plan does not count the dishes pictures on the page",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "if 'pricelist' in p['sections'] and content.get('pricelist'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_plan_counts_a_dish_picture_on_the_page_that_shows_its_row_and_the_teaser_cuts_the_rows_with_their_pictures"
+   ],
+   "expect_failed": [
+    "test_the_plan_counts_a_dish_picture_on_the_page_that_shows_its_row_and_the_teaser_cuts_the_rows_with_their_pictures"
+   ]
+  },
+  {
+   "id": "F11",
+   "what": "the library draws no picture on a dish row",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "<li>{fig}<div class=\"item-head\">",
+     "new": "<li><div class=\"item-head\">"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_dish_with_a_picture_sits_next_to_its_own_name_and_a_dish_without_one_is_a_plain_row"
+   ],
+   "expect_failed": [
+    "test_a_dish_with_a_picture_sits_next_to_its_own_name_and_a_dish_without_one_is_a_plain_row"
+   ]
+  },
+  {
+   "id": "F12",
+   "what": "the render drops the dish picture from the content",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "**({'image': dict(dish)} if dish else {})",
+     "new": "**({})"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_render_puts_the_picture_of_a_dish_on_its_own_row_of_the_content_and_none_on_another"
+   ],
+   "expect_failed": [
+    "test_the_render_puts_the_picture_of_a_dish_on_its_own_row_of_the_content_and_none_on_another"
+   ]
+  }
+ ]
+}

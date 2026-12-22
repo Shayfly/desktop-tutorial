@@ -32,6 +32,7 @@ import io
 import logging
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -44,8 +45,11 @@ _LOG = logging.getLogger(__name__)
 SITE_ART_MODES = ('off', 'owner')
 ROLES = ('hero', 'symbol', 'share', 'story')
 # The second pass (PR3b), after the content document is written: one picture per process step and per service/feature card, from the item's own title.
+# The owner, 2026-12-22 ("עד 40 תמונות במכה"): up to MAX_SITE_IMAGES pictures a build. The four first-pass roles come first, then the services and the dishes of the
+# price list (one pool, FEATURE_ROLES: a dish named like a service shares its picture), then the process steps.
+MAX_SITE_IMAGES = 40
 STEP_ROLES = tuple(f'step{n}' for n in range(1, 4))
-FEATURE_ROLES = tuple(f'feature{n}' for n in range(1, 5))
+FEATURE_ROLES = tuple(f'feature{n}' for n in range(1, MAX_SITE_IMAGES - len(ROLES) + 1))
 ITEM_ROLES = STEP_ROLES + FEATURE_ROLES
 ALL_ROLES = ROLES + ITEM_ROLES
 STEP_PURPOSE, SERVICE_PURPOSE = 'step picture', 'service picture'
@@ -56,8 +60,7 @@ PRICE_FILENAME = 'price.txt'
 # (media_pipeline.DEFAULT_HERO_PROMPT), an icon only when a logo is asked, and the gallery or the items when the customer names them (all under
 # capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). The build cap of USD is ONE cap for the
 # whole build: `planner_spend` (passed in by the worker, read only, owner account only) says what the planner's own pictures of this build already
-# cost and that sum counts as earlier spend. The picture COUNT of 30 stays on this module's own pictures; the planner's count is only reported.
-MAX_SITE_IMAGES = 30
+# cost and that sum counts as earlier spend. The picture COUNT of 40 (MAX_SITE_IMAGES, above) stays on this module's own pictures; the planner's count is only reported.
 PLANNER_SOURCE = 'capability_repository.requirements: image requirements of this build, any status but PLANNED/QUOTED/BLOCKED/SKIPPED/NOT_CONFIGURED; cost = actual, else maximum, else the picture cap'
 # Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner, 2026-12-21: up to 3 USD a
 # build and up to 0.35 USD a picture, his account only (this whole module is). They replace 0.50 / 0.125 (0.16 before the story role). Nothing here
@@ -77,6 +80,7 @@ def build_cap_allows(earlier: Decimal, quoted: Decimal, price: Decimal) -> bool:
 # A wall-clock budget for the whole step (review of 52651b99: three slow calls took about 588 s). No role is started once it is spent, and none after
 # the first call whose outcome is unknown; the worst case is the budget plus one call already under way.
 STEP_BUDGET_SECONDS = 180.0
+ITEM_WORKERS = 4                   # item pictures asked at the same time (the first pass stays one after the other); every cap is one lock inside ask()
 MAX_IMAGE_BYTES = 300_000          # game_kit.schema.ART_MAX_BYTES: the bound check_image holds every picture to
 OG_SIZE = (1200, 630)
 ICON_SIZES = (16, 32, 48)
@@ -131,8 +135,9 @@ FALLBACK = {
     'story': 'no picture in the story section (as on main)',
     'share': "the logo kit's share image (the logo on a flat colour), or no share image without a kit (as on main)",
     **{r: 'the process step stays without a picture (nothing is drawn in its place)' for r in STEP_ROLES},
-    **{r: 'the service card stays without a picture (nothing is drawn in its place)' for r in FEATURE_ROLES},
+    **{r: 'the service card or the dish stays without a picture (nothing is drawn in its place)' for r in FEATURE_ROLES},
 }
+ITEM_FALLBACK = 'the item stays without a picture (nothing is drawn in its place)'
 _NO_PICTURES = re.compile(r'(?:בלי|ללא|אין)\s+(?:אף\s+)?(?:תמונות|תמונה|צילומים)|no (?:images|pictures|photos)|without (?:images|pictures|photos)', re.I)
 _SITE_WORDS = re.compile(r'אתר|דף נחיתה|עמוד נחיתה|website|landing page|web site|homepage', re.I)
 _CONTENT_SITE = 'Product kind: CONTENT-ONLY website'
@@ -336,6 +341,9 @@ def share_prompt(english: str) -> str:
             'calm and uncluttered (a logo is placed there later), no people\'s faces. ' + NEGATIVE)
 
 
+SPEND_LOCK = threading.RLock()       # one lock for every picture's caps and counts (item pictures are asked in parallel)
+
+
 def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, spend: dict, note: dict) -> tuple[bytes, str]:
     """One picture through the provider seam. A picture this build's key already holds is used as it is (no quote, no spend, nothing sent);
     otherwise the count cap and the spend caps first, then submit with `<build>:site-art:<role>`, poll, collect."""
@@ -349,24 +357,25 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
     if handle is not None:
         note['source'] = 'stored'                  # paid by an earlier attempt of this build: not counted again
         return _collected(provider, handle, role)
-    if spend['calls'] >= MAX_SITE_IMAGES:
-        raise SiteArtError(f'{role} refused before any request: {spend["calls"]} of {MAX_SITE_IMAGES} site pictures of this build are used')
     req = CapabilityRequirement(id=f'site-art-{role}', key=IMAGE_CAPABILITY, purpose=purpose, required=False,
                                 constraints={'prompt': prompt, 'aspect_ratio': ratio})
-    price = quoted_price(provider, req, role=role, note=note)
-    if price > MAX_IMAGE_USD:
-        raise SiteArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
-    fresh = role not in spend.get('earlier_roles', ())  # a role an earlier attempt paid (or may have paid) is already in `earlier`
-    if fresh and not build_cap_allows(spend['earlier'], spend['quoted'], price):
-        raise SiteArtError(f'{role} refused before any request: {spend["earlier"] + spend["quoted"]} USD of this build so far (earlier attempts '
-                           f'and the planner pictures included) plus {price} is over the {MAX_BUILD_USD} USD cap of the pictures of one build')
-    note['source'] = 'provider'
-    if fresh and spend.get('record') is not None:
-        spend['record'](role, price)                 # the price this request may cost is kept BEFORE it is sent: a later attempt sums what was
+    with SPEND_LOCK:                                 # the item pictures are asked ITEM_WORKERS at a time: the count, the running total and the price record are one step
+        if spend['calls'] >= MAX_SITE_IMAGES:
+            raise SiteArtError(f'{role} refused before any request: {spend["calls"]} of {MAX_SITE_IMAGES} site pictures of this build are used')
+        price = quoted_price(provider, req, role=role, note=note)
+        if price > MAX_IMAGE_USD:
+            raise SiteArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
+        fresh = role not in spend.get('earlier_roles', ())  # a role an earlier attempt paid (or may have paid) is already in `earlier`
+        if fresh and not build_cap_allows(spend['earlier'], spend['quoted'], price):
+            raise SiteArtError(f'{role} refused before any request: {spend["earlier"] + spend["quoted"]} USD of this build so far (earlier attempts '
+                               f'and the planner pictures included) plus {price} is over the {MAX_BUILD_USD} USD cap of the pictures of one build')
+        note['source'] = 'provider'
+        if fresh and spend.get('record') is not None:
+            spend['record'](role, price)             # the price this request may cost is kept BEFORE it is sent: a later attempt sums what was
                                                      # really quoted, not the picture cap per role; a record that cannot be kept sends nothing
-    if fresh:
-        spend['quoted'] += price                     # counted BEFORE the request (fail closed): a request that was sent, paid and then failed
-        spend['calls'] += 1                          # on a later write stays counted, so the caps can never be crossed
+        if fresh:
+            spend['quoted'] += price                 # counted BEFORE the request (fail closed): a request that was sent, paid and then failed
+            spend['calls'] += 1                      # on a later write stays counted, so the caps can never be crossed
     try:
         handle = provider.submit(req, idempotency_key=key)
     except Exception as exc:
@@ -375,8 +384,9 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
         except Exception:  # noqa: BLE001 -- the classification itself failed: the request stays counted (fail closed)
             refund = False
         if refund and fresh:                         # only a closed list of refusals that send nothing gives the count back
-            spend['quoted'] -= price
-            spend['calls'] -= 1
+            with SPEND_LOCK:
+                spend['quoted'] -= price
+                spend['calls'] -= 1
             note['sent'] = False
         raise
     return _collected(provider, handle, role)
@@ -806,25 +816,71 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
     return out
 
 
-def item_prompt(business: str, item: str) -> str:
+# What a picture of food must never show, from what the customer wrote about the kitchen (the owner, 2026-12-22: a kosher or pareve restaurant has no
+# shrimp, octopus, seafood, cheese or meat in its pictures; the same for vegan and gluten-free). Each rule: (words in the customer's text, the English
+# things to leave out). A word written as "not kosher" / "לא כשר" is not read as kosher. Nothing here is read by a model: it is a closed table.
+_NOT = r'(?<!לא )(?<!לא-)(?<!not )(?<!non-)(?<!non )'
+KOSHER_NOT = ('shellfish', 'shrimp', 'prawns', 'crab', 'lobster', 'octopus', 'squid', 'seafood other than fish', 'pork')
+DIETARY_RULES = (
+    (re.compile(_NOT + r'(?:כשר|kosher)', re.I), KOSHER_NOT),
+    (re.compile(r'פרווה|פרוה|pareve|parve', re.I), ('meat', 'cheese', 'dairy', 'milk')),
+    (re.compile(r'בשרי', re.I), ('cheese', 'dairy', 'milk')),
+    (re.compile(r'חלבי', re.I), ('meat', 'poultry')),
+    (re.compile(r'טבעוני|vegan', re.I), ('meat', 'poultry', 'fish', 'seafood', 'cheese', 'dairy', 'milk', 'eggs', 'honey')),
+    (re.compile(_NOT + r'(?:צמחוני|vegetarian)', re.I), ('meat', 'poultry', 'fish', 'seafood')),
+    (re.compile(r'(?:ללא|בלי|ללא-)\s*גלוטן|גלוטן\s*פרי|gluten[- ]free', re.I), ('bread', 'pasta', 'noodles', 'pastry', 'wheat flour products')),
+    (re.compile(r'חלאל|halal', re.I), ('pork', 'alcohol', 'wine', 'beer')),
+)
+FISH_WORDS = re.compile(r'דגים|דג\b|fish', re.I)
+KOSHER_WORD = re.compile(_NOT + r'(?:כשר|kosher)', re.I)
+
+
+def dietary_exclusions(text: str) -> tuple:
+    """The things a picture of food must not show, as the customer's own words about the kitchen say (kosher, pareve, meat, dairy, vegan, vegetarian,
+    gluten-free, halal). A kosher FISH kitchen also leaves out meat and cheese (the owner's example, 2026-12-22). Sorted, no repeat; () when the
+    customer wrote nothing of the kind."""
+    text = text or ''
+    out: set = set()
+    for rx, things in DIETARY_RULES:
+        if rx.search(text):
+            out.update(things)
+    if KOSHER_WORD.search(text) and FISH_WORDS.search(text):
+        out.update(('meat', 'poultry', 'cheese'))
+    return tuple(sorted(out))
+
+
+def item_prompt(business: str, item: str, exclusions: tuple = ()) -> str:
+    never = f' The picture must not show any of: {", ".join(exclusions)}.' if exclusions else ''
     return (f'An original, natural photograph that illustrates "{item.rstrip(".")}" for the website of this business: {business.rstrip(".")}. '
-            'One clear subject, natural light, a calm composition with room around it, no people\'s faces, no copyrighted logos or characters. ' + NEGATIVE)
+            'One clear subject, natural light, a calm composition with room around it, no people\'s faces, no copyrighted logos or characters.'
+            + never + ' ' + NEGATIVE)
 
 
 def item_list(doc: dict) -> list:
-    """[(role, place, title)] of the second pass: the first STEP_ROLES of the process and the first FEATURE_ROLES of the services, as the
-    document wrote them. A title is the item's real title (not a template); an item with none is left out."""
+    """[(kind, place, title)] of the second pass, in the order of priority when there are more items than pictures (the owner, 2026-12-22): the services
+    in the customer's order (up to MAX_SERVICE_PICTURES), then the dishes of the price list in the customer's order, then the process steps (the first
+    STEP_ROLES). A service and a dish are one kind ('service': one pool of roles, a title that appears in both is one picture). A title is the item's
+    real title (not a template); an item with none is left out."""
     sec = (doc or {}).get('sections') or {}
+
+    def title(item, field):
+        return (item.get(field) or '').strip() if isinstance(item, dict) else ''
     out = []
-    for roles, key, field, place in ((STEP_ROLES, 'process', 'steps', 'step'), (FEATURE_ROLES, 'services', 'items', 'service')):
-        for n, item in enumerate(((sec.get(key) or {}).get(field) or ())[:len(roles)]):
-            title = (item.get('title') or '').strip() if isinstance(item, dict) else ''
-            if title:
-                out.append((roles[n], f'{place}{n + 1}', title))
+    for n, item in enumerate(((sec.get('services') or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):
+        if title(item, 'title'):
+            out.append(('service', f'service{n + 1}', title(item, 'title')))
+    for gi, group in enumerate((sec.get('pricelist') or {}).get('groups') or ()):
+        for ii, item in enumerate((group.get('items') if isinstance(group, dict) else None) or ()):
+            if title(item, 'name'):
+                out.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))
+    for n, item in enumerate(((sec.get('process') or {}).get('steps') or ())[:len(STEP_ROLES)]):
+        if title(item, 'title'):
+            out.append(('step', f'step{n + 1}', title(item, 'title')))
     return out
 
 
-ITEM_PLACES = tuple(f'step{n}' for n in range(1, 4)) + tuple(f'service{n}' for n in range(1, 5))
+MAX_SERVICE_PICTURES = 24          # the services a content page can list (site_content.schema: ('services', 'items'): 2 to 24)
+PLACE_RX = re.compile(r'(?:step|service)\d+|dish\d+_\d+')     # the places of the sheet's item pictures: step3, service12, dish2_5 (group 2, item 5 of the price list)
 MAX_ITEM_TITLE = 80                # characters of an item title that reach the prompt
 TITLE_REQUIREMENT = 'site-art-title'
 
@@ -902,10 +958,10 @@ class ItemArt:
     computed and are NOT counted in it: each is one checked picture (see checked()), at most seven a build."""
 
     def __init__(self, engine, provider, *, build_id: str, translate, store, project_id, state: dict, report: dict, prompt: str,
-                 clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS):
+                 clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS, exclusions: tuple = (), workers: int | None = None):
         self.engine, self.provider, self.build_id, self.translate = engine, provider, build_id, translate
         self.store, self.project_id, self.state, self.report, self.prompt = store, project_id, state, report, prompt
-        self.clock, self.budget = clock, budget
+        self.clock, self.budget, self.exclusions, self.workers = clock, budget, tuple(exclusions), max(1, int(ITEM_WORKERS if workers is None else workers))
         self.made: dict = {}                      # title digest -> the picture made for that title in this process (placed again, by its title, when the document is written again)
         self.local_titles: dict = {}              # role -> title digest, kept when there is no store
 
@@ -924,7 +980,7 @@ class ItemArt:
     def _fail(self, role: str, reason: str, note: dict | None = None) -> None:
         rep = self.report
         rep.setdefault('failed', []).append({'role': role, 'reason': reason, **({'quote': note['quote']} if note and 'quote' in note else {})})
-        rep.setdefault('fallbacks', []).append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
+        rep.setdefault('fallbacks', []).append({'role': role, 'kept': FALLBACK.get(role, ITEM_FALLBACK), 'reason': reason})
         _LOG.warning('SITE_ART_ITEM_FAILED build=%s role=%s %s', self.build_id, role, reason)
 
     def _title_of(self, role: str):
@@ -951,41 +1007,59 @@ class ItemArt:
         st, started = self.state, self.clock()
         spend = st['spend']
         spend['record'] = price_recorder(self.store, self.project_id, self.build_id)
-        for place in ITEM_PLACES:
+        for place in [k for k in list(sheet.images) if PLACE_RX.fullmatch(k)]:
             sheet.images.pop(place, None)               # nothing a run before this one put in the sheet stays: a picture is placed again, by its title, or not at all
-        items = []                                      # (place, kind roles, digest, the title the page shows, the title the prompt uses)
-        for role, place, raw in item_list(doc):
+        groups: dict = {}                               # title digest -> ONE picture: its kind, every place that shows it (a service and a dish of one name share it), what each place shows
+        for kind, place, raw in item_list(doc):
             shown, prompt_title = item_titles(raw, sheet)
             if prompt_title:
-                items.append((place, STEP_ROLES if role in STEP_ROLES else FEATURE_ROLES, title_digest(place, raw), shown, prompt_title))
+                g = groups.setdefault(title_digest(place, raw), {'kind': kind, 'places': [], 'shown': {}, 'title': prompt_title})
+                g['places'].append(place)
+                g['shown'][place] = shown
+        pools = {'step': STEP_ROLES, 'service': FEATURE_ROLES}
+        kept = {r: self._title_of(r) for r in ITEM_ROLES}        # the title each role is bound to (one read of each)
         chosen, used = {}, set()
-        for n, (place, roles, digest, _shown, _title) in enumerate(items):      # first: a picture already bound to this very title goes to its item, wherever the order put it
-            for r in roles:
-                if r not in used and self._title_of(r) == digest:
-                    chosen[n] = r
+        for digest, g in groups.items():                # first: a picture already bound to this very title goes to its item, wherever the order put it
+            for r in pools[g['kind']]:
+                if r not in used and kept[r] == digest:
+                    chosen[digest] = r
                     used.add(r)
                     break
-        for n, (place, roles, digest, _shown, _title) in enumerate(items):      # then: a title with no picture takes a role that is free (no title kept, nothing paid)
-            if n in chosen or not ask:
-                continue
-            first = roles[int(place[len(place.rstrip('0123456789')):]) - 1]
-            for r in (first,) + tuple(x for x in roles if x != first):
+        spent: dict = {}
+
+        def free(r: str) -> bool:                       # no title kept and nothing paid: the role can take a new title (unreadable: not free, fail closed)
+            if kept[r] is not None:
+                return False
+            if r not in spent:
                 try:
-                    free = r not in used and self._title_of(r) is None and not already_spent(self.provider, idempotency_key(self.build_id, r))
-                except Exception:  # noqa: BLE001 -- the store cannot be read: this role is not free (fail closed)
-                    free = False
-                if free:
-                    chosen[n] = r
+                    spent[r] = already_spent(self.provider, idempotency_key(self.build_id, r))
+                except Exception:  # noqa: BLE001 -- the store cannot be read: this role is not free
+                    spent[r] = True
+            return not spent[r]
+        for digest, g in (groups.items() if ask else ()):   # then: a title with no picture takes a free role (its own position first, then the first free one)
+            if digest in chosen:
+                continue
+            pool = pools[g['kind']]
+            m = re.fullmatch(r'(?:step|service)(\d+)', g['places'][0])
+            for r in ((pool[int(m.group(1)) - 1],) if m and int(m.group(1)) <= len(pool) else ()) + pool:
+                if r not in used and free(r):
+                    chosen[digest] = r
                     used.add(r)
                     break
-        for n, (place, roles, digest, shown, prompt_title) in enumerate(items):
-            role = chosen.get(n)
+        jobs, planned, planned_usd = [], 0, Decimal('0')    # phase A, one after the other: what each title needs (cheap decisions, the translation, the title record); no picture is asked yet
+        for digest, g in groups.items():
+            role, place, prompt_title = chosen.get(digest), g['places'][0], g['title']
+            purpose = STEP_PURPOSE if g['kind'] == 'step' else SERVICE_PURPOSE
+
+            def put(entry: dict, g=g, purpose=purpose) -> None:      # every place of this title shows the picture, with the alt of its own text
+                for p in g['places']:
+                    sheet.images[p] = {**entry, 'alt': alt_text(self.prompt, purpose, subject=g['shown'][p])}
             if role is None:
-                if ask:                                   # (recorded under the role of the item's own place: a limit of the report, said in the PR)
-                    self._fail(roles[int(place[len(place.rstrip('0123456789')):]) - 1], f'{place}: no picture is free for this title: every role of its kind is bound to another title, or was paid for another; the item stays without one')
+                if ask:                                   # (recorded under the item's own place: a limit of the report, said in the PR)
+                    self._fail(place, f'{place}: no picture is free for this title: every role of its kind is bound to another title, or was paid for another; the item stays without one')
                 continue
             if digest in self.made:
-                sheet.images[place] = {**self.made[digest], 'alt': alt_text(self.prompt, SERVICE_PURPOSE if role in FEATURE_ROLES else STEP_PURPOSE, subject=shown)}
+                put(self.made[digest])
                 continue
             note = {'role': role}
             bound = self._title_of(role) == digest
@@ -1005,36 +1079,78 @@ class ItemArt:
                 if st['kind'] == 'generic':
                     self._fail(role, NO_TYPE)
                     continue
-                price = spend.get('price')                   # the caps are looked at BEFORE the translation is paid for (ask() checks them again with the quote)
-                if spend['calls'] >= MAX_SITE_IMAGES or (role not in spend.get('earlier_roles', ()) and price is not None
-                                                         and not build_cap_allows(spend['earlier'], spend['quoted'], price)):
+                price = spend.get('price')                   # the caps are looked at BEFORE the translation is paid for (ask() checks them again with the quote); the
+                fresh = role not in spend.get('earlier_roles', ())      # pictures of this pass that are already planned count as if they had been asked
+                if spend['calls'] + planned >= MAX_SITE_IMAGES or (fresh and price is not None
+                                                                   and not build_cap_allows(spend['earlier'], spend['quoted'] + planned_usd, price)):
                     self._fail(role, 'refused before any request: this picture would pass a cap of the build (the count, or the 3 USD of the build with the planner pictures)')
                     continue
             try:
                 key = build_capability_artifact_key(project_id=str(self.project_id or 'none'), build_id=self.build_id,
                                                     requirement_id=f'{ITEM_SUBJECT_REQUIREMENT}-{role}-{digest[:12]}', filename=FILENAME)
                 english = english_for({'subject': prompt_title}, translate=self.translate, store=self.store, key=key)
-                purpose = STEP_PURPOSE if role in STEP_ROLES else SERVICE_PURPOSE
                 if not bound:
                     self._bind_title(role, digest)             # this role is paid for this title from here on, kept before the request is sent
-                data, mime = ask_retrying(self.provider, build_id=self.build_id, role=role, purpose=purpose,
-                                          prompt=item_prompt(st['english'], english), ratio='4:3', spend=spend, note=note)
-                data, mime, w, h = checked(data, mime, role=role, place='story')
+            except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the item stays without a picture and the build goes on
+                self._fail(role, f'{type(exc).__name__}: {str(exc)[:200]}', note)
+                continue
+            if not paid and fresh:
+                planned += 1
+                planned_usd += price if price is not None else MAX_IMAGE_USD
+            jobs.append({'digest': digest, 'g': g, 'role': role, 'place': place, 'purpose': purpose, 'english': english, 'note': note, 'paid': paid, 'put': put})
+
+        def fetch(job: dict):                           # phase B, ITEM_WORKERS at a time: the request, the poll and the check of one picture (the caps are one lock inside ask())
+            role = job['role']
+            if not job['paid']:
+                if st['stop'] is None and self.clock() - started >= self.budget:
+                    st['stop'] = f'the step used its {self.budget:.0f} s budget before this picture was asked'
+                if st['stop'] is not None:
+                    return ('stopped', st['stop'])
+            try:
+                data, mime = ask_retrying(self.provider, build_id=self.build_id, role=role, purpose=job['purpose'],
+                                          prompt=item_prompt(st['english'], job['english'], exclusions=self.exclusions), ratio='4:3', spend=spend,
+                                          note=job['note'])
+                return ('ok', checked(data, mime, role=role, place='story'))
+            except Exception as exc:  # noqa: BLE001 -- handed to phase C, which records it with its reason
+                if isinstance(exc, CapabilityOutcomeUnknown) and st['stop'] is None:
+                    st['stop'] = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'     # at once: what has not begun is not asked
+                return ('error', exc)
+        if len(jobs) > 1 and self.workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                results = list(pool.map(fetch, jobs))
+        else:
+            results = [fetch(j) for j in jobs]
+        for job, (state, value) in zip(jobs, results):  # phase C, in the order of priority: the pictures are bound to the build and placed, the failures written down
+            g, role, place, purpose, note = job['g'], job['role'], job['place'], job['purpose'], job['note']
+            if state == 'stopped':
+                self._fail(role, value)
+                continue
+            if state == 'error':
+                if isinstance(value, CapabilityOutcomeUnknown):
+                    st['stop'] = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'
+                self._fail(role, f'{type(value).__name__}: {str(value)[:200]}', note)
+                continue
+            try:
+                data, mime, w, h = value
                 index = 1 + max((getattr(i, 'index', 0) for i in getattr(getattr(self.engine, 'core', self.engine), 'generated_images', None) or ()),
                                 default=0)
                 image = GeneratedImage(index=index, requirement_id=f'site-art-{role}', purpose=purpose, mime=mime, width=w, height=h,
-                                       sha256=hashlib.sha256(data).hexdigest(), alt=alt_text(self.prompt, purpose, subject=shown), data=data)
+                                       sha256=hashlib.sha256(data).hexdigest(), alt=alt_text(self.prompt, purpose, subject=g['shown'][place]), data=data)
                 add_generated(self.engine, [image], self.prompt)
             except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the item stays without a picture and the build goes on
-                if isinstance(exc, CapabilityOutcomeUnknown):
-                    st['stop'] = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'
                 self._fail(role, f'{type(exc).__name__}: {str(exc)[:200]}', note)
                 continue
-            entry = {'src': image.marker, 'alt': image.alt, **({'width': w} if w else {}), **({'height': h} if h else {})}
-            self.made[digest] = entry
-            sheet.images[place] = dict(entry)
-            self.report.setdefault('images', []).append({**note, 'place': place, 'sha256': image.sha256, 'bytes': len(data)})
+            entry = {'src': image.marker, **({'width': w} if w else {}), **({'height': h} if h else {})}
+            self.made[job['digest']] = entry
+            job['put'](entry)
+            self.report.setdefault('images', []).append({**note, 'place': place, **({'places': list(g['places'])} if len(g['places']) > 1 else {}),
+                                                         'sha256': image.sha256, 'bytes': len(data)})
             self.report.setdefault('items', []).append({'role': role, 'place': place, 'marker': image.marker, 'file': image.uri})
+        drawn = sum(1 for g in groups.values() for p in g['places'] if p in sheet.images)
+        total = sum(len(g['places']) for g in groups.values())
+        self.report['items_summary'] = {'items': total, 'pictures': len(groups), 'drawn': drawn,
+                                        'not_drawn': [p for g in groups.values() for p in g['places'] if p not in sheet.images]}
         spend_now = spend['earlier'] + spend['quoted']
         planner = self.report.get('planner')
         known = planner is not None and planner.get('read', True) is not False        # the planner's spend was read: the bound is a number
@@ -1099,7 +1215,8 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         made['report']['skipped'].append({'role': 'items', 'reason': NO_TYPE})
     if needs.items and provider is not None and made.get('second') is not None and made['second']['kind'] != 'generic':
         core.site_item_art = ItemArt(engine, provider, build_id=build_id, translate=translate, store=store, project_id=request.get('public_project_id'),
-                                     state=made['second'], report=made['report'], prompt=prompt, clock=clock)
+                                     state=made['second'], report=made['report'], prompt=prompt, clock=clock,
+                                     exclusions=dietary_exclusions(prompt))
     _LOG.info('SITE_ART build=%s images=%d failed=%d files=%d', build_id, len(made['report'].get('images', ())),
               len(made['report'].get('failed', ())), len(made['files']))
     if needs.hero and made['hero'] is None:

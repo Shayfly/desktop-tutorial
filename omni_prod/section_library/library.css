@@ -168,6 +168,11 @@ bdi, .hours-seg { white-space: nowrap; }
 .item-head h4 { order: 0; font-size: var(--text-16); font-weight: var(--weight-bold); }
 .price { order: 2; font-weight: var(--weight-bold); color: var(--color-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .items p { color: var(--color-muted); font-size: var(--text-14); margin-block-start: var(--space-4); }
+/* a dish with a picture: the picture beside the name and the price (the picture keeps its 4:3 box, so the row never jumps while it loads) */
+.items li:has(.item-img) { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); column-gap: var(--space-16); align-items: start; }
+.items li:has(.item-img) .item-img { grid-row: 1 / span 2; margin: 0; }
+.items li:has(.item-img) .item-head { grid-column: 2; }
+.items li:has(.item-img) p { grid-column: 2; }
 
 /* ---------- gallery ---------- */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: var(--space-16); }
