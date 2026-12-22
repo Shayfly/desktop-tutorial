@@ -890,7 +890,7 @@ def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str
 _BLOCKED_CAP = {'integration: payments': 'integration.payment', 'integration: maps': 'integration.maps',
                 'integration: email': 'integration.email', 'integration: sms': 'integration.messaging'}
 _YES_WITHOUT = re.compile(r'(?:כן|אוקיי|אוקי|בסדר|סבבה|מאשר|מאשרת|yes|ok|okay|sure|نعم|موافق|حسنا|حسنًا|تمام)(?:[,،\s]+(?:תודה|בבקשה|תבנה|תבנו|תמשיך|תמשיכו|thanks|please|go on))?[.! ]*', re.I)
-_SPOKEN_OPENING = re.compile(r'^(?:(?:טוב|אז|נו|די|אוקיי|אוקי|בסדר|סבבה|כבר אמרתי|אמרתי(?: כבר)?|well|fine|ok|okay|so)[,.!\s]+)+(?=\S)', re.I)
+_SPOKEN_OPENING = re.compile(r'^(?:(?:טוב|אז|נו|די|עזוב|עזבו|יאללה|אוקיי|אוקי|בסדר|סבבה|כבר אמרתי|אמרתי(?: כבר)?|well|fine|ok|okay|so)[,.!\s]+)+(?=\S)', re.I)
 _BUILD_IT = re.compile(r'^(?:כן[,\s]+)?(?:פשוט\s+)?(?:תבנה|תבנו|תמשיך|תמשיכו|build|go\s+on|continue)\s+(?=(?:בלי|ללא|without)\s)', re.I)
 
 

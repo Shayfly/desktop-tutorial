@@ -648,6 +648,74 @@
    ]
   },
   {
+   "id": "NC35",
+   "what": "\"Through WhatsApp\" makes any sentence a contact: the leads that should reach the owner are lost",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "[ובה]{0,2}(?:שיתוף|שתפו",
+     "new": "[ובה]{0,2}(?:דרך|שיתוף|שתפו"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "\"No payment on the site, they pay at the studio\" is no refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "elif found and key == 'integration.payment' and _PAYS",
+     "new": "elif False and _PAYS"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "\"No checkout, they pay on the site or at the studio\" leaves the payment out",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "_PAYS_THERE.search(clause) and not _PAYS_HERE.search(clause):",
+     "new": "_PAYS_THERE.search(clause):"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "Buying online after \"no checkout\" is not read as paying",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "סליקה|קונה|קונים|לקנות|",
+     "new": "סליקה|קונים|לקנות|"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
    "id": "NC16",
    "what": "'No emails' crashes the turn: an infrastructure need is looked up as a capability",
    "mutations": [

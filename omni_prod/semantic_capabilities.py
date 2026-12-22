@@ -199,6 +199,8 @@ def plain_refusal(sentence: str, key: str, *, after_a_description: bool = False,
             found = True
         elif reply and courtesies_only(clause):       # "we will add the map later" names it and asks for nothing now
             continue
+        elif found and key == 'integration.payment' and _PAYS.search(clause) and _PAYS_THERE.search(clause) and not _PAYS_HERE.search(clause):
+            continue                                  # "no payment on the site, they pay at the studio"
         elif named.search(clause):
             return False
         elif not (_POLITE.fullmatch(clause) or _OTHER_REFUSAL.fullmatch(clause) or (not found and _SHOP_OR_USERS.fullmatch(clause))
@@ -213,9 +215,9 @@ _TAKES_BACK = re.compile(r'[\s.!\n]*(?:רק|אלא|אבל|אך|תחבר|תחבר
 _PROCESSOR = re.compile(r'טרנזיל|קארדקום|משולם|פייבוקס|פיי ?פלוס|(?<![\u0590-\u05ff])ב?ביט(?![\u0590-\u05ff])|\b(?:tranzila|cardcom|meshulam|paybox|payplus|bit)\b', re.I)
 
 
-_PAYS = re.compile(r'(?<![א-ת\w])[ושהכ]{0,2}(?:משלם|משלמת|משלמים|ישלם|ישלמו|לשלם|תשלום|תשלומים|סליקה)(?![א-ת\w])|\b(?:pay|pays|paying|payments?|checkout|charged)\b', re.I)
-_PAYS_THERE = re.compile(r'במזומן|במקום|בחנות|בסטודיו|בקליניקה|אצלנו|ישירות|העברה\s+בנקאית|\b(?:cash|in person|on arrival|directly|bank transfer|at the (?:studio|shop|store|clinic|gym|counter|door|office))\b', re.I)
-_PAYS_HERE = re.compile(r'באתר|אונליין|מקוון|באשראי|בכרטיס|\bonline\b|\bby (?:credit )?card\b|\bon (?:the|each|every) (?:web)?(?:site|page)\b', re.I)      # beats the line above
+_PAYS = re.compile(r'(?<![א-ת\w])[ושהכ]{0,2}(?:משלם|משלמת|משלמים|ישלם|ישלמו|לשלם|תשלום|תשלומים|סליקה|קונה|קונים|לקנות|יקנו|קנייה|קניה|רכישה|לרכוש|מנוי|באשראי)(?![א-ת\w])|\b(?:pay|pays|paying|payments?|checkout|charged|buy|buys|buying|purchases?|subscriptions?|by (?:credit )?card)\b', re.I)
+_PAYS_THERE = re.compile(r'במזומן|במקום|בחנות|בסטודיו|בקליניקה|אצלנו|בהגעה|בסוף\s+(?:הטיפול|הפגישה|השיעור|התור)|אחרי\s+(?:הטיפול|הפגישה|השיעור)|ישירות|העברה\s+בנקאית|\b(?:cash|in person|on arrival|directly|bank transfer|at the (?:studio|shop|store|clinic|gym|counter|door|office))\b', re.I)
+_PAYS_HERE = re.compile(r'באתר|אונליין|מקוון|\bonline\b|\bon (?:the|each|every) (?:web)?(?:site|page)\b', re.I)      # beats the line above
 
 
 def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
