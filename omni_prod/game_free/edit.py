@@ -35,7 +35,8 @@ EDIT = ('This game was already built, played and accepted by the customer. The c
         'JSON shape with ONLY that change made to "current_code". Keep everything else exactly as it is: the rules, every stage, the look, the texts, the controls, the sound '
         'and the idea. Do not simplify or shorten the game, do not rename things that are not part of the change, and keep the language. If the change is a bug, find its cause in the '
         'code and fix that cause. The pictures of this game (listed in "existing_art") are already made and stay: keep every call that draws them exactly as the code does; '
-        'do not add a new picture role (a new character is drawn with code, with the fallback function of g.drawSprite).')
+        'do not add a new picture role: a change cannot add a new character, because nothing is drawn by code and no new picture is made. Use the picture of a role that already exists '
+        '(existing_art.sprite_roles) for what the customer asks, or leave that part out and say in design_notes that a new character is not supported yet.')
 
 
 def is_free_game(repository) -> bool:
@@ -151,6 +152,7 @@ class FreeGameEditEngine:
         notes = json.loads(repository[B.NOTES_FILE])
         state = B.FreeState(build_id=self.modification_id, owner=self.owner, rejected_rounds=min(B.REJECTED_ROUNDS, max(1, self.max_repair_rounds)))
         state.code, state.title, state.lang, state.notes = repository[B.CODE_FILE], str(notes.get('title') or 'game'), str(notes.get('lang') or 'he'), str(notes.get('design_notes') or '')
+        state.edit = True
         state.request = f'{spec.summary}\n\nTHE CUSTOMER NOW ASKS FOR THIS CHANGE: {followup}'
         probe = B.FreeProbeExecutor(self.probe, self.sandbox)
         probe.state = state
