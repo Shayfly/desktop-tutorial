@@ -5,7 +5,7 @@
  "reason": "the build cap of the pictures is read through build_cap(provider): still MAX_BUILD_USD (1.50) for every build without video, and the one 20 USD cap of pictures and video when OMNI_GAME_VIDEO is on (the owner 2026-12-22)",
  "pr": "google-video-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "not signed: waits for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e6d002d6 (2026-12-22)."
 }
