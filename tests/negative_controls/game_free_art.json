@@ -466,7 +466,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "    if spend['quoted'] + price > MAX_BUILD_USD:",
+     "old": "    if spend['quoted'] + price > (cap := build_cap(provider)):",
      "new": "    if False:"
     }
    ],

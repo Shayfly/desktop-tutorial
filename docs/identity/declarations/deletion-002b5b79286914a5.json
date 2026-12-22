@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intelligence/media_providers.py",
+ "deleted_sha256": "0fca6da5d21ea0d200a39c597bca4ecf48482f6a67540ab77049c0db7115da8c",
+ "reason": "PRODUCTION_PROVIDERS holds google_video by the owner's decision of 2026-12-22, and the texts that said no provider exists are corrected; the refusals are unchanged",
+ "pr": "google-video-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e6d002d6 (2026-12-22)."
+}
