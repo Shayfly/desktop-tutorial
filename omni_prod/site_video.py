@@ -55,7 +55,7 @@ SITE_CLIP_MAX_BYTES = 500_000   # one carried clip: two of them are 1.33 M chara
 SITE_CRFS = (30, 34, 38, 42, 46, 51)
 SHRINK_PERCENT = (75, 50)      # the picture gets smaller only when the lowest quality still does not fit
 BUILD_RESERVE_SECONDS = 1800   # what the build keeps for writing and checking the site: the clips never wait into it (the owner's build ends at 90 minutes, queueing.OWNER_BUILD_CEILING_SECONDS)
-NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap')       # game_video.VideoError codes of a request that was never sent: nothing was charged
+NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap', 'held')       # game_video.VideoError codes of a request that was never sent: nothing was charged
 DESCRIPTION = ('The picture, brought to life: the same scene, the same composition and the same colours, with only slow natural movement in it '
                '(water, light, clouds, steam, smoke, leaves or fabric, whatever this scene has). The camera does not move, or drifts very slowly. '
                'No person with a visible face, no text, no lettering, no logo and no new object appears. The first and the last frame are this picture, '

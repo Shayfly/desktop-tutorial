@@ -1195,6 +1195,23 @@
    "expect_failed": [
     "test_the_server_and_the_router_answer_a_range_with_a_206"
    ]
+  },
+  {
+   "id": "SV68",
+   "what": "a request held back before it was sent (a stop or the time, after a 429) is counted as money",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "'consent', 'cap', 'held')",
+     "new": "'consent', 'cap')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_a_clip_that_may_have_been_charged_stays_counted_and_one_that_was_never_sent_is_taken_back"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_may_have_been_charged_stays_counted_and_one_that_was_never_sent_is_taken_back"
+   ]
   }
  ]
 }

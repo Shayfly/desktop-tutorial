@@ -601,7 +601,7 @@ def test_a_clip_is_counted_before_it_is_asked_and_replaced_by_the_quote_after():
 
 def test_a_clip_that_may_have_been_charged_stays_counted_and_one_that_was_never_sent_is_taken_back():
     one = SV.estimate_usd(ratios=['16:9'])
-    for code, stays in (('unknown_outcome', True), ('timeout', True), ('refused', True), ('no_price', False), ('spend_disabled', False), ('input', False)):
+    for code, stays in (('unknown_outcome', True), ('timeout', True), ('refused', True), ('no_price', False), ('spend_disabled', False), ('input', False), ('held', False), ('stopped', True)):
         sp = spend()
         core, files = run_install(Make(error=GV.VideoError(code, 'x')), spend_=sp)
         assert sp['quoted'] == Decimal('0.0336') + (one if stays else 0), code
