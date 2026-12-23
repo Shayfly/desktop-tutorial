@@ -1526,10 +1526,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_motion_browser.py::ACharacterThatStandsPlaysItsStandingVideo::test_the_standing_video_plays_and_the_still_picture_is_not_shown"
+    "tests/test_game_free_motion_browser.py::TheEnginePlaysTheMotionOfTheState::test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video"
    ],
    "expect_failed": [
-    "test_the_standing_video_plays_and_the_still_picture_is_not_shown"
+    "test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video"
    ],
    "envs": [
     "browser"
