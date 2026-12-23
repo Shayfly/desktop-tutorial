@@ -90,7 +90,9 @@ class TheRouteOfAPicturePerItem(unittest.TestCase):
                         'תמונה לכל מנה וגם לכל חדר.', 'תמונה לכל מנה, וגם לכל חדר.', 'תמונה ליד כל מנה וליד כל חדר.', 'תמונה עבור כל מנה ועבור כל חדר.',
                         'לכל חדר תמונה ולכל מנה תמונה.', 'ליד כל חדר תמונה וליד כל מנה תמונה.', 'תמונות של המנות ושל החדרים.',
                         'תמונה לכל שירות שלנו ולכל פרויקט.', 'תמונה לכל מנה או חדר.', 'תמונה לכל מנה/חדר.', 'a photo for each dish and each room.',
-                        'a photo for each dish and for every room.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה. כאן יהיה תיק עבודות.', 'a picture for each project.'):
+                        'a photo for each dish and for every room.',
+                        'תמונה לכל מנה בתפריט וכן תמונות לחדרים.', 'אני רוצה תמונה לכל מנה, ובנוסף גם לכל אחד מהחדרים.', 'תמונה לכל מנה טעימה וחדר.',
+                        'תמונה לכל מנה בתפריט, חדרים גם.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה. כאן יהיה תיק עבודות.', 'a picture for each project.'):
                 with self.subTest(ask):
                     self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'legacy')
             for ask in ('תמונה לכל מנה בתפריט.', 'תמונה לכל שירות ותמונה לכל מוצר.', 'תמונה לכל אחת מהמנות.', 'תמונה לכל מנה, אנחנו פתוחים כל יום.',
@@ -181,7 +183,8 @@ class ThePlannerDoesNotPayTheDishesAgain(unittest.TestCase):
         given back as it is, never emptied; the fish brief with its ask is emptied as before."""
         with on():
             for ask in ('תמונה לכל אזור.', 'תמונה לכל כתבה.', 'תמונה לכל קולקציה.', 'תמונה לכל מנה ותמונה לכל כתבה.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה ולכל חדר.',
-                        'תמונות של המנות ושל החדרים.', 'a photo for each dish and each room.'):
+                        'תמונות של המנות ושל החדרים.', 'a photo for each dish and each room.',
+                        'תמונה לכל מנה בתפריט וכן תמונות לחדרים.', 'תמונה לכל מנה טעימה וחדר.'):
                 with self.subTest(ask):
                     self.assertIs(G.without_site_art_item_pictures(self.plan, engine=owner_engine(), request=OWNER, prompt=REQUEST + ask + '\n' + BRIEF), self.plan)
             got = G.without_site_art_item_pictures(self.plan, engine=owner_engine(), request=OWNER, prompt=FISH_ASKED)
