@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "PROVIDER_MATRIX.json",
+ "deleted_sha256": "652f56ea37e427d5501b71624d4252860fab922f08a39d2423ee35eeaf1d71e4",
+ "reason": "game video release: generated file (omni_prod.intelligence.matrix --write). Its two lines follow the rewritten wording of inventory.py; no state changes.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
