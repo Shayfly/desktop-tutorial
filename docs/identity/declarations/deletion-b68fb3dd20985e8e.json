@@ -5,7 +5,7 @@
  "reason": "The one deleted line pinned the old flag-off digest 59ea6134. The preview check now lists every picture, so the digest is 8dbd7594, declared as preview-smoke-lists-every-picture.",
  "pr": "939",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 6f98e7c3 (2026-12-23)."
 }
