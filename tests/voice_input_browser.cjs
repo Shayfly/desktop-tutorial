@@ -25,12 +25,22 @@ const FAULTS = [
   { id: 'refusal_is_silent', check: 'errors', js: ["$('composerMsg').textContent = t(key);", ''] },
   { id: 'throwing_start_is_silent', check: 'startThrows', js: ["voiceFail(session, 'voiceErrStart');", 'voiceEnd(session);'] },
   { id: 'no_watchdog', check: 'hang', js: ['session.timer = setTimeout(', 'session.timer = 0 && setTimeout('] },
-  { id: 'typing_overwritten', check: 'editWins', js: ['  voiceDrop();                     // the person\'s own edit wins\n', ''] },
-  { id: 'late_words_after_send', check: 'send', js: ['  voiceDrop();                     // nothing heard late may refill a sent box\n', ''] },
+  { id: 'typing_overwritten', check: 'editWins', js: ['    voiceReplaced();                 // the person\'s own edit wins\n', ''] },
+  { id: 'late_words_after_send', check: 'send', js: ['if (body.message) voiceDrop(); else voiceStop();', 'voiceStop();'] },
   { id: 'records_while_hidden', check: 'hidden', js: ["if (document.visibilityState === 'hidden') voiceStop();", ''] },
   { id: 'draft_lost_on_reload', check: 'reload', js: ["$('chatInput').value = voiceDraftFor(S.projectId); autoGrow();", ''] },
   { id: 'no_privacy_line', check: 'privacy', js: ["$('voiceNote').hidden = false;", 'void 0;'] },
   { id: 'limit_ignored', check: 'limit', js: ['const cut = [...text].length > max;', 'const cut = false;'] },
+  { id: 'mic_open_while_sending', check: 'whileSending', js: ["if (chatBusy) { $('composerMsg').textContent = t('voiceErrBusy'); return; }", ''] },
+  { id: 'sending_draft_restored', check: 'backInFlight', js: [' && !voiceSending(S.projectId)', ''] },
+  { id: 'guided_keeps_draft', check: 'guided', js: ['voiceDrop(); voiceForget();      // the guided questions took the words', 'voiceDrop();'] },
+  { id: 'draft_not_refiled', check: 'newConversation', js: ['voiceStore(kept.text, S.projectId);', 'void 0;'] },
+  { id: 'chip_leaves_session', check: 'chip', js: ["$('chatInput').focus();\n          voiceReplaced();\n", "$('chatInput').focus();\n"] },
+  { id: 'lines_behind_window', check: 'expandedLines', js: ['form.append(...lines)', 'void 0'] },
+  { id: 'empty_result_erases', check: 'emptyResult', js: ['if (!heard) return;', ''] },
+  { id: 'words_cross_projects', check: 'otherProject', js: ['if (session.project !== S.projectId) { voiceDrop(); return; }', ''] },
+  { id: 'expiry_deletes_draft', check: 'signedOut', js: ["  voiceDrop(); $('voiceStatus')", "  voiceDrop(); voiceForget(); $('voiceStatus')"] },
+  { id: 'logout_keeps_draft', check: 'signedOut', js: ['  voiceForget();                   // signing out by choice leaves nothing here\n', ''] },
   { id: 'text_squeezed', check: 'size', css: '\n.composer #chatInput{flex:0 1 140px!important;width:140px!important}' },
   { id: 'small_button', check: 'size', css: '\n.composer #micBtn{min-width:30px!important;min-height:30px!important;width:30px;height:30px}' },
 ];
@@ -66,7 +76,7 @@ function served(fault) {
   return { app, css };
 }
 
-async function open(browser, files, { mode = 'ok', lang = 'he' } = {}) {
+async function open(browser, files, { mode = 'ok', lang = 'he', api = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   page.setDefaultTimeout(4000);
@@ -83,6 +93,8 @@ async function open(browser, files, { mode = 'ok', lang = 'he' } = {}) {
     if (p === '/assets/app.js') return route.fulfill({ contentType: 'application/javascript', body: files.app });
     if (p === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: files.css });
     if (p.startsWith('/assets/')) return route.fulfill({ path: path.join(ROOT, 'omni_prod', p) });
+    const own = api && await api(p, req, page);      // a check's own answer for one route
+    if (own) return route.fulfill({ status: own.status || 200, contentType: 'application/json', body: JSON.stringify(own.body) });
     if (p === '/api/v28/me') return j({ id: 'u1', email: 'noa@example.test' });
     if (p === '/api/v28/m5/status') return j({ blockers: [] });
     if (p === '/api/v28/projects') return j({ projects: [{ id: 'p1', title: 'ShayFly' }] });
@@ -107,6 +119,24 @@ const say = async (page, parts, i) => { await page.evaluate(([p, n]) => window._
 const msg = page => page.locator('#composerMsg').textContent();
 const pressed = page => page.locator('#micBtn').getAttribute('aria-pressed');
 const HEBREW = /[\u0590-\u05FF]/;
+const stored = page => page.evaluate(() => (JSON.parse(localStorage.getItem('148ai_voice_draft') || 'null') || {}).text || '');
+const settle = async page => { await page.clock.runFor(300); await new Promise(r => setTimeout(r, 250)); await page.clock.runFor(100); };
+const isPost = (p, req) => /\/conversation$/.test(p) && req.method() === 'POST';
+const send = async page => { await page.locator('#chatSend').tap(); await settle(page); };
+// a POST that is answered only when the test says so
+function held() {
+  let go; const wait = new Promise(r => { go = r; });
+  return { go, api: async (p, req) => { if (!isPost(p, req)) return null; await wait; return { body: { messages: [], turn: { actions: [] } } }; } };
+}
+function newProjects() {
+  const state = { fail: true, created: false };
+  return { state, api: async (p, req) => {
+    if (isPost(p, req)) return state.fail ? { status: 500, body: { detail: 'x' } } : null;
+    if (p !== '/api/v28/projects') return null;
+    if (req.method() === 'POST') { state.created = true; return { body: { id: 'n1', title: 'N' } }; }
+    return { body: { projects: [{ id: 'p1', title: 'ShayFly' }, ...(state.created ? [{ id: 'n1', title: 'N' }] : [])] } };
+  } };
+}
 
 const CHECKS = {
   noRecognition: { mode: 'none', async run(page) {
@@ -224,6 +254,87 @@ const CHECKS = {
     if (n !== 20) return `the box holds ${n} characters, the limit is 20`;
     return HEBREW.test(await msg(page) || '') ? null : 'the cut is silent';
   } },
+  whileSending: { make: () => held(), async run(page, h) {
+    await tap(page); await say(page, [['אתר למאפייה', true]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(100);
+    await tap(page);
+    if (await page.evaluate(() => window.__recs.length) !== 1) return 'the microphone starts over a message that is still being sent';
+    if (!HEBREW.test(await msg(page) || '')) return 'the refused press is silent';
+    h.go(); await settle(page);
+    return await box(page) === '' ? null : `the box holds "${await box(page)}" after the send`;
+  } },
+  backInFlight: { make: () => { const h = held(); return { go: h.go, api: h.api }; }, async run(page, h) {
+    await tap(page); await say(page, [['שלום', true]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(100);
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(100);
+    await page.evaluate(() => selectProject('p1')); await page.clock.runFor(100);
+    const during = await box(page);
+    h.go(); await settle(page);
+    return during === '' ? null : `a message being sent came back into the box ("${during}")`;
+  } },
+  guided: { make: () => ({ api: async (p) => {
+    if (/\/conversation$/.test(p)) return { status: 503, body: { detail: { error: 'conversation_not_ready' } } };
+    if (/\/discovery$/.test(p)) return { body: { brief: { revision: 1, answers: {} }, progress: { answered: 0, total: 1 }, questions: [], complete: false } };
+    return null;
+  } }), async run(page) {
+    await tap(page); await say(page, [['אתר', true]]); await send(page);
+    if (await box(page) !== '') return `the guided send left "${await box(page)}"`;
+    return await stored(page) === '' ? null : 'a text sent through the guided questions is still kept as a draft';
+  } },
+  newConversation: { make: newProjects, async run(page, h) {
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(100);
+    await tap(page); await say(page, [['אתר לכלב שלי', true]]); await send(page);
+    if (await page.evaluate(() => S.projectId) !== 'n1' || await box(page) !== 'אתר לכלב שלי') return 'the failed send did not give the words back in the new project';
+    if (await page.evaluate(() => JSON.parse(localStorage.getItem('148ai_voice_draft')).project) !== 'n1') return 'the draft stayed filed under the new-conversation screen';
+    return null;
+  } },
+  chip: { make: () => ({ api: async p => (p === '/api/v28/me' ? { body: { id: 'u1', email: 'noa@example.test', output_types: ['website'], page_types: ['business', 'landing'] } } : null) }),
+  async run(page) {
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(200);
+    const chip = page.locator('.welcomeChips button').first();
+    if (!await chip.count()) return 'no welcome chip, so the test proves nothing';
+    await tap(page); await say(page, [['מילים ישנות', false]]);
+    await chip.tap(); await page.clock.runFor(100);
+    const prompt = await box(page);
+    await say(page, [['מילים ישנות ועוד', true]]);
+    if (await box(page) !== prompt) return 'late words replaced the chosen suggestion';
+    return await stored(page) === prompt ? null : `the old words are still the kept draft ("${await stored(page)}")`;
+  } },
+  expandedLines: { async run(page) {
+    await page.locator('#chatExpand').tap(); await page.clock.runFor(200); await tap(page);
+    for (const id of ['voiceStatus', 'voiceNote']) {
+      const seen = await page.evaluate(i => { const e = document.getElementById(i), q = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }, id);
+      if (!seen) return `#${id} is hidden behind the long-writing window`;
+    }
+    await page.locator('#chatExpand').tap(); await page.clock.runFor(200);
+    return await page.evaluate(() => !document.getElementById('chatForm').contains(document.getElementById('voiceNote'))) ? null
+      : 'the lines did not return under the box';
+  } },
+  emptyResult: { async run(page) {
+    await tap(page); await say(page, [['בקשה ארוכה', false]]); await say(page, [['', true]]);
+    return await box(page) === 'בקשה ארוכה' ? null : `an empty result erased the words ("${await box(page)}")`;
+  } },
+  otherProject: { make: () => { let go; const wait = new Promise(r => { go = r; }); const h = newProjects(); h.state.fail = false;
+    return { go, api: async (p, req, page) => { if (p === '/api/v28/projects' && req.method() === 'GET' && h.state.created) await wait; return h.api(p, req, page); } }; },
+  async run(page, h) {
+    await tap(page); await say(page, [['מילים', false]]);
+    await page.evaluate(() => { createProject('N'); }); await settle(page);
+    await say(page, [['מילים ועוד', true]]);
+    const owner = await page.evaluate(() => JSON.parse(localStorage.getItem('148ai_voice_draft')).project);
+    h.go(); await settle(page);
+    return owner === 'p1' ? null : `words of one project were filed under "${owner}"`;
+  } },
+  signedOut: { make: () => { const state = { dead: false }; return { state, api: async p => (state.dead && p.startsWith('/api/') ? { status: 401, body: { detail: 'x' } } : null) }; },
+  async run(page, h) {
+    await tap(page); await say(page, [['שתי דקות של דיבור', true]]);
+    h.state.dead = true; await send(page);
+    if (await stored(page) !== 'שתי דקות של דיבור') return 'an expired session deleted the unsent words';
+    h.state.dead = false; await ready(page);
+    if (await box(page) !== 'שתי דקות של דיבור') return 'after signing in again the words are not back';
+    await page.evaluate(() => logout()); await settle(page);
+    return await stored(page) === '' ? null : 'signing out left the words in the browser';
+  } },
 };
 
 (async () => {
@@ -231,8 +342,9 @@ const CHECKS = {
   let failed = 0;
   const run = async (name, files) => {
     const c = CHECKS[name];
-    const page = await open(browser, files, c);
-    try { return await c.run(page); }
+    const h = c.make ? c.make() : null;
+    const page = await open(browser, files, h ? { ...c, api: h.api } : c);
+    try { return await c.run(page, h); }
     catch (e) { return `threw: ${e.message.split('\n')[0]}`; }
     finally { await page.context().close(); }
   };
