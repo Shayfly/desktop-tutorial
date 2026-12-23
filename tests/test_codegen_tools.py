@@ -797,6 +797,17 @@ class TheBuildsOwnGatesAreInTheRun(unittest.TestCase):
                                 'browser: broken_image: hero.jpg'])
         self.assertEqual(count, 9 + 1 + 4 + 1 + 1)
 
+    def test_the_count_before_the_cut_never_reaches_the_builds_gate_evidence(self):
+        """The flag off is main: the number a gate keeps for the tools is not in what the build stores."""
+        from omni_prod.skill_units import gate as G
+        page = {'index.html': '<!doctype html><html><body><h1>Shop</h1>' + '<a href="#no">x</a>' * 7 + '</body></html>'}
+        result = G.check('G11', page)
+        self.assertEqual([len(f['findings']) < f['found'] for f in result['failures']], [True])
+        made = self.gate(G.SkillGateExecutor, _inner=None, gate='G11', mode='warn', last_gate=result)
+        kept = G.report(SimpleNamespace(executor=made, gate_modes={'G11': 'warn'}))
+        self.assertEqual(kept['G11']['status'], 'fail')
+        self.assertNotIn('found', json.dumps(kept))
+
     def test_an_equal_rank_keeps_the_earlier_failed_version_and_a_clean_one_may_be_improved(self):
         from omni_prod.autonomous_core import AcceptanceFailure as F
         v = lambda *messages, layout=0, warned=0, security=0: {
@@ -987,7 +998,7 @@ class TheWorker(unittest.TestCase):
         spoil = edit('BUG = False', 'BUG = False\nSTRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")')
         ev, outcome, _, _ = self.run_worker(spoil, RUN, SUBMIT, first=product(bug=False), setup=self.real_scan)
         told = json.loads(Provider.sent('step')[2]['user'])['history'][1]['result']
-        self.assertEqual((told['passed'], told['is_best_so_far'], told['failures'][0]['acceptance_id']), (False, False, 'SECURITY'))
+        self.assertEqual((told['passed'], told['is_best_so_far'], told['failures'][0]['acceptance_id']), (False, False, CT.SECURITY_FAILURE_ID))
         self.assertIn('SECRET_LITERAL): app.py', told['failures'][0]['message'])
         self.assertEqual((ev['codegen_tools']['status'], outcome), ('KEPT_FIRST', 'ready'))
 
@@ -996,7 +1007,7 @@ class TheWorker(unittest.TestCase):
         def setup(h):
             h.security = SimpleNamespace(passed=False, findings=(SecurityFinding('NEW_RULE', 'high', 'x.py'),), to_dict=dict)
         ev, _, _, _ = self.run_worker(SUBMIT, first=product(bug=False), setup=setup)
-        self.assertEqual(ev['codegen_tools']['tools'][0]['failures'][0]['acceptance_id'], 'SECURITY')
+        self.assertEqual(ev['codegen_tools']['tools'][0]['failures'][0]['acceptance_id'], CT.SECURITY_FAILURE_ID)
 
     def test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them(self):
         """The delta review of #916, F2: dead links failed G11 and PRO, which only warn, and the version was delivered."""

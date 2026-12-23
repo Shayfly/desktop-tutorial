@@ -258,7 +258,7 @@ def _warnings(copies, probe: dict | None) -> tuple[list[str], int]:
     return out, total
 
 
-SECURITY_FAILURE_ID = 'SECURITY'
+SECURITY_FAILURE_ID = 'TOOLS_SECURITY_SCAN'          # told to the code writer only: the build's own scan reports by itself
 _SECURITY_WHY = {
     'SECRET_LITERAL': "this file has a payment or cloud secret's name followed by '=' or ':'; no file of the product may set or list one",
     'PRIVATE_KEY': 'this file holds a private key', 'PATH_ESCAPE': 'a path outside the repository',
