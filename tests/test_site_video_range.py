@@ -4,13 +4,24 @@ serve()), with a real release manifest and an object store of bytes; no network.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
 import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from omni_prod import sites_app
+from omni_prod import preview_router as PR, repository_assets as RA
+from omni_prod.site_content import render as R
 from omni_prod.site_publish import serve as SV
 from omni_prod.site_publish.store import Release, Site
 
@@ -99,6 +110,86 @@ class TheSiteAnswersAByteRange(unittest.TestCase):
         self.assertEqual(SV._byte_range('bytes=-3', 10), (7, 9))
         self.assertEqual(SV._byte_range('bytes=-30', 10), (0, 9))
         self.assertEqual(SV._byte_range('bytes=10-', 10), 'unsatisfiable')
+
+
+OK = (Path(__file__).resolve().parent / 'fixtures' / 'hero_video' / 'ok.mp4').read_bytes()
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+class TheGeneratedSiteServerAndThePreviewRouter(unittest.TestCase):
+    """The preview the owner opens on an iPhone: the site's OWN generated app.py (a real process, written by render.APP_PY) behind the preview router (the real
+    handler of omni_prod/preview_router.py, over a real socket). Range goes through both, and 206 with Content-Range comes back."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        RA.materialize(Path(cls.tmp.name), {'app.py': R.APP_PY, 'public/index.html': '<!doctype html><title>x</title>',
+                                            'assets/148ai-video-1.mp4': RA.envelope(OK, 'video/mp4')})
+        cls.app_port, cls.router_port = free_port(), free_port()
+        cls.proc = subprocess.Popen([sys.executable, str(Path(cls.tmp.name) / 'app.py')], env={**os.environ, 'PORT': str(cls.app_port)},
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            try:
+                socket.create_connection(('127.0.0.1', cls.app_port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        cls.suffix = 'preview.example.net'
+        routes = PR.RouteTable(lambda pid: ('host-1', cls.app_port), 'host-1')
+        cls.router = ThreadingHTTPServer(('127.0.0.1', cls.router_port), PR.make_handler(routes, cls.suffix))
+        threading.Thread(target=cls.router.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.router.shutdown()
+        cls.proc.terminate()
+        cls.proc.wait(10)
+        cls.tmp.cleanup()
+
+    def ask(self, port, rng=None, method='GET', host=None):
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        headers = {'Host': host} if host else {}
+        if rng:
+            headers['Range'] = rng
+        conn.request(method, '/assets/148ai-video-1.mp4', headers=headers)
+        resp = conn.getresponse()
+        data = resp.read()
+        conn.close()
+        return resp.status, {k.lower(): v for k, v in resp.getheaders()}, data
+
+    def both(self):
+        """The site's own server, and the same file through the preview router."""
+        yield 'server', self.app_port, None
+        yield 'router', self.router_port, f'prv-0123abcd.{self.suffix}'
+
+    def test_the_server_and_the_router_answer_a_range_with_a_206(self):
+        for name, port, host in self.both():
+            status, h, data = self.ask(port, 'bytes=0-1', host=host)
+            self.assertEqual((status, data, h['content-range'], h['content-length']), (206, OK[:2], f'bytes 0-1/{len(OK)}', '2'), name)
+            self.assertEqual(h['content-type'], 'video/mp4', name)
+            status, h, data = self.ask(port, f'bytes={len(OK) - 10}-', host=host)
+            self.assertEqual((status, data), (206, OK[-10:]), name)
+            status, h, data = self.ask(port, 'bytes=-5', host=host)
+            self.assertEqual((status, data), (206, OK[-5:]), name)
+
+    def test_without_a_range_the_whole_file_and_a_range_outside_is_a_416(self):
+        for name, port, host in self.both():
+            status, h, data = self.ask(port, host=host)
+            self.assertEqual((status, data, h['accept-ranges']), (200, OK, 'bytes'), name)
+            status, h, _ = self.ask(port, f'bytes={len(OK)}-', host=host)
+            self.assertEqual((status, h['content-range']), (416, f'bytes */{len(OK)}'), name)
+            status, _, data = self.ask(port, 'bytes=0-1,5-9', host=host)
+            self.assertEqual((status, data), (200, OK), name)
+
+    def test_a_head_request_has_the_headers_and_no_body(self):
+        for name, port, host in self.both():
+            status, h, data = self.ask(port, 'bytes=0-9', method='HEAD', host=host)
+            self.assertEqual((status, data, h['content-range']), (206, b'', f'bytes 0-9/{len(OK)}'), name)
 
 
 if __name__ == '__main__':

@@ -397,6 +397,7 @@ has them; the files the build carries under assets/ (the logo kit, the photos) a
 outside assets/ is ever served; every other path is 404; every method that would send data is 405. Nothing a visitor
 sends is read or stored; the server writes nothing. Each request is logged to stderr."""
 import os
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -420,13 +421,36 @@ class Handler(BaseHTTPRequestHandler):
             return self._missing(body)
         with open(full, "rb") as fh:
             data = fh.read()
-        self.send_response(200)
+        span = self._span(len(data))
+        if span is False:
+            self.send_response(416)
+            self.send_header("Content-Range", "bytes */%d" % len(data))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(200 if span is None else 206)
         self.send_header("Content-Type", kind)
+        self.send_header("Accept-Ranges", "bytes")
+        if span is not None:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (span[0], span[1], len(data)))
+            data = data[span[0]:span[1] + 1]
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         if body:
             self.wfile.write(data)
+
+    def _span(self, size):
+        """None: the whole file (no Range, or not one single bytes range). (first, last): a 206. False: a 416. An iPhone plays a video only if this answers (warehouse 137)."""
+        m = re.fullmatch(r"bytes=([0-9]{0,18})-([0-9]{0,18})", (self.headers.get("Range") or "").strip())
+        if not m or not (m.group(1) or m.group(2)):
+            return None
+        first, last = m.groups()
+        if first:
+            start, end = int(first), (int(last) if last else size - 1)
+            return False if (start >= size or start > end) else (start, min(end, size - 1))
+        n = int(last)
+        return False if (n == 0 or size == 0) else (max(0, size - n), size - 1)
 
     def _missing(self, body):
         self.send_response(404)

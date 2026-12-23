@@ -15,7 +15,8 @@
   "omni_prod/sites_app.py",
   "tests/test_site_video_range.py",
   "infra/worker-host/write-env.sh",
-  "tests/test_game_worker_host.py"
+  "tests/test_game_worker_host.py",
+  "omni_prod/preview_router.py"
  ],
  "controls": [
   {
@@ -1142,6 +1143,57 @@
    ],
    "expect_failed": [
     "test_the_repository_room_is_checked_before_any_clip_is_bought"
+   ]
+  },
+  {
+   "id": "SV65",
+   "what": "the site's own generated server answers a range with 200",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        self.send_response(200 if span is None else 206)",
+     "new": "        self.send_response(200)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_range.py::TheGeneratedSiteServerAndThePreviewRouter::test_the_server_and_the_router_answer_a_range_with_a_206"
+   ],
+   "expect_failed": [
+    "test_the_server_and_the_router_answer_a_range_with_a_206"
+   ]
+  },
+  {
+   "id": "SV66",
+   "what": "the site's generated server answers a range outside the file with the file",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        if span is False:\n            self.send_response(416)",
+     "new": "        if span is None and False:\n            self.send_response(416)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_range.py::TheGeneratedSiteServerAndThePreviewRouter::test_without_a_range_the_whole_file_and_a_range_outside_is_a_416"
+   ],
+   "expect_failed": [
+    "test_without_a_range_the_whole_file_and_a_range_outside_is_a_416"
+   ]
+  },
+  {
+   "id": "SV67",
+   "what": "the preview router drops the Range header on its way to the site",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_router.py",
+     "old": "if k.lower() not in _HOP_BY_HOP and k.lower() not in (HEADER.lower(), 'cookie')}",
+     "new": "if k.lower() not in _HOP_BY_HOP and k.lower() not in (HEADER.lower(), 'cookie', 'range')}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_range.py::TheGeneratedSiteServerAndThePreviewRouter::test_the_server_and_the_router_answer_a_range_with_a_206"
+   ],
+   "expect_failed": [
+    "test_the_server_and_the_router_answer_a_range_with_a_206"
    ]
   }
  ]
