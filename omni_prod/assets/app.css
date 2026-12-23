@@ -322,6 +322,7 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #micBtn{grid-column:4;grid-row:3}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #chatSend{grid-column:5}
 .voiceLine{text-align:center;font-size:.8rem;margin:0 0 .25rem}
+.workspace[data-pane="versions"] .chat>.voiceLine{display:none}
 /* four controls beside the text leave a phone one or two words a line: the text takes its own row, the buttons under it */
 @media (max-width:600px){
 .composer:has(#micBtn:not([hidden])):not(.composerExpanded){flex-wrap:wrap}
@@ -639,7 +640,7 @@ body.signed-out .topbar :focus-visible{outline-color:var(--signal)}
 .workspace[data-pane]>.chat,.workspace[data-pane]>.stage,.workspace[data-pane]>.editor{display:none!important}
 .workspace[data-pane="chat"]>.chat,.workspace[data-pane="preview"]>.stage,.workspace[data-pane="edit"]>.editor,
 .workspace[data-pane="versions"]>.chat{display:flex!important}
-.workspace[data-pane="versions"] .chat>:is(.projectCards,.thread,.attachTray,.composer,.voiceLine,.composerHint,#composerMsg),
+.workspace[data-pane="versions"] .chat>:is(.projectCards,.thread,.attachTray,.composer,.composerHint,#composerMsg),
 .workspace[data-pane="versions"] #ctx .ctxToolbar{display:none!important}
 .workspace[data-pane="versions"] #ctx{display:block;max-height:none;flex:1}
 .workspace[data-pane="versions"] #ctx .panel:not(#versionsPanel){display:none}

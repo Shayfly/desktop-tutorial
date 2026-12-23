@@ -17,9 +17,10 @@ def configure_web_security(app,*,raw_origins:str,production:bool)->list[str]:
         response.headers.setdefault('X-Frame-Options','DENY')
         response.headers.setdefault('Referrer-Policy','no-referrer')
         # the chat page alone may ask for the microphone (speaking instead of typing, the owner 2026-12-23); every other
-        # route keeps it closed, and camera and geolocation are closed everywhere
-        microphone = '(self)' if request.url.path == '/' else '()'
-        response.headers.setdefault('Permissions-Policy', f'camera=(), microphone={microphone}, geolocation=()')
+        # route gets the closed default below, and camera and geolocation are closed everywhere
+        if request.url.path == '/':
+            response.headers.setdefault('Permissions-Policy','camera=(), microphone=(self), geolocation=()')
+        response.headers.setdefault('Permissions-Policy','camera=(), microphone=(), geolocation=()')
         # M5-UX01: the creator workspace embeds running previews; only the
         # configured preview wildcard host may be framed.
         frame = preview_frame_source(os.getenv('PREVIEW_DOMAIN_TEMPLATE'))

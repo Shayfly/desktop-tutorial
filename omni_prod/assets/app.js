@@ -1644,8 +1644,9 @@ async function selectProject(id) {
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
   S.langPicked = false; S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.convLang = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
-  if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || voiceDraftFor(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
+  if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
+  if (!$('chatInput').value && voiceDraftFor(S.projectId)) { $('chatInput').value = voiceDraftFor(S.projectId); autoGrow(); }   // dictated, not yet sent
   $('planPanel').hidden = true; $('progressPanel').hidden = true;
   Object.assign(S, {proposal:null, proposalUndo:null, proposalOpen:null, proposalWindows:null, proposalLoad:null, planRequest:null});
   $('versionNotice').textContent = '';

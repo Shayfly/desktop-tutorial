@@ -28,7 +28,7 @@ const FAULTS = [
   { id: 'typing_overwritten', check: 'editWins', js: ['  voiceDrop();                     // the person\'s own edit wins\n', ''] },
   { id: 'late_words_after_send', check: 'send', js: ['  voiceDrop();                     // nothing heard late may refill a sent box\n', ''] },
   { id: 'records_while_hidden', check: 'hidden', js: ["if (document.visibilityState === 'hidden') voiceStop();", ''] },
-  { id: 'draft_lost_on_reload', check: 'reload', js: ['|| voiceDraftFor(S.projectId) ', ''] },
+  { id: 'draft_lost_on_reload', check: 'reload', js: ["$('chatInput').value = voiceDraftFor(S.projectId); autoGrow();", ''] },
   { id: 'no_privacy_line', check: 'privacy', js: ["$('voiceNote').hidden = false;", 'void 0;'] },
   { id: 'limit_ignored', check: 'limit', js: ['const cut = [...text].length > max;', 'const cut = false;'] },
   { id: 'text_squeezed', check: 'size', css: '\n.composer #chatInput{flex:0 1 140px!important;width:140px!important}' },
