@@ -404,7 +404,9 @@ class ContinuedJournal:
         self.durable = getattr(inner, 'durable', False)
 
     def _own(self, key: str) -> str:
-        return key + self.suffix if key.startswith(self.prefixes) and self.MARK not in key else key
+        """A row that carries its price (a clip or a piece of music, BuildBudgetJournal) is never marked: the price is read from the end of its key, and
+        what was paid for is collected under the one key it has, never sent once more."""
+        return key + self.suffix if key.startswith(self.prefixes) and self.MARK not in key and BuildBudgetJournal.MARK not in key else key
 
     def _seen(self, keys) -> set:
         """The rows as a cap reads them, as many as there are: a key counts as begun only when THIS build began it, so a request that is

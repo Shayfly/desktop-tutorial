@@ -1,0 +1,59 @@
+{
+ "pr": "claude/project-zip-pieces",
+ "sha256": [
+  "tests/test_project_zip_in_pieces.py"
+ ],
+ "controls": [
+  {
+   "id": "ZP1",
+   "what": "the ZIP is sent whole again: Vercel refuses one over 4.5 MB",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "return StreamingResponse(_zip_pieces(payload), media_type='application/zip'",
+     "new": "return Response(payload, media_type='application/zip'"
+    }
+   ],
+   "targets": [
+    "tests/test_project_zip_in_pieces.py::TheDownload"
+   ],
+   "expect_failed": [
+    "test_a_zip_over_vercels_limit_is_sent_in_pieces_and_is_the_same_file"
+   ]
+  },
+  {
+   "id": "ZP2",
+   "what": "the last piece of the ZIP is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "for start in range(0, len(payload), EXPORT_PIECE_BYTES):",
+     "new": "for start in range(0, len(payload) - EXPORT_PIECE_BYTES, EXPORT_PIECE_BYTES):"
+    }
+   ],
+   "targets": [
+    "tests/test_project_zip_in_pieces.py::TheDownload::test_a_zip_over_vercels_limit_is_sent_in_pieces_and_is_the_same_file"
+   ],
+   "expect_failed": [
+    "test_a_zip_over_vercels_limit_is_sent_in_pieces_and_is_the_same_file"
+   ]
+  },
+  {
+   "id": "ZP3",
+   "what": "the caller inside the process says it left before the answer ended: an answer in pieces is cut",
+   "mutations": [
+    {
+     "file": "live_core/runtime_bridge.py",
+     "old": "        await answered.wait()  ",
+     "new": "        pass  "
+    }
+   ],
+   "targets": [
+    "tests/test_project_zip_in_pieces.py::TheCallerInsideTheProcess::test_an_answer_in_pieces_arrives_whole"
+   ],
+   "expect_failed": [
+    "test_an_answer_in_pieces_arrives_whole"
+   ]
+  }
+ ]
+}

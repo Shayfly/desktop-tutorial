@@ -72,7 +72,7 @@ Summary: 30 entries · credential {'CREDENTIAL_PRESENT': 18, 'CREDENTIAL_UNKNOWN
 - `3d.generate`: NOT_CONNECTED — no 3D model in the Google/OpenAI catalogs read 2026-10-11; Replicate models vary by licence: founder decision
 - `media.sfx.generate`: NOT_CONNECTED — no provider selected
 - `media.music.generate`: NOT_CONNECTED — adapter written (providers/google_music.py) for games of the owner's account (owner decision 2026-12-22), off by default (OMNI_GAME_MUSIC); nothing was ever generated, the price is unverified and the licence unreviewed; a song for websites or as a product stays in the warehouse (137/153)
-- `media.video.generate`: NOT_CONNECTED — adapter written (providers/google_video.py) for games of the owner's account (owner decision 2026-12-22), off by default (OMNI_GAME_VIDEO); no clip was ever generated and the price is unverified; video for websites stays in the warehouse (137/153)
+- `media.video.generate`: NOT_CONNECTED — adapter written (providers/google_video.py) for games of the owner's account (owner decision 2026-12-22), off by default in code (OMNI_GAME_VIDEO; the worker's write-env.sh writes `owner`); clips were generated in the owner's sample runs only (2026-12-22), none yet in a build, and the price is unverified; video for websites stays in the warehouse (137/153)
 - `review.independent_provider`: BLOCKED — needs a second provider with credit (OpenAI or Anthropic); same-model review is not independent
 
 ## Evidence
