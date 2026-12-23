@@ -2125,7 +2125,15 @@ def v28_export(project_id: str, request: Request, version_id: str | None = None)
         raise HTTPException(403, str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(404, 'project/version not found') from exc
-    return Response(payload, media_type='application/zip', headers={'Content-Disposition': f'attachment; filename="{project_id}-148ai.zip"'})
+    return StreamingResponse(_zip_pieces(payload), media_type='application/zip', headers={'Content-Disposition': f'attachment; filename="{project_id}-148ai.zip"'})
+
+EXPORT_PIECE_BYTES = 256 * 1024
+
+def _zip_pieces(payload: bytes):
+    """The same bytes in pieces: Vercel refuses a response of more than 4.5 MB that is sent whole (vercel.com/docs/functions/limitations), and a game with many pictures is larger.
+    Slices, not io.BytesIO: iterating that splits a zip at every 0x0A byte."""
+    for start in range(0, len(payload), EXPORT_PIECE_BYTES):
+        yield payload[start:start + EXPORT_PIECE_BYTES]
 
 @app.get('/api/v28/projects/{project_id}/rights')
 def v28_rights(project_id: str, request: Request) -> dict:
