@@ -41,9 +41,13 @@ class EveryTestRunsExactlyOnce(unittest.TestCase):
         self.assertGreater(len(everything), 500)                        # the real tests/ tree, not an empty walk
         self.assertEqual(len(everything), len(set(everything)))
         shard_of = U.partition(self.n)
-        picked = [k for i in range(1, self.n + 1) for k, s in shard_of.items() if s == i]
-        self.assertEqual(Counter(picked), Counter(everything))          # every file in exactly one shard
         self.assertEqual(set(shard_of.values()), set(range(1, self.n + 1)))   # no shard is empty
+        # through select(), with each file standing for its tests (the review of c2b528be: the union must go through
+        # the function the shards run, not the partition alone)
+        from unittest import mock
+        with mock.patch.object(U, 'key_of', lambda t: t):
+            picked = [k for i in range(1, self.n + 1) for k in U.select(everything, i, self.n)]
+        self.assertEqual(Counter(picked), Counter(everything))          # every file in exactly one shard
 
     def test_the_file_list_follows_discovery_into_packages_only(self):
         everything = set(U.files())
@@ -70,6 +74,26 @@ class EveryTestRunsExactlyOnce(unittest.TestCase):
         suite = top + pkg
         picked = [t.id() for i in range(1, self.n + 1) for t in U.select(suite, i, self.n)]   # LookupError if dropped
         self.assertEqual(Counter(picked), Counter(t.id() for t in suite))
+
+    def test_a_failed_import_in_a_shards_own_discovery_fails_that_shard(self):
+        # the review of c2b528be: a module that fails to import only in one shard's run must not be swallowed
+        from unittest import mock
+        import io
+        import contextlib
+
+        class Ok(unittest.TestCase):
+            def test_ok(self):
+                pass
+        ok = Ok('test_ok')
+        failed = U.flatten(unittest.TestLoader().loadTestsFromName('no_such_module_for_the_import_check'))
+        self.assertEqual(U.import_failures([ok] + failed), [failed[0].id()])
+        for i in range(1, self.n + 1):
+            out = io.StringIO()
+            with mock.patch.object(U, 'discover', return_value=[ok] + failed), \
+                    mock.patch.object(U, 'select', return_value=[ok]), contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(U.main([f'{i}/{self.n}']), 1, i)
+            self.assertIn('did not import in this shard', out.getvalue())
 
     def test_a_discovered_file_missing_from_the_list_is_an_error(self):
         test = unittest.TestLoader().loadTestsFromName(__name__ + '.EveryTestRunsExactlyOnce.setUp'.rsplit('.', 1)[0])

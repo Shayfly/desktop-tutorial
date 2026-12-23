@@ -209,6 +209,57 @@
    "expect_failed": [
     "test_real_discovery_of_real_modules_lands_in_the_split"
    ]
+  },
+  {
+   "id": "NC13",
+   "what": "(main's NC1, restored) select() drops a file from its shard: its tests run in no shard",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "    return [t for t in tests if shard_of_test(t, shard_of) == i]\n",
+     "new": "    return [t for t in tests if shard_of_test(t, shard_of) == i and key_of(t) != min(shard_of)]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_union_of_the_shards_is_the_whole_file_list_without_duplicates"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "(main's NC2, restored) select() puts a file in two shards",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "    return [t for t in tests if shard_of_test(t, shard_of) == i]\n",
+     "new": "    return [t for t in tests if shard_of_test(t, shard_of) == i or key_of(t) == min(shard_of)]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_union_of_the_shards_is_the_whole_file_list_without_duplicates"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a module that fails to import in a shard's own discovery no longer fails that shard",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "    if failed:\n        return 1\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_import_in_a_shards_own_discovery_fails_that_shard"
+   ]
   }
  ]
 }

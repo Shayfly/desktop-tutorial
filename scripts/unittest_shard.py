@@ -92,6 +92,17 @@ def shard_of_test(test, shard_of: dict[str, int]) -> int:
     return shard_of[key]
 
 
+def import_failures(tests: list) -> list[str]:
+    """Ids of the modules that did not import in THIS process's discovery (unittest's _FailedTest). Every shard checks
+    its own discovery: a failure that happens only in shard 4's run must fail shard 4 (the review of c2b528be)."""
+    return [t.id() for t in tests if isinstance(t, unittest.loader._FailedTest)]
+
+
+def skipped_modules(tests: list) -> list[str]:
+    """Ids of the modules that raised SkipTest on import (unittest's ModuleSkipped): reported, not failed."""
+    return [t.id() for t in tests if type(t).__name__ == 'ModuleSkipped']
+
+
 def select(tests: list, i: int, n: int) -> list:
     """The tests of shard i, in discovery order (so fixtures of one file stay contiguous)."""
     shard_of = partition(n)
@@ -110,6 +121,13 @@ def main(argv: list[str]) -> int:
         return 2
     i, n = parse(argv[0])
     tests = discover()
+    failed = import_failures(tests)
+    for test_id in failed:
+        print(f'::error title=validate shard {i}/{n}::module did not import in this shard: {test_id}', flush=True)
+    if failed:
+        return 1
+    for test_id in skipped_modules(tests):
+        print(f'::notice title=validate shard {i}/{n}::module skipped on import: {test_id}', flush=True)
     try:
         mine = select(tests, i, n)
     except LookupError as exc:
