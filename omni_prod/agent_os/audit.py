@@ -125,7 +125,8 @@ def skill_statuses() -> dict:
 def inflation_findings(result: dict) -> list[str]:
     """Claims the auditor refuses: LIVE without live evidence, contracts with
     empty required fields, verifiers that do not exist, an agent verifying itself."""
-    keys = {a['agent_key'] for a in result['agents']} | {'requirements_traceability', 'privacy_reviewer', 'customer_success'}
+    # One namespace: a verifier is an agent_key (V10 step 2 absorbed the three catalog names, agents.ABSORBED_VERIFIERS).
+    keys = {a['agent_key'] for a in result['agents']}
     out = []
     for r in result['agents'] + result['skills']:
         name = r.get('agent_key') or r.get('skill_key')
@@ -138,7 +139,25 @@ def inflation_findings(result: dict) -> list[str]:
             out.append(f"{a['agent_key']}: unknown verifier {a['verifier']}")
         if a['verifier'] == a['agent_key']:
             out.append(f"{a['agent_key']}: verifies itself")
+    for r in result['skills']:
+        for field in ('primary_agent', 'verifier_agent'):
+            if r[field] and r[field] not in keys:
+                out.append(f"{r['skill_key']}: unknown {field} {r[field]}")
+        if r['primary_agent'] and r['primary_agent'] == r['verifier_agent']:
+            out.append(f"{r['skill_key']}: verified by its own primary agent {r['primary_agent']}")
     return out
+
+
+def skill_permission_report(result: dict) -> dict:
+    """Findings, not failures (V10 step 2): skills that no agent may use, and skills whose taxonomy owner
+    (`primary_agent`) does not list them in `allowed_skills`. `allowed_skills` is the permission the runtime
+    enforces; `primary_agent` is taxonomy. Neither is derived from the other, and this report changes neither."""
+    allowed = {a['agent_key']: set(a['allowed_skills']) for a in result['agents']}
+    anyone = set().union(*allowed.values())
+    lacks = sorted(r['skill_key'] for r in result['skills'] if r['skill_key'] not in allowed.get(r['primary_agent'], ()))
+    return {'primary_agent_lacks_permission': lacks,
+            'allowed_to_no_agent': sorted(k for k in lacks if k not in anyone),
+            'allowed_only_to_another_agent': sorted(k for k in lacks if k in anyone)}
 
 
 def markdown(result: dict) -> str:
@@ -178,6 +197,8 @@ def main(argv=None) -> int:
         result = audit()
     problems = inflation_findings(result)
     print(json.dumps(result['summary']))
+    if '--skill-permissions' in argv:
+        print(json.dumps(skill_permission_report(result), indent=1))
     for p in problems:
         print('INFLATION', p)
     return 1 if problems else 0

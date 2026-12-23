@@ -21,6 +21,7 @@ outside load, only the contract's colour tokens and the brief's fonts).
 Money: every call is one small call -- STYLE_MAX_TOKENS / REVISE_MAX_TOKENS are explicit -- through the build's routed
 gateway, so the reservation, the budget and the attempt ledger apply unchanged. The developer also keeps its OWN ceiling in
 code, per build (MAX_CALLS calls and MAX_COST_USD of metered cost): a call past either raises DesignCeiling, loudly.
+On the owner's account the cost ceiling is OWNER_MAX_COST_USD (site_content.page_writer_owner_ceiling); the calls are the same.
 There is no fallback: a developer that cannot produce a stylesheet the guard accepts stops the build; the page is never
 quietly the library's look, because the library's look is the generic page the owner asked not to ship.
 """
@@ -44,6 +45,7 @@ MAX_CORRECTIONS = 1               # one correction per group (and per revision) 
 MAX_EDITS = 12
 MAX_CALLS = 14                    # the ceiling per build: GROUPS (5) + one correction each (5) + MAX_REVISIONS rounds with a correction each (4)
 MAX_COST_USD = Decimal('4.00')    # the ceiling per build, measured (the attempt ledger's metered cost of these calls)
+OWNER_MAX_COST_USD = Decimal('8.00')    # the same ceiling on the owner's account only (the owner, 2026-12-22: "מאשר מ4 עד 8"); chosen by site_content.install
 # The reviewer's returns (PR 4, page_reviewer.py) are the developer's work too: MAX_REVIEW_RETURNS rounds, each at most one call
 # and one correction, with their own allowance on top of the ceilings above (so the reviewer can never use up the style calls).
 # The owner's decision (2026-12-13): up to five fix rounds (was two). The allowance below is the cumulative one over all of them
@@ -157,7 +159,15 @@ class DesignRoundsExhausted(SiteContentInvalid):
 
 
 class DesignCeiling(SiteContentInvalid):
-    """The developer reached its own per-build ceiling (calls or measured cost): no further call is made."""
+    """The developer reached its own per-build ceiling (calls or measured cost): no further call is made. Nothing is wrong with
+    the content, so neither the failure code (worker_tasks.failure_code: 'model_budget_exhausted') nor the repair loop's stop
+    reason says it is. `stop_reason` names which ceiling: 'design_cost_ceiling' or 'design_call_ceiling'."""
+
+    def __init__(self, message: str, *, stop_reason: str):
+        super().__init__(message)
+        if stop_reason not in ('design_cost_ceiling', 'design_call_ceiling'):
+            raise ValueError(f'unknown ceiling {stop_reason!r}')
+        self.stop_reason = stop_reason
 
 
 def style_shape_guard(data) -> None:
@@ -236,9 +246,10 @@ def apply_edits(css: dict[str, str], edits: list[dict]) -> tuple[dict[str, str],
 class PageDeveloper:
     """One small call per group, one correction per call, a ceiling in code."""
 
-    def __init__(self, gateway, *, revisions: int = 0):
+    def __init__(self, gateway, *, revisions: int = 0, max_cost_usd: Decimal = MAX_COST_USD):
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'codegen')
         self.calls = 0
+        self.max_cost_usd = max_cost_usd          # this build's cost ceiling (install: the owner's account has its own)
         self.revisions = revisions                # rounds already spent (a build resumed after a crash restores it)
         self.review_returns = 0                   # rounds the reviewer returned the work to this developer (own bound)
         self._allowance = (0, Decimal('0'))       # (calls, cost) on top of the ceilings: only a review return has any
@@ -253,12 +264,14 @@ class PageDeveloper:
         return sum((attempt_cost(a) for call in self.usage for a in call.get('attempts') or ()), Decimal('0'))
 
     def _ask(self, system: str, user: str, *, max_tokens: int, guard, role: str) -> dict:
-        calls_ceiling, cost_ceiling = MAX_CALLS + self._allowance[0], MAX_COST_USD + self._allowance[1]
+        calls_ceiling, cost_ceiling = MAX_CALLS + self._allowance[0], self.max_cost_usd + self._allowance[1]
         if self.calls >= calls_ceiling:
-            raise DesignCeiling(f'the page developer reached its ceiling of {calls_ceiling} calls for one build')
+            raise DesignCeiling(f'the page developer reached its ceiling of {calls_ceiling} calls for one build',
+                                stop_reason='design_call_ceiling')
         spent = self.spent()
         if spent > cost_ceiling:
-            raise DesignCeiling(f'the page developer reached its ceiling of ${cost_ceiling} for one build (${spent} spent)')
+            raise DesignCeiling(f'the page developer reached its ceiling of ${cost_ceiling} for one build (${spent} spent)',
+                                stop_reason='design_cost_ceiling')
         self.calls += 1
         return _complete(self.gateway, system=system, user=user, max_tokens=max_tokens, guard=guard, usage=self.usage, role=role,
                          exact_cap=True)

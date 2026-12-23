@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "a7d00c981961a1abb509a570e88cdcee02775a6459441ae18251e76f26462847",
+ "reason": "the design evidence line gains the build's call and cost bound",
+ "pr": "claude/models-5-6-2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 77cf3183 (2026-12-23)."
+}

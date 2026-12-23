@@ -608,7 +608,8 @@ def pricelist(c: dict, tone: str) -> str:
     def row(i):
         price = f'<span class="price">{e(i["price"])}</span>' if i.get('price') else ''
         desc = f'<p>{e(i["desc"])}</p>' if i.get('desc') else ''
-        return f'<li><div class="item-head"><h4>{e(i["name"])}</h4>{price}</div>{desc}</li>'
+        fig = item_figure([i.get('image')], 0)          # a dish with a picture (the owner's account): the picture first, the name and the price beside it
+        return f'<li>{fig}<div class="item-head"><h4>{e(i["name"])}</h4>{price}</div>{desc}</li>'
     groups = ''.join(f'<div class="price-group"><h3>{e(g["title"])}</h3><ul class="items">'
                      f'{"".join(row(i) for i in g["items"])}</ul></div>' for g in p['groups'])
     return _section('pricelist', tone, f'{_head(p, "pricelist")}<div class="price-groups">{groups}</div>')

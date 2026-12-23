@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/google_video_sample.py",
+ "deleted_sha256": "8b02bc3c2ef0c5372567890d32a17fba0f635267b5af0108c45213e49a269adb",
+ "reason": "earlier_runs takes the workflow and the paid step as parameters whose defaults are the old constants, so the music sample uses the same guard",
+ "pr": "game-music-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 820211d5 (2026-12-22)."
+}
