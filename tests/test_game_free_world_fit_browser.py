@@ -39,21 +39,6 @@ class TheBackdropFit(unittest.TestCase):
             self.assertGreaterEqual(top, 0, r)
             self.assertLessEqual(bottom, r['H'], r)                                 # the whole band is on the screen: the ultrawide case cut it before
 
-
-# ---- the role without a picture: nothing is drawn for it while generated art is on, and the probe says which kinds are a gameplay bug
-from omni_prod.game_free import assemble                                    # noqa: E402
-from tests.test_game_free_art_browser import ART, FILES, USING, game, kinds   # noqa: E402
-from tests.test_game_free_browser import declared                           # noqa: E402
-
-
-def asks_for(role, *, ran=''):
-    return (f"{USING} g.drawSprite(c, '{role}', g.W / 2, g.H * 0.8, 90, {{ face: 1 }}, function (c) {{ {ran} c.fillStyle = '#ff00ff'; c.fillRect(0, 0, g.W, g.H); }});")
-
-
-def probe(draw, kinds_map):
-    code = declared(game(draw)).replace('input.dx || 0', 'input.pointer.dx')
-    return P.probe_html(assemble.build_page(code, title='t', lang='en', art={**ART, 'kinds': kinds_map}), files=FILES, passes=('computer',))
-
     def test_the_picture_covers_the_screen_wherever_the_camera_is(self):
         from playwright.sync_api import sync_playwright
         code = declared(game("g.cam.x = window.__walk || 0; var im = document.createElement('canvas'); im.width = 320; im.height = 180; var k = im.getContext('2d'); "
@@ -107,13 +92,28 @@ def probe(draw, kinds_map):
                     html = assemble.build_page(code, title='t', lang='he', art=None)
                 page.set_content(html)
                 page.wait_for_function('() => window.__studio !== undefined', timeout=10000)
-                page.evaluate("() => { window.__said = {}; var f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t) { window.__said[t] = 1; return f.apply(this, arguments); }; }")
+                page.evaluate("() => { window.__said = {}; var c = document.getElementById('game').getContext('2d'), f = c.fillText; c.fillText = function (t) { window.__said[t] = 1; return f.apply(this, arguments); }; }")
+                page.evaluate('() => window.__studio.start()')
                 page.wait_for_timeout(400)
                 said = page.evaluate('() => Object.keys(window.__said)')
             finally:
                 b.close()
         for want in ('\u2066+10\u2069', '\u2066+1\u2069 \u05d7\u05d9\u05d9\u05dd', '\u2066-5\u2069', 'ok'):
             self.assertIn(want, said)
+
+
+# ---- the role without a picture: nothing is drawn for it while generated art is on, and the probe says which kinds are a gameplay bug
+from omni_prod.game_free import assemble                                    # noqa: E402
+from tests.test_game_free_art_browser import ART, FILES, USING, game, kinds   # noqa: E402
+from tests.test_game_free_browser import declared                           # noqa: E402
+
+def asks_for(role, *, ran=''):
+    return (f"{USING} g.drawSprite(c, '{role}', g.W / 2, g.H * 0.8, 90, {{ face: 1 }}, function (c) {{ {ran} c.fillStyle = '#ff00ff'; c.fillRect(0, 0, g.W, g.H); }});")
+
+
+def probe(draw, kinds_map):
+    code = declared(game(draw)).replace('input.dx || 0', 'input.pointer.dx')
+    return P.probe_html(assemble.build_page(code, title='t', lang='en', art={**ART, 'kinds': kinds_map}), files=FILES, passes=('computer',))
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
