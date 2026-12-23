@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "a1a96d2e9fe8b272a0088f4f18ea3747e15b3e95d00130e5a935feb838e8d5e4",
+ "reason": "The one deleted line pinned the old flag-off digest 59ea6134. The preview check now lists every picture, so the digest is 8dbd7594, declared as preview-smoke-lists-every-picture.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed"
+}
