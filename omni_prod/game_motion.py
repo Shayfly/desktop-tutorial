@@ -683,9 +683,16 @@ def _journal_spent(studio):
         return None
 
 
+def _paid_and_known(studio, role: str) -> bool:
+    """The journal has the paid request of this clip and Google's id for it."""
+    from .game_video import video_prefix
+    row = studio.provider.journal.find(video_prefix(studio.build_id) + role)
+    return bool(row is not None and row.provider_task_id)
+
+
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
                 budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
-                chars_limit: int | None = None, before_asking=None) -> None:
+                chars_limit: int | None = None, before_asking=None, collect_only: float | None = None) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
@@ -696,7 +703,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     TIME: `budget_s` is the video time of the WHOLE build, over all its rounds (art.video_seconds). `time_left`: a callable, the seconds the build can give this step now
     (BuildControl.room_for_optional_work). With less than CLIP_START_S of either, nothing new is bought: the clips already bought that are ready are collected.
     `stop`: BuildControl.checkpoint. It is asked before each new paid request and at every tick; when it raises, nothing more is bought, what came back is kept
-    and reported, and its exception leaves this call. `before_asking`: called once when there is a clip to ask for, before art.english is read."""
+    and reported, and its exception leaves this call. `before_asking`: called once when there is a clip to ask for, before art.english is read.
+    `collect_only` (a time.monotonic() moment): nothing is bought and nothing else is asked; only clips that are paid for, with an id in the journal, are waited for, until that moment."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
@@ -734,6 +742,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
+    if collect_only is not None:
+        jobs = [j for j in jobs if _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
     if chars_limit is None:
         from .game_free.flag import repo_chars
         chars_limit = repo_chars(False)
@@ -752,7 +762,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         else:
             rep['video']['nothing_to_ask'] = True          # every clip of the plan is already made or refused: a round with nothing left to ask is not a warning to the customer (review of #905, S2)
         return
-    if callable(before_asking):
+    if callable(before_asking) and collect_only is None:
         before_asking()
     english = art.english or 'a 2D game'
     capped = {'cap': None}
@@ -764,6 +774,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     collect = allowed < floor
     started = time.monotonic()
     until = started + (COLLECT_S if collect else allowed)
+    if collect_only is not None:
+        collect, until = False, collect_only          # the clips are waited for, and may_buy refuses every purchase
     halted: list = []
 
     def stopped() -> bool:
@@ -776,6 +788,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             return bool(halted)
 
     def may_buy() -> str:
+        if collect_only is not None:
+            return 'only clips that are already paid for are collected: no new clip is bought'
         if stopped():
             return 'the build was stopped: no new clip is bought'
         if collect or until - time.monotonic() < floor:

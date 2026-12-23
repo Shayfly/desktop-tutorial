@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_control.py",
+ "deleted_sha256": "5ef79885a9187ae8de2775676bd8526b741bfa964f566cd97a0369deaeb6b009",
+ "reason": "One line rewritten: the live log's line of a failed check stays, unless failure_unsaid is set. Only the re-check of the paid-clip collection sets it, and takes it off again: nothing is repaired there.",
+ "pr": "continue-save-point-1-collect-paid-video",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: signed only after a separate reviewer has checked the change and this declaration"
+}
