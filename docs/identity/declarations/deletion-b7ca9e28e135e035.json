@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_world_fit.json",
+ "deleted_sha256": "335b5bff29da7878b46088afc405fefdd9963e2520eeb7337a27816e25359b1a",
+ "reason": "The rewritten lines keep the same controls: the text WF3 mutates follows the line of the background that changed, and the lines added before the last control move its opening lines. No control or expected failure is removed.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed"
+}
