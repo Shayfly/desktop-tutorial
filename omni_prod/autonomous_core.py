@@ -750,6 +750,26 @@ class AutonomousProductEngine:
                     stop_reason = 'resumed_not_repairable'
                 else:
                     resume = dataclasses.replace(resume, stage='round')
+            elif resume.stage == 'round' and resume.verify_again and not report.passed:
+                # Stopped between repairs, continued by other code (2026-12-23): the failure may have been the old check's own fault. The checks run once,
+                # with no model call: a version that passes is delivered as it is; one that fails is repaired for what it fails now; a check
+                # that did not run changes nothing, the stored failure is repaired as before.
+                try:
+                    now = self.executor.execute(repository=repo, spec=spec)
+                except Exception as exc:
+                    from .verification_verdict import reraise_control, unverified
+                    reraise_control(exc)       # a stop, the time, the budget
+                    now = unverified('RESUME', f'{type(exc).__name__}: {exc}')
+                observed = self._observed_failures(now)
+                if now.passed or not all(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in observed or now.failures):
+                    report = now
+                    self._taxonomy_rounds.append((rounds, observed))
+                    self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)
+                    if report.passed or loop['best']['same_as_current']:
+                        best_repo, best_report, best_failures = repo, report, observed
+                        discarded_signatures = {}
+                    if report.passed:
+                        stop_reason = 'passed'
         notes = (loop or {}).get('notes') or {}
         discarded_note = notes.get('discarded')
         # The plan verified in round 0 is a floor for every repair round (plan_floor, founder 2026-11-02).

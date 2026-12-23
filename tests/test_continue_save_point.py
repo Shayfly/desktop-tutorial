@@ -76,6 +76,47 @@ class ContinuingAFailedBuildRepairsIt(unittest.TestCase):
         result = e.build('a reading list', resume=dataclasses.replace(T.stored(*saved[-1]), fresh_rounds=True))
         self.assertEqual((result.status, model.calls), ('ready', []))
 
+    def stopped_between_repairs(self, checks, **kw):
+        """A build that was stopped in its repairs (a 'round' save point with a failure), continued with these checks."""
+        saved = []
+        e, _ = T.engine(T.Model(), hook=lambda *a: saved.append(a))
+        e.build('a reading list')
+        point = [s for s in saved if s[0] == 'round' and not s[1]['loop']['report']['passed']][0]
+        self.assertFalse(point[1]['loop']['report']['passed'])
+        model = T.Model()
+        e, _ = T.engine(model, checks=checks)
+        result = e.build('a reading list', resume=dataclasses.replace(T.stored(*point), verify_again=True, **kw))
+        self.first_repair = repr(e.trace[len(point[1]['loop']['trace']):][:1])
+        return result, model, point[1]['repository']
+
+    def test_a_stopped_build_that_other_code_continues_is_checked_before_a_repair_is_paid_for(self):
+        class Works(T.Checks):
+            def execute(self, *, repository, spec):
+                return ExecutionReport(True, (), 'ok', 1)
+
+        result, model, kept = self.stopped_between_repairs(Works())
+        self.assertEqual((result.status, result.stop_reason, model.calls), ('ready', 'passed', []))
+        self.assertEqual(result.repository, kept)
+
+    def test_a_stopped_build_that_still_fails_is_repaired_for_what_it_fails_now(self):
+        result, model, _ = self.stopped_between_repairs(T.Checks())
+        self.assertEqual((result.status, set(model.calls)), ('ready', {'repair'}))
+
+    def test_a_check_that_did_not_run_leaves_the_stored_failure_to_repair(self):
+        class FirstBroken(T.Checks):
+            ran = 0
+
+            def execute(self, *, repository, spec):
+                FirstBroken.ran += 1
+                if FirstBroken.ran == 1:
+                    return ExecutionReport(False, (AcceptanceFailure('BEHAVIOR_UNVERIFIED', 'no browser', ''),), '', 1)
+                return super().execute(repository=repository, spec=spec)
+
+        result, model, _ = self.stopped_between_repairs(FirstBroken())
+        self.assertEqual((result.status, set(model.calls)), ('ready', {'repair'}))
+        self.assertIn('needs 4', self.first_repair)
+        self.assertNotIn('no browser', self.first_repair)
+
     def test_a_test_value_that_escalated_does_not_stop_the_new_rounds_by_itself(self):
         point = self.resume(fresh_rounds=True)
         point.loop['test_edits']['escalate'] = 'test_a.py: the same expected value was fixed twice'

@@ -1620,6 +1620,40 @@
    ]
   },
   {
+   "id": "CONTINUE-STOPPED-REPAIRED-UNCHECKED",
+   "what": "a build stopped between repairs pays for a repair before other code checks it",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            elif resume.stage == 'round' and resume.verify_again and not report.passed:\n",
+     "new": "            elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_a_stopped_build_that_other_code_continues_is_checked_before_a_repair_is_paid_for"
+   ],
+   "expect_failed": [
+    "test_a_stopped_build_that_other_code_continues_is_checked_before_a_repair_is_paid_for"
+   ]
+  },
+  {
+   "id": "CONTINUE-STOPPED-UNRUN-BELIEVED",
+   "what": "a check that did not run replaces the stored failure of a stopped build",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                if now.passed or not all(",
+     "new": "                if True or not all("
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_a_check_that_did_not_run_leaves_the_stored_failure_to_repair"
+   ],
+   "expect_failed": [
+    "test_a_check_that_did_not_run_leaves_the_stored_failure_to_repair"
+   ]
+  },
+  {
    "id": "COLLECT-VIDEO-UNSAID-LATER",
    "what": "the checks after the collection no longer say what failed",
    "mutations": [
