@@ -374,10 +374,10 @@ jobs:
   # installation 40 s, 'Free game tests' 1163 s, the browser controls of game_free.json 940 s, the art controls 336 s, the real controls 330 s and the HUD-layer controls 387 s: 52 minutes,
   # which set the time of every pull request (the other 93 jobs ended within about 35 minutes). It is now four jobs that run side by side and one job of the old name that fails unless all four succeeded:
   #   game-free-tests-a      the studio's own browser file (99 tests with the hero preview), and the generated-art controls          (about 494 s + 336 s of the old measurements)
-  #   game-free-tests-b      the other eight browser files (134 tests)                                                              (about 669 s)
+  #   game-free-tests-b      the other nine browser files (139 tests)                                                               (about 679 s)
   #   game-free-controls-a   the browser controls of game_free.json                                                                 (940 s)
   #   game-free-controls-b   the real controls and the HUD-layer controls                                                           (330 s + 387 s)
-  # The split of the tests is by the number of tests (99 / 134; the per-file seconds are not in any log), so the two test parts are an estimate, not a measurement: the CI run of the pull request that made this split is the measurement.
+  # The split of the tests is by the number of tests (99 / 139; the per-file seconds are not in any log), so the two test parts are an estimate, not a measurement: the CI run of the pull request that made this split is the measurement.
   # Each job installs Chromium itself (about 40 s). Every test file and every control spec runs in exactly one part (tests/test_game_free_in_ci.py counts them against the lists of the old job); a part that runs tests has its own
   # junit file and its own 'No test may be skipped' step, so a skip fails that part; the job `game-free` below is red when any part is red, cancelled or skipped.
   game-free-tests-a:
@@ -458,7 +458,7 @@ jobs:
           done
           echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
           exit 1
-      # the old step ran all 233 tests in 1163 s on CI (main run 51154060206); this part has 134 of them (about 669 s by count, an estimate), and keeps the old step's limit of 22 minutes.
+      # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and keeps the old step's limit of 22 minutes.
       - name: Free game tests
         timeout-minutes: 22
         run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py
@@ -549,7 +549,7 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_real_controls
-      # 2026-12-20 (the kit's HUD layer, the owner's "שליח הכוכבים"): its 39 browser controls (tests/negative_controls/game_free_hud.json, NCH1-NCH41 without NCH24 and without NCH29, which runs in v24-ci) run here, with two workers; 387 s on main run 51154060206.
+      # 2026-12-20 (the kit's HUD layer, the owner's "שליח הכוכבים"): its browser controls run here: 39 of game_free_hud.json (NCH1-NCH41 without NCH24 and without NCH29, which runs in v24-ci), 13 of controls_look, 25 of hud_line, 42 of rotate_zoom and 4 of poses, 123 in all, with two workers; 387 s on main run 51154060206.
       - name: Negative controls (browser, HUD layer)
         if: always()
         timeout-minutes: 12

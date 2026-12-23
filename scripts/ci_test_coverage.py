@@ -9,7 +9,7 @@ Browser rule (2026-12-22, #909 review): v24-ci skips every browser test (no Chro
 see a browser test file or a negative-control spec with a `browser` control that no browser job runs -- the poses tests
 and PB1-PB4 ran nowhere for weeks. A test file that is named *_browser.py or mentions
 sync_playwright must be named as tests/<file> in some .github/workflows/*.yml; a spec with a control whose envs holds
-`browser` must be named (as <spec> or <spec>.json, whole word) in some workflow. A known gap goes into
+`browser` must be selected by an argument of scripts/run_negative_controls.py in some workflow (the runner reads each argument as a file-name prefix). A known gap goes into
 tests/browser_not_yet_run.txt with the reason, in the format of tests/pg_not_yet_run.txt.
 
   python scripts/ci_test_coverage.py        # exit 1 and one ::error per uncovered file
@@ -81,8 +81,19 @@ def spec_needs_browser(path: Path) -> bool:
     return any(isinstance(c, dict) and 'browser' in (c.get('envs') or []) for c in controls)
 
 
-def spec_named(spec: str, text: str) -> bool:
-    return re.search(r'(?<![\w])' + re.escape(spec) + r'(?:\.json)?(?![\w])', text) is not None
+def runner_prefixes(text: str) -> set[str]:
+    """The spec prefixes the workflows hand to scripts/run_negative_controls.py. The runner takes every argument as a
+    file-name PREFIX (select_specs: `p.name.startswith(prefix)`), so `click_flow` runs click_flow_port_squatter.json too
+    (#909 review, 2026-12-23: the first version matched whole words and listed three running specs as gaps)."""
+    out = set()
+    for m in re.finditer(r'run_negative_controls\.py([^\n;|&#]*)', text):
+        out.update(t for t in m.group(1).split() if re.fullmatch(r'[\w.-]+', t))
+    return out
+
+
+def spec_named(spec_file: str, text: str) -> bool:
+    """True when some argument given to run_negative_controls.py is a prefix of the spec's file name (<spec>.json)."""
+    return any(spec_file.startswith(prefix) for prefix in runner_prefixes(text))
 
 
 def browser_problems(root: Path = ROOT) -> list[str]:
@@ -107,7 +118,7 @@ def browser_problems(root: Path = ROOT) -> list[str]:
         rel = str(p.relative_to(root))
         if not spec_needs_browser(p):
             continue
-        if spec_named(p.stem, text):
+        if spec_named(p.name, text):
             covered.add(rel)
         elif rel not in waived:
             out.append(f'{rel} has a browser control but no workflow runs the spec: add it to a browser job, '

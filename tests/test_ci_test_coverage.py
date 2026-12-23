@@ -134,6 +134,22 @@ class TheBrowserRule(unittest.TestCase):
         (self.root / 'tests' / 'test_new_thing_browser.py').write_text('import unittest\n')
         self.assertIn('test_new_thing_browser.py needs a browser', ' '.join(C.problems(self.root)))
 
+    def test_a_prefix_the_runner_selects_by_covers_the_spec(self):
+        # run_negative_controls.py reads every argument as a file-name prefix: `click_flow` runs click_flow_port_squatter.json
+        # (main run 51257373011 ran it: 4/4). A spec that only a prefix of its name selects is covered.
+        (self.root / 'tests' / 'negative_controls' / 'click_flow_brand_new.json').write_text('{"controls": [{"id": "X1", "envs": ["browser"]}]}')
+        self.assertEqual(C.browser_problems(self.root), [])
+        wf = self.root / '.github' / 'workflows' / 'browser-python.yml'
+        wf.write_text(wf.read_text().replace('NC_SCOPE=declared python scripts/run_negative_controls.py click_flow\n',
+                                             'NC_SCOPE=declared python scripts/run_negative_controls.py click_flows\n'))
+        found = ' '.join(C.browser_problems(self.root))
+        self.assertIn('click_flow_brand_new.json has a browser control', found)      # an argument longer than the name is no prefix of it
+        self.assertIn('click_flow_port_squatter.json has a browser control', found)
+
+    def test_only_the_arguments_of_the_runner_count_as_prefixes(self):
+        text = 'run: echo game_look\n        run: NC_SCOPE=declared python scripts/run_negative_controls.py game_kit game_rider  # game_quality\n'
+        self.assertEqual(C.runner_prefixes(text), {'game_kit', 'game_rider'})
+
     def test_a_workflow_that_only_comments_the_file_does_not_run_it(self):
         wf = self.root / '.github' / 'workflows' / 'browser-python.yml'
         text = wf.read_text().replace(' tests/test_game_free_poses_browser.py', '')

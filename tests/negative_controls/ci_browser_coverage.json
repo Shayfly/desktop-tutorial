@@ -24,6 +24,7 @@
     "test_a_new_browser_test_file_no_workflow_runs_fails",
     "test_a_new_postgres_file_no_job_runs_fails",
     "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
+    "test_a_prefix_the_runner_selects_by_covers_the_spec",
     "test_a_spec_that_does_not_parse_fails_closed",
     "test_a_spec_without_a_browser_control_is_not_asked_for",
     "test_a_workflow_that_only_comments_the_file_does_not_run_it",
@@ -37,8 +38,8 @@
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "        if spec_named(p.stem, text):",
-     "new": "        if True:  # NEGATIVE CONTROL"
+     "old": "if spec_named(p.name, text):",
+     "new": "if True:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -49,6 +50,7 @@
     "test_a_new_browser_test_file_no_workflow_runs_fails",
     "test_a_new_postgres_file_no_job_runs_fails",
     "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
+    "test_a_prefix_the_runner_selects_by_covers_the_spec",
     "test_a_spec_named_only_inside_a_longer_word_does_not_count",
     "test_a_spec_that_does_not_parse_fails_closed",
     "test_a_spec_without_a_browser_control_is_not_asked_for",
@@ -108,19 +110,26 @@
   },
   {
    "id": "NC6",
-   "what": "a spec name inside a longer word counts as the spec",
+   "what": "a spec counts only when an argument of the runner is its whole name (the runner reads arguments as prefixes: click_flow runs click_flow_port_squatter)",
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "r'(?<![\\w])' + re.escape(spec)",
-     "new": "re.escape(spec)"
+     "old": "    return any(spec_file.startswith(prefix) for prefix in runner_prefixes(text))",
+     "new": "    return spec_file in {prefix + '.json' for prefix in runner_prefixes(text)}"
     }
    ],
    "targets": [
     "tests/test_ci_test_coverage.py"
    ],
    "expect_failed": [
-    "test_a_spec_named_only_inside_a_longer_word_does_not_count"
+    "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
+    "test_a_new_browser_test_file_no_workflow_runs_fails",
+    "test_a_new_postgres_file_no_job_runs_fails",
+    "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
+    "test_a_prefix_the_runner_selects_by_covers_the_spec",
+    "test_a_spec_that_does_not_parse_fails_closed",
+    "test_a_spec_without_a_browser_control_is_not_asked_for",
+    "test_the_repository_is_covered"
    ]
   },
   {
@@ -155,6 +164,23 @@
    ],
    "expect_failed": [
     "test_a_file_that_imports_playwright_counts_too"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a prefix written after # (a comment) or in another command counts as an argument of the runner",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "run_negative_controls\\.py([^\\n;|&#]*)",
+     "new": "run_negative_controls\\.py([^\\n;|&]*)"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_only_the_arguments_of_the_runner_count_as_prefixes"
    ]
   }
  ]
