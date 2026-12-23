@@ -1,22 +1,25 @@
 """The look of a game's pictures as a field of the brief the customer approves (the owner, 2026-12-23: "מאשר מה שצריך העיקר להתקדם", of a list that held "מראה התמונות").
 
 A list of words cannot read every phrasing of a look (#918 broke 26 sentences while it mended others). So the look is a value the customer SEES: one row of the summary of a game,
-"מראה התמונות", with ארקייד / ריאליסטי / רגיל. The model that already leads the conversation says it with an exact quote of the message; when it says nothing, the words are read as before
-(game_look.read). A later message changes it. It is kept in `brief.assets`, which is part of the brief's fingerprint, so a look changed after the approval needs a new approval.
+"מראה התמונות", with ארקייד / ריאליסטי / רגיל. The model that already leads the conversation says it with an exact quote of the message; when it names none, the look
+stays; the first request, and a message no model read, are read by their words. A later message changes it. It is kept in `brief.assets`, which is part of the brief's fingerprint, so a look changed after the approval needs a new approval.
 
 Only where the pictures are drawn for this account (game_studio_art.art_enabled: OMNI_GAME_FREE_ART=owner and the owner's own account). For everyone else nothing is stored, shown or sent.
 """
 from __future__ import annotations
 
+import re
+
 from . import game_look
 from .game_look import Asked, read
 
-KEY = 'game_look'                                   # in Brief.assets: {'value', 'source': 'model' | 'words' | 'default', 'quote'?}
+KEY = 'game_look'                                   # in Brief.assets: {'value', 'source': 'model' | 'words' | 'default', 'quote'?, 'undecided'?}
 USUAL = 'usual'
 # the value -> the look of the pictures (game_look.LOOKS). The names stored and written say no "3D": other readers of the approved text ask whether a 3D game was requested.
 VALUES = {'arcade': 'arcade-90s', 'realistic': 'realistic-3d', USUAL: None}
 _OF_LOOK = {look: value for value, look in VALUES.items()}
 _SEED = {'arcade': '90s arcade graphics.', 'realistic': 'Realistic graphics.'}
+UNDECIDED = ' (two looks were asked for, none was chosen)'
 LINE = 'Look of the pictures (approved): '          # the line of the approved brief the worker reads
 ROW = {'he': ('מראה התמונות', {'arcade': 'ארקייד', 'realistic': 'ריאליסטי', USUAL: 'רגיל'}),
        'en': ('Look of the pictures', {'arcade': 'Arcade', 'realistic': 'Realistic', USUAL: 'Usual'}),
@@ -32,11 +35,12 @@ MODEL_RULE = (
 
 def on(account_id) -> bool:
     from .game_studio_art import art_enabled
-    return art_enabled(account_id)
+    from .pricing import owner_account
+    return owner_account(account_id) and art_enabled(account_id)          # the owner first: an unknown value of the flag, which raises, never stops another account's conversation
 
 
 def valid(raw, message: str) -> dict | None:
-    """The model's `game_look`, exactly as specified and with evidence the message holds, else None (the caller logs it; the words are then read)."""
+    """The model's `game_look`, exactly as specified and with evidence the message holds, else None (the caller logs it and the look stays as it is)."""
     from .intake.interpreter import normalize_for_evidence
     if not isinstance(raw, dict) or not isinstance(raw.get('value'), str) or raw['value'] not in VALUES or not isinstance(raw.get('evidence'), str):
         return None
@@ -54,31 +58,112 @@ def held(brief) -> str | None:
     return value
 
 
-def _by_words(current: str, message: str) -> str | None:
-    """What this message's own words do to the look: a value, or None when they say nothing about it. Two looks at once say nothing: none is chosen for the customer."""
-    said = read(message)
-    if said.look:
-        return _OF_LOOK[said.look]
-    others = [look for look in said.wanted if look != VALUES[current]]
-    if len(said.wanted) == 2 and len(others) == 1:
-        return _OF_LOOK[others[0]]                 # the look they see beside another one: "realistic instead of the arcade look" names the new one
-    if said.wanted or current not in _SEED:
+# ---- a message with no reading of the model (its call failed): only a plain request about the whole drawing changes the look -----------------------------------------------
+# "the crowd should be realistic" names a look and asks for one thing, so a clause counts only when EVERY word of it is in this short vocabulary; anything else leaves the look as it is, and the
+# customer sees the row. This does not touch game_look's own word lists, which read a whole request.
+_ARC, _REA = r"[והבלמכש]{0,3}ארקייד\w*|arcade|(?:ال)?[أا]ركيد", r"[והבלמכש]{0,3}(?:פוטו)?ריאליסט\w*|(?:photo)?realis(?:tic|m)|(?:ال)?واقعي\w*"
+_MENTION = {'arcade': re.compile(rf"(?i){_ARC}"), 'realistic': re.compile(rf"(?i){_REA}")}
+_NINETIES = r"שנות|שנים|ה|90|ה90|90s|90's|1990s|nineties|תשעים|התשעים"
+_WHOLE = re.compile(r"(?i)[והבלמש]{0,2}(?:גרפיק\S*|ציור|ציורים|איורים|סגנון|מראה|תמונות)|graphics|art|visuals|style|look|pictures|images|drawings|(?:و|ب|ل)?(?:ال)?(?:رسوم|رسومات|جرافيك|مظهر|أسلوب|صور)")
+_USUAL = re.compile(r"(?i)[הל]?רגיל(?:ה|ים|ות)?|usual|normal|regular|(?:ال)?عادي\S*")
+_NEG = re.compile(r"(?i)ו?לא|ו?בלי|ללא|not|no|without|don't|بدون|ليس|لا")
+_INSTEAD = re.compile(r"(?i)במקום|instead|بدل|بدلا")
+_REPLACE = re.compile(r"(?i)(?:תחליפ\S*|תחליף|להחליף|החליפו|תעבור|תעברו|לעבור|תשנה|תשנו|לשנות|replace|change|switch|move)")
+_OTHER = re.compile(r"(?i)אני|אנחנו|רוצה|רוצים|רציתי|בעצם|עדיף|אפשר|תעשה|תעשו|יהיה|תהיה|יהיו|שיהיה|שתהיה|שיהיו|עם|את|של|כל|אל|בבקשה|כן|עכשיו|דווקא|פשוט|יותר|תחזור|תחזרו|תחזיר|תחזירו|לחזור|נחזור|"
+                    r"תודה|אבל|אלא|ו?תלת|בתלת|לתלת|ממד|מימד|ממדי|משחק|המשחק|למשחק|ו?ב|ל|i|we|want|wanted|would|like|prefer|actually|please|make|use|with|the|a|an|in|of|to|from|back|go|return|all|be|should|"
+                    r"now|but|more|yes|thanks|3d|game|أريد|نريد|في|من|إلى|اللعبة|لعبة|فضلك")
+_NINE = re.compile(rf"(?i){_NINETIES}")
+
+
+def _words(text: str) -> list:
+    return [w for w in re.sub(r"[-\u05be–—_/,:;.!?\"()«»]", ' ', re.sub('[’‘`׳]', "'", text)).split()]
+
+
+def _plain(words: list) -> bool:
+    return all(any(p.fullmatch(w) for p in (*_MENTION.values(), _WHOLE, _USUAL, _NEG, _INSTEAD, _REPLACE, _OTHER, _NINE)) for w in words)
+
+
+def _named(words: list) -> list:
+    """(place, value) of every look named, in order."""
+    return [(i, v) for i, w in enumerate(words) for v, p in _MENTION.items() if p.fullmatch(w)]
+
+
+def _swapped_to(words: list) -> str | None:
+    """"X instead of Y", "replace Y with X": X. None when the words are not such a swap of the two looks."""
+    named = _named(words)
+    if len(named) != 2 or named[0][1] == named[1][1]:
         return None
-    return USUAL if not read(_SEED[current] + '\n' + message).wanted else None          # "not arcade" after an arcade look takes it back
+    at = next((i for i, w in enumerate(words) if _INSTEAD.fullmatch(w)), None)
+    if at is not None:
+        refused = next((v for i, v in named if i > at), None)
+        return next(v for _i, v in named if v != refused) if refused else None
+    at = next((i for i, w in enumerate(words) if _REPLACE.fullmatch(w)), None)
+    if at is None or named[0][0] < at:
+        return None
+    into = [v for i, v in named if words[i - 1].lower() in ('to', 'with', 'into', 'ל', 'ב', 'إلى')]
+    return into[0] if len(into) == 1 else named[1][1]
 
 
-def settle(brief, message: str, model: dict | None = None) -> bool:
-    """Record the look of a game's brief from the message just read; True when the CUSTOMER's words changed the look shown. The model's quoted reading wins, then the words of the message,
-    then what is held; a brief with no value yet reads the whole request."""
+def _typed_value(message: str, *, bare: bool) -> str | None:
+    """The row typed back: "מראה התמונות: רגיל", and, once the customer saw the row, its value alone ("רגיל")."""
+    said = ' '.join(_words(message)).lower()
+    for label, names in ROW.values():
+        for value, name in names.items():
+            if said == f'{label} {name}'.lower() or (bare and said == name.lower()):
+                return value
+    return None
+
+
+def _by_words(current: str, message: str) -> str | None:
+    """What this message's own words do to the look: a value, or None when they do not plainly ask about the whole drawing."""
+    sentences = [_words(x) for x in re.split(r'[.!?;\n]+', message)]
+    for words in sentences:
+        to = _swapped_to(words) if _plain(words) else None
+        if to:
+            return to
+    if current in _SEED:
+        words = _words(message)
+        if any(v == current and not any(_NEG.fullmatch(w) for w in words[max(0, i - 3):i]) for i, v in _named(words)):
+            return None                            # the look they see is named, and not refused: it stays
+    clauses = [c for c in re.split(r'[.!?;,\n]+|\s-\s|\sאבל\s|\sbut\s', message) if c.strip()]
+    alone = all(_plain(_words(c)) for c in clauses)
+    found = set()
+    for clause in clauses:
+        words = _words(clause)
+        whole = any(_WHOLE.fullmatch(w) for w in words)
+        if not _plain(words) or not (whole or alone):
+            continue
+        said = read(clause).look
+        if said:
+            found.add(_OF_LOOK[said])
+        elif whole and any(_USUAL.fullmatch(w) for w in words) and not any(_NEG.fullmatch(w) for w in words):
+            found.add(USUAL)
+        elif current in _SEED and _named(words) and not read(_SEED[current] + '\n' + clause).wanted:
+            found.add(USUAL)                       # "not arcade" after an arcade look takes it back
+    if len(found) == 2 and USUAL in found:
+        found.discard(USUAL)                       # "not arcade, realistic graphics"
+    return found.pop() if len(found) == 1 else None
+
+
+def settle(brief, message: str, model: dict | None = None, *, model_read: bool = False, row_shown: bool = False) -> bool:
+    """Record the look of a game's brief from the message just read; True when the CUSTOMER's words changed the look shown. The model's quoted reading wins. When the model read the message
+    (`model_read`) and named no look, nothing changes: a word in it is about one thing in the game, not about the drawing. Only a message no model read is read by its words. The row typed back
+    counts in any case. A brief with no value yet reads the whole request, as a build of it always did."""
     before = held(brief)
-    current = before if before is not None else _OF_LOOK[read(brief.prompt).look]
+    asked_first = read(brief.prompt)
+    current = before if before is not None else _OF_LOOK[asked_first.look]
+    typed = _typed_value(message, bare=row_shown)
     if model is not None:
         value, source, quote = model['value'], 'model', model['evidence']
+    elif typed is not None:
+        value, source, quote = typed, 'words', None
     else:
-        value, source, quote = _by_words(current, message), 'words', None
-    if value is None or (value == before):
+        first = before is None and message.strip() in (brief.prompt or '')
+        value, source, quote = (None if model_read or first else _by_words(current, message)), 'words', None
+    undecided = bool((brief.assets.get(KEY) or {}).get('undecided'))
+    if value is None or (value == before and not undecided):
         if before is None:
-            brief.assets[KEY] = {'value': current, 'source': 'default' if current == USUAL else 'words'}
+            brief.assets[KEY] = {'value': current, 'source': 'default' if current == USUAL else 'words', **({'undecided': True} if len(asked_first.wanted) > 1 else {})}
         return False
     brief.assets[KEY] = {'value': value, 'source': source, **({'quote': quote} if quote else {})}
     return before is not None or value != current
@@ -93,13 +178,15 @@ def row(brief, lang: str) -> tuple[str, str, bool]:
 
 def line(brief) -> str | None:
     value = held(brief)
-    return None if value is None else LINE + value + '.'
+    if value is None:
+        return None
+    return LINE + value + (UNDECIDED if brief.assets[KEY].get('undecided') else '') + '.'
 
 
 def _approved(full_prompt: str) -> str | None:
     from .capability_planner import _approved_lines
     found = [x[len(LINE):].strip().rstrip('.') for x in _approved_lines(full_prompt) if x.startswith(LINE)]
-    if found and found[-1] not in VALUES:
+    if found and found[-1].removesuffix(UNDECIDED) not in VALUES:
         raise ValueError(f'unknown look of the pictures in the approved brief: {found[-1]!r}')
     return found[-1] if found else None
 
@@ -109,9 +196,9 @@ def of_request(full_prompt: str) -> Asked:
     value = _approved(full_prompt)
     if value is None:
         return game_look.asked(full_prompt)
-    look = VALUES[value]
-    if look is None:
-        return Asked(None, game_look.asked(full_prompt).note, ())          # two looks in the words, none chosen: the build's report still says so
+    look = VALUES[value.removesuffix(UNDECIDED)]
+    if look is None:          # two looks in the words and none chosen: the build's report says so; "usual" that the customer chose is a choice
+        return Asked(None, game_look.asked(full_prompt).note if value.endswith(UNDECIDED) else None, ())
     return Asked(look, None, (look,))
 
 
@@ -138,7 +225,8 @@ def last_line(value: str | None, words: str) -> str | None:
 def last_line_of_request(full_prompt: str) -> str | None:
     from .capability_planner import recorded_picture_answer
     from .site_content.facts import request_text
-    return last_line(_approved(full_prompt), '\n'.join(t for t in (request_text(full_prompt), recorded_picture_answer(full_prompt or '')) if t))
+    value = _approved(full_prompt)
+    return last_line(value.removesuffix(UNDECIDED) if value else None, '\n'.join(t for t in (request_text(full_prompt), recorded_picture_answer(full_prompt or '')) if t))
 
 
 def translator_rule(line: str | None) -> str:

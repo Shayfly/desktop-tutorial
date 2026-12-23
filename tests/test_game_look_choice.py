@@ -23,6 +23,7 @@ from omni_prod.pricing import OWNER_ACCOUNT_ID  # noqa: E402
 
 ON = {**T.GAME_ENV, 'OMNI_GAME_FREE_ART': 'owner'}
 GAME = L.STARS + '\nהגרפיקה בסגנון ארקייד של שנות ה-90.'
+REALISTIC = {'value': 'realistic', 'evidence': 'גרפיקה ריאליסטית'}
 PLAIN = 'משחק מכות דו ממדי לטלפון: השחקן מכה אויבים ומנצח בסוף שלושה שלבים, מפסיד כשנגמרים החיים, שולטים בכפתורים על המסך.'
 
 
@@ -30,9 +31,14 @@ def raw(text, *, ready=True, look=None, changes=()):
     return {**L.reply(text, ready=ready, changes=changes), **({'game_look': look} if look is not None else {})}
 
 
+FAILED = object()                                     # the model's answer of this turn cannot be read: the words of the message are
+
+
 def talk(lines, *looks, **env):
-    """The lines through the led conversation; `looks[n]` is the model's game_look of turn n."""
+    """The lines through the led conversation; `looks[n]` is the model's game_look of turn n (None: it read the message and named no look; FAILED)."""
     def script(n, message, led, brief):
+        if n < len(looks) and looks[n] is FAILED:
+            return 'no json'
         return raw(f'הבנתי, עדכנתי ({n}).', look=looks[n] if n < len(looks) else None)
     turns, sup, _metas, model = L.drive(lines, script, **{**ON, **env})
     return turns, sup, model
@@ -63,7 +69,7 @@ def test_the_summary_of_a_game_shows_the_look_of_its_pictures(first, want):
 
 
 def test_a_look_changed_after_the_approval_needs_a_new_approval_and_the_build_draws_the_new_one():
-    turns, sup, _m = talk([GAME, 'בעצם אני רוצה גרפיקה ריאליסטית'])
+    turns, sup, _m = talk([GAME, 'בעצם אני רוצה גרפיקה ריאליסטית'], None, REALISTIC)
     assert (shown(turns[0]), shown(turns[1])) == (['ארקייד'], ['ריאליסטי'])
     assert fingerprint(turns[0]) != fingerprint(turns[1])
     old = approve(sup, fingerprint(turns[0]))
@@ -90,9 +96,11 @@ def test_a_look_the_model_cannot_quote_changes_nothing(look):
 
 
 @pytest.mark.parametrize('said,want', [('בלי ארקייד', 'usual'), ('not arcade please', 'usual'), ('תחליף את ציור הארקייד של שנות ה-90 בתלת ממד ריאליסטי', 'realistic'),
-                                       ('תוסיף עוד שלב', 'arcade'), ('שהפיזיקה תהיה ריאליסטית', 'arcade')], ids=['no-arcade', 'not-arcade', 'swap', 'other-change', 'physics'])
+                                       ('תוסיף עוד שלב', 'arcade'), ('שהפיזיקה תהיה ריאליסטית', 'arcade'),
+                                       ('גרפיקה ריאליסטית', 'realistic'), ('תחזור למראה הרגיל', 'usual')],
+                         ids=['no-arcade', 'not-arcade', 'swap', 'other-change', 'physics', 'plain-realistic', 'back-to-usual'])
 def test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words(said, want):
-    _turns, sup, _m = talk([GAME, said])
+    _turns, sup, _m = talk([GAME, said], None, FAILED)
     assert stored(sup).assets[GLC.KEY]['value'] == want
 
 
@@ -146,7 +154,7 @@ def test_a_site_has_no_such_row():
 
 
 def test_a_summary_shown_before_the_field_existed_keeps_its_fingerprint_until_the_look_changes():
-    model = L.LedModel(lambda n, message, led, brief: raw(f'הבנתי ({n}).'))
+    model = L.LedModel(lambda n, message, led, brief: raw(f'הבנתי ({n}).', look={'value': 'realistic', 'evidence': message} if 'ריאליסטית' in message else None))
     sup = R._Supervisor(model)
     def turn(message, **env):
         with T._env('owner_led', **L.ENV, **T.GAME_ENV, **env):
@@ -239,8 +247,8 @@ def drawn(monkeypatch, request, photos=()):
     return [b['contents'][0]['parts'][0]['text'] for b in transport.bodies], gateway.calls
 
 
-def request_of(lines):
-    _turns, sup, _m = talk(lines)
+def request_of(lines, *looks):
+    _turns, sup, _m = talk(lines, *looks)
     brief = stored(sup)
     return brief.prompt + d.requirements_text(brief)
 
@@ -248,7 +256,7 @@ def request_of(lines):
 def test_after_a_change_of_look_every_picture_says_the_approved_look_decides(monkeypatch):
     from omni_prod.game_look import LOOKS
     from omni_prod.image_prompt import SYSTEM
-    request = request_of(ARCADE_THEN_REALISTIC)
+    request = request_of(ARCADE_THEN_REALISTIC, None, REALISTIC)
     prompts, calls = drawn(monkeypatch, request)
     assert 'ארקייד' in calls[0]['user'] and calls[0]['system'] == SYSTEM + GLC.TRANSLATOR_RULE          # the old words are in what is translated: the translation is told to leave the style out
     assert len(prompts) > 2
@@ -258,7 +266,7 @@ def test_after_a_change_of_look_every_picture_says_the_approved_look_decides(mon
 
 
 def test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing(monkeypatch):
-    prompts, calls = drawn(monkeypatch, request_of([ARCADE_THEN_REALISTIC[0], 'בלי ארקייד']))
+    prompts, calls = drawn(monkeypatch, request_of([ARCADE_THEN_REALISTIC[0], 'בלי ארקייד'], None, {'value': 'usual', 'evidence': 'בלי ארקייד'}))
     assert prompts and all(p.splitlines()[-1] == 'Draw it not in the style of a 1990s arcade game, whatever the description of the game says.' for p in prompts)
     from omni_prod.image_prompt import SYSTEM
     assert calls[0]['system'] == SYSTEM
@@ -304,3 +312,67 @@ def test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look
         text = transport.bodies[0]['contents'][0]['parts'][0]['text']
         assert (text.splitlines()[-1] == last) if last else GLC.STYLE_WINS not in text
         assert (GLC.TRANSLATOR_RULE in systems[0]) is bool(last)
+
+
+# ---- the review of #926 --------------------------------------------------------------------------------------------------------------------------------------------------
+ONE_THING = ['תשאיר ארקייד, אבל שהקהל יהיה ריאליסטי', 'שהרקע יהיה ריאליסטי והדמויות נשארות ארקייד', 'make the crowd realistic but keep the arcade look',
+             'הנה תמונה ריאליסטית של אבא שלי, תעשה ממנו את הגיבור', 'שהבוס יחייך חיוך ריאליסטי']
+
+
+@pytest.mark.parametrize('model', [None, FAILED], ids=['model-read-it', 'model-failed'])
+@pytest.mark.parametrize('said', ONE_THING, ids=['keep-arcade', 'background', 'crowd', 'photo', 'smile'])
+def test_a_look_of_one_thing_does_not_turn_the_whole_game(said, model):
+    turns, sup, _m = talk([GAME, said], None, model)
+    assert stored(sup).assets[GLC.KEY]['value'] == 'arcade'
+    assert GLC.held(stored(sup)) == 'arcade' and turns[1].look_changed is False
+
+
+def test_what_the_model_read_and_did_not_name_is_not_decided_by_words():
+    brief = d.Brief(prompt=PLAIN, assets={GLC.KEY: {'value': 'arcade', 'source': 'model'}})
+    assert GLC.settle(brief, 'גרפיקה ריאליסטית', model_read=True) is False and GLC.held(brief) == 'arcade'
+    assert GLC.settle(brief, 'גרפיקה ריאליסטית') is True and GLC.held(brief) == 'realistic'
+    _turns, sup, _m = talk([GAME, 'גרפיקה ריאליסטית'])
+    assert GLC.held(stored(sup)) == 'arcade'
+
+
+@pytest.mark.parametrize('now,said,want', [
+    ('arcade', 'ריאליסטי במקום ארקייד', 'realistic'), ('arcade', 'במקום ארקייד, ריאליסטי', 'realistic'), ('arcade', 'realistic instead of the arcade look', 'realistic'),
+    ('arcade', 'keep arcade instead of realistic', 'arcade'), ('realistic', 'switch from realistic to arcade graphics', 'arcade'), ('arcade', 'לא ארקייד, גרפיקה ריאליסטית', 'realistic'),
+    ('arcade', 'הקהל ריאליסטי במקום ארקייד', 'arcade'), ('arcade', 'הגרפיקה של הקהל ריאליסטית', 'arcade'), ('arcade', 'הקהל משעמם, תעשה אותו ריאליסטי', 'arcade'),
+    ('arcade', 'הקהל משעמם, שיהיה ריאליסטי', 'arcade'), ('arcade', 'גרפיקה ריאליסטית, הדמויות נשארות ארקייד', 'arcade'), ('arcade', 'رسومات واقعية', 'realistic'), ('realistic', 'רמת קושי רגילה', 'realistic'), ('realistic', 'back to the usual look', 'usual')],
+    ids=['instead', 'instead-first', 'instead-en', 'keep', 'switch', 'not-arcade', 'crowd-instead', 'graphics-of-crowd', 'pronoun', 'bare-beside-one-thing', 'characters-stay', 'arabic', 'difficulty', 'usual-en'])
+def test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing(now, said, want):
+    brief = d.Brief(prompt=PLAIN, assets={GLC.KEY: {'value': now, 'source': 'model'}})
+    GLC.settle(brief, said)
+    assert GLC.held(brief) == want
+
+
+def test_the_row_typed_back_changes_the_look_also_when_the_model_named_none():
+    _turns, sup, _m = talk([GAME, 'רגיל'])
+    assert GLC.held(stored(sup)) == 'usual'
+    _turns, sup, _m = talk([GAME, 'מראה התמונות: ריאליסטי'])
+    assert GLC.held(stored(sup)) == 'realistic'
+    brief = d.Brief(prompt=PLAIN, assets={GLC.KEY: {'value': 'arcade', 'source': 'model'}})
+    assert GLC.settle(brief, 'רגיל', model_read=True) is False          # no summary was shown: "רגיל" answers another question
+
+
+def test_usual_that_the_customer_chose_is_not_reported_as_not_chosen():
+    from test_game_look import TWO
+    block = '\n' + d.BRIEF_MARKER + ' (binding; fingerprint 0123456789abcdef) ---\n'
+    brief = d.Brief(prompt=TWO[0])
+    GLC.settle(brief, TWO[0], model_read=True)
+    assert GLC.UNDECIDED in GLC.line(brief) and GLC.of_request(TWO[0] + block + GLC.line(brief)).note
+    assert GLC.settle(brief, 'רגיל', model_read=True, row_shown=True) is True
+    assert GLC.line(brief) == GLC.LINE + 'usual.' and GLC.of_request(TWO[0] + block + GLC.line(brief)).note is None
+
+
+def test_a_wrong_value_of_the_flag_does_not_stop_a_site_or_another_account():
+    from omni_prod import game_studio_art as GA
+    with T._env('owner_led', **L.ENV, **T.GAME_ENV, OMNI_GAME_FREE_ART='ownr'):
+        with pytest.raises(ValueError):
+            GA.art_enabled(OWNER_ACCOUNT_ID)
+        assert GLC.on(H.OTHER) is False
+        for account, message, flag in ((H.OTHER, L.SITE, 'owner_led'), (H.OTHER, GAME, 'owner_led'), (OWNER_ACCOUNT_ID, L.SITE, 'off')):
+            with T._env(flag, **L.ENV, **T.GAME_ENV, OMNI_GAME_FREE_ART='ownr'):
+                sup = R._Supervisor(L.LedModel(lambda n, m, led, b: raw('הבנתי.')))
+                assert sup.turn(project_id=L.PROJECT, account_id=account, message=message, lang='he').reply

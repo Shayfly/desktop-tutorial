@@ -1,7 +1,7 @@
 {
  "pr": "game-look-choice",
  "sha256": {
-  "tests/test_game_look_choice.py": "7743de6126e85116526e2a25688a016fd27a8c3d802765397d91ffac56cb9949"
+  "tests/test_game_look_choice.py": "5839e9dbdff3be8860ee7e1b8a9c863272a8b123bffaed0204a22c7492669bc6"
  },
  "controls": [
   {
@@ -37,17 +37,19 @@
    "mutations": [
     {
      "file": "omni_prod/game_look_choice.py",
-     "old": "    return art_enabled(account_id)",
-     "new": "    return True"
+     "old": "    return owner_account(account_id) and art_enabled(account_id) ",
+     "new": "    return True "
     }
    ],
    "targets": [
     "tests/test_game_look_choice.py::test_a_summary_shown_before_the_field_existed_keeps_its_fingerprint_until_the_look_changes",
+    "tests/test_game_look_choice.py::test_a_wrong_value_of_the_flag_does_not_stop_a_site_or_another_account",
     "tests/test_game_look_choice.py::test_the_model_is_told_the_rule_and_sees_the_look_only_where_it_is_on",
     "tests/test_game_look_choice.py::test_with_the_pictures_off_the_summary_and_the_request_are_as_before"
    ],
    "expect_failed": [
     "test_a_summary_shown_before_the_field_existed_keeps_its_fingerprint_until_the_look_changes",
+    "test_a_wrong_value_of_the_flag_does_not_stop_a_site_or_another_account",
     "test_the_model_is_told_the_rule_and_sees_the_look_only_where_it_is_on",
     "test_with_the_pictures_off_the_summary_and_the_request_are_as_before"
    ]
@@ -97,9 +99,17 @@
     }
    ],
    "targets": [
+    "tests/test_game_look_choice.py::test_a_look_changed_after_the_approval_needs_a_new_approval_and_the_build_draws_the_new_one",
+    "tests/test_game_look_choice.py::test_a_summary_shown_before_the_field_existed_keeps_its_fingerprint_until_the_look_changes",
+    "tests/test_game_look_choice.py::test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing",
+    "tests/test_game_look_choice.py::test_after_a_change_of_look_every_picture_says_the_approved_look_decides",
     "tests/test_game_look_choice.py::test_the_models_quoted_reading_wins_where_the_words_are_not_enough"
    ],
    "expect_failed": [
+    "test_a_look_changed_after_the_approval_needs_a_new_approval_and_the_build_draws_the_new_one",
+    "test_a_summary_shown_before_the_field_existed_keeps_its_fingerprint_until_the_look_changes",
+    "test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing",
+    "test_after_a_change_of_look_every_picture_says_the_approved_look_decides",
     "test_the_models_quoted_reading_wins_where_the_words_are_not_enough"
    ]
   },
@@ -109,19 +119,17 @@
    "mutations": [
     {
      "file": "omni_prod/game_look_choice.py",
-     "old": "    return USUAL if not read(",
-     "new": "    return None if not read("
+     "old": "not read(_SEED[current] + ",
+     "new": "False and not read(_SEED[current] + "
     }
    ],
    "targets": [
     "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[no-arcade]",
-    "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[not-arcade]",
-    "tests/test_game_look_choice.py::test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing"
+    "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[not-arcade]"
    ],
    "expect_failed": [
     "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[no-arcade]",
-    "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[not-arcade]",
-    "test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing"
+    "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[not-arcade]"
    ]
   },
   {
@@ -130,15 +138,23 @@
    "mutations": [
     {
      "file": "omni_prod/game_look_choice.py",
-     "old": "    if len(said.wanted) == 2 and len(others) == 1:",
-     "new": "    if False:"
+     "old": "        if to:\n",
+     "new": "        if False:\n"
     }
    ],
    "targets": [
-    "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[swap]"
+    "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[swap]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-en]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-first]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[switch]"
    ],
    "expect_failed": [
-    "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[swap]"
+    "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[swap]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-en]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-first]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[switch]"
    ]
   },
   {
@@ -255,7 +271,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_look_choice.py",
-     "old": "    if found and found[-1] not in VALUES:",
+     "old": "    if found and found[-1].removesuffix(UNDECIDED) not in VALUES:",
      "new": "    if False:"
     }
    ],
@@ -289,15 +305,17 @@
    "mutations": [
     {
      "file": "omni_prod/game_look_choice.py",
-     "old": "        return Asked(None, game_look.asked(full_prompt).note, ())",
-     "new": "        return Asked(None, None, ())"
+     "old": "game_look.asked(full_prompt).note if value.endswith(UNDECIDED) else None",
+     "new": "None"
     }
    ],
    "targets": [
-    "tests/test_game_look_choice.py::test_two_looks_in_the_first_message_choose_none_and_the_build_still_says_so"
+    "tests/test_game_look_choice.py::test_two_looks_in_the_first_message_choose_none_and_the_build_still_says_so",
+    "tests/test_game_look_choice.py::test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
    ],
    "expect_failed": [
-    "test_two_looks_in_the_first_message_choose_none_and_the_build_still_says_so"
+    "test_two_looks_in_the_first_message_choose_none_and_the_build_still_says_so",
+    "test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
    ]
   },
   {
@@ -491,6 +509,224 @@
    ],
    "expect_failed": [
     "test_the_quote_and_the_picture_are_of_the_same_text"
+   ]
+  },
+  {
+   "id": "GLC28",
+   "what": "the words decide against what the model read",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "(None if model_read or first else",
+     "new": "(None if first else"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_what_the_model_read_and_did_not_name_is_not_decided_by_words"
+   ],
+   "expect_failed": [
+    "test_what_the_model_read_and_did_not_name_is_not_decided_by_words"
+   ]
+  },
+  {
+   "id": "GLC29",
+   "what": "the supervisor does not say that the model read the message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "model_read=str(getattr(interp, 'interpreter', '')).startswith('model')",
+     "new": "model_read=False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_what_the_model_read_and_did_not_name_is_not_decided_by_words"
+   ],
+   "expect_failed": [
+    "test_what_the_model_read_and_did_not_name_is_not_decided_by_words"
+   ]
+  },
+  {
+   "id": "GLC30",
+   "what": "a clause about one thing counts",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "        if not _plain(words) or not (whole or alone):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_look_of_one_thing_does_not_turn_the_whole_game[photo-model-failed]",
+    "tests/test_game_look_choice.py::test_a_look_of_one_thing_does_not_turn_the_whole_game[smile-model-failed]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[bare-beside-one-thing]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[graphics-of-crowd]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[pronoun]"
+   ],
+   "expect_failed": [
+    "test_a_look_of_one_thing_does_not_turn_the_whole_game[photo-model-failed]",
+    "test_a_look_of_one_thing_does_not_turn_the_whole_game[smile-model-failed]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[bare-beside-one-thing]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[graphics-of-crowd]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[pronoun]"
+   ]
+  },
+  {
+   "id": "GLC31",
+   "what": "a bare look word counts beside a sentence about one thing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "not (whole or alone):",
+     "new": "not (True or alone):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[bare-beside-one-thing]"
+   ],
+   "expect_failed": [
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[bare-beside-one-thing]"
+   ]
+  },
+  {
+   "id": "GLC32",
+   "what": "the look they see is named and still replaced",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "    if current in _SEED:\n        words",
+     "new": "    if False:\n        words"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[characters-stay]"
+   ],
+   "expect_failed": [
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[characters-stay]"
+   ]
+  },
+  {
+   "id": "GLC33",
+   "what": "a swap about one thing counts",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "_swapped_to(words) if _plain(words) else None",
+     "new": "_swapped_to(words)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[crowd-instead]"
+   ],
+   "expect_failed": [
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[crowd-instead]"
+   ]
+  },
+  {
+   "id": "GLC34",
+   "what": "\"X instead of Y\" is read the wrong way round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "for _i, v in named if v != refused)",
+     "new": "for _i, v in named if v == refused)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-en]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-first]",
+    "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead]"
+   ],
+   "expect_failed": [
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-en]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-first]",
+    "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead]"
+   ]
+  },
+  {
+   "id": "GLC35",
+   "what": "usual that the customer chose is reported as not chosen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "note if value.endswith(UNDECIDED) else None",
+     "new": "note"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
+   ],
+   "expect_failed": [
+    "test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
+   ]
+  },
+  {
+   "id": "GLC36",
+   "what": "choosing usual after two looks is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "(value == before and not undecided)",
+     "new": "value == before"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
+   ],
+   "expect_failed": [
+    "test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
+   ]
+  },
+  {
+   "id": "GLC37",
+   "what": "the row typed back is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "    elif typed is not None:",
+     "new": "    elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_the_row_typed_back_changes_the_look_also_when_the_model_named_none",
+    "tests/test_game_look_choice.py::test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
+   ],
+   "expect_failed": [
+    "test_the_row_typed_back_changes_the_look_also_when_the_model_named_none",
+    "test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
+   ]
+  },
+  {
+   "id": "GLC38",
+   "what": "the value alone counts before any summary was shown",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "or (bare and said",
+     "new": "or (True and said"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_the_row_typed_back_changes_the_look_also_when_the_model_named_none"
+   ],
+   "expect_failed": [
+    "test_the_row_typed_back_changes_the_look_also_when_the_model_named_none"
+   ]
+  },
+  {
+   "id": "GLC39",
+   "what": "a wrong value of the flag stops another account",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "owner_account(account_id) and art_enabled(account_id)",
+     "new": "art_enabled(account_id) and owner_account(account_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_wrong_value_of_the_flag_does_not_stop_a_site_or_another_account"
+   ],
+   "expect_failed": [
+    "test_a_wrong_value_of_the_flag_does_not_stop_a_site_or_another_account"
    ]
   }
  ]

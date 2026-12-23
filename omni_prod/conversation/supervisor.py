@@ -1302,7 +1302,7 @@ class ConversationSupervisor:
         # paragraph; the message below stays the record (spec_card.py)
         from .spec_card import card as spec_card
         from .. import game_look_choice as GLC
-        look_row = [GLC.row(row.brief, lang)] if GLC.on(_TURN_ACCOUNT.get()) and d.is_game(row.brief) else []
+        look_row = [GLC.row(row.brief, lang)] if d.is_game(row.brief) and GLC.on(_TURN_ACCOUNT.get()) else []
         card = spec_card(
             stage=t['stage1'], lang=lang, excluded=excluded, canon_lines=list(canon['lines']),
             price=AF.range_line(lang, lo, hi), next_step=t['gate1'],
@@ -2363,10 +2363,11 @@ class ConversationSupervisor:
         res.conflicts = [c for i, c in enumerate(res.conflicts) if c['field'] not in covered
                          and c['field'] not in {x['field'] for x in res.conflicts[:i]}]
         look_changed = False
-        if typed_message and GLC.on(account_id) and d.is_game(new_brief):
+        if typed_message and d.is_game(new_brief) and GLC.on(account_id):
             # a brief whose summary was shown (or approved) before this field existed gets it only when the customer changes the look: its approval is not taken back by our own field
             settled = GLC.held(new_brief) is None and row is not None and row.complete
-            look_changed = GLC.settle(new_brief, typed_message, getattr(interp, 'game_look', None))
+            look_changed = GLC.settle(new_brief, typed_message, getattr(interp, 'game_look', None), row_shown=row is not None and row.complete,
+                                      model_read=str(getattr(interp, 'interpreter', '')).startswith('model'))
             if settled and not look_changed:
                 new_brief.assets.pop(GLC.KEY, None)
         expected = row.revision if row else 0

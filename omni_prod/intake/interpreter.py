@@ -786,7 +786,7 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
             from .. import game_look_choice as GL
             led_fields['game_look'] = GL.valid(raw['game_look'], message)
             if led_fields['game_look'] is None:
-                dropped.append('game_look: not a known look with a quote of the message')      # the words of the message are read instead
+                dropped.append('game_look: not a known look with a quote of the message')      # the look stays as it is
     return Interpretation(lang, family, props, delegate, reqs, 'model', dropped,
                           reply=reply.strip(), semantic_decisions=semantic, notices=notices, is_request=is_request, **led_fields), dropped
 
