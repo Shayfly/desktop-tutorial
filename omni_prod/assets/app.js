@@ -874,19 +874,19 @@ Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'No
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
 // speaking instead of typing (the owner, 2026-12-23): the words of the microphone
 Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
-  voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח לאפל (Apple) או לגוגל (Google). אנחנו לא שומרים אותו.',
+  voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
   voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'זיהוי הדיבור לא זמין. באייפון: ודאו ש-Siri או ההכתבה מופעלים, ופתחו את האתר ב-Safari.',
   voiceErrSilence:'לא שמעתי כלום. לחצו על המיקרופון ודברו.', voiceErrNoMic:'לא נמצא מיקרופון.', voiceErrNetwork:'זיהוי הדיבור לא התחבר לרשת. נסו שוב.',
   voiceErrLang:'הדפדפן לא מזהה דיבור בשפה הזאת.', voiceErrStart:'ההקלטה לא התחילה. נסו שוב.', voiceErrNoAnswer:'המיקרופון לא הגיב. נסו שוב, או הקלידו.',
   voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.' });
 Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
-  voicePrivacy:'Your browser does the recognition and may send the audio to Apple or Google. We do not keep it.',
+  voicePrivacy:'Your browser does the recognition and may send the audio to its maker, for example Apple or Google. We do not keep the audio; an unsent draft is kept on this device.',
   voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'Speech recognition is not available. On iPhone, check that Siri or Dictation is on and open the site in Safari.',
   voiceErrSilence:'I did not hear anything. Tap the microphone and speak.', voiceErrNoMic:'No microphone was found.', voiceErrNetwork:'Speech recognition could not reach the network. Try again.',
   voiceErrLang:'This browser does not recognise speech in this language.', voiceErrStart:'Recording did not start. Try again.', voiceErrNoAnswer:'The microphone did not respond. Try again, or type.',
   voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.' });
 Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
-  voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى Apple أو Google. نحن لا نحتفظ به.',
+  voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى الشركة المطوِّرة له، مثل Apple أو Google. نحن لا نحتفظ بالصوت؛ وتبقى المسودة غير المرسلة على هذا الجهاز.',
   voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'التعرّف على الكلام غير متاح. في آيفون: تأكدوا من تشغيل Siri أو الإملاء وافتحوا الموقع في Safari.',
   voiceErrSilence:'لم أسمع شيئا. اضغطوا على الميكروفون وتحدثوا.', voiceErrNoMic:'لم يتم العثور على ميكروفون.', voiceErrNetwork:'تعذر اتصال التعرّف على الكلام بالشبكة. حاولوا مرة أخرى.',
   voiceErrLang:'المتصفح لا يتعرّف على الكلام بهذه اللغة.', voiceErrStart:'لم يبدأ التسجيل. حاولوا مرة أخرى.', voiceErrNoAnswer:'الميكروفون لم يستجب. حاولوا مرة أخرى أو اكتبوا.',
@@ -3064,7 +3064,7 @@ async function sendChat(body, shownText, path) {
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
   const project = S.projectId;
   S.inFlight = { project, text: String(body.message || '').trim() };
-  if (body.message) voiceDrop(); else voiceStop();
+  voiceStop();
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
   if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
   try {
@@ -3104,6 +3104,7 @@ async function submitChat(e) {
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
   if (!text && !images) return;
+  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box
   if (!S.projectId) {
     // the first message of a new conversation creates its project, named from the message (the owner, 2026-11-22);
     // the attached images stay attached through the switch to the new project (VE.reset)
@@ -3118,8 +3119,10 @@ async function submitChat(e) {
   if (S.chat && S.chat.fallback && !images) { startGuidedFallback(text); return; }
   let ids = [];
   if (images) {
+    S.uploading = true;
     try { ids = await VE.uploadPending(); }
     catch (err) { $('composerMsg').textContent = explain(err); return; }
+    finally { S.uploading = false; }
   }
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
   if (sent && ids.length && window.VE) VE.clearPending();
@@ -4273,7 +4276,7 @@ function voiceWrite(session, results) {
 }
 function voiceStart() {
   voiceDrop();
-  if (chatBusy) { $('composerMsg').textContent = t('voiceErrBusy'); return; }   // no words over a message on its way
+  if (chatBusy || S.creatingProject || S.uploading) { $('composerMsg').textContent = t('voiceErrBusy'); return; }   // no words over a message on its way
   const Recognition = voiceApi();
   $('composerMsg').textContent = '';
   const session = { base: $('chatInput').value, project: S.projectId, listening: true, failed: false, timer: 0, rec: null };

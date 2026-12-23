@@ -26,12 +26,15 @@ const FAULTS = [
   { id: 'throwing_start_is_silent', check: 'startThrows', js: ["voiceFail(session, 'voiceErrStart');", 'voiceEnd(session);'] },
   { id: 'no_watchdog', check: 'hang', js: ['session.timer = setTimeout(', 'session.timer = 0 && setTimeout('] },
   { id: 'typing_overwritten', check: 'editWins', js: ['    voiceReplaced();                 // the person\'s own edit wins\n', ''] },
-  { id: 'late_words_after_send', check: 'send', js: ['if (body.message) voiceDrop(); else voiceStop();', 'voiceStop();'] },
+  { id: 'late_words_after_send', check: 'slowCreate', js: ['  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box\n', ''] },
+  { id: 'late_words_during_upload', check: 'slowUpload', js: ['  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box\n', ''] },
+  { id: 'mic_open_during_upload', check: 'slowUpload', js: [' || S.uploading', ''] },
+  { id: 'upload_leaves_mic_shut', check: 'slowUpload', js: ['finally { S.uploading = false; }', ''] },
   { id: 'records_while_hidden', check: 'hidden', js: ["if (document.visibilityState === 'hidden') voiceStop();", ''] },
   { id: 'draft_lost_on_reload', check: 'reload', js: ["$('chatInput').value = voiceDraftFor(S.projectId); autoGrow();", ''] },
   { id: 'no_privacy_line', check: 'privacy', js: ["$('voiceNote').hidden = false;", 'void 0;'] },
   { id: 'limit_ignored', check: 'limit', js: ['const cut = [...text].length > max;', 'const cut = false;'] },
-  { id: 'mic_open_while_sending', check: 'whileSending', js: ["if (chatBusy) { $('composerMsg').textContent = t('voiceErrBusy'); return; }", ''] },
+  { id: 'mic_open_while_sending', check: 'whileSending', js: ['chatBusy || S.creatingProject', 'S.creatingProject'] },
   { id: 'sending_draft_restored', check: 'backInFlight', js: [' && !voiceSending(S.projectId)', ''] },
   { id: 'guided_keeps_draft', check: 'guided', js: ['voiceDrop(); voiceForget();      // the guided questions took the words', 'voiceDrop();'] },
   { id: 'draft_not_refiled', check: 'newConversation', js: ['voiceStore(kept.text, S.projectId);', 'void 0;'] },
@@ -287,6 +290,33 @@ const CHECKS = {
     if (await page.evaluate(() => S.projectId) !== 'n1' || await box(page) !== 'אתר לכלב שלי') return 'the failed send did not give the words back in the new project';
     if (await page.evaluate(() => JSON.parse(localStorage.getItem('148ai_voice_draft')).project) !== 'n1') return 'the draft stayed filed under the new-conversation screen';
     return null;
+  } },
+  slowCreate: { make: () => { let go; const wait = new Promise(r => { go = r; }); const h = newProjects(); h.state.fail = false;
+    return { go, api: async (p, req) => { if (p === '/api/v28/projects' && req.method() === 'POST') await wait; return h.api(p, req); } }; },
+  async run(page, h) {
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(100);
+    await tap(page); await say(page, [['אתר לכלב', false]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(100);
+    await say(page, [['אתר לכלב ולחתול', true]], 0);
+    const during = await box(page);
+    h.go(); await settle(page);
+    if (during !== 'אתר לכלב') return `words heard while the project was made entered the box ("${during}")`;
+    return page.sent.join('|') === 'אתר לכלב' ? null : `sent: ${JSON.stringify(page.sent)}`;
+  } },
+  slowUpload: { async run(page) {
+    await page.evaluate(() => { VE.pendingCount = () => 1; VE.clearPending = () => {};
+      VE.uploadPending = () => new Promise(r => { window.__uploaded = () => r(['a1']); }); });
+    await tap(page); await say(page, [['עם תמונה', false]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(100);
+    await say(page, [['עם תמונה ועוד', true]], 0);
+    if (await box(page) !== 'עם תמונה') return `words heard during the upload entered the box ("${await box(page)}")`;
+    await tap(page);
+    if (await page.evaluate(() => window.__recs.length) !== 1) return 'the microphone starts while an image uploads';
+    if (!HEBREW.test(await msg(page) || '')) return 'the refused press is silent';
+    await page.evaluate(() => window.__uploaded()); await settle(page);
+    if (page.sent.join('|') !== 'עם תמונה' || await box(page) !== '') return `sent ${JSON.stringify(page.sent)}, box "${await box(page)}"`;
+    await tap(page);
+    return await page.evaluate(() => window.__recs.length) === 2 ? null : 'the microphone stays shut after the upload';
   } },
   chip: { make: () => ({ api: async p => (p === '/api/v28/me' ? { body: { id: 'u1', email: 'noa@example.test', output_types: ['website'], page_types: ['business', 'landing'] } } : null) }),
   async run(page) {
