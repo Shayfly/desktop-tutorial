@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "50409548bbec3568ae1b717d3ebccff5300206c71e44f554345b6ac17d4f28a4",
+ "reason": "One import line gains game_look_choice: the hero preview reads the approved look first.",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waits for the owner's signature"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "729e0e09ad33a36011d525e42c13119f98a603c34c26266ba03e552784030235",
+ "reason": "Two lines rewritten: the worker reads the approved look first, and the words as before when there is none.",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waits for the owner's signature"
+}
