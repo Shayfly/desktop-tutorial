@@ -5,7 +5,7 @@
  "reason": "interrupted() now receives the version the build goes on from, so a record cannot say that a version was delivered when it was not stored. The second assignment of the session's spec is gone: it is set once, before the stage starts. The status check of a running stage is the same.",
  "pr": "#936",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 3a519ca3 (2026-12-23)."
 }

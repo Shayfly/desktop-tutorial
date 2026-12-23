@@ -5,7 +5,7 @@
  "reason": "The test held that no worker file turns the code writer's tools on. The owner approved it on 2026-12-23, so write-env.sh is no longer in its list; docker-compose.yml and deploy-worker.yml still are, and tests/test_game_worker_host.py holds the value write-env.sh writes.",
  "pr": "#936",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 3a519ca3 (2026-12-23)."
 }

@@ -5,7 +5,7 @@
  "reason": "The control NC80 removes the call of codegen_tools.interrupted. The call now passes the version the build goes on from, so the control names the new line. Its test and expected failure are the same.",
  "pr": "#936",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 3a519ca3 (2026-12-23)."
 }
