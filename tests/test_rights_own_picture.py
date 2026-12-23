@@ -16,6 +16,7 @@ KEPT = ('הגיבור נראה כמו בתמונה של סאבווי סרפרס'
         'הגיבור נראה כמו בתמונה. האויב נראה כמו סאבווי סרפרס', 'הגיבור נראה כמו בתמונה\nבסגנון של סאבווי סרפרס',
         'הגיבור נראה כמו התמונות סאבווי סרפרס', 'The hero looks like the photo of subway surfers', 'like the photograph by someone',
         'The hero looks like the picture perfect heroes', 'הגיבור נראה כמו בתמונה\nשל סאבווי סרפרס', 'הגיבור נראה כמו בתמונה. של סאבווי סרפרס',
+        'הגיבור נראה כמו בתמונה,\nשל סאבווי סרפרס', 'הגיבור נראה כמו בתמונה\n- של סאבווי סרפרס',
         'like the photo\nof subway surfers', 'משחק בסגנון של התמונה שצירפתי', 'a game in the style of the picture')
 
 

@@ -367,7 +367,7 @@ _OWN_PICTURE = re.compile(
 
 
 _STYLE_OF = re.compile(r'בסגנון של|in the style of', re.I)
-_NAMES_NEXT = re.compile(r'[\s.]*(?:של|מתוך|מאת|מבית|of|by|from)(?![\w\'"])', re.I)
+_NAMES_NEXT = re.compile(r'[\s.,;\u2013\u2014-]*(?:של|מתוך|מאת|מבית|of|by|from)(?![\w\'"])', re.I)
 
 
 def _own_picture_end(clean: str, match, breaks: tuple = ()) -> int | None:
