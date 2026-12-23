@@ -12,8 +12,7 @@ from __future__ import annotations
 from functools import lru_cache
 import re
 
-__all__ = ["has_term", "mobile_intent", "ai_agent_intent", "map_intent", "without_screen_words", "without_machine_memory",
-           "MOBILE_APP_PHRASE"]
+__all__ = ["has_term", "mobile_intent", "ai_agent_intent", "MOBILE_APP_PHRASE"]
 
 
 def _is_latin(term: str) -> bool:
@@ -66,34 +65,6 @@ MOBILE_APP_PHRASE = (
 )
 _MOBILE_APP_PHRASE = re.compile(MOBILE_APP_PHRASE)
 
-# 2026-12-23 (the owner's game brief, locked on "a capability has no price"): words that describe the SCREEN the product runs
-# on are no request for a native app. A browser is never one; "devices", "controls", "friendly" describe a screen too, unless
-# the same sentence speaks of an app ("an app for mobile devices").
-_PHONE = r"(?:mobile|smartphone|phone|android|ios|iphone|ipad)"
-_BROWSER = re.compile(
-    rf"(?<![a-z0-9]){_PHONE}(?:(?:\s*(?:,|/|&|and|or)\s*)(?:desktop|{_PHONE}))*[\s\-]+(?:(?:web[\s\-]+)?browsers?(?![a-z0-9])(?!\s+(?:app|that)(?![a-z]))|web(?![a-z0-9]))"
-    rf"|(?<![a-z0-9])browsers?\s+(?:on|for|of)\s+(?:a\s+|the\s+)?{_PHONE}(?:s|\s+devices?|\s+phones?)?(?![a-z0-9])"
-    r"|(?<![a-z0-9])desktop[\s\-]+(?:web[\s\-]+)?browsers?(?![a-z0-9])"
-    r"|(?<![a-z0-9])mobile[\s\-]+(?:friendly|first|responsive)(?![a-z0-9])"
-    r"|(?:(?<![א-ת])ו?בה?דפדפ[ןנ]|דפדפנ(?:ים|י))\s+(?:של\s+)?[בהלה]{0,2}(?:מובייל|אנדרואיד|נייד|אייפון)")
-_SCREEN = re.compile(
-    r"(?<![a-z0-9])mobile[\s\-]+(?:screens?|view|layout|controls?|resolutions?)(?![a-z0-9])"
-    r"|(?<![a-z0-9])(?:on|across)\s+(?:(?:all|any|both)\s+)?mobile\s+(?:devices?|phones?)(?![a-z0-9])"
-    r"|(?<![a-z0-9])(?:on|both)\s+mobile(?![\s\-]*[a-z0-9])"
-    r"|(?<![a-z0-9])(?:mobile\s*(?:and|&|/|\+)\s*desktop|desktop\s*(?:and|&|/|\+)\s*mobile)(?![a-z0-9])"
-    r"|[בו]{1,2}מובייל\s+ו(?:ב?מחשב|ב?דסקטופ)|(?:מחשב|דסקטופ)\s+ו[ב]?מובייל")
-_APP_WORD = re.compile(r"(?<![a-z0-9])app(?:lication)?s?(?![a-z0-9])|אפליקצי")
-_SENTENCE = re.compile(r"(?<=[.!?;•])\s+|\n+")
-
-
-def without_screen_words(text: str) -> str:
-    """The text without the words that only say which screens and browsers the product runs on."""
-    out = []
-    for sentence in _SENTENCE.split(str(text).lower()):
-        sentence = _BROWSER.sub(" ", sentence)
-        out.append(sentence if _APP_WORD.search(sentence) else _SCREEN.sub(" ", sentence))
-    return " ".join(out)
-
 
 def mobile_intent(text: str) -> bool:
     """True only for an explicit native-mobile request.
@@ -105,7 +76,7 @@ def mobile_intent(text: str) -> bool:
     explicit "<kind> app" phrase (MOBILE_APP_PHRASE: "אפליקציה לנייד", "smartphone app",
     "native app", "Flutter app" ...). Intake classification does not use these.
     """
-    low = " ".join(without_screen_words(text).split())
+    low = " ".join(str(text).lower().split())
     if _MOBILE_APP_PHRASE.search(low):
         return True
     return has_term(low, "android", "ios", "iphone", "ipad", "mobile", "app store", "play store",
@@ -118,81 +89,69 @@ _HUMAN_AGENT = re.compile(
     r"leasing|rental|shipping|customs|border|field|call[\s\-]+center|helpdesk|help[\s\-]+desk)[\s\-]+agents?(?![a-z0-9])")
 
 
-# An instruction to whoever builds ("use ... development agents to produce high-quality game assets") names OUR tools, not
-# what the product is. Only the agent words are cut, only from the part that says what to use, and only in a sentence that
-# opens by telling us to use something for making the deliverable (or names coding agents) and serves nobody by name.
-# Everything else stays: a visible "no price yet" is better than silently dropping what was asked.
-_TO_USE = re.compile(
-    r"^\W*(?:(?:please|also|you\s+(?:may|can|should)|feel\s+free\s+to)\s+)*(?:use|using|leverage|utili[sz]e|harness|employ)(?![a-z])"
-    r"|^\W*(?:(?:אפשר|מותר|תוכלו|כדאי)\s+)?(?:ל?השתמש|תשתמש|השתמשו|היעזר|תיעזר|להיעזר)")
-_FOR_THE_DELIVERABLE = re.compile(
-    r"(?<![a-z])to\s+(?:help\s+)?(?:produce|create|generate|build|develop|design|make|craft|deliver|achieve|ensure)\s+"
-    r"(?:(?!for\s)[\w\-]+[\s,]+){0,4}?(?:assets?|art|artwork|graphics|visuals?|animations?|sprites?|quality)(?![a-z])"
-    r"|(?<![a-z])to\s+(?:help\s+)?(?:produce|create|build|develop|design)\s+(?:the|this)\s+(?:game|site|website|app|product)(?![a-z])"
-    r"|(?:כדי|על\s+מנת|בשביל)\s+ל(?:ייצר|יצור|הפיק|בנות|עצב|פתח)\s+(?:את\s+)?(?:ה)?"
-    r"(?:נכסים|גרפיקה|אנימציות|איורים|משחק|אתר|אפליקציה|קוד)")
-_BUILDERS_AGENTS = re.compile(r"(?<![a-z])(?:development|developer|coding|dev)\s+agents?(?![a-z])|סוכני\s+(?:פיתוח|קוד)")
-_AGENT_WORDS = re.compile(r"(?<![a-z])(?:(?:ai|autonomous|development|developer|coding|dev)[\s\-]+)*(?:agents?|agentic)(?![a-z])"
-                          r"|סוכ(?:ן|ני)\s+(?:ai|פיתוח|קוד)", re.I)
-_SERVES_SOMEONE = re.compile(r"(?<![a-z])(?:customers?|clients?|users?|visitors?)(?![a-z])|לקוח|משתמש|מבקרים")
-
-
-def _without_builder_tools(sentence: str) -> str:
-    if not _TO_USE.search(sentence) or _SERVES_SOMEONE.search(sentence):
-        return sentence
-    purpose = _FOR_THE_DELIVERABLE.search(sentence)
-    if purpose:
-        return _AGENT_WORDS.sub(" ", sentence[:purpose.start()]) + sentence[purpose.start():]
-    return _BUILDERS_AGENTS.sub(" ", sentence)
-
-
-# "Efficient memory management" is how the program treats the machine's memory, not an agent that remembers -- unless the
-# same sentence says what is remembered.
-_MACHINE_MEMORY = re.compile(
-    r"(?<![a-z])(?:(?:gpu|ram|video|heap)\s+)?memory[\s\-]+"
-    r"(?:management|usage|use|footprint|leaks?|consumption|allocation|optimi[sz]ation|efficiency)(?![a-z])"
-    r"|(?<![a-z])(?:low|efficient|optimi[sz]ed)[\s\-]+memory(?![a-z])"
-    r"|ניהול\s+(?:ה)?זיכרון|צריכת\s+(?:ה)?זיכרון|שימוש\s+(?:יעיל|חסכוני)\s+בזיכרון")
-_REMEMBERS = re.compile(
-    r"(?<![a-z])(?:sessions?|conversations?|chats?|remembers?|previous|past|history|long[\s\-]+term|agent\s+memory)(?![a-z])"
-    r"|שיחות|שיחה|קודמ|היסטוריה|זוכר")
-
-
-def without_machine_memory(text: str) -> str:
-    return " ".join(s if _REMEMBERS.search(s) else _MACHINE_MEMORY.sub(" ", s) for s in _SENTENCE.split(str(text).lower()))
-
-
-# A game's own maps (a screen the player picks a world on) and a site's map are no maps integration. In a game, "map" is the
-# game's own unless the request also speaks of the real world.
-_DRAWN_MAP = re.compile(
-    r"(?<![a-z])(?:(?:world|level|stage|chapter|zone|mission|quest)[\s\-]+(?:selection|select)|selection|select|level|stage|"
-    r"over[\s\-]*world|mini|treasure|site|road|heat|texture|tile|normal|mind|bit)[\s\-]*maps?(?![a-z])"
-    r"|(?<![a-z])maps?[\s\-]+(?:selection|select)(?:[\s\-]+screen)?(?![a-z])"
-    r"|(?<![a-z])maps?\s+of\s+(?:the\s+)?(?:levels?|stages?|worlds|game)(?![a-z])"
-    r"|מפ(?:ה|ת)\s+(?:ה)?(?:עולם|עולמות|שלבים|משחק|בחירה|בחירת|אתר|אוצר)")
-_REAL_WORLD = re.compile(
-    r"(?<![a-z])(?:gps|google\s+maps?|mapbox|openstreetmap|geo[\s\-]*location|location|address|directions|navigat\w+|waze|"
-    r"real[\s\-]+(?:world|city|map|location|place)s?|branch(?:es)?|find\s+us|located|city|cities|town|neighbou?rhoods?|"
-    r"streets?|residents)(?![a-z])|(?<![א-ת])[בלמהו]{0,3}(?:עיר|שכונה|שכונות|רחוב|רחובות)(?![א-ת])|מיקום|סניפ|סניף|להגיע|ניווט|כתובת|הגעה|גוגל\s+מפ")
-
-
-def map_intent(text: str) -> bool:
-    """A real map of real places, not a screen the product draws. Read sentence by sentence (and line by line): a sentence
-    that names a real place keeps its map, whatever kind it is called."""
-    from .intake.families import is_game_request
-    game = is_game_request(" ".join(str(text).split()))
-    for sentence in _SENTENCE.split(str(text).lower()):
-        if _REAL_WORLD.search(sentence) and has_term(sentence, "gps", "map", "maps", "מפה", "מפות"):
-            return True
-        if not game and has_term(_DRAWN_MAP.sub(" ", sentence), "gps", "map", "maps", "מפה", "מפות"):
-            return True
-    return False
-
-
 def ai_agent_intent(text: str) -> bool:
-    """AI-agent product intent: not a human job title that contains 'agent', and not the agents we are told to build with."""
-    low = " ".join(" ".join(_without_builder_tools(s) for s in _SENTENCE.split(str(text).lower())).split())
+    """AI-agent product intent, not a human job title that contains 'agent'."""
+    low = " ".join(str(text).lower().split())
     if has_term(low, "ai agent", "ai assistant", "voice assistant", "virtual assistant", "assistant bot", "agentic", "autonomous agent", "chatbot",
                 "סוכן ai", "עוזר ai"):
         return True
     return has_term(_HUMAN_AGENT.sub(" ", low), "agent")
+
+
+# 2026-12-23, the owner's English game brief: the plan was locked on things nobody asked for. Phrase lists that try to
+# understand a request keep dropping real ones, so this cuts ONLY a few exact forms, one line at a time, from the text the
+# detectors read (the contract keeps every word). Anything else, however doubtful, is read as it was.
+_END = r"(?=\s*(?:$|[.!;]))"
+_ASSETS = r"(?:assets|artwork|art|graphics|animations)"
+_MADE = (rf"to\s+(?:produce|create|generate)\s+(?:the\s+)?(?:(?:high[\s\-]quality|quality|game)\s+){{0,2}}{_ASSETS}"
+         rf"(?:\s+and\s+(?:the\s+)?{_ASSETS})?(?:\s+for\s+the\s+game)?{_END}")
+_HE_MADE = rf"כדי\s+ל(?:ייצר|יצור|הפיק)\s+(?:נכסים|גרפיקה|אנימציות|איורים)(?:\s+(?:ו(?:אנימציות|איורים)|איכותיות|איכותית|איכותיים|למשחק))*{_END}"
+_USE = re.compile(r"^[\s\-*•]*(?:(?:please|you\s+may|you\s+can)\s+)?(?:use|leverage|utili[sz]e)(?![a-z])"
+                  r"|^[\s\-*•]*(?:השתמשו|תשתמשו|אפשר\s+להשתמש)", re.I)
+_ASSETS_BEING_MADE = re.compile(rf"(?<![a-z]){_MADE}|{_HE_MADE}", re.I)
+_CODING_AGENTS = re.compile(r"(?<![a-z])(?:development|coding)\s+agents(?![a-z])|סוכני\s+(?:פיתוח|קוד)", re.I)
+_TOOL_AGENTS = re.compile(r"(?<![a-z])(?:(?:ai|development|coding)\s+)?agents?(?![a-z])|סוכ(?:ן|ני)\s+(?:ai|פיתוח|קוד)", re.I)
+_CLEAR_FORMS = (
+    # the machine's memory: named as efficient or low, ending there, and no agent in the sentence
+    re.compile(r"(?<![a-z])(?:efficient|optimi[sz]ed|low)\s+memory\s+(?:management|usage|footprint|consumption)"
+               r"(?=\s*(?:$|[.,!;]|and\s+(?:low\s+)?(?:memory|performance|loading)))"
+               r"|ניהול\s+זיכרון\s+יעיל(?=\s*(?:$|[.,!;]))", re.I),
+    # the screen a world or a level is picked on
+    re.compile(r"(?<![a-z])(?:world|level|stage)[\s\-]+(?:(?:selection|select)[\s\-]+)?maps?(?![a-z])(?!\s+(?:of|for)(?![a-z]))"
+               r"|מפת\s+(?:ה)?(?:עולמות|שלבים)", re.I),
+    # the browser it runs in, and on-screen controls
+    re.compile(r"(?<![a-z])(?:in|on)\s+(?:a\s+|the\s+|any\s+|all\s+)?(?:mobile|smartphone|desktop)(?:\s+and\s+(?:mobile|desktop))?"
+               r"\s+(?:web\s+)?browsers?(?![a-z])(?!\s+app)"
+               r"|^[\s\-*•]*(?:platform\s*:\s*)?(?:mobile|smartphone|desktop)\s+(?:web\s+)?browsers?" + _END +
+               r"|(?<![a-z])mobile[\s\-]+(?:friendly|controls)(?![a-z])"
+               r"|בדפדפן\s+(?:ה)?(?:מובייל|נייד)", re.I),
+)
+# "Map: no" / "סוכן AI: לא" is a refusal, whatever the label's words would ask for
+_REFUSED = re.compile(r"^[\s\-*•]*(?:maps?|android(?:\s+app)?|ios(?:\s+app)?|ai\s+agents?|multiplayer|מפה|מפות|"
+                      r"אפליקציה\s+לאנדרואיד|אנדרואיד|סוכן\s+ai|רב\s+משתתפים)\s*:\s*(?:no|none|לא|אין)\s*[.,;]?\s*$", re.I)
+
+
+def _cut_line(line: str) -> str:
+    if _REFUSED.match(line):
+        return ""
+    parts = re.split(r"(?<=[.!?;])(\s+)", line)
+    for n in range(0, len(parts), 2):
+        sentence = parts[n]
+        if _USE.search(sentence):
+            sentence = _CODING_AGENTS.sub(" ", sentence)
+            made = _ASSETS_BEING_MADE.search(sentence)
+            if made:
+                sentence = _TOOL_AGENTS.sub(" ", sentence[:made.start()]) + sentence[made.start():]
+        memory, *screens = _CLEAR_FORMS
+        if not re.search(r"(?<![a-z])agents?(?![a-z])|סוכן", sentence, re.I):
+            sentence = memory.sub(" ", sentence)
+        for form in screens:
+            sentence = form.sub(" ", sentence)
+        parts[n] = sentence
+    return "".join(parts)
+
+
+def without_non_requests(prompt: str) -> str:
+    """The request without the exact forms above, line by line. The server's brief block and what follows it stay."""
+    head, marker, block = str(prompt).partition("--- Approved project brief")
+    return "\n".join(_cut_line(line) for line in head.split("\n")) + marker + block

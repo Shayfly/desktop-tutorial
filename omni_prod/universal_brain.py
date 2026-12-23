@@ -50,7 +50,7 @@ class OmniUniversalBrain:
 
     def decide(self, prompt: str, *, target_markets: tuple[str, ...] = ('US', 'EU', 'IL'), semantic_decisions=(),
                full_prompt: str | None = None, lines: str | None = None) -> BrainDecision:
-        plan = self.planner.plan(lines or prompt)    # with its lines: the map and screen readers are per sentence
+        plan = self.planner.plan(prompt)
         agents = plan_team(
             target='web', has_ui=True,
             has_mobile=('android' in plan.targets or 'ios' in plan.targets),

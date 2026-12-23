@@ -1,12 +1,11 @@
 """2026-12-23, the owner's own English game brief: the plan screen locked the build with "a capability has no price: an
-extra capability". Four readings asked for things nobody asked for: an instruction to the builder ("use ... development
-agents to produce ... assets") read as an AI-agent product, "Efficient memory management" as agent memory, "World
-selection map" (a game screen) as a maps integration, "Mobile browser" as an Android app. Each is read here through the
-real ProductArchitect().compile, beside the real requests the same words must still make."""
+extra capability". Only a few exact forms are cut from what the detectors read (intent_terms.without_non_requests): the
+coordinating session's two reviews showed that anything cleverer drops real requests. Everything else is read as before."""
 import unittest
 
 from omni_prod import build_readiness as R
 from omni_prod.capability_registry import CapabilityRegistry
+from omni_prod.intent_terms import without_non_requests
 from omni_prod.product_architect import ProductArchitect
 
 AGENT = 'Use all available AI models, creative tools, animation systems, and development agents to produce high-quality game assets.'
@@ -23,110 +22,62 @@ def compiled(prompt):
 
 def extra(prompt):
     keys, integrations = compiled(prompt)
-    return {k for k in keys if k.startswith(('ai.', 'integration.', 'target.')) and k != 'target.web'}, integrations
+    return {k for k in keys if k.startswith(('ai.', 'integration.', 'target.', 'game.')) and k != 'target.web'}, integrations
 
 
-class BuilderInstructionsAndGameScreensAreNotCapabilities(unittest.TestCase):
-    def assert_nothing_extra(self, sentence):
-        self.assertEqual(extra(GAME + sentence), (set(), set()), sentence)
+class TheBriefsFourForms(unittest.TestCase):
+    def assert_nothing_extra(self, prompt):
+        self.assertEqual(extra(prompt), (set(), set()), prompt)
 
     def test_instruction_to_use_development_agents(self):
-        for sentence in (AGENT,
-                         'You may use AI agents to create the artwork and animations.',
-                         'Please leverage coding agents.',
-                         'השתמשו בכל מודל ובסוכן AI כדי לייצר גרפיקה ואנימציות איכותיות.'):
-            self.assert_nothing_extra(sentence)
+        for sentence in (AGENT, 'You may use AI agents to create the artwork and animations.',
+                         'Please leverage coding agents.', 'השתמשו בסוכן AI כדי לייצר גרפיקה ואנימציות איכותיות.'):
+            self.assert_nothing_extra(GAME + sentence)
 
-    def test_technical_memory_management(self):
-        self.assert_nothing_extra(MEMORY)
-        keys, _ = compiled('Build an AI agent for our support team. Efficient memory management and low memory usage.')
-        self.assertIn('target.agent', keys)
-        self.assertNotIn('ai.agent.memory', keys)
+    def test_memory_and_screens(self):
+        for sentence in (MEMORY, MAP, 'A level map.', MOBILE, 'Mobile-friendly, with mobile controls.',
+                         'Runs on mobile and desktop browsers.', 'Platform:\nMobile browser'):
+            self.assert_nothing_extra(GAME + sentence)
 
-    def test_game_screen_map(self):
-        for sentence in (MAP, 'A level map and a mini-map.', 'The game has a map.', 'מפת עולמות לבחירת שלב.'):
-            self.assert_nothing_extra(sentence)
-        self.assertEqual(extra('A website for our studio with a clear site map and a product roadmap.'), (set(), set()))
+    def test_the_whole_brief_in_lines(self):
+        self.assert_nothing_extra(GAME + '\n- ' + '\n- '.join((AGENT, MEMORY, MAP, MOBILE)))
 
-    def test_mobile_browser_is_a_screen(self):
-        for sentence in (MOBILE, 'Mobile-friendly, with mobile controls.', 'Works on mobile and desktop.',
-                         'Runs in Android and iOS browsers.', 'A mobile web app.', 'Test it in desktop browsers.',
-                         'שיעבוד טוב בדפדפן במובייל.'):
-            self.assert_nothing_extra(sentence)
-        self.assertEqual(extra('Our web app must work in a mobile browser.'), (set(), set()))
+    def test_a_refusal_written_as_a_label(self):
+        self.assert_nothing_extra('A booking site for my salon.\nMultiplayer: no\nMap: no\nAndroid app: no\nAI agent: no')
+        self.assert_nothing_extra('אתר למספרה שלי\nמפה: לא\nאפליקציה לאנדרואיד: לא\nסוכן AI: לא')
+        self.assert_nothing_extra('A booking site for my salon. There is no iPhone or\nAndroid app')
 
-    def test_the_whole_brief(self):
-        self.assert_nothing_extra(' '.join((AGENT, MEMORY, MAP, MOBILE)))
+    def test_the_contract_keeps_every_word(self):
+        brief = GAME + AGENT + '\nMap: no'
+        self.assertEqual(ProductArchitect().compile(brief, project_id='p', contract_version=1).prompt, brief)
 
 
-class RealRequestsStillCount(unittest.TestCase):
-    def test_an_ai_agent_product(self):
-        for prompt in ('Build me an AI agent that answers customers and has long-term memory.',
-                       'אני רוצה סוכן AI שעונה ללקוחות, עם זיכרון לשיחות קודמות.'):
-            keys, _ = compiled(prompt)
-            self.assertLessEqual({'target.agent', 'ai.agent.tools', 'ai.agent.memory'}, keys, prompt)
-        self.assertIn('target.agent', compiled('Use an AI agent to make the site chat with visitors.')[0])
-        self.assertIn('target.agent', compiled('Use an AI agent to create code reviews for my developers.')[0])
-        self.assertIn('target.agent', compiled('Use an AI agent to answer our customers on the site.')[0])
-        self.assertIn('target.agent', compiled(AGENT + ' The product is an AI agent for players.')[0])
-
-    def test_a_map(self):
-        for prompt in ('A website for my cafe with a map showing our location.',
-                       'אתר למספרה עם מפה והוראות הגעה.',
-                       'A game shop site with a map showing our branches.',
-                       GAME + 'Players walk in their real neighbourhood using GPS and a map.'):
-            keys, integrations = compiled(prompt)
-            self.assertIn('integration.maps', keys, prompt)
-            self.assertIn('maps', integrations, prompt)
-
-    def test_a_desktop_program(self):
-        self.assertIn('target.desktop.source', compiled('A desktop app for my accounting.')[0])
-
-    def test_an_android_app(self):
-        for prompt in ('Build an Android app for booking haircuts.',
-                       'A mobile app for our club, and it also has a mobile browser version.',
-                       'Build an app for mobile devices that tracks workouts.',
-                       'אפליקציה לאנדרואיד לניהול משימות.'):
-            self.assertIn('target.android.source', compiled(prompt)[0], prompt)
+# The reviews' sentences: none may be touched, so each is read exactly as it was before this change.
+DOUBTFUL = (
+    'Use a chatbot to build the website chat that answers customers', 'השתמשו בסוכן AI כדי לייצר גרפיקה ללקוחות לפי בקשה',
+    'Use an AI agent to create graphics for shop owners.', 'Use an AI agent to answer patients.',
+    'השתמשו בסוכן AI כדי לייצר סיפורים לילדים', 'Use an AI agent to make the site chat with visitors.',
+    'Build an AI agent with memory management across sessions', 'An AI agent with efficient memory of customer preferences',
+    'An AI agent with memory management for each customer', 'סוכן AI עם ניהול זיכרון לכל לקוח',
+    'אני רוצה סוכן AI לעסק עם שימוש בזיכרון של שיחות קודמות',
+    'Visitors explore a map of Tel Aviv', 'אתר עם מפה של תל אביב', 'A heat map of house prices in Israel',
+    'Map locations for my real estate listings', 'A road map of hiking trails', 'A crime heat map of the city for residents',
+    'משחק חיפוש מטמון בעיר עם מפה', 'Players walk around Tel Aviv on a real city map', 'Users select maps of neighbourhoods',
+    'A level map of the parking garage', 'A fitness tracker for mobile devices', 'An Android browser app that blocks ads',
+    'אני רוצה דפדפן לאנדרואיד', 'Build a mobile browser with an ad blocker', 'A desktop app for my accounting.',
+    'Use development tools and build an AI agent that answers customers',
+)
 
 
-class WhenUnsureTheRequestIsKept(unittest.TestCase):
-    """The coordinating session's review of ff66e373: cuts that dropped what was asked. A visible lock is better."""
+class DoubtfulRequestsAreUntouched(unittest.TestCase):
+    def test_reviewed_sentences(self):
+        for sentence in DOUBTFUL:
+            self.assertEqual(without_non_requests(sentence), sentence)
 
-    def test_a_bulleted_brief(self):
-        brief = GAME + '\n- ' + '\n- '.join(s.rstrip('.') for s in (AGENT, MEMORY, MAP, MOBILE))
-        self.assertEqual(extra(brief), (set(), set()))
-        # joined into one line, the next line's users would speak for the instruction
-        self.assertEqual(extra('Use development agents to produce high-quality assets\nUsers see a leaderboard'), (set(), set()))
-
-    def test_a_request_on_the_line_after_an_instruction(self):
-        for first in ('Use development agents to produce high-quality assets', AGENT):
-            keys, _ = compiled(first + '\nBuild an AI agent that answers customers')
-            self.assertIn('target.agent', keys, first)
-
-    def test_an_instruction_that_names_who_it_serves(self):
-        for prompt in ('Use a chatbot to build the website chat that answers customers',
-                       'השתמשו בסוכן AI כדי לייצר גרפיקה ללקוחות לפי בקשה',
+    def test_a_request_beside_an_instruction(self):
+        for prompt in ('Use development agents to produce high-quality assets\nBuild an AI agent that answers customers',
                        'Use development agents to create quality code and an AI agent for the game.'):
             self.assertIn('target.agent', compiled(prompt)[0], prompt)
-
-    def test_agent_memory(self):
-        for prompt in ('Build an AI agent with memory management across sessions',
-                       'אני רוצה סוכן AI לעסק עם שימוש בזיכרון של שיחות קודמות'):
-            self.assertIn('ai.agent.memory', compiled(prompt)[0], prompt)
-
-    def test_maps_of_real_places(self):
-        for prompt in ('A crime heat map of the city for residents', 'משחק חיפוש מטמון בעיר עם מפה',
-                       GAME + 'Players walk around Tel Aviv on a real city map',
-                       'A site where users select maps of neighbourhoods'):
-            keys, integrations = compiled(prompt)
-            self.assertIn('integration.maps', keys, prompt)
-            self.assertIn('maps', integrations, prompt)
-
-    def test_mobile_products(self):
-        for prompt in ('A fitness tracker for mobile devices', 'An Android browser app that blocks ads',
-                       'אני רוצה דפדפן לאנדרואיד'):
-            self.assertIn('target.android.source', compiled(prompt)[0], prompt)
 
 
 class TheBlockedMessageNamesTheItem(unittest.TestCase):
