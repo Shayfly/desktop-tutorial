@@ -5,7 +5,7 @@
  "reason": "The owner approved turning the reviewer's returns on for his account (2026-12-23), so the test that write-env.sh does not name OMNI_GAME_PLAYTEST_RETURNS no longer holds. The check that deploy-worker.yml does not set it stays, under the name test_only_the_worker_host_turns_it_on; the value in write-env.sh is held by a new test in tests/test_game_worker_host.py and by controls NC31 to NC33.",
  "pr": "935",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: waits for a separate review"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head c9526172 (2026-12-23)."
 }
