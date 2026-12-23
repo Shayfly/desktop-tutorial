@@ -459,6 +459,7 @@ class ArtResult:
     motions: dict = field(default_factory=dict)      # role -> {motion: {path, frames, fw, fh, fps, loop}}: the strips cut from Google's videos (game_motion; only with OMNI_GAME_VIDEO=on)
     live: dict = field(default_factory=dict)         # stage index -> path of the MP4 loop of that stage's background (game_motion)
     video_done: set = field(default_factory=set)     # (role, motion) and ('stage', n) already asked in this build (game_motion): never asked again
+    video_seconds: float = 0.0                       # the video time this build has used, over all its rounds (game_motion.draw_videos' budget_s is for all of them)
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
     look: str | None = None                          # the look of every picture of this game (game_look), None: STYLE
     english: str = ''                                # the game's description in English, translated once

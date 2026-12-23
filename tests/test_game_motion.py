@@ -162,7 +162,7 @@ class FakeVideo:
         self.calls, self.bad, self.price, self.timeouts = [], bad or {}, Decimal(price), {}
         self._walk, self._loop = mp4_of(walking()), mp4_of([scene(i, 24) for i in range(24)] + [scene(0, 24)])
 
-    def __call__(self, studio, *, role, first_frame, description, seconds, last_frame=None, references=(), resolution=None, aspect_ratio='16:9', shows_person, consent=None):
+    def __call__(self, studio, *, role, first_frame, description, seconds, last_frame=None, references=(), resolution=None, aspect_ratio='16:9', shows_person, consent=None, may_buy=None, wait=True):
         from types import SimpleNamespace
         self.calls.append({'role': role, 'prompt': description, 'seconds': seconds, 'ratio': aspect_ratio, 'last': last_frame is not None, 'refs': len(references), 'person': shows_person, 'consent': consent,
                            'first': first_frame})

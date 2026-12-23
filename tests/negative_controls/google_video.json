@@ -730,7 +730,10 @@
     "tests/test_google_video.py::test_the_nightly_self_test_buys_no_clip_on_the_owners_account"
    ],
    "expect_failed": [
-    "test_the_nightly_self_test_buys_no_clip_on_the_owners_account"
+    "test_the_nightly_self_test_buys_no_clip_on_the_owners_account[nightly]",
+    "test_the_nightly_self_test_buys_no_clip_on_the_owners_account[no_quote]",
+    "test_the_nightly_self_test_buys_no_clip_on_the_owners_account[empty_quote]",
+    "test_the_nightly_self_test_buys_no_clip_on_the_owners_account[unreadable_quote]"
    ]
   }
  ]

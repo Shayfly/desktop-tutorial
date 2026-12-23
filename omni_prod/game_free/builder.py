@@ -338,7 +338,12 @@ def _progress_of(gateway):
     return call if callable(call) else (lambda: None)
 
 
-def _ensure_videos(state: 'FreeState', progress=None):
+def _video_limits(gateway) -> dict:
+    """What holds the video step inside the build: its stop check and the time it may take (set on the gateway by build_control.install)."""
+    return {'time_left': getattr(gateway, 'optional_time_left', None), 'stop': getattr(gateway, 'stop_check', None)}
+
+
+def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
@@ -347,8 +352,10 @@ def _ensure_videos(state: 'FreeState', progress=None):
     plan = state.art_plan
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress)
+                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop)
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)                  # the owner's stop and the build's time limit are the build's, not the step's
         import logging
         logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
         state.art.report.setdefault('video', {})['error'] = f'{type(exc).__name__}: {str(exc)[:300]}'
@@ -540,7 +547,7 @@ class FreeGenerator:
         _ensure_sprites(self.state)
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
-        _ensure_videos(self.state, _progress_of(self.gateway))
+        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
         return _patch(self.state, got)
 
 
@@ -562,7 +569,7 @@ class FreeRepairer:
             'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])}))
         _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
         _stop_on_art_failure(self.state)
-        _ensure_videos(self.state, _progress_of(self.gateway))
+        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
         return _patch(self.state, got)
 
 

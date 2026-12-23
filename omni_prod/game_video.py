@@ -33,7 +33,8 @@ WAIT_SECONDS, POLL_SECONDS, STATUS_FAILURES = 900, 10.0, 5
 
 
 class VideoError(RuntimeError):
-    """`code`: input | consent | no_price | cap | spend_disabled | refused | rate_limited | unknown_outcome | failed | timeout | unusable.
+    """`code`: input | consent | no_price | cap | spend_disabled | refused | rate_limited | unknown_outcome | failed | timeout | unusable | held
+    (`may_buy` refused the purchase: nothing was asked).
     Only after `refused` and `rate_limited` may the same role be asked again as a new request; `timeout` and `unusable` ask again
     for the SAME paid clip; `unknown_outcome` and `failed` close the role.
     `data`: the bytes of a clip that came and did not pass the check (cut, or not an MP4). They are never a result."""
@@ -165,12 +166,28 @@ def _wait(studio: Studio, handle):
         studio.sleep(POLL_SECONDS)
 
 
+def _collect_only(studio: Studio, handle):
+    """One status read, no waiting: the clip is taken when it is ready, and left (paid, in the journal) when it is not."""
+    from .providers.google_video import GoogleVideoRefused
+    try:
+        state = studio.provider.poll(handle)
+    except GoogleVideoRefused as exc:
+        raise VideoError('timeout', f'{exc}; the clip is paid and in the build journal') from None
+    if state.status == 'SUCCEEDED':
+        return
+    if state.terminal:
+        raise VideoError('failed', f'Google ended the clip as {state.error_code}: {state.error_message}')
+    raise VideoError('timeout', 'the clip is not ready yet; it is paid and in the build journal')
+
+
 def make_clip(studio: Studio, *, role: str, first_frame, description: str, seconds: int, last_frame=None, references=(),
-              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool, consent: str | None = None) -> Clip:
+              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool, consent: str | None = None, may_buy=None, wait: bool = True) -> Clip:
     """One clip. `first_frame`, `last_frame` and each of `references` (at most 6) are (bytes, mime) of a PNG, JPEG or WebP.
     3 to 15 whole seconds, or 3 to 10 with a last frame; the same picture first and last asks for a seamless loop.
     `resolution` None is the one of the build (`studio.resolution`); 720p, 1080p and 4k have a price. 16:9 or 9:16.
     Two threads may ask for different roles at the same time.
+    `may_buy` is asked right before a NEW paid request and returns '' or why not (code `held`); a clip already bought is never asked about.
+    `wait` False: a clip that is not ready now is left for later.
     `shows_person` has no default: True when a picture shows a real person or was drawn from a photo of one, and then `consent` is required."""
     from .capabilities import CapabilityRequirement
     from .providers.google_video import CAPABILITY
@@ -190,6 +207,9 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
         handle = provider.stored(key)
         reused = handle is not None
         if not reused:
+            held = may_buy() if may_buy is not None else ''
+            if held:
+                raise VideoError('held', held)
             try:
                 quoted = provider.quote(requirement).maximum_cost_usd
             except RuntimeError as exc:         # GoogleVideoRefused: the price is unknown
@@ -197,7 +217,7 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
             handle = provider.submit(requirement, idempotency_key=key)
         else:
             quoted = provider.journal.priced_at(key)
-        _wait(studio, handle)
+        (_wait if wait else _collect_only)(studio, handle)
         artifact = (result := provider.collect(handle)).artifacts[0]
     except VideoError:
         raise

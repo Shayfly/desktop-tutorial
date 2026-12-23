@@ -151,6 +151,12 @@ class BuildControl:
         """Seconds before the hard stop (stop_at_seconds), which is what ends a build whatever it is doing."""
         return self.stop_at_seconds - self.elapsed()
 
+    def room_for_optional_work(self) -> float:
+        """Seconds a long optional step (the game's videos) may still take: the time left, less the room of ONE repair round and of the judging
+        after the last repair may start. Both are stop_at_seconds - repair_until_seconds, the room these constants already keep behind the
+        last repair (owner's staged build: 2 x 900 s, so the step ends by the 60th of the 90 minutes and a repair can still start and be judged)."""
+        return self.time_left() - 2 * (self.stop_at_seconds - self.repair_until_seconds)
+
     def log_stopped_in_a_model_step(self) -> None:
         """Review of #720 (A, N1): the router ends the build when the stop time cuts a model's answer (BuildDeadline);
         the live log says so in the owner's words, as checkpoint() does for a stop between steps."""
@@ -276,6 +282,8 @@ def install(engine, gateway, control: BuildControl):
         gateway.time_left = control.time_left       # review of #645 (S2): a stream never outlives the build's stop time
         gateway.on_progress = control.progress      # the owner 2026-12-12: a streamed byte is progress
         gateway.on_build_stop = control.log_stopped_in_a_model_step
+        gateway.stop_check = control.checkpoint     # a step that buys for minutes asks before each paid request (the game's videos)
+        gateway.optional_time_left = control.room_for_optional_work
     if getattr(engine, 'executor', None) is not None:
         engine.executor = ControlledExecutor(engine.executor, control)
     # the repair loop asks before each round (autonomous_core): a build that is out of time stops repairing and is

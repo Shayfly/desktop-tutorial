@@ -663,6 +663,10 @@ def room_chars(art, limit: int | None = None) -> int:
 _CUT_LOCK = threading.Lock()          # one clip is cut at a time: three loops decoded together held 978 MB; the waits for Google stay parallel
 
 
+CLIP_START_S = 120.0    # no new clip is bought with less video time left: a clip bought then would mostly not be back in time (an estimate; the ordinary simulated build takes some 74 s a clip)
+COLLECT_S = 180.0       # a round with no video time left takes the clips already bought that are ready (one status read each, no waiting) and cuts them, for at most this long (an estimate)
+
+
 def _journal_spent(studio):
     """What the build has spent on Google so far (pictures and video together), from the durable journal that holds the cap (game_video.budget_journal), or None when the studio has none."""
     try:
@@ -672,14 +676,18 @@ def _journal_spent(studio):
 
 
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
-                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None) -> None:
+                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
     within `budget_s` is REPORTED (art.report['motions_failed'] / ['live_failed']) with its reason and is NEVER replaced by a drawing or by code; what the character does then is the owner's
     decision (one place: `_after_refusal`). What came back in time is kept. The money is the provider's: the cap error stops every later clip. Without a video tool nothing is asked
     (art.report['video']['blocked']): a clip paid for and then unreadable is the worst case. `shows_person`: a callable (role, kind) -> bool for a picture that shows a real person
-    (or was drawn from a photo of one), with `consent`."""
+    (or was drawn from a photo of one), with `consent`.
+    TIME: `budget_s` is the video time of the WHOLE build, over all its rounds (art.video_seconds). `time_left`: a callable, the seconds the build can give this step now
+    (BuildControl.room_for_optional_work). With less than CLIP_START_S of either, nothing new is bought: the clips already bought that are ready are collected.
+    `stop`: BuildControl.checkpoint. It is asked before each new paid request and at every tick; when it raises, nothing more is bought, what came back is kept
+    and reported, and its exception leaves this call."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     english = art.english or 'a 2D game'
     rep = art.report
@@ -733,23 +741,50 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         else:
             rep['video']['nothing_to_ask'] = True          # every clip of the plan is already made or refused: a round with nothing left to ask is not a warning to the customer (review of #905, S2)
         return
-    stop = {'cap': None}
+    capped = {'cap': None}
     lock = threading.Lock()
+    floor = min(CLIP_START_S, budget_s / 10)
+    allowed = budget_s - art.video_seconds
+    if callable(time_left):
+        allowed = min(allowed, time_left())
+    collect = allowed < floor
+    started = time.monotonic()
+    until = started + (COLLECT_S if collect else allowed)
+    halted: list = []
+
+    def stopped() -> bool:
+        with lock:                      # one thread asks at a time, and after the first refusal no one asks again (the live log says "stopped" once)
+            if not halted and callable(stop):
+                try:
+                    stop()
+                except BaseException as exc:        # noqa: BLE001 -- re-raised below, on the calling thread
+                    halted.append(exc)
+            return bool(halted)
+
+    def may_buy() -> str:
+        if stopped():
+            return 'the build was stopped: no new clip is bought'
+        if collect or until - time.monotonic() < floor:
+            return f'the video time of this build is used up (under {floor:.0f} s are left): no new clip is bought'
+        return ''
+
+    if stopped():
+        raise halted[0]
 
     def ask(**kw):
         for attempt in range(RETRIES + 1):
             try:
-                return make_clip(studio, **kw)
+                return make_clip(studio, may_buy=may_buy, wait=not collect, **kw)
             except ProviderError as exc:
-                if exc.code in RETRY_CODES and attempt < RETRIES:
+                if exc.code in RETRY_CODES and attempt < RETRIES and not collect:
                     continue
                 raise
 
     def one(job):
         what, key, kind, extra = job
         clip = None
-        if stop['cap']:
-            return job, 'skipped', stop['cap'], None
+        if capped['cap']:
+            return job, 'skipped', capped['cap'], None
         try:
             if what == 'motion':
                 role, motion = key, extra
@@ -774,8 +809,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         except ProviderError as exc:
             if exc.code == 'cap':
                 with lock:
-                    stop['cap'] = f'{exc.code}: {exc.reason}'
-            return job, 'cap' if exc.code == 'cap' else 'failed', f'{exc.code}: {exc.reason}'[:300], clip
+                    capped['cap'] = f'{exc.code}: {exc.reason}'
+            return job, {'cap': 'cap', 'held': 'skipped'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
@@ -792,11 +827,11 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             rep['video']['clips'] += 1
         if outcome not in ('skipped', 'timeout'):
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
+        bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # one entry per clip, this round's; one that came back is no longer a failure
         if outcome != 'ok':
             bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
             _after_refusal(art, what, key, extra)
             return
-        bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # a clip that came back is no longer a failure of an earlier round
         facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
@@ -811,23 +846,31 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 
 
     tick = progress if callable(progress) else (lambda: None)
-    pending, until = set(futures), time.monotonic() + budget_s
+    pending = set(futures)
     order = {f: i for i, f in enumerate(futures)}
     try:
         tick()
-        while pending and time.monotonic() < until:
+        while pending and not stopped() and time.monotonic() < until:
             got, pending = wait(pending, timeout=min(PROGRESS_EVERY_S, max(0.0, until - time.monotonic())), return_when=FIRST_COMPLETED)
             for f in sorted(got, key=order.__getitem__):          # in the order the clips were planned, whatever the order they came back in
                 absorb(*f.result())          # each clip that came back is kept in the game at once: a stop or a retry later does not cut it again
             tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
+        late = 'the build was stopped' if halted else f'not back within {until - started:.0f} s'
         for f in sorted(pending, key=order.__getitem__):
-            absorb(futures[f], 'timeout', f'not back within {budget_s:.0f} s: what the provider may still have charged is in the build journal', None)
+            if f.done():
+                absorb(*f.result())
+            else:
+                absorb(futures[f], 'timeout', f'{late}: what the provider may still have charged is in the build journal', None)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+        if not collect:
+            art.video_seconds += time.monotonic() - started
     rep['video']['quoted_usd'] = str(spent['total'])
     spent = _journal_spent(studio)
     if spent is not None:
         rep['video']['build_spent_usd'] = str(spent)            # the journal's own sum (pictures and video): the report above is what this process saw, this is what was charged
+    if halted:
+        raise halted[0]
 
 
 def _after_refusal(art, what, key, extra) -> None:

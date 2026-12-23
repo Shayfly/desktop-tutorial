@@ -97,7 +97,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "                    stop['cap'] = f'{exc.code}: {exc.reason}'",
+     "old": "                    capped['cap'] = f'{exc.code}: {exc.reason}'",
      "new": "                    pass"
     }
    ],
@@ -262,8 +262,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "                if exc.code in RETRY_CODES and attempt < RETRIES:",
-     "new": "                if False and exc.code in RETRY_CODES and attempt < RETRIES:"
+     "old": "                if exc.code in RETRY_CODES and attempt < RETRIES and not collect:",
+     "new": "                if False and exc.code in RETRY_CODES and attempt < RETRIES and not collect:"
     }
    ],
    "targets": [
@@ -330,8 +330,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "        for f in sorted(pending, key=order.__getitem__):\n            absorb(futures[f], 'timeout',",
-     "new": "        for f in ():\n            absorb(futures[f], 'timeout',"
+     "old": "        for f in sorted(pending, key=order.__getitem__):\n            if f.done():",
+     "new": "        for f in ():\n            if f.done():"
     }
    ],
    "targets": [
@@ -1147,8 +1147,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "held_chars=_photo_chars(state), progress=progress)",
-     "new": "held_chars=_photo_chars(state))"
+     "old": "held_chars=_photo_chars(state), progress=progress, ",
+     "new": "held_chars=_photo_chars(state), "
     }
    ],
    "targets": [
@@ -1181,7 +1181,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        _progress_of(self.gateway)()\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway))",
+     "old": "        _progress_of(self.gateway)()\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))",
      "new": "        _progress_of(self.gateway)()\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state)"
     }
    ],
@@ -1198,7 +1198,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "only for a NEW role\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway))",
+     "old": "only for a NEW role\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))",
      "new": "only for a NEW role\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state)"
     }
    ],
@@ -1224,6 +1224,40 @@
    ],
    "expect_failed": [
     "test_a_clip_that_never_comes_back_does_not_take_the_build_with_it"
+   ]
+  },
+  {
+   "id": "GV83",
+   "what": "the video time is per round again, not one time for the whole build: a hanging provider eats the 90 minutes round after round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    allowed = budget_s - art.video_seconds\n",
+     "new": "    allowed = budget_s\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_provider_that_never_answers_leaves_the_build_inside_its_90_minutes_and_pays_once"
+   ],
+   "expect_failed": [
+    "test_a_provider_that_never_answers_leaves_the_build_inside_its_90_minutes_and_pays_once[10]"
+   ]
+  },
+  {
+   "id": "GV84",
+   "what": "the builder hands the video step no stop check: clips are bought after the owner pressed Stop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'stop': getattr(gateway, 'stop_check', None)}",
+     "new": "'stop': None}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_stop_pressed_before_the_video_step_buys_no_clip"
+   ],
+   "expect_failed": [
+    "test_stop_pressed_before_the_video_step_buys_no_clip"
    ]
   }
  ]
