@@ -648,6 +648,33 @@ def art_description(request: str, *, limit: int = MAX_DESCRIPTION_CHARS) -> str:
     return text if len(text) <= limit else text[:limit].rsplit(' ', 1)[0]
 
 
+GAME_ENGLISH_CHARS = 1500        # the English line of a game: a whole brief fits (the 400 of a web picture stopped the owner's game, 2026-12-23)
+
+
+def game_english(description: str, *, translate) -> str:
+    """The game's English line, which opens every request for a picture or a clip. A long brief is shortened, never a reason to stop the build.
+    An answer that cannot be used (a Hebrew word left in it, or nothing said) is asked for once more; then the words that are not English
+    are taken out of it, and only an answer that still describes no picture stops the build. A model that did not answer at all is raised as
+    it is: the router has already tried its other models."""
+    from .image_prompt import ImagePromptError, without_foreign_words
+    said: list[str] = []
+
+    def heard(text: str) -> str:
+        said.append(translate(text))
+        return said[-1]
+
+    def line(how) -> str:
+        return english_for({'subject': description}, translate=how, store=None, key='', room=GAME_ENGLISH_CHARS)
+    for attempt in (1, 2):
+        try:
+            return line(heard)
+        except ImagePromptError as exc:
+            if getattr(exc, 'translation_failed', False) or not said:
+                raise
+            logging.getLogger(__name__).warning('GAME_ENGLISH_ANSWER_UNUSABLE attempt=%d: %s', attempt, exc)
+    return line(lambda _: without_foreign_words(said[-1]))
+
+
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
              ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
@@ -655,7 +682,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
     not a failure: the photo is not sent, and the report says so."""
     if not 0 <= stages <= STAGES:
         raise ValueError(f'stages is 0 to {STAGES}')
-    english = english_for({'subject': description}, translate=translate, store=None, key='')
+    english = game_english(description, translate=translate)
     out = ArtResult(english=english, look=look, char_room=char_room)
     rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
                         'cap': {'max_images': MAX_IMAGES, 'counted': 0},

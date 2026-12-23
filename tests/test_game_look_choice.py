@@ -258,7 +258,7 @@ def test_after_a_change_of_look_every_picture_says_the_approved_look_decides(mon
     from omni_prod.image_prompt import SYSTEM
     request = request_of(ARCADE_THEN_REALISTIC, None, REALISTIC)
     prompts, calls = drawn(monkeypatch, request)
-    assert 'ארקייד' in calls[0]['user'] and calls[0]['system'] == SYSTEM + GLC.TRANSLATOR_RULE          # the old words are in what is translated: the translation is told to leave the style out
+    assert 'ארקייד' in calls[0]['user'] and calls[0]['system'] == SYSTEM + GLC.GAME_RULE + GLC.TRANSLATOR_RULE          # the old words are in what is translated: the translation is told to leave the style out
     assert len(prompts) > 2
     for p in prompts:
         assert STUCK in p and LOOKS['realistic-3d']['style'] in p.splitlines()[0]
@@ -269,14 +269,14 @@ def test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing(monkeypatch
     prompts, calls = drawn(monkeypatch, request_of([ARCADE_THEN_REALISTIC[0], 'בלי ארקייד'], None, {'value': 'usual', 'evidence': 'בלי ארקייד'}))
     assert prompts and all(p.splitlines()[-1] == 'Draw it not in the style of a 1990s arcade game, whatever the description of the game says.' for p in prompts)
     from omni_prod.image_prompt import SYSTEM
-    assert calls[0]['system'] == SYSTEM
+    assert calls[0]['system'] == SYSTEM + GLC.GAME_RULE
 
 
 def test_with_no_other_look_or_no_approved_line_the_prompts_are_as_before(monkeypatch):
     from omni_prod.image_prompt import SYSTEM
     for request in (request_of([PLAIN]), PLAIN + ' גרפיקה ריאליסטית.'):          # a usual game; a request of before the field
         prompts, calls = drawn(monkeypatch, request)
-        assert prompts and calls[0]['system'] == SYSTEM
+        assert prompts and calls[0]['system'] == SYSTEM + GLC.GAME_RULE
         assert not any('Draw it not' in p or GLC.STYLE_WINS in p for p in prompts)
     assert GLC.last_line('usual', 'watercolour pictures') is None
 
@@ -392,3 +392,85 @@ def test_a_wrong_value_of_the_flag_does_not_stop_a_site_or_another_account():
             with T._env(flag, **L.ENV, **T.GAME_ENV, OMNI_GAME_FREE_ART='ownr'):
                 sup = R._Supervisor(L.LedModel(lambda n, m, led, b: raw('הבנתי.')))
                 assert sup.turn(project_id=L.PROJECT, account_id=account, message=message, lang='he').reply
+
+
+def test_a_long_brief_is_shortened_and_its_pictures_are_drawn(monkeypatch):
+    """Production 2026-12-23 ("IRON FIGHTERS"): the translation of a long brief passed 400 characters and the build stopped before the first picture."""
+    from omni_prod import image_prompt as IP
+    told = ('A 2D street fighting game. ' + 'It goes through a neon street, a market at sunset and a roof above the city. '
+            + ' '.join(f'Enemy number {n} wears a different coat and moves in its own way.' for n in range(40)))
+    from omni_prod.game_studio_art import GAME_ENGLISH_CHARS
+    assert len(told) > GAME_ENGLISH_CHARS
+    monkeypatch.setattr(sys.modules[__name__], 'STUCK', told)
+    prompts, calls = drawn(monkeypatch, PLAIN)
+    assert len(prompts) > 2 and len(calls) == 1                        # the pictures were asked, and the translation was paid for once
+    said = IP.shortened(told, GAME_ENGLISH_CHARS)
+    assert IP.MAX_CHARS < len(said) <= GAME_ENGLISH_CHARS and said.startswith('A 2D street fighting game. It goes through a neon street, a market at sunset') and said.endswith('.') is False
+    assert told[len(said)] == '.'                                      # cut where a sentence ends
+    assert all(said in p and told not in p for p in prompts)
+
+
+def test_a_long_english_brief_is_shortened_too(monkeypatch):
+    from omni_prod import image_prompt as IP
+    from omni_prod.game_studio_art import GAME_ENGLISH_CHARS
+    brief = 'IRON FIGHTERS, a fighting game of one against one ' + 'with a strong hero and a tall rival, ' * 40
+    line = GA_ENGLISH(brief, translate=lambda text: pytest.fail('an English brief is not translated'))
+    assert GAME_ENGLISH_CHARS // 2 <= len(line) <= GAME_ENGLISH_CHARS and brief.startswith(line) and line.endswith('rival')
+    with pytest.raises(IP.ImagePromptError):                            # what is not a description is still refused
+        GA_ENGLISH('משחק', translate=lambda text: 'חרב ' * 200)
+
+
+def test_a_line_with_no_mark_is_cut_at_a_word():
+    from omni_prod.image_prompt import MAX_CHARS, shortened
+    words = 'fighter ' * 100
+    assert shortened(words).endswith('fighter') and MAX_CHARS - 8 <= len(shortened(words)) <= MAX_CHARS
+    assert len(shortened('Hi. ' + words)) > MAX_CHARS // 2              # one early full stop does not leave two letters
+    assert len(shortened('x' * 900)) == MAX_CHARS and shortened('a short line') == 'a short line'
+
+
+def test_a_whole_brief_of_a_thousand_characters_is_not_cut():
+    told = 'A street fighting game. ' + 'Each rival has a coat of another colour. ' * 24
+    assert 900 < len(told) and GA_ENGLISH('משחק', translate=lambda text: told) == told.strip()
+
+
+def _answers(*said):
+    left = list(said)
+    asked = []
+
+    def translate(text):
+        asked.append(text)
+        return left.pop(0)
+    return translate, asked
+
+
+def test_a_hebrew_word_in_the_answer_is_asked_again_and_then_taken_out():
+    """Nachman's brief names a falafel with no quotes: one word the model kept in Hebrew stopped the whole game."""
+    good = 'A street fighting game at night with a falafel to pick up.'
+    translate, asked = _answers('A street fighting game with a פלאפל to pick up.', good)
+    assert GA_ENGLISH('משחק מכות', translate=translate) == good and len(asked) == 2
+    translate, asked = _answers('A street fighting game with a פלאפל to pick up.', 'A night street game with a פלאפל to pick up.')
+    assert GA_ENGLISH('משחק מכות', translate=translate) == 'A night street game with a to pick up.' and len(asked) == 2
+
+
+def test_an_answer_that_describes_nothing_still_stops_and_a_model_that_failed_is_not_asked_again():
+    from omni_prod.image_prompt import ImagePromptError
+    for said in ('משחק מכות ברחוב', ''):
+        translate, asked = _answers(said, said)
+        with pytest.raises(ImagePromptError):
+            GA_ENGLISH('משחק מכות', translate=translate)
+        assert len(asked) == 2
+    calls = []
+
+    def down(text):
+        calls.append(text)
+        exc = ImagePromptError('the image prompt could not be translated: ModelProviderError')
+        exc.translation_failed = True
+        raise exc
+    with pytest.raises(ImagePromptError, match='could not be translated'):
+        GA_ENGLISH('משחק מכות', translate=down)
+    assert len(calls) == 1
+
+
+def GA_ENGLISH(description, *, translate):
+    from omni_prod.game_studio_art import game_english
+    return game_english(description, translate=translate)

@@ -324,8 +324,7 @@ def _ensure_art(state: 'FreeState'):
 def _name_the_game(state: 'FreeState') -> None:
     """The game's English line, which starts every request for a picture or a clip. It is not stored, so a game read back from its files makes it again."""
     if not state.art.english:
-        from ..image_prompt import english_for
-        state.art.english = english_for({'subject': GA.art_description(_req(state, state.request))}, translate=state.art_plan.translate, store=None, key='')
+        state.art.english = GA.game_english(GA.art_description(_req(state, state.request)), translate=state.art_plan.translate)
 
 
 def _ensure_sprites(state: 'FreeState'):
