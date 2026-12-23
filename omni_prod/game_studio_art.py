@@ -88,6 +88,8 @@ class ArtPlan:
     consent: str | None = None
     photo_note: str | None = None        # why no photo was sent when the customer gave pictures (several, or none of them marked as the person)
     video: object = None                 # game_video.Studio for game_video.make_clip; None unless OMNI_GAME_VIDEO=owner and the build is the owner's
+    look: str | None = None              # the look the customer asked for (game_look.LOOKS), for every picture of the game; None: STYLE, as always
+    look_note: str | None = None         # what the report says about the look (two looks asked, an approved hero drawn in another one)
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
 
 
@@ -134,16 +136,26 @@ STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark out
          'light from the top left, the same proportions and rendering in every picture')
 
 
-def style_anchor(english: str) -> str:
+def style_anchor(english: str, look: str | None = None) -> str:
     """The first line of EVERY picture's prompt in one game (the hero, the backgrounds, the sprites): the same words verbatim, so the pictures are asked as one set."""
+    if look is not None:
+        from .game_look import style
+        return f'Art style for every picture of this game ({english.rstrip(".")}): {style(look)}'
     return f'Art style for every picture of this game ({english.rstrip(".")}): {STYLE}.'
 
 
-def hero_prompt(english: str) -> str:
-    return (style_anchor(english) + '\n'
-            'Turn the person in the attached photo into a full-body 2D cartoon game character: keep the face, hair, skin tone and expression recognisable and friendly, '
-            'thick clean outlines, soft cel shading, a big head, a simple outfit that fits this game: ' + english.rstrip('.') + '. '
-            'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
+def hero_prompt(english: str, look: str | None = None, *, cartoon_only: bool = False) -> str:
+    into, drawn = (('a full-body 2D cartoon game character', 'thick clean outlines, soft cel shading, a big head') if look is None
+                   else ('a full-body game character in exactly this art style', 'natural proportions'))          # in a look the customer asked for, none of the cartoon's own words
+    return (style_anchor(english, look) + '\n'
+            f'Turn the person in the attached photo into {into}: keep the face, hair, skin tone and expression recognisable and friendly, '
+            f'{drawn}, a simple outfit that fits this game: ' + english.rstrip('.') + '. '
+            'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE + _cartoon_line(cartoon_only))
+
+
+def _cartoon_line(cartoon_only: bool) -> str:
+    from .game_look import CARTOON_ONLY
+    return '\n' + CARTOON_ONLY if cartoon_only else ''
 
 
 # The walkway every stage background is ASKED to have (owner 2026-12-21, plan step 1): the band of the picture, as fractions of its height from the top, where the characters
@@ -163,13 +175,14 @@ OBJECT_NOTE = (f'Seen straight from the side, flat (no three-quarter view, no pe
                f'and at the scale it has next to the hero: at most {OBJECT_MAX_RATIO} times the height of the hero.')
 
 
-def stage_prompt(english: str, n: int, total: int) -> str:
+def stage_prompt(english: str, n: int, total: int, look: str | None = None) -> str:
     mood = STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]
-    return (style_anchor(english) + '\n'
-            f'An illustrated side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
-            'Wide painterly cartoon scene with layered depth (far hills or skyline, middle ground), no characters, no UI. '
+    kind, scene, ground = (('An illustrated', 'Wide painterly cartoon scene', 'a painted street') if look is None else ('A', 'Wide scene in exactly this art style', 'a street'))
+    return (style_anchor(english, look) + '\n'
+            f'{kind} side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
+            f'{scene} with layered depth (far hills or skyline, middle ground), no characters, no UI. '
             f'The ground the characters walk on is ONE continuous, flat, empty walkway that runs the whole width of the picture and fills the band from {WALK_TOP:.0%} to {WALK_BOTTOM:.0%} of the picture height '
-            'measured from the top (the lower third): a painted street, floor or path seen from the side with texture, markings and soft shadow, and NOTHING standing on it or crossing it: '
+            f'measured from the top (the lower third): {ground}, floor or path seen from the side with texture, markings and soft shadow, and NOTHING standing on it or crossing it: '
             'no objects, no posts, no stalls, no people, no steps and no gaps. ' + NEGATIVE)
 
 
@@ -184,10 +197,10 @@ _ISOLATED = ('isolated on a fully transparent background, nothing behind it: no 
 _GREEN = 'on one flat, solid, bright green background (#00ff00): no ground, no shadow, no scenery, no frame, nothing else, and no green anywhere on the character'
 
 
-def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False) -> str:
+def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False, art_look: str | None = None, cartoon_only: bool = False) -> str:
     """<style anchor>\n<what this sprite is>[\n<reference note>]\n<negative>: a sprite names its SUBJECT only (a prompt that describes a scene defeats
     a transparent background, game_kit.art)."""
-    lines = [style_anchor(english),
+    lines = [style_anchor(english, art_look),
              f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
              f'around it, {_ISOLATED if kind != "pose" else _GREEN}.']
     if kind in ('hero', 'pose', 'npc'):
@@ -202,7 +215,7 @@ def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False
     elif reference:
         lines.append('The attached image is the hero of this same game: match its art style, line, rendering and palette'
                      + ('.' if kind == 'hero' else '; draw this subject, not the hero.'))
-    return '\n'.join(lines + [NEGATIVE])
+    return '\n'.join(lines + [NEGATIVE]) + _cartoon_line(cartoon_only)
 
 
 POSE_MIN_BORDER_KEYED = 0.90        # of the pixels on the picture's outer ring, the share the key must remove: less means the background is not the flat green
@@ -287,12 +300,12 @@ SHEET_MIN_DIFFERENCE = 0.01                           # the two frames that diff
 SHEET_BASIS = 'estimate, not measured: tuned after the first real sheet'
 
 
-def sheet_prompt(english: str, action: str) -> str:
+def sheet_prompt(english: str, action: str, look: str | None = None) -> str:
     """The prompt of an animation sheet: the same character four times, in a 2x2 grid, one flat green ground. The attached image is the character."""
     if action not in SHEET_ACTIONS:
         raise ValueError(f'a sheet is one of {sorted(SHEET_ACTIONS)}, not {action!r}')
     return '\n'.join([
-        style_anchor(english),
+        style_anchor(english, look),
         'A character animation sheet for this game. The attached image is the character of this same game. Draw the SAME character (the same face, hair, outfit, colours, '
         'proportions, line and rendering) four times, in a 2 by 2 grid of four equal square cells, in reading order: ' + SHEET_ACTIONS[action] + '.',
         'Each cell holds ONE whole character, the same size in all four cells, facing right, with the feet on the same horizontal line at the bottom of its cell and an empty margin '
@@ -447,6 +460,7 @@ class ArtResult:
     live: dict = field(default_factory=dict)         # stage index -> path of the MP4 loop of that stage's background (game_motion)
     video_done: set = field(default_factory=set)     # (role, motion) and ('stage', n) already asked in this build (game_motion): never asked again
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
+    look: str | None = None                          # the look of every picture of this game (game_look), None: STYLE
     english: str = ''                                # the game's description in English, translated once
     extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
     local: set = field(default_factory=set)          # roles whose request may have left in THIS process: the count when the provider keeps no journal
@@ -631,17 +645,21 @@ def art_description(request: str, *, limit: int = MAX_DESCRIPTION_CHARS) -> str:
 
 
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
-             ready_hero: tuple | None = None) -> ArtResult:
+             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is
     not a failure: the photo is not sent, and the report says so."""
     if not 0 <= stages <= STAGES:
         raise ValueError(f'stages is 0 to {STAGES}')
     english = english_for({'subject': description}, translate=translate, store=None, key='')
-    out = ArtResult(english=english)
+    out = ArtResult(english=english, look=look)
     rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
                         'cap': {'max_images': MAX_IMAGES, 'counted': 0},
                         'photo': {'given': photo is not None, 'sent': False, 'sha256': None, 'consent': None, 'reason': None}}
+    from .game_look import for_a_person, of_a_photo
+    hero_look, photo_look_note = of_a_photo(look)              # a real person is drawn only in a look the recorded consent covers
+    if look is not None or look_note:
+        rep['look'] = {'look': look, 'note': '; '.join(n for n in (look_note, photo_look_note if photo is not None or ready_hero is not None else None) if n) or None}
     if photo is None and photo_note:
         rep['photo']['reason'] = photo_note
     if photo is not None and photo_note:
@@ -667,12 +685,13 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         _role(out, 'hero', 'hero', source=_source(provider), path=path, note='approved in the preview: not asked again, no quote')
         if photo is not None:
             rep['photo']['reason'] = 'the hero is the picture the owner approved in the preview: the photo was not sent again'
+    cartoon_only, (about,) = for_a_person(look, english)          # the description may not bring in the look that was refused for the photo
     if photo is not None and (consent or '').strip():
-        jobs.append(('hero', 'game hero character', hero_prompt(english), '3:4', photo))
+        jobs.append(('hero', 'game hero character', hero_prompt(about, hero_look, cartoon_only=cartoon_only), '3:4', photo))
     if ready_hero is not None:
         jobs = [j for j in jobs if j[0] != 'hero']          # the approved picture is the hero: nothing is asked for it
     for n in range(1, stages + 1):
-        jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), STAGE_RATIO, None))
+        jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages, look), STAGE_RATIO, None))
     for role, purpose, prompt, ratio, ph in jobs:
         note = {'role': role}
         kind = 'hero' if role == 'hero' else 'background'
@@ -798,6 +817,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
     the cartoon of the customer's photo) is sent as the reference image of every other sprite, so the hero is asked first, alone."""
     from concurrent.futures import ThreadPoolExecutor, wait
     from .game_kit.art import check_image, reference_mode
+    from .game_look import for_a_person, of_a_photo
     if parallel < 1 or not budget_s > 0:
         raise ValueError('parallel is at least 1 and budget_s is a positive number of seconds')
     mode = reference_mode() if reference is None else reference_mode({'OMNI_GAME_ART_REFERENCE': reference})
@@ -843,11 +863,19 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             if not _take_slot(art, provider, build_id, f'sprite-{role}'):
                 return 'cap', over_cap, note, None
             ref, person = reference_for(kind)
+            look, about, subject, cartoon_only = art.look, english, s['look'], False
+            if person and of_a_photo(look)[0] != look:          # the reference is the cartoon of a real person and the game is in a look that consent does not cover
+                if kind == 'pose':
+                    look = of_a_photo(look)[0]                  # the same person: the same cartoon
+                else:
+                    ref, person = None, False                   # another subject: in the game's look, without the person's picture
+            if person:                                          # what still carries that person's cartoon brings no realistic word with it, from the game's description or from the model's
+                cartoon_only, (about, subject) = for_a_person(art.look, english, s['look'])
             try:
                 if kind == 'pose' and ref is None:
                     raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
                 data, mime = _ask_retry(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
-                                  prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref,
+                                  prompt=sprite_prompt(about, kind, subject, reference=ref is not None, art_look=look, cartoon_only=cartoon_only), photo=ref,
                                   consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
             finally:
                 _settle_slot(art, f'sprite-{role}', note)
@@ -1076,7 +1104,7 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
                 return 'cap', f'over the cap of {MAX_IMAGES} generated pictures per game: the {action} sheet is not asked', note
             ref = art.files[art.sprites[role]]
             try:
-                data, _mime = _ask_retry(provider, build_id=build_id, role=key, purpose=f'game {kind} {action} sheet', ratio=SHEET_RATIO, prompt=sheet_prompt(english, action),
+                data, _mime = _ask_retry(provider, build_id=build_id, role=key, purpose=f'game {kind} {action} sheet', ratio=SHEET_RATIO, prompt=sheet_prompt(english, action, art.look),
                                          photo=ref, consent=None, shows_person=False, transparent=False, note=note, spend=art.spend, lock=art.lock)
             finally:
                 _settle_slot(art, key, note)
@@ -1122,4 +1150,4 @@ def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[d
 
 def run_plan(plan: ArtPlan, *, build_id: str, description: str) -> ArtResult:
     return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note,
-                    ready_hero=plan.ready_hero)
+                    ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)
