@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_look.py",
+ "deleted_sha256": "091e5781a4fc5cae4a4e85d6edccc77c93a60c8c021181da5af836ce012701d4",
+ "reason": "The guard of a person's picture now also adds the cartoon line for other words of realism; the replaced lines are its return and its description.",
+ "pr": "918",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waits for the owner's signature"
+}

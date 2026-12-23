@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_look.json",
+ "deleted_sha256": "ceb3cbaae11ac1a7fadc7c35b48048833c1a0071ac19b4db81f9006792e2ce4d",
+ "reason": "The digest of the test file and the end of the list, because four controls were added; none was removed (44 before, 48 now).",
+ "pr": "918",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waits for the owner's signature"
+}
