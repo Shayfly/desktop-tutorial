@@ -620,9 +620,10 @@ def strip_photo(data: bytes, mime: str) -> tuple[bytes, str]:
     """The customer's photo as it is sent: decoded and re-encoded as PNG, so EXIF (GPS, device, time) and any other metadata is gone, at most
     MAX_PHOTO_SIDE pixels on the long side. A file that is not an image raises ArtError: nothing is sent."""
     import io
-    from PIL import Image, UnidentifiedImageError
+    from PIL import Image, ImageOps, UnidentifiedImageError
     try:
         with Image.open(io.BytesIO(data)) as im:
+            im = ImageOps.exif_transpose(im)          # a phone photo says how it is turned in a tag that the re-encoding drops: turn the pixels first
             im = im.convert('RGBA' if 'A' in im.getbands() else 'RGB')
             im.thumbnail((MAX_PHOTO_SIDE, MAX_PHOTO_SIDE))
             out = io.BytesIO()
