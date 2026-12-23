@@ -540,17 +540,31 @@ def genre_of(text: str) -> str:
     return 'sport' if any(w in t for w in SPORT) else 'action'
 
 
-def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str) -> str:
+def _for_a_person(look, is_person: bool, *texts: str) -> tuple:
+    """(cartoon only, texts): a request that shows a person (the customer's photo, or a drawing made from it) takes no realistic word in from the game's description or the model's: game_look.for_a_person, as #907 does for the pictures."""
+    if not is_person:
+        return False, texts
+    from .game_look import for_a_person
+    return for_a_person(look, *texts)
+
+
+def _cartoon_line(cartoon_only: bool) -> str:
+    """The line that ends a picture request about a person (game_look.CARTOON_ONLY), the same as the pictures of #907."""
+    from .game_look import CARTOON_ONLY
+    return '\n' + CARTOON_ONLY if cartoon_only else ''
+
+
+def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False) -> str:
     what = (SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
             f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
-            'from any edge. The whole character, hands and feet included, stays inside the picture with a wide empty green margin on both sides at every moment.')
+            'from any edge. The whole character, hands and feet included, stays inside the picture with a wide empty green margin on both sides at every moment.' + _cartoon_line(cartoon_only))
 
 
-def background_prompt(moving: str, english: str) -> str:
+def background_prompt(moving: str, english: str, *, cartoon_only: bool = False) -> str:
     return (f'A seamless loop for the 2D game "{english}": the first frame is the background of one stage and it is also the last frame. A fixed camera that does not move or zoom. Only this moves: '
-            f'{moving}. The ground and the walking line stay exactly where they are in the picture. Nothing new enters the picture and nothing leaves it; at the end everything is back where it began.')
+            f'{moving}. The ground and the walking line stay exactly where they are in the picture. Nothing new enters the picture and nothing leaves it; at the end everything is back where it began.' + _cartoon_line(cartoon_only))
 
 
 def _on_green(png: bytes, ratio=(16, 9)) -> bytes:
@@ -719,9 +733,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 role, motion = key, extra
                 first = _on_green(sources[role])
                 p = person(role, kind)
+                cartoon_only, (about, described) = _for_a_person(art.look, p, english, looks.get(role) or role)
                 looping = motion in LOOPING
                 clip = ask(role=_role_name(role, motion), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
-                           description=motion_prompt(looks.get(role) or role, kind, motion, genre, english), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
+                           description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
                            shows_person=p, consent=consent if p else None)
                 with _CUT_LOCK:
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE)
@@ -729,7 +744,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             n = key
             still = art.files[art.stages[n]][0]
             p = person('stage', 'stage')
-            clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, english),
+            cartoon_only, (about,) = _for_a_person(art.look, p, english)
+            clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, about, cartoon_only=cartoon_only),
                        seconds=seconds_background, aspect_ratio='16:9', shows_person=p, consent=consent if p else None)
             with _CUT_LOCK:
                 return job, 'ok', make_live_background(clip.data, stage=n), clip

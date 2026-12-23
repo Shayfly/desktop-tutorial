@@ -284,6 +284,22 @@ def test_a_picture_of_a_real_person_is_asked_with_shows_person_and_the_consent(m
     assert {c['role'].split('-')[0]: (c['person'], c['consent']) for c in p.calls} == {'pilot': (True, 'the owner'), 'bat': (False, None)}
 
 
+def test_a_person_in_a_clip_is_asked_as_a_cartoon_whatever_look_the_description_brings(monkeypatch):
+    # #907's rule for pictures, for the clips: a request that shows a real person (or a drawing made from the photo) takes no realistic word in from the game's description or the model's
+    art, p = art_of(('pilot', 'hero'), ('bat', 'enemy'), stages=1), use(monkeypatch, FakeVideo())
+    art.english = 'a realistic 3D fighting game'
+    art.look = 'realistic-3d'
+    looks = {'pilot': 'a photorealistic pilot, lifelike skin', 'bat': 'a realistic bat'}
+    GM.draw_videos('studio', art, looks=looks, backgrounds=[(0, 'the clouds drift')], shows_person=lambda role, kind: kind in ('hero', 'stage'), consent='the owner')
+    person = [c for c in p.calls if c['person']]
+    assert person and {c['role'].split('-')[0] for c in person} == {'pilot', 'stage'}, [c['role'] for c in p.calls]
+    for c in person:
+        assert c['prompt'].rstrip().endswith('2D cartoon only, never photorealistic.'), c['prompt'][-120:]
+        assert 'realistic' not in c['prompt'].replace('never photorealistic', '').lower() and 'lifelike' not in c['prompt'].lower(), c['prompt']
+    other = [c for c in p.calls if not c['person']]
+    assert other and all('cartoon only' not in c['prompt'] for c in other) and any('realistic' in c['prompt'] for c in other)          # a rival that is no person keeps the look the customer asked for
+
+
 def test_a_timeout_is_asked_again_for_the_same_role_a_limited_number_of_times(monkeypatch):
     art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo(bad={'walk': 'timeout'}))
     GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=1)

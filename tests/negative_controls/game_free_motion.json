@@ -987,6 +987,57 @@
    "expect_failed": [
     "test_the_ffmpeg_that_cut_the_clips_is_on_the_report_with_its_version"
    ]
+  },
+  {
+   "id": "GV69",
+   "what": "a clip of a person is asked without the cartoon-only line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "return '\\n' + CARTOON_ONLY if cartoon_only else ''",
+     "new": "return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_person_in_a_clip_is_asked_as_a_cartoon_whatever_look_the_description_brings"
+   ],
+   "expect_failed": [
+    "test_a_person_in_a_clip_is_asked_as_a_cartoon_whatever_look_the_description_brings"
+   ]
+  },
+  {
+   "id": "GV70",
+   "what": "the description of the game is not cleaned of a realistic look for a person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    from .game_look import for_a_person\n    return for_a_person(look, *texts)",
+     "new": "    return False, texts"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_person_in_a_clip_is_asked_as_a_cartoon_whatever_look_the_description_brings"
+   ],
+   "expect_failed": [
+    "test_a_person_in_a_clip_is_asked_as_a_cartoon_whatever_look_the_description_brings"
+   ]
+  },
+  {
+   "id": "GV71",
+   "what": "a background that shows a person takes the realistic description as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "cartoon_only, (about,) = _for_a_person(art.look, p, english)",
+     "new": "cartoon_only, (about,) = False, (english,)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_person_in_a_clip_is_asked_as_a_cartoon_whatever_look_the_description_brings"
+   ],
+   "expect_failed": [
+    "test_a_person_in_a_clip_is_asked_as_a_cartoon_whatever_look_the_description_brings"
+   ]
   }
  ]
 }
