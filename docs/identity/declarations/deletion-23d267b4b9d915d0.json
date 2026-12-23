@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_core.py",
+ "deleted_sha256": "c28fc6f65d82e3bad1017efb554c7c923c970e937d03161229e7c00d351e7acd",
+ "reason": "three apply_patch calls rewritten to pass the engine's own ceiling (max_total_chars=self.max_repo_chars); the default of every other build is unchanged, 8,000,000",
+ "pr": "claude/owner-game-size",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waiting for the owner"
+}
