@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/negative_controls/section_library.json",
  "deleted_sha256": "046a03636e14d578c431cdc6730b5def0d67a971b20e3e1f8c7920671f735210",
- "reason": "1 line replaced, no control removed and no test dropped from any control: in the expect_failed lists of NC3 and NC5 the line of the test test_the_largest_page_fits_every_width_and_stays_readable is rewritten with a trailing comma because the new test test_the_largest_price_list_with_a_picture_on_every_dish_fits_every_width is listed after it (both mutations break that test too, NC3 by a crash on a section with no content).",
+ "reason": "1 line replaced, no control removed and no test dropped from any control: in the expect_failed list of control NC5 only, the line of the test test_the_largest_page_fits_every_width_and_stays_readable is rewritten with a trailing comma because the new test test_the_largest_price_list_with_a_picture_on_every_dish_fits_every_width is listed after it (the mutation of NC5 breaks that test too). NC3 gains the same test in its expect_failed_browser list (an addition only).",
  "pr": "910",
  "author": "claude-code",
  "reviewer": "pending",
- "reviewed_at": "2026-12-22",
+ "reviewed_at": "2026-12-23",
  "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
 }
