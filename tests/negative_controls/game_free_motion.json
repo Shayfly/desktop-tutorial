@@ -1174,6 +1174,40 @@
    "expect_failed": [
     "test_a_strip_that_only_the_slowest_encode_fits_is_kept_not_refused"
    ]
+  },
+  {
+   "id": "GV80",
+   "what": "the first generation does not give the video step the build progress",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        _progress_of(self.gateway)()\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway))",
+     "new": "        _progress_of(self.gateway)()\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion.py::test_the_generate_and_repair_rounds_hand_the_video_step_the_builds_progress"
+   ],
+   "expect_failed": [
+    "test_the_generate_and_repair_rounds_hand_the_video_step_the_builds_progress"
+   ]
+  },
+  {
+   "id": "GV81",
+   "what": "a repair round does not give the video step the build progress",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "only for a NEW role\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway))",
+     "new": "only for a NEW role\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion.py::test_the_generate_and_repair_rounds_hand_the_video_step_the_builds_progress"
+   ],
+   "expect_failed": [
+    "test_the_generate_and_repair_rounds_hand_the_video_step_the_builds_progress"
+   ]
   }
  ]
 }

@@ -115,3 +115,24 @@ def test_a_page_with_a_motion_or_a_live_path_that_is_not_ours_is_refused():
                 {'live': ['https://evil.example/a.mp4']}, {'live': ['assets/148ai-live-0.png']}):
         with pytest.raises(ValueError):
             assemble.build_page(GAME, title='t', lang='en', art=art)
+
+
+def test_the_generate_and_repair_rounds_hand_the_video_step_the_builds_progress(monkeypatch):
+    """Review of #905, N3: the video step outlives the 900 s progress window of the owner's build, so both rounds give it the gateway's progress call."""
+    events, fake = [], FakeVideo()
+    monkeypatch.setattr(GM, 'make_clip', fake)
+    sprites, videos = B._ensure_sprites, GM.draw_videos
+    monkeypatch.setattr(B, '_ensure_sprites', lambda state: (sprites(state), events.append('sprites')))
+    monkeypatch.setattr(GM, 'draw_videos', lambda *a, **k: (events.append('video'), videos(*a, **k)))
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(Transport()), lambda x: x, video='studio'))
+    s.request = 'a space courier game'
+    gw = Gateway([answer(), answer(sprites_=SPRITES + [{'role': 'bat', 'kind': 'enemy', 'look': 'a purple bat'}])])          # the repair names a new enemy: it has motions to ask
+    ask = gw.complete_json
+    gw.complete_json = lambda **kw: (events.append('model'), ask(**kw))[1]
+    gw.on_progress = lambda: events.append('tick')
+    B.FreeGenerator(gw, s).generate(None)
+    assert events[:5] == ['tick', 'model', 'sprites', 'tick', 'video'] and 'tick' in events[5:], events
+    asked = len(fake.calls)
+    events.clear()
+    B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'A', 'message': 'input_ignored'}])
+    assert len(fake.calls) > asked and events[:3] == ['model', 'sprites', 'video'] and 'tick' in events[3:], events
