@@ -795,10 +795,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE)
                 return job, 'ok', made, clip
             n = key
-            still = art.files[art.stages[n]][0]
+            still = art.files[art.stages[n]]          # (bytes, mime): the art step keeps a stage as WebP when it re-encodes it, and Google's step refuses bytes under another name
             p = person('stage', 'stage')
             cartoon_only, (about,) = _for_a_person(art.look, p, english)
-            clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)),
+            clip = ask(role=_role_name('stage', n, 'loop'), first_frame=still, last_frame=still, references=(), description=background_prompt(extra, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)),
                        seconds=seconds_background, aspect_ratio='16:9', shows_person=p, consent=consent if p else None)
             with _CUT_LOCK:
                 return job, 'ok', make_live_background(clip.data, stage=n), clip
