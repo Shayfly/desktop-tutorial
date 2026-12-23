@@ -30,7 +30,7 @@ def test_a_build_without_video_asks_none_and_writes_main_s_files(monkeypatch):
     s, gw, files, fake = build(monkeypatch, video=False)
     assert fake.calls == [] and not any('148ai-motion' in p or '148ai-live' in p for p in files)
     art = json.loads(files['.omni/art.json'])
-    assert list(art) == ['schema', 'roles', 'cap', 'quoted_usd', 'provider', 'fallbacks', 'dropped', 'stages']
+    assert list(art) == ['schema', 'roles', 'cap', 'quoted_usd', 'provider', 'fallbacks', 'dropped', 'stages', 'english']
     page = files['index.html']
     assert "media-src 'none'" in page and 'motions' not in page.split('window.__art')[1].split('</script>')[0]
     assert 'what MOVES' not in json.dumps(gw.calls[0], default=str)

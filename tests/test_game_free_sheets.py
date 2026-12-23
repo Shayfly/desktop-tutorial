@@ -255,7 +255,7 @@ def test_with_the_flag_off_art_json_has_exactly_the_keys_main_writes(monkeypatch
     monkeypatch.delenv('OMNI_GAME_SHEETS', raising=False)
     _, _, files = built(SheetTransport())
     art = json.loads(files['.omni/art.json'])
-    assert list(art) == ['schema', 'roles', 'cap', 'quoted_usd', 'provider', 'fallbacks', 'dropped', 'stages']          # main's keys, in main's order: no sheets, sheets_failed, sheet_numbers
+    assert list(art) == ['schema', 'roles', 'cap', 'quoted_usd', 'provider', 'fallbacks', 'dropped', 'stages', 'english']          # main's keys, in main's order: no sheets, sheets_failed, sheet_numbers
 
 
 def test_an_unknown_flag_value_stops_the_build_it_is_not_logged_and_ignored(monkeypatch):

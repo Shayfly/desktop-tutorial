@@ -81,6 +81,7 @@ ART_PARALLEL, ART_BUDGET_S = 4, 240.0
 # requests, as far as the build has time for it (sprite_budget). A request already sent when the time ends is paid for: it is waited for, up to ART_DRAIN_S (one
 # request of the connector ends within 180 s). Both numbers are estimates, not measured.
 ART_SECONDS_PER_PICTURE, ART_DRAIN_S = 60.0, 200.0
+ART_PROGRESS_EVERY_S = 30.0          # a picture that ends this long after the build last heard from the round is said to it (the progress window of the owner's build)
 ART_NOT_DONE = ('not done within the art budget', 'its request of an earlier round is still in flight')      # a later round reuses the picture if it lands
 
 
@@ -1189,12 +1190,15 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
                               **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
         _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
 
-    def waited(futures, until):          # the futures still running at `until`; every one that ends is progress of the build
+    heard = [time.monotonic()]
+
+    def waited(futures, until):          # the futures still running at `until`; a picture that ends after a long silence is progress of the build
         while futures:
             done, futures = wait(futures, timeout=max(0.0, until - time.monotonic()), return_when=FIRST_COMPLETED)
             if not done:
                 break
-            if callable(progress):
+            if callable(progress) and time.monotonic() - heard[0] >= ART_PROGRESS_EVERY_S:
+                heard[0] = time.monotonic()
                 progress()
         return futures
 

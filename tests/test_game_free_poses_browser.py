@@ -80,3 +80,21 @@ class APoseThatDidNotLoadShowsTheStandingHero(unittest.TestCase):
         r = stats['roles']
         self.assertGreater(r['hero']['draws'], 0, r)                                 # the action state drew the standing hero
         self.assertEqual(r.get('hero-action', {}).get('fallback', 0) + r.get('hero-action', {}).get('loading', 0), 0, r)
+
+
+@BROWSER_ONLY
+class APoseOfThePhotoHeroWithNoPictureStandsAsTheCartoon(unittest.TestCase):
+    """The hero of the customer's photo is the role 'hero' of a pose series and has no sprite of its own: a pose that was dropped or fell back shows the cartoon."""
+
+    def test_the_cartoon_is_drawn_where_the_pose_has_no_picture(self):
+        import io
+        from PIL import Image, ImageDraw
+        im = Image.new('RGB', (300, 400), (0, 255, 0))
+        ImageDraw.Draw(im).rectangle((90, 40, 210, 370), fill=(255, 0, 0))
+        out = io.BytesIO()
+        im.save(out, format='PNG')
+        files = {'assets/148ai-hero-1.png': out.getvalue()}
+        draw = ("g.drawSprite(c, g.poseRole('hero', 'jump', g.time), g.W * 0.8, g.H * 0.7, g.H * 0.3, { shadow: false });")
+        counts, stats = pixels(page(game(draw), art={'hero': 'assets/148ai-hero-1.png'}), files=files)
+        self.assertGreater(counts['right']['red'], 500, counts)
+        self.assertEqual(stats['roles'].get('hero', {}).get('fallback', 0), 0, stats)
