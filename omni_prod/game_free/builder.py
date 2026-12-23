@@ -369,7 +369,7 @@ def _video_limits(gateway) -> dict:
     return {'time_left': getattr(gateway, 'optional_time_left', None), 'stop': getattr(gateway, 'stop_check', None)}
 
 
-def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None):
+def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None, collect_only=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
@@ -380,6 +380,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None)
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
                        shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
                        before_asking=lambda: _name_the_game(state),
+                       collect_only=collect_only,
                        chars_limit=_repo_chars(state))
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         from ..verification_verdict import reraise_control
