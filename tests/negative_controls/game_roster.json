@@ -757,6 +757,23 @@
    "expect_failed": [
     "test_a_stop_in_the_middle_leaves_the_fighters_equal_and_the_next_round_buys_only_what_is_missing"
    ]
+  },
+  {
+   "id": "GR43",
+   "what": "with the video time used up a fighting game buys new clips",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if collect or until - time.monotonic() < floor:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_after_a_restart_with_the_video_time_used_up_what_was_paid_is_collected_and_nothing_new_is_sent"
+   ],
+   "expect_failed": [
+    "test_after_a_restart_with_the_video_time_used_up_what_was_paid_is_collected_and_nothing_new_is_sent"
+   ]
   }
  ]
 }

@@ -508,3 +508,17 @@ def test_the_ceiling_a_build_counts_on_is_the_owners(monkeypatch):
     monkeypatch.setattr(GM, 'draw_videos', lambda *a, **kw: (seen.update(kw), real(*a, **kw))[1])
     build(monkeypatch, [fight_answer()])
     assert seen['chars_limit'] == TWENTY_MILLION == 20_000_000
+
+
+def test_after_a_restart_with_the_video_time_used_up_what_was_paid_is_collected_and_nothing_new_is_sent(monkeypatch, google):  # noqa: F811
+    from omni_prod.memory_adapters import MemoryArtifactStore
+    worst_cut(monkeypatch)
+    inner, store = Durable(), MemoryArtifactStore()
+    first = desk(google, inner=inner, store=store)
+    fight(monkeypatch, first, art=art_of(*FIGHTERS, stages=0), stages=0, limit=6_000_000)
+    paid = len(google.paid())
+    assert paid % 8 == 0 and 0 < paid < 56
+    art = art_of(*FIGHTERS, stages=5)                                     # a new process: nothing in memory, only the journal
+    fight(monkeypatch, desk(google, inner=inner, store=store), art=art, time_left=lambda: 0.0)
+    assert levels(art) == [paid // 8] * 8 and len(google.paid()) == paid
+    assert all(x['asked'] is False for x in art.report['motions_failed']) and len(art.report['motions_failed']) == 56 - paid
