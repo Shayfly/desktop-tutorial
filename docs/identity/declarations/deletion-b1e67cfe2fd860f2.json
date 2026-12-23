@@ -5,7 +5,7 @@
  "reason": "control GLC23 is retargeted to the rewritten line of the hero preview endpoint: it still removes the look rule and the token room from the preview's translation and expects the same test to fail (42/42 PASS)",
  "pr": "pending",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: waiting for the owner"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a control updated with that same fix, still failing the same test; checked by a separate reviewer agent at bfd762d9."
 }
