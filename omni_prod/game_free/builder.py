@@ -97,6 +97,7 @@ class FreeState(GameState):
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
+        self.progress = self.time_left = None          # set from the gateway before the sprite step (_watched)
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
         self.picture_return = False          # True only while a finding of the picture reviewer is being repaired (picture_returns.py): the repair may not name a new picture
         self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
@@ -327,6 +328,11 @@ def _name_the_game(state: 'FreeState') -> None:
         state.art.english = GA.game_english(GA.art_description(_req(state, state.request)), translate=state.art_plan.translate)
 
 
+def _watched(state: 'FreeState', gateway) -> None:
+    """The build's progress call and the time it has for optional work (build_control.install), for the sprite step."""
+    state.progress, state.time_left = _progress_of(gateway), getattr(gateway, 'optional_time_left', None)
+
+
 def _ensure_sprites(state: 'FreeState'):
     """Google draws every sprite the model's answer names that this build has not decided yet (game_studio_art.draw_sprites: transparent, one style, at most
     MAX_IMAGES pictures in the game, idempotency key = build + role). Without an art plan nothing is asked; a role that fell back is drawn by the game's own code."""
@@ -338,7 +344,7 @@ def _ensure_sprites(state: 'FreeState'):
         if any(x['role'] not in state.art.decided for x in state.sprites):
             _name_the_game(state)
         state.art.char_room = _picture_room(state)          # a repair round counts what the game holds by now, clips included
-        GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=state.sprites)
+        GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=state.sprites, progress=state.progress, time_left=state.time_left)
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: every role not drawn is a fallback with this reason
         logging.getLogger(__name__).warning('GAME_FREE_SPRITES_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         for x in state.sprites:
@@ -481,7 +487,6 @@ def art_file(state: FreeState) -> dict:
     return out
 
 
-_NOT_DECIDED = ('not done within the art budget', 'its request of an earlier round is still in flight')      # draw_sprites, draw_sheets: a later round reuses the picture if it lands
 
 
 def restore_state(state: FreeState, repository: dict) -> None:
@@ -500,7 +505,7 @@ def restore_state(state: FreeState, repository: dict) -> None:
         at = art_paths(repository)
         paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(at)]
         rows = [r for r in report.get('roles', []) if r.get('kind') != 'background' and not (at['hero'] and r.get('path') == at['hero'])]
-        pending = lambda r: str(r.get('reason') or '').startswith(_NOT_DECIDED)
+        pending = lambda r: str(r.get('reason') or '').startswith(GA.ART_NOT_DONE)
         art = GA.ArtResult(files={p: (decode(p, repository[p]), EXT_MIME['.' + p.rsplit('.', 1)[1]]) for p in paths}, hero=at['hero'], stages=list(at['stages']), report=report,
                            sprites=dict(at['sprites']), sheets={r: {a: by[a] for a in GA.SHEET_ACTIONS if a in by} for r, by in at['sheets'].items()}, look=(report.get('look') or {}).get('look'),
                            extra=sum(1 for i in report.get('images', []) if i.get('source') == 'approved-preview'))
@@ -616,6 +621,7 @@ class FreeGenerator:
         _progress_of(self.gateway)()          # the pictures are drawn: something moved (the progress window of the owner's build is 900 s)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
+        _watched(self.state, self.gateway)
         _ensure_sprites(self.state)
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
@@ -657,6 +663,7 @@ class FreeRepairer:
             from .picture_returns import refuse_new_pictures
             refuse_new_pictures(self.state, dropped_before)
             return _patch(self.state, got)
+        _watched(self.state, self.gateway)
         _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))

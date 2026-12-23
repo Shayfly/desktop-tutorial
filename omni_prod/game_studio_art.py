@@ -77,6 +77,17 @@ SPRITE_SIDES = (512, 384, 320, 256)
 # The coordinator's review of #842 (S7): the sprites of one round are asked at most ART_PARALLEL at a time and within ART_BUDGET_S seconds of wall
 # clock; a role not done by then is drawn in code (its reason says so) and the build goes on. A later round reuses a picture that landed late.
 ART_PARALLEL, ART_BUDGET_S = 4, 240.0
+# The owner 2026-12-23 (no limit that gets a build stuck): a round of many sprites gets more than ART_BUDGET_S, ART_SECONDS_PER_PICTURE for every wave of ART_PARALLEL
+# requests, as far as the build has time for it (sprite_budget). A request already sent when the time ends is paid for: it is waited for, up to ART_DRAIN_S (one
+# request of the connector ends within 180 s). Both numbers are estimates, not measured.
+ART_SECONDS_PER_PICTURE, ART_DRAIN_S = 60.0, 200.0
+ART_NOT_DONE = ('not done within the art budget', 'its request of an earlier round is still in flight')      # a later round reuses the picture if it lands
+
+
+def sprite_budget(n: int, parallel: int = ART_PARALLEL, room: float | None = None) -> float:
+    """The seconds a round may go on SENDING requests for `n` sprites. `room`: the seconds the build has for optional work; never less than ART_BUDGET_S."""
+    scaled = max(ART_BUDGET_S, -(-n // parallel) * ART_SECONDS_PER_PICTURE)
+    return scaled if room is None else min(scaled, max(ART_BUDGET_S, room))
 
 
 @dataclass
@@ -932,7 +943,7 @@ def fallbacks(report: dict) -> list[dict]:
 
 
 def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict], reference: str | None = None, consent: str | None = None,
-                 parallel: int = ART_PARALLEL, budget_s: float = ART_BUDGET_S) -> ArtResult:
+                 parallel: int = ART_PARALLEL, budget_s: float | None = None, drain_s: float = ART_DRAIN_S, progress=None, time_left=None) -> ArtResult:
     """Ask the provider for every sprite the game named (parse_sprites) that this build has not decided yet: a TRANSPARENT picture each, in the game's one
     style, within MAX_IMAGES per build. At most `parallel` requests at a time, and within `budget_s` seconds of wall clock for this call: a role not done
     by then is drawn in code with that reason and is NOT decided, so a later round gets its picture from the journal if it landed (no second spend).
@@ -940,10 +951,10 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
     game_kit.art.check_image, or the cap: that role is drawn in code (the game's fallback) and the report says why. Never raises for a picture.
     `reference`: 'off' | 'player' (default OMNI_GAME_ART_REFERENCE, game_kit.art.reference_mode): with 'player' the hero (a generated hero sprite, else
     the cartoon of the customer's photo) is sent as the reference image of every other sprite, so the hero is asked first, alone."""
-    from concurrent.futures import ThreadPoolExecutor, wait
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     from .game_kit.art import check_image, reference_mode
     from .game_look import for_a_person, of_a_photo
-    if parallel < 1 or not budget_s > 0:
+    if parallel < 1 or not (budget_s is None or budget_s > 0):
         raise ValueError('parallel is at least 1 and budget_s is a positive number of seconds')
     mode = reference_mode() if reference is None else reference_mode({'OMNI_GAME_ART_REFERENCE': reference})
     rep = art.report
@@ -982,6 +993,8 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         rep['failed'].append({'role': s['role'], 'reason': why})
         _role(art, s['role'], s['kind'], reason=why)
     todo = [s for s in todo if s['role'] not in unfit]
+    if budget_s is None:
+        budget_s = sprite_budget(len(todo), parallel, time_left() if callable(time_left) else None)
     deadline = time.monotonic() + budget_s
     over_cap = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
 
@@ -1015,7 +1028,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             try:
                 if kind == 'pose' and ref is None:
                     raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
-                data, mime = _ask_retry(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
+                data, mime = _ask_retry(provider, art=art, deadline=deadline + drain_s, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
                                   prompt=sprite_prompt(about, kind, subject, reference=ref is not None, art_look=look, cartoon_only=cartoon_only), photo=ref,
                                   consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
             finally:
@@ -1034,11 +1047,12 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
 
     def apply(s, outcome, value, note, ref):        # the calling thread only
         role, kind = s['role'], s['kind']
-        if outcome == 'late':
-            _role(art, role, kind, reason=f'not done within the art budget of {budget_s:g} s of this round: drawn in code (a later round reuses its picture if it lands)')
-            return
-        if outcome == 'inflight':
-            _role(art, role, kind, reason='its request of an earlier round is still in flight: drawn in code this round, not asked again (a later round reuses its picture)')
+        rep['failed'][:] = [f for f in rep['failed'] if not (f['role'] == role and str(f.get('reason')).startswith(ART_NOT_DONE))]          # this round says it anew
+        if outcome in ('late', 'inflight'):
+            why = (f'not done within the art budget of {budget_s:g} s of this round: drawn in code (a later round reuses its picture if it lands)' if outcome == 'late'
+                   else 'its request of an earlier round is still in flight: drawn in code this round, not asked again (a later round reuses its picture)')
+            rep['failed'].append({'role': role, 'reason': why})          # the customer's art warning names it (builder._art_warning); not 'asked': it never stops the build
+            _role(art, role, kind, reason=why)
             return
         art.decided.add(role)
         art.booked.pop(f'sprite-{role}', None)          # from here its file (when it has one) is what is counted
@@ -1055,6 +1069,15 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
                               **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
         _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
 
+    def waited(futures, until):          # the futures still running at `until`; every one that ends is progress of the build
+        while futures:
+            done, futures = wait(futures, timeout=max(0.0, until - time.monotonic()), return_when=FIRST_COMPLETED)
+            if not done:
+                break
+            if callable(progress):
+                progress()
+        return futures
+
     heroes = [s for s in todo if s['kind'] == 'hero']
     rest = [s for s in todo if s['kind'] != 'hero']
     for batch in ([heroes, rest] if mode == 'player' or any(x['kind'] == 'pose' for x in rest) else [heroes + rest]):        # the hero first and alone when the others follow it
@@ -1062,14 +1085,17 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             continue
         pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-art')
         try:
-            futures = {pool.submit(one, s): s for s in batch}
-            done, late = wait(futures, timeout=max(0.0, deadline - time.monotonic()))
-            for f in futures:                                         # in the order the game named them
-                if f in done:
-                    apply(futures[f], *f.result())
+            ordered = sorted(batch, key=lambda s: PLAN_ORDER.index(s['kind']) if s['kind'] in PLAN_ORDER else len(PLAN_ORDER))          # the characters are asked first
+            asked = {s['role']: pool.submit(one, s) for s in ordered}
+            left = waited(set(asked.values()), deadline)
+            left = {f for f in left if not f.cancel()}                # not started: it never takes a slot
+            waited(left, time.monotonic() + drain_s)                  # started: it is paid for, so it is collected before the game is packed
+            for s in batch:                                           # in the order the game named them
+                f = asked[s['role']]
+                if f.done() and not f.cancelled():
+                    apply(s, *f.result())
                 else:
-                    f.cancel()                                        # not started: it never takes a slot; started: its result is not used
-                    apply(futures[f], 'late', None, {'role': futures[f]['role']}, None)
+                    apply(s, 'late', None, {'role': s['role']}, None)
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
     _whole_walks(art)
@@ -1291,8 +1317,8 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
     return art
 
 
-def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[dict]) -> ArtResult:
-    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent)
+def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[dict], progress=None, time_left=None) -> ArtResult:
+    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent, progress=progress, time_left=time_left)
     return draw_sheets(plan.provider, art, build_id=build_id) if sheets_mode() == 'on' else art
 
 
