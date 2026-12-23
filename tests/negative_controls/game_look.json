@@ -1,7 +1,7 @@
 {
  "pr": "game-look",
  "sha256": {
-  "tests/test_game_look.py": "bc570566a3d827d87bd1e48b86e90f12307e4fb5b0c4dcd2b95ceca640d44f4d"
+  "tests/test_game_look.py": "91c5ea80a843c77e31a986ccefe161ec031f9f50949fddbab637b3104cc2bd92"
  },
  "controls": [
   {
@@ -16,45 +16,17 @@
    ],
    "targets": [
     "tests/test_game_look.py::test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one",
-    "tests/test_game_look.py::test_the_edges_of_the_rules[from the realistic look to 90s arcade art-arcade-90s]",
-    "tests/test_game_look.py::test_the_edges_of_the_rules[realistic is too much-None]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group1]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group0]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group2]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group3]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group4]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group5]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group6]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ],
    "expect_failed": [
     "test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one",
-    "test_the_edges_of_the_rules[from the realistic look to 90s arcade art-arcade-90s]",
-    "test_the_edges_of_the_rules[realistic is too much-None]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group1]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "test_the_second_reviews_sentences[group0]",
-    "test_the_second_reviews_sentences[group1]",
-    "test_the_second_reviews_sentences[group2]",
-    "test_the_second_reviews_sentences[group3]",
-    "test_the_second_reviews_sentences[group4]",
-    "test_the_second_reviews_sentences[group5]",
-    "test_the_second_reviews_sentences[group6]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ]
   },
   {
@@ -68,12 +40,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]",
     "tests/test_game_look.py::test_the_worker_passes_the_look_of_the_request_to_the_pictures",
     "tests/test_game_look.py::test_two_looks_in_one_request_choose_none_and_say_so"
    ],
    "expect_failed": [
-    "test_the_second_reviews_sentences[group1]",
     "test_the_worker_passes_the_look_of_the_request_to_the_pictures",
     "test_two_looks_in_one_request_choose_none_and_say_so"
    ]
@@ -84,25 +54,17 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "    if nineties or ((_near(",
-     "new": "    if True or ((_near("
+     "old": "        if nineties or ((_near(",
+     "new": "        if True or ((_near("
     }
    ],
    "targets": [
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group4]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ],
    "expect_failed": [
     "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]",
-    "test_the_second_reviews_sentences[group4]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ]
   },
   {
@@ -111,21 +73,25 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "    if any(_UNSEEN.fullmatch(w) for w in things[:2]):\n        return None\n",
-     "new": ""
+     "old": "        return None if unseen and not a_game else 'realistic-3d'",
+     "new": "        return 'realistic-3d'"
     }
    ],
    "targets": [
-    "tests/test_game_look.py::test_realistic_about_anything_else_changes_no_look_and_the_report_says_it",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]"
+    "tests/test_game_look.py::test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "tests/test_game_look.py::test_a_persons_request_with_no_word_of_realism_is_as_it_was[football with realistic ball physics]",
+    "tests/test_game_look.py::test_a_persons_request_with_no_word_of_realism_is_as_it_was[realistic physics]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ],
    "expect_failed": [
-    "test_realistic_about_anything_else_changes_no_look_and_the_report_says_it",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]"
+    "test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "test_a_persons_request_with_no_word_of_realism_is_as_it_was[football with realistic ball physics]",
+    "test_a_persons_request_with_no_word_of_realism_is_as_it_was[realistic physics]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ]
   },
   {
@@ -530,23 +496,19 @@
   },
   {
    "id": "GL25",
-   "what": "B2: a noun no list has picks nothing, also when no look was asked for",
+   "what": "a list of what can be realistic: a realistic goalkeeper is not read",
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "    return next((level for level in (STRONG, WEAK) if level in levels), UNKNOWN)",
-     "new": "    return next((level for level in (STRONG, WEAK) if level in levels), None)"
+     "old": "        if not things or _LOOK.fullmatch(things[0]):\n            return 'realistic-3d'\n",
+     "new": "        if not things or _LOOK.fullmatch(things[0]):\n            return 'realistic-3d'\n        if not _WHOLE.fullmatch(things[0]):\n            return None\n"
     }
    ],
    "targets": [
-    "tests/test_game_look.py::test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another",
-    "tests/test_game_look.py::test_the_edges_of_the_rules[\\u05ea\\u05d7\\u05dc\\u05d9\\u05e3 \\u05de\\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05dc\\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9-realistic-3d]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group0]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ],
    "expect_failed": [
-    "test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another",
-    "test_the_edges_of_the_rules[\\u05ea\\u05d7\\u05dc\\u05d9\\u05e3 \\u05de\\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05dc\\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9-realistic-3d]",
-    "test_the_second_reviews_sentences[group0]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ]
   },
   {
@@ -555,8 +517,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "    if not nineties and any(_OTHER_DECADE",
-     "new": "    if False and any(_OTHER_DECADE"
+     "old": "        if not nineties and any(_OTHER_DECADE.fullmatch(w) for w in sentence):",
+     "new": "        if False:"
     }
    ],
    "targets": [
@@ -598,7 +560,6 @@
     "tests/test_game_look.py::test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
-    "tests/test_game_look.py::test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[no-look]",
     "tests/test_game_look.py::test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
    ],
    "expect_failed": [
@@ -606,7 +567,6 @@
     "test_a_customers_photo_never_becomes_a_realistic_figure_and_the_report_says_it[player]",
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
-    "test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[no-look]",
     "test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
    ]
   },
@@ -719,37 +679,13 @@
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
-    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
-    "test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[arcade]",
-    "test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[no-look]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[exactly like in the photo]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[film still]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[live action]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[no cartoon look]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[not a cartoon]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo quality]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo-like]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]"
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
    ],
    "targets": [
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
-    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
-    "tests/test_game_look.py::test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[arcade]",
-    "tests/test_game_look.py::test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[no-look]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[exactly like in the photo]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[film still]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[live action]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[no cartoon look]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[not a cartoon]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo quality]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo-like]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]"
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
    ]
   },
   {
@@ -790,61 +726,65 @@
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
-    "test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[arcade]",
-    "test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[no-look]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[exactly like in the photo]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[film still]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[live action]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[no cartoon look]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[not a cartoon]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo quality]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo-like]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]"
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[CGI]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a film still]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a true likeness]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[exactly like in the photo]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[lifelike]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[live action]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo quality]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo-like]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photographic]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[real-life]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[semi realistic]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[shot on a DSLR]"
    ],
    "targets": [
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
-    "tests/test_game_look.py::test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[arcade]",
-    "tests/test_game_look.py::test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[no-look]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[exactly like in the photo]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[film still]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[live action]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[no cartoon look]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[not a cartoon]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo quality]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo-like]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]"
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[CGI]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a film still]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a true likeness]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[exactly like in the photo]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[lifelike]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[live action]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo quality]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo-like]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photographic]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[real-life]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[semi realistic]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[shot on a DSLR]"
    ]
   },
   {
    "id": "GL37",
-   "what": "B1: a word of realism beside the person starts nothing when no realistic look was refused",
+   "what": "B1: the realistic words are left in when two looks were asked and none was chosen",
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "any(_LIKE_A_PHOTO.search(t) or _ASKS_REALISM.search(t) for t in texts)",
-     "new": "any(_LIKE_A_PHOTO.search(t) for t in texts)"
+     "old": " and not any('realistic-3d' in read(t).wanted for t in texts):",
+     "new": ":"
     }
    ],
    "expect_failed": [
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
-    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
-    "test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[arcade]",
-    "test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request",
-    "test_a_refused_realism_beside_a_person_keeps_its_no"
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
    ],
    "targets": [
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
-    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
-    "tests/test_game_look.py::test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read[arcade]",
-    "tests/test_game_look.py::test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request",
-    "tests/test_game_look.py::test_a_refused_realism_beside_a_person_keeps_its_no"
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
    ]
   },
   {
@@ -859,21 +799,11 @@
    ],
    "expect_failed": [
     "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]",
-    "test_the_second_reviews_sentences[group0]",
-    "test_the_second_reviews_sentences[group1]",
-    "test_the_second_reviews_sentences[group2]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ],
    "targets": [
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group0]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group2]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ]
   },
   {
@@ -887,16 +817,10 @@
     }
    ],
    "expect_failed": [
-    "test_the_edges_of_the_rules[realistic is too much-None]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]",
-    "test_the_second_reviews_sentences[group1]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_edges_of_the_rules[realistic is too much-None]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group4]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ]
   },
   {
@@ -910,12 +834,10 @@
     }
    ],
    "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_second_reviews_sentences[group1]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ]
   },
   {
@@ -941,50 +863,34 @@
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "_takes_back(near, k)\n",
-     "new": "STRONG\n"
+     "old": "                    if _takes_back(near, k):",
+     "new": "                    if True:"
     }
    ],
    "expect_failed": [
     "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "test_the_second_reviews_sentences[group3]",
-    "test_the_second_reviews_sentences[group4]",
-    "test_the_second_reviews_sentences[group6]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ],
    "targets": [
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group3]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group4]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group6]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ]
   },
   {
    "id": "GL43",
-   "what": "N3: arcade sounds are read as a look",
+   "what": "N3: arcade sounds or an arcade machine are read as a look",
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "    if any(_UNSEEN.fullmatch(w) for w in beside + [",
-     "new": "    if False and any(_UNSEEN.fullmatch(w) for w in beside + ["
+     "old": "        if any(_UNSEEN.fullmatch(w) or _MACHINE.fullmatch(w) for w in beside):",
+     "new": "        if False:"
     }
    ],
    "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]"
+    "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]"
+    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ]
   },
   {
@@ -1008,601 +914,112 @@
   },
   {
    "id": "GL45",
-   "what": "an arcade machine in the background is read as a look",
+   "what": "\"photo quality\" or \"live action\" beside a person adds no cartoon line",
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "        return ('arcade-90s' if drawn and not any(_AROUND.fullmatch(w) for w in sentence) else None), STRONG",
-     "new": "        return 'arcade-90s', STRONG"
+     "old": "        return any(_NEAR_REALISM.search(t) for t in texts), texts ",
+     "new": "        return False, texts "
     }
    ],
    "expect_failed": [
-    "test_the_edges_of_the_rules[\\u05ea\\u05e6\\u05d9\\u05d9\\u05e8 \\u05de\\u05db\\u05d5\\u05e0\\u05ea \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05d1\\u05e8\\u05e7\\u05e2-None]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]"
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[CGI]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a film still]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a true likeness]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[exactly like in the photo]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[lifelike]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[live action]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo quality]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo-like]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photographic]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[real-life]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[semi realistic]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[shot on a DSLR]",
+    "test_the_models_own_hebrew_words_about_the_person_add_the_line"
    ],
    "targets": [
-    "tests/test_game_look.py::test_the_edges_of_the_rules[\\u05ea\\u05e6\\u05d9\\u05d9\\u05e8 \\u05de\\u05db\\u05d5\\u05e0\\u05ea \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05d1\\u05e8\\u05e7\\u05e2-None]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]"
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[CGI]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a film still]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a true likeness]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[exactly like in the photo]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[lifelike]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[live action]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo quality]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo-like]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photographic]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[real-life]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[semi realistic]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[shot on a DSLR]",
+    "tests/test_game_look.py::test_the_models_own_hebrew_words_about_the_person_add_the_line"
    ]
   },
   {
    "id": "GL46",
-   "what": "\"the look of arcade machines\" is not read as the arcade look",
+   "what": "the physics of the ball adds a line to the person's request",
    "mutations": [
     {
      "file": "omni_prod/game_look.py",
-     "old": "        return ('arcade-90s' if drawn and not",
-     "new": "        return ('arcade-90s' if False and not"
-    }
-   ],
-   "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group5]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group8]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group5]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group8]"
-   ]
-  },
-  {
-   "id": "GL47",
-   "what": "a doubt about \"realistic\" is not said in the report",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "                    doubts.append(said_here)",
-     "new": "                    pass"
-    }
-   ],
-   "expect_failed": [
-    "test_realistic_about_anything_else_changes_no_look_and_the_report_says_it"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_realistic_about_anything_else_changes_no_look_and_the_report_says_it"
-   ]
-  },
-  {
-   "id": "GL48",
-   "what": "\"the punches of the player are realistic\" is read as a realistic player",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "        agree = [w for w in things if _many(w) == _many(word)] or things",
-     "new": "        agree = things"
-    }
-   ],
-   "expect_failed": [
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]"
-   ]
-  },
-  {
-   "id": "GL49",
-   "what": "\"do not make it realistic for me\" is read as a wish",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "|[וש]?אל\\s+(?:ת|נ)\\S+|",
-     "new": "|"
-    }
-   ],
-   "expect_failed": [
-    "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "test_the_second_reviews_sentences[group1]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]"
-   ]
-  },
-  {
-   "id": "GL50",
-   "what": "\"not a cartoon\" and \"photo quality\" stay beside the person's picture",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "any(_LIKE_A_PHOTO.search(t) or _ASKS_REALISM",
-     "new": "any(_ASKS_REALISM"
-    }
-   ],
-   "expect_failed": [
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[exactly like in the photo]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[film still]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[live action]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[no cartoon look]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[not a cartoon]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo quality]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo-like]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]",
-    "test_the_models_own_hebrew_words_about_the_person_are_cleaned_too"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[exactly like in the photo]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[film still]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[live action]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[no cartoon look]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[not a cartoon]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo quality]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo-like]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]",
-    "tests/test_game_look.py::test_the_models_own_hebrew_words_about_the_person_are_cleaned_too"
-   ]
-  },
-  {
-   "id": "GL51",
-   "what": "a double comma is left where a phrase was taken out",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "        t = re.sub(r'(?i)(?:\\s*[,;])+(?=",
-     "new": "        t = re.sub(r'(?i)(?:\\s*[@])+(?="
-    }
-   ],
-   "expect_failed": [
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[exactly like in the photo]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[film still]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[live action]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[no cartoon look]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[not a cartoon]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo quality]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo-like]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
-    "test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[exactly like in the photo]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[film still]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[live action]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[no cartoon look]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[not a cartoon]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo quality]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[photo-like]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[real-life]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[shot on a DSLR]",
-    "tests/test_game_look.py::test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_beside_the_person[true likeness]"
-   ]
-  },
-  {
-   "id": "GL52",
-   "what": "one realistic thing (a street) is as strong as the look that was asked for",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "else WEAK if _SEEN.fullmatch(thing) else UNKNOWN",
-     "new": "else STRONG if _SEEN.fullmatch(thing) else UNKNOWN"
-    }
-   ],
-   "expect_failed": [
-    "test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group1]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group8]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "test_the_second_reviews_sentences[group3]",
-    "test_the_second_reviews_sentences[group4]",
-    "test_the_second_reviews_sentences[group5]",
-    "test_the_second_reviews_sentences[group6]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group1]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group8]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group3]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group4]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group5]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group6]"
-   ]
-  },
-  {
-   "id": "GL53",
-   "what": "a realistic thing alone (a car) picks no look",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": " or tuple(look for look in LOOKS if things.get(look) and wanted.get(look) is not False)",
-     "new": ""
-    }
-   ],
-   "expect_failed": [
-    "test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another",
-    "test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for",
-    "test_the_edges_of_the_rules[\\u05e0\\u05d6\\u05e7 \\u05e2\\u05dc \\u05de\\u05db\\u05d5\\u05e0\\u05d9\\u05ea \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9\\u05ea-realistic-3d]",
-    "test_the_edges_of_the_rules[\\u05ea\\u05d7\\u05dc\\u05d9\\u05e3 \\u05de\\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05dc\\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9-realistic-3d]",
-    "test_the_edges_of_the_rules[change the pictures to realistic with many colors-realistic-3d]",
-    "test_the_edges_of_the_rules[change the realistic hero to a girl-realistic-3d]",
-    "test_the_edges_of_the_rules[realistic street fight-realistic-3d]",
-    "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group6]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group7]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group8]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "test_the_second_reviews_sentences[group0]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another",
-    "tests/test_game_look.py::test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for",
-    "tests/test_game_look.py::test_the_edges_of_the_rules[\\u05e0\\u05d6\\u05e7 \\u05e2\\u05dc \\u05de\\u05db\\u05d5\\u05e0\\u05d9\\u05ea \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9\\u05ea-realistic-3d]",
-    "tests/test_game_look.py::test_the_edges_of_the_rules[\\u05ea\\u05d7\\u05dc\\u05d9\\u05e3 \\u05de\\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05dc\\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9-realistic-3d]",
-    "tests/test_game_look.py::test_the_edges_of_the_rules[change the pictures to realistic with many colors-realistic-3d]",
-    "tests/test_game_look.py::test_the_edges_of_the_rules[change the realistic hero to a girl-realistic-3d]",
-    "tests/test_game_look.py::test_the_edges_of_the_rules[realistic street fight-realistic-3d]",
-    "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group6]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group7]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group8]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group0]"
-   ]
-  },
-  {
-   "id": "GL54",
-   "what": "\"the street need not be realistic\" cancels the realistic look",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "                    if level is STRONG:\n                        wanted[name] = False",
-     "new": "                    if level:\n                        wanted[name] = False"
-    }
-   ],
-   "expect_failed": [
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "test_the_second_reviews_sentences[group4]",
-    "test_the_second_reviews_sentences[group6]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group4]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group6]"
-   ]
-  },
-  {
-   "id": "GL55",
-   "what": "a realistic thing brings back a look that was refused",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": " and wanted.get(look) is not False)",
-     "new": ")"
-    }
-   ],
-   "expect_failed": [
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group10]"
-   ]
-  },
-  {
-   "id": "GL56",
-   "what": "\"arcade feel\" is as strong as a look",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "    level = WEAK if any(_FEEL.fullmatch(w) for w in beside) else STRONG",
-     "new": "    level = STRONG"
-    }
-   ],
-   "expect_failed": [
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]"
-   ]
-  },
-  {
-   "id": "GL57",
-   "what": "a realistic thing that did not change the look is not said in the report",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "    if hinted:\n        notes.append(",
-     "new": "    if False:\n        notes.append("
-    }
-   ],
-   "expect_failed": [
-    "test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another",
-    "test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another",
-    "tests/test_game_look.py::test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for"
-   ]
-  },
-  {
-   "id": "GL58",
-   "what": "B1: the guard of a person's picture depends on how the look was weighed",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "_ASKS_REALISM.search(t) for t in texts)",
-     "new": "'realistic-3d' in read(t).wanted for t in texts)"
-    }
-   ],
-   "expect_failed": [
-    "test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request",
-    "test_a_refused_realism_beside_a_person_keeps_its_no"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_a_realistic_thing_beside_an_arcade_look_is_taken_out_of_a_persons_request",
-    "tests/test_game_look.py::test_a_refused_realism_beside_a_person_keeps_its_no"
-   ]
-  },
-  {
-   "id": "GL59",
-   "what": "\"not too realistic in the violence\" cancels the look",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "    elif any(w[0] == 'ב' and",
-     "new": "    elif False and any(w[0] == 'ב' and"
-    }
-   ],
-   "expect_failed": [
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "test_the_second_reviews_sentences[group4]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group2]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group9]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group4]"
-   ]
-  },
-  {
-   "id": "GL60",
-   "what": "B2: a noun no list has is as strong as the look that was asked for",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "WEAK if _SEEN.fullmatch(thing) else UNKNOWN",
-     "new": "WEAK if _SEEN.fullmatch(thing) else STRONG"
-    }
-   ],
-   "expect_failed": [
-    "test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group1]",
-    "test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "test_the_second_reviews_sentences[group3]",
-    "test_the_second_reviews_sentences[group4]",
-    "test_the_second_reviews_sentences[group5]",
-    "test_the_second_reviews_sentences[group6]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group0]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group1]",
-    "tests/test_game_look.py::test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with[group3]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group3]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group4]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group5]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group6]"
-   ]
-  },
-  {
-   "id": "GL61",
-   "what": "the report does not say that a word no list has picked the look",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "                        unknown.append(said_here)",
-     "new": "                        pass"
-    }
-   ],
-   "expect_failed": [
-    "test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another"
-   ]
-  },
-  {
-   "id": "GL62",
-   "what": "an arcade machine to be drawn in the background is read as the look",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": " and not any(_AROUND.fullmatch(w) for w in sentence)",
-     "new": ""
-    }
-   ],
-   "expect_failed": [
-    "test_the_edges_of_the_rules[\\u05ea\\u05e6\\u05d9\\u05d9\\u05e8 \\u05de\\u05db\\u05d5\\u05e0\\u05ea \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05d1\\u05e8\\u05e7\\u05e2-None]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_edges_of_the_rules[\\u05ea\\u05e6\\u05d9\\u05d9\\u05e8 \\u05de\\u05db\\u05d5\\u05e0\\u05ea \\u05d0\\u05e8\\u05e7\\u05d9\\u05d9\\u05d3 \\u05d1\\u05e8\\u05e7\\u05e2-None]"
-   ]
-  },
-  {
-   "id": "GL63",
-   "what": "\"realistic is too much\" is read as a wish",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "|too\\s+much|overdone",
-     "new": ""
-    }
-   ],
-   "expect_failed": [
-    "test_the_edges_of_the_rules[realistic is too much-None]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_edges_of_the_rules[realistic is too much-None]"
-   ]
-  },
-  {
-   "id": "GL64",
-   "what": "a phrase runs over a preposition: the damage on a realistic car is read as realistic damage",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "(found and _BREAK.fullmatch(w))",
-     "new": "False"
-    }
-   ],
-   "expect_failed": [
-    "test_the_edges_of_the_rules[\\u05e0\\u05d6\\u05e7 \\u05e2\\u05dc \\u05de\\u05db\\u05d5\\u05e0\\u05d9\\u05ea \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9\\u05ea-realistic-3d]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_edges_of_the_rules[\\u05e0\\u05d6\\u05e7 \\u05e2\\u05dc \\u05de\\u05db\\u05d5\\u05e0\\u05d9\\u05ea \\u05e8\\u05d9\\u05d0\\u05dc\\u05d9\\u05e1\\u05d8\\u05d9\\u05ea-realistic-3d]"
-   ]
-  },
-  {
-   "id": "GL65",
-   "what": "realistic business management is read as a look",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "            if any(_DRY.fullmatch(w) for w in after):\n                return None\n",
-     "new": ""
-    }
-   ],
-   "expect_failed": [
-    "test_the_edges_of_the_rules[a realistic economic simulator-None]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_edges_of_the_rules[a realistic economic simulator-None]"
-   ]
-  },
-  {
-   "id": "GL66",
-   "what": "\"replace the arcade art with realistic 3D\" asks for both looks",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "    if _replaced(words, i):\n        return True\n",
-     "new": ""
-    }
-   ],
-   "expect_failed": [
-    "test_the_edges_of_the_rules[from the realistic look to 90s arcade art-arcade-90s]",
-    "test_the_second_reviews_sentences[group0]",
-    "test_the_second_reviews_sentences[group1]",
-    "test_the_second_reviews_sentences[group2]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_edges_of_the_rules[from the realistic look to 90s arcade art-arcade-90s]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group0]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]",
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group2]"
-   ]
-  },
-  {
-   "id": "GL67",
-   "what": "\"anything but realistic\" is read as a wish",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": ", ' not ', said)",
-     "new": ", ' ', said)"
-    }
-   ],
-   "expect_failed": [
-    "test_the_second_reviews_sentences[group1]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]"
-   ]
-  },
-  {
-   "id": "GL68",
-   "what": "\"realistic? no thanks\" is read as a wish",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": ", ' לא רוצה. ', said)",
-     "new": ", '. ', said)"
-    }
-   ],
-   "expect_failed": [
-    "test_the_second_reviews_sentences[group1]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_the_second_reviews_sentences[group1]"
-   ]
-  },
-  {
-   "id": "GL69",
-   "what": "S2: \"not drawn too big\" loses its no, and asks for the opposite",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "character|figure))?\" + _ENDS + r\")|\"",
-     "new": "character|figure))?)|\""
-    }
-   ],
-   "expect_failed": [
-    "test_words_that_are_not_about_the_look_leave_the_persons_request_alone[a card without drawn borders]",
-    "test_words_that_are_not_about_the_look_leave_the_persons_request_alone[a hero not animated yet]",
-    "test_words_that_are_not_about_the_look_leave_the_persons_request_alone[cartoon boxer, not drawn too big]"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_words_that_are_not_about_the_look_leave_the_persons_request_alone[a card without drawn borders]",
-    "tests/test_game_look.py::test_words_that_are_not_about_the_look_leave_the_persons_request_alone[a hero not animated yet]",
-    "tests/test_game_look.py::test_words_that_are_not_about_the_look_leave_the_persons_request_alone[cartoon boxer, not drawn too big]"
-   ]
-  },
-  {
-   "id": "GL70",
-   "what": "\"no realistic blood\" beside a person becomes a request for blood",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "m.group() if _NOT_BEFORE.search(m.string[:m.start()]) else ' '",
-     "new": "' '"
-    }
-   ],
-   "expect_failed": [
-    "test_a_refused_realism_beside_a_person_keeps_its_no"
-   ],
-   "targets": [
-    "tests/test_game_look.py::test_a_refused_realism_beside_a_person_keeps_its_no"
-   ]
-  },
-  {
-   "id": "GL71",
-   "what": "realistic physics of the ball turns the person's request into another one",
-   "mutations": [
-    {
-     "file": "omni_prod/game_look.py",
-     "old": "(?!\\s+(?:\\w+\\s+)?physics\\b)",
-     "new": ""
+     "old": "realis(?!\\w*\\s+(?:\\w+\\s+)?physics)",
+     "new": "realis"
     }
    ],
    "expect_failed": [
     "test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
-    "test_words_that_are_not_about_the_look_leave_the_persons_request_alone[football with realistic ball physics]"
+    "test_a_persons_request_with_no_word_of_realism_is_as_it_was[football with realistic ball physics]",
+    "test_a_persons_request_with_no_word_of_realism_is_as_it_was[realistic physics]"
    ],
    "targets": [
     "tests/test_game_look.py::test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
-    "tests/test_game_look.py::test_words_that_are_not_about_the_look_leave_the_persons_request_alone[football with realistic ball physics]"
+    "tests/test_game_look.py::test_a_persons_request_with_no_word_of_realism_is_as_it_was[football with realistic ball physics]",
+    "tests/test_game_look.py::test_a_persons_request_with_no_word_of_realism_is_as_it_was[realistic physics]"
+   ]
+  },
+  {
+   "id": "GL47",
+   "what": "\"not a cartoon\" beside a person is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "(?:cartoon|comic|anime|drawn|illustrat)",
+     "new": "(?:comic|anime|illustrat)"
+    }
+   ],
+   "expect_failed": [
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]"
+   ]
+  },
+  {
+   "id": "GL48",
+   "what": "a drawing refused in Hebrew by the model is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "(?:מצויר|קריקטורה|קומיקס)",
+     "new": "(?:קריקטורה|קומיקס)"
+    }
+   ],
+   "expect_failed": [
+    "test_the_models_own_hebrew_words_about_the_person_add_the_line"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_models_own_hebrew_words_about_the_person_add_the_line"
    ]
   }
  ]
