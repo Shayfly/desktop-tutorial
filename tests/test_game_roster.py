@@ -268,6 +268,18 @@ def test_what_is_already_paid_takes_no_money_from_the_rounds(monkeypatch, google
     assert levels(art) == [3] * 8 and len(google.paid()) == 24
 
 
+def test_clips_that_were_paid_are_collected_when_the_money_left_is_below_zero(monkeypatch, google):  # noqa: F811
+    """The pictures a repair may still add are taken off the cap first, so a build that paid for its clips can have less than nothing left. A paid clip costs 0 and is never refused."""
+    worst_cut(monkeypatch)
+    inner = Durable()
+    first = desk(google, inner=inner)
+    assert levels(fight(monkeypatch, first)) == [7] * 8
+    paid = len(google.paid())
+    again = desk(google, inner=inner, cap=first.provider.journal.spent_usd() + Decimal('0.01'))
+    assert R.money_left(again, 5) < 0
+    assert levels(fight(monkeypatch, again)) == [7] * 8 and len(google.paid()) == paid
+
+
 def png(kind='PNG'):
     out = io.BytesIO()
     Image.new('RGB', (64, 64), (0, 255, 0)).save(out, format=kind)

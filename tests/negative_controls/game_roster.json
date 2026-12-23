@@ -29,8 +29,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_roster.py",
-     "old": "        if why is None and money is not None and cost > money:",
-     "new": "        if False and money is not None and cost > money:"
+     "old": "        if why is None and money is not None and cost > max(Decimal('0'), money):",
+     "new": "        if False and money is not None and cost > max(Decimal('0'), money):"
     }
    ],
    "targets": [
@@ -1868,6 +1868,23 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "GR106",
+   "what": "clips that were paid are thrown away when less than nothing is left",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "cost > max(Decimal('0'), money):",
+     "new": "cost > money:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_clips_that_were_paid_are_collected_when_the_money_left_is_below_zero"
+   ],
+   "expect_failed": [
+    "test_clips_that_were_paid_are_collected_when_the_money_left_is_below_zero"
    ]
   }
  ]

@@ -323,7 +323,7 @@ def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid) -> t
         why = closed if what == 'round' else None
         if why is None and used + size > room:
             why = f'no room in the repository: {size:,} characters are needed and {max(0, room - used):,} are left'
-        if why is None and money is not None and cost > money:
+        if why is None and money is not None and cost > max(Decimal('0'), money):          # what is paid costs 0 and is taken also when less than nothing is left
             why = f'the spend cap of the build: {cost} USD are needed and {max(Decimal("0"), money)} USD are left'
         if why is not None:
             left += [(j, why) for j in group]
