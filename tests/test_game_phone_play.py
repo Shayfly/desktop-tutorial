@@ -7,6 +7,7 @@ import os
 import unittest
 from unittest import mock
 
+from omni_prod.autonomous_core import ResumePoint
 from omni_prod.game_free import assemble as A
 from omni_prod.game_free import builder as B
 from omni_prod.game_free import probe as P
@@ -93,7 +94,8 @@ class TheSizeOfTheHero(unittest.TestCase):
         executor = B.FreeProbeExecutor(None, None)
         executor.state = state()
         out = []
-        for _ in range(times):
+        for i in range(times):
+            executor.core = mock.Mock(_taxonomy_rounds=[(n, []) for n in range(i)])          # as the engine keeps the rounds it checked
             out.append(executor._report({'ok': False, 'findings': [finding(k) for k in kinds], 'measures': {'phone_sideways': {}}}))
         return executor, out
 
@@ -122,6 +124,42 @@ class TheSizeOfTheHero(unittest.TestCase):
                     seen = iter([['page_error'], ['controls_dead'], ['blank_canvas'], ['page_error', 'blank_canvas'], ['hero_too_small'], ['hero_too_small']])
                 result = B.free_game_engine(gateway, build_id='b1', owner=True, probe=probe, max_repair_rounds=rounds).build('a platformer game')
                 self.assertEqual(result.status, want, result.stop_reason)
+
+    def built(self, rounds, plays, refused=0, resume=None, hook=None):
+        numbers, plays, bad = iter(range(50 if resume else 2, 99)), iter(plays), iter(range(refused))
+
+        def probe(page, **k):
+            kinds = next(plays)
+            return {'ok': not kinds, 'findings': [finding(x) for x in kinds], 'measures': {'phone_sideways': {}}}
+
+        def answer(**k):
+            code = CODE.replace('x: 1', f'x: {next(numbers)}')
+            if started and next(bad, None) is not None:
+                code = code.replace('update(g', 'bad(g) { return eval("1"); }, update(g')
+            started.append(1)
+            return {'title': 'Game', 'lang': 'en', 'design_notes': 'n', 'code': code}
+        started, gateway = [], Gateway()
+        gateway.complete_json = answer
+        engine = B.free_game_engine(gateway, build_id='b1', owner=True, probe=probe, max_repair_rounds=rounds)
+        engine.checkpoint_hook = hook
+        return engine.build('a platformer game', **({'resume': resume} if resume else {}))
+
+    def test_a_round_whose_answer_was_refused_counts_and_so_does_a_build_that_continues(self):
+        with environ('owner'):
+            result = self.built(3, [['page_error'], ['hero_too_small'], ['hero_too_small']], refused=4)          # two rounds of two refused answers each: the size is seen on the last one
+            self.assertEqual(result.status, 'ready', result.stop_reason)
+            self.assertEqual(result.repair_rounds, 3)
+            saved = []
+            self.built(6, [['page_error'], ['controls_dead'], ['blank_canvas'], ['page_error', 'blank_canvas'], ['input_ignored'], ['save_not_restored'], []], hook=lambda stage, p: saved.append(p) if stage == 'round' else None)
+            p = [p for p in saved if p['loop']['rounds'] == 5][-1]
+            again = ResumePoint(stage='round', spec=p['spec'], round=5, repository=p['repository'], loop=p['loop'], best_repository=p.get('best_repository'))
+            self.assertEqual(self.built(6, [['hero_too_small']] * 3, resume=again).status, 'ready')
+
+    def test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone(self):
+        executor = B.FreeProbeExecutor(None, None)
+        executor.state = state()
+        executor.state.picture_return = object()
+        self.assertTrue(executor._report({'ok': False, 'findings': [finding('hero_too_small')], 'measures': {'phone_sideways': {}}}).passed)
 
     def test_every_new_finding_has_words_for_the_customer(self):
         for kind in ('direction_dead', *P.SIZE_KINDS):

@@ -903,19 +903,25 @@ class FreeProbeExecutor(GameProbeExecutor):
             pt['review'] = {'status': 'NOT_RUN', 'reason': redact(f'{type(exc).__name__}: {str(exc)[:200]}'), 'information_only': True}
 
     _sizes_returned = 0
-    _played = 0
     tries_allowed = 4          # the plays of the build: the first one and one after every repair round (the engine's factory sets it)
+
+    def _rounds_left(self) -> int:
+        """The repair rounds this build still has: none in a return of the picture reviewer (nothing repairs after it)."""
+        state = getattr(self, 'state', None)
+        if getattr(state, 'picture_return', None):
+            return 0
+        checked = getattr(getattr(self, 'core', None), '_taxonomy_rounds', None)          # the rounds already checked, a refused answer's too; the engine puts them back when a build continues
+        return self.tries_allowed - 1 - (int(checked[-1][0]) + 1 if checked else 0)
 
     def _size_returns(self, result: dict) -> dict:
         """The hero's size sideways (probe.SIZE_KINDS, phone play only) goes back to the developer with the other findings, and alone at most SIZE_RETURNS times and never when fewer than two
-        repair rounds are left (a repair that breaks something needs one more). Otherwise it is a warning in the measures: the floor and the ceiling are estimates, and a game that plays well is not
+        repair rounds are left (a repair that breaks something needs one more; the engine's own count, so a refused answer and a build that continues in another worker count too). Otherwise it is a warning in the measures: the floor and the ceiling are estimates, and a game that plays well is not
         refused for them."""
-        self._played += 1
         sizes = [f for f in result.get('findings') or [] if f['kind'] in P.SIZE_KINDS]
         if not sizes:
             return result
         rest = [f for f in result['findings'] if f['kind'] not in P.SIZE_KINDS]
-        if self._sizes_returned < SIZE_RETURNS and self.tries_allowed - self._played >= 2:
+        if self._sizes_returned < SIZE_RETURNS and self._rounds_left() >= 2:
             self._sizes_returned += not rest
             return result
         measures = dict(result.get('measures') or {})

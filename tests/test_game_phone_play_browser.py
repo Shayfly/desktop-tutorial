@@ -98,6 +98,28 @@ class TheControls(unittest.TestCase):
                 P._touch(page, cdp, 'touchEnd', [])
                 page.wait_for_timeout(100)
 
+    def test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made(self):
+        with opened(game('dpad', "g.state.n = (g.state.n || 0) + (input.pressed('right') ? 1 : 0); p.x = 300; p.y = g.state.n; window.g_ = g; ")) as page:
+            st = page.evaluate(P._STICK_RECT)
+            cdp = page.context.new_cdp_session(page)
+            presses = lambda: page.evaluate('() => window.__studio.declared().tracked[0].y')
+            P._touch(page, cdp, 'touchStart', [(st['x'], st['y'])])
+            for dx in (24, 19, 20, 19, 21, 18, 24):          # the threshold is 0.35 of 56 pixels: 19.6
+                P._touch(page, cdp, 'touchMove', [(st['x'] + dx, st['y'])])
+                page.wait_for_timeout(60)
+            self.assertEqual(presses(), 1, 'a tremble is not a press')
+            page.keyboard.press('ArrowRight', delay=80)
+            page.wait_for_timeout(100)
+            self.assertEqual(presses(), 2, 'the key is a press, letting it go is not')
+            P._touch(page, cdp, 'touchEnd', [])
+            page.wait_for_timeout(60)
+            page.evaluate('() => window.g_.hitstop(900)')
+            P._touch(page, cdp, 'touchStart', [(st['x'], st['y'])])
+            P._touch(page, cdp, 'touchMove', [(st['x'] + 40, st['y'])])
+            page.wait_for_timeout(120)
+            P._touch(page, cdp, 'touchEnd', [])
+            page.wait_for_function('() => window.__studio.declared().tracked[0].y === 3', timeout=5000)
+
     def test_the_action_buttons_are_at_the_right_smaller_and_still_big_enough_for_a_finger(self):
         with opened(game()) as page:
             for b in controls(page)['buttons']:
@@ -227,8 +249,9 @@ class StandingOnTheGround(unittest.TestCase):
     def world(self, draw, phone=True):
         code = ("Studio.game({ title: 't', lang: 'en', texts: { start: 's', win: 'w', lose: 'l' }, controls: { move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'hit' }] }, "
                 "init: function (g) { g.state.p = { x: 1, y: 1 }; g.track(g.state.p); window.g_ = g; }, update: function () {}, draw: function (g, c) { " + draw + " } });")
-        art = json.dumps({'stages': [picture((1600, 900))], 'walk': [{'walk_top': 0.67, 'walk_bottom': 0.95}], 'kinds': {'orc': 'enemy', 'ledge': 'obstacle'},
-                          'sprites': {'orc': picture((100, 200), (20, 40, 80, 160)), 'ledge': picture((100, 200), (20, 40, 80, 160))}})
+        art = json.dumps({'stages': [picture((1600, 900))], 'walk': [{'walk_top': 0.67, 'walk_bottom': 0.95}], 'kinds': {'orc': 'enemy', 'ledge': 'obstacle', 'log': 'obstacle', 'arrow': 'projectile'},
+                          'sprites': {'orc': picture((100, 200), (20, 40, 80, 160)), 'ledge': picture((100, 200), (20, 40, 80, 160)),
+                                      'log': picture((200, 200), (20, 80, 180, 130)), 'arrow': picture((200, 200), (20, 80, 180, 120)), 'old': picture((100, 200), (20, 40, 80, 160))}})
         html = page_of(code, phone).replace('<script', f'<script>window.__art = {art};</script><script', 1)
         with mock.patch.dict(globals(), {'page_of': lambda c, p: html}), opened(code, phone=phone) as page:
             yield page
@@ -245,6 +268,23 @@ class StandingOnTheGround(unittest.TestCase):
             self.assertAlmostEqual(feet - top, 120, delta=5)
         with self.world(draw, phone=False) as page:
             self.assertAlmostEqual(self.red_rows(page)[1], 260, delta=4, msg='as before: 40 units above the line')
+
+    def test_the_shadow_a_squash_and_the_playtest_have_the_feet_where_they_are(self):
+        with self.world("g.drawSprite(c, 'orc', g.W / 2, 300, 200, { sy: 0.5 });") as page:
+            self.assertAlmostEqual(self.red_rows(page)[1], 300, delta=4, msg='squashed on its feet, not under the ground')
+        with self.world("window.r_ = []; var d = c.drawImage, e = c.arc; c.drawImage = function (im) { var m = c.getTransform(); r_.push((m.f + (arguments[6] + arguments[8]) * m.d) / window.__studio.stats().scale); return d.apply(c, arguments); }; "
+                        "c.arc = function (x, y) { var m = c.getTransform(); r_.push((m.f + y * m.d) / window.__studio.stats().scale); return e.apply(c, arguments); }; "
+                        "g.drawSprite(c, 'orc', g.W / 2, 300, 200, {}); delete c.drawImage; delete c.arc;") as page:
+            shadow, bottom = page.evaluate('() => window.r_')
+            self.assertAlmostEqual(shadow, 300, delta=2)
+            self.assertAlmostEqual(bottom, 300, delta=2, msg='the playtest reads the feet from the bottom of the drawn rectangle')
+
+    def test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow(self):
+        for role, h, want in (('arrow', 100, (240, 260)), ('old', 100, (220, 280)), ('log', 100, (275, 300))):          # 'old' has no kind
+            with self.subTest(role=role), self.world(f"g.drawSprite(c, '{role}', g.W / 2, 300, {h}, {{}});") as page:
+                got = self.red_rows(page)
+                self.assertAlmostEqual(got[0], want[0], delta=3)
+                self.assertAlmostEqual(got[1], want[1], delta=3)
 
     def test_the_top_of_a_platform_is_where_the_game_thinks_it_is(self):
         with self.world("g.drawSprite(c, 'ledge', g.W / 2, 300, 100, {});") as page:

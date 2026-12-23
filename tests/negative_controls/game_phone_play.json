@@ -507,7 +507,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (on && !pushed[w]) edge[w] = true;",
+     "old": "if (on && !pushed[w] && !held[w]) edge[w] = true;",
      "new": ""
     }
    ],
@@ -587,7 +587,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "and self.tries_allowed - self._played >= 2:",
+     "old": "and self._rounds_left() >= 2:",
      "new": ":"
     }
    ],
@@ -604,8 +604,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "y + h * (1 - b.y - b.h), h, o)",
-     "new": "y, h, o)"
+     "old": "im.bbox = whole ?",
+     "new": "if (!whole) return window.StudioArt.sprite(c, im, x, y, h, o); im.bbox = whole ?"
     }
    ],
    "targets": [
@@ -624,8 +624,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "kind !== 'obstacle' && kind !== 'prop'",
-     "new": "true"
+     "old": "whole = thing &&",
+     "new": "whole = false &&"
     }
    ],
    "targets": [
@@ -656,6 +656,140 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "PP38",
+   "what": "a trembling thumb is many presses",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "LET_GO = 0.12",
+     "new": "LET_GO = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made"
+   ],
+   "expect_failed": [
+    "test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP39",
+   "what": "a push during the pause of a hit is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "hitstop -= STEP; if (PHONE) stickPress(); return;",
+     "new": "hitstop -= STEP; return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made"
+   ],
+   "expect_failed": [
+    "test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP40",
+   "what": "a shot leaves its hit box",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (!thing && role !== 'hero' &&",
+     "new": "if (false &&"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow"
+   ],
+   "expect_failed": [
+    "test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP41",
+   "what": "a flat log grows wider than its box",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "&& b.w <= b.h * 1.02",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow"
+   ],
+   "expect_failed": [
+    "test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP42",
+   "what": "the shadow lies under the feet",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "y: 0, w: im.naturalWidth, h: low * im.naturalHeight };\n      try { return window.StudioArt.sprite(c, im, x, y, whole ? h : h * low, o);",
+     "new": "y: 0, w: im.naturalWidth, h: im.naturalHeight };\n      try { return window.StudioArt.sprite(c, im, x, whole ? y : y + h * (1 - low), h, o);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_the_shadow_a_squash_and_the_playtest_have_the_feet_where_they_are"
+   ],
+   "expect_failed": [
+    "test_the_shadow_a_squash_and_the_playtest_have_the_feet_where_they_are"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP43",
+   "what": "the rounds already used are not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "- (int(checked[-1][0]) + 1 if checked else 0)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_round_whose_answer_was_refused_counts_and_so_does_a_build_that_continues"
+   ],
+   "expect_failed": [
+    "test_a_round_whose_answer_was_refused_counts_and_so_does_a_build_that_continues"
+   ]
+  },
+  {
+   "id": "PP44",
+   "what": "a return of the picture reviewer is refused for the size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if getattr(state, 'picture_return', None):\n            return 0\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone"
+   ],
+   "expect_failed": [
+    "test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone"
    ]
   }
  ]

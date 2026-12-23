@@ -334,7 +334,9 @@
       im.bbox = b.idle;
       try { return window.StudioArt.sprite(c, im, x, y, h, o); } finally { delete im.bbox; } }
     // Phone play: a still picture has an empty margin round its figure, and it was drawn by its frame: a character floated above the ground by the margin under its feet, and a hero stood on the empty
-    // space above a platform. A character keeps its size and comes down to y; an obstacle or a prop is drawn by its figure, so its top is where the game thinks it is. (The videos are already cut so.)
+    // space above a platform. A character keeps its size and its lowest pixel is on y (the empty rows under it are cut, so its shadow, a squash and a turn are at its feet too). An obstacle or a prop
+    // is drawn by its figure, so its top is where the game thinks it is, unless that would make it wider than its picture was (a flat log): that one keeps its size and stands on y. What does not
+    // stand (a shot, a coin) and a role of no known kind are drawn as before. (The videos are already cut so.)
     function figureBox(im) {      // the box of the figure as shares of the picture, measured once on a small copy (a few milliseconds); null when it cannot be measured
       if (im.__fb !== undefined) return im.__fb;
       var out = null, k = Math.min(1, 256 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), hh = Math.max(1, Math.round(im.naturalHeight * k));
@@ -347,9 +349,10 @@
     function drawStill(c, role, im, x, y, h, o) {
       var b = PHONE && !(o && o.center) && !im.bbox ? figureBox(im) : null, kind = (ART.kinds || {})[role];
       if (!b) return window.StudioArt.sprite(c, im, x, y, h, o);
-      if (kind !== 'obstacle' && kind !== 'prop') return window.StudioArt.sprite(c, im, x, y + h * (1 - b.y - b.h), h, o);
-      im.bbox = { x: b.x * im.naturalWidth, y: b.y * im.naturalHeight, w: b.w * im.naturalWidth, h: b.h * im.naturalHeight };
-      try { return window.StudioArt.sprite(c, im, x, y, h, o); } finally { delete im.bbox; } }
+      var thing = kind === 'obstacle' || kind === 'prop', whole = thing && b.w <= b.h * 1.02, low = b.y + b.h;
+      if (!thing && role !== 'hero' && ['hero', 'enemy', 'boss', 'npc', 'pose'].indexOf(kind) < 0) return window.StudioArt.sprite(c, im, x, y, h, o);
+      im.bbox = whole ? { x: b.x * im.naturalWidth, y: b.y * im.naturalHeight, w: b.w * im.naturalWidth, h: b.h * im.naturalHeight } : { x: 0, y: 0, w: im.naturalWidth, h: low * im.naturalHeight };
+      try { return window.StudioArt.sprite(c, im, x, y, whole ? h : h * low, o); } finally { delete im.bbox; } }
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
     g.drawSprite = function (c, role, x, y, h, o, fallback) {
       var pm = poseMark(role), mode;
@@ -774,19 +777,23 @@
     }
 
     // ---- the step and the frame
-    var pushed = {};
+    // The stick stands where a game may have declared arrow buttons: a push over the threshold is a press (input.pressed('left')), as a tap on an arrow is; a push held is one press, and it ends only
+    // well under the threshold (a thumb trembles). Read during a hit's pause too, as a key is.
+    var pushed = {}, LET_GO = 0.12;
+    function stickPress() {
+      WAYS.forEach(function (w) { var v = w === 'left' ? -stick.x : w === 'right' ? stick.x : w === 'up' ? -stick.y : stick.y, on = stick.on && v > (w === 'left' || w === 'right' ? 0.35 : 0.5) - (pushed[w] ? LET_GO : 0);
+        if (on && !pushed[w] && !held[w]) edge[w] = true; pushed[w] = on; }); }
     function readInput() {
       var kx = (held.right ? 1 : 0) - (held.left ? 1 : 0), ky = (held.down ? 1 : 0) - (held.up ? 1 : 0);
       input.left = !!held.left || stick.x < -0.35; input.right = !!held.right || stick.x > 0.35; input.up = !!held.up || stick.y < -0.35; input.down = !!held.down || stick.y > 0.35;
       if (PHONE) { input.up = !!held.up || stick.y < -0.5; input.down = !!held.down || stick.y > 0.5; }      // a thumb that pushes sideways drifts up and down: it does not jump or duck by that
-      // The stick stands where a game may have declared arrow buttons: a push over the threshold is a press (input.pressed('left')), as a tap on an arrow is; a push held is one press.
-      if (PHONE) WAYS.forEach(function (w) { var on = stick.on && input[w] && !held[w]; if (on && !pushed[w]) edge[w] = true; pushed[w] = on; });
+      if (PHONE) stickPress();
       input.x = clamp(kx + (stick.on ? stick.x : 0), -1, 1); input.y = clamp(ky + (stick.on ? stick.y : 0), -1, 1);
       input.action = !!held.action; input.action2 = !!held.action2;
     }
     function step() {
       if (g.status !== 'playing') return;
-      if (hitstop > 0) { hitstop -= STEP; return; }
+      if (hitstop > 0) { hitstop -= STEP; if (PHONE) stickPress(); return; }
       readInput(); g.steps += 1; g.time += STEP;
       if (def.timeLimit && g.time >= def.timeLimit) { def.update(g, STEP, input); return g.lose(); }
       def.update(g, STEP, input);
