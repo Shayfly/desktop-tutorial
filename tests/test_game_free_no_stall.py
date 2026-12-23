@@ -224,6 +224,14 @@ def test_a_request_already_sent_is_collected_and_a_role_not_sent_is_said_in_the_
     assert len(art.sprites) == 3 and art.report['failed'] == []
 
 
+def test_the_collection_of_paid_pictures_ends_inside_the_time_of_the_build():
+    started = time.monotonic()
+    art, *_ = draw(Slow(), 1, budget_s=0.05, drain_s=30.0, time_left=lambda: 0.0)          # no time left: nothing is waited for
+    assert not art.sprites and 'not done within the art budget' in art.report['failed'][0]['reason'] and time.monotonic() - started < 0.25
+    art, *_ = draw(Slow(), 1, budget_s=0.05, drain_s=30.0, time_left=lambda: 60.0)
+    assert list(art.sprites) == ['thing-0']
+
+
 def test_the_characters_are_asked_first_and_the_report_keeps_the_games_order():
     t = Transport()
     p = provider(t)

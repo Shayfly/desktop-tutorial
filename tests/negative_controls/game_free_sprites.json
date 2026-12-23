@@ -315,7 +315,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "            waited(left, time.monotonic() + drain_s)",
+     "old": "            waited(left, min(time.monotonic() + drain_s, hard_end))",
      "new": "            waited(left, time.monotonic() + 1e9)"
     }
    ],

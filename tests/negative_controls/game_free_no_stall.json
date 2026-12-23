@@ -224,7 +224,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "            waited(left, time.monotonic() + drain_s)",
+     "old": "            waited(left, min(time.monotonic() + drain_s, hard_end))",
      "new": "            waited(left, deadline)"
     }
    ],
@@ -422,6 +422,23 @@
    ],
    "expect_failed": [
     "test_a_refused_model_policy_goes_up_from_a_games_build_translator"
+   ]
+  },
+  {
+   "id": "NS25",
+   "what": "the collection of paid pictures runs past the time of the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "waited(left, min(time.monotonic() + drain_s, hard_end))",
+     "new": "waited(left, time.monotonic() + drain_s)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_the_collection_of_paid_pictures_ends_inside_the_time_of_the_build"
+   ],
+   "expect_failed": [
+    "test_the_collection_of_paid_pictures_ends_inside_the_time_of_the_build"
    ]
   }
  ]

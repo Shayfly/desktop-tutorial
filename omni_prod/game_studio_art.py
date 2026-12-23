@@ -1114,9 +1114,11 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         rep['failed'].append({'role': s['role'], 'reason': why})
         _role(art, s['role'], s['kind'], reason=why)
     todo = [s for s in todo if s['role'] not in unfit]
+    room = time_left() if callable(time_left) else None
     if budget_s is None:
-        budget_s = sprite_budget(len(todo), parallel, time_left() if callable(time_left) else None)
+        budget_s = sprite_budget(len(todo), parallel, room)
     deadline = time.monotonic() + budget_s
+    hard_end = float('inf') if room is None else time.monotonic() + max(0.0, room)          # the collection of paid pictures ends inside the build's own time
     over_cap = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
 
     def reference_for(kind):
@@ -1149,7 +1151,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             try:
                 if kind == 'pose' and ref is None:
                     raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
-                data, mime = _ask_retry(provider, art=art, deadline=deadline + drain_s, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
+                data, mime = _ask_retry(provider, art=art, deadline=min(deadline + drain_s, hard_end), build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
                                   prompt=sprite_prompt(about, kind, subject, reference=ref is not None, art_look=look, cartoon_only=cartoon_only), photo=ref,
                                   consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
             finally:
@@ -1213,7 +1215,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             asked = {s['role']: pool.submit(one, s) for s in ordered}
             left = waited(set(asked.values()), deadline)
             left = {f for f in left if not f.cancel()}                # not started: it never takes a slot
-            waited(left, time.monotonic() + drain_s)                  # started: it is paid for, so it is collected before the game is packed
+            waited(left, min(time.monotonic() + drain_s, hard_end))   # started: it is paid for, so it is collected before the game is packed
             for s in batch:                                           # in the order the game named them
                 f = asked[s['role']]
                 if f.done() and not f.cancelled():
