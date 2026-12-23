@@ -29,8 +29,10 @@ Bounds, all in code; each stop is logged and kept in the evidence with its reaso
   KEEP_FOR_THE_BUILD_USD and KEEP_FOR_THE_BUILD_CALLS of the whole build's own budget, which no call here may touch, so the
   repair after this stage always has money (a build that starts with less gets no tools); MAX_COST_USD of
   measured model spend. Both are checked BEFORE each call with a reserve for that call on EVERY route the router may try
-  for it (Session.reserve, reserve_calls); the build's own remainder counts the transient retries too. A call dearer than its reserve can end above the ceiling by the difference, and
-  then nothing follows it. Time is checked with what the next action is expected to take, and leaves the gates' own run and
+  for it (Session.reserve, reserve_calls); the build's own remainder counts the transient retries too. And the router asks
+  both again before EVERY request of the call (a retry, another model, a continuation), at that request's own worst case:
+  its real prompt and its output cap (Session.ceiling, RoutedModelGateway.stage_ceiling_usd). A request that could pass
+  either is not sent, so a call that keeps failing cannot pass them. Time is checked with what the next action is expected to take, and leaves the gates' own run and
   the start of one repair round.
 The limits are the BUILD's, not a worker's: what was used is written with the build's checkpoint before every action, and a
 worker that continues the build goes on from there (Session.save, install's `earlier`).
@@ -282,12 +284,17 @@ def _cost(usage: dict) -> Decimal:
     return sum((attempt_cost(a) for a in usage.get('attempts') or ()), Decimal('0'))
 
 
+class StageMoney(Exception):
+    """The next request could pass this stage's own money limit: it was not sent. The stage ends; the build goes on."""
+
+
 class Metered:
     """A task's gateway that measures every call from the router's own attempt records, whether it answered or failed, and
     keeps the control exception the loop's `except Exception` would otherwise turn into a trace line."""
 
-    def __init__(self, inner, role: str, calls: list, clock):
+    def __init__(self, inner, role: str, calls: list, clock, *, gateway, ceiling):
         self._inner, self._role, self._calls, self._clock = inner, role, calls, clock
+        self._gateway, self._ceiling = gateway, ceiling
         self.control_error: BaseException | None = None
 
     def __getattr__(self, item):
@@ -296,13 +303,20 @@ class Metered:
     def complete_json(self, **kwargs):
         from .site_content.agents import _measured
         from .verification_verdict import control_exceptions
+        from .model_policy import ModelPolicyViolation
         start, began = len(self._inner.recorder.records), self._clock()
+        self._gateway.stage_ceiling_usd = self._ceiling()
         try:
             return self._inner.complete_json(**kwargs)
         except control_exceptions() as exc:
+            # the ceiling is always below the build's own budget, so a refused budget is this stage's, not the build's
+            if isinstance(exc, ModelPolicyViolation) and 'budget exceeded' in str(exc):
+                raise StageMoney(f'money: the next request of a {self._role} could pass the limit of {MAX_COST_USD} USD or the '
+                                 f'{KEEP_FOR_THE_BUILD_USD} USD kept for the build: it was not sent') from exc
             self.control_error = exc
             raise
         finally:
+            self._gateway.stage_ceiling_usd = None
             usage = _measured(self._inner, start, self._role, kwargs.get('max_tokens'))
             self._calls.append({'role': self._role, 'seconds': round(self._clock() - began, 1),
                                 'cost_usd': str(_cost(usage)), 'attempts': usage['attempts']})
@@ -364,8 +378,8 @@ class Session:
         self.chain_factory = chain_factory
         self.calls: list[dict] = []                 # every model call of this stage, measured
         self.gateway = gateway
-        self.steps = Metered(TaskTaggedGateway(gateway, 'codegen'), 'step', self.calls, clock)
-        self.eyes = Metered(TaskTaggedGateway(gateway, 'review'), 'look', self.calls, clock)
+        self.steps = Metered(TaskTaggedGateway(gateway, 'codegen'), 'step', self.calls, clock, gateway=gateway, ceiling=self.ceiling)
+        self.eyes = Metered(TaskTaggedGateway(gateway, 'review'), 'look', self.calls, clock, gateway=gateway, ceiling=self.ceiling)
         used = (earlier or {}).get('used') or {}     # what the build's earlier workers used of these limits
         self.earlier = {'cost_usd': Decimal(str(used.get('cost_usd', '0'))) + Decimal(str(used.get('in_flight_usd', '0'))),
                         'seconds': float(used.get('seconds', 0)), 'steps': int(used.get('steps', 0))}
@@ -430,6 +444,13 @@ class Session:
         build's own remainder is held to; the stage's MAX_COST_USD is held to one try a route (`reserve`)."""
         return self.reserve(action) * (1 + self.gateway.transient_retries)
 
+    def ceiling(self) -> Decimal:
+        """What the build's authorized spend may reach during the next call: this stage's own limit, and what is kept for
+        the rest of the build. The router holds every request to it, retries and continuations included."""
+        spent = Decimal(str(self.gateway.state.external_spend_usd))
+        return min(spent + MAX_COST_USD - self.spent(),
+                   Decimal(str(self.gateway.policy.external_budget_usd)) - KEEP_FOR_THE_BUILD_USD)
+
     def no_build_budget(self, action: str) -> str:
         """Why no further call may start for the sake of the BUILD's own budget and call limit, or ''."""
         policy, state = self.gateway.policy, self.gateway.state
@@ -477,7 +498,14 @@ class Session:
         the build goes on with the same limits. `in_flight` is the reserve of the call that starts now; a worker that dies in
         it is taken to have spent it. The writer logs and lists a checkpoint it cannot write; the build goes on."""
         self.report.update(self.evidence(in_flight=in_flight))
-        self.core._checkpoint('spec', {'spec': self.spec})
+        self._keep()
+
+    def _keep(self) -> None:
+        """The build's checkpoint during this stage. A build that a plan drives keeps the code too: the best version that was
+        run, or the first write before any run. The worker after a lost one goes on from it and writes nothing again."""
+        repository = self.best['repository'] if self.best is not None else self.base
+        if not (repository and self.core.keep_draft(self.spec, repository=repository)):
+            self.core._checkpoint('spec', {'spec': self.spec})
 
     def stop_if(self, why: str) -> bool:
         if why:
@@ -672,6 +700,9 @@ class Session:
         except Exception as exc:
             reraise_control(exc)
             row.update(status='REFUSED' if isinstance(exc, LookRefused) else 'ERROR', detail=f'{type(exc).__name__}: {exc}'[:300])
+            if isinstance(exc, StageMoney):
+                _LOG.warning('CODEGEN_TOOLS_LOOK_NOT_SENT %s', exc)
+                return {'error': f'the look did not start ({exc}); submit now'}
             _LOG.error('CODEGEN_TOOLS_LOOK_FAILED %s: %s', type(exc).__name__, exc)
             return {'error': 'nobody could read the screenshots this time; do not assume anything about them',
                     'looks_left': MAX_LOOKS - self.looks}
@@ -747,7 +778,8 @@ class Session:
         if not running and 'stop' not in self.report and writer is not None:
             submitted = any(s['action'] == 'submit' and 'note' in s for s in steps)
             failed = next((s['error'] for s in steps if 'error' in s), None)
-            self.report['stop'] = 'submitted' if submitted else (f'model: {failed}' if failed else
+            money = (failed or '').removeprefix('StageMoney: ')
+            self.report['stop'] = 'submitted' if submitted else money if money != (failed or '') else (f'model: {failed}' if failed else
                                                                  f'steps: {MAX_STEPS} used without a submit')
             if not submitted:
                 _LOG.warning('CODEGEN_TOOLS_STOPPED %s; the best version that was run is kept', self.report['stop'])
@@ -796,7 +828,8 @@ class ToolUsingGenerator:
             return kept
         finally:
             report.update(session.evidence())
-            session.core._checkpoint('spec', {'spec': spec})     # what was used, with no call in flight
+            session.spec = spec
+            session._keep()                                      # what was used, with no call in flight
 
 
 def _new_report() -> dict:
@@ -815,7 +848,7 @@ def _not_run(report: dict, why: str) -> None:
     _LOG.warning('CODEGEN_TOOLS_NOT_RUN %s', why)
 
 
-def _why_not(core, gateway, request: Mapping, plan_governed: bool) -> str:
+def _why_not(core, gateway, request: Mapping) -> str:
     """Why this build does not get the tools, or ''."""
     from .site_content import on_route
     from .stage_routing import quote_nightly_selftest
@@ -823,8 +856,6 @@ def _why_not(core, gateway, request: Mapping, plan_governed: bool) -> str:
         return 'the section library: its writer answers with a content document, not code'
     if 'game_state' in vars(core):
         return 'a game: its writer answers with one game file that the platform assembles (a later route)'
-    if plan_governed:
-        return "a plan-governed build: a vision call before its review stage is outside the approved plan"
     components = (request.get('economics_quote') or {}).get('components')
     if not isinstance(components, Mapping):
         return 'the build has no admission quote, so a nightly self-test cannot be ruled out'
@@ -841,7 +872,7 @@ def _production_chain():
     return _verification_executor(None)
 
 
-def install(engine, *, request, gateway, control, prompt: str, plan_governed: bool = False, chain_factory=_production_chain,
+def install(engine, *, request, gateway, control, prompt: str, chain_factory=_production_chain,
             clock=time.monotonic, earlier: dict | None = None, security_scan=hostile_repository_scan) -> bool:
     """Wrap the engine's generator when OMNI_CODEGEN_TOOLS is on for this account. Off: nothing is touched and nothing is
     recorded. On, for a build that cannot have the tools: NOT_RUN with the reason, in the log and the evidence.
@@ -854,7 +885,7 @@ def install(engine, *, request, gateway, control, prompt: str, plan_governed: bo
     core = getattr(engine, 'core', engine)
     report = dict(earlier) if earlier else _new_report()
     core.codegen_tools = report
-    why = _why_not(core, gateway, request, plan_governed)
+    why = _why_not(core, gateway, request)
     if why:
         _not_run(report, why)
         return False
@@ -862,6 +893,15 @@ def install(engine, *, request, gateway, control, prompt: str, plan_governed: bo
                                         report=report, chain_factory=chain_factory, clock=clock, earlier=earlier,
                                         security_scan=security_scan)
     return True
+
+
+def interrupted(engine) -> None:
+    """The build continues from the draft of a worker that was lost in this stage: the stage is over, and its record says so."""
+    report = getattr(getattr(engine, 'core', engine), '__dict__', {}).get('codegen_tools')
+    if report and report.get('status') == 'RUNNING':
+        report.update(status='INTERRUPTED', stop='the worker was lost in this stage; the build goes on from the best version '
+                                                 'that was run (the first write when none was)')
+        _LOG.warning('CODEGEN_TOOLS_INTERRUPTED %s', report['stop'])
 
 
 def evidence_of(engine) -> dict:
