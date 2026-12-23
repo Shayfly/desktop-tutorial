@@ -353,6 +353,14 @@ class AWriterThatWorksOnItsDraft(Live):
         self.assertEqual((kept[0][1]['repository'], kept[0][1]['draft']),
                          ({'app.py': 'VERSION = 0\n', 'added.txt': 'by the platform'}, True))
 
+    def test_a_draft_is_held_to_the_builds_own_size_and_not_to_the_default(self):
+        from omni_prod.autonomous_core import AutonomousProductEngine
+        engine = AutonomousProductEngine(architect=None, generator=None, repairer=None, executor=None)
+        engine.task_hook, engine.max_repo_chars = object(), 5
+        self.assertTrue(engine.keep_draft(model_spec(), (FilePatch('app.py', 'a = 1'),)))
+        with self.assertRaises(ValueError):
+            engine.keep_draft(model_spec(), (FilePatch('app.py', 'a = 12'),))
+
     def test_a_draft_that_is_continued_goes_through_the_preflight_first(self):
         """Lost while the writer worked on a draft with a syntax error: the cheap mend, as in a build that was not lost."""
         from omni_prod.autonomous_core import AutonomousProductEngine
@@ -392,6 +400,144 @@ class AWriterThatWorksOnItsDraft(Live):
     def test_nothing_more_is_kept_when_no_plan_drives(self):
         kept, run = self.written_with_tools('off')
         self.assertEqual((run['status'], [k for k in kept if k[0] == 'code']), ('ready', []), run['error'])
+
+
+def writes(version: int, old: int) -> dict:
+    return {'action': 'edit', 'edits': [{'path': 'app.py', 'old': f'VERSION = {old}', 'new': f'VERSION = {version}'}]}
+
+
+RUN, LOOK, SUBMIT = {'action': 'run'}, {'action': 'look', 'question': 'is it readable?'}, {'action': 'submit', 'note': 'better'}
+
+
+class ThePlanAndTheWritersTools(Live):
+    """Both flags on, through the real worker: the writer of the plan's code task runs, looks and edits before the gates."""
+
+    @contextlib.contextmanager
+    def tools(self, *steps, lost_at=None):
+        from omni_prod import codegen_tools as CT, vision_models
+        left, real, run = list(steps), H.answer, CT.Session.run
+        self.ran, self.kept = [], []
+
+        class Lost(BaseException):
+            pass
+        self.Lost = Lost
+
+        def answer(role, user):
+            if role == 'step':
+                return left.pop(0)
+            if role == 'look':
+                return {'seen': {'desktop': ['VERSION'], 'mobile': ['VERSION']}, 'findings': [], 'answer': 'yes'}
+            return real(role, user)
+
+        def chain(session):                      # the sandbox's place, as for the build itself
+            shots = {'desktop': b'\x89PNG\r\n\x1a\nd', 'mobile': b'\x89PNG\r\n\x1a\nm'}
+            return H.ProductChecks(), SimpleNamespace(last_shots=shots, last_visual=None), None, [], []
+
+        def spy(session, work, by):
+            self.ran.append(by)
+            if lost_at == len(self.ran):
+                session.save()
+                raise Lost()
+            return run(session, work, by)
+        roles = {**self.model._roles, CT.TOOLS_SYSTEM: 'step', CT.LOOK_SYSTEM: 'look'}
+        with mock.patch.object(H, 'answer', answer), mock.patch.object(CT.Session, '_chain', chain), \
+                mock.patch.object(CT.Session, 'run', spy), mock.patch.object(self.model, '_roles', roles), \
+                mock.patch.object(CT.Session, 'no_time', lambda s, action: ''), \
+                mock.patch.object(CT.Session, 'no_build_budget', lambda s, action: ''), \
+                mock.patch.object(CT.Session, 'ceiling', lambda s: s.gateway.policy.external_budget_usd), \
+                mock.patch.object(CT, 'MAX_COST_USD', Decimal('100')), \
+                mock.patch.object(vision_models, 'accepts_images', lambda model: True):
+            yield
+
+    def test_the_writer_works_inside_the_code_task_and_others_verify_it(self):
+        with self.tools(writes(1, 0), RUN, LOOK, writes(3, 1), RUN, SUBMIT):
+            run = self.build(OMNI_CODEGEN_TOOLS='owner')
+        self.assertEqual((run['status'], run['rounds']), ('ready', 0), run['error'] or run['said'])
+        self.assertEqual(run['calls'], {'architect': 1, 'generator': 1, 'step': 6, 'look': 1})
+        tools, t = run['evidence']['codegen_tools'], run['tasks']
+        self.assertEqual((tools['status'], tools['best_failures']), ('IMPROVED', 0))
+        self.assertEqual([x['status'] for x in tools['tools']], ['FAIL', 'FAIL', 'OK', 'PASS'])
+        self.assertIsNone(run['evidence']['plan_execution']['violation'])
+        self.assertEqual((t['T04']['state'], t['T04']['evidence']['writer_look_calls']), ('SUCCEEDED', 1))
+        for name in ('T04', 'T05'):
+            self.assertEqual(t[name]['evidence']['verification']['result'], 'PASS', name)
+            self.assertNotEqual(t[name]['evidence']['verification']['answers_for_it'], t[name]['agent'], name)
+        # the writer's own runs are no verification: the plan's check ran once, on what was handed over
+        self.assertEqual([r['passed'] for r in t['T05']['evidence']['rounds']], [True])
+
+    def test_a_worker_lost_in_the_tools_goes_on_from_the_best_version_that_was_run(self):
+        from omni_prod.agent_os.recorder import PlanBoundRecorder
+        env = {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner', 'OMNI_CODEGEN_TOOLS': 'owner'}
+        build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan={**binding(), 'acceptance_criteria': APPROVED})
+        self.model.reset()
+        with self.tools(writes(3, 0), RUN, writes(1, 3), RUN, lost_at=3), \
+                mock.patch.object(PlanBoundRecorder, 'finish', lambda *a, **k: None), self.assertRaises(self.Lost):
+            self.work(build_id, env)
+        stored = self.db.one("SELECT evidence_json->'checkpoint' FROM build_jobs WHERE id=%s", build_id)[0]
+        self.assertEqual((stored['stage'], stored['draft'], stored['codegen_tools']['status']), ('code', True, 'RUNNING'))
+        self.assertEqual(janitor(self.db.pool)[0]['resumed'], [build_id])
+        self.model.reset()
+        with self.tools():
+            said = self.work(build_id, env)
+        run = self.read(build_id, said)
+        # VERSION = 3, which the lost worker had run and passed, and not VERSION = 0, its first write
+        self.assertEqual((run['status'], run['rounds'], run['calls'], self.ran), ('ready', 0, {}, []), run['error'] or said)
+        tools = run['evidence']['codegen_tools']
+        self.assertEqual(tools['status'], 'INTERRUPTED')
+        self.assertIn('best version', tools['stop'])
+        self.assertEqual((run['tasks']['T04']['state'], run['tasks']['T05']['state']), ('SUCCEEDED', 'SUCCEEDED'))
+
+    def lost_in_the_tools_and_continued_by_hand(self, env, plan, *steps, lost_at, **again) -> tuple[dict, dict, str]:
+        """(the save point of the build that was lost in the tools and failed, the build that continues it, what its worker said)."""
+        from omni_prod.agent_os.recorder import BuildAgentRecorder, PlanBoundRecorder
+        source = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan)
+        with self.tools(*steps, lost_at=lost_at), mock.patch.object(PlanBoundRecorder, 'finish', lambda *a, **k: None), \
+                mock.patch.object(BuildAgentRecorder, 'finish', lambda *a, **k: None), self.assertRaises(self.Lost):
+            self.work(source, env)
+        stored = self.db.one("SELECT evidence_json->'checkpoint' FROM build_jobs WHERE id=%s", source)[0]
+        with self.db.pool.connection() as conn, conn.transaction():
+            conn.execute("UPDATE build_jobs SET status='failed' WHERE id=%s", (source,))
+        build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan, resume_from={'build_id': source, 'checkpoint': stored})
+        self.model.reset()
+        with self.tools(*again.get('steps', ())):
+            said = self.work(build_id, env)
+        self.assertEqual(self.db.one("SELECT evidence_json->'checkpoint'->'codegen_tools' FROM build_jobs WHERE id=%s", source)[0], stored['codegen_tools'])
+        return stored, self.read(build_id, said), said
+
+    def test_the_draft_of_another_build_goes_on_and_its_tools_are_not_this_builds(self):
+        """The other build paid for its tools and settled it. This build runs none: it checks the best version that was run, and its record counts nothing of theirs."""
+        env = {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner', 'OMNI_CODEGEN_TOOLS': 'owner'}
+        stored, run, said = self.lost_in_the_tools_and_continued_by_hand(
+            env, {**binding(), 'acceptance_criteria': APPROVED}, writes(3, 0), RUN, writes(1, 3), RUN, lost_at=3)
+        self.assertEqual((stored['stage'], stored['draft'], stored['codegen_tools']['status']), ('code', True, 'RUNNING'))
+        self.assertGreater(stored['codegen_tools']['used']['steps'], 0)
+        self.assertEqual((run['status'], run['rounds'], run['calls'], self.ran), ('ready', 0, {}, []), run['error'] or said)
+        tools = run['evidence']['codegen_tools']
+        self.assertEqual((tools['status'], 'used' in tools, 'earlier_workers' in tools), ('NOT_STARTED', False, False), tools)
+
+    def test_the_plan_of_another_build_goes_on_with_the_tools_own_limits(self):
+        """Nothing of the code was kept (no plan drives): this build writes it with its own reservation, so what the other build's tools used does not come off its limits."""
+        env = {**H.worker_env(), 'OMNI_CODEGEN_TOOLS': 'owner'}
+        stored, run, said = self.lost_in_the_tools_and_continued_by_hand(
+            env, None, writes(1, 0), RUN, writes(2, 1), RUN, lost_at=3, steps=(writes(3, 0), RUN, SUBMIT))
+        self.assertEqual((stored['stage'], stored['codegen_tools']['status']), ('spec', 'RUNNING'))
+        self.assertGreater(stored['codegen_tools']['used']['steps'], 0)
+        self.assertEqual((run['status'], run['calls']), ('ready', {'generator': 1, 'step': 3}), run['error'] or said)
+        tools = run['evidence']['codegen_tools']
+        self.assertEqual((tools['status'], tools['used']['steps'], 'earlier_workers' in tools), ('IMPROVED', 3, False), tools)
+        self.assertEqual(tools['used']['cost_usd'], tools['model_cost_usd'])
+
+    def test_without_a_plan_the_tools_keep_no_code(self):
+        from omni_prod.build_checkpoint import CheckpointWriter
+        kept, write = [], CheckpointWriter.__call__
+
+        def writer(self_, stage, payload):
+            kept.append(stage)
+            return write(self_, stage, payload)
+        with self.tools(writes(3, 0), RUN, SUBMIT), mock.patch.object(CheckpointWriter, '__call__', writer):
+            run = self.build(flag='off', OMNI_CODEGEN_TOOLS='owner')
+        self.assertEqual((run['status'], run['evidence']['codegen_tools']['status']), ('ready', 'IMPROVED'), run['error'])
+        self.assertNotIn('code', kept)
 
 
 class ALostWriteEndsNoPaidBuild(Live):
@@ -771,6 +917,33 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
         self.assertEqual([r['passed'] for r in run['tasks']['T05']['evidence']['rounds'][-3:]], [True, False, True])
         self.assertEqual(run['tasks']['T06']['evidence']['returns'][-1]['failures'][0]['message'], 'VERSION is 3; the new check refuses it')
         self.assertEqual(run['tasks']['T06']['state'], 'SUCCEEDED')
+
+    def test_a_second_check_that_ends_without_an_answer_is_written_down(self):
+        real, seen = H.ProductChecks.execute, []
+
+        def broken(chain, *, repository, spec):
+            seen.append(1)
+            if len(seen) > 4:                       # the build's own four runs, then the second check
+                raise RuntimeError('sandbox down, token=sk-ant-api03-' + 'a' * 40)
+            return real(chain, repository=repository, spec=spec)
+        with mock.patch.object(H.ProductChecks, 'execute', broken):
+            run = self.lost_after_it_passed()
+        self.assertNotEqual(run['status'], 'ready')
+        row = run['tasks']['T05']['evidence']['rounds'][-1]
+        self.assertEqual((row['passed'], row['checked_again']), (None, True))
+        self.assertTrue(row['ended_by'].startswith('RuntimeError: sandbox down'), row)
+        self.assertNotIn('a' * 40, json.dumps(run['tasks'], default=str))
+        self.assertEqual(run['tasks']['T06']['evidence']['returns'][-1]['round'], 3)      # nothing was returned for it
+
+    def test_a_run_without_an_answer_is_not_a_round_of_the_next_worker(self):
+        rec = SimpleNamespace(by_stage={'unit_tests': 'u', 'repair': 'r', 'codegen': 'c'}, plan_task_of={'u': 'T05', 'r': 'T06', 'c': 'T04'},
+                              artifacts={})
+        from omni_prod.agent_os.recorder import PlanBoundRecorder
+        rows = [{'repository': 'a', 'code_accepted': True, 'passed': None, 'ended_by': 'X: y'},
+                {'repository': 'a', 'code_accepted': True, 'passed': False}, {'repository': 'b', 'code_accepted': True, 'passed': True}]
+        PlanBoundRecorder._until_checkpoint(rec, {'T05': {'evidence': {'rounds': rows}}},
+                                            {'stage': 'round', 'round': 1, 'repository_sha256': 'b'})
+        self.assertEqual(rec.rounds, rows)
 
     def test_a_passed_version_of_the_same_code_is_not_checked_again(self):
         run = self.lost_after_it_passed(commit='c' * 40)

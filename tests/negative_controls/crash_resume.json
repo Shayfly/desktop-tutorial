@@ -1335,6 +1335,28 @@
    ]
   },
   {
+   "id": "CONTINUE-TOOLS-NOT-OURS",
+   "what": "what the code writer's tools used in the build that is continued counts as this build's",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "    if ((claim or {}).get('recovery') or {}).get('manual'):\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_the_draft_of_another_build_goes_on_and_its_tools_are_not_this_builds",
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_the_plan_of_another_build_goes_on_with_the_tools_own_limits"
+   ],
+   "expect_failed": [
+    "test_the_draft_of_another_build_goes_on_and_its_tools_are_not_this_builds",
+    "test_the_plan_of_another_build_goes_on_with_the_tools_own_limits"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
    "id": "COLLECT-VIDEO-NEVER",
    "what": "a continued build that delivers a finished game leaves the paid clips at Google",
    "mutations": [

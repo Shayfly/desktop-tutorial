@@ -26,6 +26,14 @@ on:
           - arcade-90s
         default: realistic-3d
         required: true
+      what:
+        description: 'מה להריץ: sample (הדוגמה המלאה) או strike-fall (מכה ונפילה ברוחב 16:9, לפי חותך המשחק)'
+        type: choice
+        options:
+          - sample
+          - strike-fall
+        default: sample
+        required: true
 permissions:
   contents: read
   actions: read
@@ -53,6 +61,9 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q ffmpeg
           ffmpeg -version | head -1
+      - name: Pillow and ffmpeg of the game's own cutter (strike-fall; nothing paid here)
+        timeout-minutes: 10
+        run: python -m pip install -q Pillow==12.3.0 numpy==2.5.3 -r requirements-video.txt
       - name: Every refusal, before anything is paid
         env:
           GEMINI_API_KEY_IS_SET: ${{ secrets.GEMINI_API_KEY != '' }}
@@ -62,6 +73,7 @@ jobs:
           GOOGLE_VIDEO_SAMPLE_CONFIRM: ${{ inputs.confirm }}
           GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
           GOOGLE_VIDEO_SAMPLE_LOOK: ${{ inputs.look }}
+          GOOGLE_VIDEO_SAMPLE_WHAT: ${{ inputs.what }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/google_video_sample.py --check
       - name: 'PAID: one fighter and one background through the real providers'
@@ -73,6 +85,7 @@ jobs:
           GOOGLE_VIDEO_SAMPLE_CONFIRM: ${{ inputs.confirm }}
           GOOGLE_VIDEO_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
           GOOGLE_VIDEO_SAMPLE_LOOK: ${{ inputs.look }}
+          GOOGLE_VIDEO_SAMPLE_WHAT: ${{ inputs.what }}
           GITHUB_TOKEN: ${{ github.token }}
           GOOGLE_VIDEO_SAMPLE_DIR: google-video-sample
         run: python scripts/google_video_sample.py
