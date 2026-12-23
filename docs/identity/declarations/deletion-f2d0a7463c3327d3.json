@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": ".github/workflows/browser-python.yml",
  "deleted_sha256": "60961319a0659cd97a5a9dff71309e720f4c3747debab5bad452d17d70aca236",
- "reason": "the game video's browser test file is added at the end of the pytest line of game-free-tests-b, and that job's cap goes from 35 to 40 minutes to hold its ten browser controls (a step of 6 minutes). Nothing is taken out of the job.",
+ "reason": "the game video's browser test file is added to the pytest line of game-free-tests-b, and that job's cap goes from 35 to 40 minutes to hold its ten browser controls (a step of 6 minutes). Nothing is taken out of the job.",
  "pr": "claude/game-video-animation-1",
  "author": "claude",
  "reviewer": "pending",
