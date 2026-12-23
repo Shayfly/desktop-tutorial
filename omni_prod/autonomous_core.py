@@ -372,16 +372,20 @@ class AutonomousProductEngine:
     # check as it happens; it checks, records, and raises PlanViolation. None on every other build: nothing below runs.
     task_hook = None
 
-    def keep_draft(self, spec, initial) -> None:
-        """For a writer that goes on working after its first draft (tools around `generator`): the draft, which is paid for, is
+    def keep_draft(self, spec, initial=None, *, repository: dict | None = None) -> bool:
+        """For a writer that goes on working after its first draft (tools around `generator`): the draft (its patch, or the
+        `repository` it makes, or a better version since), which is paid for, is
         kept as a 'code' checkpoint. A worker lost during that work continues from the draft: the draft is verified as it is,
-        and neither it nor the work on it is paid for again. Only when a plan drives the build."""
+        and neither it nor the work on it is paid for again. Only when a plan drives the build: False says nothing was kept."""
         if self.task_hook is None:
-            return
-        repo = apply_patch({}, initial)
-        if getattr(self, 'repository_transform', None):
-            repo = self.repository_transform(repo)
+            return False
+        repo = repository
+        if repo is None:
+            repo = apply_patch({}, initial)
+            if getattr(self, 'repository_transform', None):
+                repo = self.repository_transform(repo)
         self._checkpoint('code', {'spec': spec, 'repository': repo, 'draft': True})
+        return True
 
     def _checkpoint(self, stage: str, payload: dict) -> None:
         if self.checkpoint_hook is None:

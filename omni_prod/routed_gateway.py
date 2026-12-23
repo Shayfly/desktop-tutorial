@@ -93,7 +93,7 @@ class _ContinuationLedger:
         estimate = self._estimate(system, user, so_far, max_tokens, images)
         paid = ProviderRoute(route.endpoint, estimate)
         try:
-            authorize_model_call(endpoint=route.endpoint, policy=router.policy, state=router.state,
+            authorize_model_call(endpoint=route.endpoint, policy=router._call_policy(), state=router.state,
                                  estimated_cost_usd=estimate, continuation=True)
         except ModelPolicyViolation as refusal:
             raise ContinuationRefused(str(refusal)) from refusal
@@ -438,6 +438,16 @@ class RoutedModelGateway:
         return {'worker_env_calls_per_build': before, 'effective_calls_per_build': max_calls,
                 'policy_version': self.policy_version}
 
+    # A stage of the build with a money limit of its own (codegen_tools): what external_spend_usd may reach while its call
+    # runs. Asked before EVERY request, a transient retry and a continuation included, each at its own worst case (its
+    # prompt and its output cap). None: only the build's budget. It can lower that budget and never raise it.
+    stage_ceiling_usd: Decimal | None = None
+
+    def _call_policy(self) -> ModelUsePolicy:
+        if self.stage_ceiling_usd is None or self.stage_ceiling_usd >= self.policy.external_budget_usd:
+            return self.policy
+        return dataclasses.replace(self.policy, external_budget_usd=max(Decimal('0'), self.stage_ceiling_usd))
+
     def _note_near_bounds(self, refused: dict | None = None) -> None:
         """One log line per bound when this run passes pricing.SAFETY_NEAR_FRACTION of its call limit or of its model
         budget (the owner 2026-11-26: the founder's safety bounds are logged when a build comes near them; every
@@ -518,7 +528,7 @@ class RoutedModelGateway:
         try:
             authorize_model_call(
                 endpoint=route.endpoint,
-                policy=self.policy,
+                policy=self._call_policy(),
                 state=self.state,
                 estimated_cost_usd=route.max_estimated_cost_usd,
             )
@@ -898,7 +908,7 @@ class RoutedModelGateway:
         text = f"{call_kwargs.get('system', '')}{call_kwargs.get('user', '')}"
         # An image (design review, 2026-11-09) costs ~1.6K input tokens at vision providers; 3K keeps an upper bound.
         input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(call_kwargs.get('images') or ())
-        remaining = self.policy.external_budget_usd - self.state.external_spend_usd
+        remaining = self._call_policy().external_budget_usd - self.state.external_spend_usd
         out_price = Decimal(str(option.output_per_million)) / Decimal(1_000_000)
         if out_price <= 0:
             return None, 0
@@ -1128,7 +1138,7 @@ class RoutedModelGateway:
             if task in SINGLE_REQUEST_TASKS and failures:
                 break                                 # and no second route: the one request was the call
         if budget_skips and all('remaining budget' in f or 'skipped' in f for f in failures):
-            raise ModelPolicyViolation(f'external model budget exceeded (cap: the build budget ${self.policy.external_budget_usd}, '
+            raise ModelPolicyViolation(f'external model budget exceeded (cap: the build budget ${self._call_policy().external_budget_usd}, '
                                        f'spent or reserved so far ${self.state.external_spend_usd}): ' + '; '.join(failures[-3:]))
         if self.depleted_routes:
             # This is emitted only when no route served the request. A quota

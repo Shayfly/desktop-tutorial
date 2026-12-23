@@ -37,6 +37,7 @@ from omni_prod.pricing import OWNER_ACCOUNT_ID, codegen_tools
 from omni_prod.provider_usage import ProviderUsage
 from omni_prod.routed_gateway import RoutedModelGateway
 from omni_prod.stage_routing import MEASUREMENT_PLAN, StagePlan
+from omni_prod.model_gateway import ModelHTTPError
 from omni_prod.vision_models import accepts_images
 from tests.test_behavior_acceptance_in_build import NO_LOGIN_SCOPE, repository
 from tests.test_m3_preview_logic import BuildHarness
@@ -188,7 +189,7 @@ OWNER_REQUEST = {'user_id': OWNER_ACCOUNT_ID, 'economics_quote': {'components': 
 
 class Case(unittest.TestCase):
     def build(self, *steps, looks=(), first=None, flag='owner', request=OWNER_REQUEST, tokens=(20_000, 1_000), clock=None,
-              used=0.0, transform=None, before=None, rounds=0, plan_governed=False, earlier=None, hook=None):
+              used=0.0, transform=None, before=None, rounds=0, earlier=None, hook=None):
         """The real engine over the real chain, with the tools installed exactly as the worker installs them."""
         Provider.script(*steps, looks=looks, first=first, tokens=tokens)
         self.runner, self.jobs = Runner(), Jobs()
@@ -207,7 +208,7 @@ class Case(unittest.TestCase):
                 engine.repository_transform = transform
             install_build_control(engine, gw, control)
             CT.install(engine, request=request, gateway=gw, control=control, prompt='bookings', clock=clock,
-                       plan_governed=plan_governed, earlier=earlier)
+                       earlier=earlier)
             engine.checkpoint_hook = hook and hook(engine)
             if before:
                 before(self)
@@ -564,6 +565,93 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
         self.assertLessEqual(Decimal(self.ev['model_cost_usd']), CT.MAX_COST_USD)
         self.assertEqual(len(Provider.sent('step')), 4)
 
+    def failing(self, *steps, broken=9):
+        """Answers that break off inside an accepted stream (HTTP 200, then an error): billed, and asked again."""
+        sent = []
+
+        def before(case):
+            gw = case.gateway
+            gw.transient_retries, gw.sleep = 2, lambda seconds: None
+            real = gw._attempt
+
+            def attempt(route, method, kwargs, *a, **k):
+                sent.append((gw.stage_ceiling_usd, gw.state.external_spend_usd))
+                return real(route, method, kwargs, *a, **k)
+            gw._attempt = attempt
+
+        def broke():
+            return ModelHTTPError('stream broke', status=503, served=True)
+        self.build(*steps, *[broke() for _ in range(broken)], tokens=(5_000, 16_000), before=before)        # 0.34 USD, inside each request's reserve
+        return sent
+
+    def test_a_step_that_keeps_breaking_off_cannot_pass_the_money_limit(self):
+        """The orchestrator's question on #916: one step with its retries on every model took the stage to 4.66 USD."""
+        search = {'action': 'search', 'pattern': 'nothing'}
+        with self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
+            sent = self.failing(*[search] * 3)
+        spent = Decimal(self.ev['model_cost_usd'])
+        tried = [r for r in self.gateway.recorder.records if 'transient retry' in (r.selection_reason or '')]
+        self.assertGreaterEqual(len(tried), 2)                                  # the retries ran and were billed
+        self.assertGreater(spent, Decimal('2'))
+        self.assertLessEqual(spent, CT.MAX_COST_USD)
+        stage = [s for s in sent if s[0] is not None]
+        self.assertTrue(stage)
+        self.assertIsNone(self.gateway.stage_ceiling_usd)                       # the rest of the build is not held to it
+        self.assertEqual((self.ev['status'], self.result.status), ('KEPT_FIRST', 'failed'))
+
+    def test_the_ceiling_of_a_call_is_the_nearer_of_the_two_limits(self):
+        gw = gateway()
+        session = CT.Session(core=None, gateway=gw, control=None, prompt='', report={}, chain_factory=None, clock=Clock(), security_scan=None)
+        gw.state.external_spend_usd = Decimal('4')
+        self.assertEqual(session.ceiling(), Decimal('7'))                       # 25 USD for the build: this stage's 3 are nearer
+        gw.policy = dataclasses.replace(gw.policy, external_budget_usd=Decimal('10'))
+        self.assertEqual(session.ceiling(), Decimal('5'))                       # 10 USD: the 5 kept for the build are nearer
+        session.earlier['cost_usd'] = Decimal('2.50')                           # what an earlier worker used counts
+        self.assertEqual(session.ceiling(), Decimal('4.50'))
+
+    def test_a_request_the_limit_refuses_ends_the_stage_and_not_the_build(self):
+        with mock.patch.object(CT.Session, 'cannot_start', lambda self, action: ''), \
+                mock.patch.object(CT.Session, 'spent', lambda self: Decimal('2.95')), \
+                self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
+            self.build(FIX, first=product(bug=False))
+        self.assertTrue(self.ev['stop'].startswith('money:'), self.ev['stop'])
+        self.assertEqual((Provider.sent('step'), self.ev['status'], self.result.status), ([], 'KEPT_FIRST', 'ready'))
+
+    def test_a_look_the_limit_refuses_is_said_to_the_writer(self):
+        ceiling, asked = CT.Session.ceiling, []
+
+        def none_left_for_the_look(session):
+            asked.append(session.looks)
+            return session.gateway.state.external_spend_usd if asked == [0, 1] else ceiling(session)
+        with mock.patch.object(CT.Session, 'ceiling', none_left_for_the_look), \
+                self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
+            self.build(LOOK, SUBMIT, first=product(bug=False), looks=[SEEN])
+        self.assertEqual(Provider.sent('look'), [])
+        self.assertIn('StageMoney', self.ev['tools'][-1]['detail'])
+        told = json.loads(Provider.sent('step')[1]['user'])['history'][0]['result']['error']
+        self.assertIn('the look did not start', told)
+        self.assertEqual(self.result.status, 'ready')
+
+    def test_a_continuation_is_held_to_the_limit_too(self):
+        from omni_prod.output_continuation import ContinuationRefused
+        from omni_prod.routed_gateway import _ContinuationLedger
+        gw = gateway()
+        route, kwargs, option = gw.ranked_routes({'system': '', 'user': 'x', 'max_tokens': 16_000, 'exact_cap': True}, 'codegen')[0]
+        ledger = _ContinuationLedger(gw, None, route, 'complete_json', kwargs, 'r', task='codegen', option=option, rank=0,
+                                     candidate_set=[], call_id='c')
+        asked = dict(system='', user='x', so_far='y', max_tokens=16_000, images=())
+        ledger.begin(1, **asked)
+        gw.stage_ceiling_usd = gw.state.external_spend_usd + Decimal('0.01')
+        with self.assertRaises(ContinuationRefused):
+            ledger.begin(2, **asked)
+
+    def test_a_stage_limit_never_raises_the_builds_budget(self):
+        gw = gateway()
+        for ceiling, expected in ((None, '25'), (Decimal('99'), '25'), (Decimal('3'), '3'), (Decimal('-1'), '0')):
+            gw.stage_ceiling_usd = ceiling
+            self.assertEqual(gw._call_policy().external_budget_usd, Decimal(expected))
+        self.assertEqual(gw.policy.external_budget_usd, Decimal('25'))
+
     def test_the_call_limit_counts_every_fallback_model_and_no_continuation(self):
         def limits(most, continued=0):
             def before(case):
@@ -890,9 +978,6 @@ class WhoGetsTheTools(Case):
         quote = {'components': {'llm_maximum_usd': '2', 'nightly_selftest': True}}
         self.not_run('nightly self-test', request={**OWNER_REQUEST, 'economics_quote': quote})
         self.not_run('no admission quote', request={'user_id': OWNER_ACCOUNT_ID})
-
-    def test_a_plan_governed_build(self):
-        self.not_run('plan-governed', plan_governed=True)
 
     def install_on(self, core, gw=None):
         with mock.patch.dict(os.environ, {'OMNI_CODEGEN_TOOLS': 'owner'}):
