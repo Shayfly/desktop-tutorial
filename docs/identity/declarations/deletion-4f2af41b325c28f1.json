@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/negative_controls/game_look.json",
  "deleted_sha256": "ceb3cbaae11ac1a7fadc7c35b48048833c1a0071ac19b4db81f9006792e2ce4d",
- "reason": "The digest of the test file and the end of the list, because four controls were added; none was removed (44 before, 48 now).",
+ "reason": "The digest of the test file, and the end of control GL36's lists, which gained the new tests; four controls were added and none removed (44 before, 48 now).",
  "pr": "918",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: waits for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head ab6b8350 (2026-12-23)."
 }
