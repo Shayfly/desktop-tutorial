@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/recorder.py",
+ "deleted_sha256": "f61bf04651cfb222def59e609d7169ff8ad0522c5a8631c457775f7a483b8d85",
+ "reason": "enforce mode edited: a task is done by its own check and not because the next step began, the verdict is the whole chain's, unknown calls still refused. One behaviour is looser than main: there, enforce mode closed the build whenever the plan's state could not be read or written; now it does so only before the build begins to pay, and a database lost later does not end the build: the same order and dependency rules run on the state this process knows (_last_state, _send) and the evidence names what the record misses",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
