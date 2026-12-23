@@ -192,6 +192,23 @@
    "expect_failed": [
     "test_validate_waits_for_every_job_and_runs_even_when_one_failed"
    ]
+  },
+  {
+   "id": "NC12",
+   "what": "the file list silently drops a test file that discovery loads (tests/integration/test_live_model.py): its tests would run in no shard",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "            if p.is_file() and p.name.startswith('test') and p.suffix == '.py':\n",
+     "new": "            if p.is_file() and p.name.startswith('test') and p.suffix == '.py' and p.name != 'test_live_model.py':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_real_discovery_of_real_modules_lands_in_the_split"
+   ]
   }
  ]
 }

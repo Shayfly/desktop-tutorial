@@ -58,6 +58,19 @@ class EveryTestRunsExactlyOnce(unittest.TestCase):
         picked = [t.id() for i in range(1, self.n + 1) for t in U.select(suite, i, self.n)]
         self.assertEqual(Counter(picked), Counter(t.id() for t in suite))
 
+    def test_real_discovery_of_real_modules_lands_in_the_split(self):
+        # the coordinator, 2026-12-23: the file list must equal what discovery loads. A full discovery costs ~15 s inside
+        # AcceptanceW's 570 s budget, so this checks real unittest discovery on real modules (one top-level, one in a
+        # package) against the split; every CI shard still checks the whole discovery (shard_of_test raises).
+        loader = unittest.TestLoader()
+        top = U.flatten(loader.discover(str(ROOT / 'tests'), pattern='test_validate_shards.py'))
+        pkg = U.flatten(loader.discover(str(ROOT / 'tests'), pattern='test_live_model.py'))
+        self.assertTrue(top and pkg)
+        self.assertTrue(any(U.key_of(t).startswith('tests/integration/') for t in pkg))
+        suite = top + pkg
+        picked = [t.id() for i in range(1, self.n + 1) for t in U.select(suite, i, self.n)]   # LookupError if dropped
+        self.assertEqual(Counter(picked), Counter(t.id() for t in suite))
+
     def test_a_discovered_file_missing_from_the_list_is_an_error(self):
         test = unittest.TestLoader().loadTestsFromName(__name__ + '.EveryTestRunsExactlyOnce.setUp'.rsplit('.', 1)[0])
         one = U.flatten(test)[0]
