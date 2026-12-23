@@ -546,16 +546,115 @@ class TheDeveloperHasACeilingInCode(unittest.TestCase):
     def test_a_call_past_the_cost_ceiling_is_refused_before_it_is_made(self):
         Provider.reset()
         dev = self.developer()
-        dev.usage.append({'role': 'developer_frame', 'attempts': [{'metered_cost_usd': '4.01'}]})
-        self.assertGreater(dev.spent(), PD.MAX_COST_USD)
+        dev.usage.append({'role': 'developer_frame', 'attempts': [{'metered_cost_usd': '8.01'}]})
+        self.assertGreater(dev.spent(), PD.OWNER_MAX_COST_USD)
         with self.assertRaises(PD.DesignCeiling):
             dev._ask(PD.SYSTEM, '{}', max_tokens=100, guard=PD.style_shape_guard, role='x')
         self.assertEqual(Provider.design_log, [])
 
-    def test_the_ceiling_error_is_a_loud_site_content_failure(self):
+    def test_the_ceiling_error_is_a_budget_failure_and_the_rounds_one_a_content_failure(self):
         from omni_prod import worker_tasks as W
-        self.assertEqual(W.failure_code(PD.DesignCeiling('x')), 'site_content_invalid')
+        for reason in ('design_cost_ceiling', 'design_call_ceiling'):
+            self.assertEqual(W.failure_code(PD.DesignCeiling('x', stop_reason=reason)), 'model_budget_exhausted')
         self.assertEqual(W.failure_code(PD.DesignRoundsExhausted('x')), 'site_content_invalid')
+        with self.assertRaises(ValueError):
+            PD.DesignCeiling('x', stop_reason='content')
+
+
+class TheOwnersPageWriterCeiling(unittest.TestCase):
+    """The owner, 2026-12-22: 8 USD a build on his account, 4 USD on every other. Everything here goes through
+    site_content.install, the generator and the repairer; only the provider's answer is a double."""
+    OTHER = 'usr_someone_else'
+
+    @staticmethod
+    def earlier(spent):                    # a call this build already paid for, as agents._measured records one
+        return {'role': 'earlier', 'max_tokens': 6000, 'measured': True, 'attempts': [
+            {'model': 'm', 'outcome': 'success', 'input_tokens': 1, 'output_tokens': 1, 'metered_cost_usd': spent, 'authorized_cost_usd': spent,
+             'max_tokens_sent': 6000, 'model_maximum': 128000, 'finish_reason': 'end_turn', 'truncated_at_model_maximum': False,
+             'truncated_at_budget_allowance': False}]}
+
+    def build_after_spending(self, spent, **kw):
+        Provider.reset(art_director=[brief_for(PROMPT)], content=[content_for(PROMPT)])
+        engine, _ = crew_engine(**kw)
+        engine.generator.developer.usage.append(self.earlier(spent))
+        files = engine.generator.generate(engine.architect.create_spec(PROMPT))
+        return engine, files
+
+    def crew_for_everyone(self):
+        # the crew itself is the owner's alone today, so another account has no page developer at all; the ceiling must hold on
+        # its own the day the crew is widened
+        return mock.patch('omni_prod.site_content.crew_on', return_value=True)
+
+    def stopped(self, spent, **kw):
+        with self.assertRaises(PD.DesignCeiling) as caught:
+            self.build_after_spending(spent, **kw)
+        self.assertEqual(Provider.design_log, [])                        # refused before the call is made
+        return caught.exception
+
+    def test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight(self):
+        for spent in ('4.01', '7.00'):            # the five style calls of this build are added to it
+            engine, files = self.build_after_spending(spent)
+            self.assertTrue(files)
+            self.assertEqual(SC_report(engine)['crew']['design']['bound'], {'calls': 14, 'cost_usd': '8.00'})
+        self.assertIn('$8.00 for one build ($8.01 spent)', str(self.stopped('8.01')))
+
+    def test_another_account_stays_at_four_dollars(self):
+        with self.crew_for_everyone():
+            engine, _ = self.build_after_spending('3.00', account=self.OTHER)
+            self.assertEqual(SC_report(engine)['crew']['design']['bound'], {'calls': 14, 'cost_usd': '4.00'})
+            self.assertIn('$4.00 for one build ($4.01 spent)', str(self.stopped('4.01', account=self.OTHER)))
+
+    def test_an_operator_list_of_founders_does_not_widen_it(self):
+        with self.crew_for_everyone():
+            self.stopped('4.01', account=self.OTHER, OMNI_FOUNDER_ACCOUNT_IDS=self.OTHER)
+
+    def test_off_puts_the_owner_back_on_four_dollars_and_an_unknown_value_raises_for_every_account(self):
+        self.stopped('4.01', OMNI_SITE_PAGE_WRITER_CEILING='off')
+        for account in (OWNER_ID, self.OTHER):
+            for value in ('8', 'on', 'all', ''):
+                with self.subTest(account=account, value=value), self.assertRaisesRegex(ValueError, 'OMNI_SITE_PAGE_WRITER_CEILING'):
+                    crew_engine(account=account, OMNI_SITE_PAGE_WRITER_CEILING=value)
+
+    def test_the_call_ceiling_is_the_same_on_both_accounts(self):
+        with self.crew_for_everyone():
+            for account in (OWNER_ID, self.OTHER):
+                dev = crew_engine(account=account)[0].generator.developer
+                dev.calls = PD.MAX_CALLS
+                with self.assertRaises(PD.DesignCeiling) as caught:
+                    dev._ask(PD.SYSTEM, '{}', max_tokens=100, guard=PD.style_shape_guard, role='x')
+                self.assertEqual(caught.exception.stop_reason, 'design_call_ceiling')
+
+    def test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money(self):
+        from omni_prod.worker_tasks import failure_code
+        from tests.test_plain_words_failure_and_approval import CUSTOMER, failed, run_js
+        exc = self.stopped('8.01')
+        self.assertEqual(failure_code(exc), 'model_budget_exhausted')
+        for lang, money, content in (('he', 'לתקרת ההוצאה', 'תוכן'), ('en', 'spending limit', 'content'), ('ar', 'حدّ الإنفاق', 'محتوى')):
+            said = run_js(f'failureView({json.dumps(failed(failure_code(exc), str(exc)))}).text', lang=lang, me=CUSTOMER)
+            self.assertIn(money, said)
+            self.assertNotIn(content, said)
+        calls = failed('model_budget_exhausted', 'the page developer reached its ceiling of 14 calls for one build')
+        self.assertNotIn('spending limit', run_js(f'failureView({json.dumps(calls)}).text', lang='en', me=CUSTOMER))
+
+    def test_a_repair_stopped_by_the_ceiling_says_so_too(self):
+        from types import SimpleNamespace
+        from omni_prod.worker_tasks import evaluate_release_gates
+        from tests.test_plain_words_failure_and_approval import OWNER, failed, run_js
+        engine, files = self.build_after_spending('0')
+        engine.generator.developer.usage.append(self.earlier('8.01'))
+        finding = {'acceptance_id': 'VISUAL', 'message': 'the headline overflows the phone viewport (390px)', 'evidence': 'shot'}
+        with self.assertRaises(RepairDeclined) as caught:
+            engine.repairer.repair(spec=None, repo_summary={'_repository': {f.path: f.content for f in files}}, failures=[finding])
+        self.assertEqual((caught.exception.stop_reason, caught.exception.paid_call), ('design_cost_ceiling', False))
+        ok = SimpleNamespace(passed=True, score=90, minimum_score=80, blockers=(), publish_allowed=True)
+        for reason, word, said in (('design_cost_ceiling', 'its cost ceiling', 'spending limit'), ('design_call_ceiling', 'its call ceiling', 'limit of calls')):
+            result = SimpleNamespace(status='failed', stop_reason=reason, repair_rounds=1, repository={},
+                                     report=SimpleNamespace(passed=False, failures=(SimpleNamespace(acceptance_id='VISUAL', message='x', evidence=''),)))
+            text = evaluate_release_gates(result=result, quality=ok, security=ok, rights=ok)[2]
+            self.assertIn(word, text)
+            self.assertNotIn('refused by the content checks', text)
+            line = run_js(f'stopReasonLine({json.dumps(failed("verification_failed", repair_stop_reason=reason))})', lang='en', me=OWNER)
+            self.assertIn(said, line)
 
 
 class TheCrewsPage(unittest.TestCase):

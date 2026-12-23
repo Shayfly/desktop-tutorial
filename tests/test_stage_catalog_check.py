@@ -49,6 +49,8 @@ class TheStageCatalogCheck(unittest.TestCase):
         code, out = check(overrides=OLD)
         self.assertEqual(code, 1, out)
         [line] = out.splitlines()
+        self.assertIn('remove OMNI_MODEL_CATALOG_JSON', line)
+        self.assertNotIn('without a key', line)
         self.assertIn('on the worker: ' + ', '.join(NEW) + '. ', line)
         for hidden in (*KEYS.values(), 'https://', 'anthropic-claude-opus-5-5', '_per_million'):
             self.assertNotIn(hidden, line)
@@ -58,6 +60,8 @@ class TheStageCatalogCheck(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn('anthropic-claude-opus-5-6', out)
         self.assertNotIn('gemini-3-8-flash', out)
+        self.assertIn('In the catalog without a key: set the secret ANTHROPIC_API_KEY. Then deploy again', out)
+        self.assertNotIn('OMNI_MODEL_CATALOG_JSON', out)      # the catalog is fine: do not send the owner to remove it
 
     def test_an_older_catalog_passes_when_stage_routing_is_off(self):
         code, out = check(overrides=OLD + '\nOMNI_STAGE_ROUTING=off')
