@@ -104,12 +104,18 @@ def _swapped_to(words: list) -> str | None:
     return into[0] if len(into) == 1 else named[1][1]
 
 
-def _typed_value(message: str, *, bare: bool) -> str | None:
-    """The row typed back: "מראה התמונות: רגיל", and, once the customer saw the row, its value alone ("רגיל")."""
+def _refused_swap(words: list) -> bool:
+    """A swap ("change", "instead") with a refusal anywhere in its sentence; "אל" refuses only right before the verb ("אל תחליף"), and is "to" elsewhere."""
+    swap = [i for i, w in enumerate(words) if _INSTEAD.fullmatch(w) or _REPLACE.fullmatch(w)]
+    return bool(swap) and (any(_NEG.fullmatch(w) for w in words) or any(i and words[i - 1] in ('אל', 'ואל') for i in swap))
+
+
+def _typed_value(message: str) -> str | None:
+    """The whole row typed back: "מראה התמונות: רגיל". Its value alone ("רגיל") may answer another question ("easy, normal or hard?"), so it is never read here."""
     said = ' '.join(_words(message)).lower()
     for label, names in ROW.values():
         for value, name in names.items():
-            if said == f'{label} {name}'.lower() or (bare and said == name.lower()):
+            if said == f'{label} {name}'.lower():
                 return value
     return None
 
@@ -117,6 +123,10 @@ def _typed_value(message: str, *, bare: bool) -> str | None:
 def _by_words(current: str, message: str) -> str | None:
     """What this message's own words do to the look: a value, or None when they do not plainly ask about the whole drawing."""
     sentences = [_words(x) for x in re.split(r'[.!?;\n]+', message)]
+    if len(_words(message)) == 1:
+        return None                                # one word may answer another question
+    if any(_named(words) and _refused_swap(words) for words in sentences):
+        return None                                # "don't change from arcade to realistic", "not realistic instead of arcade"
     for words in sentences:
         to = _swapped_to(words) if _plain(words) else None
         if to:
@@ -145,14 +155,14 @@ def _by_words(current: str, message: str) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
-def settle(brief, message: str, model: dict | None = None, *, model_read: bool = False, row_shown: bool = False) -> bool:
+def settle(brief, message: str, model: dict | None = None, *, model_read: bool = False) -> bool:
     """Record the look of a game's brief from the message just read; True when the CUSTOMER's words changed the look shown. The model's quoted reading wins. When the model read the message
-    (`model_read`) and named no look, nothing changes: a word in it is about one thing in the game, not about the drawing. Only a message no model read is read by its words. The row typed back
-    counts in any case. A brief with no value yet reads the whole request, as a build of it always did."""
+    (`model_read`) and named no look, nothing changes: a word in it is about one thing in the game, not about the drawing. Only a message no model read is read by its words. The whole row
+    typed back counts in any case. A brief with no value yet reads the whole request, as a build of it always did."""
     before = held(brief)
     asked_first = read(brief.prompt)
     current = before if before is not None else _OF_LOOK[asked_first.look]
-    typed = _typed_value(message, bare=row_shown)
+    typed = _typed_value(message)
     if model is not None:
         value, source, quote = model['value'], 'model', model['evidence']
     elif typed is not None:

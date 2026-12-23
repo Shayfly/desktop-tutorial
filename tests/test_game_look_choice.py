@@ -347,13 +347,29 @@ def test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawin
     assert GLC.held(brief) == want
 
 
-def test_the_row_typed_back_changes_the_look_also_when_the_model_named_none():
-    _turns, sup, _m = talk([GAME, 'רגיל'])
-    assert GLC.held(stored(sup)) == 'usual'
-    _turns, sup, _m = talk([GAME, 'מראה התמונות: ריאליסטי'])
-    assert GLC.held(stored(sup)) == 'realistic'
+def test_the_whole_row_typed_back_changes_the_look_also_when_the_model_named_none():
+    for said, want in (('מראה התמונות: רגיל', 'usual'), ('מראה התמונות: ריאליסטי', 'realistic')):
+        _turns, sup, _m = talk([GAME, said])
+        assert GLC.held(stored(sup)) == want
+
+
+@pytest.mark.parametrize('model', [None, FAILED], ids=['model-read-it', 'model-failed'])
+@pytest.mark.parametrize('said', ['רגיל', 'ריאליסטי', 'Realistic.'], ids=['usual', 'realistic', 'realistic-en'])
+def test_one_word_may_answer_another_question_and_changes_no_look(said, model):
+    """"Difficulty: easy, רגיל or hard?" after the card was shown."""
+    turns, sup, _m = talk([GAME, said], None, model)
+    assert GLC.held(stored(sup)) == 'arcade' and turns[1].look_changed is False
+
+
+@pytest.mark.parametrize('said,want', [
+    ("don't change from arcade to realistic", 'arcade'), ('לא רוצה להחליף מארקייד לריאליסטי', 'arcade'), ('לא ריאליסטי במקום ארקייד', 'arcade'),
+    ('אל תחליף את הארקייד בריאליסטי', 'arcade'), ('תעבור מהארקייד אל ריאליסטי', 'realistic'), ('change from arcade to realistic', 'realistic'),
+    ('לא ארקייד, גרפיקה ריאליסטית', 'realistic')], ids=['dont-change', 'no-wish', 'not-instead', 'al', 'to', 'change', 'not-arcade'])
+def test_a_refused_swap_changes_nothing_also_when_it_is_sent_again(said, want):
     brief = d.Brief(prompt=PLAIN, assets={GLC.KEY: {'value': 'arcade', 'source': 'model'}})
-    assert GLC.settle(brief, 'רגיל', model_read=True) is False          # no summary was shown: "רגיל" answers another question
+    for _ in range(2):
+        GLC.settle(brief, said)
+        assert GLC.held(brief) == want
 
 
 def test_usual_that_the_customer_chose_is_not_reported_as_not_chosen():
@@ -362,7 +378,7 @@ def test_usual_that_the_customer_chose_is_not_reported_as_not_chosen():
     brief = d.Brief(prompt=TWO[0])
     GLC.settle(brief, TWO[0], model_read=True)
     assert GLC.UNDECIDED in GLC.line(brief) and GLC.of_request(TWO[0] + block + GLC.line(brief)).note
-    assert GLC.settle(brief, 'רגיל', model_read=True, row_shown=True) is True
+    assert GLC.settle(brief, 'מראה התמונות: רגיל', model_read=True) is True
     assert GLC.line(brief) == GLC.LINE + 'usual.' and GLC.of_request(TWO[0] + block + GLC.line(brief)).note is None
 
 

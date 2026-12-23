@@ -2366,7 +2366,7 @@ class ConversationSupervisor:
         if typed_message and d.is_game(new_brief) and GLC.on(account_id):
             # a brief whose summary was shown (or approved) before this field existed gets it only when the customer changes the look: its approval is not taken back by our own field
             settled = GLC.held(new_brief) is None and row is not None and row.complete
-            look_changed = GLC.settle(new_brief, typed_message, getattr(interp, 'game_look', None), row_shown=row is not None and row.complete,
+            look_changed = GLC.settle(new_brief, typed_message, getattr(interp, 'game_look', None),
                                       model_read=str(getattr(interp, 'interpreter', '')).startswith('model'))
             if settled and not look_changed:
                 new_brief.assets.pop(GLC.KEY, None)

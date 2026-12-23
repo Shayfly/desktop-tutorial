@@ -1,7 +1,7 @@
 {
  "pr": "game-look-choice",
  "sha256": {
-  "tests/test_game_look_choice.py": "5839e9dbdff3be8860ee7e1b8a9c863272a8b123bffaed0204a22c7492669bc6"
+  "tests/test_game_look_choice.py": "f39809d374e01f6d47c75e685c876bc187d6664fb0563cdd2430cbc7bd77e236"
  },
  "controls": [
   {
@@ -144,6 +144,8 @@
    ],
    "targets": [
     "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[swap]",
+    "tests/test_game_look_choice.py::test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[change]",
+    "tests/test_game_look_choice.py::test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[to]",
     "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-en]",
     "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-first]",
     "tests/test_game_look_choice.py::test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead]",
@@ -151,6 +153,8 @@
    ],
    "expect_failed": [
     "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[swap]",
+    "test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[change]",
+    "test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[to]",
     "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-en]",
     "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead-first]",
     "test_words_change_the_look_only_when_they_plainly_ask_about_the_whole_drawing[instead]",
@@ -687,33 +691,100 @@
     }
    ],
    "targets": [
-    "tests/test_game_look_choice.py::test_the_row_typed_back_changes_the_look_also_when_the_model_named_none",
+    "tests/test_game_look_choice.py::test_the_whole_row_typed_back_changes_the_look_also_when_the_model_named_none",
     "tests/test_game_look_choice.py::test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
    ],
    "expect_failed": [
-    "test_the_row_typed_back_changes_the_look_also_when_the_model_named_none",
+    "test_the_whole_row_typed_back_changes_the_look_also_when_the_model_named_none",
     "test_usual_that_the_customer_chose_is_not_reported_as_not_chosen"
    ]
   },
   {
    "id": "GLC38",
-   "what": "the value alone counts before any summary was shown",
+   "what": "the value alone, without its label, is read",
    "mutations": [
     {
      "file": "omni_prod/game_look_choice.py",
-     "old": "or (bare and said",
-     "new": "or (True and said"
+     "old": "            if said == f'{label} {name}'.lower():",
+     "new": "            if said in (f'{label} {name}'.lower(), name.lower()):"
     }
    ],
    "targets": [
-    "tests/test_game_look_choice.py::test_the_row_typed_back_changes_the_look_also_when_the_model_named_none"
+    "tests/test_game_look_choice.py::test_one_word_may_answer_another_question_and_changes_no_look[realistic-en-model-failed]",
+    "tests/test_game_look_choice.py::test_one_word_may_answer_another_question_and_changes_no_look[realistic-en-model-read-it]",
+    "tests/test_game_look_choice.py::test_one_word_may_answer_another_question_and_changes_no_look[realistic-model-failed]",
+    "tests/test_game_look_choice.py::test_one_word_may_answer_another_question_and_changes_no_look[realistic-model-read-it]",
+    "tests/test_game_look_choice.py::test_one_word_may_answer_another_question_and_changes_no_look[usual-model-failed]",
+    "tests/test_game_look_choice.py::test_one_word_may_answer_another_question_and_changes_no_look[usual-model-read-it]"
    ],
    "expect_failed": [
-    "test_the_row_typed_back_changes_the_look_also_when_the_model_named_none"
+    "test_one_word_may_answer_another_question_and_changes_no_look[realistic-en-model-failed]",
+    "test_one_word_may_answer_another_question_and_changes_no_look[realistic-en-model-read-it]",
+    "test_one_word_may_answer_another_question_and_changes_no_look[realistic-model-failed]",
+    "test_one_word_may_answer_another_question_and_changes_no_look[realistic-model-read-it]",
+    "test_one_word_may_answer_another_question_and_changes_no_look[usual-model-failed]",
+    "test_one_word_may_answer_another_question_and_changes_no_look[usual-model-read-it]"
    ]
   },
   {
    "id": "GLC39",
+   "what": "one word changes the look when the model failed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "    if len(_words(message)) == 1:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_one_word_may_answer_another_question_and_changes_no_look[realistic-en-model-failed]",
+    "tests/test_game_look_choice.py::test_one_word_may_answer_another_question_and_changes_no_look[realistic-model-failed]"
+   ],
+   "expect_failed": [
+    "test_one_word_may_answer_another_question_and_changes_no_look[realistic-en-model-failed]",
+    "test_one_word_may_answer_another_question_and_changes_no_look[realistic-model-failed]"
+   ]
+  },
+  {
+   "id": "GLC40",
+   "what": "a refusal does not stop a swap",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "(any(_NEG.fullmatch(w) for w in words) or any(",
+     "new": "(False or any("
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[dont-change]",
+    "tests/test_game_look_choice.py::test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[no-wish]",
+    "tests/test_game_look_choice.py::test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[not-instead]"
+   ],
+   "expect_failed": [
+    "test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[dont-change]",
+    "test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[no-wish]",
+    "test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[not-instead]"
+   ]
+  },
+  {
+   "id": "GLC41",
+   "what": "\"אל תחליף\" is not a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "words[i - 1] in ('אל', 'ואל') for i in swap",
+     "new": "False for i in swap"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[al]"
+   ],
+   "expect_failed": [
+    "test_a_refused_swap_changes_nothing_also_when_it_is_sent_again[al]"
+   ]
+  },
+  {
+   "id": "GLC42",
    "what": "a wrong value of the flag stops another account",
    "mutations": [
     {
