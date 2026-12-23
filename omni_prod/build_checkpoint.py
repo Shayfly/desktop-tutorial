@@ -215,6 +215,15 @@ def resume_record(claim: dict | None) -> dict | None:
     return claim['checkpoint']
 
 
+def codegen_tools_of(claim: dict | None) -> dict | None:
+    """The code writer's tool stage of this build's EARLIER worker (codegen_tools), whether the build continues or starts over:
+    its money and time were spent either way. None for a new build that was approved to start from another build's checkpoint."""
+    if ((claim or {}).get('recovery') or {}).get('manual'):
+        return None
+    said = ((claim or {}).get('checkpoint') or {}).get('codegen_tools')
+    return dict(said) if isinstance(said, dict) else None
+
+
 def write_record(pool, build_id: str, epoch: int, record: dict) -> dict | None:
     """Store the build's last checkpoint. Fenced: only while the build is RUNNING under this worker's recovery epoch, so
     a worker the janitor gave up on can never overwrite the checkpoint of the worker that continues. Returns the stored
@@ -431,6 +440,8 @@ class CheckpointWriter:
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
                   'resumable': resumable, 'why_not': None if resumable else self.why_not}
+        from .codegen_tools import evidence_of
+        record.update(evidence_of(self.engine))      # OMNI_CODEGEN_TOOLS: what its stage used; no key when the flag is off
         verdicts = getattr(getattr(self.engine, 'core', self.engine), 'image_match', None)
         if isinstance(verdicts, list):      # the image check ran before the architect; a resume replays it (ReplayVision)
             record['image_match'] = json.loads(dumps_evidence(verdicts))

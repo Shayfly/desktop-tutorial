@@ -784,6 +784,7 @@ NOT_A_FINDING = {
     'TEST_EDIT_REVERTED': 'a note that a repair edit to a test was undone',
     'REPAIR_REGRESSION': 'a note that a repair made things worse',
     'REPAIR_PLAN_WEAKENED': 'a note that a repair plan dropped a requirement',
+    'TOOLS_SECURITY_SCAN': 'told to the code writer inside its own loop (codegen_tools); the job reports its scan itself',
 }
 PREFIXES = ('accept-', 'APPROVED-', 'window-')
 LAYER_SUFFIXES = ('_EXCEPTION', '_unspecified', '_contradictory', '_NO_CHECKS', '_UNVERIFIED')

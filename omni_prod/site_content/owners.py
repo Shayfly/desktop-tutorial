@@ -117,6 +117,7 @@ OWNER = {
     'NO_PROGRESS': 'advisory',
     'TEST_EDIT_REVERTED': 'advisory',
     'REPAIR_PLAN_WEAKENED': 'advisory',
+    'TOOLS_SECURITY_SCAN': 'advisory',        # codegen_tools: a note to the code writer, never raised by the chain
 }
 # A layer's check that crashed, said nothing, contradicted itself or judged nothing (verification_group,
 # verification_verdict): the check did not judge the copy, so the platform owns it.

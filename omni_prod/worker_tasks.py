@@ -685,7 +685,15 @@ def taxonomy_evidence(engine, *, ready: bool = False) -> dict:
     if engine is None:
         return {'failure_taxonomy': [], 'first_pass': False, 'taxonomy_note': 'the engine was never built'}
     return {'failure_taxonomy': list(getattr(engine, 'failure_taxonomy', None) or []),
+            # OMNI_CODEGEN_TOOLS: what the writer ran, saw and spent before round 0; no key when the flag is off. Here because
+            # this record is written on success and on every failure exit alike
+            **_codegen_tools_evidence(engine),
             'first_pass': bool(ready) and getattr(engine, 'first_pass', None) is True}
+
+
+def _codegen_tools_evidence(engine) -> dict:
+    from .codegen_tools import evidence_of
+    return evidence_of(engine)
 
 
 def _aborted_review_evidence(engine) -> dict:
@@ -1556,6 +1564,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         checkpoint_build_id = (build_id if checkpoints is not None and checkpoints.last is not None
                                else (claim or {}).get('checkpoint_build_id') or build_id)
         return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
+                'codegen_tools': build_checkpoint.codegen_tools_of(claim),
                 'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)
 
@@ -1781,6 +1790,11 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             lambda messages: needs_customer_input(messages, build_prompt))
         install_build_rescue(engine, request)
         install_repair_strategy(engine, request)    # V10 task 1: the owner's account by default (OMNI_REPAIR_STRATEGY)
+        from . import codegen_tools                 # OMNI_CODEGEN_TOOLS, off by default: the writer runs its product before the gates
+        codegen_tools.install(engine, request=request, gateway=gateway, control=control, prompt=build_prompt,
+                              earlier=build_checkpoint.codegen_tools_of(claim),
+                              security_scan=security_fn,
+                              plan_governed=bool(agent_recorder is not None and getattr(agent_recorder, 'enforce', False)))
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
         resume = None
