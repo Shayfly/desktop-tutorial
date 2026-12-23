@@ -325,6 +325,8 @@ def _ensure_art(state: 'FreeState'):
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)                  # the owner's stop and the build's time limit end the build as what they are
         logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
 
@@ -353,6 +355,8 @@ def _ensure_sprites(state: 'FreeState'):
         state.art.char_room = _picture_room(state)          # a repair round counts what the game holds by now, clips included
         GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=state.sprites, progress=state.progress, time_left=state.time_left)
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: every role not drawn is a fallback with this reason
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)
         logging.getLogger(__name__).warning('GAME_FREE_SPRITES_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         for x in state.sprites:
             if x['role'] not in state.art.decided:

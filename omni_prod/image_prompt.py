@@ -318,12 +318,15 @@ def prepare_image_prompts(plan: CapabilityPlan, *, translate, store, build_id: s
     return replace(plan, requirements=tuple(changed), notes=tuple(plan.notes) + tuple(dropped))
 
 
-def gateway_translator(gateway, rule: str = ''):
-    """One call through the build gateway (budget, kill switches, ledger). `rule`: one more instruction of the caller (game_look_choice.TRANSLATOR_RULE); none: SYSTEM as it is."""
+def gateway_translator(gateway, rule: str = '', *, max_tokens: int = 200):
+    """One call through the build gateway (budget, kill switches, ledger). `rule`: one more instruction of the caller (game_look_choice.TRANSLATOR_RULE); none: SYSTEM as it is. `max_tokens`: of the first answer; a caller that asks for a long line asks for more
+    (an answer cut at its limit is continued by another paid request, and the joint can glue two words). A stop, a deadline or a refused budget of the build is raised as it is."""
     def translate(text: str) -> str:
         try:
-            return gateway.complete(system=SYSTEM + rule, user=text, temperature=0.0, max_tokens=200, task='general')
+            return gateway.complete(system=SYSTEM + rule, user=text, temperature=0.0, max_tokens=max_tokens, task='general')
         except Exception as exc:
+            from .verification_verdict import reraise_control
+            reraise_control(exc)          # the owner's stop and the build's time limit are not "the art failed"
             import logging
             log = logging.getLogger(__name__)
             try:

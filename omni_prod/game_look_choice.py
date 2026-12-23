@@ -218,6 +218,7 @@ def of_request(full_prompt: str) -> Asked:
 TRANSLATOR_RULE = (' The art style of the picture is decided elsewhere: say nothing about a drawing style, a rendering technique, a degree of realism or a graphics era, even when the description '
                    'names one.')
 # Said to the translator of every game: its description is the whole request, and the English line is for the pictures alone.
+GAME_TRANSLATION_TOKENS = 500      # room for GAME_RULE's 1,200 characters in one answer (an estimate: about 4 characters a token)
 GAME_RULE = (' The description is the whole request for a game. Write what the pictures need, in at most 1,200 characters: what kind of game it is, every place it goes through, and who the '
              'characters are and how each one looks. Leave out the rules, the controls, the screens, the score and the device.')
 STYLE_WINS = 'The art style in the first line decides. Any other art style, graphics era or degree of realism named in the description of the game is an earlier wish: do not draw it.'

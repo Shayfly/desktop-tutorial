@@ -828,9 +828,11 @@ GAME_ENGLISH_CHARS = 1500        # the English line of a game: a whole brief fit
 def game_english(description: str, *, translate) -> str:
     """The game's English line, which opens every request for a picture or a clip. A long brief is shortened, never a reason to stop the build.
     An answer that cannot be used (a Hebrew word left in it, or nothing said) is asked for once more; then the words that are not English
-    are taken out of it, and only an answer that still describes no picture stops the build. A model that did not answer at all is raised as
-    it is: the router has already tried its other models."""
+    are taken out of it, and only an answer that still describes no picture stops the build. A first ask the model did not answer at all is raised as
+    it is: the router has already tried its other models. When the SECOND ask fails (an outage, the build's budget, nothing said), the words that are not
+    English are taken out of the first answer instead. A stop or a deadline of the build is never answered by a fallback: it goes up."""
     from .image_prompt import ImagePromptError, without_foreign_words
+    from .model_policy import ModelPolicyViolation
     said: list[str] = []
 
     def heard(text: str) -> str:
@@ -842,11 +844,19 @@ def game_english(description: str, *, translate) -> str:
     for attempt in (1, 2):
         try:
             return line(heard)
-        except ImagePromptError as exc:
-            if getattr(exc, 'translation_failed', False) or not said:
+        except (ImagePromptError, ModelPolicyViolation) as exc:
+            if not said:
                 raise
             logging.getLogger(__name__).warning('GAME_ENGLISH_ANSWER_UNUSABLE attempt=%d: %s', attempt, exc)
-    return line(lambda _: without_foreign_words(said[-1]))
+            failed = exc
+            if getattr(exc, 'translation_failed', False) or isinstance(exc, ModelPolicyViolation):
+                break
+    for answer in reversed(said):
+        try:
+            return line(lambda _: without_foreign_words(answer))
+        except ImagePromptError as exc:
+            logging.getLogger(__name__).warning('GAME_ENGLISH_NOTHING_LEFT: %s', exc)
+    raise failed
 
 
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
