@@ -676,6 +676,108 @@
    "expect_failed": [
     "test_structured_data_for_an_address_that_was_given"
    ]
+  },
+  {
+   "id": "NC39",
+   "what": "States shown by another file than the one that fetches are reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "product, context, _state_in_another_file(product))",
+     "new": "product, context)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_states_shown_by_another_file_than_the_one_that_fetches"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "The states of one page excuse another page.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "(finding['where'] not in by_page and state in every)",
+     "new": "state in every"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_states_shown_by_another_file_than_the_one_that_fetches"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "A traceback written only to a local log is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "and _written_to_a_file(product, f['where']))",
+     "new": "and False)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_traceback_written_only_to_a_local_log"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "A name that is also the socket counts as a file.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    files -= others\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_traceback_written_only_to_a_local_log"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "One local write on the line excuses an answer on it.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "all(local(n) or id(n) in inside for n in sinks)",
+     "new": "any(local(n) or id(n) in inside for n in sinks)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_traceback_written_only_to_a_local_log"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "A state passed to a function that marks it is not read.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "            set_to = code    ",
+     "new": "            pass    "
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_states_shown_by_another_file_than_the_one_that_fetches"
+   ]
   }
  ]
 }

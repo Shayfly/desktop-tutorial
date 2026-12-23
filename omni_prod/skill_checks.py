@@ -170,9 +170,9 @@ def _app_states(product: dict, context: dict) -> dict:
     return context['_app_states']
 
 
-def _from_app_states(skill: str, codes: tuple, product: dict, context: dict) -> list:
+def _from_app_states(skill: str, codes: tuple, product: dict, context: dict, untrue=lambda finding: False) -> list:
     return [_finding(skill, _located(product, f['where']), f"{f['code']}: {f['why']}", f['fix'], f['code'] + f['where'])
-            for f in _app_states(product, context)['findings'] if f['code'] in codes]
+            for f in _app_states(product, context)['findings'] if f['code'] in codes and not untrue(f)]
 
 
 # ------------------------------------------------------------------------------------------------------ skill.ui_states
@@ -417,7 +417,34 @@ def _data_states_missing(repository: dict, context: dict) -> list:
     if not _app_states(product, context).get('data_screens'):
         raise NotJudged('no page loads data with fetch')
     return _from_app_states('skill.ui_states', ('APP_NO_LOADING_STATE', 'APP_NO_EMPTY_STATE', 'APP_NO_ERROR_STATE'),
-                            product, context)
+                            product, context, _state_in_another_file(product))
+
+
+_SETS_STATE = re.compile(r'(?:\bdataset\s*\.\s*state\s*=(?!=)|\bsetAttribute\s*\(\s*[\'"]data-state[\'"]\s*,)([^;\n]{0,200})')
+_STATE_WORD = re.compile(r'[\'"`](loading|empty|error)[\'"`]', re.I)
+
+
+def _state_in_another_file(product: dict):
+    """The scan judges a file that only fetches (api.js) with the markup of the pages and without their scripts, and a page without
+    the modules it imports, and it reads only a state written as one word (not `state = n ? 'ready' : 'empty'`, not a state passed
+    to a function). A state one of those marks is on the screen: is this finding about such a state?"""
+    from . import app_states as A
+    by_page = dict(_page_scripts(product))
+    modules = by_page.pop('(scripts no page names)', [])
+
+    def marks(scripts) -> set[str]:
+        code = [A.scan_js(text)[0] for _, text in scripts]
+        found = {m.group(1).lower() for c in code for m in A._MARK.finditer(c)}
+        set_to = [m.group(1) for c in code for m in _SETS_STATE.finditer(c)]
+        if any(not re.search(r'[\'"`]', value) for value in set_to):
+            set_to = code                                 # the state comes in a variable: any state named in these scripts may be it
+        return found | {m.group(1).lower() for text in set_to for m in _STATE_WORD.finditer(text)}
+    imported, every = marks(modules), marks([x for scripts in by_page.values() for x in scripts])
+
+    def shown(finding: dict) -> bool:
+        state = next(k for k, code in A.STATE_CODE.items() if code == finding['code'])
+        return state in imported or state in marks(by_page.get(finding['where'], [])) or (finding['where'] not in by_page and state in every)
+    return shown
 
 
 # ----------------------------------------------------------------------------------------------- skill.error_resilience
@@ -429,7 +456,44 @@ def _server_error_exposed(repository: dict, context: dict) -> list:
     if not scan.get('server_files'):
         raise NotJudged('no Python server file')
     return _from_app_states('skill.error_resilience', ('APP_TRACEBACK_TO_CLIENT', 'APP_DEBUG_ON', 'APP_SERVER_ERROR_NOT_JSON'),
-                            product, context)
+                            product, context, lambda f: f['code'] == 'APP_TRACEBACK_TO_CLIENT' and _written_to_a_file(product, f['where']))
+
+
+_LOG_WORD = re.compile(r'(?:^|_)log(?:_|$)', re.I)
+
+
+def _written_to_a_file(product: dict, where: str) -> bool:
+    """Does everything this line sends go to a local file or a log function? The scan reads every `write` as an answer. A name
+    counts as a file only when it is bound to open(...) in the same file and to nothing else."""
+    from . import app_states as A
+    path, _, line = where.rpartition(':')
+    if path not in product or not line.isdigit():
+        return False
+    tree = ast.parse(product[path])
+    opens = lambda n: isinstance(n, ast.Call) and getattr(n.func, 'id', getattr(n.func, 'attr', '')) == 'open'
+    files, others = set(), set()
+    for n in ast.walk(tree):
+        bound = ([(n.optional_vars, n.context_expr)] if isinstance(n, ast.withitem) else
+                 [(t, n.value) for t in n.targets] if isinstance(n, ast.Assign) else [])
+        for target, value in bound:
+            if isinstance(target, ast.Name):
+                (files if opens(value) else others).add(target.id)
+        if isinstance(n, ast.arg):
+            others.add(n.arg)
+    files -= others
+
+    def local(n) -> bool:
+        if isinstance(n, ast.Return):
+            return n.value is not None and isinstance(n.value, ast.Call) and local(n.value)
+        name = getattr(n.func, 'id', getattr(n.func, 'attr', ''))
+        if _LOG_WORD.search(name) or name in ('write_text', 'write_bytes'):
+            return True
+        receiver = getattr(n.func, 'value', None)
+        return name in ('write', 'writelines') and (opens(receiver) or getattr(receiver, 'id', None) in files)
+    sinks = [n for n in ast.walk(tree) if getattr(n, 'lineno', 0) == int(line) and
+             (isinstance(n, ast.Return) and n.value is not None or isinstance(n, ast.Call) and A._is_response(n))]
+    inside = {id(x) for n in sinks if local(n) for x in ast.walk(n) if x is not n}
+    return bool(sinks) and all(local(n) or id(n) in inside for n in sinks)
 
 
 def _failed_request_silent(repository: dict, context: dict) -> list:

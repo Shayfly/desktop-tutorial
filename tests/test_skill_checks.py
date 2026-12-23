@@ -140,6 +140,28 @@ class UiStates(unittest.TestCase):
         found = judge(C._data_states_missing, changed('data-state="empty"', 'id="empty"'), APP)
         self.assertEqual([f.problem.split(':')[0] for f in found], ['APP_NO_EMPTY_STATE'])
 
+    def test_states_shown_by_another_file_than_the_one_that_fetches(self):
+        api = "export async function items() { const r = await fetch('/items'); if (!r.ok) throw new Error(); return r.json(); }"
+        view = ("import {items} from './api.js';\nconst box = document.getElementById('box');\nasync function load() {\n  box.dataset.state = 'loading';\n"
+                "  try { const all = await items(); box.dataset.state = all.length ? 'ready' : 'empty'; } catch (e) { box.dataset.state = 'error'; }\n}\nload();")
+        inline = {**page('<div id="box"></div>', view), 'api.js': api}
+        by_name = {'index.html': '<!doctype html><html lang="he" dir="rtl"><head><title>x</title></head><body><div id="box"></div>'
+                                 '<script type="module" src="view.js"></script></body></html>', 'view.js': view, 'api.js': api}
+        for name, repository in {'in the page': inline, 'in a file the page loads': by_name}.items():
+            with self.subTest(name):
+                self.assertEqual(judge(C._data_states_missing, repository), [])
+                missing = {p: t.replace(" : 'empty'", " : 'ready'") for p, t in repository.items()}
+                self.assertEqual([f.problem.split(':')[0] for f in judge(C._data_states_missing, missing)], ['APP_NO_EMPTY_STATE'])
+        module = {**page('<div id="box"></div>', "import {show} from './show.js';\nfetch('/items').then(r => r.json()).then(show);"),
+                  'show.js': view.split('\n', 1)[1].replace('await items()', '[]')}
+        self.assertEqual(judge(C._data_states_missing, module), [])
+        passed_on = view.replace("box.dataset.state = 'loading'", "put('loading')").replace("box.dataset.state = all.length ? 'ready' : 'empty'",
+                         "put(all.length ? 'ready' : 'empty')").replace("box.dataset.state = 'error'", "put('error')") + "\nfunction put(s) { box.dataset.state = s; }"
+        self.assertEqual(judge(C._data_states_missing, {**page('<div id="box"></div>', passed_on), 'api.js': api}), [])
+        two = {**inline, 'other.html': page('<ul id="l"></ul>', "fetch('/other').then(r => r.json());")['index.html']}
+        self.assertEqual(len([f for f in judge(C._data_states_missing, two) if f.file.startswith('other.html')]), 3)   # another page's states
+
+
 
 class ErrorResilience(unittest.TestCase):
     def test_the_error_text_sent_to_the_visitor(self):
@@ -149,6 +171,24 @@ class ErrorResilience(unittest.TestCase):
         self.assertEqual([f.problem.split(':')[0] for f in found], ['APP_TRACEBACK_TO_CLIENT'])
         path, line = found[0].file.split(':')
         self.assertIn('str(exc)', '\n'.join(broken[path].split('\n')[int(line) - 2:int(line) + 1]))
+
+    def test_a_traceback_written_only_to_a_local_log(self):
+        answer = '            return self._json(500, {"error": "לא הצלחנו לשמור, נסו שוב"})\n'
+        with_except = lambda body: changed(HANDLER, '        except Exception as exc:\n' + body)
+        written = {'with open': '            with open("errors.log", "a") as log_file:\n                log_file.write(traceback.format_exc())\n',
+                   'open and write': '            open("errors.log", "a").write(str(exc))\n',
+                   'a path': '            Path("errors.log").write_text(traceback.format_exc())\n',
+                   'a function of the product': '            write_log(traceback.format_exc())\n'}
+        for name, body in written.items():
+            with self.subTest(name):
+                self.assertEqual(judge(C._server_error_exposed, with_except(body + answer), APP), [])
+        sent = {'the log and then the answer': written['with open'] + '            return self._json(500, {"error": str(exc)})\n',
+                'the socket': '            self.wfile.write(str(exc).encode())\n' + answer,
+                'both on one line': '            write_log(str(exc)); self._json(500, {"error": str(exc)})\n',
+                'a name that is also the socket': '            out = open("errors.log", "a")\n            out = self.wfile\n            out.write(str(exc))\n'}
+        for name, body in sent.items():
+            with self.subTest(name):
+                self.assertEqual([f.problem.split(':')[0] for f in judge(C._server_error_exposed, with_except(body), APP)], ['APP_TRACEBACK_TO_CLIENT'])
 
     def test_a_data_request_nothing_catches(self):
         self.assertEqual(judge(C._failed_request_silent, app(), APP), [])
