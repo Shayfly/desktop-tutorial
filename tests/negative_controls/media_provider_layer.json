@@ -45,8 +45,8 @@
    "mutations": [
     {
      "file": "omni_prod/intelligence/media_providers.py",
-     "old": "PRODUCTION_PROVIDERS: tuple[str, ...] = ('google_video',)",
-     "new": "PRODUCTION_PROVIDERS: tuple[str, ...] = ('google_video', 'fake-media')"
+     "old": "PRODUCTION_PROVIDERS: tuple[str, ...] = ('google_video', 'google_music')",
+     "new": "PRODUCTION_PROVIDERS: tuple[str, ...] = ('google_video', 'google_music', 'fake-media')"
     }
    ],
    "targets": [

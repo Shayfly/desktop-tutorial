@@ -485,3 +485,36 @@ def test_the_sample_and_the_games_read_one_text_of_each_look():
         assert {k: sample.LOOKS[look][k] for k in words} == words
     source = open(sample.__file__, encoding='utf-8').read()
     assert not [w for words in GL.LOOKS.values() for w in (words['style'], words['keep']) if w in source]                 # no second copy
+
+
+@pytest.mark.parametrize('phrase', ['photo quality', 'photo-like', 'exactly like in the photo', 'a true likeness', 'live action', 'a film still', 'shot on a DSLR', 'real-life', 'lifelike', 'photographic', 'CGI', 'not a cartoon',
+                                    'no cartoon look', 'no less realistic than a photo', 'semi realistic', 'realistic punches', 'not drawn too big'])
+def test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing(phrase):
+    t, about = FA.Transport(), f'A street fight, {phrase}, with a boxer'
+    GA.run_plan(GA.ArtPlan(FA.provider(t), lambda x: x, FA.PHOTO, FA.CONSENT), build_id='b1', description=about)
+    text = next(b['contents'][0]['parts'][0]['text'] for b in t.bodies if FA.inline_images(b))
+    assert about in text and text.endswith('\n' + GL.CARTOON_ONLY), text
+
+
+@pytest.mark.parametrize('text', ['a karate game', 'football with realistic ball physics', 'realistic physics', 'a 3D maze', 'the art gallery game', 'a cartoon boxer'])
+def test_a_persons_request_with_no_word_of_realism_is_as_it_was(text):
+    assert GL.for_a_person(None, text) == (False, (text,))
+
+
+def test_the_models_own_hebrew_words_about_the_person_add_the_line():
+    assert GL.for_a_person(None, 'a boxing game', 'מתאגרף קופץ, לא מצויר') == (True, ('a boxing game', 'מתאגרף קופץ, לא מצויר'))
+    assert GL.for_a_person(None, 'מתאגרף ריאליסטי קופץ')[0] is True
+
+
+@pytest.mark.parametrize('text,look', [
+    ('avoid traffic with realistic graphics', 'realistic-3d'),
+    ('stop shots in realistic 3D', 'realistic-3d'),
+    ('collect enough gems with realistic graphics', 'realistic-3d'),
+    ('להימנע ממכשולים בגרפיקה ריאליסטית', 'realistic-3d'),
+    ('תוריד אויבים בציור ארקייד', 'arcade-90s'),
+    ('characters from 90s arcade games with hand drawn art', 'arcade-90s'),
+    ('ציור בהשראה מארקייד שנות ה-90 בסגנון מצויר', 'arcade-90s'),
+])
+def test_words_of_the_games_play_do_not_refuse_the_look(text, look):
+    """Examples that a wider list of refusals (the first version of #918) broke: "avoid", "stop", "enough", "from" say what happens in the game."""
+    assert GL.read(text).look == look
