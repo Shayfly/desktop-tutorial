@@ -1061,3 +1061,68 @@ SITE_ART_TYPE = Pair(
         Max('TYPE_SYSTEM', r'at most (\d+) plain English words', type_words_accepted, 'the words a business type may have'),
         Examples('TYPE_SYSTEM', lambda text: re.findall(r'"([a-z ]+)"', text), type_accepted, 5, 'the example types the prompt quotes')))
 PAIRS = PAIRS + (SITE_ART_TYPE,)
+
+
+# The code writer's tools (OMNI_CODEGEN_TOOLS): the step prompt against the schema that decodes it and the two edit doors, and the look
+# prompt against the gate that refuses an answer that did not come from the pictures (codegen_tools.look_verdict).
+def _ct():
+    from omni_prod import codegen_tools as CT
+    return CT
+
+
+def tool_actions_and_keys_match_the_schema(text: str) -> None:
+    schema = _ct().TOOLS_SCHEMA
+    said, decoded = set(re.findall(r'"action": "(\w+)"', text)), {b['properties']['action']['enum'][0] for b in schema['anyOf']}
+    if said != decoded:
+        raise AssertionError(f'the prompt offers actions {sorted(said)}, the schema decodes {sorted(decoded)}')
+    keys = set(re.findall(r'"(\w+)":', text))
+    if keys != _schema_keys(schema):
+        raise AssertionError(f'the prompt names keys {sorted(keys)}, the schema has {sorted(_schema_keys(schema))}')
+
+
+def tool_action_examples(text: str) -> list:
+    extra = {'run': {}, 'look': {'question': 'is the menu readable?'}}
+    return [{'action': a, **{**_ACTION_EXAMPLES, **extra}[a]} for a in sorted(set(re.findall(r'"action": "(\w+)"', text)))]
+
+
+def tool_action_accepted(doc) -> list:
+    from jsonschema import Draft202012Validator
+    return [e.message for e in Draft202012Validator(_ct().TOOLS_SCHEMA).iter_errors(doc)]
+
+
+def look_answer(seen=1, findings=1) -> dict:
+    finding = {'picture': 'desktop', 'visible_text': 'fresh bread', 'problem': 'the text is cut', 'change': 'wrap the line'}
+    return {'seen': {'desktop': ['fresh bread'] * seen}, 'findings': [finding] * findings, 'answer': 'no'}
+
+
+def look_problems(doc) -> list:
+    try:
+        _ct().look_verdict(doc, pictures=['desktop'], source=' fresh bread every morning ', sent=' a bakery ')
+    except _ct().LookRefused as exc:
+        return [str(exc)]
+    return []
+
+
+def look_keys_taught(text: str) -> None:
+    keys = set(re.findall(r'"(\w+)":', text))
+    wanted = set(look_answer()) | set(look_answer()['findings'][0])
+    if keys != wanted:
+        raise AssertionError(f'the look prompt names keys {sorted(keys)}, the gate reads {sorted(wanted)}')
+
+
+CODEGEN_TOOLS = Pair(
+    key='codegen_tools',
+    name="the code writer's tools (codegen_tools.TOOLS_SYSTEM, LOOK_SYSTEM) vs TOOLS_SCHEMA, the edit door and look_verdict",
+    modules=('omni_prod.codegen_tools',),
+    prompts={'TOOLS_SYSTEM': lambda: _ct().TOOLS_SYSTEM, 'LOOK_SYSTEM': lambda: _ct().LOOK_SYSTEM},
+    gate='codegen_tools.TOOLS_SCHEMA, AgenticRepairAgent._proposed, codegen_tools.look_verdict',
+    checks=(
+        Custom('TOOLS_SYSTEM', tool_actions_and_keys_match_the_schema, 'the actions and keys the prompt offers are the schema\'s'),
+        Examples('TOOLS_SYSTEM', tool_action_examples, tool_action_accepted, 6, 'an example of each action the prompt offers'),
+        Number('TOOLS_SYSTEM', r'over (\d+) characters is never sent whole', lambda: _ar().WHOLE_FILE_MAX_CHARS,
+               'the size over which a file is never sent whole'),
+        Custom('LOOK_SYSTEM', look_keys_taught, 'the keys the look prompt teaches are the keys the gate reads'),
+        Max('LOOK_SYSTEM', r'with 1 to (\d+) short texts', lambda n: not look_problems(look_answer(seen=n)), 'the texts read per picture'),
+        Max('LOOK_SYSTEM', r'At most (\d+) findings', lambda n: not look_problems(look_answer(findings=n)), 'the findings of one look'),
+        Corpus((look_answer(), look_answer(findings=0)), look_problems, 'an ordinary look, and one with no finding, pass the gate')))
+PAIRS = PAIRS + (CODEGEN_TOOLS,)

@@ -682,7 +682,15 @@ def taxonomy_evidence(engine, *, ready: bool = False) -> dict:
     if engine is None:
         return {'failure_taxonomy': [], 'first_pass': False, 'taxonomy_note': 'the engine was never built'}
     return {'failure_taxonomy': list(getattr(engine, 'failure_taxonomy', None) or []),
-            'first_pass': bool(ready) and getattr(engine, 'first_pass', None) is True}
+            'first_pass': bool(ready) and getattr(engine, 'first_pass', None) is True,
+            # OMNI_CODEGEN_TOOLS: what the writer ran, saw and spent before round 0; no key when the flag is off. Here because
+            # this record is written on success and on every failure exit alike
+            **_codegen_tools_evidence(engine)}
+
+
+def _codegen_tools_evidence(engine) -> dict:
+    from .codegen_tools import evidence_of
+    return evidence_of(engine)
 
 
 def _aborted_review_evidence(engine) -> dict:
@@ -1769,6 +1777,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             lambda messages: needs_customer_input(messages, build_prompt))
         install_build_rescue(engine, request)
         install_repair_strategy(engine, request)    # V10 task 1: the owner's account by default (OMNI_REPAIR_STRATEGY)
+        from . import codegen_tools                 # OMNI_CODEGEN_TOOLS, off by default: the writer runs its product before the gates
+        codegen_tools.install(engine, request=request, gateway=gateway, control=control, prompt=build_prompt,
+                              plan_governed=bool(agent_recorder is not None and getattr(agent_recorder, 'enforce', False)))
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
         resume = None

@@ -1,0 +1,297 @@
+{
+ "pr": "codegen-tools",
+ "sha256": [
+  "tests/test_codegen_tools.py"
+ ],
+ "controls": [
+  {
+   "id": "CT1",
+   "what": "the worker never installs the tools",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        codegen_tools.install(engine, request=request,",
+     "new": "        (lambda *a, **k: False)(engine, request=request,"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_the_worker_installs_them_and_keeps_the_evidence"
+   ],
+   "expect_failed": [
+    "test_the_worker_installs_them_and_keeps_the_evidence"
+   ]
+  },
+  {
+   "id": "CT2",
+   "what": "the evidence is not written on a cancelled build (nor on any exit)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            **_codegen_tools_evidence(engine)}\n",
+     "new": "            }\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_a_cancelled_build_keeps_the_evidence"
+   ],
+   "expect_failed": [
+    "test_a_cancelled_build_keeps_the_evidence"
+   ]
+  },
+  {
+   "id": "CT3",
+   "what": "the default turns the tools on",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "os.getenv('OMNI_CODEGEN_TOOLS', 'off')",
+     "new": "os.getenv('OMNI_CODEGEN_TOOLS', 'owner')"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::WhoGetsTheTools::test_the_flag"
+   ],
+   "expect_failed": [
+    "test_the_flag"
+   ]
+  },
+  {
+   "id": "CT4",
+   "what": "an unknown value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    if raw not in ('off', 'owner'):\n        raise ValueError(f\"OMNI_CODEGEN_TOOLS",
+     "new": "    if False:\n        raise ValueError(f\"OMNI_CODEGEN_TOOLS"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::WhoGetsTheTools::test_the_flag"
+   ],
+   "expect_failed": [
+    "test_the_flag"
+   ]
+  },
+  {
+   "id": "CT5",
+   "what": "the tools reach every account",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "must be 'off' or 'owner', not {raw!r}\")\n    return raw == 'owner' and owner_account(account_id)\n\n\ndef repair_strategy",
+     "new": "must be 'off' or 'owner', not {raw!r}\")\n    return raw == 'owner'\n\n\ndef repair_strategy"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::WhoGetsTheTools::test_the_founder_list_does_not_widen_it"
+   ],
+   "expect_failed": [
+    "test_the_founder_list_does_not_widen_it"
+   ]
+  },
+  {
+   "id": "CT6",
+   "what": "the seam changes what the repairer sends",
+   "mutations": [
+    {
+     "file": "omni_prod/agentic_repair.py",
+     "old": "        return {}\n\n    def _stop_before_step",
+     "new": "        return {'max_tokens': 31000}\n\n    def _stop_before_step"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheFlagOff::test_the_repairers_own_round_is_byte_identical_to_main"
+   ],
+   "expect_failed": [
+    "test_the_repairers_own_round_is_byte_identical_to_main"
+   ]
+  },
+  {
+   "id": "CT7",
+   "what": "the last version is delivered, not the best one that was run",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        if self.best is None or Engine.judge(failures, self.best['failures'])[1]:\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::OnlyTheBestVersionThatWasRunIsDelivered::test_a_worse_version_is_not_delivered"
+   ],
+   "expect_failed": [
+    "test_a_worse_version_is_not_delivered"
+   ]
+  },
+  {
+   "id": "CT8",
+   "what": "edits that were never run vanish without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        self.report['dropped_edits'] = {",
+     "new": "        _ = {"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::OnlyTheBestVersionThatWasRunIsDelivered::test_an_edit_that_could_not_be_run_is_dropped_by_name"
+   ],
+   "expect_failed": [
+    "test_an_edit_that_could_not_be_run_is_dropped_by_name"
+   ]
+  },
+  {
+   "id": "CT9",
+   "what": "a refused test edit stays in the working copy",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        kept, notes = self.ledger.review(before, work)\n",
+     "new": "        kept, notes = dict(work), []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheGuardsOfARepairRoundHold::test_a_weakened_test_is_put_back_and_the_writer_is_told"
+   ],
+   "expect_failed": [
+    "test_a_weakened_test_is_put_back_and_the_writer_is_told"
+   ]
+  },
+  {
+   "id": "CT10",
+   "what": "a step cut from the acceptance plan stays cut",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        kept, lost = plan_floor.enforce(kept, self.floor, before)\n",
+     "new": "        lost = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheGuardsOfARepairRoundHold::test_a_step_removed_from_the_acceptance_plan_is_put_back"
+   ],
+   "expect_failed": [
+    "test_a_step_removed_from_the_acceptance_plan_is_put_back"
+   ]
+  },
+  {
+   "id": "CT11",
+   "what": "the money limit is not checked before a call",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        if spent + reserve > MAX_COST_USD:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_money_is_checked_before_the_call_that_would_pass_the_limit"
+   ],
+   "expect_failed": [
+    "test_money_is_checked_before_the_call_that_would_pass_the_limit"
+   ]
+  },
+  {
+   "id": "CT12",
+   "what": "the loop time limit is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        if elapsed >= LOOP_SECONDS:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_loop_time"
+   ],
+   "expect_failed": [
+    "test_loop_time"
+   ]
+  },
+  {
+   "id": "CT13",
+   "what": "the tools start with no time left for the gates",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        return '' if left >= MIN_SECONDS_LEFT else (",
+     "new": "        return '' if True else ("
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_build_with_too_little_time_left_does_not_start_the_tools"
+   ],
+   "expect_failed": [
+    "test_a_build_with_too_little_time_left_does_not_start_the_tools"
+   ]
+  },
+  {
+   "id": "CT14",
+   "what": "the run limit is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        if self.runs >= MAX_RUNS:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_runs"
+   ],
+   "expect_failed": [
+    "test_runs"
+   ]
+  },
+  {
+   "id": "CT15",
+   "what": "the build's own budget stop is swallowed",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            if metered.control_error is not None:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::AStopOfTheBuildIsNeverSwallowed::test_the_builds_own_budget_stop_is_raised_after_the_loop_swallowed_it"
+   ],
+   "expect_failed": [
+    "test_the_builds_own_budget_stop_is_raised_after_the_loop_swallowed_it"
+   ]
+  },
+  {
+   "id": "CT16",
+   "what": "a look that read nothing in the pictures is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            if quoted is None or not _on_page(quoted, source):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ALookThatDidNotReadThePictures::test_text_that_is_not_on_the_product"
+   ],
+   "expect_failed": [
+    "test_text_that_is_not_on_the_product"
+   ]
+  },
+  {
+   "id": "CT17",
+   "what": "the failure's first lines, which name the failed step, are cut",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "    return text if len(text) <= head + tail else text[:head] + '\\n<... cut ...>\\n' + text[-tail:]\n",
+     "new": "    return text[-tail:]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWriterRunsAndFixes::test_it_reads_the_failure_fixes_it_and_the_gates_pass_in_round_0"
+   ],
+   "expect_failed": [
+    "test_it_reads_the_failure_fixes_it_and_the_gates_pass_in_round_0"
+   ]
+  }
+ ]
+}
