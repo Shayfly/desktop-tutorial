@@ -1688,6 +1688,26 @@
    "expect_failed": [
     "test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
    ]
+  },
+  {
+   "id": "CONTINUE-SAME-FAILURE-RECORDED",
+   "what": "a check that fails the same way again is recorded as a new round",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "if now.passed or (changed and not all(",
+     "new": "if now.passed or (not all("
+    }
+   ],
+   "targets": [
+    "tests/test_crash_resume_pg.py"
+   ],
+   "expect_failed": [
+    "test_each_continued_build_ends_as_the_uninterrupted_one"
+   ]
   }
  ]
 }

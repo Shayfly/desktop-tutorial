@@ -771,7 +771,9 @@ class AutonomousProductEngine:
                     reraise_control(exc)       # a stop, the time, the budget
                     now = unverified('RESUME', f'{type(exc).__name__}: {exc}')
                 observed = self._observed_failures(now)
-                if now.passed or not all(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in observed or now.failures):
+                # the same failures as the stored ones: nothing is recorded and the stored failure is repaired, as an uninterrupted build does
+                changed = sorted(f.acceptance_id for f in observed) != sorted(f.acceptance_id for f in self._observed_failures(report))
+                if now.passed or (changed and not all(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in observed or now.failures)):
                     report = now
                     self._taxonomy_rounds.append((rounds, observed))
                     self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)
