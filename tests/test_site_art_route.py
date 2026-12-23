@@ -86,10 +86,12 @@ class TheRouteOfAPicturePerItem(unittest.TestCase):
         portfolio keeps the old route (where the planner draws it), also when it comes with a dish; the full fish brief with the ask stays on this route."""
         with on():
             for ask in ('תמונה לכל חדר.', 'תמונה לכל פרויקט.', 'תמונה לכל סוג.', 'תמונה לכל תחום.', 'תמונה לכל קורס.', 'תמונה לכל נכס.',
-                        'תמונה לכל מנה ותמונה לכל חדר.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה. כאן יהיה תיק עבודות.', 'a picture for each project.'):
+                        'תמונה לכל מנה ותמונה לכל חדר.', 'תמונה לכל מנה ולכל חדר.', 'תמונה לכל מנה וחדר.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה. כאן יהיה תיק עבודות.', 'a picture for each project.'):
                 with self.subTest(ask):
                     self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'legacy')
-            for ask in ('תמונה לכל מנה בתפריט.', 'תמונה לכל שירות ותמונה לכל מוצר.'):
+            for ask in ('תמונה לכל מנה בתפריט.', 'תמונה לכל שירות ותמונה לכל מוצר.', 'תמונה לכל אחת מהמנות.', 'תמונה לכל מנה, אנחנו פתוחים כל יום.',
+                        'תמונה יפה לכל מנה בכל המסכים.', 'תמונה לכל מנה. בלי גלריה.', 'תמונה לכל מנה ללא גלריה.', 'תמונה לכל פריט בתפריט.',
+                        'תמונות של כל המנות.', 'תמונה לכל מנה ובכל המסכים.'):
                 with self.subTest(ask):
                     self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'section_library')
             self.assertEqual(decide(FISH_ASKED).route, 'section_library')

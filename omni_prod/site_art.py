@@ -867,8 +867,10 @@ FISH_WORDS = re.compile(r'דגים|דג\b|fish', re.I)
 MEAT_WORDS = re.compile(r'בשר|סטייק|אנטריקוט|עוף|הודו|שווארמה|קבב|המבורגר|\bmeat|steak|poultry|chicken|beef|burger', re.I)
 DAIRY_WORDS = re.compile(r'חלבי|גבינ|חלב\b|dairy|cheese|milk', re.I)
 _NEGATOR = re.compile(r"(?:^|[\s,.;(])(?:לא|אינו|אינה|אינם|אינן|אין|ללא|בלי|not|non|no|without|isn't|never)[\s\-]+(?:\S+[\s\-]+)?$", re.I)
-_ONE_DISH = re.compile(r"(?:(?:אפשרות|אפשרויות|אופציה|אופציות|מנה|מנת|option|options|dish)[\s\-]+(?:\S+[\s\-]+){0,2}|(?:גם|בנוסף|also|as well)[\s\-]+(?:\S+[\s\-]+){1,2})$", re.I)      # "גם כשרה" (the place itself) is not one more dish; "מנות דגים כשרות" is not either
-_NEGATED_AFTER = re.compile(r"\s*[:\-–]\s*(?:אין|לא|ללא|no\b|none|n/a)", re.I)       # "כשרות: אין", "kosher: no"
+_ONE_DISH = re.compile(r"(?:גם|בנוסף|אפשרות|אפשרויות|אופציה|אופציות|מנה|מנות|מנת|also|as well|option|options|dish|dishes)[\s\-]+(?:\S+[\s\-]+){0,2}$", re.I)
+# the kosher rule only: "גם כשרה" (the place itself) is not one more dish, and "מנות דגים כשרות" is not either (review of #910: the other diets keep _ONE_DISH)
+_ONE_DISH_KOSHER = re.compile(r"(?:(?:אפשרות|אפשרויות|אופציה|אופציות|מנה|מנת|option|options|dish)[\s\-]+(?:\S+[\s\-]+){0,2}|(?:גם|בנוסף|also|as well)[\s\-]+(?:\S+[\s\-]+){1,2})$", re.I)
+_NEGATED_AFTER = re.compile(r"\s*[:\-–]\s*(?:אין|לא|ללא|no|none|n/a)\s*(?:$|[.,;\n])", re.I)       # "כשרות: אין", "kosher: no" -- the label says no; "כשר - לא פתוחים בשבת" does not
 
 
 _CLAUSE_END = '.,;:!?()\n\u05c3'
@@ -902,7 +904,7 @@ def dietary_exclusions(text: str) -> tuple:
     kosher = False
     for rx, things, negatable in DIETARY_RULES:
         for m in _affirmed(rx, text, negatable):
-            if _ONE_DISH.search(_clause_before(text, m.start(), 40)):
+            if (_ONE_DISH_KOSHER if things is KOSHER_NOT else _ONE_DISH).search(_clause_before(text, m.start(), 40)):
                 continue                                          # one dish or one more offer, not the kitchen: item_exclusions reads it for that dish
             out.update(things)
             kosher = kosher or things is KOSHER_NOT

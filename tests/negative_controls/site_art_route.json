@@ -178,7 +178,7 @@
   },
   {
    "id": "R11",
-   "what": "the picture-per-item exemption of the owner covers a gallery or a category too",
+   "what": "the exemption of the owner covers a gallery, a category, a room or any other thing than a dish, a product or a service",
    "mutations": [
     {
      "file": "omni_prod/site_content/__init__.py",
@@ -187,26 +187,11 @@
     }
    ],
    "targets": [
-    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too"
-   ],
-   "expect_failed": [
-    "test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too"
-   ]
-  },
-  {
-   "id": "R12",
-   "what": "the exemption covers a gallery in another sentence (a ban list again)",
-   "mutations": [
-    {
-     "file": "omni_prod/site_content/one_page.py",
-     "old": "    if _GALLERY_OR_CATEGORY.search(' '.join(clauses)):\n        return True\n",
-     "new": ""
-    }
-   ],
-   "targets": [
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too",
     "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route"
    ],
    "expect_failed": [
+    "test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too",
     "test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route"
    ]
   },

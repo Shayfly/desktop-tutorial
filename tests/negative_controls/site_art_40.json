@@ -240,15 +240,17 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            if _ONE_DISH.search(_clause_before(text, m.start(), 40)):",
+     "old": "            if (_ONE_DISH_KOSHER if things is KOSHER_NOT else _ONE_DISH).search(_clause_before(text, m.start(), 40)):",
      "new": "            if False:"
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_one_more_dish_or_offer_does_not_forbid_the_whole_menu_but_the_dish_that_carries_it"
+    "tests/test_site_art_items.py::test_one_more_dish_or_offer_does_not_forbid_the_whole_menu_but_the_dish_that_carries_it",
+    "tests/test_site_art_items.py::test_one_more_vegan_or_vegetarian_dish_never_makes_the_whole_kitchen_vegan_but_kosher_stays_the_kitchens"
    ],
    "expect_failed": [
-    "test_one_more_dish_or_offer_does_not_forbid_the_whole_menu_but_the_dish_that_carries_it"
+    "test_one_more_dish_or_offer_does_not_forbid_the_whole_menu_but_the_dish_that_carries_it",
+    "test_one_more_vegan_or_vegetarian_dish_never_makes_the_whole_kitchen_vegan_but_kosher_stays_the_kitchens"
    ]
   },
   {

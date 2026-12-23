@@ -902,5 +902,14 @@ def test_kosher_with_a_spaced_dash_a_plural_dish_noun_the_place_itself_and_the_d
     for text in ('לא בשבת - כשר למהדרין', 'מנות דגים כשרות', 'המסעדה גם כשרה וגם נגישה', 'המסעדה הכשרה'):
         assert 'shrimp' in SA.dietary_exclusions(text), text
     assert {'meat', 'dairy', 'fish'} <= set(SA.dietary_exclusions('המסעדה הטבעונית'))
+    for text in ('מסעדה כשרה - לאירועים פרטיים', 'כשר - לא פתוחים בשבת', 'כשרות: לא מתפשרים', 'כשר: ללא שרימפס', 'מסעדת בשרים כשרה - ללא חלב',
+                 'kosher - no shellfish'):          # a "no" after the label that starts a sentence is not the label's answer
+        assert 'shrimp' in SA.dietary_exclusions(text), text
     for text in ('כשרות: אין', 'כשר: לא', 'kosher: no', 'הכשרה מקצועית לטבחים', 'קורס הכשרה לטבחים'):
+        assert SA.dietary_exclusions(text) == (), text
+
+
+def test_one_more_vegan_or_vegetarian_dish_never_makes_the_whole_kitchen_vegan_but_kosher_stays_the_kitchens():
+    """Review of #910, round 3: the narrower one-dish pattern is for the kosher rule only; every other diet keeps "מנות" and a bare "גם"."""
+    for text in ('מבחר מנות טבעוניות', 'מסעדת דגים עם מנות טבעוניות', 'מנות צמחוניות', 'יש גם טבעוני', 'סטייקיה עם מנות טבעוניות'):
         assert SA.dietary_exclusions(text) == (), text
