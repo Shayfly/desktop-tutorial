@@ -13,7 +13,6 @@ from __future__ import annotations
 import logging
 import os
 import time
-from dataclasses import replace
 
 from .image_prompt import ImagePromptError, gateway_translator
 
@@ -25,15 +24,22 @@ KEEP_SECONDS = 120         # a job nobody came back for leaves Redis this soon
 
 
 def _bounded(gateway, deadline: float):
-    """Every request of this gateway ends by `deadline` (epoch seconds) and none starts after it. The router reads an exception of one route as
-    that route failing and tries the next, so the refusal is made for each route."""
+    """Every request of this gateway ends by `deadline` (epoch seconds) and none starts after it. The check is at the client's transport, so it
+    holds for each route AND for each continuation of a cut answer (model_gateway: up to 8 further paid requests on one client). The router and the
+    continuation loop read the refusal as that request failing."""
     factory = gateway.gateway_factory
 
     def make(endpoint):
-        left = deadline - time.time()
-        if left <= 0:
-            raise TimeoutError('the site stopped waiting for this translation')
-        return factory(replace(endpoint, timeout_seconds=min(endpoint.timeout_seconds, left)))
+        client = factory(endpoint)
+        send = client._urlopen
+
+        def bounded_send(request, timeout=None):
+            left = deadline - time.time()
+            if left <= 0:
+                raise TimeoutError('the site stopped waiting for this translation')
+            return send(request, timeout=left if timeout is None else min(timeout, left))
+        client._urlopen = bounded_send
+        return client
     gateway.gateway_factory = make
     return gateway
 

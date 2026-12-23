@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_game_hero_preview import BODY, PHOTO, URL, _client  # noqa: E402
-from test_hero_translation_failure import CATALOG, HEBREW, _REAL, _transport  # noqa: E402
+from test_hero_translation_failure import CATALOG, HEBREW, _REAL, _Resp, _transport  # noqa: E402
 
 WORKER_ENV = {'OMNI_MODEL_CATALOG_JSON': CATALOG, 'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1',
               'OMNI_EXTERNAL_BUDGET_USD': '0.50', 'OMNI_EXTERNAL_CALLS_PER_BUILD': '20', 'OMNI_INTAKE_MODEL': '1',
@@ -158,3 +158,19 @@ def test_an_answer_that_comes_too_late_is_not_stored(monkeypatch):
         return good(req, timeout)
     out = _job(monkeypatch, slow, deadline=1028.0)
     assert out == {'ok': False, 'details': ['the translation came after the site stopped waiting']}
+
+
+def test_a_cut_answer_is_not_continued_after_the_site_stopped_waiting(monkeypatch):
+    now, asked = [1000.0], []
+    monkeypatch.setattr('omni_prod.hero_translation.time.time', lambda: now[0])
+    good = _transport('ok', [])
+
+    def cut(req, timeout=None):
+        asked.append(timeout)
+        now[0] += 10
+        doc = json.loads(good(req, timeout).getvalue())
+        doc['choices'][0]['finish_reason'] = doc['stop_reason'] = 'length'
+        return _Resp(json.dumps(doc).encode())
+    out = _job(monkeypatch, cut, deadline=1028.0)
+    assert asked == [28.0, 18.0, 8.0]                                   # the first request and two continuations; none after 1028
+    assert out['ok'] is False

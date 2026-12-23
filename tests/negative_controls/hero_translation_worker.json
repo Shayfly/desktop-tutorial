@@ -139,6 +139,23 @@
    "expect_failed": [
     "test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_asked[expired]"
    ]
+  },
+  {
+   "id": "HW9",
+   "what": "the continuations of a cut answer are sent after the site stopped waiting",
+   "mutations": [
+    {
+     "file": "omni_prod/hero_translation.py",
+     "old": "            if left <= 0:\n",
+     "new": "            if left <= -10**9:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_a_cut_answer_is_not_continued_after_the_site_stopped_waiting"
+   ],
+   "expect_failed": [
+    "test_a_cut_answer_is_not_continued_after_the_site_stopped_waiting"
+   ]
   }
  ]
 }
