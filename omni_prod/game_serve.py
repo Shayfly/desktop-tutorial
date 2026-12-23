@@ -36,9 +36,10 @@ SERVER_APP = ('import http.server, os, re\n\n\nclass _Part:\n'
               '        path = self.translate_path(self.path)\n'
               "        if not m or not (m.group(1) or m.group(2)) or not os.path.isfile(path):\n            return super().send_head()\n"
               '        size = os.path.getsize(path)\n'
-              "        if m.group(1):\n            start, end = int(m.group(1)), (int(m.group(2)) if m.group(2) else size - 1)\n"
-              "        else:\n            start, end = max(0, size - int(m.group(2))), size - 1\n"
-              '        if start >= size or start > end or (not m.group(1) and int(m.group(2)) == 0):\n'
+              '        num = lambda t: min(int(t[:19]) if len(t) < 19 else 10 ** 18, 10 ** 18)          # a number of thousands of digits is a number past the end, not an error\n'
+              "        if m.group(1):\n            start, end = num(m.group(1)), (num(m.group(2)) if m.group(2) else size - 1)\n"
+              "        else:\n            start, end = max(0, size - num(m.group(2))), size - 1\n"
+              '        if start >= size or start > end or (not m.group(1) and num(m.group(2)) == 0):\n'
               "            self.send_response(416)\n            self.send_header('Content-Range', 'bytes */%d' % size)\n            self.send_header('Content-Length', '0')\n            self.end_headers()\n            return None\n"
               '        end = min(end, size - 1)\n'
               "        f = open(path, 'rb')\n        f.seek(start)\n"

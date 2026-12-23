@@ -90,6 +90,23 @@
    "expect_failed": [
     "test_the_router_carries_the_range_in_and_the_206_out"
    ]
+  },
+  {
+   "id": "GR6",
+   "what": "a range number of thousands of digits raises and drops the connection",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "min(int(t[:19]) if len(t) < 19 else 10 ** 18, 10 ** 18)",
+     "new": "int(t)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_range.py::RangeTests::test_a_range_number_of_thousands_of_digits_does_not_drop_the_connection"
+   ],
+   "expect_failed": [
+    "test_a_range_number_of_thousands_of_digits_does_not_drop_the_connection"
+   ]
   }
  ]
 }

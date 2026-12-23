@@ -81,9 +81,15 @@ class RangeTests(unittest.TestCase):
             self.assertEqual(body, DATA[a:b + 1], rng)
 
     def test_a_range_outside_the_file_is_a_416_with_the_size(self):
-        for rng in ('bytes=10240-', 'bytes=20000-30000', 'bytes=-0', 'bytes=50-10'):
+        for rng in ('bytes=10240-', 'bytes=20000-30000', 'bytes=-0', 'bytes=50-10', 'bytes=' + '9' * 5000 + '-'):          # a number of 5,000 digits is past the end, not a dropped connection
             status, h, body = self.get({'Range': rng})
             self.assertEqual((status, h['content-range'], body), (416, 'bytes */10240', b''), rng)
+
+    def test_a_range_number_of_thousands_of_digits_does_not_drop_the_connection(self):
+        status, h, body = self.get({'Range': 'bytes=0-' + '9' * 5000})
+        self.assertEqual((status, h['content-range'], body), (206, 'bytes 0-10239/10240', DATA))
+        status, h, body = self.get({'Range': 'bytes=-' + '9' * 5000})
+        self.assertEqual((status, body), (206, DATA))
 
     def test_a_range_that_is_not_one_single_bytes_range_is_ignored_as_before(self):
         for rng in ('bytes=0-1,5-6', 'items=0-1', 'bytes=abc', 'bytes=-'):

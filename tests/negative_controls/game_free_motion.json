@@ -326,12 +326,12 @@
   },
   {
    "id": "GV31",
-   "what": "a clip that never comes back stops the build (or is not recorded)",
+   "what": "a clip that never comes back is not recorded as a failure",
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "done, late = wait(list(futures), timeout=budget_s)",
-     "new": "done, late = wait(list(futures))"
+     "old": "        for f in pending:\n            absorb(futures[f], 'timeout',",
+     "new": "        for f in ():\n            absorb(futures[f], 'timeout',"
     }
    ],
    "targets": [
@@ -622,15 +622,15 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "    if not REPOSITORY_MAX_CHARS <= value <= 14_000_000:",
+     "old": "    if not 0 < value <= REPOSITORY_MAX_CHARS:",
      "new": "    if False:"
     }
    ],
    "targets": [
-    "tests/test_game_motion.py::test_the_limit_the_guard_counts_against_is_one_parameter_with_the_repositorys_default"
+    "tests/test_game_motion.py::test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes"
    ],
    "expect_failed": [
-    "test_the_limit_the_guard_counts_against_is_one_parameter_with_the_repositorys_default"
+    "test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes"
    ]
   },
   {
