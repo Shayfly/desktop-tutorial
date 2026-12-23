@@ -440,13 +440,13 @@ class CheckpointWriter:
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
                   'resumable': resumable, 'why_not': None if resumable else self.why_not}
+        from .codegen_tools import evidence_of
+        record.update(evidence_of(self.engine))      # OMNI_CODEGEN_TOOLS: what its stage used; no key when the flag is off
         verdicts = getattr(getattr(self.engine, 'core', self.engine), 'image_match', None)
         if isinstance(verdicts, list):      # the image check ran before the architect; a resume replays it (ReplayVision)
             record['image_match'] = json.loads(dumps_evidence(verdicts))
             record['image_questions'] = [dict(q) for q in getattr(getattr(self.engine, 'core', self.engine),
                                                                   'image_questions', None) or ()]
-        from .codegen_tools import evidence_of
-        record.update(evidence_of(self.engine))      # OMNI_CODEGEN_TOOLS: what its stage used; no key when the flag is off
         if stage != 'spec':
             state = {'loop': loop, 'executors': capture_executors(self.engine),
                      'round_snapshots': [dict(e) for e in self.round_snapshots]}
