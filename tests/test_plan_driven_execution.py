@@ -1,4 +1,4 @@
-"""Plan-governed execution (OMNI_PLAN_DRIVEN=1, ADWv1 gap G1).
+"""Plan-governed execution (OMNI_PLAN_DRIVEN=owner, ADWv1 gap G1).
 
 The Chief Architect's approved ExecutionGraph, materialized as durable
 agent_tasks rows, ADMITS every step of the existing engine: a model call or a
@@ -38,6 +38,25 @@ def plan_graph(**repair_overrides):
     return graph
 
 
+def binding(graph=None) -> dict:
+    """The approved plan as admission binds it to the build (investor_app._bind_execution_plan)."""
+    from omni_prod.planning.graph import ExecutionGraph
+    graph = graph or plan_graph()
+    return {'graph': graph, 'plan_id': 'pln_test', 'graph_fingerprint': ExecutionGraph.from_dict(graph).fingerprint()}
+
+
+BOUND = {'binding': 'bound'}
+CODE = {'app.py': 'VERSION = 0\n'}
+
+
+def write_code(rec) -> None:
+    """The engine's steps up to code that passed its own check: each output is reported to the recorder."""
+    rec.on_model('architecture')
+    rec.on_output('architecture', spec=model_spec())
+    rec.on_model('codegen')
+    rec.on_output('codegen', repository=CODE)
+
+
 class Gateway:
     """The two attributes of RoutedModelGateway the plan uses: before_call and recorder.records."""
 
@@ -59,7 +78,7 @@ class Arch:
 
     def create_spec(self, prompt):
         self.gw.call('architecture', self.cost)
-        return 'spec'
+        return model_spec()
 
 
 class Gen:
@@ -68,7 +87,7 @@ class Gen:
 
     def generate(self, spec):
         self.gw.call('codegen', self.cost)
-        return parse_patch({'files': [{'path': 'app.py', 'content': 'v0'}]})
+        return parse_patch({'files': [{'path': 'app.py', 'content': 'V = 0\n'}]})
 
 
 class Rep:
@@ -78,7 +97,7 @@ class Rep:
     def repair(self, **kw):
         self.n += 1
         self.gw.call('repair', self.cost)
-        return parse_patch({'files': [{'path': 'app.py', 'content': f'v{self.n}'}]})
+        return parse_patch({'files': [{'path': 'app.py', 'content': f'V = {self.n}\n'}]})
 
 
 class Exec:
@@ -115,8 +134,9 @@ class PlanGovernedBuildTests(unittest.TestCase):
 
     def recorder(self, graph=None, *, enforce=True, build_id=None):
         from omni_prod.agent_os.recorder import recorder_for
-        return recorder_for(self.pool, build_id or f'bld_{uuid.uuid4().hex}',
-                            {'graph': graph or plan_graph(), 'plan_id': 'pln_test'}, enforce=enforce)
+        rec = recorder_for(self.pool, build_id or f'bld_{uuid.uuid4().hex}', binding(graph), enforce=enforce)
+        rec.reservation = BOUND
+        return rec
 
     def engine(self, rec, *, fail_first=0, max_repair_rounds=3, gen_cost='0.05', review=True, inner=None):
         gw = Gateway()
@@ -186,7 +206,7 @@ class PlanGovernedBuildTests(unittest.TestCase):
         rec = self.recorder(plan_graph(max_iterations=1))
         rec.start(from_brief=True)
         from omni_prod.agent_os.recorder import PlanViolation
-        rec.on_model('architecture'); rec.on_model('codegen')
+        write_code(rec)
         rec.on_check_start(); rec.on_check(False, 'f1')
         rec.on_model('repair')
         rec.on_check_start(); rec.on_check(False, 'f2')
@@ -208,13 +228,13 @@ class PlanGovernedBuildTests(unittest.TestCase):
     def test_a_completed_step_cannot_run_twice(self):
         from omni_prod.agent_os.recorder import PlanViolation
         rec = self.recorder(); rec.start(from_brief=True)
-        rec.on_model('architecture'); rec.on_model('codegen')
+        write_code(rec)
         with self.assertRaises(PlanViolation):
             rec.on_model('architecture')                # SUCCEEDED: a second architecture run is double execution
         with self.assertRaises(PlanViolation):
             rec.on_check_start()                        # sticky: nothing runs after a violation
         rec2 = self.recorder(); rec2.start(from_brief=True)
-        rec2.on_model('architecture'); rec2.on_model('codegen'); rec2.on_check_start(); rec2.on_check(True, 'ok')
+        write_code(rec2); rec2.on_check_start(); rec2.on_check(True, 'ok')
         with self.assertRaises(PlanViolation):
             rec2.on_model('codegen')
 
@@ -233,7 +253,7 @@ class PlanGovernedBuildTests(unittest.TestCase):
     def test_review_only_inside_an_admitted_verification_run(self):
         from omni_prod.agent_os.recorder import PlanViolation
         rec = self.recorder(); rec.start(from_brief=True)
-        rec.on_model('architecture'); rec.on_model('codegen')
+        write_code(rec)
         with self.assertRaises(PlanViolation):
             rec.on_model('review')
 
@@ -266,14 +286,15 @@ class PlanGovernedBuildTests(unittest.TestCase):
         from omni_prod.agent_os.recorder import PlanViolation
         build_id = f'bld_{uuid.uuid4().hex}'
         old = self.recorder(build_id=build_id); old.start(from_brief=True)
-        old.on_model('architecture'); old.on_model('codegen')
+        write_code(old)
         new = self.recorder(build_id=build_id); new.start(from_brief=True)
-        self.assertEqual(self.tasks(old)['T04']['state'], 'FAILED')
+        self.assertEqual(self.tasks(old)['T05']['state'], 'FAILED')      # T04 had passed its check: it stays done
+        self.assertEqual(self.tasks(old)['T04']['state'], 'SUCCEEDED')
         with self.assertRaises(PlanViolation):
             old.on_check_start()
         with self.assertRaises(PlanViolation):
             old.on_model('codegen')
-        new.on_model('architecture'); new.on_model('codegen'); new.on_check_start(); new.on_check(True, 'ok')
+        write_code(new); new.on_check_start(); new.on_check(True, 'ok')
         self.assertEqual(self.tasks(new)['T05']['state'], 'SUCCEEDED')
 
     def test_finish_after_plan_governed_build_closes_every_task(self):
@@ -335,9 +356,9 @@ class WiringTests(unittest.TestCase):
         import inspect
         from omni_prod import worker_tasks as W
         src = inspect.getsource(W)
-        self.assertIn("enforce=os.getenv('OMNI_PLAN_DRIVEN') == '1'", src)
+        self.assertIn('plan_recorder_arguments(_v28_pool, jobs, build_id)', src)
         body = inspect.getsource(W._run_live_build_job)
-        self.assertLess(body.index('agent_recorder.start('), body.index('agent_recorder.bind(engine, gateway)'))
+        self.assertLess(body.index('start_agent_recorder()'), body.index('agent_recorder.bind(engine, gateway)'))
         self.assertLess(body.index('agent_recorder.bind(engine, gateway)'), body.index('engine.build(build_prompt)'))
         self.assertLess(body.index('engine.build(build_prompt)'), body.index('agent_recorder.raise_if_violated()'))
 

@@ -112,7 +112,7 @@ class ApprovedCriteriaArchitect:
 
 
 def install_approved_criteria(engine, plan_binding: dict | None) -> bool:
-    """Plan-governed builds (OMNI_PLAN_DRIVEN=1) only: bind the approved criteria
+    """Plan-governed builds (OMNI_PLAN_DRIVEN=owner) only: bind the approved criteria
     of the build's plan to its spec. Returns whether they were installed."""
     criteria = (plan_binding or {}).get('acceptance_criteria')
     if not criteria or getattr(engine, 'architect', None) is None:
@@ -1543,6 +1543,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     # S4.2: the janitor's recovery record or an explicitly approved source checkpoint, and this run's checkpoint writer.
     # Terminal evidence carries the source ID with the checkpoint so a later retry can still validate its object prefix.
     from . import build_checkpoint
+    from .agent_os.recorder import plan_evidence
     claim = recorded = recovery_evidence = checkpoints = None
 
     def carried_evidence() -> dict:
@@ -1596,8 +1597,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # build, logged and kept for the evidence; on the route it replaces the architect, generator and repairer --
         # before any install below wraps the architect.
         from . import site_content
-        site_content.install(engine, prompt=prompt, gateway=gateway, request=request,
-                             plan_governed=bool(agent_recorder is not None and getattr(agent_recorder, 'enforce', False)))
+        site_content.install(engine, prompt=prompt, gateway=gateway, request=request)
+        if getattr(agent_recorder, 'enforce', False) and site_content.on_route(engine):
+            # the plan's stages are the code builder's; a site of the section library keeps its own route and says so
+            agent_recorder.stand_down('the section library route builds this site; the plan drives the code builder only')
         from .uploaded_assets import install as install_uploaded_assets
         install_uploaded_assets(engine,prompt=prompt,pool=attempt_pool,store=getattr(workspace,'storage',None),
                                 project_id=request.get('public_project_id'),account_id=str(request['user_id']))
@@ -1654,6 +1657,20 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 if not (claim.get('recovery') or {}).get('manual'):
                     carried_budget = build_checkpoint.resume_budget(
                         gateway, attempt_pool, build_id, worker=getattr(getattr(gateway, 'recorder', None), 'trace_id', None))
+        def start_agent_recorder() -> None:
+            control.recorder = agent_recorder
+            # S4.2: a build that continues carries the lost worker's finished tasks into its run, never re-runs them
+            agent_recorder.start(from_brief='Approved project brief' in (prompt or ''),
+                                 **({'resume': {'checkpoint': build_checkpoint.label(recorded), 'stage': recorded['stage'],
+                                                'round': recorded.get('round'), 'written_at': recorded.get('written_at'),
+                                                'report_passed': recorded.get('report_passed')}}
+                                    if recorded is not None else {}))
+        plan_drives = bool(getattr(agent_recorder, 'enforce', False))
+        if plan_drives:
+            # OMNI_PLAN_DRIVEN=owner: a plan that cannot run ends the build here, before the pictures -- the first paid step
+            agent_recorder.reservation = model_budget_binding
+            agent_recorder.prepare(engine)
+            start_agent_recorder()
         if capability_stage is not None:
             # a free game (game_engine_for's own test) makes its pictures itself: no generic hero or icon is made for it, said not silent
             from .generated_images import without_free_game_pictures
@@ -1675,13 +1692,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 now=time.time(),
             )
         if agent_recorder is not None:  # Agent OS: the real build as a durable agent task graph
-            control.recorder = agent_recorder
-            # S4.2: a build that continues carries the lost worker's finished tasks into its run, never re-runs them
-            agent_recorder.start(from_brief='Approved project brief' in (prompt or ''),
-                                 **({'resume': {'checkpoint': build_checkpoint.label(recorded), 'stage': recorded['stage'],
-                                                'round': recorded.get('round'), 'written_at': recorded.get('written_at'),
-                                                'report_passed': recorded.get('report_passed')}}
-                                    if recorded is not None else {}))
+            if not plan_drives:
+                start_agent_recorder()
             if hasattr(agent_recorder, 'bind'):     # plan-governed builds: plan limits + per-task charging
                 agent_recorder.bind(engine, gateway)
             if getattr(agent_recorder, 'enforce', False):   # ...and the approved criteria are the test basis (G3)
@@ -1991,6 +2003,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'quality_report': quality_report.to_dict() if quality_report is not None else None,
             'round_snapshots': round_snapshots,
             'kept_round': kept_round(engine, result),     # the round whose evidence the stage rows read
+            **plan_evidence(agent_recorder),              # OMNI_PLAN_DRIVEN=owner: per task, who ran, what it made, what checked it
             # offscreen.rewrite: every hiding rule the platform rewrote in the generated code ('path:line prop value')
             'offscreen_rewrites': list(getattr(getattr(engine, 'core', engine), 'offscreen_rewrites', None) or [])[:40],
         }
@@ -2107,6 +2120,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            'provider_spend_usd': str(build_spend(gateway, spent)),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'site_route': _site_route_evidence(engine),
+                           **plan_evidence(agent_recorder),
                            'site_art': _site_art_evidence(engine),
                            'request_cut': _request_cut_evidence(prompt),
                            'model_budget_binding': model_budget_binding, **memory_evidence},
@@ -2324,12 +2338,12 @@ def execute_live_build_job(build_id: str) -> None:
         return engine, gateway
 
     recorder = None
-    if os.getenv('OMNI_AGENT_RECORDER', '1') != '0':
+    # a plan cannot drive a build that is not recorded: OMNI_PLAN_DRIVEN, when set, needs the recorder
+    if os.getenv('OMNI_AGENT_RECORDER', '1') != '0' or (os.getenv('OMNI_PLAN_DRIVEN') or 'off').strip().lower() != 'off':
         # Wave A: a build approved with an execution plan records that plan's
         # DAG (pre-created tasks with real dependencies); others stay reactive.
         from .agent_os.recorder import recorder_for
-        recorder = recorder_for(_v28_pool, build_id, execution_plan_binding(_v28_pool, build_id),
-                                enforce=os.getenv('OMNI_PLAN_DRIVEN') == '1')
+        recorder = recorder_for(_v28_pool, build_id, **plan_recorder_arguments(_v28_pool, jobs, build_id))
     from .job_repository import StaleWorker
     stale = False
     try:
@@ -2369,6 +2383,42 @@ def _read_execution_plan(pool, build_id: str) -> dict | None:
         import json as _json
         value = _json.loads(value)
     return value if isinstance(value, dict) else None
+
+
+def plan_recorder_arguments(pool, jobs, build_id: str) -> dict:
+    """recorder_for's arguments. OMNI_PLAN_DRIVEN off (the default) or another account: the stored plan, recorded only. 'owner'
+    and the owner's account: the plan drives the build, and a plan that cannot be read is an error, not a build without one.
+    A bad value of the flag fails the build by name (plan_violation) once it is claimed: raised here, it would leave the
+    build QUEUED with nobody told."""
+    from .feature_flags import plan_driven
+    from .pricing import OWNER_ACCOUNT_ID, founder_no_build_limit
+    account = None
+    try:
+        flag_on = plan_driven(OWNER_ACCOUNT_ID)
+    except ValueError as exc:
+        return {'plan_binding': None, 'enforce': True, 'plan_error': str(exc)}
+    if flag_on:
+        try:
+            request = jobs.get_request(build_id)
+        except KeyError:
+            request = {}                           # an unknown build: the job itself says so, by name
+        except Exception as exc:                   # whose build it is, is not known: never fail another account's for the flag
+            return {'plan_binding': execution_plan_binding(pool, build_id), 'enforce': True,
+                    'not_driven': f'the account of the build could not be read: {type(exc).__name__}'}
+        account = request.get('user_id')
+    if not plan_driven(account):
+        return {'plan_binding': execution_plan_binding(pool, build_id)}
+    from .game_kit.builder import is_game_build
+    if is_game_build(request):
+        return {'plan_binding': execution_plan_binding(pool, build_id), 'enforce': True, 'not_driven': (
+            'a game is built by the game builder; the plan drives the code builder only')}
+    try:
+        return {'plan_binding': _read_execution_plan(pool, build_id), 'enforce': True,
+                'owner_limits': founder_no_build_limit(account)}
+    except Exception as exc:
+        logging.getLogger(__name__).error('PLAN_NOT_READ build=%s', build_id, exc_info=True)
+        return {'plan_binding': None, 'enforce': True,
+                'plan_error': f'the approved plan could not be read: {type(exc).__name__}: {exc}'[:300]}
 
 
 def execution_plan_binding(pool, build_id: str) -> dict | None:

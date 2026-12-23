@@ -1,0 +1,334 @@
+{
+ "pr": "plan-runs-build-1",
+ "sha256": [
+  "tests/test_plan_drives_build_pg.py",
+  "omni_prod/agent_os/recorder.py",
+  "omni_prod/planning/contracts.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the flag drives every account's build again, not the owner's only",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "    return owner_account(account_id)\n\n\n# ---- web",
+     "new": "    return True\n\n\n# ---- web"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_off_owner_and_nothing_else",
+    "test_off_unset_and_another_account_leave_the_build_as_it_was"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an unknown value of the flag is silently off",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "    if mode not in ('off', 'owner'):\n        raise ValueError(f\"OMNI_PLAN_DRIVEN",
+     "new": "    if mode not in ('off', 'owner'):\n        return False\n        raise ValueError(f\"OMNI_PLAN_DRIVEN"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_of_the_flag_ends_the_build_by_name",
+    "test_off_owner_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a plan that cannot run is not refused before the build pays",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if problems:\n            self._violation('the plan cannot run: '",
+     "new": "        if False:\n            self._violation('the plan cannot run: '"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the plan is checked after the pictures are paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if plan_drives:\n            # OMNI_PLAN",
+     "new": "        if capability_stage is not None and plan_drives:\n            capability_stage.prepare()\n        if plan_drives:\n            # OMNI_PLAN"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a plan that is not the approved one drives the build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if graph.fingerprint() != self.graph_fingerprint:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a plan that could not be read becomes a build without a plan",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return {'plan_binding': None, 'enforce': True,\n                'plan_error': f'the approved plan could not be read",
+     "new": "        return {'plan_binding': None, 'enforce': True,\n                'not_driven': f'the approved plan could not be read"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the spec task succeeds without its check",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            problems = spec_problems(spec, self.acceptance_criteria)",
+     "new": "            problems = []"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_spec_that_loses_an_approved_criterion_stops_before_code_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the code task succeeds without its check",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        ok = not self.code_failures\n",
+     "new": "        self.code_failures = ()\n        ok = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_code_that_fails_its_own_check_goes_back_before_any_verification_run"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the engine's own mend of new code is a violation again (main before this change)",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if code == 'RUNNING':\n                # the engine's preflight",
+     "new": "            if False:\n                # the engine's preflight"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_preflight_repair_of_new_code_is_part_of_the_code_task"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a failed check is not handed to anyone",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                self.task_hook.on_return(rounds, report.failures)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_code_that_fails_its_own_check_goes_back_before_any_verification_run",
+    "test_tasks_run_in_order_each_done_by_its_own_check_and_failures_go_back_as_patches"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "paid code is not checkpointed: a restart writes it again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                self._checkpoint('code', {'spec': spec, 'repository': repo})\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_code_that_was_paid_for_is_verified_and_never_written_again"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the plan's hook is on every build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        every model call to the plan task that made it.\"\"\"\n        if not self.enforce:\n            return\n",
+     "new": "        every model call to the plan task that made it.\"\"\"\n        getattr(engine, 'core', engine).task_hook = self\n        if not self.enforce:\n            return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_route_the_plan_does_not_drive_is_built_as_before_and_says_so",
+    "test_off_unset_and_another_account_leave_the_build_as_it_was"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a finished task names no verifier",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if self.enforce:\n            self._link_verifiers()\n",
+     "new": "        if False:\n            self._link_verifiers()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_every_finished_task_names_a_verifier_that_is_not_its_author"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the design review may not return a product that passed",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if self._last_state(tid_u) == 'SUCCEEDED':\n                if self.after is None:",
+     "new": "            if False:\n                if self.after is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_design_review_after_the_product_passed_may_return_it_and_both_returns_are_tasks"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a review may look at code nobody verified",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if not (self.in_verification or passed or not self.engine_started):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_pictures_may_be_looked_at_before_the_engine_starts_and_code_nobody_verified_may_not"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the plan's money figure stops the owner's build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "t.model_task and not self.owner_limits else None",
+     "new": "t.model_task else None"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_passes_the_plans_money_figure_and_says_so"
+   ]
+  }
+ ]
+}

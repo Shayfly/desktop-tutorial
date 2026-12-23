@@ -50,6 +50,19 @@ def output_rollout(kind: str, account_id=None) -> bool:
     return False
 
 
+# ---- the approved plan drives the build ------------------------------------------------------------------------------
+# OMNI_PLAN_DRIVEN = off | owner, default off. `owner` is the owner's account only (pricing.owner_account). Any other value
+# raises, the old '1' included: it made every account's build obey the plan, and a value that changes scope is never guessed.
+def plan_driven(account_id=None) -> bool:
+    mode = (os.getenv('OMNI_PLAN_DRIVEN') or 'off').strip().lower()
+    if mode not in ('off', 'owner'):
+        raise ValueError(f"OMNI_PLAN_DRIVEN must be 'off' or 'owner', not {mode!r}")
+    if mode == 'off':
+        return False
+    from .pricing import owner_account
+    return owner_account(account_id)
+
+
 # ---- web-app quality contract (the owner, 2026-12-12; docs/work/web-app-quality-audit.md) --------------------------------
 # OMNI_WEBAPP_QUALITY = off | owner | all, default off. On, a web-app build is checked by the APP_DESIGN gate
 # (omni_prod/app_design) and its generator is told the design-and-code contract. Off, nothing is installed and the spec and
