@@ -5,7 +5,7 @@
  "reason": "The for loop over the matches becomes a search from a position, so that after the phrase about the customer's own attached picture the rest of the text is read again; every other match is judged by the same rule as before.",
  "pr": "937",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e143a646 (2026-12-23)."
 }
