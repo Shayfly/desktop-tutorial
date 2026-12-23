@@ -41,7 +41,7 @@ from omni_prod.model_gateway import ModelHTTPError
 from omni_prod.vision_models import accepts_images
 from tests.test_behavior_acceptance_in_build import NO_LOGIN_SCOPE, repository
 from tests.test_m3_preview_logic import BuildHarness
-from tests.test_sandbox_callers_real_policy import StubRunner
+from tests.test_sandbox_callers_real_policy import StubRunner, validate_command, validate_snapshot
 from tests.test_stage_routing import _catalog
 
 SANDBOX = {'OMNI_SANDBOX_RUNNER_URL': 'http://sandbox.invalid', 'OMNI_SANDBOX_SHARED_SECRET': 'x' * 40,
@@ -132,11 +132,26 @@ class Runner(StubRunner):
     """The runner's endpoint (StubRunner: the real request policy, the real processes); the visual check also returns its
     screenshot, and a page that says OVERFLOW gets the horizontal-overflow finding (each TINY: one that never blocks)."""
     down = False
+    ran: dict = {}
+
+    def _once(self, req, timeout):
+        """The same command on the same files is a real process once in this module: its builds repeat a few
+        products, and that took 261 s of the 570 s the whole regression suite has (CI, 2026-12-23). Every request still passes the
+        runner's own checks."""
+        sent = json.loads(req.data.decode())
+        key = json.dumps([sent['argv'], sent.get('profile'), sent['repository']], sort_keys=True)
+        if key not in self.ran:
+            self.ran[key] = super().__call__(req, timeout).getvalue()
+            return io.BytesIO(self.ran[key])
+        validate_snapshot(sent['repository'])
+        validate_command(sent['argv'], build_id=sent['build_id'], profile=sent.get('profile', 'default'), repository=sent['repository'])
+        self.requests.append(sent)
+        return io.BytesIO(self.ran[key])
 
     def __call__(self, req, timeout=None):
         if self.down:
             raise TimeoutError('sandbox down')
-        response = super().__call__(req, timeout)
+        response = self._once(req, timeout)
         sent = self.requests[-1]
         if not sent['build_id'].startswith('visual-'):
             return response
