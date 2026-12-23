@@ -715,8 +715,8 @@ def test_a_common_noun_in_the_customers_own_name_is_allowed():
 
 # ---- fifth independent review (383b5ce7, the coordinator, 2026-12-20): the cap per build, by construction --------------------------------
 def test_the_build_cap_is_a_running_total_not_a_product():
-    # the owner, 2026-12-21: 3.00 USD a build, 0.35 a picture, up to 30 pictures. 30 x 0.35 is 10.5, so the cap cannot rest on a product any more
-    assert SA.MAX_BUILD_USD == SA.Decimal('3.00') and SA.MAX_IMAGE_USD == SA.Decimal('0.35') and SA.MAX_SITE_IMAGES == 30
+    # the owner, 2026-12-21: 3.00 USD a build, 0.35 a picture, up to 40 pictures (the owner, 2026-12-22). 40 x 0.35 is 14, 30 x 0.35 was 10.5, so the cap cannot rest on a product any more
+    assert SA.MAX_BUILD_USD == SA.Decimal('3.00') and SA.MAX_IMAGE_USD == SA.Decimal('0.35') and SA.MAX_SITE_IMAGES == 40
     assert SA.MAX_SITE_IMAGES * SA.MAX_IMAGE_USD > SA.MAX_BUILD_USD
     D = SA.Decimal
     assert SA.build_cap_allows(D('2.60'), D('0.05'), D('0.35')) and not SA.build_cap_allows(D('2.60'), D('0.06'), D('0.35'))

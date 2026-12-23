@@ -24,9 +24,8 @@ def sa_install(*args, **kw):
 REAL = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.0336'}          # the price of one Google picture (write-env.sh)
 DOC = {'sections': {'process': {'steps': [{'title': 'Choose the loaf'}, {'title': 'We bake it fresh'}, {'title': 'Pick it up warm'},
                                           {'title': 'A fourth step is not drawn'}]},
-                    'services': {'items': [{'title': 'Sourdough bread'}, {'title': 'Birthday cakes'}, {'title': 'Pastries'}, {'title': 'Catering'},
-                                           {'title': 'A fifth service is not drawn'}]}}}
-SEVEN = ['step1', 'step2', 'step3', 'feature1', 'feature2', 'feature3', 'feature4']
+                    'services': {'items': [{'title': 'Sourdough bread'}, {'title': 'Birthday cakes'}, {'title': 'Pastries'}, {'title': 'Catering'}]}}}
+SEVEN = ['feature1', 'feature2', 'feature3', 'feature4', 'step1', 'step2', 'step3']      # the order of priority: the services, then the steps
 
 
 def sheet():
@@ -56,7 +55,7 @@ def test_after_the_document_each_step_and_service_gets_its_own_picture_from_its_
     asked = json.dumps(r.t.bodies[4:])
     for title in ('Choose the loaf', 'We bake it fresh', 'Pick it up warm', 'Sourdough bread', 'Birthday cakes', 'Pastries', 'Catering'):
         assert title in asked
-    assert 'A fourth step' not in asked and 'A fifth service' not in asked      # up to 3 steps and 4 services, as the owner said
+    assert 'A fourth step' not in asked      # up to 3 steps; every service is drawn (up to 24), the owner 2026-12-22
     assert 'No text, no letters' in json.dumps(r.t.bodies[-1])
     assert [i['role'] for i in r.rep['images']][4:] == SEVEN
     assert r.sheet.images['step2']['src'].startswith(MARKER_PREFIX) and r.sheet.images['step2']['alt'] == 'We bake it fresh'
@@ -116,7 +115,8 @@ def test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_a
     assert rep['cost']['calls'] == 4 + 6                                  # the failed try was given back
 
 
-def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either():
+def _unknown_on(roles, monkeypatch):
+    monkeypatch.setattr(SA, 'ITEM_WORKERS', 1)                                  # one at a time: what comes after the unknown outcomes is not asked at all
     from omni_prod.capability_executor import CapabilityOutcomeUnknown
     t = Transport()
     p = make_provider(t, env=REAL)
@@ -124,7 +124,7 @@ def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_no
 
     def submit(req, idempotency_key):
         seen.append(idempotency_key)
-        if idempotency_key.endswith(':step2'):
+        if idempotency_key.rsplit(':', 1)[-1] in roles:
             raise CapabilityOutcomeUnknown('lost response')
         return real(req, idempotency_key=idempotency_key)
     p.submit = submit
@@ -132,9 +132,28 @@ def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_no
     sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
     sh = sheet()
     eng.core.site_item_art(DOC, sh)
-    assert seen.count('b1:site-art:step2') == 1 and 'b1:site-art:step3' not in seen and sorted(sh.images) == ['step1']
-    assert [f['role'] for f in eng.core.site_art['failed']][0] == 'step2'
-    assert all('unknown outcome' in f['reason'] or f['role'] == 'step2' for f in eng.core.site_art['failed'])
+    return seen, sh, eng
+
+
+def test_one_item_of_an_unknown_outcome_is_not_asked_again_but_the_rest_are_still_drawn(monkeypatch):
+    """Review of #910: one timeout stopped everything not yet begun (3 of 23 drawn). One lost answer is one picture: it is not asked again (it may have been paid),
+    and the others go on."""
+    seen, sh, eng = _unknown_on({'feature2'}, monkeypatch)
+    assert seen.count('b1:site-art:feature2') == 1                                 # never asked a second time
+    assert sorted(sh.images) == ['service1', 'service3', 'service4', 'step1', 'step2', 'step3']
+    assert [f['role'] for f in eng.core.site_art['failed']] == ['feature2']
+
+
+def test_three_pictures_in_a_row_of_an_unknown_outcome_stop_what_has_not_begun(monkeypatch):
+    seen, sh, eng = _unknown_on({'feature2', 'feature3', 'feature4'}, monkeypatch)
+    assert SA.ITEM_UNKNOWN_STOP == 3
+    assert 'b1:site-art:step1' not in seen and sorted(sh.images) == ['service1']
+    assert any('in a row ended with an unknown outcome' in f['reason'] for f in eng.core.site_art['failed'])
+
+
+def test_a_picture_that_came_back_starts_the_count_of_unknown_outcomes_again(monkeypatch):
+    seen, sh, eng = _unknown_on({'feature2', 'feature3', 'step1', 'step2'}, monkeypatch)       # two, a good one (service4), two: never three in a row
+    assert 'b1:site-art:step3' in seen and sorted(sh.images) == ['service1', 'service4', 'step3']
 
 
 def test_the_hero_still_fails_the_build_loudly_and_an_item_never_does():
@@ -161,19 +180,32 @@ def test_no_item_pictures_when_the_flag_is_off_or_the_account_is_not_the_owners_
     assert {'role': 'items', 'reason': 'the customer asked for no pictures'} in eng.core.site_art['skipped']
 
 
-def test_a_business_no_type_could_name_gets_no_item_pictures_and_says_why():
-    eng = engine(story_open=True)
+def test_a_business_no_type_could_name_still_gets_the_pictures_of_its_items_and_says_the_subject_is_generic():
+    """The owner, 2026-12-22 (relayed): a business no type could name safely is no reason to draw nothing for its services and dishes. The hero, the share
+    scene and the symbol still need a type (nothing is asked for them); each item picture shows only the item the customer named."""
     from tests.test_site_art import BRIEFS
+    t = Transport()
+    eng = engine(story_open=True)
     sa_install(eng, request={'user_id': OWNER, 'prompt': BRIEFS['flower shop']}, prompt=BRIEFS['flower shop'], build_id='b1', translate=lambda s: s,
-               provider_factory=lambda: make_provider(Transport(), env=REAL), env=ON, classify=lambda text: '')
-    assert getattr(eng.core, 'site_item_art', None) is None
-    assert {'role': 'items', 'reason': SA.NO_TYPE} in eng.core.site_art['skipped']
+               provider_factory=lambda: make_provider(t, env=REAL), env=ON, classify=lambda text: '')
+    assert t.bodies == []                                                      # nothing asked at install: no hero, share or symbol of a generic business
+    assert eng.core.site_art['items_subject'].startswith('generic')
+    sh = sheet()
+    eng.core.site_item_art(with_services(['Roses', 'Tulips']), sh)
+    assert sorted(p for p in sh.images if p.startswith('service')) == ['service1', 'service2']
+    assert 'Roses' in json.dumps(t.bodies[0]) and SA.GENERIC_SUBJECT in json.dumps(t.bodies[0])
 
 
-def test_item_list_takes_the_first_three_steps_and_four_services_and_skips_an_item_with_no_title():
+def test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title():
     doc = {'sections': {'process': {'steps': [{'title': 'a'}, {'title': ' '}, {'desc': 'x'}, {'title': 'd'}]}, 'services': {'items': []}}}
-    assert SA.item_list(doc) == [('step1', 'step1', 'a')]
+    assert SA.item_list(doc) == [('step', 'step1', 'a')]
     assert SA.item_list({}) == [] and len(SA.item_list(DOC)) == 7
+    big = {'sections': {'services': {'items': [{'title': f's{n}'} for n in range(30)]},
+                        'pricelist': {'groups': [{'items': [{'name': 'x'}, {'name': ' '}]}, {'items': [{'name': 'y'}]}]},
+                        'process': {'steps': [{'title': 'a'}]}}}
+    got = SA.item_list(big)
+    assert [p for _k, p, _t in got][:24] == [f'service{n}' for n in range(1, 25)]            # up to 24 services, in the customer's order
+    assert [(k, p) for k, p, _t in got][24:] == [('service', 'dish1_1'), ('service', 'dish2_1'), ('step', 'step1')]   # then the dishes, then the steps
 
 
 # ---- the price record and the running total ---------------------------------------------------------------------------------------
@@ -445,11 +477,13 @@ def test_a_title_the_model_rewrote_gets_no_picture_that_belongs_to_another_title
     sh = sheet()
     r.eng.core.site_item_art(DOC, sh)                                                          # the same sheet the engine keeps between its rounds
     assert 'service1' in sh.images
+    first_src = sh.images['service1']['src']
     r.eng.core.site_item_art(with_services(['Wedding cakes', 'Birthday cakes', 'Pastries', 'Catering']), sh)      # the first service was rewritten
-    assert 'service1' not in sh.images                                                         # not the picture of 'Sourdough bread'
-    assert sorted(sh.images) == ['service2', 'service3', 'service4', 'step1', 'step2', 'step3']
+    assert role_of(r.rep, 'service1') in SA.FEATURE_ROLES and sh.images['service1']['alt'] == 'Wedding cakes'
+    assert sh.images['service1']['src'] != first_src                                           # not the picture of 'Sourdough bread': a role of its own, asked for the new title
+    assert sorted(sh.images) == ['service1', 'service2', 'service3', 'service4', 'step1', 'step2', 'step3']
     assert [sh.images[f'service{n}']['alt'] for n in (2, 3, 4)] == ['Birthday cakes', 'Pastries', 'Catering']
-    assert len(r.t.bodies) == old_asked                                                        # and nothing more was paid: at most seven item pictures a build
+    assert len(r.t.bodies) == old_asked + 1                                                    # one new picture for the one new title; the others were not asked again
 
 
 def test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_under_the_new_one():
@@ -471,9 +505,9 @@ def test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_
     assert 'service1' not in first.images
     sh = sheet()
     eng.core.site_item_art(with_services(['Wedding cakes', 'Birthday cakes', 'Pastries', 'Catering']), sh)
-    assert 'service1' not in sh.images                                                         # the role stays bound to the first title: no picture, no request
-    assert seen.count('b1:site-art:feature1') == 2
-    assert 'Wedding cakes' not in json.dumps(t.bodies)
+    assert seen.count('b1:site-art:feature1') == 2                                             # the role stays bound to the first title: it is not asked again for another
+    assert sh.images['service1']['alt'] == 'Wedding cakes' and 'b1:site-art:feature5' in seen  # the new title has a role of its own
+    assert 'Sourdough bread' not in json.dumps(t.bodies)                                       # and the refused title was never asked under it
 
 
 def test_a_price_reference_in_a_title_is_the_span_in_the_alt_and_never_reaches_the_prompt_or_the_translator():
@@ -548,9 +582,12 @@ def test_a_paid_picture_whose_title_record_is_lost_is_never_placed_even_when_the
     for key in [k for k in first.store.objects if k.endswith('price.txt') and 'site-art-title' in k]:
         del first.store.objects[key]                                                          # the records of the titles are lost; the pictures are stored and paid
     titles = ['Catering', 'Pastries', 'Birthday cakes', 'Sourdough bread']
+    before = len(first.t.bodies)
     again = run(t=first.t, store=first.store, journal=first.journal, eng=engine(story_open=True), doc=with_services(titles))
-    assert len(again.t.bodies) == len(first.t.bodies)                                         # nothing new was asked
-    assert [p for p in again.sheet.images if p.startswith('service')] == []                   # a paid role without its title is not free, so it is placed nowhere
+    assert len(again.t.bodies) == before + 4                                     # a paid role without its title is not free: each title asks for a role of its own
+    assert all(role_of(again.rep, f'service{n}') not in SA.FEATURE_ROLES[:4] for n in range(1, 5))   # and no title is shown with a paid picture whose title was lost
+    assert [again.sheet.images[f'service{n + 1}']['alt'] for n in range(4)] == titles
+    assert not [p for p in again.sheet.images if p.startswith('step')]                        # the steps' paid roles lost their records too, and the pool of steps has no free role
 
 
 def test_replace_places_again_by_title_and_asks_for_nothing():
@@ -594,3 +631,285 @@ def test_replace_does_not_ask_again_for_a_title_whose_request_was_refused_before
     sh = sheet()
     eng.core.site_item_art.replace(DOC, sh)
     assert seen == before and 'service1' not in sh.images and 'service2' in sh.images
+
+
+# ---- the owner, 2026-12-22: up to 40 pictures a build; a picture for each service and each dish; kosher and the like ---------------------------------
+FISH_PROMPT = ('A website for a kosher fish restaurant in Haifa. Phone 050-1234567.\n\n'
+               '--- Approved project brief\nProduct kind: CONTENT-ONLY website\n')
+
+
+def with_menu(services, dishes, steps=('Choose', 'Cook', 'Serve')):
+    return {'sections': {'process': {'steps': [{'title': t} for t in steps]}, 'services': {'items': [{'title': t} for t in services]},
+                         'pricelist': {'groups': [{'title': 'Mains', 'items': [{'name': d, 'price': '@price:1'} for d in dishes]}]}}}
+
+
+def test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once():
+    r = run(doc=with_menu(['Grilled sea bass', 'Fish soup'], ['Grilled sea bass', 'Tuna steak'], steps=()))
+    assert len(r.t.bodies) == 4 + 3                                                           # 3 different titles: one request each, never a second one for the same title
+    assert r.sheet.images['service1']['src'] == r.sheet.images['dish1_1']['src']
+    assert r.sheet.images['dish1_1']['alt'] == 'Grilled sea bass' and r.sheet.images['dish1_2']['alt'] == 'Tuna steak'
+    assert r.rep['items_summary'] == {'items': 4, 'pictures': 3, 'drawn': 4, 'not_drawn': []}
+    assert [i for i in r.rep['images'] if i.get('places')][0]['places'] == ['service1', 'dish1_1']
+
+
+def test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said():
+    services = [f'Service {n}' for n in range(1, 31)]                                         # a page lists at most 24 services
+    dishes = [f'Dish {n}' for n in range(1, 15)]
+    r = run(doc=with_menu(services, dishes))
+    drawn = sorted(r.sheet.images)
+    assert [p for p in drawn if p.startswith('service')] == sorted(f'service{n}' for n in range(1, 25))
+    asked = len(r.t.bodies)
+    assert asked == 40                                                                        # the cap of the module: 4 first-pass pictures + 36
+    summary = r.rep['items_summary']
+    assert summary['drawn'] == len(r.sheet.images) and summary['not_drawn'] == [p for p in summary['not_drawn'] if p not in r.sheet.images]
+    assert 'step1' in summary['not_drawn'] and 'service1' not in summary['not_drawn']         # what is left out is the lowest priority, and it is written down
+    assert any('cap of the build' in f['reason'] for f in r.rep['fallbacks'])
+
+
+def test_a_kosher_fish_kitchen_never_asks_for_shrimp_octopus_seafood_cheese_or_meat_and_a_bakery_adds_nothing():
+    r = run(doc=with_menu(['Sea bass'], ['Tuna'], steps=()), prompt=FISH_PROMPT)
+    sent = json.dumps(r.t.bodies[4:], ensure_ascii=False)
+    assert 'must not show any of' in sent
+    for thing in ('shrimp', 'octopus', 'shellfish', 'cheese', 'meat'):
+        assert thing in sent
+    plain = run(doc=with_menu(['Sourdough'], ['Rye'], steps=()))
+    assert 'must not show' not in json.dumps(plain.t.bodies)
+    assert 'meat' in SA.dietary_exclusions('מסעדה פרווה') and 'cheese' in SA.dietary_exclusions('מסעדה טבעונית') and 'bread' in SA.dietary_exclusions('ללא גלוטן')
+    assert 'meat' in SA.dietary_exclusions('מסעדה פרווה') and 'cheese' in SA.dietary_exclusions('vegan') and 'bread' in SA.dietary_exclusions('ללא גלוטן')
+
+
+def test_a_dish_with_a_picture_sits_next_to_its_own_name_and_a_dish_without_one_is_a_plain_row():
+    from omni_prod import section_library as L
+    import re
+    content = {'name': 'n', 'phone': '050-1234567', 'hero': {'title': 't', 'lead': 'l', 'cta': 'c'},
+               'pricelist': {'title': 'Menu', 'nav': 'menu', 'groups': [{'title': 'Mains', 'items': [
+                   {'name': 'Tuna', 'price': '50 NIS', 'image': {'src': '148ai-image-1', 'alt': 'Tuna', 'width': 320, 'height': 240}},
+                   {'name': 'Soup', 'price': '30 NIS'}]}]}}
+    html = L.pricelist(content, 'plain')
+    rows = re.findall(r'<li>(.*?)</li>', html, re.S)
+    assert len(rows) == 2 and 'item-img' in rows[0] and 'src="148ai-image-1"' in rows[0] and '<h4>Tuna</h4>' in rows[0]
+    assert 'item-img' not in rows[1] and '<h4>Soup</h4>' in rows[1]
+    assert 'loading="lazy"' in rows[0] and 'width="320"' in rows[0] and 'height="240"' in rows[0]     # lazy, with its size: the row does not jump
+
+
+def test_the_plan_counts_a_dish_picture_on_the_page_that_shows_its_row_and_the_teaser_cuts_the_rows_with_their_pictures():
+    from omni_prod.section_library import site_plan as SP
+    img = lambda n: {'src': f'148ai-image-{n}', 'alt': f'dish {n}'}        # noqa: E731
+    pricelist = {'title': 'Menu', 'nav': 'menu', 'groups': [{'title': 'A', 'items': [{'name': 'a', 'price': '1', 'image': img(1)}, {'name': 'b', 'price': '2'}]},
+                                                             {'title': 'B', 'items': [{'name': 'c', 'price': '3', 'image': img(3)}]}]}
+    content = {'pricelist': pricelist}
+    full = SP.planned_images(content, {'pages': [{'file': 'menu.html', 'sections': ['pricelist'], 'teasers': {}}]})
+    assert [(i['place'], i['src'], i['file']) for i in full] == [('dish', '148ai-image-1', 'menu.html'), ('dish', '148ai-image-3', 'menu.html')]
+    home = SP.planned_images(content, {'pages': [{'file': 'index.html', 'sections': ['pricelist'], 'teasers': {'pricelist': 2}}]})
+    assert [i['src'] for i in home] == ['148ai-image-1']                                  # the home page shows the first two rows only, so only the first picture
+
+
+def test_replace_does_not_keep_the_picture_of_a_title_that_was_rewritten():
+    r = run()
+    assert 'service1' in r.sheet.images
+    r.eng.core.site_item_art.replace(with_services(['Wedding cakes', 'Birthday cakes', 'Pastries', 'Catering']), r.sheet)     # the same sheet, the first title rewritten, nothing bought
+    assert 'service1' not in r.sheet.images and sorted(p for p in r.sheet.images if p.startswith('service')) == ['service2', 'service3', 'service4']
+
+
+def test_the_cap_holds_when_pictures_are_asked_at_the_same_time():
+    """Eight threads ask for the last two pictures of the count cap at once; the price record is slow (it is written inside the reserving step), so
+    without the one lock every thread would pass the check before the first has counted."""
+    import threading
+    import time
+    t = Transport()
+    p = make_provider(t, env=REAL)
+    spend = {'earlier': Decimal('0'), 'quoted': Decimal('0'), 'calls': SA.MAX_SITE_IMAGES - 2, 'earlier_roles': set(),
+             'record': lambda role, price: time.sleep(0.05)}
+    results = []
+
+    def one(n):
+        try:
+            SA.ask(p, build_id='b1', role=SA.FEATURE_ROLES[n], purpose='service picture', prompt='x', ratio='4:3', spend=spend, note={})
+            results.append('ok')
+        except SA.SiteArtError:
+            results.append('refused')
+    threads = [threading.Thread(target=one, args=(n,)) for n in range(8)]
+    [th.start() for th in threads]
+    [th.join() for th in threads]
+    assert results.count('ok') == 2 and results.count('refused') == 6 and spend['calls'] == SA.MAX_SITE_IMAGES
+
+
+def test_the_render_puts_the_picture_of_a_dish_on_its_own_row_of_the_content_and_none_on_another():
+    from omni_prod.site_content import render as R
+
+    class Sheet(SimpleNamespace):
+        def __getattr__(self, name):                                   # only what the content route reads; everything else is empty
+            if name.startswith('__'):
+                raise AttributeError(name)
+            return None
+    pics = {'dish1_1': {'src': 'assets/a.webp', 'alt': 'Tuna'}, 'dish2_1': {'src': 'assets/c.webp', 'alt': 'Cake'}}
+    sh = Sheet(name='N', phone='050-1234567', phones=[], images=pics, price=lambda ref: {'span': '50 NIS'})
+    doc = {'name': 'N', 'tagline': 't', 'description': 'd', 'sections': {
+        'hero': {'title': 'h', 'lead': 'l', 'cta': 'c'},
+        'pricelist': {'title': 'Menu', 'nav': 'menu', 'groups': [{'title': 'A', 'items': [{'name': 'Tuna', 'price': '@price:1'}, {'name': 'Soup', 'price': '@price:2'}]},
+                                                                  {'title': 'B', 'items': [{'name': 'Cake', 'price': '@price:3'}]}]}}}
+    groups = R.to_library(doc, sh, direction='formal', year='2026', outline_titles={})['pricelist']['groups']
+    assert groups[0]['items'][0]['image'] == pics['dish1_1'] and 'image' not in groups[0]['items'][1]
+    assert groups[1]['items'][0]['image'] == pics['dish2_1']
+    sh.images = {}
+    assert all('image' not in i for g in R.to_library(doc, sh, direction='formal', year='2026', outline_titles={})['pricelist']['groups'] for i in g['items'])
+
+
+def test_the_budget_of_the_item_pass_grows_with_its_work_and_stays_between_180_and_300_seconds():
+    assert SA.item_budget(0, 4) == 180 and SA.item_budget(14, 4) == 180
+    assert SA.item_budget(36, 4) == 255 and SA.item_budget(37, 4) == 280 and SA.item_budget(200, 4) == 300
+    assert SA.item_budget(36, 1) == 300 and SA.item_budget(36, 6) == 180
+
+
+def test_thirty_six_pictures_at_six_and_a_half_seconds_each_are_not_cut_by_a_fixed_budget_and_the_timing_is_recorded():
+    """Four at a time; the clock of the test is 6.5 s for each request sent: the last requests begin after 208 s of the step, 28 s past the old fixed 180 s.
+    With the budget of the work (255 s) none is cut, and the report says how long the step took."""
+    t = Transport()
+    eng = engine(story_open=True)
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+               provider_factory=lambda: make_provider(t, env=REAL, store=MemoryArtifactStore(), journal=Durable()), env=ON, store=MemoryArtifactStore(),
+               clock=lambda: 6.5 * len(t.bodies))
+    sh = sheet()
+    doc = with_menu([f'Service number {n} of the house' for n in range(1, 25)], [f'Dish number {n} of the kitchen' for n in range(1, 13)], steps=())
+    eng.core.site_item_art(doc, sh)
+    rep = eng.core.site_art
+    assert rep['items_summary']['not_drawn'] == [] and not any('budget' in f['reason'] for f in rep.get('fallbacks', []))
+    timing = rep['timing']
+    assert timing['budget_seconds'] == 255 and timing['pictures_asked'] == 36 and timing['workers'] == 4
+    assert {'prepare_seconds', 'requests_seconds', 'total_seconds', 'each_request_seconds'} <= set(timing)
+
+
+def test_the_longest_item_pass_stays_inside_the_progress_window_and_the_build_ceiling_of_the_owners_build():
+    """The worst case of the pass is its budget plus the call under way (the provider's timeout). No model step streams meanwhile, so the idle stretch must
+    stay under the progress window the build control stops at (900 s) and well under the 5400 s ceiling of the build."""
+    from omni_prod.queueing import OWNER_BUILD_CEILING_SECONDS, OWNER_BUILD_PROGRESS_WINDOW_SECONDS
+    from omni_prod.providers.image_provider import ImageProviderConfig
+    call = ImageProviderConfig.__dataclass_fields__['timeout_seconds'].default
+    worst = SA.ITEM_BUDGET_CAP_SECONDS + call
+    assert call == 60.0 and worst == 360.0
+    assert worst + SA.STEP_BUDGET_SECONDS + call < OWNER_BUILD_PROGRESS_WINDOW_SECONDS      # even the first pass and this one back to back
+    assert worst < OWNER_BUILD_CEILING_SECONDS / 10
+
+
+def test_a_negated_or_misread_diet_word_forbids_nothing_and_an_affirmed_one_forbids():
+    """Review of #910: "לא טבעוני", "לא חלבי", "אינו כשר", "ללא תעודת כשרות", "בלי כשרות" were read as the diet, and "מוכשר", "הכשרה" as kosher."""
+    for text in ('מסעדה לא טבעונית', 'מסעדה לא חלבית', 'המסעדה אינה כשרה', 'המסעדה אינו כשר', 'ללא תעודת כשרות', 'בלי כשרות', 'לא כשר', 'not kosher',
+                 'non-vegan', 'שף מוכשר', 'הכשרה מקצועית לטבחים', 'מאפייה בבעלות שף מוכשר'):
+        assert SA.dietary_exclusions(text) == (), text
+    assert 'shrimp' in SA.dietary_exclusions('מסעדה כשרה') and 'shrimp' in SA.dietary_exclusions('מסעדה וכשרה') and 'meat' in SA.dietary_exclusions('מסעדה טבעונית')
+    assert 'shrimp' in SA.dietary_exclusions('kosher restaurant') and 'bread' in SA.dietary_exclusions('מאפייה ללא גלוטן')
+
+
+def test_one_more_dish_or_offer_does_not_forbid_the_whole_menu_but_the_dish_that_carries_it():
+    """Review of #910: "יש גם מנות טבעוניות" in a meat restaurant forbade meat in a steak's picture; "וגם לחם ללא גלוטן" in a bakery forbade bread."""
+    assert SA.dietary_exclusions('מסעדת בשר, יש גם מנות טבעוניות') == ()
+    assert SA.dietary_exclusions('מאפייה, וגם לחם ללא גלוטן') == ()
+    assert SA.dietary_exclusions('מסעדת בשר עם אפשרות פרווה') == ()
+    assert SA.item_exclusions((), 'פסטה טבעונית') and 'meat' in SA.item_exclusions((), 'פסטה טבעונית')
+    assert 'bread' in SA.item_exclusions((), 'קציצה ללא גלוטן') and 'bread' not in SA.item_exclusions((), 'לחם ללא גלוטן') and SA.item_exclusions((), 'אנטריקוט') == ()
+
+
+def test_a_kosher_fish_kitchen_keeps_the_meat_or_the_cheese_its_text_names():
+    meat_and_fish = SA.dietary_exclusions('מסעדת בשרים ודגים כשרה')
+    assert 'meat' not in meat_and_fish and 'poultry' not in meat_and_fish and 'cheese' in meat_and_fish and 'shrimp' in meat_and_fish
+    dairy_fish = SA.dietary_exclusions('מסעדת דגים חלבית כשרה')
+    assert 'cheese' not in dairy_fish and 'meat' in dairy_fish and 'poultry' in dairy_fish
+    fish = SA.dietary_exclusions('מסעדת דגים כשרה')
+    assert {'meat', 'poultry', 'cheese', 'shrimp'} <= set(fish)
+
+
+def test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so():
+    general = SA.dietary_exclusions('מסעדה כשרה')
+    assert 'shrimp' in general
+    assert 'shrimp' not in SA.item_exclusions(general, 'שרימפס בשום', 'shrimp in garlic') and 'shellfish' not in SA.item_exclusions(general, 'שרימפס בשום')
+    assert 'crab' in SA.item_exclusions(general, 'סלט ירקות', 'vegetable salad')
+    r = run(doc=with_menu(['Sea bass'], ['Tuna'], steps=()), prompt=FISH_PROMPT)
+    sent = json.dumps(r.t.bodies[4:], ensure_ascii=False)
+    assert 'must not show any of' in sent
+
+
+def test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest():
+    """Review of #910: a build that had paid 34 pictures was started again with 9 new titles and asked 43 in all (the cap counted only the attempt)."""
+    services = [f'Service number {n} of the house' for n in range(1, 25)]
+    first = with_menu(services, [f'Old dish {n}' for n in range(1, 7)], steps=())
+    t, store, journal = Transport(), MemoryArtifactStore(), Durable()
+    r1 = run(t=t, store=store, journal=journal, doc=first)
+    assert len(t.bodies) == 4 + 24 + 6
+    again = with_menu(services, [f'Old dish {n}' for n in range(1, 7)] + [f'New dish {n}' for n in range(1, 7)], steps=(
+        'A first step', 'A second step', 'A third step'))
+    r2 = run(t=t, store=store, journal=journal, doc=again, eng=engine(story_open=True))
+    assert len(t.bodies) == 40                                               # 34 paid before + 6 more, not 43
+    assert r2.rep['items_summary']['drawn'] == 24 + 12 and any('cap of the build' in f['reason'] or 'of this build are used' in f['reason'] for f in r2.rep['fallbacks'])
+
+
+def _generic_install(t, *, planner, store=None, journal=None, build='b1', env=None):
+    from tests.test_site_art import BRIEFS
+    eng = engine(story_open=True)
+    store, journal = store or MemoryArtifactStore(), journal or Durable()
+    sa_install(eng, request={'user_id': OWNER, 'prompt': BRIEFS['flower shop']}, prompt=BRIEFS['flower shop'], build_id=build, translate=lambda s: s,
+               planner_spend=planner, provider_factory=lambda: make_provider(t, env=env or ENV, store=store, journal=journal), env=ON, store=store,
+               classify=lambda text: '')
+    return eng, store, journal
+
+
+def test_a_business_of_a_generic_subject_is_under_the_same_caps_the_planner_spend_counts():
+    """Review of #910 (money): the generic business skipped the price, the planner spend and the earlier spend, so with 2.98 USD already spent it sent 36
+    more pictures (4.19 USD in all)."""
+    t = Transport()
+    eng, _, _ = _generic_install(t, planner=planner_of('2.98'))                    # ENV prices a picture at 0.12: 2.98 + 0.12 is over 3.00
+    eng.core.site_item_art(with_services([f'Bouquet {n}' for n in range(1, 25)]), sheet())
+    assert t.bodies == []
+    rep = eng.core.site_art
+    assert rep['planner']['usd'] == '2.98' and Decimal(rep['cost']['build_upper_bound_usd']) <= Decimal('3.00')
+    assert any('planner pictures' in f['reason'] or 'cap' in f['reason'] for f in rep['fallbacks'])
+
+
+def test_a_generic_business_whose_planner_spend_cannot_be_read_asks_nothing():
+    def broken(build):
+        raise RuntimeError('the planner spend table is down')
+    t = Transport()
+    eng, _, _ = _generic_install(t, planner=broken)
+    eng.core.site_item_art(with_services(['Roses', 'Tulips']), sheet())
+    assert t.bodies == [] and 'could not be read' in json.dumps(eng.core.site_art['fallbacks'])
+
+
+def test_a_generic_business_started_again_counts_what_the_first_run_paid_and_never_passes_forty_or_three_usd():
+    t, store, journal = Transport(), MemoryArtifactStore(), Durable()
+    eng1, _, _ = _generic_install(t, planner=planner_of('0'), store=store, journal=journal)
+    eng1.core.site_item_art(with_services([f'First {n}' for n in range(1, 25)]), sheet())
+    first = len(t.bodies)
+    eng2, _, _ = _generic_install(t, planner=planner_of('0'), store=store, journal=journal)
+    eng2.core.site_item_art(with_menu([f'Second {n}' for n in range(1, 25)], [f'Dish {n}' for n in range(1, 13)], steps=()), sheet())
+    assert first == 25 and len(t.bodies) == 25                                 # 25 x 0.12 is the 3.00 USD of the build: the second run asks nothing more
+    assert Decimal(eng2.core.site_art['cost']['build_upper_bound_usd']) <= Decimal('3.00')
+
+
+def test_a_kosher_word_after_a_sentence_a_comma_or_a_new_line_is_not_cancelled_by_what_came_before_it():
+    """Review of #910 (the owner's own brief is a kosher restaurant): a negator or "also" read across a full stop or a comma made the kosher get lost."""
+    for text in ('מסעדת דגים ללא בשר. כשר למהדרין', 'לא בשבת, כשר למהדרין', 'מגישים מנות דגים טריים, כשר', 'יש גם משלוחים. כשר למהדרין',
+                 'דגים, סלטים וגם קינוחים. כשר', 'מסעדת דגים. יש גם אירועים. המטבח כשר', 'ללא גלוטן, כשר', 'no smoking. kosher', 'הכשרות: רבנות יפו',
+                 'מסעדת דגים\nלא פתוחים בשבת\nכשר'):
+        assert 'shrimp' in SA.dietary_exclusions(text), text
+    assert {'meat', 'poultry', 'cheese'} <= set(SA.dietary_exclusions('מסעדת דגים. יש גם אירועים. המטבח כשר'))
+    assert 'meat' in SA.dietary_exclusions('מסעדת דגים ללא בשר. כשר למהדרין')                       # "without meat" does not name meat as served
+    for text in ('הכשרה מקצועית לטבחים', 'מסעדה לא כשרה', 'ללא תעודת כשרות', 'שף מוכשר', 'יש גם מנות טבעוניות', 'מסעדה, לא טבעונית'):
+        assert SA.dietary_exclusions(text) == (), text
+
+
+def test_kosher_with_a_spaced_dash_a_plural_dish_noun_the_place_itself_and_the_definite_article_and_a_negated_label():
+    """Review of #910, the owner's kosher brief again: "לא בשבת - כשר", "מנות דגים כשרות", "המסעדה גם כשרה", "המסעדה הכשרה", "המסעדה הטבעונית" count;
+    "כשרות: אין" and "כשר: לא" do not."""
+    for text in ('לא בשבת - כשר למהדרין', 'מנות דגים כשרות', 'המסעדה גם כשרה וגם נגישה', 'המסעדה הכשרה'):
+        assert 'shrimp' in SA.dietary_exclusions(text), text
+    assert {'meat', 'dairy', 'fish'} <= set(SA.dietary_exclusions('המסעדה הטבעונית'))
+    for text in ('מסעדה כשרה - לאירועים פרטיים', 'כשר - לא פתוחים בשבת', 'כשרות: לא מתפשרים', 'כשר: ללא שרימפס', 'מסעדת בשרים כשרה - ללא חלב',
+                 'kosher - no shellfish'):          # a "no" after the label that starts a sentence is not the label's answer
+        assert 'shrimp' in SA.dietary_exclusions(text), text
+    for text in ('כשרות: אין', 'כשר: לא', 'kosher: no', 'הכשרה מקצועית לטבחים', 'קורס הכשרה לטבחים'):
+        assert SA.dietary_exclusions(text) == (), text
+
+
+def test_one_more_vegan_or_vegetarian_dish_never_makes_the_whole_kitchen_vegan_but_kosher_stays_the_kitchens():
+    """Review of #910, round 3: the narrower one-dish pattern is for the kosher rule only; every other diet keeps "מנות" and a bare "גם"."""
+    for text in ('מבחר מנות טבעוניות', 'מסעדת דגים עם מנות טבעוניות', 'מנות צמחוניות', 'יש גם טבעוני', 'סטייקיה עם מנות טבעוניות'):
+        assert SA.dietary_exclusions(text) == (), text
