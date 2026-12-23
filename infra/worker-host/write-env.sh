@@ -186,7 +186,7 @@ grep -q '^OMNI_SITE_MOTION=.' .env || echo "OMNI_SITE_MOTION=owner" >> .env
 # 720p (16:9 and 9:16) inside the build's one USD 3 cap shared with the pictures; the nightly self-test buys none. The provider is the one OMNI_MEDIA_PROVIDER_VIDEO chose above for the game's video (game_video.open_studio reads it for a site too).
 # This file does NOT declare OMNI_GOOGLE_VIDEO_COMMERCIAL_USE (the operator's own legal declaration that the output may be sold; the owner makes it). Nothing on the request
 # path reads that variable, so the clips ARE bought without it (the coordinator's review of #911, B1: the owner approved the video knowing the terms were not read);
-# every build's evidence records `commercial use: not declared` (core.site_video['commercial_use']). The game's own video flag stays off. A value from WORKER_ENV or a
+# every build's evidence records `commercial use: not declared` (core.site_video['commercial_use']). A value from WORKER_ENV or a
 # secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_SITE_VIDEO=.' .env || echo "OMNI_SITE_VIDEO=owner" >> .env
 # The owner 2026-12-19 ("no manual steps"): the reading of a picture he uploads (omni_prod/image_reading, P1+P2 #803) is on for HIS account only

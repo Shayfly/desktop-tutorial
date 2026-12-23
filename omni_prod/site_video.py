@@ -10,7 +10,7 @@ What happens on the owner's build, after site_art has made the hero picture and 
   2. The clip is decoded, its loop is MEASURED (the last frame against the first, compared with how far two neighbouring frames differ): a jump is
      closed by a short cross-fade into the first frame, and when even that does not close it the clip is not used (never judged by eye).
   3. ffmpeg re-encodes it with no sound into the one MP4 layout the platform carries (game_motion.platform_mp4 -> section_library.hero_video: at most
-     2 MB, 10 s, 720p) and hero_video.check must accept it.
+     2 MB, 10 s, 720p) and hero_video.check must accept it; for a site the file is fitted to SITE_CLIP_MAX_BYTES (500 KB) by quality and then by picture size.
   4. The file travels as assets/148ai-video-1.mp4 (site_art.SiteArtTransform); the content route puts it behind the headline with the hero picture
      as the poster (section_library.hero_video, `video_phones`: it plays on a phone as well; Save-Data and prefers-reduced-motion keep the picture,
      and a visible button pauses it).
@@ -302,6 +302,8 @@ def _ticker(core):
     return tick
 
 
+NO_ROOM_NOTE = {'he': 'לא הוספנו וידאו ברקע לאתר הזה: האתר מלא בתמונות ואין בו מקום לקובץ וידאו בלי לסכן אותו. האתר והתמונות לא נפגעו, והראשי נשאר תמונה.',
+                'en': 'We did not add a background video to this site: it is full of pictures and has no room for a video file without putting the site at risk. The site and its pictures are untouched, and the top of the page stays a picture.'}
 ENVELOPE_CHARS = 120                      # the head of a carried file (repository_assets: `148ai-binary:v1;mime=...;sha256=...;base64,`)
 SITE_TEXT_RESERVE_CHARS = 1_000_000       # the page, its styles and scripts: 174,894 characters measured on the production row of the content route, kept at five times that
 
@@ -311,12 +313,26 @@ def carried_chars(n_bytes: int) -> int:
     return -(-int(n_bytes) * 4 // 3) + ENVELOPE_CHARS
 
 
-def room_needed(hero_bytes, n_clips: int) -> int:
-    """The worst case of the whole site: the page, MAX_SITE_IMAGES pictures each as big as the hero picture (the one measured picture of this build; at most MAX_IMAGE_BYTES)
+def item_picture_bytes(hero_bytes, hero_side=None) -> int:
+    """What one item or gallery picture of this site weighs: the measured hero scaled by the pixels of its place (web_rendition.PLACE_SIDE: the hero 1600 px, an item 1024 px,
+    so about 0.41 of its pixels), never above MAX_IMAGE_BYTES, the bound every picture is held to. An estimate (the pictures are not made yet), said so in the report."""
+    from .web_rendition import PLACE_SIDE
+    site_art = site_art_module()
+    side = max(1, int(hero_side or PLACE_SIDE['hero']))
+    scale = min(1.0, PLACE_SIDE['products'] / side) ** 2
+    return min(site_art.MAX_IMAGE_BYTES, -(-int(len(hero_bytes) * scale) // 1))
+
+
+def room_needed(hero_bytes, n_clips: int, *, hero_side=None, made: int = 1) -> int:
+    """The worst case of the whole site, in characters of the repository: the page; the `made` pictures this build already holds (the hero, the share scene, the story, the
+    planner's), each counted at the hero's size; the pictures still to come (MAX_SITE_IMAGES minus `made`), each at the size of an item picture (item_picture_bytes);
     and `n_clips` clips at SITE_CLIP_MAX_BYTES. An estimate, said so in the report."""
     site_art = site_art_module()
-    picture = min(len(hero_bytes), site_art.MAX_IMAGE_BYTES)
-    return SITE_TEXT_RESERVE_CHARS + site_art.MAX_SITE_IMAGES * carried_chars(picture) + n_clips * carried_chars(SITE_CLIP_MAX_BYTES)
+    hero = min(len(hero_bytes), site_art.MAX_IMAGE_BYTES)
+    made = max(1, min(int(made), site_art.MAX_SITE_IMAGES))
+    return (SITE_TEXT_RESERVE_CHARS + made * carried_chars(hero)
+            + (site_art.MAX_SITE_IMAGES - made) * carried_chars(item_picture_bytes(hero_bytes, hero_side))
+            + n_clips * carried_chars(SITE_CLIP_MAX_BYTES))
 
 
 def _repo_limit(env=None) -> int:
@@ -327,12 +343,12 @@ def _repo_limit(env=None) -> int:
     return int(inspect.signature(repository_patch.apply_patch).parameters['max_total_chars'].default)
 
 
-def room_fits(hero_bytes, n_clips: int, env) -> bool:
-    return room_needed(hero_bytes, n_clips) <= _repo_limit(env)
+def room_fits(hero_bytes, n_clips: int, env, **kw) -> bool:
+    return room_needed(hero_bytes, n_clips, **kw) <= _repo_limit(env)
 
 
-def room_text(hero_bytes, n_clips: int, env) -> str:
-    return f'{room_needed(hero_bytes, n_clips):,} characters needed (estimate) of {_repo_limit(env):,}'
+def room_text(hero_bytes, n_clips: int, env, **kw) -> str:
+    return f'{room_needed(hero_bytes, n_clips, **kw):,} characters needed (estimate) of {_repo_limit(env):,}'
 
 
 def commercial_use(env=None) -> str:
@@ -428,10 +444,12 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
             ratios.pop()
         if not ratios and not paid and getattr(core, 'only_delivering', None) is True:
             return refuse('no clip is asked: the build had finished and is only being delivered')
-        while ratios and not room_fits(hero[0], len(ratios) + len(paid), env):          # the repository's room: a site over it dies after the money is spent
+        room_kw = {'hero_side': max(int(hero[2]), int(hero[3])), 'made': site_art.used_images(spend)}
+        while ratios and not room_fits(hero[0], len(ratios) + len(paid), env, **room_kw):          # the repository's room: a site over it dies after the money is spent
             ratios.pop()
-            report['failed'].append({'reason': f'the repository has no room for {len(ratios) + len(paid) + 1} clips beside the pictures and the page: {room_text(hero[0], len(ratios) + len(paid) + 1, env)}'})
+            report['failed'].append({'reason': f'the repository has no room for {len(ratios) + len(paid) + 1} clips beside the pictures and the page: {room_text(hero[0], len(ratios) + len(paid) + 1, env, **room_kw)}'})
         if not ratios and not paid and report['failed']:
+            report['customer_note'] = NO_ROOM_NOTE            # the customer is told, not only the evidence: the site is whole, the video was left out
             return refuse('no clip is asked: the repository has no room for it, and a video must never cost the site')
         if not ratios and not paid:
             return refuse(f'the cap of {site_art.MAX_BUILD_USD} USD of this build does not fit the clip: {earlier} spent before, {quoted} quoted now, '

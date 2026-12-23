@@ -859,18 +859,27 @@ def test_the_site_clip_limit_is_the_sites_own_and_the_game_keeps_its_limit():
 
 def test_the_repository_room_is_checked_before_any_clip_is_bought():
     hero = hero_png()
-    two, one = SV.room_needed(hero, 2), SV.room_needed(hero, 1)
+    kw = {'hero_side': 1280, 'made': 1}                 # the hero of run_install is 1280 x 720 and the spend holds one call
+    two, one = SV.room_needed(hero, 2, **kw), SV.room_needed(hero, 1, **kw)
     assert one < two and two - one == SV.carried_chars(SV.SITE_CLIP_MAX_BYTES)
-    with mock.patch.object(SV, '_repo_limit', lambda env=None: two - 1):
-        make = Make(make_mp4(bar_scene(0)))
-        core, files = run_install(make)
-        assert [k['aspect_ratio'] for k in make.calls] == ['16:9'] and any('no room for 2 clips' in f['reason'] for f in core.site_video['failed'])
-    with mock.patch.object(SV, '_repo_limit', lambda env=None: one - 1):
-        make = Make(b'')
-        core, files = run_install(make)
-        assert make.calls == [] and files == {} and 'no room' in core.site_video['failed'][-1]['reason']
-    with mock.patch.object(SV, '_repo_limit', lambda env=None: two):
-        make = Make(make_mp4(bar_scene(0)))
-        core, files = run_install(make)
-        assert len(make.calls) == 2, 'with room for both, both are made'
+    for limit, calls, note in ((two - 1, ['16:9'], False), (one - 1, [], True), (two, ['16:9', '9:16'], False)):
+        with mock.patch.object(SV, '_repo_limit', lambda env=None, limit=limit: limit):
+            make = Make(make_mp4(bar_scene(0)))
+            core, files = run_install(make)
+            assert [k['aspect_ratio'] for k in make.calls] == calls, limit
+            assert ('customer_note' in core.site_video) is note and (not note or 'no room' in core.site_video['failed'][-1]['reason'])
     assert SV._repo_limit() == 8_000_000, 'the one number repository_patch.apply_patch holds a site to'
+
+
+def test_the_room_follows_the_pictures_of_the_site_by_the_pixels_of_each_place():
+    """Review of #911, D2: every picture still to come was counted as big as the hero (1600 px), so two clips fitted only a hero of at most 106,155 bytes. An item or gallery
+    picture is 1024 px (web_rendition.PLACE_SIDE): about 0.41 of the hero's pixels, and at most MAX_IMAGE_BYTES."""
+    detailed = b'x' * 217_000                      # a detailed synthetic hero, what the weight script measured at 217-260 KB
+    limit = SV._repo_limit()
+    assert SV.item_picture_bytes(detailed, 1600) == 88_883 and SV.item_picture_bytes(b'x' * 300_000, 1280) == 192_000
+    assert SV.item_picture_bytes(b'x' * 300_000, 400) == SV.site_art_module().MAX_IMAGE_BYTES, 'never above the bound of every picture'
+    assert SV.room_needed(detailed, 2, hero_side=1600, made=4) <= limit, 'a 217 KB hero on a site of 40 pictures keeps both clips'
+    assert SV.room_needed(b'x' * 260_000, 2, hero_side=1600, made=4) > limit, 'a 260 KB hero does not fit two'
+    assert SV.room_needed(b'x' * 260_000, 0, hero_side=1600, made=4) < limit < SV.room_needed(b'x' * 260_000, 1, hero_side=1600, made=4)
+    assert SV.room_needed(b'x' * 300_000, 0, hero_side=1600, made=4) > limit, 'a site with the largest hero and 40 pictures is full before any clip'
+    assert SV.NO_ROOM_NOTE['he'] and SV.NO_ROOM_NOTE['en']

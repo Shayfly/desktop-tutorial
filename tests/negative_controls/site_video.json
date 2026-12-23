@@ -1135,7 +1135,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "    return room_needed(hero_bytes, n_clips) <= _repo_limit(env)",
+     "old": "    return room_needed(hero_bytes, n_clips, **kw) <= _repo_limit(env)",
      "new": "    return True"
     }
    ],
@@ -1265,6 +1265,57 @@
    "expect_failed": [
     "test_a_clip_that_never_comes_back_ends_inside_what_the_build_has_left",
     "test_the_fixed_wait_is_the_limit_when_the_build_has_plenty_of_time"
+   ]
+  },
+  {
+   "id": "SV72",
+   "what": "every picture still to come is counted as big as the hero, as before the review D2",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    return min(site_art.MAX_IMAGE_BYTES, -(-int(len(hero_bytes) * scale) // 1))",
+     "new": "    return min(site_art.MAX_IMAGE_BYTES, len(hero_bytes))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_room_follows_the_pictures_of_the_site_by_the_pixels_of_each_place"
+   ],
+   "expect_failed": [
+    "test_the_room_follows_the_pictures_of_the_site_by_the_pixels_of_each_place"
+   ]
+  },
+  {
+   "id": "SV73",
+   "what": "a site left without a video because of room is told only in the evidence, not to the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "            report['customer_note'] = NO_ROOM_NOTE            # the customer is told, not only the evidence: the site is whole, the video was left out\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_repository_room_is_checked_before_any_clip_is_bought"
+   ],
+   "expect_failed": [
+    "test_the_repository_room_is_checked_before_any_clip_is_bought"
+   ]
+  },
+  {
+   "id": "SV74",
+   "what": "the pictures the build already holds are counted as items, not at the hero size",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    return (SITE_TEXT_RESERVE_CHARS + made * carried_chars(hero)",
+     "new": "    return (SITE_TEXT_RESERVE_CHARS + made * carried_chars(item_picture_bytes(hero_bytes, hero_side))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_room_follows_the_pictures_of_the_site_by_the_pixels_of_each_place"
+   ],
+   "expect_failed": [
+    "test_the_room_follows_the_pictures_of_the_site_by_the_pixels_of_each_place"
    ]
   }
  ]
