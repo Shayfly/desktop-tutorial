@@ -32,7 +32,7 @@ import os
 import re
 import uuid
 from types import SimpleNamespace
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from .. import discovery as d
@@ -853,16 +853,14 @@ _PRIVACY_ROW = {'he': ('מידע מהמבקרים', 'האתר לא שומר שו
 # בלי המפה"), a cue followed by something else ("בלי קשר", "בלי כחול"), or anything long or a question is the customer
 # talking about their site, not an answer.
 _CUE = (r'(?:בלי|ללא|בלעדי(?:ו|ה)|תוותרו על|תוותר על|וותרו על|ויתרו על|תורידו את|תוריד את|לא צריך(?: את)?|אין צורך ב|'
-        r'לא חייבים|without|skip|drop|remove|no need for)')
-_TAIL = r'(?:\s*(?:[,.!;]|$)|\s+(?:אבל|רק|ו(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|but\b|and\b|now\b|thanks\b))'
-_FOLLOW = (r'(?:ו?(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|תבנו|תבנה|בנו|תתחילו|נמשיך|תמשיכו|'
-           r'and\b|now\b|thanks\b|later\b|please\b|go on\b|continue\b|build\b)')
-_WHOLE = re.compile(r'(?:(?:כן|ok|okay|yes)[,.! ]+)?(?:(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)\s+)?' + _CUE +
-                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that))?\s*(?:[,.!]\s*)?(?:' + _FOLLOW + r'.*)?[.!]*\s*', re.I)
+        r'לא חייבים|without|skip|drop|remove|no need for|بدون|من دون|بلا)')
+_TAIL = r'(?:\s*(?:[,،.!;]|$)|\s+(?:אבל|רק|ו(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|but\b|and\b|now\b|thanks\b))'
+_FOLLOW = (r'(?:ו?(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|ואין בעיה|אין בעיה|תבנו|תבנה|בנו|תתחילו|נמשיך|ו?תמשי(?:ך|כי|כו)|'
+           r'and\b|now\b|thanks\b|later\b|please\b|no problem\b|go on\b|continue\b|build\b|شكرا|شكرًا)')
+_WHOLE = re.compile(r'(?:(?:כן|ok|okay|yes|نعم)[,،.! ]+)?(?:(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)\s+)?' + _CUE +
+                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that|هذا|هذه|ذلك))?\s*(?:[,،.!]\s*)?(?P<tail>' + _FOLLOW + r'.*)?[.!]*\s*', re.I)
 _NEGATED = re.compile(r'(?:אל|לא|don\'t|do not|never)\s+(?:\S+\s+){0,2}$', re.I)
 _LATER_RX = re.compile(r'אחר כך|אחר-כך|בנפרד|מאוחר יותר|\blater\b|\bseparately\b', re.I)
-
-
 def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str], bool]:
     """(items, later) the customer declined in this chat message; ([], False) when it is not such an answer."""
     from .. import build_readiness as R
@@ -885,6 +883,58 @@ def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str
     if any(k.startswith('target.game.') for k in named):    # the 3D parts exist only for the game that was declined
         named += [k for k in pending if k.startswith(('media.3d.', 'media.texture.')) and k not in named]
     return named, later
+
+
+# What the feasibility check calls blocked, as the capability the customer may build without (#753). Saying it asks the gate's own question
+# ("unavailable", two buttons), so there is always a way on, and the answer is recorded by the one path that question already has.
+_BLOCKED_CAP = {'integration: payments': 'integration.payment', 'integration: maps': 'integration.maps',
+                'integration: email': 'integration.email', 'integration: sms': 'integration.messaging'}
+_YES_WITHOUT = re.compile(r'(?:כן|אוקיי|אוקי|בסדר|סבבה|מאשר|מאשרת|yes|ok|okay|sure|نعم|موافق|حسنا|حسنًا|تمام)(?:[,،\s]+(?:תודה|בבקשה|תבנה|תבנו|תמשיך|תמשיכו|thanks|please|go on))?[.! ]*', re.I)
+_SPOKEN_OPENING = re.compile(r'^(?:(?:טוב|אז|נו|די|עזוב|עזבו|יאללה|אוקיי|אוקי|בסדר|סבבה|כבר אמרתי|אמרתי(?: כבר)?|well|fine|ok|okay|so)[,.!\s]+)+(?=\S)', re.I)
+_BUILD_IT = re.compile(r'^(?:כן[,\s]+)?(?:פשוט\s+)?(?:תבנה|תבנו|תמשיך|תמשיכו|build|go\s+on|continue)\s+(?=(?:בלי|ללא|without)\s)', re.I)
+
+
+def _blocked_declines(message: str, pending, *, alone: bool) -> tuple[list[str], bool]:
+    """(capabilities, later): what the reply to "this is not available yet; build without it?" declines. Only a reply that is a refusal from end to end,
+    with thanks, "go on" or "we will add it later" around it; a yes counts when nothing else was asked (`alone`). A reason, a condition, a second wish
+    ("לא רוצה סליקה, רוצה שישלמו באתר") decides nothing and is asked again with the two buttons: asking once more costs a tap, dropping what was wanted costs
+    the build. Four reviews of #753 each found such a sentence in every reader that guessed."""
+    from ..semantic_capabilities import REFUSED_WORDS, courtesies_only, plain_refusal
+    said = (message or '').strip()
+    text = _SPOKEN_OPENING.sub('', said)
+    if not pending or not text or len(text) > 160 or '?' in text or '؟' in text:
+        return [], False
+    later, whole = bool(_LATER_RX.search(text)), _WHOLE.fullmatch(text)
+    if (whole and courtesies_only(whole.group('tail') or '')) or (alone and (_YES_WITHOUT.fullmatch(text) or _YES_WITHOUT.fullmatch(said))):
+        return list(pending), later
+    text = _BUILD_IT.sub('', text)
+    return [k for k in pending if k in REFUSED_WORDS and plain_refusal(text, k, reply=True)], later
+
+
+_WANTS = re.compile(r'(?<![א-ת\w])[ושכ]{0,2}(?:רוצה|רוצים|רוצות|צריך|צריכה|צריכים|צריכות|חייב|חייבת|חייבים|חייבות|תחזיר|תחזירי|תחזירו|החזר|החזירו|תוסיף|תוסיפי|תוסיפו|להוסיף|להחזיר|שיהיה|שיהיו|אשמח|נשמח)(?![א-ת\w])|^\s*(?:כן\s+)?עם\s|(?<!لا )(?:أريد|نريد|أحتاج|نحتاج)|'
+                    r'\b(?:want|need|add|must have|bring back|put back|restore|would like)\b', re.I)
+_ONLINE = re.compile(r'באתר|אונליין|מקוון|באשראי|\bonline\b|on the (?:web)?site', re.I)
+_IN_PERSON = re.compile(r'במזומן|בסטודיו|במקום|בחנות|בקליניקה|אצלנו|\b(?:cash|in person|at the (?:studio|shop|store|clinic))\b', re.I)      # paid there, not on the site
+_CANNOT_WITHOUT = re.compile(r'(?:אי[- ]?אפשר|אסור|אין מצב|לא (?:רוצה|מוכן|מוכנה|יכול|יכולה|יעבוד)[^,.;!?]{0,20}|לא)\s+(?:בלי|ללא)\s|\b(?:can.?t|cannot|not|don.?t|impossible|no way)\b[^,.;!?]{0,30}\bwithout\b', re.I)
+_NOT_WANTED = re.compile(r'(?<![א-ת\w])[ושה]{0,2}(?:לא|אל|בלי|ללא|אין|להסיר|להוריד|למחוק|לבטל|לוותר|יוסר|יוסרו|יימחק|ימחק|יימחקו|ימחקו|תמחק|תמחקו)(?![א-ת\w])|\b(?:not|no|without|never|remove|removed|delete|deleted|drop|get rid|(?:do|does|did|is|are|was|ca|wo|would|should|could)n[\'\u2019]?t)\b', re.I)
+
+
+def _asks_back(message: str, declined) -> list[str]:
+    """What the customer declined and now asks for in so many words ("התחרטתי, אני כן רוצה תשלום באתר"). Reading one too many only asks again."""
+    from ..semantic_capabilities import REFUSED_WORDS
+    text = (message or '').strip()
+    if not text or '?' in text or '؟' in text:
+        return []
+    out = []
+    for key in declined:
+        if key not in REFUSED_WORDS:
+            continue
+        rx = re.compile(rf'(?<![א-ת\w])[ושהבל]{{0,2}}(?:{REFUSED_WORDS[key]})(?![א-ת\w])', re.I)
+        for clause in re.split(r'[,.;!\n]|\s(?:אבל|but)\s', text):
+            if rx.search(clause) and not (key == 'integration.payment' and _IN_PERSON.search(clause) and not _ONLINE.search(clause)) and (_CANNOT_WITHOUT.search(clause) or (_WANTS.search(clause) and not _NOT_WANTED.search(clause))):
+                out.append(key)
+                break
+    return out
 
 
 # S2a (review 2026-12-06): when the customer's pick moves the site's default language, the reply says so in one line, in the conversation's language
@@ -1394,21 +1444,36 @@ class ConversationSupervisor:
         # the owner's live test, 2026-11-30: a customer who answers the "can't be built" question IN CHAT ("בלי זה", "תבנו בלי
         # המפה") gets the same effect as the button -- the chat is the editor, nothing to edit. It is recorded as the
         # customer's own answer for the item(s) the gate named, and the summary that follows says it.
+        items: list[str] = []
         if row and not answers and message:
             prev = [m for m in self.store.messages_for(project_id, limit=6) if m.get('role') == 'assistant']
             asked = bool(prev) and 'unavailable' in ((prev[-1].get('interpretation') or {}).get('asked') or ())
             items, later = _chat_declines(row, message, asked)
+            meta = (prev[-1].get('interpretation') or {}) if prev else {}
+            if asked and meta.get('blocked'):      # #753: the reply to "payments are not available yet; build without them?"
+                clear, more_later = _blocked_declines(message, d.pending_unavailable(row.brief), alone=list(meta.get('asked') or ()) == ['unavailable'])
+                items = list(dict.fromkeys([k for k in items if k not in _BLOCKED_CAP.values()] + clear))
+                later = later or more_later
             if items:
                 answers = {'unavailable': ('add_later' if later else 'build_without') + '@' + ','.join(items)}
                 intent = 'answer'
+            back = [] if items or d._csv(row.brief, 'led_not_built') else _asks_back(message, d.customer_exclusions(row.brief))
+            if back:           # they changed their mind: the item is asked for again, and what is not available yet is said again
+                again = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+                for hint in ('declined', 'deferred'):
+                    again.hints[hint] = ','.join(k for k in d._csv(again, hint) if k not in back)
+                again.fields.pop('unavailable', None)
+                row = self.briefs.save(project_id=project_id, account_id=account_id, brief=again, expected_revision=row.revision)
+                intent = 'requirements'
         # the owner, 2026-12-21: "תבנה בלי" in the chat is the plan screen's "I did not ask for this" button (chat_removal.py): the same removal,
         # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
         removal_said = None
-        if row and not answers and message and not attachments:
-            removed = self._chat_removal(project_id, account_id, row, message, lang)
+        if row and (not answers or items) and message and not attachments:
+            removed = self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
             if removed is not None:
                 row, removal_said = removed
-                answers, message, intent = {'unavailable': 'wait'}, '', 'answer'     # 'wait' decides nothing: the turn goes on as the spec of the new revision
+                if not items:
+                    answers, message, intent = {'unavailable': 'wait'}, '', 'answer'     # 'wait' decides nothing: the turn goes on as the spec of the new revision
         if attachments and not message and not answers:
             intent = 'attachment'
         led_alone = intent == 'attachment' and self._led_typed(project_id, message, answers, attachments, alone=True)    # a picture alone, led
@@ -2396,7 +2461,13 @@ class ConversationSupervisor:
                     and bool(agent.phone_main_unclear(d.customer_text(row.brief)))
                     and self._times_asked(project_id, agent.PHONE_MAIN_ID) < agent.ASK_PHONE_MAIN_AT_MOST)
         no_colour = no_colour or no_phone
-        if row.complete and gap_q is None and not no_subject and not no_name and not no_colour:
+        known = (row.complete or d.catalog_complete(row.brief)) and not no_subject and not no_name and not no_colour
+        waiting = self._waiting_without(row, known) if not res.conflicts and image_q is None else []
+        if waiting:                 # #753: named with its two buttons, and the only question asked, until the customer decides
+            turn.blocked = [f['item'] for f in waiting]
+            parts.append(self._blocked_reply(waiting, lang))
+            parts.append(self._ask_without(project_id, account_id, row, waiting, lang, turn))
+        elif row.complete and gap_q is None and not no_subject and not no_name and not no_colour:
             feas = self._feasibility(row)
             if feas.get('buildable'):
                 if recorded:
@@ -3241,15 +3312,47 @@ class ConversationSupervisor:
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
 
-    def _chat_removal(self, project_id, account_id, row, message, lang):
+    def _waiting_without(self, row, known: bool) -> list:
+        """What blocks the build, when some of it may be left out and the customer has not decided on it: once the request is known (the same
+        moment the blocker was always said), and from then on until they decide. Else []."""
+        pending = set(d.pending_unavailable(row.brief)) & set(_BLOCKED_CAP.values())
+        if not pending and not known:
+            return []
+        blocked = [f for f in self._feasibility(row).get('findings', []) if f['outcome'] in (F.BLOCKED, F.UNSUPPORTED)
+                   and f['item'] != 'unresolved requirement']       # an open question, this very one too, is asked in its own turn
+        ask = {_BLOCKED_CAP[f['item']] for f in blocked if f['outcome'] == F.BLOCKED and f['item'] in _BLOCKED_CAP}
+        return blocked if (ask if known else ask & pending) else []
+
+    def _ask_without(self, project_id, account_id, row, blocked, lang, turn) -> str:
+        """What is blocked and may be left out is ASKED, with the gate's own question and its two buttons (as _unpriced_gate does), never only
+        said: until #753 the reply was "write to me if you want it built without", nothing recorded the answer, and it came back for ever."""
+        keys = {_BLOCKED_CAP[f['item']] for f in blocked if f['item'] in _BLOCKED_CAP and f['outcome'] == F.BLOCKED}
+        if not keys <= set(d.pending_unavailable(row.brief)):
+            new = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+            new.hints['unpriced'] = ','.join(sorted(set(d.unpriced_keys(new)) | keys))
+            new.fields.pop('unavailable', None)
+            turn.brief_row = self.briefs.save(project_id=project_id, account_id=account_id, brief=new, expected_revision=row.revision)
+        turn.questions = [d.BY_ID['unavailable']]
+        return {'he': 'בחרו למטה, או כתבו כאן "בלי זה".', 'ar': 'اختاروا في الأسفل، أو اكتبوا هنا "بدون هذا".'}.get(
+            lang, 'Choose below, or write "without it" here.')
+
+    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None):
         """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
-        screen's button (capability_dismissal.with_dismissed); a model is never called."""
+        screen's button (capability_dismissal.with_dismissed); a model is never called. While "build without it?" is open (#753) the plan is read as
+        it will be once that is answered; `decided`: this very message answered it, so only what else it removes is added here."""
         from . import chat_removal as CR
         from .. import capability_dismissal as CD
-        if self.admission is None or not row.complete or not CR.candidate(message):      # no plan to remove from yet, or not this kind of sentence: no plan is computed
+        open_items = d.pending_unavailable(row.brief)
+        if self.admission is None or not (row.complete or open_items) or not CR.candidate(message):      # no plan to remove from yet, or not this kind of sentence: no plan is computed
             return None
+        view = row
+        if open_items:
+            brief = d.answer(d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict()))), decided or {'unavailable': 'build_without'})
+            if not (d.complete(brief) or d.catalog_complete(brief)):      # the same moment the question itself is asked (_waiting_without)
+                return None
+            view = SimpleNamespace(**{**vars(row), 'brief': brief, 'complete': True})
         try:
-            preview = self.admission(project_id, row, lang) or {}
+            preview = self.admission(project_id, view, lang) or {}
         except Exception:      # a bug here never silences the conversation
             logging.getLogger(__name__).warning('chat removal check failed for %s', project_id, exc_info=True)
             return None
@@ -3258,8 +3361,10 @@ class ConversationSupervisor:
         plan_keys = [c['key'] for c in preview.get('capabilities') or [] if c.get('key')]
         have = CD.dismissed_keys(row.brief)
         reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have)
-        if reading is None:
+        if reading is None or (open_items and not reading.keys):
             return None
+        if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised
+            reading = replace(reading, still=list(dict.fromkeys(reading.still + open_items)))
         if reading.keys:
             keys = have + reading.keys if reading.action == 'remove' else [k for k in have if k not in reading.keys]
             row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys),
@@ -4308,6 +4413,8 @@ class ConversationSupervisor:
             return
         if (turn.interpretation or {}).get('answered_prev'):
             return          # this very reply gave a readable value (set, or proposed): no default is chosen over it
+        if q.id == 'unavailable':
+            return          # it has no default and no card in another tab: its two buttons are the way on, so they stay (#753)
         topic = _short(q.field, lang)
         from ..intake import conversation_agent as agent
         if agent.enabled() and q.field not in SAFE_DEFAULT and q.options:
