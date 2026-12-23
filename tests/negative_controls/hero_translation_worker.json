@@ -1,0 +1,76 @@
+{
+ "pr": "hero-preview-translation-on-worker",
+ "sha256": [
+  "tests/test_hero_translation_worker.py"
+ ],
+ "controls": [
+  {
+   "id": "HW1",
+   "what": "the site translates in its own process, where there is no model catalog: the production fault of 2026-12-23",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "os.getenv('OMNI_INTAKE_VIA_WORKER') == '1' and redis_url:      # the worker's own",
+     "new": "os.getenv('OMNI_INTAKE_VIA_WORKER') == 'never' and redis_url:      # the worker's own"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_goes_to_the_worker"
+   ],
+   "expect_failed": [
+    "test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_goes_to_the_worker"
+   ]
+  },
+  {
+   "id": "HW2",
+   "what": "the queued job keeps RQ's default description, which holds the customer's words and is logged by the worker",
+   "mutations": [
+    {
+     "file": "omni_prod/hero_translation.py",
+     "old": ", description='hero preview translation')",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_goes_to_the_worker"
+   ],
+   "expect_failed": [
+    "test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_goes_to_the_worker"
+   ]
+  },
+  {
+   "id": "HW3",
+   "what": "the job and its text stay in Redis after the answer was read",
+   "mutations": [
+    {
+     "file": "omni_prod/hero_translation.py",
+     "old": "            job.delete()\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_goes_to_the_worker"
+   ],
+   "expect_failed": [
+    "test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_goes_to_the_worker"
+   ]
+  },
+  {
+   "id": "HW4",
+   "what": "the worker translates with its paid-call switch off",
+   "mutations": [
+    {
+     "file": "omni_prod/hero_translation.py",
+     "old": "if os.getenv('OMNI_INTAKE_MODEL') != '1':",
+     "new": "if os.getenv('OMNI_INTAKE_MODEL') == 'never':"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_asked"
+   ],
+   "expect_failed": [
+    "test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_asked[off]"
+   ]
+  }
+ ]
+}
