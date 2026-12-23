@@ -676,14 +676,14 @@ def _new_key_worthwhile(exc: Exception) -> bool:
     return isinstance(exc, CapabilityProviderFailure) and str(exc).startswith(NOT_TRANSPARENT)
 
 
-def _ask_retry(provider, *, art=None, deadline: float | None = None, new_key: bool = True, **kw) -> tuple[bytes, str]:
+def _ask_retry(provider, *, art=None, deadline: float | None = None, new_key: bool = True, patient: bool = True, **kw) -> tuple[bytes, str]:
     """_ask, asked again when the fault is one that passes (the rules above). At most one extra try under the same key, len(RATE_LIMIT_WAITS_S) waits and ONE new key,
     so the loop ends. `new_key` False: a request whose outcome is unknown is never sent twice (the customer's own photo: the recorded consent says once a build; an
-    animation sheet: the build goes on without it). `art`: the slot of the new key is taken in it. `deadline` (time.monotonic): no wait that would pass it."""
+    animation sheet: the build goes on without it). `patient` False (a web request that answers a waiting customer: the hero preview): no wait after a 429 and no new key. `art`: the slot of the new key is taken in it. `deadline` (time.monotonic): no wait that would pass it."""
     from .providers.image_provider import ProviderRateLimited
     role, build_id = kw.get('role'), kw.get('build_id')
     sleep = getattr(provider, 'sleep', None) or time.sleep
-    waits, same_used, first, key_role, taken = list(RATE_LIMIT_WAITS_S), False, None, None, None
+    waits, same_used, first, key_role, taken = list(RATE_LIMIT_WAITS_S) if patient else [], False, None, None, None
     log = logging.getLogger(__name__)
     try:
         while True:
@@ -700,7 +700,7 @@ def _ask_retry(provider, *, art=None, deadline: float | None = None, new_key: bo
                     same_used, first = True, first or exc
                     log.warning('GAME_ART_ASKED_AGAIN build=%s role=%s: nothing was made, same key: %s', build_id, role, str(exc)[:160])
                     continue
-                if new_key and key_role is None and _new_key_worthwhile(exc) and (art is None or _take_slot(art, provider, build_id, role + NEW_KEY)):
+                if patient and new_key and key_role is None and _new_key_worthwhile(exc) and (art is None or _take_slot(art, provider, build_id, role + NEW_KEY)):
                     first, key_role = first or exc, role + NEW_KEY
                     taken = key_role if art is not None else None
                     log.warning('GAME_ART_ASKED_AGAIN build=%s role=%s: one more request under a new key, the first stays counted: %s', build_id, role, str(exc)[:160])
@@ -861,7 +861,7 @@ def game_english(description: str, *, translate) -> str:
 
 
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
-             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None) -> ArtResult:
+             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None, patient: bool = True) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is
     not a failure: the photo is not sent, and the report says so."""
@@ -923,7 +923,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             continue
         try:
             try:
-                data, mime = _ask_retry(provider, art=out, new_key=ph is None, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph,
+                data, mime = _ask_retry(provider, art=out, new_key=ph is None, patient=patient, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph,
                                   consent=consent, note=note, spend=spend, lock=out.lock)
             finally:
                 _settle_slot(out, role, note)

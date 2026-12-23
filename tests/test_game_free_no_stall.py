@@ -361,3 +361,16 @@ def test_a_refused_model_policy_goes_up_from_a_games_build_translator():
         GA.game_english('משחק חלל', translate=IP.gateway_translator(Says(ModelPolicyViolation('budget')), policy_goes_up=True))
     from omni_prod import worker_tasks
     assert 'GAME_TRANSLATION_TOKENS, policy_goes_up=True)' in inspect.getsource(worker_tasks)          # the worker's road of a game
+
+
+# ---- the hero preview answers inside a web request -----------------------------------------------------------------------------------------------------------
+def test_the_hero_preview_waits_no_longer_than_the_connector_and_asks_once():
+    from omni_prod import game_hero_preview as HP
+    from omni_prod.providers.image_provider import RATE_LIMIT_ATTEMPTS
+    t = Faulty({i: http(429) for i in range(1, 100)})
+    store, slept = MemoryArtifactStore(), []
+    p = provider(t, journal=Durable(), store=store)
+    p.sleep = slept.append
+    with pytest.raises(GA.ArtError, match='no hero preview was made'):
+        HP.preview(p, store=store, translate=lambda s: s, account_id='usr_1', project_id='prj_1', build_id='preview-1', description='a game', photo=PHOTO)
+    assert len(t.calls) == RATE_LIMIT_ATTEMPTS and not set(slept) & set(GA.RATE_LIMIT_WAITS_S) and sum(slept) < 30

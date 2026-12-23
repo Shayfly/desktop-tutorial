@@ -10,7 +10,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "if new_key and key_role is None and _new_key_worthwhile(exc)",
+     "old": "if patient and new_key and key_role is None and _new_key_worthwhile(exc)",
      "new": "if False and _new_key_worthwhile(exc)"
     }
    ],
@@ -30,8 +30,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "if new_key and key_role is None and _new_key_worthwhile(exc)",
-     "new": "if new_key and _new_key_worthwhile(exc)"
+     "old": "if patient and new_key and key_role is None and _new_key_worthwhile(exc)",
+     "new": "if patient and new_key and _new_key_worthwhile(exc)"
     },
     {
      "file": "omni_prod/game_studio_art.py",
@@ -439,6 +439,23 @@
    ],
    "expect_failed": [
     "test_the_collection_of_paid_pictures_ends_inside_the_time_of_the_build"
+   ]
+  },
+  {
+   "id": "NS26",
+   "what": "the hero preview waits out a lasting 429 inside its web request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "patient=False, stages=0",
+     "new": "stages=0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_the_hero_preview_waits_no_longer_than_the_connector_and_asks_once"
+   ],
+   "expect_failed": [
+    "test_the_hero_preview_waits_no_longer_than_the_connector_and_asks_once"
    ]
   }
  ]
