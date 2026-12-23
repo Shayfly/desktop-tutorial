@@ -137,7 +137,7 @@ NAMES: dict[str, tuple[str, str]] = {
     # 2026-12-23: a capability without a name here reached the customer as "an extra capability", which says nothing
     'target.web': ('אתר', 'a website'),
     'target.saas': ('שירות אונליין במנוי', 'an online subscription service'),
-    'target.backend': ('שרת וממשק API', 'a server and API'),
+    'target.backend': ('חלק שעובד מאחורי האתר', 'a behind-the-scenes service'),
     'target.database': ('מאגר מידע', 'a database'),
     'target.android.source': ('אפליקציית אנדרואיד', 'an Android app'),
     'target.android.build': ('קובץ התקנה לאנדרואיד', 'an installable Android build'),
