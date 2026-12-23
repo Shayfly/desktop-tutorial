@@ -97,7 +97,8 @@ def test_a_request_in_english_and_a_kept_hero_ask_the_worker_for_nothing(monkeyp
 
 
 @pytest.mark.parametrize('case,said', [('late', 'no answer from the worker within 30 s'), ('down', 'the worker queue failed: ConnectionError'),
-                                       ('off', 'intake model disabled on the worker'), ('refused', 'model refused')])
+                                       ('off', 'intake model disabled on the worker'), ('refused', 'model refused')],
+                         ids=['late', 'down', 'off', 'refused'])
 def test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_asked(monkeypatch, caplog, case, said):
     from omni_prod import hero_translation as HT
     options = {'late': {'runs': False}, 'down': {'broken': True}, 'off': {'env': {**WORKER_ENV, 'OMNI_INTAKE_MODEL': '0'}}, 'refused': {}}[case]
