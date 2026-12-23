@@ -675,9 +675,12 @@ class AutonomousProductEngine:
                 best_repo, best_report, best_failures = repo, report, observed
                 discarded_signatures = {}
                 can_repair = getattr(self.repairer, 'can_repair', None)
-                if not report.passed and all(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in observed or report.failures):
+                repairable = not callable(can_repair) or can_repair()
+                # a check that had nothing to try (_NO_CHECKS) is work for the repairer; where nothing can be repaired it is a check that did not run
+                not_run = ('_UNVERIFIED', '_EXCEPTION') + (() if repairable else ('_NO_CHECKS',))
+                if not report.passed and all(f.acceptance_id.endswith(not_run) for f in observed or report.failures):
                     stop_reason = 'resumed_check_not_run'
-                elif not report.passed and callable(can_repair) and not can_repair():
+                elif not report.passed and not repairable:
                     stop_reason = 'resumed_not_repairable'
                 elif not report.passed:
                     stop_reason, resume = 'max_repair_rounds', dataclasses.replace(resume, stage='round')

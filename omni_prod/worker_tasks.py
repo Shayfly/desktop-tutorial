@@ -1664,8 +1664,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 # the loop had ended on a version that passed: only the gates and the commit are left, also after the build's stop time (the
                 # janitor needs 15 minutes to find a lost worker). A model call or a round of checks puts the stop time back (BuildControl.new_work)
                 control.delivering = bool(same_code and recorded['stage'] == 'finished' and recorded.get('report_passed'))
-                if control.delivering:            # the installs below read the pictures the build has and pay for no new one (site_art, image_retry): the provider's
-                    getattr(engine, 'core', engine).only_delivering = True      # requests do not pass through before_model_call
+                # the installs below then read the pictures the build has and pay for no new one (site_art, image_retry): the provider's requests do not pass
+                # through before_model_call. Not when the owner continues a failed build: that is a new build id, and the pictures are kept under the old one
+                if control.delivering and not (claim.get('recovery') or {}).get('manual'):
+                    getattr(engine, 'core', engine).only_delivering = True
                     if capability_stage is not None:
                         capability_stage.only_delivering = True
                 # the same budgets: what the earlier workers recorded (their metered cost and the authorized amount of

@@ -727,9 +727,10 @@ class TheWorkerDied(unittest.TestCase):
     """A worker that dies after the game passed everything (here: inside a return). The build continues from its `finished` checkpoint, written by the REAL CheckpointWriter and read back by the
     worker's own claim path, under the release policy that production enforces."""
 
-    def job(self, model, env, *, record_at=None, resume=None, commit='c' * 40, used=0.0, epoch=0, play=None, prompt=None):
+    def job(self, model, env, *, record_at=None, resume=None, commit='c' * 40, used=0.0, epoch=0, play=None, prompt=None, capability_stage=None, source='bld_src'):
         from omni_prod import build_checkpoint as C, worker_tasks as W
         from omni_prod.build_control import BuildControl
+        from omni_prod.capabilities import CapabilityPlan
         from omni_prod.consistency_gate import ConsistencyGateExecutor
         from omni_prod.preview_smoke import PreviewReadyExecutor
         from tests.test_m3_preview_logic import BuildHarness
@@ -747,11 +748,12 @@ class TheWorkerDied(unittest.TestCase):
                 return self._inner.execute(repository=repository, spec=spec)
         h, threshold, self.play, self.saved = BuildHarness(), _FilesTestThreshold(), play or Play(), None
         self.h = h
+        h.platform.brain.decide.return_value.capabilities = CapabilityPlan((), ()) if capability_stage else None
         if prompt:
             h.jobs.request['prompt'] = prompt
         h.workspace.storage, h.workspace._zip_repo, h.workspace._unzip_repo = store, _, _ = (resume[0] if resume else Store()), _zip, _unzip
         with mock.patch.dict(os.environ, {**env, 'OMNI_RELEASE_POLICY': 'enforce', 'OMNI_SOURCE_COMMIT': commit}), mock.patch.object(W, '_persist_build_attempts', lambda *a, **k: None), \
-                mock.patch.object(C, 'completed_paid_calls', return_value={'count': 1, 'calls': []}), \
+                mock.patch.object(C, 'completed_paid_calls', return_value={'count': 1, 'calls': []}), mock.patch.object(C, 'recorded_spend', return_value=dict.fromkeys(('external_calls', 'metered_usd', 'unanswered_authorized_usd', 'calls', 'unknown_calls'), 0)), \
                 mock.patch.object(W, 'build_control_for', lambda jobs, build_id, binding, **kw: BuildControl.owner_staged(jobs, build_id, used_seconds=used)):
             h.engine = engine = self.engine = B.free_game_engine(model, build_id='bld_1', probe=self.play, max_repair_rounds=1, owner=True, nightly=False,
                                                    verification=lambda attach: Preview(Consistency(VerificationGroup(threshold, [attach(threshold)]))))
@@ -765,14 +767,14 @@ class TheWorkerDied(unittest.TestCase):
             def checkpoint(stage, payload):
                 real_checkpoint(stage, payload)
                 if stage == record_at:
-                    writer = C.CheckpointWriter(pool=None, build_id='bld_src', epoch=0, store=store, zip_repo=_zip, contract_fingerprint=None, prompt=self.prompt, engine=engine, round_snapshots=[])
+                    writer = C.CheckpointWriter(pool=None, build_id=source, epoch=0, store=store, zip_repo=_zip, contract_fingerprint=None, prompt=self.prompt, engine=engine, round_snapshots=[])
                     self.saved = store, writer.record(stage, payload)
             engine.build, engine._checkpoint = build, checkpoint
             pool = ClaimPool(resume[1] if resume else None) if resume or epoch else None
             if epoch:                                            # the janitor's own claim, not the owner's retry
                 pool.row = (epoch, resume[1] if resume else None, {'decision': 'resume' if resume else 'restart', 'recovery_attempt': epoch}, None)
             self.outcome = W._run_live_build_job('bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace, components_factory=h.factory, quality_fn=lambda **kw: h.quality,
-                                                 security_fn=lambda repo: h.security, attempt_pool=pool)
+                                                 security_fn=lambda repo: h.security, attempt_pool=pool, capability_stage=capability_stage)
         return h
 
     def test_a_worker_killed_inside_a_return_still_delivers_the_game_that_passed(self):
@@ -814,8 +816,8 @@ class TheWorkerDied(unittest.TestCase):
             h = self.job(Model(), ON, resume=self.saved)
         self.assertEqual((self.outcome, h.final['error_code']), ('failed', 'release_policy_failed'))
 
-    def finished(self):
-        self.job(Model([CLEAN]), OFF, record_at='finished')
+    def finished(self, **kw):
+        self.job(Model([CLEAN]), OFF, record_at='finished', **kw)
         self.assertEqual(self.outcome, 'ready')
         return self.saved
 
@@ -930,17 +932,29 @@ class TheWorkerDied(unittest.TestCase):
 
     def test_a_delivery_buys_no_picture_and_only_a_delivery_is_told_so(self):
         from omni_prod import worker_tasks as W
-        saved, told = self.finished(), []
+        saved, told = self.finished(source='bld_1'), []             # the janitor's recovery: the same build id
         real = W.BuildGates.install
+
+        class Told(Exception):
+            pass
+
+        class Stage:                                             # the pictures' stage: what it was told by the time the worker asks it for pictures
+            def prepare(stage, **kw):
+                told.append((getattr(self.engine, 'only_delivering', False), getattr(stage, 'only_delivering', False)))
+                raise Told
 
         def install(engine, **kw):
             told.append(getattr(engine, 'only_delivering', False))
             return real(engine, **kw)
         with mock.patch.object(W.BuildGates, 'install', staticmethod(install)):
-            self.job(Model(), OFF, resume=saved, used=5401)
-            self.job(Model(), OFF, resume=saved, commit='d' * 40)
+            self.job(Model(), OFF, resume=saved, used=5401, epoch=1)
+            self.job(Model(), OFF, resume=saved, commit='d' * 40, epoch=1)
+            self.job(Model(), OFF, resume=self.finished())       # the owner continues a failed build: a new build, whose pictures are not kept yet
             self.job(Model([CLEAN]), OFF)
-        self.assertEqual(told, [True, False, False])
+        self.assertEqual(told, [True, False, False, False, False])      # (the fourth is the build that finished() makes)
+        with self.assertRaises(Told):
+            self.job(Model(), OFF, resume=saved, used=5401, epoch=1, capability_stage=Stage())
+        self.assertEqual(told[-1], (True, True))
 
     def test_a_finished_build_that_failed_is_stopped_at_its_stop_time(self):
         store, record = self.finished()
@@ -974,11 +988,48 @@ class TheWorkerDied(unittest.TestCase):
                 self.assertEqual((new is not None, row['status'], len(w.provider.sent)), (made_before, 'REGENERATED' if made_before else 'NOT_RETRIED', sent))
 
     def test_the_commit_name_alone_does_not_make_it_the_same_code(self):
+        # a deploy that failed and was rolled back: the variable names the new commit, the old code runs. The files have the same names and other bytes
+        import tempfile
+        from pathlib import Path
         from omni_prod import build_checkpoint as C
-        saved = self.finished()                     # a deploy that failed and was rolled back: the variable names the new commit, the old code runs
-        with mock.patch.object(C, 'code_sha256', return_value='0' * 64):
-            self.job(Model(), OFF, resume=saved)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'gate.py').write_text('LIMIT = 1')
+            with mock.patch.object(C, '__file__', str(Path(d) / 'build_checkpoint.py')), mock.patch.object(C, 'code_sha256', C.code_sha256.__wrapped__):
+                saved = self.finished()
+                self.job(Model(), OFF, resume=saved)
+                self.assertEqual((self.outcome, self.play.played), ('ready', []))
+                (Path(d) / 'gate.py').write_text('LIMIT = 2')
+                self.job(Model(), OFF, resume=saved)
         self.assertEqual((self.outcome, self.play.played), ('ready', [1]))
+
+    def test_what_a_second_verification_found_decides_how_the_build_ends(self):
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+        from tests import test_crash_resume as T
+        saved = []
+        T.engine(T.Model(), hook=lambda stage, payload: saved.append((stage, payload)), checks=SimpleNamespace(execute=lambda **kw: ExecutionReport(True, (), 'ok', 1)))[0].build('a reading list')
+        resume = dataclasses.replace(T.stored(*saved[-1]), verify_again=True)
+        for ids, reason in ((['VISUAL_EXCEPTION'], 'resumed_check_not_run'), (['BEHAVIOR_NO_CHECKS'], 'resumed_check_not_run'), (['GAME-PROBE_UNVERIFIED', 'A1'], 'resumed_not_repairable')):
+            with self.subTest(ids=ids):
+                report = ExecutionReport(False, tuple(AcceptanceFailure(i, 'x', '') for i in ids), 'no', 1)
+                engine, _ = T.engine(T.Model(), checks=SimpleNamespace(execute=mock.Mock(side_effect=[report])))
+                engine.repairer.can_repair = lambda: False
+                self.assertEqual(engine.build('a reading list', resume=resume).stop_reason, reason)
+
+        class Second:                                            # a product that can be repaired: nothing to try is work for its repairer, as on main
+            n = 0
+
+            def execute(self, *, repository, spec):
+                self.n += 1
+                return ExecutionReport(True, (), 'ok', 1) if self.n > 1 else ExecutionReport(False, (AcceptanceFailure('BEHAVIOR_NO_CHECKS', 'VERSION is 0', ''),), 'no', 1)
+        engine, _ = T.engine(T.Model(), checks=Second())
+        self.assertEqual(engine.build('a reading list', resume=resume).status, 'ready')
+
+    def test_a_chain_that_could_not_run_again_has_words_and_an_owner(self):
+        from omni_prod import gate_words as G
+        from omni_prod.site_content.owners import owner_of
+        from omni_prod.verification_verdict import unverified
+        aid = unverified('RESUME', 'x').failures[0].acceptance_id
+        self.assertEqual((G.key_of(aid, 'x'), owner_of(aid)), ('LAYER_UNVERIFIED', 'platform'))
 
     def test_a_version_the_new_code_refuses_goes_back_to_the_repair_loop(self):
         from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport

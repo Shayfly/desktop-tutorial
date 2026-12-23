@@ -113,6 +113,7 @@ OWNER = {
     # the engine's own entries (autonomous_core): a summary line and notes to the repairer carry no defect
     'ALSO_FAILING': 'advisory',
     'ROUND_unspecified': 'platform',
+    'RESUME_UNVERIFIED': 'platform',       # the chain could not be run again on a continued build
     'REPAIR_REGRESSION': 'advisory',
     'NO_PROGRESS': 'advisory',
     'TEST_EDIT_REVERTED': 'advisory',

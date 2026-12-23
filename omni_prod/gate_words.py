@@ -787,6 +787,7 @@ NOT_A_FINDING = {
     'GAME-PICTURE': 'what the picture reviewer saw in a game that passed every check, sent to its repairer (game_free/picture_returns.py): never a failed check',
 }
 PREFIXES = ('accept-', 'APPROVED-', 'window-')
+ENGINE_LAYERS = ('RESUME',)      # no stage of its own: the chain could not be run again on a continued build (autonomous_core); said with the layer's words
 LAYER_SUFFIXES = ('_EXCEPTION', '_unspecified', '_contradictory', '_NO_CHECKS', '_UNVERIFIED')
 # The message markers of the kinds whose code has no code token in the message. Each marker is the producer's own
 # text (browser_probe.PROBE; skills_runtime / owners.REVIEW_RULES); tests/test_gate_words.py reads them there.
@@ -849,7 +850,7 @@ def key_of(acceptance_id, message='') -> str | None:
     if aid in WORDS:
         return aid
     for suffix in LAYER_SUFFIXES:
-        if aid.endswith(suffix) and aid[:-len(suffix)] in WORDS:
+        if aid.endswith(suffix) and (aid[:-len(suffix)] in WORDS or aid[:-len(suffix)] in ENGINE_LAYERS):
             return 'LAYER' + suffix
     sandbox = 'SANDBOX:' + failure_type(msg, aid)
     if sandbox in WORDS:
