@@ -1638,6 +1638,11 @@ def requirements_text(brief: Brief) -> str:
                        ('references', 'Visual references (inspiration only)')):
         if v.get(fld):
             lines.append(f'{label}: {_label(BY_ID[fld], v[fld], "en")}')
+    if family == 'game':
+        from .game_look_choice import line as _look_line
+        look = _look_line(brief)                       # the look of the pictures the customer saw in the summary; none stored: no line, as before
+        if look:
+            lines.append(look)
     from .intake import lead as _lead
     if _lead.stamped(brief):
         lines.append(_lead.reading_line(brief.fingerprint()))       # V2 WIP-5: later readers of the approved text use the same exclusion list

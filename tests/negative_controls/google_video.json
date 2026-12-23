@@ -517,8 +517,8 @@
    "mutations": [
     {
      "file": "scripts/google_video_sample.py",
-     "old": "for _r, _p, seconds, _a, _d in CLIPS)",
-     "new": "for _r, _p, seconds, _a, _d in CLIPS[:1])"
+     "old": "for _r, _p, seconds, _a, _d in (clips or CLIPS))",
+     "new": "for _r, _p, seconds, _a, _d in (clips or CLIPS)[:1])"
     }
    ],
    "targets": [
