@@ -90,10 +90,45 @@ class EveryTestRunsExactlyOnce(unittest.TestCase):
         for i in range(1, self.n + 1):
             out = io.StringIO()
             with mock.patch.object(U, 'discover', return_value=[ok] + failed), \
+                    mock.patch.object(U, 'unimported_files', return_value=[]), \
                     mock.patch.object(U, 'select', return_value=[ok]), contextlib.redirect_stdout(out), \
                     contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(U.main([f'{i}/{self.n}']), 1, i)
             self.assertIn('did not import in this shard', out.getvalue())
+            self.assertIn('no_such_module_for_the_import_check', out.getvalue().split('did not import', 1)[1])  # the cause
+
+    def test_the_shards_discovery_is_the_whole_default_discovery(self):
+        # the review of 4f4fb0a9: nothing ran the real discover(); a narrower pattern passed every test
+        from unittest import mock
+        with mock.patch.object(unittest.TestLoader, 'discover', autospec=True, return_value=unittest.TestSuite()) as d:
+            self.assertEqual(U.discover(), [])
+        (_, start), kwargs = d.call_args[0], d.call_args[1]
+        self.assertEqual(start, str(ROOT / 'tests'))
+        self.assertEqual(kwargs, {})                                    # unittest's defaults: pattern test*.py
+
+    def test_a_listed_file_the_discovery_did_not_import_is_found(self):
+        from unittest import mock
+        listed = ['tests/test_validate_shards.py', 'tests/test_not_imported_for_the_check.py', 'tests/test-not-a-module.py']
+        with mock.patch.object(U, 'files', return_value=listed):
+            self.assertEqual(U.unimported_files([]), ['tests/test_not_imported_for_the_check.py'])
+            skipped = type('ModuleSkipped', (unittest.TestCase,), {'test_not_imported_for_the_check': lambda self: None})
+            self.assertEqual(U.unimported_files([skipped('test_not_imported_for_the_check')]), [])
+
+    def test_a_shard_whose_discovery_skipped_a_listed_file_fails(self):
+        from unittest import mock
+        import io
+        import contextlib
+
+        class Ok(unittest.TestCase):
+            def test_ok(self):
+                pass
+        ok = Ok('test_ok')
+        out = io.StringIO()
+        with mock.patch.object(U, 'discover', return_value=[ok]), mock.patch.object(U, 'select', return_value=[ok]), \
+                mock.patch.object(U, 'files', return_value=['tests/test_not_imported_for_the_check.py']), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(U.main([f'1/{self.n}']), 1)
+        self.assertIn('did not import it', out.getvalue())
 
     def test_a_discovered_file_missing_from_the_list_is_an_error(self):
         test = unittest.TestLoader().loadTestsFromName(__name__ + '.EveryTestRunsExactlyOnce.setUp'.rsplit('.', 1)[0])

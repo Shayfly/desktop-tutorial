@@ -98,6 +98,16 @@ def import_failures(tests: list) -> list[str]:
     return [t.id() for t in tests if isinstance(t, unittest.loader._FailedTest)]
 
 
+def unimported_files(tests: list) -> list[str]:
+    """Files of files() that this discovery did not import (the review of 4f4fb0a9: a discovery that loads fewer files,
+    e.g. a narrower pattern, must not pass). A file whose name is not a valid module name cannot be imported and is left
+    out; a module that raised SkipTest on import is reported as skipped, not missing."""
+    loaded = {Path(m.__file__).resolve() for m in list(sys.modules.values()) if getattr(m, '__file__', None)}
+    skipped = {i.rsplit('.', 1)[-1] for i in skipped_modules(tests)}
+    return [f for f in files() if Path(f).stem.isidentifier() and Path(f).stem not in skipped
+            and (ROOT / f).resolve() not in loaded]
+
+
 def skipped_modules(tests: list) -> list[str]:
     """Ids of the modules that raised SkipTest on import (unittest's ModuleSkipped): reported, not failed."""
     return [t.id() for t in tests if type(t).__name__ == 'ModuleSkipped']
@@ -121,10 +131,17 @@ def main(argv: list[str]) -> int:
         return 2
     i, n = parse(argv[0])
     tests = discover()
-    failed = import_failures(tests)
-    for test_id in failed:
-        print(f'::error title=validate shard {i}/{n}::module did not import in this shard: {test_id}', flush=True)
+    failed = [t for t in tests if isinstance(t, unittest.loader._FailedTest)]
+    for t in failed:
+        print(f'::error title=validate shard {i}/{n}::module did not import in this shard: {t.id()}', flush=True)
+        print(str(getattr(t, '_exception', '')), flush=True)   # the cause: the original import error and traceback
     if failed:
+        return 1
+    missing = unimported_files(tests)
+    for f in missing:
+        print(f'::error title=validate shard {i}/{n}::{f} is in the file list but this discovery did not import it',
+              flush=True)
+    if missing:
         return 1
     for test_id in skipped_modules(tests):
         print(f'::notice title=validate shard {i}/{n}::module skipped on import: {test_id}', flush=True)

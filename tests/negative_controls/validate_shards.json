@@ -260,6 +260,40 @@
    "expect_failed": [
     "test_a_failed_import_in_a_shards_own_discovery_fails_that_shard"
    ]
+  },
+  {
+   "id": "NC16",
+   "what": "the shards' discovery loads fewer files (pattern test_a*.py): the review of 4f4fb0a9 saw it pass every test",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "    return flatten(unittest.TestLoader().discover(str(ROOT / START)))\n",
+     "new": "    return flatten(unittest.TestLoader().discover(str(ROOT / START), pattern='test_a*.py'))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_shards_discovery_is_the_whole_default_discovery"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a shard no longer fails when its discovery did not import a listed file",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "    if missing:\n        return 1\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_a_shard_whose_discovery_skipped_a_listed_file_fails"
+   ]
   }
  ]
 }
