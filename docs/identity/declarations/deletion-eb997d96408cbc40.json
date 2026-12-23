@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "8edd20f3b6627fd6bb92d5a941edc5c98b834fcca6c7850a489cfb37e0826754",
+ "reason": "Four lines of law 5 are replaced: the shard count reads forty instead of thirty-six in three places, and the history of the count gains the entry of 2026-12-23. No rule is removed.",
+ "pr": "921",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author; signed after a separate reviewer agent confirms the exact head"
+}

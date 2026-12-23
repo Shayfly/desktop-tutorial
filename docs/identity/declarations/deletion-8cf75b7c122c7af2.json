@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "d540ed22c3a15cc26e9198099c4732c676d34bab9b6a75e22457a4212c7d65d4",
+ "reason": "The old/new anchors and the descriptions of the controls on the shard matrix follow the new matrix (1 to 40) and the new divisor (40). No control is removed and every control keeps what it breaks and what must fail.",
+ "pr": "921",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author; signed after a separate reviewer agent confirms the exact head"
+}
