@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "1453384994bac1a81c83a1cc8716903cda64dfedd60c9fb496b2a3f2e815f382",
+ "reason": "Two lines rewritten: the rows of the summary gain the look of the pictures, and a changed look counts as an answer. Nothing else is removed.",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waits for the owner's signature"
+}
