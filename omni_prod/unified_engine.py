@@ -14,7 +14,7 @@ from typing import Iterable
 
 from .auth import issue_token, verify_token, AuthError
 from .demo_project import demo_spec, create_demo_repository
-from .intent_terms import has_term, mobile_intent
+from .intent_terms import has_term, map_intent, mobile_intent, without_screen_words
 from .native_source import android_project, game_project
 from .repository_patch import FilePatch, apply_patch, parse_patch
 from .workspace import ProjectWorkspace, ProjectVersion
@@ -76,7 +76,7 @@ class UnifiedPromptPlanner:
                 modules = ['users', 'items', 'activity']
 
         caps = set(BASE_CAPABILITIES)
-        if _contains(clean, 'gps', 'map', 'maps', 'מפה', 'מפות'):
+        if map_intent(clean):
             caps.add('maps')
         if _contains(clean, 'live', 'real-time', 'realtime', 'tracking', 'מעקב חי', 'בזמן אמת'):
             caps.add('realtime')
@@ -90,7 +90,7 @@ class UnifiedPromptPlanner:
         targets = ['web']
         if mobile_intent(clean):
             targets.append('android')
-        if _contains(clean, 'ios', 'iphone', 'אייפון'):
+        if _contains(without_screen_words(clean), 'ios', 'iphone', 'אייפון'):
             targets.append('ios')
         from .intake.families import is_3d_request, is_game_request
         if is_game_request(clean) or is_3d_request(clean):

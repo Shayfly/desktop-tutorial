@@ -12,7 +12,8 @@ from __future__ import annotations
 from functools import lru_cache
 import re
 
-__all__ = ["has_term", "mobile_intent", "ai_agent_intent", "MOBILE_APP_PHRASE"]
+__all__ = ["has_term", "mobile_intent", "ai_agent_intent", "map_intent", "without_screen_words", "without_machine_memory",
+           "MOBILE_APP_PHRASE"]
 
 
 def _is_latin(term: str) -> bool:
@@ -65,6 +66,33 @@ MOBILE_APP_PHRASE = (
 )
 _MOBILE_APP_PHRASE = re.compile(MOBILE_APP_PHRASE)
 
+# 2026-12-23 (the owner's game brief, locked on "a capability has no price"): words that describe the SCREEN the product runs
+# on are no request for a native app. A browser is never one; "devices", "controls", "friendly" describe a screen too, unless
+# the same sentence speaks of an app ("an app for mobile devices").
+_PHONE = r"(?:mobile|smartphone|phone|android|ios|iphone|ipad)"
+_BROWSER = re.compile(
+    rf"(?<![a-z0-9]){_PHONE}(?:(?:\s*(?:,|/|&|and|or)\s*)(?:desktop|{_PHONE}))*[\s\-]+(?:web[\s\-]+)?(?:browsers?|web(?![\s\-]*(?:app|view)))(?![a-z0-9])"
+    rf"|(?<![a-z0-9])browsers?\s+(?:on|for|of)\s+(?:a\s+|the\s+)?{_PHONE}(?:s|\s+devices?|\s+phones?)?(?![a-z0-9])"
+    r"|(?<![a-z0-9])desktop[\s\-]+(?:web[\s\-]+)?browsers?(?![a-z0-9])"
+    r"|(?<![a-z0-9])mobile[\s\-]+(?:friendly|first|responsive)(?![a-z0-9])"
+    r"|דפדפ[ןנ](?:ים|י)?\s+(?:של\s+)?[בהלה]{0,2}(?:מובייל|אנדרואיד|נייד|אייפון)")
+_SCREEN = re.compile(
+    r"(?<![a-z0-9])mobile[\s\-]+(?:devices?|phones?|screens?|view|layout|controls?|resolutions?)(?![a-z0-9])"
+    r"|(?<![a-z0-9])(?:on|both)\s+mobile(?![\s\-]*[a-z0-9])"
+    r"|(?<![a-z0-9])(?:mobile\s*(?:and|&|/|\+)\s*desktop|desktop\s*(?:and|&|/|\+)\s*mobile)(?![a-z0-9])"
+    r"|[בו]{1,2}מובייל\s+ו(?:ב?מחשב|ב?דסקטופ)|(?:מחשב|דסקטופ)\s+ו[ב]?מובייל")
+_APP_WORD = re.compile(r"(?<![a-z0-9])app(?:lication)?s?(?![a-z0-9])|אפליקצי")
+_SENTENCE = re.compile(r"(?<=[.!?;•])\s+|\n+")
+
+
+def without_screen_words(text: str) -> str:
+    """The text without the words that only say which screens and browsers the product runs on."""
+    out = []
+    for sentence in _SENTENCE.split(str(text).lower()):
+        sentence = _BROWSER.sub(" ", sentence)
+        out.append(sentence if _APP_WORD.search(sentence) else _SCREEN.sub(" ", sentence))
+    return " ".join(out)
+
 
 def mobile_intent(text: str) -> bool:
     """True only for an explicit native-mobile request.
@@ -76,7 +104,7 @@ def mobile_intent(text: str) -> bool:
     explicit "<kind> app" phrase (MOBILE_APP_PHRASE: "אפליקציה לנייד", "smartphone app",
     "native app", "Flutter app" ...). Intake classification does not use these.
     """
-    low = " ".join(str(text).lower().split())
+    low = " ".join(without_screen_words(text).split())
     if _MOBILE_APP_PHRASE.search(low):
         return True
     return has_term(low, "android", "ios", "iphone", "ipad", "mobile", "app store", "play store",
@@ -89,9 +117,64 @@ _HUMAN_AGENT = re.compile(
     r"leasing|rental|shipping|customs|border|field|call[\s\-]+center|helpdesk|help[\s\-]+desk)[\s\-]+agents?(?![a-z0-9])")
 
 
-def ai_agent_intent(text: str) -> bool:
-    """AI-agent product intent, not a human job title that contains 'agent'."""
+# An instruction to whoever builds ("use ... development agents to produce high-quality game assets") names OUR tools, not
+# what the product is. It is a sentence that opens by telling us to use something, and either says it is for producing the
+# deliverable itself, or names the builder's own agents. "Use an AI agent to answer our customers" stays a request.
+_TO_USE = re.compile(
+    r"^\W*(?:(?:please|also|you\s+(?:may|can|should)|feel\s+free\s+to)\s+)*(?:use|using|leverage|utili[sz]e|harness|employ)(?![a-z])"
+    r"|^\W*(?:(?:אפשר|מותר|תוכלו|כדאי)\s+)?(?:ל?השתמש|תשתמש|השתמשו|היעזר|תיעזר|להיעזר)")
+_FOR_THE_DELIVERABLE = re.compile(
+    r"(?<![a-z])to\s+(?:help\s+)?(?:produce|create|generate|build|develop|design|make|craft|deliver|achieve|ensure)\s+"
+    r"(?:(?!for\s)[\w\-]+[\s,]+){0,4}?(?:assets?|art|artwork|graphics|visuals?|animations?|sprites?|quality|code|"
+    r"(?:the|this)\s+(?:game|site|website|app|product))(?![a-z])"
+    r"|(?:כדי|על\s+מנת|בשביל)\s+ל(?:ייצר|יצור|הפיק|בנות|עצב|פתח)\s+(?:את\s+)?(?:ה)?"
+    r"(?:נכסים|גרפיקה|אנימציות|איורים|משחק|אתר|אפליקציה|קוד)")
+_BUILDERS_AGENTS = re.compile(r"(?<![a-z])(?:development|developer|coding|dev)\s+agents?(?![a-z])|סוכני\s+(?:פיתוח|קוד)")
+
+
+def _without_builder_instructions(text: str) -> str:
+    return " ".join(s for s in _SENTENCE.split(str(text).lower())
+                    if not (_TO_USE.search(s) and (_FOR_THE_DELIVERABLE.search(s) or _BUILDERS_AGENTS.search(s))))
+
+
+# "Efficient memory management" is how the program treats the machine's memory, not an agent that remembers.
+_MACHINE_MEMORY = re.compile(
+    r"(?<![a-z])(?<!term\s)(?<!term-)(?<!agent\s)(?<!conversation\s)(?:(?:gpu|ram|video|heap)\s+)?memory[\s\-]+"
+    r"(?:management|usage|use|footprint|leaks?|consumption|allocation|optimi[sz]ation|efficiency)(?![a-z])"
+    r"|(?<![a-z])(?:low|efficient|optimi[sz]ed)[\s\-]+memory(?![a-z])(?!\s+(?:of|about))"
+    r"|ניהול\s+(?:ה)?זיכרון|(?:צריכת|שימוש\s+ב)\s*-?זיכרון")
+
+
+def without_machine_memory(text: str) -> str:
+    return _MACHINE_MEMORY.sub(" ", str(text).lower())
+
+
+# A game's own maps (a screen the player picks a world on) and a site's map are no maps integration. In a game, "map" is the
+# game's own unless the request also speaks of the real world.
+_DRAWN_MAP = re.compile(
+    r"(?<![a-z])(?:(?:world|level|stage|chapter|zone|mission|quest)[\s\-]+(?:selection|select)|selection|select|level|stage|"
+    r"over[\s\-]*world|mini|treasure|site|road|heat|texture|tile|normal|mind|bit)[\s\-]*maps?(?![a-z])"
+    r"|(?<![a-z])maps?[\s\-]+(?:selection|select)(?:[\s\-]+screen)?(?![a-z])"
+    r"|(?<![a-z])maps?\s+of\s+(?:the\s+)?(?:levels?|stages?|worlds|game)(?![a-z])"
+    r"|מפ(?:ה|ת)\s+(?:ה)?(?:עולם|עולמות|שלבים|משחק|בחירה|בחירת|אתר|אוצר)")
+_REAL_WORLD = re.compile(
+    r"(?<![a-z])(?:gps|google\s+maps?|mapbox|openstreetmap|geo[\s\-]*location|location|address|directions|navigat\w+|waze|"
+    r"real[\s\-]+world\s+maps?)(?![a-z])|מיקום|ניווט|כתובת|הגעה|גוגל\s+מפ")
+
+
+def map_intent(text: str) -> bool:
+    """A real map of real places, not a screen the product draws."""
+    from .intake.families import is_game_request
     low = " ".join(str(text).lower().split())
+    rest = _DRAWN_MAP.sub(" ", low)
+    if not has_term(rest, "gps", "map", "maps", "מפה", "מפות"):
+        return False
+    return bool(_REAL_WORLD.search(rest)) or not is_game_request(low)
+
+
+def ai_agent_intent(text: str) -> bool:
+    """AI-agent product intent: not a human job title that contains 'agent', and not the agents we are told to build with."""
+    low = " ".join(_without_builder_instructions(text).split())
     if has_term(low, "ai agent", "ai assistant", "voice assistant", "virtual assistant", "assistant bot", "agentic", "autonomous agent", "chatbot",
                 "סוכן ai", "עוזר ai"):
         return True

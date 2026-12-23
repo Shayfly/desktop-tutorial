@@ -1,0 +1,113 @@
+{
+ "pr": "brief-false-capabilities",
+ "sha256": [
+  "tests/test_brief_false_capabilities.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the instruction to use development agents is read as an AI-agent product again",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "low = \" \".join(_without_builder_instructions(text).split())",
+     "new": "low = \" \".join(str(text).lower().split())"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_instruction_to_use_development_agents",
+    "test_the_whole_brief"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "'memory management' is agent memory again",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "self._has_any(without_machine_memory(low), \"memory\"",
+     "new": "self._has_any(low, \"memory\""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_technical_memory_management"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a game's own map is a maps integration again",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "return bool(_REAL_WORLD.search(rest)) or not is_game_request(low)",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_game_screen_map"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a mobile browser is an Android app again",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "low = \" \".join(without_screen_words(text).split())",
+     "new": "low = \" \".join(str(text).lower().split())"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_mobile_browser_is_a_screen",
+    "test_the_whole_brief"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a desktop browser is a desktop program again",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "self._has_any(without_screen_words(low), \"desktop\"",
+     "new": "self._has_any(low, \"desktop\""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_mobile_browser_is_a_screen"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the blocked message calls an Android app 'an extra capability' again",
+   "mutations": [
+    {
+     "file": "omni_prod/build_readiness.py",
+     "old": "    'target.android.source': ('אפליקציית אנדרואיד', 'an Android app'),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_every_registry_key_has_customer_words",
+    "test_the_message"
+   ]
+  }
+ ]
+}

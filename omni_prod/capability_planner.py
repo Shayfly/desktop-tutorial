@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from .a4 import ITEM_PURPOSE
 from .capabilities import CapabilityPlan, CapabilityRequirement
 from .capability_registry import CapabilityRegistry
-from .intent_terms import ai_agent_intent, has_term
+from .intent_terms import ai_agent_intent, has_term, without_machine_memory, without_screen_words
 from .media_pipeline import AssetKind, is_default_hero
 
 
@@ -771,12 +771,12 @@ class CapabilityPlanner:
             add("target.backend", "backend/API target")
         if self._has_any(low, "database", "postgres", "mysql", "sqlite", "db", "מסד נתונים"):
             add("target.database", "database target")
-        if self._has_any(low, "desktop", "windows app", "mac app", "electron", "תוכנת מחשב"):
+        if self._has_any(without_screen_words(low), "desktop", "windows app", "mac app", "electron", "תוכנת מחשב"):
             add("target.desktop.source", "desktop product target")
         if ai_agent_intent(low):
             add("target.agent", "AI agent product target")
             add("ai.agent.tools", "agent tool execution")
-            if self._has_any(low, "memory", "persistent context", "long-term memory", "זיכרון"):
+            if self._has_any(without_machine_memory(low), "memory", "persistent context", "long-term memory", "זיכרון"):
                 add("ai.agent.memory", "agent persistent memory")
             add("ai.agent.eval", "agent evaluation", required=False)
         if self._has_any(low, "automation", "workflow", "zapier", "אוטומציה", "תהליך אוטומטי"):
