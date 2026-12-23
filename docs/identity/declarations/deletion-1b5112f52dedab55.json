@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_plan_drives_build_pg.py",
+ "deleted_sha256": "388bbbb5048fdb095e81e961fb54eee2a242a554be746a982e9f9f720232b9a3",
+ "reason": "The helper work() gains the optional argument rounds; the default, 6, is the old behaviour. No assertion is removed.",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: signed only after a separate reviewer has checked it"
+}
