@@ -61,6 +61,7 @@ POST_TIMEOUT, GET_TIMEOUT = 600, 120
 # only id of the clip, and a finished file that is paid for is worth one download. Both are ESTIMATES, not measured.
 POST_FLOOR, GET_FLOOR = 120, 60
 ALIVE_EVERY_S = 30                  # while bytes come, the caller is told at most this far apart
+BACKOFF_SLICE_S = 5                 # the longest a Stop waits inside the wait of a 429
 FILE_WAITS, FILE_WAIT_SECONDS = 30, 5.0
 
 
@@ -309,9 +310,20 @@ class GoogleVideoProvider:
 
     def _send_again_after(self, wait: float) -> None:
         deadline, clock, _tick, _may_buy = self._step_now()
-        why = self._why() or ('the time of this step ends before the request may be sent again' if deadline is not None and clock() + wait >= deadline else '')
+        why = self._why() or ('the time of this step ends before the request may be sent again' if deadline is not None and wait and clock() + wait >= deadline else '')
         if why:
-            raise NotSent(f'{why}: nothing was sent again')
+            raise NotSent(f'{why}: nothing was sent')
+
+    def _back_off(self, wait: float) -> None:
+        """The wait of a 429, in slices when there is a caller to ask: a Stop ends it within one slice."""
+        _deadline, _clock, tick, may_buy = self._step_now()
+        if tick is None and may_buy is None:
+            self.sleep(wait)
+            return
+        while wait > 0:
+            self.sleep(min(wait, BACKOFF_SLICE_S))
+            wait -= BACKOFF_SLICE_S
+            self._send_again_after(0)
 
     def _read(self, response, limit: int, timeout: float, method: str) -> bytes:
         """The whole answer within `timeout` seconds IN ALL (a socket timeout is per read: a trickle never ends it)."""
@@ -399,6 +411,7 @@ class GoogleVideoProvider:
         body = self._body(plan)
         attempt, waited = 0, 0.0
         while True:
+            self._send_again_after(0)           # before EVERY send, the first and each repeat: the caller's Stop and its time
             if not external_spend_enabled(self.env):
                 raise ModelPolicyViolation(SPEND_DISABLED)
             attempt += 1
@@ -408,7 +421,6 @@ class GoogleVideoProvider:
                 said = self._said(exc)
                 if exc.code == 400 and 'background' in said.lower() and 'background' in body:
                     del body['background']
-                    self._send_again_after(0)
                     continue
                 if exc.code == 429:
                     after = ip.parse_retry_after_seconds(exc.headers.get('Retry-After') if exc.headers else None)
@@ -417,8 +429,7 @@ class GoogleVideoProvider:
                         raise ip.ProviderRateLimited(f'Google {self.kind} rate limited (HTTP 429: quota) after {attempt} tries. {said}'.strip(),
                                                      retry_after_seconds=after) from None
                     self._send_again_after(wait)
-                    self.sleep(wait)
-                    self._send_again_after(0)
+                    self._back_off(wait)
                     waited += wait
                     continue
                 # 408, 409 and 425: the request may have been taken, so they are not a definite refusal

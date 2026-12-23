@@ -4,6 +4,7 @@ a model step, a check round and a wait for Google move it, so 90 minutes run in 
 tests/negative_controls/game_free_motion.json."""
 import concurrent.futures
 import dataclasses
+import threading
 import time
 from types import SimpleNamespace
 
@@ -22,12 +23,20 @@ from tests.test_game_motion import FakeVideo, art_of, mp4_of, walking
 from tests.test_google_video import A as FRAME, Durable, desk, google  # noqa: F401 -- `google` is the fixture: the local server that answers as Google does
 
 CHECKS_S = 180          # one round of checks in the simulation
+PARALLEL = 3            # draw_videos' own default
 
 
 class Clock:
     def __init__(self):
         self.t = 1000.0
-        self.patience = 0.05          # real seconds a wait is given before the simulated time passes
+        self.patience = 20.0          # real seconds a wait is given, at the most, before the simulated time passes
+        self.parked: dict = {}        # thread -> how often it slept waiting for Google, since the last wait began
+
+    def park(self, seconds=0.0):
+        """studio.sleep: this thread has read the provider at the present time and waits for it."""
+        me = threading.get_ident()
+        self.parked[me] = self.parked.get(me, 0) + 1
+        time.sleep(0.002)
 
     def __call__(self):
         return self.t
@@ -39,8 +48,16 @@ def clock(monkeypatch):
     now, real = Clock(), concurrent.futures.wait
 
     def waiting(fs, timeout=None, return_when=concurrent.futures.ALL_COMPLETED):
-        done, late = real(fs, timeout=None if timeout is None else min(timeout, now.patience), return_when=return_when)
-        if not done and timeout is not None:
+        if timeout is None:
+            return real(fs, timeout=None, return_when=return_when)
+        # Time passes only when every working thread is waiting for Google (it has slept twice: one whole read at this time), never because the machine is slow.
+        now.parked.clear()
+        end = time.monotonic() + now.patience
+        while True:
+            done, late = real(fs, timeout=0.01, return_when=return_when)
+            if done or time.monotonic() >= end or sum(1 for n in list(now.parked.values()) if n >= 2) >= min(PARALLEL, len(late)):
+                break
+        if not done:
             now.t += timeout
         return done, late
     monkeypatch.setattr(concurrent.futures, 'wait', waiting)
@@ -50,7 +67,7 @@ def clock(monkeypatch):
 
 def studio_of(google, clock, journal):
     google.video = mp4_of(walking())
-    return dataclasses.replace(desk(google, inner=journal), clock=clock, sleep=lambda s: time.sleep(0.002))
+    return dataclasses.replace(desk(google, inner=journal), clock=clock, sleep=clock.park)
 
 
 HANGING = ['in_progress'] * 10 ** 6
@@ -117,7 +134,6 @@ def test_a_provider_that_never_answers_leaves_the_build_inside_its_90_minutes_an
     google.statuses, journal = list(HANGING), Durable()
     studio, checks = studio_of(google, clock, journal), AlwaysFails(clock)
     model = Model(clock, minutes * 60)
-    clock.patience = 0.3                                                             # a status read of a loaded machine is not simulated time
     engine, control, _ = owner_build(clock, model, studio, checks)
     result = engine.build('a space courier game')                                    # no BuildDeadline: the game is delivered
     assert control.elapsed() < OWNER_BUILD_CEILING_SECONDS and model.calls >= 3 and checks.rounds >= 3, (control.elapsed(), model.calls)
@@ -317,3 +333,52 @@ def test_a_clip_the_step_left_behind_is_not_asked_about_again(google, clock):
     before = len(google.seen)
     time.sleep(0.2)
     assert len(google.seen) == before, len(google.seen) - before
+
+
+# ---- the delta review of 3af025ffa ------------------------------------------------------------------------------------------------
+def test_a_stop_during_a_long_429_wait_ends_the_wait_and_nothing_is_sent(google, clock):
+    journal = Durable()
+    studio = studio_of(google, clock, journal)
+    google.posts = [(429, {'error': {'code': 429, 'message': 'quota'}}, [('Retry-After', '40')])]
+    jobs, slept = Jobs(), []
+    control = BuildControl.owner_staged(jobs, 'b1', clock=clock)
+
+    def sleeping(seconds):
+        slept.append(seconds)
+        jobs.stop = True
+    studio.provider.sleep = sleeping
+    with pytest.raises(BuildCancelled):
+        GM.draw_videos(studio, art_of(('pilot', 'hero'), stages=0), looks={}, backgrounds=[], parallel=1, stop=control.checkpoint)
+    time.sleep(0.2)
+    assert slept == [5] and len(google.paid()) == 1 and journal._rows == {}, (slept, len(google.paid()))
+
+
+def test_nothing_is_sent_when_the_stop_came_between_the_check_and_the_request(google, clock):
+    studio, asked = studio_of(google, clock, Durable()), []
+    with pytest.raises(GV.VideoError) as e:
+        one_clip(studio, may_buy=lambda: asked.append(1) or ('the time is used up' if len(asked) > 1 else ''))
+    assert e.value.code == 'held' and google.paid() == []
+
+
+def test_a_paid_request_with_no_answer_when_the_time_ends_is_collected_by_a_later_round(google, clock):
+    journal, answer_now = Durable(), threading.Event()
+    studio = studio_of(google, clock, journal)
+
+    def urlopen(req, timeout=None):
+        if req.get_method() == 'POST':
+            answer_now.wait(30)
+        return google.urlopen(req, timeout)
+    studio.provider.urlopen = urlopen
+    art = art_of(('pilot', 'hero'), stages=0)
+    clock.patience = 0.05                                             # the request hangs: no thread will ever wait for Google
+    GM.draw_videos(studio, art, looks={}, backgrounds=[], parallel=1)
+    GM.draw_videos(studio, art, looks={}, backgrounds=[], parallel=1)          # the next round, the answer still not there
+    assert not art.video_done, art.video_done                                       # nothing is decided about a clip that may be paid
+    answer_now.set()
+    for _ in range(500):
+        if any(row[0] if isinstance(row, tuple) else getattr(row, 'provider_task_id', None) for row in list(journal._rows.values())):
+            break
+        time.sleep(0.01)
+    clock.patience = 20.0
+    GM.draw_videos(studio, art, looks={}, backgrounds=[], parallel=1)
+    assert len(google.paid()) == 1 and len(art.motions['pilot']) == 1, (len(google.paid()), art.motions, art.report['motions_failed'][:2])

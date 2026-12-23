@@ -799,6 +799,12 @@ def counted(art: ArtResult, provider, build_id: str) -> int:
         return len(_used(art, provider, build_id)) + art.extra
 
 
+def paid_sprites(art: ArtResult, provider, build_id: str) -> set:
+    """The sprite roles this build already asked (the journal's, so also after a restart): they hold their slots and are never planned out."""
+    with art.lock:
+        return {r[len('sprite-'):] for r in _used(art, provider, build_id) if r.startswith('sprite-')}
+
+
 def _take_slot(art: ArtResult, provider, build_id: str, role: str) -> bool:
     """A slot for `role` (its key role: 'hero', 'stage-2', 'sprite-bat'), taken BEFORE anything is sent. True when the role already counts (reused,
     not counted twice) or the cap has room; False: the role is NOT asked and the caller says why."""
@@ -881,12 +887,13 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             continue
         todo.append(s)
     # room is booked in the planner's order (who matters most first), a walk's two pictures together
-    ranked = sorted(todo, key=lambda s: PLAN_ORDER.index(s['kind']) if s['kind'] in PLAN_ORDER else len(PLAN_ORDER))
+    paid = paid_sprites(art, provider, build_id) if art.char_room is not None else set()          # what this build already asked takes its room first
+    ranked = sorted(todo, key=lambda s: (s['role'] not in paid, PLAN_ORDER.index(s['kind']) if s['kind'] in PLAN_ORDER else len(PLAN_ORDER)))
     unfit = {s['role'] for s in ranked if not _book_room(art, provider, build_id, f"sprite-{s['role']}", chars_of(MAX_SPRITE_BYTES))}
     for half, other in (('-walk-a', '-walk-b'), ('-walk-b', '-walk-a')):
         for role in [r for r in unfit if r.endswith(half)]:
             partner = role[:-len(half)] + other
-            if any(s['role'] == partner for s in todo):
+            if any(s['role'] == partner for s in todo) and partner not in paid:
                 unfit.add(partner)
                 art.booked.pop(f'sprite-{partner}', None)
     for s in [s for s in todo if s['role'] in unfit]:

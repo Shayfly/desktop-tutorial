@@ -13,12 +13,13 @@ from PIL import Image
 from omni_prod import game_motion as GM
 from omni_prod import game_studio_art as GA
 from omni_prod.game_free import builder as B
+from omni_prod.memory_adapters import MemoryArtifactStore
 from omni_prod.remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositoryExecutor
 from omni_prod.repository_assets import decode
 from omni_prod.sandbox_request_policy import validate_snapshot
 from omni_prod.workspace import PostgresProjectWorkspace as Workspace
 from tests.test_game_free_edit import CHANGED, MINIMAL, Gateway, answer
-from tests.test_game_free_sprites import Transport, provider
+from tests.test_game_free_sprites import Durable, Transport, provider
 from tests.test_game_motion import FakeVideo, mp4_of, scene
 from tests.test_game_repo_size import _Runner
 
@@ -88,10 +89,10 @@ def the_answer(code=MINIMAL, others=OTHERS, extra=()):
     return {**answer(code), 'sprites': sprites, 'backgrounds': ['a flag waves'] * 5}
 
 
-def build(*answers, failures=0):
+def build(*answers, failures=0, journal=None, store=None):
     """The owner's free game through the engine; returns (engine, result, transport, runner)."""
     transport, runner = Transport(), _Runner(failures)
-    plan = GA.ArtPlan(provider(transport), lambda x: x, video='studio', ready_hero=(padded(hero_on_green(), GA.MAX_IMAGE_BYTES), 'image/png'))
+    plan = GA.ArtPlan(provider(transport, journal=journal, store=store), lambda x: x, video='studio', ready_hero=(padded(hero_on_green(), GA.MAX_IMAGE_BYTES), 'image/png'))
     sandbox = RemoteSandboxRepositoryExecutor(RemoteSandboxConfig('http://runner', 'x' * 32), urlopen=runner)
     engine = B.free_game_engine(Gateway(*answers), build_id='bld_1', owner=True, sandbox=sandbox, art_plan=plan,
                                 verification=lambda attach: attach(types.SimpleNamespace()))
@@ -174,3 +175,33 @@ def test_a_walk_is_cut_whole_and_a_sheet_that_does_not_fit_is_not_asked():
     assert len(transport.calls) == 1 and set(art.sprites) == {'pilot'} and {c['role'] for c in art.report['size_cut']} == {'pilot-walk-a', 'pilot-walk-b'}
     GA.draw_sheets(provider(transport), art, build_id='b1')
     assert len(transport.calls) == 1 and len(art.report['sheets_failed']) == 2 and all('no room left' in f['reason'] for f in art.report['sheets_failed'])
+
+
+def test_a_build_that_starts_again_keeps_the_pictures_it_paid_for_and_buys_none_again(full_size):
+    """The worker died and the build starts again from the spec checkpoint: the same build, the same journal and store."""
+    journal, store = Durable(), MemoryArtifactStore()
+    first_engine, first, sent, _ = build(the_answer(), journal=journal, store=store)
+    assert len(sent.calls) == 39 and len(clips(first.repository)) == 42
+    again_engine, again, resent, _ = build(the_answer(), journal=journal, store=store)
+    assert again.status == 'ready' and resent.calls == []          # zero re-buys
+    assert sorted(pictures(again.repository)) == sorted(pictures(first.repository)) and len(clips(again.repository)) == 42
+    assert not again_engine.game_state.dropped
+
+
+def test_a_game_built_over_the_ceiling_can_still_be_edited(full_size, monkeypatch):
+    from omni_prod.game_free import edit as E
+    _, result, _, _ = build(the_answer())
+    size = sum(map(len, result.repository.values()))
+    assert size > 8_000_000
+    monkeypatch.setenv(FLAG, 'off')
+    seen = []
+    monkeypatch.setattr(E.AutonomousProductEngine, 'build', lambda self, prompt: seen.append(self.max_repo_chars) or (_ for _ in ()).throw(Stop()))
+    engine = E.FreeGameEditEngine(Gateway(), modification_id='m1', verification=lambda attach: types.SimpleNamespace(), owner=True,
+                                  quality_fn=None, security_fn=None, rights_engine=None)
+    with pytest.raises(Stop):
+        engine.propose(spec=types.SimpleNamespace(summary='a game'), repository=dict(result.repository), followup='make it faster')
+    assert seen == [size + GM.RESERVE_CHARS]
+
+
+class Stop(Exception):
+    pass

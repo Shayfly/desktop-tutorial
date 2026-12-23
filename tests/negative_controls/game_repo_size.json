@@ -112,6 +112,11 @@
      "file": "omni_prod/game_free/edit.py",
      "old": "        engine.max_repo_chars = repo_chars(state.owner)\n",
      "new": ""
+    },
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "        if state.owner:          # a game of his",
+     "new": "        if False:          # a game of his"
     }
    ],
    "targets": [

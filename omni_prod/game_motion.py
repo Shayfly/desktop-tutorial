@@ -806,7 +806,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             if exc.code == 'cap':
                 with lock:
                     capped['cap'] = f'{exc.code}: {exc.reason}'
-            return job, {'cap': 'cap', 'held': 'skipped'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
+            return job, {'cap': 'cap', 'held': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 

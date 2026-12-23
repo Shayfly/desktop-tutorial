@@ -166,6 +166,9 @@ class FreeGameEditEngine:
             executor=executor, max_repair_rounds=self.max_repair_rounds, repair_ceiling=max(3, self.max_repair_rounds))
         engine.no_progress_retries = 1
         engine.max_repo_chars = repo_chars(state.owner)
+        if state.owner:          # a game of his that was built under a higher ceiling (OMNI_GAME_REPO_CHARS since turned off) stays editable
+            from ..game_motion import RESERVE_CHARS
+            engine.max_repo_chars = max(engine.max_repo_chars, sum(map(len, repository.values())) + RESERVE_CHARS)
         engine.game_state = state
         probe.core = engine
         self.executor, self.state = executor, state

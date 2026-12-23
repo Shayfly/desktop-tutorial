@@ -1412,6 +1412,91 @@
    "expect_failed": [
     "test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceiling"
    ]
+  },
+  {
+   "id": "GV95",
+   "what": "a request is sent without asking the Stop and the time first",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            self._send_again_after(0)           # before EVERY send, the first and each repeat: the caller's Stop and its time",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_nothing_is_sent_when_the_stop_came_between_the_check_and_the_request"
+   ],
+   "expect_failed": [
+    "test_nothing_is_sent_when_the_stop_came_between_the_check_and_the_request"
+   ]
+  },
+  {
+   "id": "GV96",
+   "what": "the wait of a 429 sleeps to its end whatever the Stop says",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "                    self._back_off(wait)",
+     "new": "                    self.sleep(wait)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_stop_during_a_long_429_wait_ends_the_wait_and_nothing_is_sent"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_a_long_429_wait_ends_the_wait_and_nothing_is_sent"
+   ]
+  },
+  {
+   "id": "GV97",
+   "what": "a paid request with no answer yet is written off: its clip is never collected",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "'unknown_outcome': 'timeout', ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_paid_request_with_no_answer_when_the_time_ends_is_collected_by_a_later_round"
+   ],
+   "expect_failed": [
+    "test_a_paid_request_with_no_answer_when_the_time_ends_is_collected_by_a_later_round"
+   ]
+  },
+  {
+   "id": "GV98",
+   "what": "a build that starts again plans out the pictures it already paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    keep = {x['role'] for x in cut_fresh} | decided | held",
+     "new": "    keep = {x['role'] for x in cut_fresh} | decided"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_a_build_that_starts_again_keeps_the_pictures_it_paid_for_and_buys_none_again"
+   ],
+   "expect_failed": [
+    "test_a_build_that_starts_again_keeps_the_pictures_it_paid_for_and_buys_none_again"
+   ]
+  },
+  {
+   "id": "GV99",
+   "what": "an edit of a game over the ceiling is refused after the paid model call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "        if state.owner:          # a game of his",
+     "new": "        if False:          # a game of his"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_a_game_built_over_the_ceiling_can_still_be_edited"
+   ],
+   "expect_failed": [
+    "test_a_game_built_over_the_ceiling_can_still_be_edited"
+   ]
   }
  ]
 }
