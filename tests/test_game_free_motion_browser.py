@@ -68,7 +68,7 @@ _SAMPLE = """(colors) => new Promise(res => { const cv = document.getElementById
     if (++n >= 30) { clearInterval(t); res(seen); } }, 55); })"""
 
 
-def run(html, files, colors, seconds_before=0):
+def run(html, files, colors, seconds_before=0, js=None):
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
@@ -89,7 +89,9 @@ def run(html, files, colors, seconds_before=0):
             pg.click('#screen-btn')
             if seconds_before:
                 pg.wait_for_timeout(int(seconds_before * 1000))
-            seen = pg.evaluate(_SAMPLE, [list(c) for c in colors])
+            seen = pg.evaluate(js or _SAMPLE, [list(c) for c in colors])
+            if js:
+                return seen
             return {int(k): v for k, v in seen.items()}, pg.evaluate('() => window.__studio.stats().art.sprites.roles.hero'), errors
         finally:
             browser.close()
@@ -214,3 +216,80 @@ class ALiveBackgroundThatPlaysIsDrawnInPlaceOfThePicture(unittest.TestCase):
         seen, _, errors = run(page(self.CODE, self.ART), files, [(0, 128, 255), (255, 0, 0)], seconds_before=1.0)
         self.assertGreater(seen.get(1, 0), 10, seen)           # the red video is on the canvas
         self.assertEqual(errors, [])
+
+
+def _moving_loop_mp4() -> bytes:
+    from tests.test_game_motion import mp4_of
+    n = 48
+    frames = []
+    for i in range(n):
+        im = Image.new('RGB', (320, 180), (0, 60, 160))
+        ImageDraw.Draw(im).rectangle((int(260 * abs(((i / n) * 2) % 2 - 1)), 20, int(260 * abs(((i / n) * 2) % 2 - 1)) + 50, 90), fill=(250, 220, 0))
+        frames.append(im)
+    return GM.platform_mp4(mp4_of(frames + [frames[0]], 24), seconds=2.0, label='test')
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AMovingLiveBackgroundDoesNotMakeTheProbeSeeAGameThatChangesByItself(unittest.TestCase):
+    """The probe replays a play twice and compares the canvas (free_probe: nondeterministic, input_ignored); a playing background must not be in the compared canvas (review of #905, blocker 1)."""
+    def test_two_replays_of_a_game_with_a_moving_live_background_give_the_same_picture(self):
+        from tests import test_game_free_browser as FB
+        code = FB.declared(FB.game(update='g.state.x += input.x * 3;', extra='controls: { pointer: "drag", move: "lr" },',
+                                    draw="var im = g.stage(0); if (im) c.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, 0, 0, g.W, g.H); c.fillStyle = g.theme.accent; c.fillRect(g.state.x, 100, 80, 80);"))
+        live = [] if __import__('os').environ.get('GV_NOLIVE') else ['assets/148ai-live-0.mp4']
+        art = {'stages': ['assets/148ai-stage-1.png'], 'live': live} if live else {'stages': ['assets/148ai-stage-1.png']}
+        files = {'assets/148ai-stage-1.png': still((0, 60, 160), (320, 180)), 'assets/148ai-live-0.mp4': _moving_loop_mp4()}
+        r = P.probe_html(assemble.build_page(code, title='t', lang='en', art=art), files=files, passes=('computer',), bot=False)
+        kinds = {f['kind'] for f in r['findings']}
+        self.assertFalse({'nondeterministic', 'input_ignored'} & kinds, r['findings'])
+
+
+_EXTENT = """(colors) => new Promise(res => { const cv = document.getElementById('game'), x = cv.getContext('2d'); setTimeout(() => {
+  const w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data, q = colors[0]; let lo = w, hi = -1;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4; if (Math.abs(d[k] - q[0]) < 30 && Math.abs(d[k + 1] - q[1]) < 30 && Math.abs(d[k + 2] - q[2]) < 30 && d[k + 3] > 20) { if (i < lo) lo = i; if (i > hi) hi = i; } }
+  res({ lo: lo, hi: hi, w: w }); }, 400); })"""
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheBodyAnchorOfAMotionIsWhereTheCharacterStands(unittest.TestCase):
+    def test_the_frame_is_drawn_with_its_body_point_at_the_characters_x(self):
+        def at(ax):
+            e = dict(entry('hit', 2, False), **({'ax': ax} if ax is not None else {}))
+            art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': e}}}
+            r = run(page(game('hit'), art=art), FILES, [HIT[1]], seconds_before=0.6, js=_EXTENT)
+            return (r['lo'] + r['hi']) / 2 / r['w']
+        body_at_the_left, mid, body_at_the_right = at(0.0), at(None), at(1.0)          # the body at the left of the frame: the frame lies to the right of the character
+        self.assertGreater(body_at_the_left, mid + 0.02, (body_at_the_left, mid, body_at_the_right))
+        self.assertLess(body_at_the_right, mid - 0.02, (body_at_the_left, mid, body_at_the_right))
+        self.assertAlmostEqual(mid, 0.5, delta=0.06)           # without an anchor the frame is centred as before
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
+    def test_motion_info_says_how_long_a_strike_is_and_when_it_lands(self):
+        hit = dict(entry('hit', 2, False), hit=1, fps=10)
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': hit}}}
+        check = ("var mi = g.motionInfo('hero', 'hit'); if (mi && mi.frames === 2 && mi.fps === 10 && mi.hit === 1 && Math.abs(mi.hitAt - 0.1) < 1e-9 && Math.abs(mi.seconds - 0.2) < 1e-9 && mi.loop === false && mi.own === true) "
+                 "{ c.fillStyle = '#ff0080'; c.fillRect(0, 0, g.W, g.H); } ")
+        code = game('hit').replace("c.fillRect(-10, -10, g.W + 20, g.H + 20);", "c.fillRect(-10, -10, g.W + 20, g.H + 20); " + check)
+        seen, _, errors = run(page(code, art=art), FILES, [(255, 0, 128)], seconds_before=0.3)
+        self.assertEqual(errors, [])
+        self.assertGreater(seen.get(0, 0), 10, seen)
+
+    def test_a_motion_started_again_with_since_plays_from_its_first_frame(self):
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': entry('hit', 2, False)}}}
+        again, _, _ = run(page(game('hit', extra=', since: g.time'), art=art), FILES, [HIT[0], HIT[1]], seconds_before=0.6)          # started again every frame: never past the first
+        once, _, _ = run(page(game('hit'), art=art), FILES, [HIT[0], HIT[1]], seconds_before=0.6)
+        self.assertEqual(again.get(1, 0), 0, again)
+        self.assertGreater(again.get(0, 0), 10, again)
+        self.assertGreater(once.get(1, 0), 10, once)           # without since it plays once and holds its last frame
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ABreathPlaysForwardAndBack(unittest.TestCase):
+    def test_a_ping_pong_strip_shows_its_middle_frames_twice_as_often_as_its_ends(self):
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'walk': dict(entry('walk', 4, True), pp=True)}}}
+        seen, _, errors = run(page(game('walk'), art=art), FILES, WALK, seconds_before=0)
+        self.assertEqual(errors, [])
+        ends, middle = seen.get(0, 0) + seen.get(3, 0), seen.get(1, 0) + seen.get(2, 0)
+        self.assertGreater(middle, 1.4 * ends, seen)

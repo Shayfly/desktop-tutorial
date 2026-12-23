@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_serve.py",
+ "deleted_sha256": "55bfdea3cda22edf4c1f7d5e7c402b2edbc4f2937044fb993833cb73fe21fdf3",
+ "reason": "game video, game_serve.py: the app.py text the platform writes (SERVER_APP) is extended with a send_head that answers a byte Range with 206 or 416 (a phone plays a video only through ranges); the lines of main's text that end it (the handler class and the server start) are rewritten around it. A request with no Range, or a Range that is not one bytes range, goes to http.server's own send_head as before (tests/test_game_serve_range.py, the real server and the real router).",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

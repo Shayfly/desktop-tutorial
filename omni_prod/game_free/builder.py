@@ -324,7 +324,22 @@ def _ensure_sprites(state: 'FreeState'):
                 state.art.report.setdefault('failed', []).append({'role': x['role'], 'kind': x['kind'], 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
 
 
-def _ensure_videos(state: 'FreeState'):
+def _photo_chars(state: 'FreeState') -> int:
+    """The characters the customer's pictures take in the repository (as _files carries them: re-encoded to at most 1024 px, in base64), counted before the first clip is bought."""
+    total = 0
+    for data, mime, _what in _kept_photos(state):
+        data, _mime = GA.strip_photo(data, mime)
+        total += -(-len(data) * 4 // 3) + 120
+    return total
+
+
+def _progress_of(gateway):
+    """The build's progress call (BuildControl.progress, set on the gateway by build_control.install), or a no-op: the art and video steps are long, and the progress window of the owner's build is 900 s."""
+    call = getattr(gateway, 'on_progress', None)
+    return call if callable(call) else (lambda: None)
+
+
+def _ensure_videos(state: 'FreeState', progress=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
@@ -333,7 +348,7 @@ def _ensure_videos(state: 'FreeState'):
     plan = state.art_plan
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent)
+                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress)
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         import logging
         logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
@@ -520,11 +535,13 @@ class FreeGenerator:
     def generate(self, spec: ProductSpec) -> tuple:
         _check_flags(self.state)
         _ensure_art(self.state)
+        _progress_of(self.gateway)()          # the pictures are drawn: something moved (the progress window of the owner's build is 900 s)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
         _ensure_sprites(self.state)
+        _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
-        _ensure_videos(self.state)
+        _ensure_videos(self.state, _progress_of(self.gateway))
         return _patch(self.state, got)
 
 
@@ -555,7 +572,7 @@ class FreeRepairer:
             return _patch(self.state, got)
         _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
         _stop_on_art_failure(self.state)
-        _ensure_videos(self.state)
+        _ensure_videos(self.state, _progress_of(self.gateway))
         return _patch(self.state, got)
 
 
@@ -569,7 +586,18 @@ def _art_warning(state) -> str:
     photo = rep.get('photo') or {}
     if photo.get('reason'):
         parts.append(str(photo['reason'])[:160])
-    return ('GENERATED ART WARNING: the game was built without some of its generated art (' + '; '.join(parts) + ').') if parts else ''
+    text = ('GENERATED ART WARNING: the game was built without some of its generated art (' + '; '.join(parts) + ').') if parts else ''
+    video = rep.get('video') or {}
+    notes = [str(video[k])[:240] for k in ('blocked', 'error', 'not_asked_reason') if video.get(k)]
+    failed = len(rep.get('motions_failed', [])) + len(rep.get('live_failed', []))
+    caps = [str(x.get('reason')) for x in rep.get('motions_failed', []) + rep.get('live_failed', []) if str(x.get('reason')).startswith('cap')]
+    if caps:
+        notes.append('the spend cap of the build stopped the video step: ' + caps[0][:120])
+    if failed:
+        notes.append(f'{failed} motion(s) or live background(s) did not come back or were refused and are not in the game (the report lists each with its reason)')
+    if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
+        text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
+    return text
 
 
 class FreeProbeExecutor(GameProbeExecutor):
