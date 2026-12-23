@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_shard_cost_table.py",
+ "deleted_sha256": "0c5dd61f3b8a5ead5ea5aa4b9a367498d1cbd7dfd86e7196dfcc96dc3d52d1eb",
+ "reason": "The test that a split by size alone is unbalanced read the size of every test file, so almost any edit of a test file could fail it: 52 of 300 random edits did. It now uses twelve measured files written in the test, with the same limit of 1.3 (2.34 measured), and also checks that the measured seconds balance the same files (below 1.15). Nothing else is removed.",
+ "pr": "#936",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
