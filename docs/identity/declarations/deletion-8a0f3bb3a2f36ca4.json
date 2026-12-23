@@ -5,7 +5,7 @@
  "reason": "not_yet takes the list's name so the browser list reuses it (one reader of the not-yet-run lists, not a second); one return line changes to add the browser rule (browser_problems) to the problems list",
  "pr": "909",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head d005ebca (2026-12-23)."
 }
