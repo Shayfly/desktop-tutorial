@@ -43,6 +43,11 @@ def page(body='', script='', lang='he', direction='rtl'):
                           f'<body>{body}\n<script>\n{script}\n</script></body></html>'}
 
 
+def repairing(name):
+    """The path a check takes once it is declared `repairs: True`. No check is today."""
+    return mock.patch.dict(M.SKILL_CHECK_PROBES, {name: {**M.SKILL_CHECK_PROBES[name], 'repairs': True}})
+
+
 def not_judged(test, check, repository, request=NO_LOGIN):
     with test.assertRaises(C.NotJudged) as said:
         judge(check, repository, request)
@@ -86,15 +91,13 @@ class TheDeclaration(unittest.TestCase):
 
     def test_report_only_says_why(self):
         report_only = {n for n, d in M.SKILL_CHECK_PROBES.items() if not d['repairs']}
-        self.assertEqual(report_only, {'_second_send_open', '_data_states_missing', '_failed_answer_shown', '_failed_request_silent',
-                                       '_server_error_exposed', '_query_per_row', '_page_code_heavy', '_search_result_text',
-                                       '_business_data_missing'})
+        self.assertEqual(report_only, set(M.SKILL_CHECK_PROBES))       # none repairs until it is calibrated on real builds
         self.assertTrue(all(M.SKILL_CHECK_PROBES[n].get('why') for n in report_only))
 
 
 class UiStates(unittest.TestCase):
     SHOW = ("function say(text) {{\n  const b = document.getElementById('banner');\n  {first}\n  b.textContent = text;\n"
-            "  setTimeout(() => {{ {hide} }}, 3000);\n}}")
+            "  setTimeout(() => {{ {hide} }}, 3000);\n}}\nsave.addEventListener('click', () => say('נשמר'));")
 
     def test_the_library_defect_is_found_at_its_line(self):
         found = judge(C._message_never_returns, fixture_repository(feedback_bug=True))
@@ -112,7 +115,7 @@ class UiStates(unittest.TestCase):
 
     def test_shown_again_by_a_function_with_a_name(self):
         script = ("const banner = document.querySelector('#banner');\nfunction hide() { banner.style.display = 'none'; }\n"
-                  "function say(t) { %s banner.textContent = t; setTimeout(hide, 2500); }")
+                  "function say(t) { %s banner.textContent = t; setTimeout(hide, 2500); }\nf.onsubmit = () => { say('נשמר'); };")
         self.assertEqual(len(judge(C._message_never_returns, page('', script % ''))), 1)
         self.assertEqual(judge(C._message_never_returns, page('', script % "banner.style.display = 'block';")), [])
 
@@ -227,8 +230,9 @@ class RequestFidelity(unittest.TestCase):
         request = corpus.request_for(page(WORDS))
         embedded = page('<iframe src="https://www.google.com/maps/embed?pb=1"></iframe>\n<form action="https://www.paypal.com/pay"></form>')
         self.assertEqual([f.file for f in judge(C._excluded_integration_on_page, embedded, request)], ['index.html:4', 'index.html:3'])
-        link = page('<a href="https://maps.google.com/?q=haifa">ניווט</a>')
-        self.assertEqual(judge(C._excluded_integration_on_page, link, request), [])
+        for link in ('<a href="https://maps.google.com/?q=haifa">ניווט</a>', '<a href="https://www.paypal.com/donate/?id=1">תרומה</a>',
+                     '<a href="https://stripe.com/docs">איך זה עובד</a>', '<p>שלמו לנו בכתובת https://www.paypal.com/dana</p>'):
+            self.assertEqual(judge(C._excluded_integration_on_page, page(link), request), [])
         not_judged(self, C._excluded_integration_on_page, embedded)
 
 
@@ -355,7 +359,7 @@ def script(js, body='<div id="b"></div>'):
     return page(body, js)
 
 
-SAY = "function say(t) { const b = document.getElementById('b'); b.textContent = t; setTimeout(() => { b.hidden = true; }, 3000); }\n"
+SAY = "function say(t) { const b = document.getElementById('b'); b.textContent = t; setTimeout(() => { b.hidden = true; }, 3000); }\ndocument.addEventListener('click', () => say('נשמר'));\n"
 SERVER = ErrorResilience.SERVER
 
 
@@ -380,6 +384,40 @@ class OrdinaryProductsAreNotAccused(unittest.TestCase):
         for replaced in ("b.replaceWith(c);", "b.style['display'] = 'block';", "Object.assign(b.style, {display: 'block'});"):
             not_judged(self, C._message_never_returns, script(SAY + replaced))
 
+    def test_a_message_that_is_meant_to_be_seen_once(self):
+        alone = SAY.split('\n')[0] + '\n'
+        for name, js in {'a greeting': alone + "say('ברוכים הבאים');",
+                         'a greeting when the page is ready': alone + "addEventListener('DOMContentLoaded', () => { say('שלום'); });",
+                         'a flash the server wrote after a full post': alone + "(() => { const f = document.body.dataset.flash; if (f) say(f); })();"}.items():
+            with self.subTest(name):
+                self.assertEqual(judge(C._message_never_returns, script(js)), [])
+        for name, js in {'one answer': alone + "a.addEventListener('click', () => { a.disabled = true; say('נכון'); });",
+                         'a listener that runs once': alone + "a.addEventListener('click', () => say('נכון'), {once: true});",
+                         'jQuery prop': SAY + "$('#b').prop('hidden', false);", 'jQuery removeAttr': SAY + "$('#b').removeAttr('hidden');",
+                         'jQuery css': SAY + "$('#b').css('display', 'block');", 'jQuery css of an object': SAY + "$('#b').css({display: 'block'});",
+                         'a part the server sends': SAY + "async function f() { main.innerHTML = await (await fetch('/part')).text(); }"}.items():
+            with self.subTest(name):
+                not_judged(self, C._message_never_returns, script(js))
+        again = alone + "a.addEventListener('click', () => { a.disabled = true; say('נשמר'); a.disabled = false; });"
+        self.assertEqual(len(judge(C._message_never_returns, script(again))), 1)
+        far = alone + "async function save() { say('נשמר'); }"
+        self.assertEqual(len(judge(C._message_never_returns, script(far, '<div id="b"></div><button onclick="save()">שמור</button>'))), 1)
+
+    def test_a_server_whose_methods_are_wrapped_from_outside(self):
+        bare = SERVER.format(post='        self._body()')
+        self.assertEqual(len(judge(C._request_can_drop, {'app.py': bare})), 1)
+        mixin = 'class Safe:\n    def handle_one_request(self):\n        pass\n'
+        tries = '        try:\n            self._body()\n        except %s:\n            self.send_error(500)'
+        good = {'do_POST is wrapped': bare + 'H.do_POST = safe(H.do_POST)\n', 'wrapped in the class': bare + '    do_POST = safe(do_POST)\n',
+                'a setattr loop': bare + 'for n in ("do_GET", "do_POST"):\n    setattr(H, n, safe(getattr(H, n)))\n',
+                'a class decorator': bare.replace('class H(', '@safe\nclass H('),
+                'a mixin': mixin + bare.replace('class H(', 'class H(Safe, '), 'a class above it': bare + mixin + 'class App(Safe, H):\n    pass\n',
+                'a tuple of errors by name': 'ERRORS = (ValueError, KeyError)\n' + SERVER.format(post=tries % 'ERRORS'),
+                'json of a constant': SERVER.format(post='        json.loads("{}")')}
+        for name, source in good.items():
+            with self.subTest(name):
+                self.assertEqual(judge(C._request_can_drop, {'app.py': source}), [])
+
     def test_the_server(self):
         def server(post='        self._post()', extra='', name='do_POST'):
             return {'app.py': SERVER.format(post=post).replace('do_POST', name) + extra}
@@ -401,13 +439,29 @@ class OrdinaryProductsAreNotAccused(unittest.TestCase):
                 self.assertEqual(judge(C._request_can_drop, repository), [])
 
     def test_a_password_field_that_is_not_a_sign_in(self):
-        for label in ('סיסמת ה-Wi-Fi', 'API key'):
-            self.assertEqual(judge(C._excluded_sign_in_page, page(f'<form><label>{label} <input type="password"></label></form>')), [])
+        for label in ('סיסמת ה-Wi-Fi', 'API key', 'כניסה לרשת האורחים', 'התחברו לרשת האורחים', 'סיסמה להצפנת הקובץ'):
+            for field in ('<input type="password">', '<input type="password" autocomplete="new-password">'):
+                with self.subTest(label=label, field=field):
+                    self.assertEqual(judge(C._excluded_sign_in_page, page(f'<form><label>{label} {field}</label></form>')), [])
+
+    def test_an_old_sign_in_address_and_another_service_are_not_a_sign_in(self):
+        for name, source in {'sent home': 'def do_GET(self):\n    if self.path == "/login":\n        self.send_response(302)\n        self.send_header("Location", "/")\n',
+                             'refused': 'def do_GET(self):\n    if self.path in ("/login", "/admin"):\n        return self.send_error(404)\n',
+                             'another service': 'def token():\n    return post(API + "/login", KEY) or post("/login", KEY)\n'}.items():
+            with self.subTest(name):
+                self.assertEqual(judge(C._excluded_sign_in_route, {'app.py': source}), [])
+        for source in ('@app.post("/login")\ndef login():\n    session["u"] = 1\n    return redirect("/", 303)\n',
+                       'def do_POST(self):\n    if self.path == "/login":\n        self.set_cookie()\n        self.send_response(303)\n'):
+            self.assertEqual(len(judge(C._excluded_sign_in_route, {'app.py': source})), 1)
 
     def test_a_request_that_gives_the_owner_a_private_area_is_not_judged(self):
         for request in ('תורים למספרה. הלקוחות קובעים בלי התחברות, ובעל המספרה רואה את התורים באזור ניהול.',
                         'Customers book without login; the owner has a private dashboard.',
-                        'אתר בלי התחברות, עם טופס יצירת קשר שהפניות ממנו נשמרות.'):
+                        'אתר בלי התחברות, עם טופס יצירת קשר שהפניות ממנו נשמרות.',
+                        'תורים בלי התחברות ללקוחות. המנהלת רואה את כל התורים עם קוד.', 'רשימת מלאי בלי הרשמה, רק אני נכנס, עם קוד אישי.',
+                        'Orders without login. The back office opens with a PIN.',
+                        'אתר בלי התחברות\n--- Approved project brief (binding; fingerprint 0123456789abcdef) ---\n'
+                        'Sign-in: NONE. Do not add login, sessions, or accounts.\nFeatures: אזור ניהול עם סיסמה לבעלת העסק\n'):
             for check in (C._excluded_sign_in_page, C._excluded_sign_in_route):
                 with self.subTest(request=request, check=check.__name__):
                     not_judged(self, check, {'app.py': 'R = "/login"\n', **page(RequestFidelity.FORM)}, request)
@@ -415,7 +469,8 @@ class OrdinaryProductsAreNotAccused(unittest.TestCase):
     def test_the_language_said_in_the_request_or_in_the_brief(self):
         english = page('<main><p>' + 'Small group classes with a certified trainer. ' * 8 + '</p></main>')
         for request in ('אתר בגרמנית לסוכנות נסיעות', 'אתר באיטלקית למסעדה', 'موقع باللغة العبرية لمحل', 'موقع باللغة الانجليزية لمكتب',
-                        'أريد موقع بالعبري لعيادة', 'אתר לתיירים, בשפה שלהם'):
+                        'أريد موقع بالعبري لعيادة', 'אתר לתיירים, בשפה שלהם', 'אתר אנגלי לסטודיו', 'אתר לסטודיו, לשוק האמריקאי',
+                        'אתר לסטודיו ב-EN', 'אתר לסטודיו, הכול בלועזית', 'אתר לסטודיו עם כפתור EN/HE'):
             with self.subTest(request):
                 not_judged(self, C._page_in_another_language, english, request)
         brief = NO_LOGIN + '\n--- Approved project brief (binding; fingerprint 0123456789abcdef) ---\nLanguage: %s; dates shown as DD/MM/YYYY.\n'
@@ -424,6 +479,9 @@ class OrdinaryProductsAreNotAccused(unittest.TestCase):
         self.assertEqual(len(judge(C._page_in_another_language, english, brief % 'Hebrew, right-to-left')), 1)
         sheet = page(f'<main><p>{WORDS[:150]}</p><pre>' + 'git commit --amend --no-edit\n' * 30 + '</pre><p>' + WORDS + '</p></main>')
         self.assertEqual(judge(C._page_in_another_language, sheet), [])
+        records = page('<main><h1>חנות התקליטים של דנה ביפו</h1><p>תקליטים חדשים ומשומשים, משלוח לכל הארץ</p><ul>'
+                       + '<li>The Velvet Underground and Nico, Kind of Blue, Blue Train</li>' * 12 + '</ul></main>')
+        self.assertEqual(judge(C._page_in_another_language, records), [])
         half = page('<main><p>' + WORDS[:160] + ' ' + 'Reformer Cadillac Barrel ' * 9 + '</p></main>')
         self.assertEqual(judge(C._page_in_another_language, half), [])
 
@@ -442,11 +500,12 @@ class OrdinaryProductsAreNotAccused(unittest.TestCase):
 
     def test_a_long_list_of_findings_is_cut_and_counted(self):
         names = [f'do_{n}' for n in ('GET', 'POST', 'PUT', 'PATCH', 'DELETE')]
-        methods = ''.join(f'    def {n}(self):\n        json.loads("{n}")\n' for n in names)
+        methods = ''.join(f'    def {n}(self):\n        json.loads(self.rfile.read(9))\n' for n in names)
         source = 'import json\nfrom http.server import BaseHTTPRequestHandler\n' + ''.join(
             f'class H{i}(BaseHTTPRequestHandler):\n{methods}' for i in range(2))
-        found, records = C.run(replace(SKILLS['skill.error_resilience'], owner_checks=(C._request_can_drop,)), {'app.py': source},
-                               {'skill_checks': 'repair'})
+        with repairing('_request_can_drop'):
+            found, records = C.run(replace(SKILLS['skill.error_resilience'], owner_checks=(C._request_can_drop,)), {'app.py': source},
+                                   {'skill_checks': 'repair'})
         self.assertEqual((len(found), records[0]['findings'], records[0]['blocking']), (6, 10, 6))
 
 
@@ -476,9 +535,13 @@ class TheRecord(unittest.TestCase):
 
     def test_report_never_blocks_and_repair_blocks_only_what_is_declared(self):
         bug = fixture_repository(feedback_bug=True)
-        found, _ = self.run_skill(bug, *C.UI_STATES, mode='report')
+        with repairing('_message_never_returns'):
+            found, _ = self.run_skill(bug, *C.UI_STATES, mode='report')
         self.assertEqual({f.severity for f in found}, {'advisory'})
-        found, evidence = self.run_skill(bug, *C.UI_STATES)
+        found, _ = self.run_skill(bug, *C.UI_STATES)
+        self.assertEqual({f.severity for f in found}, {'advisory'})           # as declared today, `repair` acts as `report`
+        with repairing('_message_never_returns'):
+            found, evidence = self.run_skill(bug, *C.UI_STATES)
         self.assertEqual({f.probe for f in found if f.severity == 'blocking'}, {'_message_never_returns'})
         self.assertTrue({'_second_send_open', '_data_states_missing'} <= {f.probe for f in found})
         self.assertEqual(evidence[0]['status'], 'STATIC_CHECKS_COMPLETED')
@@ -508,7 +571,7 @@ class TheBuild(unittest.TestCase):
     @staticmethod
     def with_banner(first):
         script = ("function say(t) { const b = document.getElementById('banner'); " + first + " b.textContent = t; "
-                  "setTimeout(() => { b.style.display = 'none'; }, 3000); }\n")
+                  "setTimeout(() => { b.style.display = 'none'; }, 3000); }\ndocument.addEventListener('click', () => say('נשמר'));\n")
         return changed("loadShifts();\n</script>", "loadShifts();\n" + script + "</script>")
 
     def failures(self, rep):
@@ -518,7 +581,8 @@ class TheBuild(unittest.TestCase):
         broken, good = self.with_banner(''), self.with_banner("b.style.display = '';")
         e, rep, installed = engine(broken, good, value='repair')
         self.assertEqual(installed, 'repair')
-        result = e.build(APP)
+        with repairing('_message_never_returns'):
+            result = e.build(APP)
         self.assertEqual((result.status, result.repair_rounds), ('ready', 1))
         sent = json.dumps(self.failures(rep), ensure_ascii=False)
         self.assertIn('skill.ui_states', sent)
@@ -532,9 +596,14 @@ class TheBuild(unittest.TestCase):
         by_round = [{f['probe'] for f in r['findings'] if f['skill'] == 'skill.ui_states'} for r in e.executor.reviews]
         self.assertEqual(by_round, [{'_message_never_returns', '_second_send_open'}, {'_second_send_open'}])
 
+    def test_as_declared_today_no_check_asks_for_a_repair(self):
+        e, rep, _ = engine(self.with_banner(''), app(), value='repair')
+        self.assertEqual((e.build(APP).repair_rounds, self.failures(rep)), (0, []))
+
     def test_in_report_no_repair_is_asked_for(self):
         e, rep, _ = engine(self.with_banner(''), app(), value='report')
-        result = e.build(APP)
+        with repairing('_message_never_returns'):
+            result = e.build(APP)
         self.assertEqual((result.status, result.repair_rounds, self.failures(rep)), ('ready', 0, []))
         self.assertIn('_message_never_returns', {f['probe'] for f in e.executor.reviews[0]['findings']})
 
@@ -614,7 +683,8 @@ class OnTheRealFixtures(unittest.TestCase):
                                    'browser_fixture named', 'browser_fixture BUG', 'consistency good'},
         '_request_can_drop': {'browser_fixture good', 'browser_fixture persistent', 'browser_fixture named', 'browser_fixture BUG',
                               't8 bookings', 'behaviour app'},
-        '_excluded_sign_in_page': {'unit/secrets_assignment/fixtures/ok/ok2.html', '148AI console', '148AI ui'},
+        # '148AI ui' has a sign-up form and is not found: its only sign is new-password, which a Wi-Fi or an encryption page has too
+        '_excluded_sign_in_page': {'unit/secrets_assignment/fixtures/ok/ok2.html', '148AI console'},
         '_server_error_exposed': set(), '_excluded_sign_in_route': set(), '_page_in_another_language': set(),
         '_excluded_integration_on_page': set(),
         # one product of the corpus has a SELECT: the platform's own code is the larger sample (test_the_platforms_own_queries)
