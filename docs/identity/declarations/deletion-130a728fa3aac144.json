@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "4e8f2d73feda6afdb1e2ca3f1e7ba9b907ee029a46a64c4da9274069b5a30550",
+ "reason": "The three sentences about a missing picture or logo say a new build instead of a change request, in three languages; the action after a page design ceiling is a retry; the Arabic error table gets one more entry on its line",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waiting for the owner"
+}

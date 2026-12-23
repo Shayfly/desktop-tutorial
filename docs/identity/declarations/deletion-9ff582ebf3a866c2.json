@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_crew_design.py",
+ "deleted_sha256": "f5dcf726288d07b28af8cea8f878fe53b2781a595ca19784495387416261e862",
+ "reason": "A weak assertion about the call ceiling is replaced by a full test of its words in three languages",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waiting for the owner"
+}
