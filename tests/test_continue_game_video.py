@@ -83,11 +83,14 @@ def test_a_game_read_back_has_its_clips_and_writes_the_same_files(game):
 
 
 def test_a_build_that_continues_buys_no_clip_it_has(game):
-    files = game.make(game.state('first'))
+    first, second = game.state('first'), game.state('second')
+    files = game.make(first)
     rows = game.rows.keys_with_prefix('first:')
-    fixed = game.repair(game.state('second'), files)
+    fixed = game.repair(second, files)
     assert game.paid() == CLIPS and videos(fixed) == videos(files)
     assert game.rows.keys_with_prefix('first:') == rows
+    for said in ('clips', 'quoted_usd', 'build_spent_usd'):          # nor collects and counts one a second time
+        assert second.art.report['video'][said] == first.art.report['video'][said], said
 
 
 def test_a_continued_build_from_the_plan_collects_what_was_paid_for(game):
