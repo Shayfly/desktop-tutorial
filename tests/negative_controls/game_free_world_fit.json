@@ -463,6 +463,9 @@
    ],
    "expect_failed": [
     "test_the_picture_covers_the_screen_wherever_the_camera_is"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -480,6 +483,9 @@
    ],
    "expect_failed": [
     "test_the_same_view_comes_back_only_after_twice_the_picture_and_the_edges_meet"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -497,6 +503,9 @@
    ],
    "expect_failed": [
     "test_a_floating_score_keeps_its_sign_and_the_word_after_it_stays_after_it"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
