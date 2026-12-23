@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_art_route.json",
+ "deleted_sha256": "c843af27507528648e5b03014c42a5bd792f8e38ed50e893f775bb9494f21e9d",
+ "reason": "R9 now holds only the form-word mutation (the shrimp mutation moved to F16): its description, mutation and targets are rewritten, no test lost",
+ "pr": "920",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

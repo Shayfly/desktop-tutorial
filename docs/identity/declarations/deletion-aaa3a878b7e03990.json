@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_art_40.json",
+ "deleted_sha256": "c32a6430e4c01f0ca8c0276e2d404ce6fda6303b56f72c1cc0275c4ae11c71a5",
+ "reason": "F16 gains two independent mutations and targets (the shrimp one moved from R9, and the over-keeping one): its description and lists are rewritten, no test lost",
+ "pr": "920",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

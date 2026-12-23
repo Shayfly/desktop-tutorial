@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art_route.py",
+ "deleted_sha256": "7e397883aef50a8651a19b9b5efc6094d368d0e7c53a676300151a7e9d6d1306",
+ "reason": "run_fish takes a document and a business type; the acceptance test checks all 14 requests by their dish instead of the first one that arrived",
+ "pr": "920",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
