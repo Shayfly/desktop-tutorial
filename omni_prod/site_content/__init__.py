@@ -449,8 +449,9 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     # later is more than this route's one page holds -- the legacy path writes the site's code (its own routes and
     # pages), so the build goes there, by name, with the customer's words that asked for it (one_page.beyond)
     from .one_page import beyond, page_per_item
+    from .one_page import picture_per_item_in_a_gallery
     asked = beyond(Fx.customer_text(prompt))
-    if art:
+    if art and not picture_per_item_in_a_gallery(Fx.customer_text(prompt)):
         asked = [(kind, words) for kind, words in asked if kind != 'picture_per_item']      # drawn by site_art on this route
     if pages_on and page_per_item(Fx.customer_text(prompt)) is None:
         # separate pages as such ("עמודים נפרדים", "כמה עמודים") are what a multi-page site is: the route builds them. A

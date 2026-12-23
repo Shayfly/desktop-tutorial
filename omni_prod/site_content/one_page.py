@@ -126,6 +126,18 @@ def _picture_per_item(clause: str) -> str | None:
     return None
 
 
+_GALLERY_OR_CATEGORY = re.compile(r'גלרי|קטגור|אלבום|גאלרי|galler|categor|album|portfolio', re.I)
+
+
+def picture_per_item_in_a_gallery(text: str) -> bool:
+    """True when ANY sentence that asks a picture for each item also speaks of a gallery or of categories ("תמונה ליד כל קטגוריה בגלריה"). The library has no
+    gallery with content yet, so such an ask stays on the old route (review of #910); a picture per dish, product or service does not."""
+    for clause in (' '.join(c.split()) for c in _CLAUSE.split(text or '')):
+        if clause and _picture_per_item(clause) and _GALLERY_OR_CATEGORY.search(clause):
+            return True
+    return False
+
+
 def _separate_pages(clause: str) -> str | None:
     for pattern in (_PAGE_FOR_EACH_HE, _EACH_HAS_PAGE_HE, _EACH_GETS_PAGE_HE, _SEPARATE_HE, _SEPARATE_EN):
         m = _first(pattern, clause)

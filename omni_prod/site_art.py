@@ -746,7 +746,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             symbol_png = None
             rep['fallbacks'].append({'role': 'symbol', 'kept': FALLBACK['symbol'], 'reason': f'the plan icon could not be used: {type(exc).__name__}'})
     stop = unavailable
-    if stop is None and (wanted or needs.items) and kind != 'generic':
+    if stop is None and (wanted or needs.items):                  # a business of a generic subject too: its item pictures cost money under the same caps (review of #910)
         # The cap is per BUILD, not per attempt: every role this build may pay for counts, the ones earlier attempts paid (or may have paid:
         # a stored picture or a journal row) included. Checked once, before anything is asked: roles x price over the cap asks nothing new.
         from .capabilities import CapabilityRequirement
@@ -787,13 +787,14 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
             continue
         if not paid:
+            # said before the stop: a stop that only concerns the item pictures of a generic business must not stop the build through the hero (review of #910)
+            if kind == 'generic':                    # no business named safely: no hero, no share, and no symbol (a generic mark says nothing)
+                rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': NO_TYPE})
+                continue
             if stop is None and clock() - started >= budget:
                 stop = f'the step used its {budget:.0f} s budget before this picture was asked'
             if stop is not None:
                 rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': stop})
-                continue
-            if kind == 'generic':                    # no business named safely: no hero, no share, and no symbol (a generic mark says nothing)
-                rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': NO_TYPE})
                 continue
         try:
             data, mime = ask_retrying(provider, build_id=build_id, role=role, purpose=purpose, prompt=make(english), ratio=ratio, spend=spend, note=note)
@@ -852,7 +853,7 @@ _W = r'(?<![\w\u0590-\u05ff])'                  # a word starts here (not inside
 _E = r'(?![\w\u0590-\u05ff])'
 _P = r'[ובלכש]?'                                     # one prefix letter: and / in / to / as / that (not "מו" of "מוכשר")
 DIETARY_RULES = (            # (the word, what it forbids, whether a negator before it cancels it)
-    (re.compile(_W + _P + r'(?:כשר(?:ה|ים|ות)?|הכשר|כשרות|kosher)' + _E, re.I), KOSHER_NOT, True),
+    (re.compile(_W + r'(?:' + _P + r'(?:כשר(?:ה|ים|ות)?|כשרות|kosher)|ה(?:כשר(?:ים|ות)?|כשרות))' + _E, re.I), KOSHER_NOT, True),
     (re.compile(_W + _P + r'(?:פרווה|פרוה|pareve|parve)' + _E, re.I), ('meat', 'cheese', 'dairy', 'milk'), True),
     (re.compile(_W + _P + r'בשרי(?:ת|ים|ות)?' + _E, re.I), ('cheese', 'dairy', 'milk'), True),
     (re.compile(_W + _P + r'חלבי(?:ת|ים|ות)?' + _E, re.I), ('meat', 'poultry'), True),
@@ -868,11 +869,22 @@ _NEGATOR = re.compile(r"(?:^|[\s,.;(])(?:לא|אינו|אינה|אינם|אינ�
 _ONE_DISH = re.compile(r"(?:גם|בנוסף|אפשרות|אפשרויות|אופציה|אופציות|מנה|מנות|מנת|also|as well|option|options|dish|dishes)[\s\-]+(?:\S+[\s\-]+){0,2}$", re.I)
 
 
+_CLAUSE_END = '.,;:!?()\n\u05c3'
+
+
+def _clause_before(text: str, start: int, width: int) -> str:
+    """The words of the SAME clause before `start` (at most `width` characters): a negator or "also" in an earlier sentence, or before a comma, a colon or a
+    new line, says nothing about the word that follows (review of #910: "ללא בשר. כשר למהדרין" lost its kosher)."""
+    seg = text[max(0, start - width):start]
+    cut = max(seg.rfind(c) for c in _CLAUSE_END)
+    return seg[cut + 1:]
+
+
 def _affirmed(rx, text: str, negatable: bool = True) -> list:
     """The matches of `rx` in `text` that are neither cancelled by a negator right before them (at most one word between) nor spelled inside a longer word."""
     out = []
     for m in rx.finditer(text or ''):
-        before = text[max(0, m.start() - 30):m.start()]
+        before = _clause_before(text, m.start(), 30)
         if negatable and _NEGATOR.search(before):
             continue
         out.append(m)
@@ -888,14 +900,14 @@ def dietary_exclusions(text: str) -> tuple:
     kosher = False
     for rx, things, negatable in DIETARY_RULES:
         for m in _affirmed(rx, text, negatable):
-            if _ONE_DISH.search(text[max(0, m.start() - 40):m.start()]):
+            if _ONE_DISH.search(_clause_before(text, m.start(), 40)):
                 continue                                          # one dish or one more offer, not the kitchen: item_exclusions reads it for that dish
             out.update(things)
             kosher = kosher or things is KOSHER_NOT
     if kosher and FISH_WORDS.search(text):
-        if not MEAT_WORDS.search(text):
+        if not _affirmed(MEAT_WORDS, text):
             out.update(('meat', 'poultry'))
-        if not DAIRY_WORDS.search(text):
+        if not _affirmed(DAIRY_WORDS, text):
             out.add('cheese')
     return tuple(sorted(out))
 

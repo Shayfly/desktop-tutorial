@@ -240,7 +240,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            if _ONE_DISH.search(text[max(0, m.start() - 40):m.start()]):",
+     "old": "            if _ONE_DISH.search(_clause_before(text, m.start(), 40)):",
      "new": "            if False:"
     }
    ],
@@ -274,7 +274,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "        if not MEAT_WORDS.search(text):",
+     "old": "        if not _affirmed(MEAT_WORDS, text):",
      "new": "        if True:"
     }
    ],
@@ -300,6 +300,61 @@
    ],
    "expect_failed": [
     "test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest"
+   ]
+  },
+  {
+   "id": "F17",
+   "what": "a business of a generic subject skips the price, the planner spend and the earlier spend",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "(wanted or needs.items):                  # a business of a generic",
+     "new": "(wanted or needs.items) and kind != 'generic':                  # a business of a generic"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_business_of_a_generic_subject_is_under_the_same_caps_the_planner_spend_counts",
+    "tests/test_site_art_items.py::test_a_generic_business_whose_planner_spend_cannot_be_read_asks_nothing",
+    "tests/test_site_art_items.py::test_a_generic_business_started_again_counts_what_the_first_run_paid_and_never_passes_forty_or_three_usd"
+   ],
+   "expect_failed": [
+    "test_a_business_of_a_generic_subject_is_under_the_same_caps_the_planner_spend_counts",
+    "test_a_generic_business_whose_planner_spend_cannot_be_read_asks_nothing",
+    "test_a_generic_business_started_again_counts_what_the_first_run_paid_and_never_passes_forty_or_three_usd"
+   ]
+  },
+  {
+   "id": "F18",
+   "what": "a stop that only concerns the item pictures of a generic business stops the build through the hero",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if kind == 'generic':                    # no business named safely: no hero, no share, and no symbol (a generic mark says nothing)\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_generic_business_whose_planner_spend_cannot_be_read_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_a_generic_business_whose_planner_spend_cannot_be_read_asks_nothing"
+   ]
+  },
+  {
+   "id": "F19",
+   "what": "a negator or \"also\" is read across a full stop or a comma (the kosher of the owner's brief is lost)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    cut = max(seg.rfind(c) for c in _CLAUSE_END)\n",
+     "new": "    cut = -1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_kosher_word_after_a_sentence_a_comma_or_a_new_line_is_not_cancelled_by_what_came_before_it"
+   ],
+   "expect_failed": [
+    "test_a_kosher_word_after_a_sentence_a_comma_or_a_new_line_is_not_cancelled_by_what_came_before_it"
    ]
   }
  ]

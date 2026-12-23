@@ -71,6 +71,16 @@ class TheRouteOfAPicturePerItem(unittest.TestCase):
                 with self.subTest(ask):
                     self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'section_library')
 
+    def test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too(self):
+        """Review of #910: a photo studio asking "תמונה ליד כל קטגוריה בגלריה" would lose its pictures silently (the library has no gallery with content yet, and the
+        planner's category pictures are taken out of the plan): category and gallery stay as on main until the gallery is built."""
+        with on():
+            for ask in ('תמונה ליד כל קטגוריה בגלריה.', 'אני רוצה תמונה לכל קטגוריה.', 'תמונה לכל מנה בגלריה.', 'a picture for each category.'):
+                with self.subTest(ask):
+                    got = decide(REQUEST + ask + '\n' + BRIEF)
+                    self.assertEqual(got.route, 'legacy')
+                    self.assertTrue(got.reason.startswith('beyond_one_page: picture_per_item'), got.reason)
+
     def test_a_stated_number_of_pictures_goes_to_the_old_route_for_every_account_until_the_gallery(self):
         """Review of #910: "3 pictures of the restaurant" on this route made the planner buy 3 general pictures and then failed the build (the asset plan
         puts 2 to 3 in a gallery the route cannot render, image_place_gallery). Until the gallery of this route it leaves, as on main, for the owner too."""

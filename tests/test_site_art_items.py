@@ -840,3 +840,57 @@ def test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no
     r2 = run(t=t, store=store, journal=journal, doc=again, eng=engine(story_open=True))
     assert len(t.bodies) == 40                                               # 34 paid before + 6 more, not 43
     assert r2.rep['items_summary']['drawn'] == 24 + 12 and any('cap of the build' in f['reason'] or 'of this build are used' in f['reason'] for f in r2.rep['fallbacks'])
+
+
+def _generic_install(t, *, planner, store=None, journal=None, build='b1', env=None):
+    from tests.test_site_art import BRIEFS
+    eng = engine(story_open=True)
+    store, journal = store or MemoryArtifactStore(), journal or Durable()
+    sa_install(eng, request={'user_id': OWNER, 'prompt': BRIEFS['flower shop']}, prompt=BRIEFS['flower shop'], build_id=build, translate=lambda s: s,
+               planner_spend=planner, provider_factory=lambda: make_provider(t, env=env or ENV, store=store, journal=journal), env=ON, store=store,
+               classify=lambda text: '')
+    return eng, store, journal
+
+
+def test_a_business_of_a_generic_subject_is_under_the_same_caps_the_planner_spend_counts():
+    """Review of #910 (money): the generic business skipped the price, the planner spend and the earlier spend, so with 2.98 USD already spent it sent 36
+    more pictures (4.19 USD in all)."""
+    t = Transport()
+    eng, _, _ = _generic_install(t, planner=planner_of('2.98'))                    # ENV prices a picture at 0.12: 2.98 + 0.12 is over 3.00
+    eng.core.site_item_art(with_services([f'Bouquet {n}' for n in range(1, 25)]), sheet())
+    assert t.bodies == []
+    rep = eng.core.site_art
+    assert rep['planner']['usd'] == '2.98' and Decimal(rep['cost']['build_upper_bound_usd']) <= Decimal('3.00')
+    assert any('planner pictures' in f['reason'] or 'cap' in f['reason'] for f in rep['fallbacks'])
+
+
+def test_a_generic_business_whose_planner_spend_cannot_be_read_asks_nothing():
+    def broken(build):
+        raise RuntimeError('the planner spend table is down')
+    t = Transport()
+    eng, _, _ = _generic_install(t, planner=broken)
+    eng.core.site_item_art(with_services(['Roses', 'Tulips']), sheet())
+    assert t.bodies == [] and 'could not be read' in json.dumps(eng.core.site_art['fallbacks'])
+
+
+def test_a_generic_business_started_again_counts_what_the_first_run_paid_and_never_passes_forty_or_three_usd():
+    t, store, journal = Transport(), MemoryArtifactStore(), Durable()
+    eng1, _, _ = _generic_install(t, planner=planner_of('0'), store=store, journal=journal)
+    eng1.core.site_item_art(with_services([f'First {n}' for n in range(1, 25)]), sheet())
+    first = len(t.bodies)
+    eng2, _, _ = _generic_install(t, planner=planner_of('0'), store=store, journal=journal)
+    eng2.core.site_item_art(with_menu([f'Second {n}' for n in range(1, 25)], [f'Dish {n}' for n in range(1, 13)], steps=()), sheet())
+    assert first == 25 and len(t.bodies) == 25                                 # 25 x 0.12 is the 3.00 USD of the build: the second run asks nothing more
+    assert Decimal(eng2.core.site_art['cost']['build_upper_bound_usd']) <= Decimal('3.00')
+
+
+def test_a_kosher_word_after_a_sentence_a_comma_or_a_new_line_is_not_cancelled_by_what_came_before_it():
+    """Review of #910 (the owner's own brief is a kosher restaurant): a negator or "also" read across a full stop or a comma made the kosher get lost."""
+    for text in ('מסעדת דגים ללא בשר. כשר למהדרין', 'לא בשבת, כשר למהדרין', 'מגישים מנות דגים טריים, כשר', 'יש גם משלוחים. כשר למהדרין',
+                 'דגים, סלטים וגם קינוחים. כשר', 'מסעדת דגים. יש גם אירועים. המטבח כשר', 'ללא גלוטן, כשר', 'no smoking. kosher', 'הכשרות: רבנות יפו',
+                 'מסעדת דגים\nלא פתוחים בשבת\nכשר'):
+        assert 'shrimp' in SA.dietary_exclusions(text), text
+    assert {'meat', 'poultry', 'cheese'} <= set(SA.dietary_exclusions('מסעדת דגים. יש גם אירועים. המטבח כשר'))
+    assert 'meat' in SA.dietary_exclusions('מסעדת דגים ללא בשר. כשר למהדרין')                       # "without meat" does not name meat as served
+    for text in ('הכשרה מקצועית לטבחים', 'מסעדה לא כשרה', 'ללא תעודת כשרות', 'שף מוכשר', 'יש גם מנות טבעוניות', 'מסעדה, לא טבעונית'):
+        assert SA.dietary_exclusions(text) == (), text
