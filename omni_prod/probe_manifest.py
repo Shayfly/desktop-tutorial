@@ -64,6 +64,16 @@ SKILL_CHECK_PROBES: dict[str, dict] = {
                                 'reads_source': 'a route is server code: no page has to link to it'},
     '_page_in_another_language': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True, 'reads_source': None},
     '_excluded_integration_on_page': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True, 'reads_source': None},
+    '_query_per_row': {'skill': 'skill.performance_basics', 'critical': False, 'repairs': False,
+                       'reads_source': 'how many queries a request runs is server code; the page looks the same',
+                       'why': 'how much it costs depends on the number of rows and on where the database is, and the source says neither: on a SQLite file in the same process it is small'},
+    '_page_code_heavy': {'skill': 'skill.performance_basics', 'critical': False, 'repairs': False, 'reads_source': None,
+                         'why': 'the limit is the round number of the skill text (about 150 KB), not a measured one'},
+    '_site_without_title': {'skill': 'skill.landing_conversion', 'critical': False, 'repairs': True, 'reads_source': None},
+    '_search_result_text': {'skill': 'skill.landing_conversion', 'critical': False, 'repairs': False, 'reads_source': None,
+                            'why': 'a search engine cuts by width and not by characters, and the page itself works: not worth a repair round'},
+    '_business_data_missing': {'skill': 'skill.landing_conversion', 'critical': False, 'repairs': False, 'reads_source': None,
+                               'why': 'the visitor sees no difference on the page: not worth a repair round'},
 }
 
 _FLAG_ONLY = {'site_auth_v2': ()}

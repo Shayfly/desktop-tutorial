@@ -378,6 +378,142 @@
    "expect_failed": [
     "test_a_finding_the_app_gate_reports_is_not_reported_twice"
    ]
+  },
+  {
+   "id": "NC22",
+   "what": "A query with no value of the row is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if not given & of_row:\n            continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_what_is_not_a_query_for_each_row"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "A query in a function called for each row is not seen.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if target and any(_reads_with(y)",
+     "new": "        if False and any(_reads_with(y)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_query_for_each_row"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "A loop that stops at the row it looks for is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "isinstance(x, (ast.Break, ast.Return)) for x in inside",
+     "new": "False for x in inside"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_what_is_not_a_query_for_each_row"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "The pictures in the page are weighed.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "len(_DATA_URI.sub('', page).encode('utf-8'))",
+     "new": "len(page.encode('utf-8'))"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_page_of_code_is_weighed_without_its_pictures"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "The screen of an app is judged as a website.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "                 if _CONTACT.search(t) and len(re.findall(r'<section\\b', t, re.I)) >= 2 and not _PASSWORD_FIELD.search(t)}",
+     "new": "                 }"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_an_app_and_a_fragment_are_not_a_website"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "The title of an icon counts as the title of the page.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    head = re.split(r'<body\\b', page, maxsplit=1, flags=re.I)[0]",
+     "new": "    head = page"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_site_with_no_title_of_its_own"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "A missing meta description is not said.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "            not said and 'there is",
+     "new": "            False and 'there is"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_words_of_a_search_result"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "An address that was given and is not in structured data is not said.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    if given and not any_data:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_structured_data_for_an_address_that_was_given"
+   ]
   }
  ]
 }

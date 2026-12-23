@@ -919,6 +919,7 @@ PERFORMANCE_BASICS = Skill(
         'their box and lazy-loaded below the fold. Fetch the data a screen needs in one or two requests, and re-render '
         'only the list that changed after an action.'),
     checklist=('No per-row queries; long lists are paginated or filtered on the server.',),
+    owner_checks=_checks.PERFORMANCE_BASICS,
 )
 
 COPY_QUALITY = Skill(
@@ -968,6 +969,7 @@ LANDING_CONVERSION = Skill(
     checklist=('The main call to action is visible above the fold on a phone and repeated at the end.',
                'At least four sections, a hero visual, and services shown as a grid of cards.',
                'Title, meta description and Open Graph tags are present and specific.'),
+    owner_checks=_checks.LANDING_CONVERSION,
 )
 
 GAME_2D = Skill(

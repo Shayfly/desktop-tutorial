@@ -1,7 +1,9 @@
 """Real checks for skills that were prompt text only (docs/design/agents-skills-single-source.md, section 3).
 
 13 of the 20 WEB_SKILLS had no executable check: nothing looked at the built product to see whether the text was followed.
-This module holds the checks of the first three, `ui_states`, `error_resilience` and `request_fidelity`. It is not a registry:
+This module holds the checks of `ui_states`, `error_resilience`, `request_fidelity`, `performance_basics` and `landing_conversion`.
+`game_2d` gets none: a game build has no product review for a check to run in (investor_app._verification_executor), its kit writes
+the loop, the pause, the end screen and the sound button, and game_free/probe.py plays it in a browser. It is not a registry:
 each check hangs on its own Skill (`skills_runtime.Skill.owner_checks`), is declared next to every other probe
 (`probe_manifest.SKILL_CHECK_PROBES`), runs inside `skills_runtime.static_findings`, and its findings take the path every
 static finding takes (product_review -> REVIEW failure -> repair). No model, no network, nothing written.
@@ -715,6 +717,245 @@ def _excluded_integration_on_page(repository: dict, context: dict) -> list:
     return out
 
 
+# ------------------------------------------------------------------------------------------- skill.performance_basics
+_SELECT = re.compile(r'\s*(?:SELECT|WITH)\b', re.I)
+_ONE_OFF = re.compile(r'migrat|init|seed|setup|backfill|import|export|backup|schema', re.I)
+_BOUNDED = re.compile(r'\bLIMIT\b|\bsqlite_master\b|\binformation_schema\b', re.I)
+MAX_INLINE_CHARS = 150_000       # skill.performance_basics: "one HTML document with inline CSS/JS under ~150 KB"
+_DATA_URI = re.compile(r'data:[\w.+-]+/[\w.+-]+[;,][^\s"\'()<>]*')
+
+
+def _reads_with(node) -> str | None:
+    """The SELECT text of a database read (x.execute("SELECT ...")), or None."""
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'execute' and node.args):
+        return None
+    first = node.args[0]
+    if isinstance(first, ast.JoinedStr):
+        text = ''.join(v.value if isinstance(v, ast.Constant) else ' ? ' for v in first.values)
+    else:
+        text = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else ''
+    return text if _SELECT.match(text) else None
+
+
+def _own_nodes(root):
+    """Every node of a statement or a function, without the functions and classes defined inside it."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(c for c in ast.iter_child_nodes(node)
+                     if not isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)))
+
+
+def _loaded(node) -> set[str]:
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
+def _rows_read(function) -> dict[str, str]:
+    """{name: SELECT} of the names that hold the rows of a read in this function. A name set from anything else too is left out."""
+    held, other = {}, set()
+    for n in _own_nodes(function):
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+            name, sql = n.targets[0].id, _rows_of(n.value, {})
+            if sql:
+                held[name] = sql
+            else:
+                other.add(name)
+    return {k: v for k, v in held.items() if k not in other}
+
+
+def _rows_of(node, held: dict) -> str | None:
+    """The SELECT whose rows this expression gives, one item per row: the cursor, its fetchall(), a list of either, or a name."""
+    if isinstance(node, ast.Name):
+        return held.get(node.id)
+    if isinstance(node, ast.Call):
+        if _reads_with(node):
+            return _reads_with(node)
+        if isinstance(node.func, ast.Attribute) and node.func.attr == 'fetchall':
+            return _rows_of(node.func.value, held)
+        if isinstance(node.func, ast.Name) and node.func.id in ('list', 'tuple', 'enumerate', 'reversed') and node.args:
+            return _rows_of(node.args[0], held)
+    if isinstance(node, (ast.ListComp, ast.GeneratorExp)) and len(node.generators) == 1 and not node.generators[0].ifs:
+        return _rows_of(node.generators[0].iter, held)
+    return None
+
+
+def _query_per_row(repository: dict, context: dict) -> list:
+    """skill.performance_basics: "no query inside a loop over rows (one JOIN or one IN query instead)". A finding is a loop over
+    the rows of one SELECT whose body runs another SELECT with a value of the row, itself or in a function this scan can follow."""
+    server = _Server(_product(repository))
+    reads, out = 0, []
+    for path, tree in server.trees.items():
+        classes = {id(f): {m.name: m for m in c.body if isinstance(m, ast.FunctionDef)}
+                   for c in ast.walk(tree) if isinstance(c, ast.ClassDef) for f in c.body if isinstance(f, ast.FunctionDef)}
+        for function in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+            nodes = list(_own_nodes(function))
+            reads += sum(1 for n in nodes if _reads_with(n))
+            if _ONE_OFF.search(function.name):
+                continue                                  # runs once, not for a visitor
+            held, methods = _rows_read(function), classes.get(id(function), {})
+            for n in nodes:
+                if isinstance(n, ast.For):
+                    loops, body = [(n.target, n.iter)], n.body
+                elif isinstance(n, (ast.ListComp, ast.GeneratorExp, ast.SetComp, ast.DictComp)):
+                    loops = [(n.generators[0].target, n.generators[0].iter)]
+                    body = [n.key, n.value] if isinstance(n, ast.DictComp) else [n.elt]
+                else:
+                    continue
+                outer = _rows_of(loops[0][1], held)
+                if not outer or _BOUNDED.search(outer):
+                    continue
+                inside = [x for b in body for x in _own_nodes(b)]
+                if any(isinstance(x, (ast.Break, ast.Return)) for x in inside):
+                    continue                              # it stops at the row it looks for
+                of_row = _loaded(loops[0][0])
+                for x in inside:
+                    if isinstance(x, ast.Assign) and _loaded(x.value) & of_row:
+                        of_row |= {t.id for t in x.targets if isinstance(t, ast.Name)}
+                line = _reads_per_row(server, inside, path, methods, of_row)
+                if line:
+                    out.append(_finding(
+                        'skill.performance_basics', f'{path}:{line}',
+                        f'{function.name} ({path}:{n.lineno}) reads rows and runs another SELECT for each one at {path}:{line}: '
+                        '200 rows are 201 queries',
+                        'read it in the first query with a JOIN and GROUP BY, or in one query with WHERE id IN (...), and match in memory',
+                        f'{function.name}{outer}'))
+    if not reads:
+        raise NotJudged('no SELECT in the Python code of the product')
+    return out
+
+
+def _reads_per_row(server: _Server, nodes: list, path: str, methods: dict, of_row: set) -> int | None:
+    for x in sorted((x for x in nodes if isinstance(x, ast.Call)), key=lambda c: c.lineno):
+        given = set().union(*(_loaded(a) for a in [*x.args[_reads_with(x) is not None:], *(k.value for k in x.keywords)]), set())
+        if not given & of_row:
+            continue
+        if _reads_with(x):
+            if re.search(r'\bFOR\s+UPDATE\b', _reads_with(x), re.I):
+                continue                                  # a row locked in its own transaction is on purpose
+            return x.lineno
+        target = server.callee(x, path, methods)
+        if target and any(_reads_with(y) for y in _own_nodes(target[1])):
+            return x.lineno
+    return None
+
+
+def _page_code_heavy(repository: dict, context: dict) -> list:
+    """skill.performance_basics: "one HTML document with inline CSS/JS under ~150 KB". Pictures and fonts written into the page
+    are taken out first: gate G4 (perf_inline_image_weight) weighs a picture."""
+    from .skills_runtime import _pages
+    pages, out = _pages(_product(repository), context), []
+    if not pages:
+        raise NotJudged('no page to weigh')
+    for path, page in pages.items():
+        size = len(_DATA_URI.sub('', page).encode('utf-8'))
+        if size > MAX_INLINE_CHARS:
+            out.append(_finding('skill.performance_basics', path,
+                                f'the page is {size:,} bytes of HTML, CSS and JavaScript before any picture; the limit asked for is {MAX_INLINE_CHARS:,}',
+                                'remove code and data the first screen does not use, and fetch long lists after the page opens', path))
+    return out
+
+
+# ------------------------------------------------------------------------------------------- skill.landing_conversion
+_TITLE = re.compile(r'<title\b[^>]{0,200}>(.{0,1000}?)</title\s*>', re.I | re.S)      # bounded: a page of opened tags is read once
+_NOT_A_TITLE = re.compile(r'(?:document|untitled(?: document)?|new page|home ?page|index(?:\.html)?|title|page title|כותרת|ללא כותרת|מסמך)', re.I)
+_SCRIPT_TAG = re.compile(r'<script\b([^>]{0,500})>', re.I)
+MAX_TITLE, MAX_DESCRIPTION = 60, 160      # skill.landing_conversion: "<title> under 60 characters, meta description under 160"
+
+
+def _site_pages(repository: dict, context: dict) -> dict[str, str]:
+    """The pages of a website: an approved content-only site, or a page with the contact action by which gate PRO
+    (design_minimum) knows a business page and at least two <section> blocks. An app's screen is not judged."""
+    from .product_architect import content_only_approved
+    from .skill_units.design_minimum.probe import _CONTACT
+    from .skills_runtime import _pages
+    pages = _pages(_product(repository), context)
+    if not content_only_approved(_approved(context)):
+        pages = {p: t for p, t in pages.items()
+                 if _CONTACT.search(t) and len(re.findall(r'<section\b', t, re.I)) >= 2 and not _PASSWORD_FIELD.search(t)}
+    pages = {p: t for p, t in pages.items() if re.search(r'<(?:head|body)\b', t, re.I)}
+    if not pages:
+        raise NotJudged('not a website: no approved content-only site and no business page')
+    return pages
+
+
+def _structured_data(page: str) -> list[tuple[int, str]]:
+    """[(position, text)] of the application/ld+json blocks."""
+    low, out, at = page.lower(), [], 0
+    while m := _SCRIPT_TAG.search(page, at):
+        end = low.find('</script', m.end())
+        if end < 0:
+            break
+        if 'application/ld+json' in m.group(1).lower():
+            out.append((m.start(), page[m.end():end]))
+        at = end
+    return out
+
+
+def _title_of(page: str) -> str:
+    import html
+    head = re.split(r'<body\b', page, maxsplit=1, flags=re.I)[0]      # an <svg> in the body has a <title> of its own
+    m = _TITLE.search(head)
+    return re.sub(r'\s+', ' ', html.unescape(m.group(1))).strip() if m else ''
+
+
+def _site_without_title(repository: dict, context: dict) -> list:
+    """skill.landing_conversion: "a unique <title>". The browser tab, the search result and the WhatsApp preview
+    (share_preview writes og:title from it) all show it."""
+    out = []
+    for path, page in _site_pages(repository, context).items():
+        title = _title_of(page)
+        if not title or _NOT_A_TITLE.fullmatch(title):
+            out.append(_finding('skill.landing_conversion', path,
+                                f'the page has no title of its own ({title or "none"}): the tab, the search result and a shared link show nothing',
+                                f'write in <head> a <title> with the business name and what it offers, up to {MAX_TITLE} characters', path))
+    return out
+
+
+def _search_result_text(repository: dict, context: dict) -> list:
+    """skill.landing_conversion: the title under 60 characters and a meta description under 160. Gate SHARE judges og: tags only."""
+    from .skill_units import tags
+    out = []
+    for path, page in _site_pages(repository, context).items():
+        title = _title_of(page)
+        said = next((a.get('content', '').strip() for _, t, a in tags(page) if t == 'meta' and a.get('name', '').lower() == 'description'), '')
+        wrong = [w for w in (
+            len(title) > MAX_TITLE and f'the title is {len(title)} characters and is cut in a search result',
+            not said and 'there is no meta description: a search engine picks a sentence by itself',
+            len(said) > MAX_DESCRIPTION and f'the meta description is {len(said)} characters and is cut') if w]
+        if wrong:
+            out.append(_finding('skill.landing_conversion', path, '; '.join(wrong),
+                                f'a title up to {MAX_TITLE} characters and a meta description up to {MAX_DESCRIPTION}, in the language of the page', path))
+    return out
+
+
+def _business_data_missing(repository: dict, context: dict) -> list:
+    """skill.landing_conversion: "structured data (JSON-LD LocalBusiness) when an address or hours were given"."""
+    import json
+    from .fact_canon import build_canon
+    canon = context.get('canon') or build_canon(_approved(context))
+    given = [k for k in ('address', 'hours') if canon.values(k)]
+    pages, out, any_data = _site_pages(repository, context), [], False
+    for path, page in pages.items():
+        for at, text in _structured_data(page):
+            any_data = True
+            try:
+                json.loads(text)
+            except ValueError as exc:
+                where = path if path.startswith('(') else f'{path}:{page.count(chr(10), 0, at) + 1}'
+                out.append(_finding('skill.landing_conversion', where, f'the structured data is not valid JSON ({exc}): it is ignored',
+                                    'write the application/ld+json block as valid JSON', text[:200]))
+    if not given and not any_data:
+        raise NotJudged('no address and no hours were given, and the page has no structured data')
+    if given and not any_data:
+        out.append(_finding('skill.landing_conversion', next(iter(pages)),
+                            f'the customer gave {" and ".join(given)} and the site has no structured data: a map or search result cannot show it',
+                            'add one application/ld+json LocalBusiness block with the name, phone, address and hours as given', 'ld+json'))
+    return out
+
+
 UI_STATES = (_message_never_returns, _second_send_open, _data_states_missing)
 ERROR_RESILIENCE = (_server_error_exposed, _failed_request_silent, _failed_answer_shown, _request_can_drop)
 REQUEST_FIDELITY = (_excluded_sign_in_page, _excluded_sign_in_route, _page_in_another_language, _excluded_integration_on_page)
+PERFORMANCE_BASICS = (_query_per_row, _page_code_heavy)
+LANDING_CONVERSION = (_site_without_title, _search_result_text, _business_data_missing)

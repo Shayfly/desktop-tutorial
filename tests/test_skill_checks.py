@@ -1,4 +1,4 @@
-"""The owner's checks of three skills that were prompt text only: ui_states, error_resilience, request_fidelity
+"""The owner's checks of skills that were prompt text only: ui_states, error_resilience, request_fidelity, performance_basics, landing_conversion
 (omni_prod/skill_checks.py, OMNI_SKILL_CHECKS, off by default).
 
 Real path: the real checks read whole repositories; they run inside the real ProductReviewExecutor, installed as the worker
@@ -80,13 +80,15 @@ class TheDeclaration(unittest.TestCase):
     def test_every_check_is_declared_beside_the_other_probes_and_nowhere_twice(self):
         attached = {c.__name__: s.key for s in R.WEB_SKILLS for c in s.owner_checks}
         self.assertEqual(attached, {n: d['skill'] for n, d in M.SKILL_CHECK_PROBES.items()})
-        self.assertEqual(set(SKILLS), {'skill.ui_states', 'skill.error_resilience', 'skill.request_fidelity'})
+        self.assertEqual(set(SKILLS), {'skill.ui_states', 'skill.error_resilience', 'skill.request_fidelity',
+                                       'skill.performance_basics', 'skill.landing_conversion'})
         self.assertFalse(set(attached) & set(M.PROBES))
 
     def test_report_only_says_why(self):
         report_only = {n for n, d in M.SKILL_CHECK_PROBES.items() if not d['repairs']}
         self.assertEqual(report_only, {'_second_send_open', '_data_states_missing', '_failed_answer_shown', '_failed_request_silent',
-                                       '_server_error_exposed'})
+                                       '_server_error_exposed', '_query_per_row', '_page_code_heavy', '_search_result_text',
+                                       '_business_data_missing'})
         self.assertTrue(all(M.SKILL_CHECK_PROBES[n].get('why') for n in report_only))
 
 
@@ -228,6 +230,125 @@ class RequestFidelity(unittest.TestCase):
         link = page('<a href="https://maps.google.com/?q=haifa">ניווט</a>')
         self.assertEqual(judge(C._excluded_integration_on_page, link, request), [])
         not_judged(self, C._excluded_integration_on_page, embedded)
+
+
+ORDERS = """import sqlite3
+def items_of(conn, order_id):
+    return conn.execute("SELECT * FROM items WHERE order_id = ?", (order_id,)).fetchall()
+def orders(conn):
+    rows = conn.execute("SELECT * FROM orders ORDER BY id").fetchall()
+    out = []
+    for row in rows:
+        order = dict(row)
+        order["items"] = BODY
+        out.append(order)
+    return out
+"""
+PER_ROW = '[dict(i) for i in conn.execute("SELECT * FROM items WHERE order_id = ?", (row["id"],))]'
+
+
+class PerformanceBasics(unittest.TestCase):
+    def found(self, body=PER_ROW, **swap):
+        text = ORDERS.replace('BODY', body)
+        for old, new in swap.values():
+            self.assertIn(old, text)
+            text = text.replace(old, new)
+        return judge(C._query_per_row, {'app.py': text})
+
+    def test_a_query_for_each_row(self):
+        self.assertEqual([f.file for f in self.found()], ['app.py:9'])
+        self.assertEqual([f.file for f in self.found('items_of(conn, order["id"])')], ['app.py:9'])
+        inline = 'def f(conn):\n    return [conn.execute("SELECT n FROM c WHERE id=?", (r[0],)).fetchone() for r in conn.execute("SELECT id FROM o")]\n'
+        self.assertEqual([f.file for f in judge(C._query_per_row, {'app.py': inline})], ['app.py:2'])
+
+    def test_what_is_not_a_query_for_each_row(self):
+        self.assertEqual(self.found('by_id.get(row["id"], [])'), [])
+        self.assertEqual(self.found('conn.execute("SELECT 1").fetchone()'), [])
+        self.assertEqual(self.found(few=('ORDER BY id', 'ORDER BY id LIMIT 10')), [])
+        self.assertEqual(self.found(once=('def orders', 'def migrate_orders')), [])
+        self.assertEqual(self.found(lock=('order_id = ?", (row', 'order_id = ? FOR UPDATE", (row')), [])
+        self.assertEqual(self.found(stop=('        out.append(order)', '        if order["items"]: break')), [])
+        self.assertEqual(self.found(fixed=('in rows:', 'in ({"id": 1}, {"id": 2}):')), [])
+        not_judged(self, C._query_per_row, page('שלום'))
+
+    def test_the_platforms_own_queries(self):
+        """A larger sample of ordinary code than the corpus has: none of its loops is a query for each row (read one by one)."""
+        code = {str(p): p.read_text(encoding='utf-8') for p in sorted((ROOT / 'omni_prod').rglob('*.py'))}
+        self.assertEqual(judge(C._query_per_row, code), [])
+
+    def test_a_page_of_code_is_weighed_without_its_pictures(self):
+        code, picture = 'x' * 160_000, '<img alt="א" src="data:image/png;base64,' + 'A' * 400_000 + '">'
+        self.assertEqual([f.file for f in judge(C._page_code_heavy, page(script=code))], ['index.html'])
+        self.assertEqual(judge(C._page_code_heavy, page(picture)), [])
+        self.assertEqual([f.file for f in judge(C._page_code_heavy, page('א' * 80_000))], ['index.html'])      # bytes, not letters
+        not_judged(self, C._page_code_heavy, {'app.py': 'x = 1'})
+
+
+class LandingConversion(unittest.TestCase):
+    BODY = '<section><h1>סטודיו</h1><a href="tel:+97231234567">חייגו</a></section><section>מחירים</section>'
+    GIVEN = 'אתר לסטודיו לפילאטיס. כתובת: רחוב הרצל 10, חיפה. טלפון 04-8123456.'
+
+    def site(self, head, body=BODY, lang='he', direction='rtl'):
+        return {'index.html': f'<!doctype html>\n<html lang="{lang}" dir="{direction}"><head>\n{head}</head><body>{body}</body></html>'}
+
+    def test_a_site_with_no_title_of_its_own(self):
+        for head in ('', '<title> </title>', '<title>Document</title>', '<title>כותרת</title>'):
+            with self.subTest(head):
+                self.assertEqual([f.file for f in judge(C._site_without_title, self.site(head))], ['index.html'])
+        icon = self.BODY + '<svg><title>טלפון</title></svg>'
+        self.assertEqual(len(judge(C._site_without_title, self.site('', icon))), 1)
+        for head in ('<title>פילאטיס בחיפה | סטודיו נועה</title>', '<TITLE data-x="1">Noa &amp; Co</TITLE>'):
+            self.assertEqual(judge(C._site_without_title, self.site(head)), [])
+
+    def test_an_app_and_a_fragment_are_not_a_website(self):
+        for body in ('<section>לקוחות</section><section>תורים</section>', '<a href="tel:+97231234567">דנה</a>',
+                     self.BODY + '<input type="password">'):
+            not_judged(self, C._site_without_title, self.site('', body))
+        not_judged(self, C._site_without_title, {'part.html': self.BODY})
+
+    def test_an_approved_content_only_site_is_judged_without_a_contact_action(self):
+        from omni_prod.product_architect import _CONTENT_ONLY_PROMPT
+        brief = ('אתר תוכן\n--- Approved project brief (binding; fingerprint 0123456789abcdef) ---\n' + '\n'.join(_CONTENT_ONLY_PROMPT) + '\n')
+        self.assertEqual(len(judge(C._site_without_title, self.site('', '<p>שלום</p>'), brief)), 1)
+
+    def test_the_words_of_a_search_result(self):
+        good = '<title>פילאטיס בחיפה</title><meta name="description" content="שיעורים בקבוצות קטנות">'
+        self.assertEqual(judge(C._search_result_text, self.site(good)), [])
+        for head, said in ((good.replace('name="description"', 'property="og:description"'), 'no meta description'),
+                           (good.replace('פילאטיס בחיפה', 'א' * 61), '61'), (good.replace('שיעורים', 'א' * 170), 'is cut')):
+            with self.subTest(said):
+                self.assertIn(said, judge(C._search_result_text, self.site(head))[0].problem)
+
+    def test_structured_data_for_an_address_that_was_given(self):
+        data = '<script type="application/ld+json">{"@type": "LocalBusiness"}</script>'
+        self.assertEqual(judge(C._business_data_missing, self.site(data), self.GIVEN), [])
+        self.assertIn('address', judge(C._business_data_missing, self.site(''), self.GIVEN)[0].problem)
+        broken = judge(C._business_data_missing, self.site(data.replace('"}', '",}')))
+        self.assertEqual([f.file for f in broken], ['index.html:3'])
+        not_judged(self, C._business_data_missing, self.site(''))
+
+    def test_long_input_is_read_in_linear_time(self):
+        import time
+        start = time.monotonic()
+        for text in ('<title>' * 60_000, '<script type="application/ld+json">' * 12_000, '<script ' * 50_000, 'data:a/a;' * 40_000):
+            for check in (C._site_without_title, C._search_result_text, C._business_data_missing, C._page_code_heavy):
+                judge(check, self.site(text), self.GIVEN)
+        self.assertLess(time.monotonic() - start, 20)
+
+
+class AGameHasNoCheckOfItsOwn(unittest.TestCase):
+    """Why skill.game_2d gets none: a game build has no product review, so a check hung on the skill would never run."""
+
+    def test_a_game_build_has_no_product_review(self):
+        from omni_prod.behavior_acceptance import find_in_chain
+        from omni_prod.investor_app import _verification_executor
+
+        class Play:
+            def __init__(self, inner):
+                self._inner = inner
+        with mock.patch.dict(os.environ, {'OMNI_SANDBOX_RUNNER_URL': 'http://127.0.0.1:1', 'OMNI_SANDBOX_SHARED_SECRET': 'x' * 40}):
+            self.assertIsNotNone(find_in_chain(_verification_executor(object()), ProductReviewExecutor))
+            self.assertIsNone(find_in_chain(_verification_executor(None, game_stage=Play), ProductReviewExecutor))
 
 
 def script(js, body='<div id="b"></div>'):
@@ -470,7 +591,8 @@ class TheWorker(unittest.TestCase):
     def test_the_job_turns_it_on_for_the_owner_only(self):
         on = {s['key'] for s in self.evidence('repair', OWNER)['skills_applied']}
         off = {s['key'] for s in self.evidence(None, OWNER)['skills_applied']}
-        self.assertEqual(on - off, set(SKILLS))
+        # this product has no SELECT and is not a website, so two skills have nothing to judge and are not called applied
+        self.assertEqual(on - off, set(SKILLS) - {'skill.performance_basics', 'skill.landing_conversion'})
         self.assertEqual({s['key'] for s in self.evidence('repair', OTHER)['skills_applied']}, off)
 
     def test_it_is_installed_before_the_build(self):
@@ -495,6 +617,11 @@ class OnTheRealFixtures(unittest.TestCase):
         '_excluded_sign_in_page': {'unit/secrets_assignment/fixtures/ok/ok2.html', '148AI console', '148AI ui'},
         '_server_error_exposed': set(), '_excluded_sign_in_route': set(), '_page_in_another_language': set(),
         '_excluded_integration_on_page': set(),
+        # one product of the corpus has a SELECT: the platform's own code is the larger sample (test_the_platforms_own_queries)
+        '_query_per_row': set(), '_page_code_heavy': set(), '_site_without_title': set(), '_business_data_missing': set(),
+        # each has no meta description
+        '_search_result_text': {'rtl_verify/hebrew_components.html', 'distinctness/good/yoga-studio.html',
+                                'unit/design_minimum/fixtures/broken/icons_only.html', 'unit/design_minimum/fixtures/broken/law_bare.html'},
     }
 
     @classmethod
