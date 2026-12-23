@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "6655b4c40a0e13a74acdbd880f87b8b9abdc1d9f335aa025f3a04a659c959007",
+ "reason": "Five lines rewritten to add the optional game_look key, its rule and its prompt version to the led turn; where generated game art is off the text and the keys are as before (tested).",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head cc9653c5 (2026-12-23)."
+}

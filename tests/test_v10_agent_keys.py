@@ -56,6 +56,12 @@ class AgentKeys(unittest.TestCase):
                       'and has no reason', C.agent_key_findings(catalog=(bad,)))
         self.assertEqual([f for f in C.agent_key_findings() if f.startswith('frontend_developer:')], [])
 
+    def test_a_role_with_no_agents_does_not_hide_a_sharer(self):
+        # the review of a84b5b1: the sharer check also runs when agent_keys is empty
+        bad = replace(C.BY_KEY['frontend_developer'], agent_keys=(), agent_keys_reason='none fits')
+        self.assertIn('frontend_developer: agent frontend_agent shares a code symbol with the binding but is not mapped '
+                      'and has no reason', C.agent_key_findings(catalog=(bad,)))
+
     def test_the_writer_of_the_codegen_task_is_mapped(self):
         # the review of #917 (S1): the recorder writes codegen to coding_agent, which shares GeneratorAgent
         from omni_prod.agent_os.recorder import MODEL_TASK_AGENT

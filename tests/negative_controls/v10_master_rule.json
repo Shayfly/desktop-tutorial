@@ -1,0 +1,151 @@
+{
+ "pr": "v10-master-rule",
+ "sha256": [
+  "tests/test_v10_master_rule.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "V10 step 4: a MASTER agent's word is hard-coded above the rule (agent.integration PARTIAL, its Agent OS agent has no code)",
+   "mutations": [
+    {
+     "file": "omni_prod/agents_registry.py",
+     "old": "(\"bind, validate and monitor external integrations\",), CapabilityStatus.NOT_IMPLEMENTED,",
+     "new": "(\"bind, validate and monitor external integrations\",), CapabilityStatus.PARTIAL,"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_master_rule.py"
+   ],
+   "expect_failed": [
+    "test_no_master_word_is_above_the_rule",
+    "test_the_auditor_fails_on_master_inflation"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "V10 step 4: REAL_SERVER_VERIFIED maps to MASTER LIVE",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "REAL_SERVER_VERIFIED: 'PARTIAL', LIVE: 'LIVE'}",
+     "new": "REAL_SERVER_VERIFIED: 'LIVE', LIVE: 'LIVE'}"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_master_rule.py"
+   ],
+   "expect_failed": [
+    "test_the_rule_is_the_designs"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "V10 step 4: the rule takes the strongest alias instead of the weakest",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "    return min((MASTER_RULE[s] for s in statuses), key=MASTER_RANK.__getitem__)",
+     "new": "    return max((MASTER_RULE[s] for s in statuses), key=MASTER_RANK.__getitem__)"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_master_rule.py"
+   ],
+   "expect_failed": [
+    "test_the_rule_is_the_designs"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "V10 step 4: the MASTER registry version changes",
+   "mutations": [
+    {
+     "file": "omni_prod/agents_registry.py",
+     "old": "version: str = \"m4.95-v2\"",
+     "new": "version: str = \"m4.95-v3\""
+    }
+   ],
+   "targets": [
+    "tests/test_v10_master_rule.py"
+   ],
+   "expect_failed": [
+    "test_the_build_path_reads_the_same_versions"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "V10 step 4: a MASTER alias names an Agent OS agent that does not exist",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/agents.py",
+     "old": "    'agent.qa': (('qa_agent',),",
+     "new": "    'agent.qa': (('qa_agentt',),"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_master_rule.py"
+   ],
+   "expect_failed": [
+    "test_no_master_word_is_above_the_rule",
+    "test_the_auditor_fails_on_master_inflation",
+    "test_a_word_above_the_rule_is_inflation",
+    "test_a_held_raise_is_below_the_rule"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "V10 step 4: a MASTER alias's code symbol is not an implementation of its agent",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/agents.py",
+     "old": "'omni_prod.rights_ip:RightsEngine'),",
+     "new": "'omni_prod.rights_ip:RightsEngin'),"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_master_rule.py"
+   ],
+   "expect_failed": [
+    "test_no_master_word_is_above_the_rule",
+    "test_the_auditor_fails_on_master_inflation"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "V10 step 4: a PARTIAL MASTER skill loses the reason for having no alias",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/skills.py",
+     "old": "    'skill.software.export': 'the ZIP",
+     "new": "    'skill.software.exportt': 'the ZIP"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_master_rule.py"
+   ],
+   "expect_failed": [
+    "test_no_master_word_is_above_the_rule",
+    "test_every_master_entry_is_covered",
+    "test_the_auditor_fails_on_master_inflation"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "V10 step 4: the auditor no longer fails on MASTER inflation",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "    problems += [f'MASTER {p}' for p in master['inflated'] + master['problems']]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_v10_master_rule.py"
+   ],
+   "expect_failed": [
+    "test_the_auditor_exits_1_on_an_inflated_master_word"
+   ]
+  }
+ ]
+}
