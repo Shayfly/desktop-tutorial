@@ -722,8 +722,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": " and not _review_is_nightly(request)\n",
-     "new": "\n"
+     "old": "        with_video = with_video and not _review_is_nightly(request)\n",
+     "new": ""
     }
    ],
    "targets": [

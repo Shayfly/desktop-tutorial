@@ -33,10 +33,10 @@ WAIT_SECONDS, POLL_SECONDS, STATUS_FAILURES = 900, 10.0, 5
 
 
 class VideoError(RuntimeError):
-    """`code`: input | consent | no_price | cap | spend_disabled | refused | rate_limited | unknown_outcome | failed | timeout | unusable | held
-    (`may_buy` refused the purchase: nothing was asked).
+    """`code`: input | consent | no_price | cap | spend_disabled | refused | rate_limited | unknown_outcome | failed | timeout | unusable.
     Only after `refused` and `rate_limited` may the same role be asked again as a new request; `timeout` and `unusable` ask again
     for the SAME paid clip; `unknown_outcome` and `failed` close the role.
+    Code `held`: `may_buy` refused the purchase, nothing was asked.
     `data`: the bytes of a clip that came and did not pass the check (cut, or not an MP4). They are never a result."""
 
     def __init__(self, code: str, reason: str, *, data: bytes | None = None) -> None:
