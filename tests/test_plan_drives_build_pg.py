@@ -866,6 +866,56 @@ class TheRecorder(unittest.TestCase):
             rows = conn.execute('SELECT count(*) FROM agent_handoffs WHERE run_id = %s', (rec.run_id,)).fetchone()[0]
         self.assertEqual((lost, rows, rec.unrecorded()), ([1], 1, []))
 
+    def handoffs(self, rec) -> int:
+        with self.pool.connection() as conn:
+            return conn.execute('SELECT count(*) FROM agent_handoffs WHERE run_id = %s', (rec.run_id,)).fetchone()[0]
+
+    def test_a_handoff_whose_commit_was_slow_is_one_row(self):
+        rec = self.recorder()
+        tid = rec.by_stage['codegen']
+        self.slow_commit('handoff', lambda: rec._tried(lambda: rec.rt.handoff(tid, 'repair_agent', {'round': 1}, once=True)))
+        self.assertEqual(self.handoffs(rec), 1)
+
+    def test_a_handoff_and_a_recovery_that_closes_the_run_do_not_lock_each_other(self):
+        import threading
+        rec, errors = self.recorder(), []
+        tid = rec.by_stage['codegen']
+
+        def handoff():
+            try:
+                rec.rt.handoff(tid, 'repair_agent', {'round': 1}, once=True)
+            except Exception as exc:
+                errors.append(exc)
+        thread = threading.Thread(target=handoff)
+        with self.pool.connection() as conn, conn.transaction():        # the order of supersede_open_runs: the run, then its tasks
+            conn.execute('SELECT 1 FROM agent_runs WHERE id = %s FOR UPDATE', (rec.run_id,))
+            thread.start()
+            time.sleep(0.4)
+            conn.execute("UPDATE agent_tasks SET evidence = evidence || '{}'::jsonb WHERE id = %s", (tid,))
+        thread.join()
+        self.assertEqual((errors, self.handoffs(rec)), ([], 1))
+
+    def test_a_link_to_the_verifier_and_the_end_of_the_run_that_are_lost_are_named(self):
+        from omni_prod.agent_os import recorder as R
+        for name, missing in (('verify', 'verified_by'), ('finish_run', 'the end of the run')):
+            rec = self.passed()
+            with mock.patch.object(rec.rt, name, side_effect=OSError('gone')), mock.patch.object(R, 'WRITE_WAITS', (0, 0)), \
+                    self.assertLogs('omni_prod.agent_os.recorder', 'ERROR') as said:
+                self.finished(rec)
+            self.assertIn('PLAN_RECORD_INCOMPLETE', ' '.join(said.output), name)
+            self.assertIn(f"'missing': '{missing}'", ' '.join(said.output))
+
+    def test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end(self):
+        from omni_prod.agent_os import recorder as R
+        for losses, ask in ((1, lambda rec: R.plan_evidence(rec)), (30, lambda rec: rec.finish(status='failed', evidence=None))):
+            rec = self.recorder()
+            with mock.patch.object(rec.rt, 'charge', side_effect=OSError('gone')), mock.patch.object(R, 'WRITE_WAITS', (0, 0)):
+                for n in range(losses):
+                    rec._note(rec.by_stage['cost'], {'n': n})
+            self.assertEqual(len(rec.unrecorded()), losses)
+            ask(rec)
+            self.assertEqual(rec.unrecorded(), [], losses)
+
     def test_a_database_that_is_gone_is_asked_a_bounded_number_of_times(self):
         from omni_prod.agent_os import recorder as R
         rec = self.recorder()

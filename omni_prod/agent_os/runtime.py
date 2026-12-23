@@ -249,7 +249,8 @@ class AgentRuntime:
         with self.pool.connection() as conn:
             with conn.transaction():
                 if once:
-                    conn.execute('SELECT 1 FROM agent_tasks WHERE id = %s FOR UPDATE', (from_task,))
+                    # the run's row, not the task's: supersede_open_runs locks the run first and its tasks after it
+                    conn.execute('SELECT 1 FROM agent_runs WHERE id = %s FOR UPDATE', (task['run_id'],))
                     if conn.execute('SELECT 1 FROM agent_handoffs WHERE run_id = %s AND from_task = %s AND to_agent = %s '
                                     'AND payload = %s::jsonb', (task['run_id'], from_task, to_agent,
                                                                 json.dumps(payload, default=str))).fetchone():

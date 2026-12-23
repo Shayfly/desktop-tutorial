@@ -1343,6 +1343,126 @@
    "expect_failed": [
     "test_every_check_the_report_can_name_has_customer_words"
    ]
+  },
+  {
+   "id": "NC66",
+   "what": "two tries of one handoff at the same time are two rows",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "FROM agent_runs WHERE id = %s FOR UPDATE', (task['run_id'],))",
+     "new": "FROM agent_runs WHERE id = %s', (task['run_id'],))"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_handoff_whose_commit_was_slow_is_one_row"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_handoff_whose_commit_was_slow_is_one_row"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "a handoff locks the task before the run: a recovery and a handoff wait for each other",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "conn.execute('SELECT 1 FROM agent_runs WHERE id = %s FOR UPDATE', (task['run_id'],))",
+     "new": "conn.execute('SELECT 1 FROM agent_tasks WHERE id = %s FOR UPDATE', (from_task,))"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_handoff_and_a_recovery_that_closes_the_run_do_not_lock_each_other"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_handoff_and_a_recovery_that_closes_the_run_do_not_lock_each_other"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "a lost link to the verifier or a lost end of the run is said nowhere",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            self.lost.append({'task': self.plan_task_of.get(tid), 'missing': missing,",
+     "new": "            ({'task': self.plan_task_of.get(tid), 'missing': missing,"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_link_to_the_verifier_and_the_end_of_the_run_that_are_lost_are_named"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_link_to_the_verifier_and_the_end_of_the_run_that_are_lost_are_named"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "what waits is not written before the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "    recorder._safe(recorder._flush)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "a database taken as gone is not asked again at the end",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        self.lost_in_a_row = 0                      # the last chance",
+     "new": "        pass                      # the last chance"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "a requirement an HTTP step can prove (N3) is taken out of the release check",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/contracts.py",
+     "old": "NOT_OVER_HTTP = {",
+     "new": "NOT_OVER_HTTP = {'N3': 'browser_flow', "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheReleasePolicyIsEnforced::test_the_language_and_the_layout_are_the_only_ones"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_language_and_the_layout_are_the_only_ones"
+   ]
   }
  ]
 }

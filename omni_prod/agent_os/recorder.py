@@ -207,9 +207,9 @@ class PlanViolation(RuntimeError):
     admit now (out of order, repeated, over its iteration limit or budget, or
     without durable plan state when it starts). The build fails closed: error plan_violation.
 
-    A database that is lost later, after the plan was written down and the build began to pay, does not end the build (until
-    2026-12-23 it did): the same order and dependency rules are applied to the state this process knows, and what the durable
-    record misses is said (`unrecorded`). What such a build may rely on is this process alone, not a second reader."""
+    A database that is lost later, after the plan was written down (at the start, also the start of a build that continues), does
+    not end the build (until 2026-12-23 it did): the same order and dependency rules are applied to the state this process knows, and what the durable
+    record misses is named in the evidence (`unrecorded`), or in the worker's log when it was lost after the evidence was written. What such a build may rely on is this process alone, not a second reader."""
 
 
 class PlanUnavailable(PlanViolation):
@@ -446,6 +446,22 @@ class PlanBoundRecorder(BuildAgentRecorder):
         """What the durable record of this build misses, or []."""
         return self.lost + [{'task': self.plan_task_of.get(w['tid']), 'missing': 'task' if w['add'] else w['target'] or 'cost or evidence',
                              'cost_usd': str(w['cost']), 'error': w.get('error', 'waits for an earlier write')} for w in self.unwritten]
+
+    def _told(self, tid: str | None, missing: str, fn, *a) -> None:
+        """A write that is not one of the numbered ones and may be sent twice (a link to the verifier, the end of the run): tried
+        again like them in a plan-driven build, and one that is lost for good is named with them."""
+        if not self.enforce:
+            self._safe(fn, *a)
+            return
+        try:
+            if self.lost_in_a_row >= MAX_LOST_IN_A_ROW:
+                raise ConnectionError('the database is taken as gone')
+            fn(*a) if self.lost_in_a_row else self._tried(fn, *a)
+        except RuntimeViolation as exc:
+            _log.warning('agent recorder: %s', exc)
+        except Exception as exc:
+            self.lost_in_a_row += 1
+            self.lost.append({'task': self.plan_task_of.get(tid), 'missing': missing, 'error': type(exc).__name__})
 
     def raise_if_violated(self) -> None:
         """Sticky: a violation swallowed by a caller (e.g. the QA reviewer turns
@@ -1074,7 +1090,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 for agent in ('coding_agent', 'repair_agent', 'behavioral_acceptance_agent', 'browser_rehearsal_agent',
                               'security_agent', 'cost_economics_agent', 'qa_agent'):
                     if agent in self.done:
-                        self._safe(self.rt.verify, self.done[agent], gtid)
+                        self._told(self.done[agent], 'verified_by', self.rt.verify, self.done[agent], gtid)
         if ready:
             self._close('release', True, {'note': 'version committed', **self._decided('release', True)})
         if self.enforce:
@@ -1088,7 +1104,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 self._move(tid, 'CANCELLED', {'note': f'blocked; build {status}'})
             elif st in ('RUNNING', 'REPAIRING', 'VERIFYING'):
                 self._move(tid, 'FAILED', {'note': f'interrupted: build {status}'})
-        self._safe(self.rt.finish_run, self.run_id, status)
+        self._told(None, 'the end of the run', self.rt.finish_run, self.run_id, status)
         if self.enforce and self.unrecorded():      # the build's evidence is closed by now, so the log is the place that says it
             _log.error('PLAN_RECORD_INCOMPLETE %s: %s', self.subject_id, self.unrecorded())
 
@@ -1102,7 +1118,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         for stage, tid in [*self.by_stage.items(), *self.after_tasks]:
             verifier = self.done.get(CONTRACTS[stage].verifier)
             if verifier is not None and self._last_state(tid) == 'SUCCEEDED':
-                self._safe(self.rt.verify, tid, verifier)
+                self._told(tid, 'verified_by', self.rt.verify, tid, verifier)
 
     def _last_state(self, tid):
         if self.enforce and self.unwritten:         # the database is behind: what this build did is known here
