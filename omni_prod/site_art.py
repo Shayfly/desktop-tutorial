@@ -1317,7 +1317,7 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, reason)
         return prompt
     if getattr(core, 'only_delivering', None) is True:
-        needs.no_new = 'the build had finished and is only being delivered: no picture is asked for'
+        needs.no_new = 'the pictures of this build are decided (it is only being delivered, or it continues a saved build): no picture is asked for'
     provider, unavailable = None, None
     if any((needs.hero, needs.symbol, needs.share, needs.story, needs.items)):
         try:

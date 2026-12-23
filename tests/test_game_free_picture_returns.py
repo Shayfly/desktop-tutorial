@@ -880,10 +880,18 @@ class TheWorkerDied(unittest.TestCase):
         return h.final['evidence_json']['repair_stop_reason'], h.final['error_message']
 
     def test_a_game_the_new_code_refuses_ends_failed_with_its_draft(self):
-        # its code and its pictures were in the lost worker's memory, so nothing can be repaired
-        why, said = self.refused_after_a_deploy(Play(fails=(1,)))
+        # a version that cannot be read back into the builder's memory: nothing can be repaired
+        with mock.patch.object(B, 'restore_state', side_effect=ValueError('.omni/design.json is not readable')):
+            why, said = self.refused_after_a_deploy(Play(fails=(1,)))
         self.assertEqual((why, self.play.played), ('resumed_not_repairable', [1]))
         self.assertIn('no control changed the picture', said)
+
+    def test_a_game_the_new_code_refuses_is_repaired_from_the_stored_version(self):
+        again = Model([], [V2])
+        h = self.job(again, OFF, resume=self.finished(), commit='d' * 40, play=Play(fails=(1,)))
+        self.assertEqual((self.outcome, self.play.played), ('ready', [1, 2]), h.final.get('error_message'))
+        self.assertIn('// version 1', again.repair_calls[0]['current_code'])
+        self.assertIn('// version 2', h.workspace.commit.call_args.kwargs['repository']['game.js'])
 
     def test_a_check_that_did_not_run_is_not_a_refusal(self):
         def gone(page, files=None, play=False):
@@ -915,7 +923,7 @@ class TheWorkerDied(unittest.TestCase):
         only_buttons = {1: {'phone': {'controls': {'move': 'lr', 'stick_visible': False}}}}
         self.job(Model([CLEAN]), OFF, record_at='finished', prompt=asked)                  # the check of before the deploy did not measure the controls
         self.assertEqual(self.outcome, 'ready')
-        h = self.job(Model(), OFF, resume=self.saved, commit='d' * 40, play=Play(only_buttons), prompt=asked)
+        h = self.job(Model([], [V1 + '\n// still only buttons']), OFF, resume=self.saved, commit='d' * 40, play=Play(only_buttons), prompt=asked)
         self.assertEqual((self.outcome, h.final['error_code'], self.engine.game_state.request), ('failed', 'verification_failed', self.prompt.strip()))
         self.assertIn('joystick', h.final['error_message'])
 
@@ -949,9 +957,9 @@ class TheWorkerDied(unittest.TestCase):
         with mock.patch.object(W.BuildGates, 'install', staticmethod(install)):
             self.job(Model(), OFF, resume=saved, used=5401, epoch=1)
             self.job(Model(), OFF, resume=saved, commit='d' * 40, epoch=1)
-            self.job(Model(), OFF, resume=self.finished())       # the owner continues a failed build: a new build, whose pictures are not kept yet
+            self.job(Model(), OFF, resume=self.finished(), commit='d' * 40)       # the owner continues another build after a deploy, so it is no delivery: its pictures are that build's, read and never bought (build_checkpoint.picture_build)
             self.job(Model([CLEAN]), OFF)
-        self.assertEqual(told, [True, False, False, False, False])      # (the fourth is the build that finished() makes)
+        self.assertEqual(told, [True, False, False, True, False])      # (the fourth is the build that finished() makes)
         with self.assertRaises(Told):
             self.job(Model(), OFF, resume=saved, used=5401, epoch=1, capability_stage=Stage())
         self.assertEqual(told[-1], (True, True))

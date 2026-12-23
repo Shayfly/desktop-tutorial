@@ -40,6 +40,18 @@ DEGRADED_RATE_LIMITED = "provider_rate_limited"
 OPTIONAL_LEFT_OUT = frozenset({"FAILED", "CANCELLED", "BLOCKED", "SKIPPED", "NOT_CONFIGURED"})
 
 
+def optional_provider_failure(requirement, exc: Exception) -> CapabilityProviderFailure | None:
+    """The named failure of an OPTIONAL requirement whose provider call raised an error of its own: the build goes on without it, as it does when the
+    provider answers "failed". None (the error goes on as it is) for a required one, for this module's own errors, and for the spend switch, which
+    is a decision about the whole build. Whether a request was charged may be unknown: the row ends FAILED, so it is never asked again
+    (OPTIONAL_LEFT_OUT), and a cap counts it (build_image_spend)."""
+    from .model_policy import ModelPolicyViolation
+    from .providers.image_provider import ProviderRateLimited
+    if requirement.required or isinstance(exc, (CapabilityExecutionError, ModelPolicyViolation, ProviderRateLimited)):
+        return None
+    return CapabilityOutcomeUnknown(f"{type(exc).__name__}: {str(exc)[:400]}")
+
+
 class CapabilityRateLimited(CapabilityExecutionError):
     """The provider answered 429 to every bounded try of the submit (production 2026-12-02: ProviderRateLimited escaped
     as a RuntimeError, skipped this module's handling and ended the build as worker_exception). The requirement ends
@@ -327,6 +339,11 @@ class CapabilityExecutor:
                 raise CapabilityRateLimited(
                     f"{assignment.provider} stayed rate limited through every retry for {requirement.id}",
                     provider=assignment.provider, retry_after_seconds=exc.retry_after_seconds) from exc
+            except (RuntimeError, OSError) as exc:      # AmbiguousSubmission is one: an earlier worker's request may have been charged
+                named = optional_provider_failure(requirement, exc)
+                if named is None:
+                    raise
+                raise named from exc
             if handle.idempotency_key != idempotency_key or handle.provider != assignment.provider:
                 raise CapabilityExecutionError("provider returned inconsistent durable handle")
             self.repository.record_provider_handle(
@@ -345,7 +362,13 @@ class CapabilityExecutor:
         current_status = self.repository.execution_attempt(idempotency_key)["status"]
         state = None
         for _ in range(self.max_polls):
-            state = provider.poll(handle)
+            try:
+                state = provider.poll(handle)
+            except (RuntimeError, OSError) as exc:
+                named = optional_provider_failure(requirement, exc)
+                if named is None:
+                    raise
+                raise named from exc
             if state.terminal:
                 break
             if current_status == "SUBMITTED":
@@ -370,7 +393,13 @@ class CapabilityExecutor:
                 f"{state.error_code or state.status}: {state.error_message or 'provider execution failed'}"
             )
 
-        result = provider.collect(handle)
+        try:
+            result = provider.collect(handle)
+        except (RuntimeError, OSError) as exc:
+            named = optional_provider_failure(requirement, exc)
+            if named is None:
+                raise
+            raise named from exc
         artifacts: list[CapabilityArtifact] = []
         verification_items: list[dict] = []
         try:

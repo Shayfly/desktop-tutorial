@@ -1881,7 +1881,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),",
+     "old": "planner_spend=lambda _bid: _site_planner_spend(_site_app, _own_build),",
      "new": "planner_spend=lambda _bid: (0, site_art.Decimal('0')),"
     }
    ],

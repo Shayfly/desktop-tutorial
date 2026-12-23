@@ -3,7 +3,9 @@
  "sha256": [
   "tests/test_crash_resume.py",
   "tests/test_crash_resume_pg.py",
-  "tests/crash_resume_harness.py"
+  "tests/crash_resume_harness.py",
+  "tests/test_continue_save_point.py",
+  "tests/test_resume_after_optional_image_failed.py"
  ],
  "controls": [
   {
@@ -461,6 +463,537 @@
    ],
    "expect_failed": [
     "test_content_route_can_resume_from_its_saved_spec_but_not_its_in_memory_round_state"
+   ]
+  },
+  {
+   "id": "CONTINUE-FINISHED-IS-FINAL",
+   "what": "a build that continues one whose repair rounds ended returns the same failure again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            fresh = resume.stage == 'finished' and resume.fresh_rounds and not report.passed",
+     "new": "            fresh = False"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_new_rounds_start_from_the_best_version_and_nothing_before_it_is_asked_again"
+   ],
+   "expect_failed": [
+    "test_new_rounds_start_from_the_best_version_and_nothing_before_it_is_asked_again"
+   ]
+  },
+  {
+   "id": "CONTINUE-NO-NEW-ROUNDS",
+   "what": "the worker never gives the continuing build its own rounds",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "resume = dataclasses.replace(resume, fresh_rounds=True)",
+     "new": "resume = dataclasses.replace(resume, fresh_rounds=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::TheWholeRoadOfAContinuedGame::test_new_rounds_repair_the_stored_game"
+   ],
+   "expect_failed": [
+    "test_new_rounds_repair_the_stored_game"
+   ]
+  },
+  {
+   "id": "CONTINUE-ROUNDS-NOT-RESET",
+   "what": "the old rounds count against the new build",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                rounds, seen, discarded_signatures = 0, {self._fingerprint(repo)}, {}",
+     "new": "                rounds, seen, discarded_signatures = rounds, {self._fingerprint(repo)}, {}"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_the_rounds_are_the_builds_own_cap_never_more"
+   ],
+   "expect_failed": [
+    "test_the_rounds_are_the_builds_own_cap_never_more"
+   ]
+  },
+  {
+   "id": "CONTINUE-UNRUN-CHECK-REPAIRED",
+   "what": "a check that never ran is sent to repair instead of being run again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            recheck = fresh and (",
+     "new": "            recheck = False and ("
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_a_check_that_did_not_run_is_run_again_before_anything_is_repaired"
+   ],
+   "expect_failed": [
+    "test_a_check_that_did_not_run_is_run_again_before_anything_is_repaired"
+   ]
+  },
+  {
+   "id": "CONTINUE-STOPPED-NOT-CONTINUED",
+   "what": "a build its owner stopped has nothing to continue",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "    return status == 'failed' or (status == 'cancelled' and error_code == 'cancelled_by_user')",
+     "new": "    return status == 'failed'"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::WhichBuildTryAgainContinues::test_a_stopped_build_is_continued_and_a_running_ready_or_gate_stopped_one_is_not"
+   ],
+   "expect_failed": [
+    "test_a_stopped_build_is_continued_and_a_running_ready_or_gate_stopped_one_is_not"
+   ]
+  },
+  {
+   "id": "CONTINUE-GATE-STOP-CONTINUED",
+   "what": "a build a gate stopped for a person is continued past that person",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "(status == 'cancelled' and error_code == 'cancelled_by_user')",
+     "new": "status == 'cancelled'"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::WhichBuildTryAgainContinues::test_a_stopped_build_is_continued_and_a_running_ready_or_gate_stopped_one_is_not"
+   ],
+   "expect_failed": [
+    "test_a_stopped_build_is_continued_and_a_running_ready_or_gate_stopped_one_is_not"
+   ]
+  },
+  {
+   "id": "CONTINUE-BUTTON-DROPS-SAVE-POINT",
+   "what": "the build screen button starts from the beginning",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    ? () => retryBuild(fv.resumeFrom)",
+     "new": "    ? () => retryBuild(null)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::TheBuildScreensButtonCarriesTheSavePoint::test_a_failed_build"
+   ],
+   "expect_failed": [
+    "test_a_failed_build"
+   ]
+  },
+  {
+   "id": "CONTINUE-OWN-SAVE-POINT-IGNORED",
+   "what": "a lost worker of a continued build goes back to the save point it was given",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "    if manual and not own:",
+     "new": "    if manual:"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ALostWorkerOfAContinuedBuild::test_it_continues_from_its_own_last_save_point"
+   ],
+   "expect_failed": [
+    "test_it_continues_from_its_own_last_save_point"
+   ]
+  },
+  {
+   "id": "CONTINUE-ROUND-OVER-SPEC",
+   "what": "a round nobody can continue from replaces the spec save point",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        if stage != 'spec' and self.why_not:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ARoundThatCannotBeContinuedKeepsTheSpec::test_the_content_route_keeps_its_spec_save_point"
+   ],
+   "expect_failed": [
+    "test_the_content_route_keeps_its_spec_save_point"
+   ]
+  },
+  {
+   "id": "CONTINUE-PICTURES-BOUGHT-AGAIN",
+   "what": "a picture the build before paid for is bought again",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_worker.py",
+     "old": "        if continues:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_picture_that_was_made_is_taken_over_and_asks_the_provider_nothing"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_was_made_is_taken_over_and_asks_the_provider_nothing"
+   ]
+  },
+  {
+   "id": "CONTINUE-ANOTHER-PICTURE-TAKEN",
+   "what": "a picture of another request is taken as this one",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "mine[s['requirement_id']]['status'] == 'PLANNED' and same_requirement(mine[s['requirement_id']], s)]",
+     "new": "mine[s['requirement_id']]['status'] == 'PLANNED']"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_an_optional_one_that_was_left_out_stays_out_and_an_other_request_is_not_this_picture"
+   ],
+   "expect_failed": [
+    "test_an_optional_one_that_was_left_out_stays_out_and_an_other_request_is_not_this_picture"
+   ]
+  },
+  {
+   "id": "CONTINUE-PICTURES-BY-PARENT",
+   "what": "the pictures are looked for under the last build of the chain, not the first",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "    return str(checkpoint.get('picture_build_id') or given.get('build_id') or build_id)",
+     "new": "    return str(given.get('build_id') or build_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_the_first_build_of_the_chain_keeps_the_pictures"
+   ],
+   "expect_failed": [
+    "test_the_first_build_of_the_chain_keeps_the_pictures"
+   ]
+  },
+  {
+   "id": "CONTINUE-WORKER-KEYS-OWN-ID",
+   "what": "the worker keys the site pictures by the new build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": ".site_art_build_id = pictures_of ",
+     "new": ".site_art_build_id = build_id "
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_the_worker_reads_them_under_that_build"
+   ],
+   "expect_failed": [
+    "test_the_worker_reads_them_under_that_build"
+   ]
+  },
+  {
+   "id": "CONTINUE-GAME-CAP-PER-BUILD",
+   "what": "every build that continues a game gets the whole picture cap again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "CappedJournal(rows, prefix=GA.art_prefix(pictures),",
+     "new": "CappedJournal(rows, prefix=GA.art_prefix(build_id),"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_the_game_builder_of_the_worker_keeps_and_caps_them_under_the_first_build"
+   ],
+   "expect_failed": [
+    "test_the_game_builder_of_the_worker_keeps_and_caps_them_under_the_first_build"
+   ]
+  },
+  {
+   "id": "CONTINUE-GAME-NOT-RESTORED",
+   "what": "the game stays in the lost worker memory",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                restore(repo)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::TheWholeRoadOfAContinuedGame::test_a_worker_lost_between_rounds_goes_on_repairing"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_between_rounds_goes_on_repairing"
+   ]
+  },
+  {
+   "id": "CONTINUE-GAME-ART-UNDECIDED",
+   "what": "the restored game forgets which roles were decided",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        art.decided = {r['role'] for r in rows if not pending(r)} |",
+     "new": "        art.decided = set() |"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::AGameThatContinuesIsRepaired::test_the_state_read_back_writes_the_same_files_and_knows_what_was_decided"
+   ],
+   "expect_failed": [
+    "test_the_state_read_back_writes_the_same_files_and_knows_what_was_decided"
+   ]
+  },
+  {
+   "id": "CONTINUE-GAME-GIVEN-ART",
+   "what": "a game made without generated art gets some when it continues",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if art is None:\n        state.art_plan = None",
+     "new": "    if False:\n        state.art_plan = None"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::AGameThatContinuesIsRepaired::test_a_game_made_without_generated_art_is_given_none"
+   ],
+   "expect_failed": [
+    "test_a_game_made_without_generated_art_is_given_none"
+   ]
+  },
+  {
+   "id": "CONTINUE-KIT-PICTURES-BY-WORDS",
+   "what": "a kit game that continues loses its paid pictures to a new theme",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "            self.state.art_source.reuse_stored = True",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::AGameThatContinuesIsRepaired::test_a_kit_game_with_paid_pictures"
+   ],
+   "expect_failed": [
+    "test_a_kit_game_with_paid_pictures"
+   ]
+  },
+  {
+   "id": "CONTINUE-PROVIDER-ERROR-CRASHES",
+   "what": "an error the provider raises for an optional picture ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_executor.py",
+     "old": "    if requirement.required or isinstance(exc,",
+     "new": "    if True or isinstance(exc,"
+    }
+   ],
+   "targets": [
+    "tests/test_resume_after_optional_image_failed.py::ErrorsOfTheProviderItself::test_an_optional_picture_is_left_out_and_never_asked_again"
+   ],
+   "expect_failed": [
+    "test_an_optional_picture_is_left_out_and_never_asked_again"
+   ]
+  },
+  {
+   "id": "CONTINUE-AMBIGUOUS-CRASHES",
+   "what": "a request of a lost worker that may have been charged ends the resumed build",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_executor.py",
+     "old": "(CapabilityExecutionError, ModelPolicyViolation, ProviderRateLimited)",
+     "new": "(CapabilityExecutionError, ModelPolicyViolation, ProviderRateLimited, __import__(\"omni_prod.providers.image_provider\", fromlist=[\"x\"]).AmbiguousSubmission)"
+    }
+   ],
+   "targets": [
+    "tests/test_resume_after_optional_image_failed.py::ErrorsOfTheProviderItself::test_a_lost_workers_request_that_may_have_been_charged_does_not_stop_the_resumed_build"
+   ],
+   "expect_failed": [
+    "test_a_lost_workers_request_that_may_have_been_charged_does_not_stop_the_resumed_build"
+   ]
+  },
+  {
+   "id": "CONTINUE-REQUIRED-LEFT-OUT",
+   "what": "a required picture whose provider raised is renamed as if it were optional",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_executor.py",
+     "old": "    if requirement.required or isinstance(exc,",
+     "new": "    if isinstance(exc,"
+    }
+   ],
+   "targets": [
+    "tests/test_resume_after_optional_image_failed.py::ErrorsOfTheProviderItself::test_a_required_picture_and_the_spend_switch_still_stop_the_build"
+   ],
+   "expect_failed": [
+    "test_a_required_picture_and_the_spend_switch_still_stop_the_build"
+   ]
+  },
+  {
+   "id": "CONTINUE-SPEND-SWITCH-IGNORED",
+   "what": "the spend switch is taken for a failed optional picture",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_executor.py",
+     "old": "(CapabilityExecutionError, ModelPolicyViolation, ProviderRateLimited)",
+     "new": "(CapabilityExecutionError, ProviderRateLimited)"
+    }
+   ],
+   "targets": [
+    "tests/test_resume_after_optional_image_failed.py::ErrorsOfTheProviderItself::test_a_required_picture_and_the_spend_switch_still_stop_the_build"
+   ],
+   "expect_failed": [
+    "test_a_required_picture_and_the_spend_switch_still_stop_the_build"
+   ]
+  },
+  {
+   "id": "CONTINUE-LEFT-OUT-NARROWED",
+   "what": "only FAILED and SKIPPED are left out again",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_executor.py",
+     "old": "OPTIONAL_LEFT_OUT = frozenset({\"FAILED\", \"CANCELLED\", \"BLOCKED\", \"SKIPPED\", \"NOT_CONFIGURED\"})",
+     "new": "OPTIONAL_LEFT_OUT = frozenset({\"FAILED\", \"SKIPPED\"})"
+    }
+   ],
+   "targets": [
+    "tests/test_resume_after_optional_image_failed.py::EveryStatusThatWasLeftOutStaysOut::test_each_one_is_left_out_said_so_and_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_each_one_is_left_out_said_so_and_asks_nothing"
+   ]
+  },
+  {
+   "id": "CONTINUE-LEFT-OUT-UNSAID",
+   "what": "the picture left out again is not in the summary",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_executor.py",
+     "old": "                             build_id, requirement.id, row[\"status\"])\n                failed.append(requirement.id)\n",
+     "new": "                             build_id, requirement.id, row[\"status\"])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_resume_after_optional_image_failed.py::EveryStatusThatWasLeftOutStaysOut::test_each_one_is_left_out_said_so_and_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_each_one_is_left_out_said_so_and_asks_nothing"
+   ]
+  },
+  {
+   "id": "CONTINUE-ROW-OVERWRITTEN",
+   "what": "without a provider, a made picture becomes \"not configured\"",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_worker.py",
+     "old": "                if row['status'] == 'VERIFIED' or self.degraded(row)",
+     "new": "                if self.degraded(row)"
+    }
+   ],
+   "targets": [
+    "tests/test_resume_after_optional_image_failed.py::EveryStatusThatWasLeftOutStaysOut::test_what_an_earlier_run_made_is_used_when_the_provider_is_gone"
+   ],
+   "expect_failed": [
+    "test_what_an_earlier_run_made_is_used_when_the_provider_is_gone"
+   ]
+  },
+  {
+   "id": "CONTINUE-REASON-OVERWRITTEN",
+   "what": "without a provider, the row of a picture left out loses its status",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_worker.py",
+     "old": "(not requirement.required and row['status'] in OPTIONAL_LEFT_OUT)",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_resume_after_optional_image_failed.py::EveryStatusThatWasLeftOutStaysOut::test_each_one_is_left_out_said_so_and_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_each_one_is_left_out_said_so_and_asks_nothing"
+   ]
+  },
+  {
+   "id": "CONTINUE-KEY-CLOSED-FOR-EVER",
+   "what": "a request of unknown outcome closes its key for every build that continues it",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "return inner if picture_build_id == build_id else ContinuedJournal(",
+     "new": "return inner if True else ContinuedJournal("
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_an_optional_picture_of_unknown_outcome_is_asked_once_more_by_each_build_that_continues_and_never_twice_in_one",
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_game_whose_required_picture_had_an_unknown_outcome_can_be_continued"
+   ],
+   "expect_failed": [
+    "test_an_optional_picture_of_unknown_outcome_is_asked_once_more_by_each_build_that_continues_and_never_twice_in_one",
+    "test_a_game_whose_required_picture_had_an_unknown_outcome_can_be_continued"
+   ]
+  },
+  {
+   "id": "CONTINUE-ASKED-TWICE-IN-ONE",
+   "what": "a continuing build that is recovered sends the request of unknown outcome again",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "self.inner, self.suffix, self.prefixes = inner, self.MARK + build_id, tuple(prefixes)",
+     "new": "self.inner, self.suffix, self.prefixes = inner, self.MARK + build_id + str(id(self)), tuple(prefixes)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_an_optional_picture_of_unknown_outcome_is_asked_once_more_by_each_build_that_continues_and_never_twice_in_one",
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_game_whose_required_picture_had_an_unknown_outcome_can_be_continued"
+   ],
+   "expect_failed": [
+    "test_an_optional_picture_of_unknown_outcome_is_asked_once_more_by_each_build_that_continues_and_never_twice_in_one",
+    "test_a_game_whose_required_picture_had_an_unknown_outcome_can_be_continued"
+   ]
+  },
+  {
+   "id": "CONTINUE-ASKED-AGAIN-OVER-CAP",
+   "what": "the request sent once more does not count under the cap",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "        return begun | {k + '|before' if self._own(k) != k else k for k in rest}",
+     "new": "        return begun"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_request_sent_once_more_counts_under_the_same_cap"
+   ],
+   "expect_failed": [
+    "test_a_request_sent_once_more_counts_under_the_same_cap"
+   ]
+  },
+  {
+   "id": "CONTINUE-ASKED-AGAIN-UNSAID",
+   "what": "the evidence does not say that a picture was asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return {'pictures_asked_again': again} if again else {}",
+     "new": "        return {}"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_the_evidence_says_which_pictures_were_asked_again"
+   ],
+   "expect_failed": [
+    "test_the_evidence_says_which_pictures_were_asked_again"
+   ]
+  },
+  {
+   "id": "CONTINUE-RETRY-REASON-LOST",
+   "what": "a picture's one retry that met a provider error does not say which",
+   "mutations": [
+    {
+     "file": "omni_prod/image_retry.py",
+     "old": "            if broke: ",
+     "new": "            if False: "
+    }
+   ],
+   "targets": [
+    "tests/test_image_retry.py::TheSecondTry::test_a_retry_that_fails_leaves_the_first_mismatch_to_stop_the_build"
+   ],
+   "expect_failed": [
+    "test_a_retry_that_fails_leaves_the_first_mismatch_to_stop_the_build"
    ]
   }
  ]
