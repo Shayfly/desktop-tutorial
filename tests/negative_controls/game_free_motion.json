@@ -1130,7 +1130,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "STRIP_SEARCH_METHOD = 2 ",
+     "old": "STRIP_SEARCH_METHOD = 4 ",
      "new": "STRIP_SEARCH_METHOD = 6 "
     }
    ],
@@ -1156,6 +1156,23 @@
    ],
    "expect_failed": [
     "test_the_builders_video_step_counts_the_customers_pictures_and_hands_over_the_build_progress"
+   ]
+  },
+  {
+   "id": "GV79",
+   "what": "a strip that only the slowest encode fits is refused by the faster search encode",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            if len(data) <= STRIP_MAX_BYTES * STRIP_SLOW_MARGIN:",
+     "new": "            if len(data) <= STRIP_MAX_BYTES:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_strip_that_only_the_slowest_encode_fits_is_kept_not_refused"
+   ],
+   "expect_failed": [
+    "test_a_strip_that_only_the_slowest_encode_fits_is_kept_not_refused"
    ]
   }
  ]

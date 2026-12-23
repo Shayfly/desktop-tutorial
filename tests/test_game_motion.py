@@ -769,3 +769,17 @@ def test_the_strip_is_searched_with_a_fast_encode_and_only_the_one_that_fits_is_
     m = GM.make_motion(mp4_of(walking()), role='pilot', motion='walk', loop=True)
     assert methods.count(6) == 1 and methods[-1] == 6 and set(methods[:-1]) == {GM.STRIP_SEARCH_METHOD} and m.frames > 1          # one slow encode (was one at every size and quality tried)
     assert len(m.strip) <= GM.STRIP_MAX_BYTES
+
+
+def test_a_strip_that_only_the_slowest_encode_fits_is_kept_not_refused(monkeypatch):
+    """Review of #905, N1: a fast encode is larger than the slowest one, so "does not fit" decided by the fast one threw away a paid clip."""
+    strips, real = [], GM._webp
+    monkeypatch.setattr(GM, '_webp', lambda strip, q, method: strips.append(strip) or real(strip, q, method))
+    mp4 = mp4_of(walking())
+    GM.make_motion(mp4, role='pilot', motion='walk')
+    lowest = GM.STRIP_WEBP_QUALITIES[-1]
+    fast, search, slow = (real(strips[0], lowest, method) for method in (2, 4, 6))
+    assert len(slow) < len(search) <= len(slow) * GM.STRIP_SLOW_MARGIN and len(slow) < len(fast)          # this strip is one that only the slowest encode brings under a limit of its own size
+    monkeypatch.setattr(GM, 'STRIP_MAX_BYTES', len(slow))
+    m = GM.make_motion(mp4, role='pilot', motion='walk')
+    assert m.report['webp_quality'] == lowest and m.strip == slow

@@ -70,7 +70,8 @@ MOTION_FPS = 10                      # the default of make_motion(fps=): draw_vi
 MOTION_MIME = 'image/webp'           # a strip is a lossy WebP with a clean alpha (PNG was 4 times as large: the repository's 8,000,000 characters, repository_patch.apply_patch, hold it all)
 STRIP_WEBP_QUALITIES = (80, 70, 60, 50)
 PROGRESS_EVERY_S = 30                # a long step tells the build it is alive at least this often (the window is 900 s: BuildControl.progress)
-STRIP_SEARCH_METHOD = 2             # libwebp effort of the search for a size and a quality (0 fastest, 6 slowest): about 11 encodes of a strip at method 6 took 44.7 of 47 s of a clip's cut (review of #905, B1)
+STRIP_SEARCH_METHOD = 4             # libwebp effort of the search for a size and a quality (0 fastest, 6 slowest): on the real clips method 4 takes 0.1 s a strip and method 6 4 to 9 s
+STRIP_SLOW_MARGIN = 1.06             # a searched strip at most this far over STRIP_MAX_BYTES is encoded at method 6 before it is refused: on 60 strips of 4 real clips method 6 was 1.2 to 3.1% smaller than method 4 (review of #905, N1)
 STRIP_SIDES = (256, 224, 192)        # the tallest side of a frame, tried in order until the strip fits STRIP_MAX_BYTES at one of the qualities above
 RESERVE_CHARS = 900_000              # the page, the server, the manifest, the tests and the report of a game: ESTIMATE (not measured on a real build), kept out of the video's room
 REPOSITORY_MAX_CHARS = 8_000_000     # repository_patch.apply_patch(max_total_chars=): a build that exceeds it dies after the money is spent (test: tests/test_game_motion.py)
@@ -316,6 +317,12 @@ def _active_range(frames: list) -> tuple:
     return (a, b) if b - a + 1 >= MOTION_MIN_FRAMES else (0, len(small) - 1)
 
 
+def _webp(strip, quality: int, method: int) -> bytes:
+    buf = io.BytesIO()
+    strip.save(buf, format='WEBP', quality=quality, alpha_quality=100, method=method)
+    return buf.getvalue()
+
+
 def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True) -> Motion:
     """The frames of one motion. Every frame is keyed from the green, its figure measured; ONE failing frame rejects the whole motion with the reason (VideoError), the build never draws
     a frame in code. The feet of every frame are put on one line, the body of an `in_place` motion (stand, walk, hit) on one middle, every frame has one size. Four copies of one
@@ -392,17 +399,13 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
         for i, c in enumerate(crops):
             strip.paste(c.resize((fw, fh), Image.LANCZOS) if k < 1 else c, (i * fw, 0))
         for quality in STRIP_WEBP_QUALITIES:
-            buf = io.BytesIO()
-            strip.save(buf, format='WEBP', quality=quality, alpha_quality=100, method=STRIP_SEARCH_METHOD)          # a fast encode finds the size and the quality that fit ...
-            data = buf.getvalue()
+            data = _webp(strip, quality, STRIP_SEARCH_METHOD)          # a fast encode leaves out what is far too big ...
+            if len(data) <= STRIP_MAX_BYTES * STRIP_SLOW_MARGIN:       # ... and what fits or nearly fits is decided by the slowest encode, which is the smallest
+                data = min((_webp(strip, quality, 6), data), key=len)
             if len(data) <= STRIP_MAX_BYTES:
                 break
         if len(data) <= STRIP_MAX_BYTES:
             break
-    if len(data) <= STRIP_MAX_BYTES:                 # ... and only the one that fits is encoded at the slowest, smallest setting (a method 6 strip is never larger than the fast one, so it fits too)
-        buf = io.BytesIO()
-        strip.save(buf, format='WEBP', quality=quality, alpha_quality=100, method=6)
-        data = min((data, buf.getvalue()), key=len)
     if len(data) > STRIP_MAX_BYTES:
         raise VideoError(f'{label}: the strip is {len(data)} bytes at the smallest size ({STRIP_SIDES[-1]} px) and the lowest quality ({STRIP_WEBP_QUALITIES[-1]}) tried, at most {STRIP_MAX_BYTES}')
     src_h = union[3] - union[1]
