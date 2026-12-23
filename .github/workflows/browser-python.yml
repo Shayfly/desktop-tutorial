@@ -316,7 +316,7 @@ jobs:
   # of its own, shaped like modification-screen, so game-kit's steps stay inside its cap. A skip fails here too.
   game-rider:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -339,9 +339,16 @@ jobs:
           done
           echo "::error title=playwright install::failed 3 times; the rider tests cannot run"
           exit 1
+      # PR #929 run 51305832224: game_start_screen's controls target tests/test_game_runtime.py, which skips unless OMNI_CHROMIUM (or
+      # /opt/pw-browsers/chromium, a path of the agent container) is a file, so both controls were "DID NOT RUN: expected tests were skipped".
+      # The probe (omni_prod/game_runtime.py, browser_probe.py) launches OMNI_CHROMIUM, so it is pointed at the Chromium Playwright installed.
+      - name: Point the probe at the Playwright Chromium
+        timeout-minutes: 2
+        run: python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); print('OMNI_CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
+      # 2026-12-23 (#929): tests/test_game_runtime.py (13 tests, 123 s), tests/test_browser_probe.py (13, 112 s) and tests/test_g_apple_render.py (6, 23 s) need a Chromium file (OMNI_CHROMIUM) and ran in no job; local seconds on a loaded 2-core machine, the CI run of #929 is the measurement.
       - name: Rider tests
-        timeout-minutes: 4
-        run: python -m pytest -q -rs -s --junitxml=rider.xml tests/test_game_rider.py
+        timeout-minutes: 10
+        run: python -m pytest -q -rs -s --junitxml=rider.xml tests/test_game_rider.py tests/test_game_runtime.py tests/test_browser_probe.py tests/test_g_apple_render.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -366,15 +373,10 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_rider
-      # PR #929 run 51305832224: game_start_screen's controls target tests/test_game_runtime.py, which skips unless OMNI_CHROMIUM (or
-      # /opt/pw-browsers/chromium, a path of the agent container) is a file, so both controls were "DID NOT RUN: expected tests were skipped".
-      # The probe (omni_prod/game_runtime.py, browser_probe.py) launches OMNI_CHROMIUM, so it is pointed at the Chromium Playwright installed.
-      - name: Point the probe at the Playwright Chromium
-        run: python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); print('OMNI_CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
       # found in no workflow on 2026-12-22 (#909 review, ci_test_coverage.py); passed one by one in real Chromium on a 2-core machine in about 245 s and 38 s
       - name: Negative controls (browser, game start screen and quality)
         if: always()
-        timeout-minutes: 10
+        timeout-minutes: 8
         env:
           NC_ENV: browser
           NC_SCOPE: declared
@@ -739,7 +741,7 @@ jobs:
     # 2026-12-04 (#646): the sandbox images and the runner are built here, and every game round runs the production chain in
     # the runner (locally one passing build takes about 50 s, the file about 4.5 minutes, the game2d controls 25 minutes on 4
     # cores with another suite running): the steps are sized from that and the job holds them.
-    timeout-minutes: 62
+    timeout-minutes: 64
     services:
       postgres:
         image: postgres:16
@@ -844,7 +846,7 @@ jobs:
       # found in no workflow on 2026-12-22 (#909 review, ci_test_coverage.py); passed one by one in real Chromium on a 2-core machine in about 44 s and 31 s; they sit in game-build because the game-free parts are pinned to the old job's runs and game-free-playtest's steps fill its cap (tests/test_game_free_in_ci.py)
       - name: Negative controls (browser, hero preview and world art)
         if: always()
-        timeout-minutes: 10
+        timeout-minutes: 3
         env:
           NC_ENV: browser
           NC_SCOPE: declared
@@ -1151,7 +1153,7 @@ jobs:
   # `rtl_verify` spec. A job of its own: browser-python's steps already fill its 34-minute cap. A skip fails here too.
   rtl-verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1207,7 +1209,7 @@ jobs:
       # found in no workflow on 2026-12-22 (#909 review, ci_test_coverage.py); passed one by one in real Chromium on a 2-core machine in about 78 s
       - name: Negative controls (browser, latin token)
         if: always()
-        timeout-minutes: 10
+        timeout-minutes: 3
         env:
           NC_ENV: browser
           NC_SCOPE: declared
@@ -1221,7 +1223,7 @@ jobs:
   # 141319100870); browser-python's step limits already fill its 34-minute cap (tests/test_ci_browser_python.py).
   probe-crash:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1274,7 +1276,7 @@ jobs:
       # found in no workflow on 2026-12-22 (#909 review, ci_test_coverage.py); passed one by one in real Chromium on a 2-core machine in about 226 s
       - name: Negative controls (browser, updated message)
         if: always()
-        timeout-minutes: 10
+        timeout-minutes: 4
         env:
           NC_ENV: browser
           NC_SCOPE: declared

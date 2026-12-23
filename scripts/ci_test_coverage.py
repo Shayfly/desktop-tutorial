@@ -67,9 +67,14 @@ def not_yet(text: str, name: str = NOT_YET.name) -> dict[str, str]:
     return out
 
 
+# a test file needs a browser when it imports playwright (`import playwright`, `from playwright...`), uses sync_playwright, or
+# looks for a browser the way the repository's browser tests do (HAVE_BROWSER, OMNI_CHROMIUM, CHROMIUM_PATH, /opt/pw-browsers)
+BROWSER_MARK = re.compile(r'^\s*(?:from|import)\s+playwright\b|sync_playwright|\bHAVE_BROWSER\b|OMNI_CHROMIUM|CHROMIUM_PATH|/opt/pw-browsers', re.M)
+
+
 def needs_browser(path: Path) -> bool:
     text = path.read_text(encoding='utf-8', errors='replace')
-    return path.name.endswith('_browser.py') or 'sync_playwright' in text
+    return path.name.endswith('_browser.py') or BROWSER_MARK.search(text) is not None
 
 
 def spec_needs_browser(path: Path) -> bool:
@@ -100,16 +105,46 @@ def _segments(run: str):
                 yield env, words
 
 
-def _step_is_off(step: dict) -> bool:
-    return str(step.get('if', '')).strip().lower() in ('false', '${{ false }}', '${{false}}')
+def _is_off(node: dict) -> bool:
+    """A job or step with `if: false` (also `${{ false }}`) never runs."""
+    return str(node.get('if', '')).strip().lower() in ('false', '${{ false }}', '${{false}}')
+
+
+_KEYWORDS = ('if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '(')
+_PYTEST_SKIP_VALUE = ('--ignore', '--ignore-glob', '--deselect', '-p', '-c', '--rootdir', '--junitxml', '-k', '-m', '--durations')
+
+
+def _job_has_chromium(job: dict) -> bool:
+    """A job that installs no Chromium (`playwright install`) runs no browser test: they skip there."""
+    return any(isinstance(st, dict) and isinstance(st.get('run'), str) and 'playwright install' in st['run']
+               for st in job.get('steps') or [])
+
+
+def _pytest_files(words: list[str]) -> set[str]:
+    """tests/<file>.py named in a pytest command; the value of --ignore / --deselect is not a run, and `file.py::Test`
+    runs that file's test (the part after :: is cut)."""
+    out, skip_next = set(), False
+    for w in words:
+        if skip_next:
+            skip_next = False
+            continue
+        if w in _PYTEST_SKIP_VALUE:
+            skip_next = True
+            continue
+        m = re.fullmatch(r'(tests/[\w/]+\.py)(?:::\S+)?', w)
+        if m:
+            out.add(m.group(1))
+    return out
 
 
 def browser_runs(root: Path = ROOT) -> tuple[set[str], set[str]]:
     """What the workflows really run, read from the parsed YAML (#909 follow-up, 2026-12-23: text search counted an echo
     or an NC_ENV=pg step as a run): the set of tests/<file>.py named in a `pytest` command, and the set of spec prefixes
     handed to scripts/run_negative_controls.py by a step whose NC_ENV is browser (step env, job env, workflow env or
-    inline). The runner reads every argument as a file-name PREFIX (select_specs), so `click_flow` runs
-    click_flow_port_squatter.json too. A step that is `if: false` runs nothing; an `echo` runs nothing."""
+    inline), both only in a job that installs Chromium. The runner reads every argument as a file-name PREFIX
+    (select_specs), so `click_flow` runs click_flow_port_squatter.json too. Runs nothing: a job or a step that is
+    `if: false`, an `echo`, a command after a shell keyword that is an echo (`if x; then echo python ...; fi`), a
+    --ignore / --deselect value, and a job without a Chromium install."""
     files, prefixes = set(), set()
     for wf in sorted((root / '.github' / 'workflows').glob('*.yml')):
         try:
@@ -117,20 +152,22 @@ def browser_runs(root: Path = ROOT) -> tuple[set[str], set[str]]:
         except yaml.YAMLError:
             continue
         for job in (doc.get('jobs') or {}).values():
-            if not isinstance(job, dict):
+            if not isinstance(job, dict) or _is_off(job) or not _job_has_chromium(job):
                 continue
             for step in job.get('steps') or []:
-                if not isinstance(step, dict) or _step_is_off(step) or not isinstance(step.get('run'), str):
+                if not isinstance(step, dict) or _is_off(step) or not isinstance(step.get('run'), str):
                     continue
                 base = {}
                 for scope in (doc.get('env'), job.get('env'), step.get('env')):
                     if isinstance(scope, dict):
                         base.update({str(k): str(v) for k, v in scope.items()})
                 for inline, words in _segments(step['run']):
-                    if words[0] in ('echo', 'printf', 'true', ':'):
+                    while words and words[0] in _KEYWORDS:
+                        words = words[1:]
+                    if not words or words[0] in ('echo', 'printf', 'true', ':'):
                         continue
-                    if 'pytest' in words or ('-m' in words and 'pytest' in words):
-                        files.update(w for w in words if re.fullmatch(r'tests/[\w/]+\.py', w))
+                    if 'pytest' in words:
+                        files.update(_pytest_files(words))
                     elif any(w.endswith('run_negative_controls.py') for w in words):
                         if {**base, **inline}.get('NC_ENV') == 'browser':
                             i = next(i for i, w in enumerate(words) if w.endswith('run_negative_controls.py'))
