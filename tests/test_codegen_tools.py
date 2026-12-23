@@ -1255,11 +1255,12 @@ class TheWorker(unittest.TestCase):
         self.assertEqual(Provider.log, [])
 
 
-class TheFlagIsNotTurnedOnHere(unittest.TestCase):
-    def test_no_worker_file_writes_it(self):
+class TheFlagIsTurnedOnInOnePlace(unittest.TestCase):
+    def test_only_the_worker_host_turns_it_on(self):
+        # The owner 2026-12-23: on for his account, in infra/worker-host/write-env.sh (tests/test_game_worker_host.py holds its value).
         import pathlib
         root = pathlib.Path(CT.__file__).resolve().parents[1]
-        for path in ('infra/worker-host/write-env.sh', 'infra/worker-host/docker-compose.yml', '.github/workflows/deploy-worker.yml'):
+        for path in ('infra/worker-host/docker-compose.yml', '.github/workflows/deploy-worker.yml'):
             self.assertNotIn('OMNI_CODEGEN_TOOLS', (root / path).read_text(encoding='utf-8'), path)
 
 

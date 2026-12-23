@@ -1,6 +1,8 @@
 # Tools for the agent that writes the code
 
-Status: written, flag `OMNI_CODEGEN_TOOLS` off. No live build has used it. Written by Claude Code on 2026-12-23.
+Status: written. The code default of `OMNI_CODEGEN_TOOLS` is off; `infra/worker-host/write-env.sh` turns it on for the owner's
+account (the owner, 2026-12-23) from the next deploy of the worker. No live build has used it yet. Written by Claude Code on
+2026-12-23.
 
 ## The problem
 
@@ -61,7 +63,8 @@ and a build whose spend cannot be measured. Each of these is recorded as `NOT_RU
 | Model spend | 3.00 USD, checked before each call with a reserve |
 | Left of the whole build's budget | 5.00 USD and 40 calls, checked before each call with a reserve that counts the retries too |
 
-These numbers are a proposal. The owner decides on them before the flag is turned on.
+The owner approved turning the tools on on 2026-12-23, knowing the limit of 3 USD a build. The other numbers are the author's
+estimates, to be checked against his first real builds.
 
 **When the whole build's budget runs low in the middle of the loop,** the loop stops before the next call and keeps the best
 version, so that 5.00 USD and 40 calls stay for the repair and the reviews. A build that starts this stage with less gets
