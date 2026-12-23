@@ -155,15 +155,15 @@ def _staged_gateway(url, control=None):
 
 class TheBuildStopIsNotAProviderTimeout(unittest.TestCase):
     def setUp(self):
-        self.provider = Provider({'claude-opus-5-5': 'pings', 'claude-fable-5-2': 'answer'})
+        self.provider = Provider({'claude-opus-5-6': 'pings', 'claude-opus-5-5': 'answer', 'claude-fable-5-2': 'answer'})
         self.addCleanup(self.provider.close)
 
     def opus(self, **changes):
-        entry = next(m for m in _catalog(self.provider.url, **changes) if m.option.model == 'claude-opus-5-5')
+        entry = next(m for m in _catalog(self.provider.url, **changes) if m.option.model == 'claude-opus-5-6')
         return OpenAICompatibleGateway(entry.stage_endpoint)
 
     def test_a_read_cut_by_the_builds_stop_time_says_so_and_is_not_a_provider_failure(self):
-        self.provider.behaviour['claude-opus-5-5'] = 'silent'       # only the read timeout can end it
+        self.provider.behaviour['claude-opus-5-6'] = 'silent'       # only the read timeout can end it
         gw = self.opus()
         self.assertEqual(gw.endpoint.timeout_seconds, 300)           # the real catalog's idle timeout
         gw.build_time_left = lambda: 1.0
@@ -178,7 +178,7 @@ class TheBuildStopIsNotAProviderTimeout(unittest.TestCase):
         self.assertIsInstance(ctx.exception.__cause__, TimeoutError)
 
     def test_a_silent_provider_still_fails_on_the_idle_timeout_by_that_name(self):
-        self.provider.behaviour['claude-opus-5-5'] = 'silent'
+        self.provider.behaviour['claude-opus-5-6'] = 'silent'
         gw = self.opus(timeout_seconds=0.5)
         with self.assertRaises(ModelGatewayError) as ctx:
             gw.complete(system='s', user='u', max_tokens=100)
@@ -209,9 +209,9 @@ class TheBuildStopIsNotAProviderTimeout(unittest.TestCase):
             gw.complete_json(system='s', user='u', task='codegen')
         self.assertIn('בזמן שהמודל עוד ענה', events[-1][1])           # the live log says why (review of #720, A N1)
         self.assertEqual(failure_code(ctx.exception), 'build_timeout')
-        self.assertEqual(self.provider.requests, [('claude-opus-5-5', 'other')])
+        self.assertEqual(self.provider.requests, [('claude-opus-5-6', 'other')])
         (record,) = gw.recorder.records
-        self.assertEqual((record.task_type, record.model, record.outcome), ('codegen', 'claude-opus-5-5', 'unknown'))
+        self.assertEqual((record.task_type, record.model, record.outcome), ('codegen', 'claude-opus-5-6', 'unknown'))
         self.assertIn('ModelStreamDeadline', record.failure_reason)
         self.assertNotIn('fable', ' '.join(e.provider for e in gw.events))
 
@@ -238,7 +238,7 @@ class NoModelIsContactedAfterTheStopTime(unittest.TestCase):
         gw.gateway_factory = Late
         with self.assertRaises(BuildDeadline):
             gw.complete_json(system='s', user='u', task='codegen')
-        self.assertEqual(asked, ['claude-opus-5-5'])
+        self.assertEqual(asked, ['claude-opus-5-6'])
 
 
 class TheOwnersProgressComesThroughTheRealChain(unittest.TestCase):
@@ -250,14 +250,14 @@ class TheOwnersProgressComesThroughTheRealChain(unittest.TestCase):
     def test_pings_of_a_long_thinking_stream_keep_the_owners_build_going(self):
         from omni_prod.build_control import install
         from omni_prod.queueing import OWNER_BUILD_PROGRESS_WINDOW_SECONDS
-        provider = Provider({'claude-opus-5-5': 'think', 'claude-fable-5-2': 'answer'})
+        provider = Provider({'claude-opus-5-6': 'think', 'claude-opus-5-5': 'answer', 'claude-fable-5-2': 'answer'})
         self.addCleanup(provider.close)
         t0 = time.monotonic()
         control = BuildControl.owner_staged(None, 'bld_chain', clock=lambda: (time.monotonic() - t0) * 1000.0)
         gw = _staged_gateway(provider.url)
         install(SimpleNamespace(executor=None), gw, control)        # as the worker does
         gw.complete_json(system=_GENERATOR_SYSTEM, user='u', task='codegen')
-        self.assertEqual(provider.requests, [('claude-opus-5-5', 'generator')])
+        self.assertEqual(provider.requests, [('claude-opus-5-6', 'generator')])
         self.assertGreater(control.elapsed(), OWNER_BUILD_PROGRESS_WINDOW_SECONDS)
         self.assertLess(control.since_progress(), OWNER_BUILD_PROGRESS_WINDOW_SECONDS)
         control.checkpoint()                                         # the build goes on
@@ -285,7 +285,7 @@ class AFailedBuildContinuesFromItsSpec(unittest.TestCase):
     architecture stage: no Fable request and no attempt written ahead for it (each attempt is its authorization)."""
 
     def setUp(self):
-        self.provider = Provider({'claude-opus-5-5': 'answer', 'claude-fable-5-2': 'answer'})
+        self.provider = Provider({'claude-opus-5-6': 'answer', 'claude-opus-5-5': 'answer', 'claude-fable-5-2': 'answer'})
         self.addCleanup(self.provider.close)
         patcher = mock.patch.object(C, 'completed_paid_calls', return_value={'count': 1, 'calls': []})
         patcher.start()
@@ -324,8 +324,8 @@ class AFailedBuildContinuesFromItsSpec(unittest.TestCase):
         result = retry.build('a reading list', resume=loaded.resume)
         self.assertEqual(result.status, 'ready')
         self.assertEqual(retry.resumed_from, {'stage': 'spec', 'round': None})
-        self.assertEqual(self.provider.requests, [('claude-opus-5-5', 'generator')])
-        self.assertEqual([(r.task_type, r.model) for r in retry_gw.recorder.records], [('codegen', 'claude-opus-5-5')])
+        self.assertEqual(self.provider.requests, [('claude-opus-5-6', 'generator')])
+        self.assertEqual([(r.task_type, r.model) for r in retry_gw.recorder.records], [('codegen', 'claude-opus-5-6')])
         self.assertEqual(retry_gw.state.external_calls, 1)
 
 

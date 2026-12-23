@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/stage_routing.py",
+ "deleted_sha256": "04e27d1f6875beccd86c0034d64bfc1c638f672efc01fde7cd378832c7ca0dd0",
+ "reason": "the codegen and repair stages start at the new models, the previous models stay as fallbacks; the text and the evidence field say repair rounds instead of calls",
+ "pr": "claude/models-5-6-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 55f9a695 (2026-12-22)."
+}
