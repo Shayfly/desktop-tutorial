@@ -5,7 +5,7 @@
  "reason": "One line rewritten: the live log's line of a failed check stays, unless failure_unsaid is set. Only the re-check of the paid-clip collection sets it, and takes it off again: nothing is repaired there.",
  "pr": "continue-save-point-1-collect-paid-video",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: signed only after a separate reviewer has checked the change and this declaration"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
 }

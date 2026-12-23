@@ -5,7 +5,7 @@
  "reason": "The parse of the model's answer now passes plan=True and repairs faults of form first, the round's time and progress reach the sprite step, the art-not-done reasons moved to game_studio_art; joint with PR #938: _ensure_videos gains the optional argument collect_only. Each replaced line has its new form beside it.",
  "pr": "939",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: awaiting review"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
 }
