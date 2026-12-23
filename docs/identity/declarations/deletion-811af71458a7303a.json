@@ -5,7 +5,7 @@
  "reason": "The two deleted lines placed and drew the stage background inside the camera, once and once more beside it: past the first screen it left an empty colour, and it repeated after one picture. The new lines draw it on the screen and mirror every second copy.",
  "pr": "939",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head d1fc0a98 (2026-12-23)."
 }
