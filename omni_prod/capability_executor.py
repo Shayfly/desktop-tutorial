@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 import hashlib
+import logging
 from typing import Mapping
 
 from .artifact_keys import build_capability_artifact_key
@@ -12,6 +13,8 @@ from .capability_verification import (
     ArtifactVerificationError, verify_capability_artifact, verify_capability_artifact_stream,
 )
 from .provider_contracts import CapabilityArtifact, ProviderQuote, ProviderTaskHandle
+
+_LOG = logging.getLogger(__name__)
 
 
 class CapabilityExecutionError(RuntimeError):
@@ -31,6 +34,10 @@ class CapabilityOutcomeUnknown(CapabilityProviderFailure):
 # Written to the requirement's verification when its provider stayed rate limited through every bounded retry
 # (providers/image_provider.py). Nothing was created or paid: the capability is unavailable for this build, not broken.
 DEGRADED_RATE_LIMITED = "provider_rate_limited"
+
+# The statuses in which an earlier run of the same build already went on WITHOUT an optional requirement. A resumed build
+# leaves it out again: nothing is asked or paid a second time, and its row (with the reason) stays as it was written.
+OPTIONAL_LEFT_OUT = frozenset({"FAILED", "CANCELLED", "BLOCKED", "SKIPPED", "NOT_CONFIGURED"})
 
 
 class CapabilityRateLimited(CapabilityExecutionError):
@@ -455,6 +462,11 @@ class CapabilityExecutor:
             if row["status"] == "FAILED" and (row.get("verification") or {}).get("degraded") == DEGRADED_RATE_LIMITED:
                 failed.append(requirement.id)       # a resumed build: this image was left out already, never asked again
                 degraded.append(requirement.id)
+                continue
+            if not requirement.required and row["status"] in OPTIONAL_LEFT_OUT:
+                _LOG.warning("OPTIONAL_CAPABILITY_LEFT_OUT_ON_RESUME build=%s requirement=%s status=%s",
+                             build_id, requirement.id, row["status"])
+                failed.append(requirement.id)
                 continue
 
             dependency_rows = {

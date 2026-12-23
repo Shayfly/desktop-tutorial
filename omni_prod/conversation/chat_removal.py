@@ -83,6 +83,7 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
         wanted = [k for k in dismissed if re.search(_words(k), back.group('what'), re.I)]
         return Reading('restore', wanted) if wanted else None
     present = list(dict.fromkeys(plan_keys + blocked))
+    present = [k for k in present if registry.contains(k)]      # an infrastructure need ("outbound") is blocked too, and is no capability: "no emails" crashed the turn (#753)
     removable = [k for k in present if k in CD.DECISIONS and CD.DECISIONS[k][0] and k not in dismissed
                  and not CD.dependents_in(registry, present, k)]
     named = _named(text, [k for k in removable])

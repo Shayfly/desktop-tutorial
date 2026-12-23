@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_video.py",
+ "deleted_sha256": "803febe2743db4b19d8cfe85398694d21abfca6839dc3fc8ba01b67a1409b067",
+ "reason": "the pay, wait and receive part of make_clip moved unchanged into bought(), which game_music.py uses too; the texts name the kind of file; the budget journal also gets the music prefix. Video requests are the same bytes (tests/test_google_video.py)",
+ "pr": "game-music-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 820211d5 (2026-12-22)."
+}

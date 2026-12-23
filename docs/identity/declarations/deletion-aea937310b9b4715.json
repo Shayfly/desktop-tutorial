@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/skills.py",
+ "deleted_sha256": "58ae463877ddc75e00385e075dd3ab9b110b3c859d3179a4af0421a8a0b8eb6e",
+ "reason": "V10 step 2: two category verifiers rewritten from the absorbed names to their agents (25 skills); no skill removed",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 728fa4e5 (2026-12-23)."
+}

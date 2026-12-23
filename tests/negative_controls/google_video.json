@@ -65,7 +65,7 @@
    "mutations": [
     {
      "file": "omni_prod/providers/image_provider.py",
-     "old": " + sum((Decimal(k.rpartition(self.MARK)[2]) for k in keys if k.startswith(self.video_prefix)), Decimal('0'))",
+     "old": " + sum((Decimal(k.rpartition(self.MARK)[2]) for k in keys if k.startswith(self.priced)), Decimal('0'))",
      "new": ""
     }
    ],

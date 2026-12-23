@@ -98,7 +98,7 @@ def test_no_provider_configured_is_a_loud_error_for_each_kind():
 
 
 def test_the_production_list_holds_only_what_the_owner_chose_and_an_empty_environment_resolves_nothing():
-    assert M.PRODUCTION_PROVIDERS == ('google_video',)          # the owner 2026-12-22, video of games in his account; song: none
+    assert M.PRODUCTION_PROVIDERS == ('google_video', 'google_music')          # the owner 2026-12-22, video and music of games in his account
     for kind in M.MEDIA_CAPABILITY:
         with pytest.raises(M.MediaProviderNotConfigured):
             M.resolve(kind, M.media_registry(), {})

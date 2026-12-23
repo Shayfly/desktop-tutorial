@@ -5,8 +5,8 @@ already exists (`provider_registry.ProviderRegistry`); this module adds only wha
 a media kind means, which provider the deployment chose, and the loud refusal when none was chosen.
 
 Video has one real provider, `google_video` (the owner 2026-12-22: "מאשר לך תחבר את הוידאו של הגוגל"; games of his account only,
-omni_prod/game_video.py). Song has none: choosing one is an owner decision (WAREHOUSE.md 137/153), and until then every
-resolve of a song raises `MediaProviderNotConfigured`. Nothing is chosen by default: an unset flag raises for both. A test double (`test_double =
+omni_prod/game_video.py). Song has one, `google_music` (the owner 2026-12-22: music for games of his account only, omni_prod/game_music.py;
+a song for a website or as a product stays in the warehouse, 137/153). Nothing is chosen by default: an unset flag raises for both. A test double (`test_double =
 True`) is refused by every registry built here unless the caller says `allow_test_doubles=True`, and a CI test walks
 `omni_prod/` for that spelling, so the fake in the tests cannot be reached from a production path (law 1).
 
@@ -23,9 +23,9 @@ from ..provider_registry import ProviderRegistry
 MEDIA_CAPABILITY = {'song': 'media.music.generate', 'video': 'media.video.generate'}
 ENV_FLAG = {'song': 'OMNI_MEDIA_PROVIDER_SONG', 'video': 'OMNI_MEDIA_PROVIDER_VIDEO'}
 
-# The providers the production code may register. Adding a name here is the owner's decision (google_video: 2026-12-22), and the
+# The providers the production code may register. Adding a name here is the owner's decision (google_video, google_music: 2026-12-22), and the
 # provider matrix validator then requires an inventory entry for it (matrix.validate).
-PRODUCTION_PROVIDERS: tuple[str, ...] = ('google_video',)
+PRODUCTION_PROVIDERS: tuple[str, ...] = ('google_video', 'google_music')
 
 
 class MediaProviderNotConfigured(RuntimeError):
