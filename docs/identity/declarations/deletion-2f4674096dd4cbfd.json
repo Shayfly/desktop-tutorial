@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_core.py",
+ "deleted_sha256": "b72dae74f15e3121d7489f08d0b2cd575b2dd7b650c24caf65a2ce6b94645b79",
+ "reason": "game video release: three apply_patch calls of the engine are rewritten to pass its own ceiling (max_total_chars=self.max_repo_chars), the code-generation call that main #919 moved into an else branch among them; the default of every other build is unchanged, 8,000,000",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
