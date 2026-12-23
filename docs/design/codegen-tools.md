@@ -96,6 +96,11 @@ the evidence (`earlier_workers`). The call in which a worker died counts at its 
 1.60 USD as well, so after a crash inside a step the next worker gets no step at all. It does not run the sandbox either:
 the stage begins only when a run and a step after it fit in the money and in the 900 s. A crash inside a run costs no money.
 
+When the object storage fails, no new checkpoint is written, but the stage's use is still written into the checkpoint the
+build already has (`build_checkpoint.write_used`, one row in the database, the same owner fence). The next worker goes on
+from the older version with the limits that are left. When the database cannot be written either, the use is lost: the
+error is in the log, and in the evidence when the build gets to write it.
+
 **The first run.** Before any run of the build was measured, it is expected to take 700 s. This is a cautious
 estimate: no real run was timed. The one real figure found is a whole build, bld_590d9bc2: 2,610 s for the first round and
 six repair rounds, model calls included (`STATUS.md`). So the tools start only when 2300 s of the build are left. If a first run does take

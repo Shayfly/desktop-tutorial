@@ -1388,6 +1388,28 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-23",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a build the plan drives can use the code writer's tools and every request of that stage is held to the stage's money limit; both flags stay off. A separate reviewer agent confirmed the paths, hashes and reason at head fbdec5ce (2026-12-23); after it only worker_tasks.py moved, by the clean merge of #926."
+  },
+  {
+    "id": "writer-tools-use-kept-source-only",
+    "kind": "source_only",
+    "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/build_checkpoint.py",
+      "omni_prod/codegen_tools.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/build_checkpoint.py": "1ff0112bb602e95306d3198932a0656762cad0ed9db38c7a799ac255ea47c462",
+      "omni_prod/codegen_tools.py": "ac9ccaf5f21bd559bb0c3b2379055589709360ceae21cff6d40bfa51dd1543d9"
+    },
+    "reason": "OMNI_CODEGEN_TOOLS=owner (off by default): when a checkpoint cannot be stored, what the code writer's tools used is still written into the checkpoint the build has, so the next worker does not start with a new money limit. Without the flag nothing more is written. The flag-off digest does not move.",
+    "author": "claude",
+    "reviewer": "pending",
+    "reviewed_at": "2026-12-23",
+    "signature_note": "not signed: prepared by Claude Code for the owner's signature"
   }
  ]
 }

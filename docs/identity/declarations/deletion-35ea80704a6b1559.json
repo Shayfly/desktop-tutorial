@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/codegen_tools.py",
+ "deleted_sha256": "1c44bcedb86ab1808ddb29698afbf456c4d3e1df22a48dde2b49fbca5a187924",
+ "reason": "The session's spec was set twice, at the start of refine and again after it. It is now set once, before the stage starts, so the second assignment that no test could miss is gone. Nothing else is removed.",
+ "pr": "writer-tools-use-kept",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
