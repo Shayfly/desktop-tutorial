@@ -1,0 +1,59 @@
+{
+ "pr": "plan-flag-check",
+ "sha256": [
+  "tests/test_plan_flag_check.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an unknown value lets the deploy go on to the drain",
+   "mutations": [
+    {
+     "file": "omni_prod/plan_flag_check.py",
+     "old": "and deploy again')\n        return 1",
+     "new": "and deploy again')\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_flag_check.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_in_the_secret_stops_the_deploy_and_is_not_printed"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the value from the secret is printed",
+   "mutations": [
+    {
+     "file": "omni_prod/plan_flag_check.py",
+     "old": "    except ValueError:                            # its text quotes the value, which came from a secret\n        print(\"",
+     "new": "    except ValueError as exc:\n        print(f\"{exc}\"\n              \""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_flag_check.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_in_the_secret_stops_the_deploy_and_is_not_printed"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a failed check does not stop the deploy",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        id: plan_flag\n",
+     "new": "        id: plan_flag\n        continue-on-error: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_flag_check.py"
+   ],
+   "expect_failed": [
+    "test_the_deploy_runs_it_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ]
+  }
+ ]
+}
