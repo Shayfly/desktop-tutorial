@@ -271,19 +271,19 @@
   },
   {
    "id": "NS16",
-   "what": "a continued build translates again",
+   "what": "the customer's brief in English is written into a file the game serves",
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        art.english = english if isinstance(english, str) else ''",
-     "new": "        art.english = ''"
+     "old": "    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:",
+     "new": "    out['english'] = state.art.english\n    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:"
     }
    ],
    "targets": [
-    "tests/test_game_free_no_stall.py::test_a_continued_build_reads_the_english_line_and_does_not_translate_again"
+    "tests/test_game_free_no_stall.py::test_no_file_of_the_game_holds_the_english_line_and_a_continued_build_translates_again"
    ],
    "expect_failed": [
-    "test_a_continued_build_reads_the_english_line_and_does_not_translate_again"
+    "test_no_file_of_the_game_holds_the_english_line_and_a_continued_build_translates_again"
    ]
   },
   {

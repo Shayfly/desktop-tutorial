@@ -239,24 +239,21 @@ def test_a_long_round_tells_the_build_it_moves(monkeypatch):
     assert ticks
 
 
-# ---- 4: the English line is kept -----------------------------------------------------------------------------------------------------------------------------
-def test_a_continued_build_reads_the_english_line_and_does_not_translate_again():
-    s, _ = built(answer(code=game('bat'), sprites_=[thing('bat')]))
+# ---- 4: the English line is the customer's brief and is in no file of the game --------------------------------------------------------------------------------
+def test_no_file_of_the_game_holds_the_english_line_and_a_continued_build_translates_again():
+    line = 'a courier named Zorblax delivers to the planet Quennix'
+    s = B.FreeState(build_id='b1', art_plan=GA.ArtPlan(provider(Transport()), lambda x: line), owner=True, rejected_rounds=3)
+    s.request = 'משחק של שליח בחלל'
+    B.FreeGenerator(Gateway([answer(code=game('bat'), sprites_=[thing('bat')])]), s).generate(None)
     repo = B._files(s)
-    assert json.loads(repo[B.ART_FILE])['english'] == s.art.english != ''
+    assert s.art.english == line and B.ART_FILE in repo                                     # the files the product serves and exports
+    assert not [path for path, text in repo.items() if 'Zorblax' in text or 'Quennix' in text]
     asked = []
-    again = B.FreeState(build_id='b1', art_plan=GA.ArtPlan(provider(Transport()), lambda x: asked.append(x) or 'another line'))
+    again = B.FreeState(build_id='b1', art_plan=GA.ArtPlan(provider(Transport()), lambda x: asked.append(x) or line))
+    again.request = 'משחק של שליח בחלל'
     B.restore_state(again, repo)
     B._name_the_game(again)
-    assert again.art.english == s.art.english and asked == []
-    old = json.loads(repo[B.ART_FILE])
-    del old['english']
-    older = B.FreeState(build_id='b1', art_plan=GA.ArtPlan(provider(Transport()), lambda x: x))
-    older.request = 'a space courier game'
-    B.restore_state(older, {**repo, B.ART_FILE: json.dumps(old)})
-    assert older.art.english == ''
-    B._name_the_game(older)
-    assert older.art.english == 'a space courier game'
+    assert again.art.english == line and len(asked) == 1
 
 
 # ---- 6: a phone photo is sent upright ------------------------------------------------------------------------------------------------------------------------

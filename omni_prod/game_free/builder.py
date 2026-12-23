@@ -489,8 +489,6 @@ def art_file(state: FreeState) -> dict:
     out = {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
             'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback'], 'dropped': [r['role'] for r in rows if r['source'] == 'dropped'],
             'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS, 'stage_ratio': GA.STAGE_RATIO} for p in state.art.stages]}
-    if state.art.english:
-        out['english'] = state.art.english          # the game's English line: a build that continues reads it and translates nothing again
     if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:       # only a build that ASKED for sheets (OMNI_GAME_SHEETS=on) says so: with the flag off the file is the one main writes, letter for letter
         out['sheets'] = [{k: v for k, v in s.items() if k != 'sha256'} for s in (rep.get('sheets') or [])]
         out['sheets_failed'] = list(rep.get('sheets_failed') or [])
@@ -528,8 +526,6 @@ def restore_state(state: FreeState, repository: dict) -> None:
         art.local = {('sprite-' if 'kind' in i else '') + i['role'] for i in report.get('images', []) if i.get('source') != 'approved-preview'}      # only a sprite's row names its kind
         art.local |= {f"sheet-{s['role']}-{s['action']}" for s in report.get('sheets', [])}
         GM.restore(art, at)
-        english = json.loads(repository[ART_FILE]).get('english')
-        art.english = english if isinstance(english, str) else ''          # a file from before it was kept: _name_the_game makes it again
         named = {r['role'] for r in report.get('roles', [])}
         cut = 'dropped by the planner but the code still draws it: '
         dropped = [{'role': r['role'], 'kind': r.get('kind'), 'reason': str(r.get('reason') or '').removeprefix(cut)} for r in json.loads(repository[ART_FILE])['roles']
