@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_drop_broken_apt_sources.py",
+ "deleted_sha256": "20540eab87c274480cc1181fecff23df43f83aa865873c7786ab0034b2b1f4ab",
+ "reason": "the install-step check normalises whitespace before matching a command split over two lines (the next line's indentation is no part of the command), and its count threshold follows the 28 install steps of the game-free split plus the music-sample ffmpeg",
+ "pr": "909",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}

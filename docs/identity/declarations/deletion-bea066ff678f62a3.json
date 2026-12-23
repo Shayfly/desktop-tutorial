@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_test_coverage.py",
+ "deleted_sha256": "34571e575d4209d0b1b125a7a8b20a7b401cb32d9aa8b66f27b4271f6e7edc88",
+ "reason": "copy() takes every workflow of the repository, not two (the browser rule reads them all); the two lines it replaces only named intake-budget-pg.yml and v24-ci.yml",
+ "pr": "909",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}
