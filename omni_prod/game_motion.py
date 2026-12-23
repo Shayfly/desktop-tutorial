@@ -812,12 +812,12 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     pending, until = set(futures), time.monotonic() + budget_s
     order = {f: i for i, f in enumerate(futures)}
     try:
+        tick()
         while pending and time.monotonic() < until:
-            tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
             got, pending = wait(pending, timeout=min(PROGRESS_EVERY_S, max(0.0, until - time.monotonic())), return_when=FIRST_COMPLETED)
             for f in sorted(got, key=order.__getitem__):          # in the order the clips were planned, whatever the order they came back in
                 absorb(*f.result())          # each clip that came back is kept in the game at once: a stop or a retry later does not cut it again
-            tick()
+            tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
         for f in sorted(pending, key=order.__getitem__):
             absorb(futures[f], 'timeout', f'not back within {budget_s:.0f} s: what the provider may still have charged is in the build journal', None)
     finally:
