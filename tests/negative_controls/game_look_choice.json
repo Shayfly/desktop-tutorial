@@ -1,7 +1,7 @@
 {
  "pr": "game-look-choice",
  "sha256": {
-  "tests/test_game_look_choice.py": "e620e8f4ad912e696667e9538dbc33317b28582cdb985cb57fc9234c7050d96f"
+  "tests/test_game_look_choice.py": "7743de6126e85116526e2a25688a016fd27a8c3d802765397d91ffac56cb9949"
  },
  "controls": [
   {
@@ -115,11 +115,13 @@
    ],
    "targets": [
     "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[no-arcade]",
-    "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[not-arcade]"
+    "tests/test_game_look_choice.py::test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[not-arcade]",
+    "tests/test_game_look_choice.py::test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing"
    ],
    "expect_failed": [
     "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[no-arcade]",
-    "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[not-arcade]"
+    "test_a_later_message_with_no_reading_of_the_model_is_read_by_its_words[not-arcade]",
+    "test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing"
    ]
   },
   {
@@ -184,10 +186,14 @@
     }
    ],
    "targets": [
-    "tests/test_game_look_choice.py::test_a_look_changed_after_the_approval_needs_a_new_approval_and_the_build_draws_the_new_one"
+    "tests/test_game_look_choice.py::test_a_look_changed_after_the_approval_needs_a_new_approval_and_the_build_draws_the_new_one",
+    "tests/test_game_look_choice.py::test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing",
+    "tests/test_game_look_choice.py::test_after_a_change_of_look_every_picture_says_the_approved_look_decides"
    ],
    "expect_failed": [
-    "test_a_look_changed_after_the_approval_needs_a_new_approval_and_the_build_draws_the_new_one"
+    "test_a_look_changed_after_the_approval_needs_a_new_approval_and_the_build_draws_the_new_one",
+    "test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing",
+    "test_after_a_change_of_look_every_picture_says_the_approved_look_decides"
    ]
   },
   {
@@ -201,9 +207,11 @@
     }
    ],
    "targets": [
+    "tests/test_game_look_choice.py::test_after_a_change_of_look_every_picture_says_the_approved_look_decides",
     "tests/test_game_look_choice.py::test_the_worker_and_the_hero_preview_draw_the_approved_look"
    ],
    "expect_failed": [
+    "test_after_a_change_of_look_every_picture_says_the_approved_look_decides",
     "test_the_worker_and_the_hero_preview_draw_the_approved_look"
    ]
   },
@@ -247,7 +255,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_look_choice.py",
-     "old": "    if found[-1] not in VALUES:",
+     "old": "    if found and found[-1] not in VALUES:",
      "new": "    if False:"
     }
    ],
@@ -341,6 +349,148 @@
    ],
    "expect_failed": [
     "test_the_model_is_told_the_rule_and_sees_the_look_only_where_it_is_on"
+   ]
+  },
+  {
+   "id": "GLC20",
+   "what": "the old look in the request is not overruled in the pictures of a build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "provider=game_look_choice.closing(provider, wins)",
+     "new": "provider=provider"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing",
+    "tests/test_game_look_choice.py::test_after_a_change_of_look_every_picture_says_the_approved_look_decides"
+   ],
+   "expect_failed": [
+    "test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing",
+    "test_after_a_change_of_look_every_picture_says_the_approved_look_decides"
+   ]
+  },
+  {
+   "id": "GLC21",
+   "what": "the translation of a build may keep the old style",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "gateway_translator(gateway, game_look_choice.translator_rule(wins))",
+     "new": "gateway_translator(gateway)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_after_a_change_of_look_every_picture_says_the_approved_look_decides"
+   ],
+   "expect_failed": [
+    "test_after_a_change_of_look_every_picture_says_the_approved_look_decides"
+   ]
+  },
+  {
+   "id": "GLC22",
+   "what": "the hero preview does not say who decides",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "HP.preview(GLC.closing(provider, wins),",
+     "new": "HP.preview(provider,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look"
+   ],
+   "expect_failed": [
+    "test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look"
+   ]
+  },
+  {
+   "id": "GLC23",
+   "what": "the translation of the hero preview may keep the old style",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "gateway_translator(_routed_gateway(), GLC.translator_rule(wins))",
+     "new": "gateway_translator(_routed_gateway())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look"
+   ],
+   "expect_failed": [
+    "test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look"
+   ]
+  },
+  {
+   "id": "GLC24",
+   "what": "the rule never reaches the translation",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "system=SYSTEM + rule",
+     "new": "system=SYSTEM"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_after_a_change_of_look_every_picture_says_the_approved_look_decides",
+    "tests/test_game_look_choice.py::test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look"
+   ],
+   "expect_failed": [
+    "test_after_a_change_of_look_every_picture_says_the_approved_look_decides",
+    "test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look"
+   ]
+  },
+  {
+   "id": "GLC25",
+   "what": "a usual look does not refuse the arcade words that stayed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "for v, look in VALUES.items() if look and any(",
+     "new": "for v, look in VALUES.items() if False and any("
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing"
+   ],
+   "expect_failed": [
+    "test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing"
+   ]
+  },
+  {
+   "id": "GLC26",
+   "what": "a request of before the field gets the line too",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "    if value is None:\n        return None\n    if VALUES",
+     "new": "    if value is None:\n        return STYLE_WINS\n    if VALUES"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look",
+    "tests/test_game_look_choice.py::test_with_no_other_look_or_no_approved_line_the_prompts_are_as_before"
+   ],
+   "expect_failed": [
+    "test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look",
+    "test_with_no_other_look_or_no_approved_line_the_prompts_are_as_before"
+   ]
+  },
+  {
+   "id": "GLC27",
+   "what": "the price is read for another text than the one sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "self._inner.quote(self._with(req))",
+     "new": "self._inner.quote(req)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_the_quote_and_the_picture_are_of_the_same_text"
+   ],
+   "expect_failed": [
+    "test_the_quote_and_the_picture_are_of_the_same_text"
    ]
   }
  ]

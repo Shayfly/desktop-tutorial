@@ -206,3 +206,101 @@ def test_the_line_in_the_approved_text_does_not_ask_for_a_3d_game():
 @pytest.mark.parametrize('lang', ['he', 'en', 'ar'])
 def test_every_value_has_a_name_in_every_language(lang):
     assert set(GLC.ROW[lang][1]) == set(GLC.VALUES)
+
+
+# ---- words of another look that stayed in the request do not decide ------------------------------------------------------------------------------------------------------
+ARCADE_THEN_REALISTIC = [PLAIN + ' גרפיקה בסגנון ארקייד של שנות ה-90.', 'בעצם אני רוצה גרפיקה ריאליסטית']
+STUCK = 'A street fighter in 90s arcade style'            # the translation keeps the old look all the same
+
+
+class Gateway:
+    def __init__(self):
+        self.calls = []
+
+    def complete(self, **kw):
+        self.calls.append(kw)
+        return STUCK
+
+
+def drawn(monkeypatch, request, photos=()):
+    """(the prompts that reach Google's address, the calls of the translation) of a build of `request`: the real worker wiring, the real pictures and the real connector; only the network is a stand-in."""
+    import contextlib
+    from unittest import mock
+
+    import test_game_free_art as FA
+    from omni_prod import game_studio_art as GA
+    from omni_prod import image_prompt as IP
+    transport, gateway, real = FA.Transport(), Gateway(), IP.gateway_translator
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(mock.patch.object(IP, 'gateway_translator', lambda _g, *a: real(gateway, *a)))
+        plan = FA.worker_engine(monkeypatch, dict(FA.GAME, prompt=request, user_id=FA.OWNER), {**ON}, image_provider=FA.provider(transport), photos=photos)[1]['art_plan']
+    art = GA.run_plan(plan, build_id='b1', description=GA.art_description(request))
+    GA.draw_sprites(plan.provider, art, build_id='b1', sprites=[{'role': 'enemy1', 'kind': 'enemy', 'look': 'a masked fighter'}])
+    return [b['contents'][0]['parts'][0]['text'] for b in transport.bodies], gateway.calls
+
+
+def request_of(lines):
+    _turns, sup, _m = talk(lines)
+    brief = stored(sup)
+    return brief.prompt + d.requirements_text(brief)
+
+
+def test_after_a_change_of_look_every_picture_says_the_approved_look_decides(monkeypatch):
+    from omni_prod.game_look import LOOKS
+    from omni_prod.image_prompt import SYSTEM
+    request = request_of(ARCADE_THEN_REALISTIC)
+    prompts, calls = drawn(monkeypatch, request)
+    assert 'ארקייד' in calls[0]['user'] and calls[0]['system'] == SYSTEM + GLC.TRANSLATOR_RULE          # the old words are in what is translated: the translation is told to leave the style out
+    assert len(prompts) > 2
+    for p in prompts:
+        assert STUCK in p and LOOKS['realistic-3d']['style'] in p.splitlines()[0]
+        assert p.splitlines()[-1] == GLC.STYLE_WINS
+
+
+def test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing(monkeypatch):
+    prompts, calls = drawn(monkeypatch, request_of([ARCADE_THEN_REALISTIC[0], 'בלי ארקייד']))
+    assert prompts and all(p.splitlines()[-1] == 'Draw it not in the style of a 1990s arcade game, whatever the description of the game says.' for p in prompts)
+    from omni_prod.image_prompt import SYSTEM
+    assert calls[0]['system'] == SYSTEM
+
+
+def test_with_no_other_look_or_no_approved_line_the_prompts_are_as_before(monkeypatch):
+    from omni_prod.image_prompt import SYSTEM
+    for request in (request_of([PLAIN]), PLAIN + ' גרפיקה ריאליסטית.'):          # a usual game; a request of before the field
+        prompts, calls = drawn(monkeypatch, request)
+        assert prompts and calls[0]['system'] == SYSTEM
+        assert not any('Draw it not' in p or GLC.STYLE_WINS in p for p in prompts)
+    assert GLC.last_line('usual', 'watercolour pictures') is None
+
+
+def test_the_quote_and_the_picture_are_of_the_same_text():
+    from omni_prod.capabilities import CapabilityRequirement
+    seen = []
+
+    class Provider:
+        journal = 'kept'
+
+        def quote(self, req):
+            seen.append(req.constraints['prompt'])
+
+        def submit(self, req, *, idempotency_key):
+            seen.append(req.constraints['prompt'])
+    p, req = GLC.closing(Provider(), 'LAST'), CapabilityRequirement(id='x', key='k', purpose='p', required=False, constraints={'prompt': 'FIRST'})
+    p.quote(req), p.submit(req, idempotency_key='k')
+    assert seen == ['FIRST\nLAST'] * 2 and p.journal == 'kept' and req.constraints['prompt'] == 'FIRST'
+
+
+def test_the_hero_preview_ends_with_who_decides_only_when_the_brief_holds_a_look(monkeypatch):
+    from types import SimpleNamespace
+
+    import test_game_hero_preview as HT
+    from omni_prod import investor_app as IA
+    for assets, last in (({GLC.KEY: {'value': 'arcade'}}, GLC.STYLE_WINS), ({}, None)):
+        client, _store, transport = HT._client(monkeypatch)
+        systems = []
+        monkeypatch.setattr(IA, '_routed_gateway', lambda **k: SimpleNamespace(complete=lambda **kw: (systems.append(kw['system']), STUCK)[1]))
+        monkeypatch.setattr(IA, '_brief_repo', lambda: SimpleNamespace(latest=lambda pid: SimpleNamespace(brief=d.Brief(prompt='משחק קרב', assets=assets))))
+        assert client.post(HT.URL, json={**HT.BODY, 'description': 'משחק קרב עם אבא שלי'}).status_code == 200
+        text = transport.bodies[0]['contents'][0]['parts'][0]['text']
+        assert (text.splitlines()[-1] == last) if last else GLC.STYLE_WINS not in text
+        assert (GLC.TRANSLATOR_RULE in systems[0]) is bool(last)
