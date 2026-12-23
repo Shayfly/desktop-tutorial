@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/runtime.py",
+ "deleted_sha256": "7aa4f9a1df82f4b20ffe8106523d6bc2aec53c6c212e5f3788bcc045991b8b77",
+ "reason": "create_run and add_task accept an id chosen by the caller, so a write whose answer was lost can be sent again without a second row; without an id the same row is written as before",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

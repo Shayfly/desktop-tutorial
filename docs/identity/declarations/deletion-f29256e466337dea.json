@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "e9808bdc0b6f5f09c260b545f0f37763734837db08fc7fcfd166a382b44f5164",
+ "reason": "the flag is read in feature_flags (off or owner), the recorder starts before the first paid step only when the plan drives, the library route is no longer rerouted by the flag; the approved criteria are kept on the engine so the release report still finds them, and a criterion no HTTP step can prove is a requirement without a step",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
