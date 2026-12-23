@@ -129,7 +129,7 @@ def shot(repo: dict, viewport: str) -> bytes:
 
 class Runner(StubRunner):
     """The runner's endpoint (StubRunner: the real request policy, the real processes); the visual check also returns its
-    screenshot, and a page that says OVERFLOW gets the horizontal-overflow finding."""
+    screenshot, and a page that says OVERFLOW gets the horizontal-overflow finding (each TINY: one that never blocks)."""
     down = False
 
     def __call__(self, req, timeout=None):
@@ -141,6 +141,7 @@ class Runner(StubRunner):
             return response
         viewport, repo = sent['argv'][-1], sent['repository']
         found = [{'kind': 'h_overflow', 'at': 'table', 'detail': '40px'}] if 'OVERFLOW' in repo['app.py'] else []
+        found += [{'kind': 'text_small', 'at': f'p{i}', 'detail': '9px'} for i in range(repo['app.py'].count('TINY'))]   # never blocks
         out = ('OMNI_VISUAL_SHOT ' + base64.b64encode(shot(repo, viewport)).decode() + '\nOMNI_VISUAL_QA '
                + json.dumps({'findings': found, 'controls': 3, 'text_elements': 9}) + '\n')
 
@@ -293,6 +294,22 @@ class OnlyTheBestVersionThatWasRunIsDelivered(Case):
         self.assertEqual(self.ev['status'], 'KEPT_FIRST')
         self.assertNotIn('OVERFLOW', self.result.repository['app.py'])
         self.assertEqual(self.result.status, 'ready')
+
+    def test_more_layout_findings_than_the_list_holds_are_still_counted(self):
+        first = product(bug=False)
+        first['app.py'] = first['app.py'].replace('Bookings</h1>', 'Bookings</h1><p>' + 'TINY ' * 13 + '</p>')
+        self.build(edit('TINY </p>', 'TINY ' * 50 + '</p>'), RUN, SUBMIT, first=first)
+        self.assertEqual([t['layout_count'] for t in self.ev['tools']], [26, 124])
+        self.assertEqual((self.ev['status'], self.result.status), ('KEPT_FIRST', 'ready'))
+        told = json.loads(Provider.sent('step')[2]['user'])['history'][1]['result']
+        self.assertEqual((told['layout_count'], len(told['layout_findings'])), (124, 12))
+
+    def test_what_the_security_scan_refuses_is_fixed_in_the_first_write_too(self):
+        first = product(bug=False)
+        first['.env.example'] = 'STRIPE_SECRET_KEY=\n'
+        self.build(edit('STRIPE_SECRET_KEY=\n', '# no keys here\n', '.env.example'), RUN, SUBMIT, first=first)
+        self.assertIn('.env.example', json.loads(Provider.sent('step')[0]['user'])['failures'][0]['message'])
+        self.assertEqual((self.ev['status'], self.ev['first_failures'], self.ev['best_failures']), ('IMPROVED', 1, 0))
 
     def test_the_last_edits_are_run_once_after_the_submit(self):
         self.build(FIX, SUBMIT)
@@ -547,6 +564,26 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
                 self.build(SUBMIT, first=product(bug=False), before=limits(most, continued))
                 self.assertEqual(self.ev['status'], status, self.ev)
 
+    def test_the_builds_remainder_counts_the_transient_retries(self):
+        def limits(**bounds):
+            def before(case):
+                case.bound(**bounds)
+                case.gateway.transient_retries = 2                              # the router's default
+            return before
+        # three models, three tries each: 9 calls, and 4.80 USD, above what is kept (2 calls were made before the tools)
+        for bounds, status in (({'max_external_calls_per_build': 50}, 'NOT_RUN'), ({'max_external_calls_per_build': 51}, 'KEPT_FIRST'),
+                               ({'external_budget_usd': Decimal('9.5')}, 'NOT_RUN'),
+                               ({'external_budget_usd': Decimal('11')}, 'KEPT_FIRST')):
+            with self.subTest(str(bounds)):
+                self.build(SUBMIT, first=product(bug=False), before=limits(**bounds))
+                self.assertEqual(self.ev['status'], status, self.ev)
+
+    def test_the_first_run_is_expected_to_be_a_long_one(self):
+        for left, status in ((2290, 'NOT_RUN'), (2310, 'KEPT_FIRST')):          # 700 s, then 700 s of gates and 900 s for a repair
+            with self.subTest(left=left):
+                self.build(SUBMIT, first=product(bug=False), used=5400 - left)
+                self.assertEqual(self.ev['status'], status, self.ev)
+
     def test_a_build_with_too_little_time_left_does_not_start_the_tools(self):
         self.build(FIX, used=5400 - CT.MIN_SECONDS_LEFT + 1, first=product(bug=False))
         self.assertEqual(self.ev['status'], 'NOT_RUN')
@@ -655,6 +692,8 @@ class AWorkerThatDiesDoesNotRenewTheLimits(Case):
         used = record['codegen_tools']['used']
         self.assertEqual((record['stage'], used['steps'], used['runs']), ('spec', 3, 2))
         self.assertGreater(Decimal(used['in_flight_usd']), Decimal('1'))        # the call it died in, on every model
+        self.build(FIX, first=product(bug=False), earlier=record['codegen_tools'])
+        self.assertEqual((self.ev['status'], self.runner.chains()), ('NOT_RUN', 1))     # no step fits after it: no run is paid for
         with mock.patch.object(CT, 'MAX_COST_USD', Decimal('6')):               # room for a step after the counted call
             self.build(FIX, earlier=record['codegen_tools'])
         spent = Decimal(used['cost_usd']) + Decimal(used['in_flight_usd'])
@@ -668,18 +707,20 @@ class AWorkerThatDiesDoesNotRenewTheLimits(Case):
         def earlier(**used):
             return {'status': 'RUNNING', 'used': {'cost_usd': '0', 'in_flight_usd': '0', 'seconds': 0, 'steps': 0, 'runs': 0,
                                                   'looks': 0, **used}}
-        for used, word in (({'steps': 12}, 'steps:'), ({'runs': 4}, 'runs:')):
+        # the last two would leave time and money for a run and for no step after it: the sandbox is not used for nothing
+        for used, word in (({'steps': 12}, 'steps:'), ({'runs': 4}, 'runs:'), ({'cost_usd': '2'}, 'money:'),
+                           ({'seconds': 500, 'longest_run': 20.0}, 'loop_time:')):
             with self.subTest(word):
                 self.build(FIX, first=product(bug=False), earlier=earlier(**used))
                 self.assertEqual((self.ev['status'], Provider.sent('step')), ('NOT_RUN', []))
                 self.assertTrue(self.ev['reason'].startswith(word), self.ev['reason'])
+                self.assertEqual(self.runner.chains(), 1)                       # the gates alone
+                for key, value in used.items():                                 # and a third worker does not start afresh
+                    self.assertEqual(float(self.ev['used'][key]), float(value))
         self.build(FIX, earlier=earlier(steps=11))
         self.assertEqual(len(Provider.sent('step')), 1)
-        for used, word in (({'cost_usd': '2'}, 'money:'), ({'seconds': 800}, 'loop_time:')):
-            with self.subTest(word):
-                self.build(FIX, earlier=earlier(**used))
-                self.assertTrue(self.ev['stop'].startswith(word), self.ev['stop'])
-                self.assertEqual(Provider.sent('step'), [])
+        self.build(FIX, earlier=earlier(seconds=200, longest_run=20.0))         # a measured run of this build, not the estimate
+        self.assertEqual(self.ev['status'], 'IMPROVED')
         self.build(FIX, RUN, LOOK, SUBMIT, looks=[SEEN], earlier=earlier(looks=3))
         self.assertEqual(Provider.sent('look'), [])
 
@@ -734,15 +775,44 @@ class TheBuildsOwnGatesAreInTheRun(unittest.TestCase):
         self.assertEqual(CT._said_not_run(copies[:2]), ['SkillGate G10: no page',
                                                         'RtlVerify: it starts only on a version with no failure before it'])
 
+    def test_what_each_kind_of_warning_says_and_how_many_there_are(self):
+        from omni_prod.a4 import AssetPlanExecutor
+        from omni_prod.app_design import AppDesignExecutor
+        from omni_prod.platform_icons import PlatformIconsExecutor
+        from omni_prod.skill_units.gate import SkillGateExecutor
+        failed = {'code': 'LINK_DEAD', 'page': 'app.py#1', 'findings': [{'where': '#a', 'why': 'no such id'}], 'found': 9}
+        copies = [
+            self.gate(SkillGateExecutor, gate='G11', mode='warn', last_gate={'status': 'fail', 'failures': [failed]}),
+            self.gate(SkillGateExecutor, gate='G10', mode='block', last_gate={'status': 'fail', 'failures': [failed]}),
+            self.gate(AssetPlanExecutor, mode='warn', last_check={'status': 'fail', 'problems': [
+                {'marker': 'img1', 'state': 'not_first', 'why': 'another picture comes first'}]}),
+            self.gate(AppDesignExecutor, mode='warn', last_check={'status': 'fail', 'findings_omitted': 3, 'findings': [
+                {'code': 'NO_FOCUS', 'where': 'a', 'why': 'no focus state'}]}),
+            self.gate(PlatformIconsExecutor, _state=SimpleNamespace(rows=[{'status': 'NO_LINK', 'platform': 'waze'}, {'status': 'OK'}])),
+        ]
+        probe = {'findings': [{'kind': 'broken_image', 'message': 'hero.jpg'}, {'kind': 'dead_form', 'message': 'a failure, not a warning'}]}
+        said, count = CT._warnings(copies, probe)
+        self.assertEqual(said, ['SkillGate G11: LINK_DEAD on app.py#1: #a: no such id', 'AssetPlan: not_first img1: another picture comes first',
+                                'AppDesign: NO_FOCUS a: no focus state', 'PlatformIcons: the page has no link to waze',
+                                'browser: broken_image: hero.jpg'])
+        self.assertEqual(count, 9 + 1 + 4 + 1 + 1)
+
     def test_an_equal_rank_keeps_the_earlier_failed_version_and_a_clean_one_may_be_improved(self):
         from omni_prod.autonomous_core import AcceptanceFailure as F
-        v = lambda *messages, layout=(): {'failures': [F('gate-G10-x', m) for m in messages], 'layout': list(layout)}
+        v = lambda *messages, layout=0, warned=0, security=0: {
+            'failures': [F(CT.SECURITY_FAILURE_ID, 's')] * security + [F('gate-G10-x', m) for m in messages],
+            'layout_count': layout, 'warning_count': warned, 'security': security}
         self.assertFalse(CT.Session._better(v('b'), v('a')))
         self.assertTrue(CT.Session._better(v('a'), v('a', 'b')))
         self.assertTrue(CT.Session._better(v(), v('a')))
         self.assertFalse(CT.Session._better(v('a'), v()))
         self.assertTrue(CT.Session._better(v(), v()))
-        self.assertFalse(CT.Session._better(v(layout=['row']), v()))
+        self.assertFalse(CT.Session._better(v(layout=1), v()))
+        self.assertFalse(CT.Session._better(v(warned=1), v()))
+        # the repair rounds never see the security scan: what it refuses is lost, what another gate refuses may be repaired
+        self.assertFalse(CT.Session._better(v(security=1), v('a', 'b')))
+        self.assertTrue(CT.Session._better(v('a', 'b'), v(security=1)))
+        self.assertTrue(CT.Session._better(v(security=1), v('a', security=1)))
 
 
 class ALookThatDidNotReadThePictures(Case):
@@ -903,6 +973,62 @@ class TheWorker(unittest.TestCase):
         self.assertTrue(any(t.startswith('ClickFlow') for t in told['not_checked_here']), told['not_checked_here'])
         self.assertEqual((ev['codegen_tools']['status'], ev['codegen_tools']['first_failures'], outcome), ('KEPT_FIRST', 0, 'ready'))
         self.assertEqual(ev['gates']['verification']['failures'], [])
+
+    @staticmethod
+    def real_scan(h):
+        from omni_prod import worker_tasks
+        from omni_prod.security_testing import hostile_repository_scan
+        h.run = lambda: worker_tasks._run_live_build_job(
+            'bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace, components_factory=h.factory,
+            quality_fn=lambda **kw: h.quality, security_fn=hostile_repository_scan)
+
+    def test_the_security_scan_after_the_engine_is_in_a_run(self):
+        """The delta review of #916, F1: the writer was told `passed`, and the job failed on SECRET_LITERAL app.py."""
+        spoil = edit('BUG = False', 'BUG = False\nSTRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")')
+        ev, outcome, _, _ = self.run_worker(spoil, RUN, SUBMIT, first=product(bug=False), setup=self.real_scan)
+        told = json.loads(Provider.sent('step')[2]['user'])['history'][1]['result']
+        self.assertEqual((told['passed'], told['is_best_so_far'], told['failures'][0]['acceptance_id']), (False, False, 'SECURITY'))
+        self.assertIn('SECRET_LITERAL): app.py', told['failures'][0]['message'])
+        self.assertEqual((ev['codegen_tools']['status'], outcome), ('KEPT_FIRST', 'ready'))
+
+    def test_the_scan_in_a_run_is_the_builds_own(self):
+        from omni_prod.security_testing import SecurityFinding
+        def setup(h):
+            h.security = SimpleNamespace(passed=False, findings=(SecurityFinding('NEW_RULE', 'high', 'x.py'),), to_dict=dict)
+        ev, _, _, _ = self.run_worker(SUBMIT, first=product(bug=False), setup=setup)
+        self.assertEqual(ev['codegen_tools']['tools'][0]['failures'][0]['acceptance_id'], 'SECURITY')
+
+    def test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them(self):
+        """The delta review of #916, F2: dead links failed G11 and PRO, which only warn, and the version was delivered."""
+        spoil = edit('Bookings</h1>', "Bookings</h1><a href='tel:'>Call</a><a href='#nowhere'>More</a>")
+        ev, outcome, _, _ = self.run_worker(spoil, RUN, SUBMIT, first=product(bug=False))
+        first = json.loads(Provider.sent('step')[0]['user'])['failures'][-1]
+        self.assertNotIn('every check', first['message'])
+        self.assertIn('warning(s)', first['message'])
+        self.assertIn('SkillGate SHARE', first['evidence'])                     # what the first write itself lacks
+        told = json.loads(Provider.sent('step')[2]['user'])['history'][1]['result']
+        self.assertTrue(told['passed'])
+        self.assertFalse(told['is_best_so_far'])
+        self.assertTrue(any(w.startswith('SkillGate G11') for w in told['warnings']), told['warnings'])
+        runs = ev['codegen_tools']['tools']
+        self.assertGreater(runs[1]['warning_count'], runs[0]['warning_count'])
+        self.assertEqual((ev['codegen_tools']['status'], outcome), ('KEPT_FIRST', 'ready'))
+
+    def test_a_warning_past_the_five_a_gate_keeps_is_counted(self):
+        dead = ''.join(f"<a href='#no{i}'>More {i}</a>" for i in range(6))
+        first = product(bug=False)
+        first['app.py'] = first['app.py'].replace('Bookings</h1>', 'Bookings</h1>' + dead)
+        ev, _, _, _ = self.run_worker(edit(dead, dead + "<a href='#no6'>More 6</a>"), RUN, SUBMIT, first=first)
+        runs = ev['codegen_tools']['tools']
+        self.assertEqual([t['status'] for t in runs], ['PASS', 'PASS'])
+        self.assertGreater(runs[1]['warning_count'], runs[0]['warning_count'])
+        self.assertEqual(ev['codegen_tools']['status'], 'KEPT_FIRST')
+
+    def test_a_gate_that_could_not_run_is_named_to_the_writer(self):
+        first = product(bug=False)
+        first['app.py'] = first['app.py'].replace('<html', '<HTML_').replace('</html', '</HTML_')
+        self.run_worker(SUBMIT, first=first)
+        self.assertIn('SkillGate G10: no HTML page', json.loads(Provider.sent('step')[0]['user'])['failures'][-1]['message'])
 
     def test_an_edit_that_trades_one_failure_for_another_does_not_replace_the_first_write(self):
         first = product(bug=False)

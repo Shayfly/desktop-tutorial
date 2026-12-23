@@ -1787,6 +1787,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from . import codegen_tools                 # OMNI_CODEGEN_TOOLS, off by default: the writer runs its product before the gates
         codegen_tools.install(engine, request=request, gateway=gateway, control=control, prompt=build_prompt,
                               earlier=build_checkpoint.codegen_tools_of(claim),
+                              security_scan=security_fn,
                               plan_governed=bool(agent_recorder is not None and getattr(agent_recorder, 'enforce', False)))
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on

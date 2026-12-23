@@ -14,7 +14,7 @@ After the first write and before every gate, the writer works on its own product
 | Action | What it does | Existing code it uses |
 |---|---|---|
 | `read`, `search`, `edit`, `submit` | as in a repair round | `agentic_repair.AgenticRepairAgent` (three empty hooks added) |
-| `run` | the product goes through a fresh production chain without the model review (build and tests, start, behaviour, browser click-through, layout), and through copies of the gates this build installed that cost no money | `investor_app._verification_executor(None)`; the gates of `BuildGates.install` |
+| `run` | the product goes through a fresh production chain without the model review (build and tests, start, behaviour, browser click-through, layout), through copies of the gates this build installed that cost no money, and through the security scan that the worker runs after the engine | `investor_app._verification_executor(None)`; the gates of `BuildGates.install`; the job's own `security_fn` |
 | `look` | one vision call on the phone and desktop screenshots of the version that was just run | the screenshots of `visual_qa`; the task `review` of the routed gateway, which sends pictures only to vision models |
 
 The engine then runs the whole chain from the start on what comes back. A run made here never counts as a gate.
@@ -24,12 +24,19 @@ money and stay after the submit. The gates that open the browser again (load, ri
 here only in `block` mode: in `warn` mode they cannot fail the build. The writer and the evidence get the name of each
 check that did not run and why (`not_checked_here`). A gate class that this code does not know is named the same way.
 
+**What a run says besides the failures.** The gates that only warn run too. Their findings do not fail the version, and the
+writer reads them as `warnings`, with the layout findings that do not block and the full number of each.
+
 The guards of a repair round hold for each edit: a weakened test and a removed acceptance step are put back.
 
 What is delivered is the best version that was run, by the repair loop's own rules (`AutonomousProductEngine.judge` and
 `rank`), with one difference: among versions that failed, an equal rank keeps the earlier one. A version that passed
-everything may be replaced by a later one that also passed everything and has no more layout findings; otherwise nothing
-the writer improves after a look could ever be delivered. An
+everything may be replaced by a later one that also passed everything, when neither the number of layout findings nor the
+number of warnings grew; otherwise nothing the writer improves after a look could ever be delivered. The numbers are
+compared, not the kinds: trading one warning for another is allowed.
+
+The security scan comes before all of that: fewer findings of it are always better. No repair round sees this scan, so a
+version it refuses is a lost build, while a version that fails another gate may still be repaired. An
 edit that was never run is dropped, by name. If the first write stays the best, it is delivered unchanged.
 
 ## Which builds
@@ -49,15 +56,15 @@ and a build whose spend cannot be measured. Each of these is recorded as `NOT_RU
 | Model steps | 12 |
 | Runs | 4 (the first is the platform's), and one final run for edits that were not run |
 | Looks at the screenshots | 3 |
-| Time of the whole loop | 900 s, the next action's expected time included (300 s a run, 120 s a call, or the longest so far) |
+| Time of the whole loop | 900 s, the next action's expected time included (120 s a call and 300 s a run, or the longest so far; 700 s for a run when none was measured yet) |
 | Build time that must be left | 1500 s, or 900 s and the longest run so far when that is more, after the action that starts now |
 | Model spend | 3.00 USD, checked before each call with a reserve |
-| Left of the whole build's budget | 5.00 USD and 40 calls, never touched by this stage |
+| Left of the whole build's budget | 5.00 USD and 40 calls, checked before each call with a reserve that counts the retries too |
 
 These numbers are a proposal. The owner decides on them before the flag is turned on.
 
 **When the whole build's budget runs low in the middle of the loop,** the loop stops before the next call and keeps the best
-version. At least 5.00 USD and 40 calls stay for the repair and the reviews. A build that starts this stage with less gets
+version, so that 5.00 USD and 40 calls stay for the repair and the reviews. A build that starts this stage with less gets
 no tools and goes on to the gates as today. The 5.00 is an estimate: two repair rounds of up to 10 steps at about 0.13 USD
 each, one call held at its worst case (about 0.80), and the reviews (about 1.00).
 
@@ -65,14 +72,25 @@ Each stop is logged and written to the evidence, and the best version is kept.
 
 **The reserve covers every model the router may try for one call.** Today that is three models for a step: 0.40 + 0.40 +
 0.80 = 1.60 USD, each at its own price for the 16,000-token cap and a 20,000-token prompt, or at the dearest attempt so far
-when that is more. So the loop stops at the latest when about 1.40 USD were spent. The call limit counts the three models and
-their transient retries. A call with a longer prompt on all three models can still end above 3.00 USD by the difference.
-Nothing follows it.
+when that is more. So the loop stops at the latest when about 1.40 USD were spent. 
+
+**Retries.** The router asks a model again after a transient error (2 more times by default), and an answer that broke off is
+billed. What is kept for the build counts that, in calls and in money: 9 calls and 4.80 USD for a step. So the tools start
+only when about 9.80 USD of the build's budget are left. The stage's own 3.00 USD does not count it: 4.80 is more than the
+whole limit, and no step could ever start. In the review of #916, errors in the middle of answers brought one step to 3.88
+USD and the stage to 4.66 USD. That is the case in which this stage passes its 3.00 USD; nothing follows it. A prompt much
+longer than 20,000 bytes on every try can pass either limit by the difference.
 
 **The limits belong to the build, not to a worker.** Before every action the stage writes what it used with the build's
 checkpoint. A worker that continues the build, or starts it over, goes on from there, and the lost worker's record stays in
-the evidence (`earlier_workers`). The call in which a worker died counts at its full reserve, so after such a crash the
-loop is short.
+the evidence (`earlier_workers`). The call in which a worker died counts at its full reserve, 1.60 USD. The next step needs
+1.60 USD as well, so after a crash inside a step the next worker gets no step at all. It does not run the sandbox either:
+the stage begins only when a run and a step after it fit in the money and in the 900 s. A crash inside a run costs no money.
+
+**The first run.** Before any run of the build was measured, it is expected to take 700 s, because runs of 600 to 700 s were
+seen in the review of #916. So the tools start only when 2300 s of the build are left. When the first run does take that
+long, only about one step and the final run follow it inside the 900 s: the loop is too short for such products. This is a
+reason to look at the 900 s again before the flag is turned on.
 
 A cancel, the build's deadline and the build's own budget stop end the build as they do today.
 

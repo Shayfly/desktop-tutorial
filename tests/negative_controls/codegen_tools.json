@@ -299,7 +299,7 @@
    "mutations": [
     {
      "file": "omni_prod/codegen_tools.py",
-     "old": "        if left - self.reserve(action) < KEEP_FOR_THE_BUILD_USD:\n",
+     "old": "        if left - self.reserve_with_retries(action) < KEEP_FOR_THE_BUILD_USD:\n",
      "new": "        if False:\n"
     }
    ],
@@ -350,7 +350,7 @@
    "mutations": [
     {
      "file": "omni_prod/codegen_tools.py",
-     "old": "                and Engine.rank(version['failures']) > Engine.rank(best['failures']))\n",
+     "old": "                and Engine.rank(new) > Engine.rank(old))\n",
      "new": "                )\n"
     }
    ],
@@ -648,6 +648,244 @@
    ],
    "expect_failed": [
     "test_a_long_run_leaves_time_for_the_gates_and_a_repair_round"
+   ]
+  },
+  {
+   "id": "CT39",
+   "what": "a run leaves out the security scan",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            failures = refused + Engine",
+     "new": "            failures = Engine"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_the_security_scan_after_the_engine_is_in_a_run"
+   ],
+   "expect_failed": [
+    "test_the_security_scan_after_the_engine_is_in_a_run"
+   ]
+  },
+  {
+   "id": "CT40",
+   "what": "a run uses another scan than the build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                              security_scan=security_fn,\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_the_scan_in_a_run_is_the_builds_own"
+   ],
+   "expect_failed": [
+    "test_the_scan_in_a_run_is_the_builds_own"
+   ]
+  },
+  {
+   "id": "CT41",
+   "what": "a version the scan refuses replaces one that a repair could save",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        if version['security'] != best['security']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheBuildsOwnGatesAreInTheRun::test_an_equal_rank_keeps_the_earlier_failed_version_and_a_clean_one_may_be_improved"
+   ],
+   "expect_failed": [
+    "test_an_equal_rank_keeps_the_earlier_failed_version_and_a_clean_one_may_be_improved"
+   ]
+  },
+  {
+   "id": "CT42",
+   "what": "more warnings replace a clean version",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": " and version['warning_count'] <= best['warning_count']",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them"
+   ],
+   "expect_failed": [
+    "test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them"
+   ]
+  },
+  {
+   "id": "CT43",
+   "what": "the writer does not read the warnings",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "'warnings': self.warned(version), ",
+     "new": "'warnings': [], "
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them"
+   ],
+   "expect_failed": [
+    "test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them"
+   ]
+  },
+  {
+   "id": "CT44",
+   "what": "the first message hides the warnings",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "'; '.join(first['layout'] + self.warned(first))",
+     "new": "'; '.join(first['layout'])"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them"
+   ],
+   "expect_failed": [
+    "test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them"
+   ]
+  },
+  {
+   "id": "CT45",
+   "what": "warnings are counted after the gate cut them",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "                failures[-1]['found'] = len(result.get('findings') or [])",
+     "new": "                failures[-1]['found'] = len(failures[-1]['findings'])"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_a_warning_past_the_five_a_gate_keeps_is_counted"
+   ],
+   "expect_failed": [
+    "test_a_warning_past_the_five_a_gate_keeps_is_counted"
+   ]
+  },
+  {
+   "id": "CT46",
+   "what": "layout findings are counted after the cut",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "'layout_count': row['layout_count']",
+     "new": "'layout_count': len(self._layout(visual.last_visual))"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::OnlyTheBestVersionThatWasRunIsDelivered::test_more_layout_findings_than_the_list_holds_are_still_counted"
+   ],
+   "expect_failed": [
+    "test_more_layout_findings_than_the_list_holds_are_still_counted"
+   ]
+  },
+  {
+   "id": "CT47",
+   "what": "the calls do not count the transient retries",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        return len(self.routes(action)) * (1 + self.gateway.transient_retries)\n",
+     "new": "        return len(self.routes(action))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_the_builds_remainder_counts_the_transient_retries"
+   ],
+   "expect_failed": [
+    "test_the_builds_remainder_counts_the_transient_retries"
+   ]
+  },
+  {
+   "id": "CT48",
+   "what": "the money of the build does not count the transient retries",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        return self.reserve(action) * (1 + self.gateway.transient_retries)\n",
+     "new": "        return self.reserve(action)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_the_builds_remainder_counts_the_transient_retries"
+   ],
+   "expect_failed": [
+    "test_the_builds_remainder_counts_the_transient_retries"
+   ]
+  },
+  {
+   "id": "CT49",
+   "what": "a gate that answered NOT_RUN is not named",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": " + _said_not_run(copies)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_a_gate_that_could_not_run_is_named_to_the_writer"
+   ],
+   "expect_failed": [
+    "test_a_gate_that_could_not_run_is_named_to_the_writer"
+   ]
+  },
+  {
+   "id": "CT50",
+   "what": "a run is paid for when no step fits after it",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        return self.cannot_start('run')\n",
+     "new": "        return self.no_time('run') or self.no_build_budget('step')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::AWorkerThatDiesDoesNotRenewTheLimits::test_each_limit_continues"
+   ],
+   "expect_failed": [
+    "test_each_limit_continues"
+   ]
+  },
+  {
+   "id": "CT51",
+   "what": "a NOT_RUN record forgets what was used",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            report['used'] = session.used() ",
+     "new": "            session.used() "
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::AWorkerThatDiesDoesNotRenewTheLimits::test_each_limit_continues"
+   ],
+   "expect_failed": [
+    "test_each_limit_continues"
+   ]
+  },
+  {
+   "id": "CT52",
+   "what": "the first run is taken to be short",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "self.longest_run or FIRST_RUN_SECONDS",
+     "new": "self.longest_run"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_the_first_run_is_expected_to_be_a_long_one"
+   ],
+   "expect_failed": [
+    "test_the_first_run_is_expected_to_be_a_long_one"
    ]
   }
  ]

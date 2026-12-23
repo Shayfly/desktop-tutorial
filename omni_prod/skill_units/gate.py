@@ -157,6 +157,7 @@ def check(gate: str, repository: dict[str, str], rendered=None) -> dict:
             if result['status'] == 'fail':
                 failures.append({'unit': unit, 'page': path, 'code': result['code'],
                                  'findings': list(result.get('findings') or [])[:5]})
+                failures[-1]['found'] = len(result.get('findings') or [])      # before the cut (codegen_tools compares it)
     return {'status': 'fail' if failures else 'pass', 'failures': failures, 'checked': checked}
 
 
