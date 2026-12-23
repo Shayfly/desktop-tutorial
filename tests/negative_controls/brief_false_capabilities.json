@@ -17,7 +17,12 @@
    "targets": [
     "tests/test_brief_false_capabilities.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_refusal_written_as_a_label",
+    "test_instruction_to_use_development_agents",
+    "test_memory_and_screens",
+    "test_the_whole_brief_in_lines"
+   ]
   },
   {
    "id": "NC2",
@@ -32,7 +37,9 @@
    "targets": [
     "tests/test_brief_false_capabilities.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_instruction_to_use_development_agents"
+   ]
   },
   {
    "id": "NC3",
@@ -47,7 +54,9 @@
    "targets": [
     "tests/test_brief_false_capabilities.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_reviewed_sentences"
+   ]
   },
   {
    "id": "NC4",
@@ -62,7 +71,9 @@
    "targets": [
     "tests/test_brief_false_capabilities.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_reviewed_sentences"
+   ]
   },
   {
    "id": "NC5",
@@ -77,7 +88,9 @@
    "targets": [
     "tests/test_brief_false_capabilities.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_reviewed_sentences"
+   ]
   },
   {
    "id": "NC6",
@@ -92,7 +105,9 @@
    "targets": [
     "tests/test_brief_false_capabilities.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_refusal_written_as_a_label"
+   ]
   },
   {
    "id": "NC7",
@@ -107,7 +122,10 @@
    "targets": [
     "tests/test_brief_false_capabilities.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_every_registry_key_has_customer_words",
+    "test_the_message"
+   ]
   }
  ]
 }

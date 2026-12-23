@@ -66,6 +66,7 @@ DOUBTFUL = (
     'A level map of the parking garage', 'A fitness tracker for mobile devices', 'An Android browser app that blocks ads',
     'אני רוצה דפדפן לאנדרואיד', 'Build a mobile browser with an ad blocker', 'A desktop app for my accounting.',
     'Use development tools and build an AI agent that answers customers',
+    'An AI agent with efficient memory management.',
 )
 
 
