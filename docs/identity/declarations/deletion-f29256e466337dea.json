@@ -5,7 +5,7 @@
  "reason": "the flag is read in feature_flags (off or owner), the recorder starts before the first paid step only when the plan drives, the library route is no longer rerouted by the flag; the approved criteria are kept on the engine so the release report still finds them, and a criterion no HTTP step can prove is a requirement without a step",
  "pr": "claude/plan-runs-build-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 29ace1c7 (2026-12-23)."
 }

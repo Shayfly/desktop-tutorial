@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/agent_os/runtime.py",
  "deleted_sha256": "7b12282a577332b5215da5831b304f58cccb507182786d2427e6c89811e21fd4",
- "reason": "create_run and add_task accept an id chosen by the caller, transition, charge and handoff a number or mark of the write (once), looked for with the task's row locked, so a write whose answer was lost can be sent again and is written once; callers that pass none get the same rows as before",
+ "reason": "create_run and add_task accept an id chosen by the caller, transition, charge and handoff a number or mark of the write (once), looked for with the task's row locked (for a handoff, the run's row), so a write whose answer was lost can be sent again and is written once; callers that pass none get the same rows as before",
  "pr": "claude/plan-runs-build-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 29ace1c7 (2026-12-23)."
 }
