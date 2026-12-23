@@ -522,3 +522,23 @@ def test_after_a_restart_with_the_video_time_used_up_what_was_paid_is_collected_
     fight(monkeypatch, desk(google, inner=inner, store=store), art=art, time_left=lambda: 0.0)
     assert levels(art) == [paid // 8] * 8 and len(google.paid()) == paid
     assert all(x['asked'] is False for x in art.report['motions_failed']) and len(art.report['motions_failed']) == 56 - paid
+
+
+def test_the_loops_are_reported_by_stage_whichever_came_back_first(monkeypatch):
+    """Found by tests/test_game_free_motion.py once the key of a picture became fast: the second stage's loop was back before the first's, and .omni/art.json listed them [1, 0]."""
+    worst_cut(monkeypatch)
+    second = threading.Event()
+
+    class Late(FakeVideo):
+        def __call__(self, studio, *, role, **kw):
+            if role.startswith('stage-0'):
+                assert second.wait(20)
+                time.sleep(0.3)
+            clip = super().__call__(studio, role=role, **kw)
+            if role.startswith('stage-1'):
+                second.set()
+            return clip
+    monkeypatch.setattr(GM, 'make_clip', Late())
+    art = art_of(stages=2)
+    GM.draw_videos('studio', art, looks={}, backgrounds=WAVES[:2], chars_limit=TWENTY_MILLION)
+    assert [x['stage'] for x in art.report['live']] == [0, 1]

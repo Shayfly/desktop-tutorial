@@ -892,6 +892,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         pool.shutdown(wait=False, cancel_futures=True)
         if not collect:
             art.video_seconds += time.monotonic() - started
+    rep['live'].sort(key=lambda x: x['stage'])          # by stage, whichever loop came back and was cut first: the same clips write the same report
     rep['video']['quoted_usd'] = str(spent['total'])
     spent = _journal_spent(studio)
     if spent is not None:

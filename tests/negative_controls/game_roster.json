@@ -774,6 +774,23 @@
    "expect_failed": [
     "test_after_a_restart_with_the_video_time_used_up_what_was_paid_is_collected_and_nothing_new_is_sent"
    ]
+  },
+  {
+   "id": "GR44",
+   "what": "the loops are reported in the order they came back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    rep['live'].sort(key=lambda x: x['stage'])",
+     "new": "    None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_loops_are_reported_by_stage_whichever_came_back_first"
+   ],
+   "expect_failed": [
+    "test_the_loops_are_reported_by_stage_whichever_came_back_first"
+   ]
   }
  ]
 }
