@@ -19,7 +19,7 @@ from omni_prod.queueing import OWNER_BUILD_CEILING_SECONDS
 from tests.test_game_free_limits import MINIMAL
 from tests.test_game_free_sprites import SPRITES, Transport, answer, provider
 from tests.test_game_motion import FakeVideo, art_of, mp4_of, walking
-from tests.test_google_video import Durable, desk, google  # noqa: F401 -- `google` is the fixture: the local server that answers as Google does
+from tests.test_google_video import A as FRAME, Durable, desk, google  # noqa: F401 -- `google` is the fixture: the local server that answers as Google does
 
 CHECKS_S = 180          # one round of checks in the simulation
 
@@ -117,6 +117,7 @@ def test_a_provider_that_never_answers_leaves_the_build_inside_its_90_minutes_an
     google.statuses, journal = list(HANGING), Durable()
     studio, checks = studio_of(google, clock, journal), AlwaysFails(clock)
     model = Model(clock, minutes * 60)
+    clock.patience = 0.3                                                             # a status read of a loaded machine is not simulated time
     engine, control, _ = owner_build(clock, model, studio, checks)
     result = engine.build('a space courier game')                                    # no BuildDeadline: the game is delivered
     assert control.elapsed() < OWNER_BUILD_CEILING_SECONDS and model.calls >= 3 and checks.rounds >= 3, (control.elapsed(), model.calls)
@@ -199,3 +200,120 @@ def test_stop_in_the_middle_of_the_video_step_ends_it_within_a_step_and_keeps_wh
     time.sleep(0.2)                                          # the queued clips would have been asked by now
     assert len(google.paid()) == 3 and len(journal._rows) == 3, (len(google.paid()), journal._rows)
     assert art.report['video']['build_spent_usd'] != '0'
+
+
+# ---- the review of the site video (#911), which uses the same make_clip: one deadline for the whole step, and no request after a Stop ------------------------
+class Slow:
+    """A response that trickles: every piece moves the clock. A whole `read` is the same pieces, one after the other."""
+
+    def __init__(self, clock, pieces=2000, each=10.0):
+        self.clock, self.left, self.each, self.headers = clock, pieces, each, {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read1(self, n=-1):
+        if not self.left:
+            return b''
+        self.left -= 1
+        self.clock.t += self.each
+        return b'x'
+
+    def read(self, n=-1):
+        return b''.join(iter(self.read1, b''))
+
+
+def seen_timeouts(studio, google, clock, *, slow_download=False):
+    seen = []
+
+    def urlopen(req, timeout=None):
+        seen.append((req.get_method(), timeout))
+        if slow_download and ':download' in req.full_url:
+            return Slow(clock)
+        return google.urlopen(req, timeout)
+    studio.provider.urlopen = urlopen
+    return seen
+
+
+def one_clip(studio, **kw):
+    return GV.make_clip(studio, role='punch', first_frame=(FRAME, 'image/png'), description='one fast punch', seconds=4, resolution='720p', shows_person=False, **kw)
+
+
+def test_a_download_that_trickles_ends_at_the_deadline_and_the_paid_clip_is_read_back(google, clock):
+    journal = Durable()
+    studio = studio_of(google, clock, journal)
+    said = []
+    seen_timeouts(studio, google, clock, slow_download=True)
+    start = clock.t
+    with pytest.raises(GV.VideoError):
+        one_clip(studio, wait_seconds=200, tick=lambda: said.append(clock.t))
+    assert clock.t - start <= 200 + 60 and len(said) >= 3, (clock.t - start, len(said))          # the build hears the step is alive while the bytes come
+    studio.provider.urlopen = google.urlopen
+    assert one_clip(studio, wait_seconds=200).reused and len(google.paid()) == 1
+
+
+def test_the_paid_request_and_every_read_take_no_longer_than_what_is_left_of_the_step(google, clock):
+    studio = studio_of(google, clock, Durable())
+    seen = seen_timeouts(studio, google, clock)
+    one_clip(studio, wait_seconds=200)
+    assert seen[0] == ('POST', 200) and all(t <= 200 for _m, t in seen), seen
+    seen.clear()
+    studio = studio_of(google, clock, Durable())
+    seen = seen_timeouts(studio, google, clock)
+    one_clip(studio, wait_seconds=10)
+    assert seen[0] == ('POST', 120), seen          # never so short that the id of a paid clip is thrown away
+
+
+def test_the_wait_for_the_file_ends_at_the_deadline(google, clock):
+    studio = studio_of(google, clock, Durable())
+    google.files = ['PROCESSING']
+    studio.provider.sleep = lambda s: setattr(clock, 't', clock.t + s)
+    start = clock.t
+    with pytest.raises(GV.VideoError, match='nothing is paid again'):
+        one_clip(studio, wait_seconds=40)
+    assert clock.t - start <= 40 + GM.PROGRESS_EVERY_S and len(google.paid()) == 1, clock.t - start
+
+
+RATE_LIMITED = (429, {'error': {'code': 429, 'message': 'quota'}}, [('Retry-After', '3')])
+
+
+def test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once(google, clock):
+    journal = Durable()
+    studio = studio_of(google, clock, journal)
+    google.posts = [RATE_LIMITED] * 3
+    jobs, lines = Jobs(), []
+    jobs.add_event = lambda build_id, kind, message: lines.append(kind)
+    control = BuildControl.owner_staged(jobs, 'b1', clock=clock)
+    studio.provider.sleep = lambda s: setattr(jobs, 'stop', True)
+    art = art_of(('pilot', 'hero'), stages=0)
+    with pytest.raises(BuildCancelled):
+        GM.draw_videos(studio, art, looks={}, backgrounds=[], parallel=1, stop=control.checkpoint, progress=control.progress)
+    for _ in range(3):
+        with pytest.raises(BuildCancelled):
+            control.checkpoint()
+    time.sleep(0.2)
+    assert len(google.paid()) == 1 and lines.count('cancel') == 1, (len(google.paid()), lines)
+    assert journal._rows == {}          # nothing was created at Google: no row, no money counted
+
+
+def test_a_429_is_not_sent_again_when_the_video_time_is_used_up(google, clock):
+    studio = studio_of(google, clock, Durable())
+    google.posts = [RATE_LIMITED] * 3
+    studio.provider.sleep = lambda s: setattr(clock, 't', clock.t + 5000)
+    art = art_of(('pilot', 'hero'), stages=0)
+    GM.draw_videos(studio, art, looks={}, backgrounds=[], parallel=1)
+    time.sleep(0.2)
+    assert len(google.paid()) == 1, len(google.paid())
+
+
+def test_a_clip_the_step_left_behind_is_not_asked_about_again(google, clock):
+    google.statuses, journal = list(HANGING), Durable()
+    studio = studio_of(google, clock, journal)
+    GM.draw_videos(studio, art_of(('pilot', 'hero'), stages=0), looks={}, backgrounds=[])
+    time.sleep(0.2)
+    before = len(google.seen)
+    time.sleep(0.2)
+    assert len(google.seen) == before, len(google.seen) - before

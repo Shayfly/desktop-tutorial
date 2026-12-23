@@ -457,12 +457,12 @@ def _annexb_nals(raw: bytes) -> list:
     return [raw[a + 3:(marks[i + 1] if i + 1 < len(marks) else len(raw))].rstrip(b'\x00') for i, a in enumerate(marks)]
 
 
-def platform_mp4(mp4: bytes, *, seconds: float, label: str = 'video') -> bytes:
+def platform_mp4(mp4: bytes, *, seconds: float, label: str = 'video', max_bytes: int = BG_MAX_BYTES, crfs: tuple = BG_CRFS) -> bytes:
     """The MP4 in the layout the platform carries (section_library.hero_video: ONE layout, H.264 baseline/main, no B-frames, no sound, at most 2 MB, 10 s and 720p; a file in another layout is
     refused by repository_assets). ffmpeg re-encodes to an Annex B stream (main profile, one slice a frame, no B-frames, even frame times, at most 1280x720, the first crf that fits the size),
     its NAL units are cut apart here and written by hero_video.write; hero_video.check must then accept the file. VideoError with the reason otherwise."""
     from .section_library import hero_video as HV
-    for crf in BG_CRFS:
+    for crf in crfs:
         with tempfile.TemporaryDirectory() as d:
             src, dst = os.path.join(d, 'in.mp4'), os.path.join(d, 'out.h264')
             with open(src, 'wb') as f:
@@ -491,13 +491,13 @@ def platform_mp4(mp4: bytes, *, seconds: float, label: str = 'video') -> bytes:
             raise VideoError(f'{label}: the re-encoded video has no picture, parameter set or first key frame')
         payload = [b''.join(x) for x in samples]
         data = HV.write({'timescale': BG_FPS * 1000, 'runs': [(len(payload), 1000)], 'sync': sync, 'sizes': [len(x) for x in payload], 'sps': sps, 'pps': pps, 'payload': b''.join(payload)})
-        if len(data) <= BG_MAX_BYTES:
+        if len(data) <= max_bytes:
             try:
                 HV.check(data)
             except HV.VideoRefused as exc:
                 raise VideoError(f'{label}: the platform does not carry this video: {exc.reason}') from exc
             return data
-    raise VideoError(f'{label}: the video does not fit {BG_MAX_BYTES} bytes even at the lowest quality tried (crf {BG_CRFS[-1]}); {seconds:.1f} s long')
+    raise VideoError(f'{label}: the video does not fit {max_bytes} bytes even at the lowest quality tried (crf {crfs[-1]}); {seconds:.1f} s long')
 
 
 def make_live_background(mp4: bytes, *, stage: int) -> LiveBackground:
@@ -764,10 +764,13 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     if stopped():
         raise halted[0]
 
+    def tick_of_a_clip():
+        return 'the build was stopped' if stopped() else None
+
     def ask(**kw):
         for attempt in range(RETRIES + 1):
             try:
-                return make_clip(studio, may_buy=may_buy, wait=not collect, **kw)
+                return make_clip(studio, may_buy=may_buy, wait=not collect, wait_seconds=max(0.0, until - time.monotonic()), tick=tick_of_a_clip, **kw)
             except ProviderError as exc:
                 if exc.code in RETRY_CODES and attempt < RETRIES and not collect:
                     continue

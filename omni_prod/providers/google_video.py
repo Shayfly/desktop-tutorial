@@ -22,10 +22,13 @@ never pays again. Only the POST costs money; asking for the status and downloadi
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import http.client
 import json
 import re
+import threading
+import time
 import struct
 import time
 from dataclasses import dataclass
@@ -54,6 +57,10 @@ MAX_PROMPT_BYTES = 16_000
 MAX_JSON_BYTES = 200 * 1024 * 1024        # an inline answer carries the whole clip in base64
 MAX_VIDEO_BYTES = 128 * 1024 * 1024
 POST_TIMEOUT, GET_TIMEOUT = 600, 120
+# One step of a caller has one deadline (GoogleVideoProvider.step). An exchange gets what is left of it, never less than these: the answer of the paid request carries the
+# only id of the clip, and a finished file that is paid for is worth one download. Both are ESTIMATES, not measured.
+POST_FLOOR, GET_FLOOR = 120, 60
+ALIVE_EVERY_S = 30                  # while bytes come, the caller is told at most this far apart
 FILE_WAITS, FILE_WAIT_SECONDS = 30, 5.0
 
 
@@ -78,6 +85,10 @@ PRICES = {
 # (1.50 USD per million input tokens, 9 USD per million output), so the seconds alone are not a maximum. It only makes the count against
 # the caps larger (agreed 2026-12-22).
 OVERHEAD_USD = Decimal('0.05')
+
+
+class NotSent(RuntimeError):
+    """The caller's Stop or its time ended the step before a request (the first, or a repeat after a 429) was sent: nothing was charged."""
 
 
 class GoogleVideoRefused(RuntimeError):
@@ -274,6 +285,53 @@ class GoogleVideoProvider:
                              f'{self.model}:{plan["resolution"]}:{price.usd_per_second}/s:{"verified" if price.verified else "UNVERIFIED"}:'
                              f'{price.source}:{price.read_at}', 'second', Decimal(plan['seconds']))
 
+    # ---- one step of the caller -----------------------------------------------------------------------------------------
+    @contextlib.contextmanager
+    def step(self, *, deadline=None, clock=time.monotonic, tick=None, may_buy=None):
+        """What holds for the requests of this thread until it leaves: every exchange ends by `deadline` (on `clock`) in all, however slowly the bytes come;
+        `tick()` is called while they come and returns why the step must end, or None; `tick` and `may_buy` are asked before a request is sent again."""
+        limits = self._limits()
+        limits.value = (deadline, clock, tick, may_buy)
+        try:
+            yield
+        finally:
+            limits.value = None
+
+    def _limits(self):
+        return self.__dict__.setdefault('_step', threading.local())
+
+    def _step_now(self):
+        return getattr(self._limits(), 'value', None) or (None, time.monotonic, None, None)
+
+    def _why(self) -> str:
+        _deadline, _clock, tick, may_buy = self._step_now()
+        return (tick() if tick is not None else None) or (may_buy() if may_buy is not None else '') or ''
+
+    def _send_again_after(self, wait: float) -> None:
+        deadline, clock, _tick, _may_buy = self._step_now()
+        why = self._why() or ('the time of this step ends before the request may be sent again' if deadline is not None and clock() + wait >= deadline else '')
+        if why:
+            raise NotSent(f'{why}: nothing was sent again')
+
+    def _read(self, response, limit: int, timeout: float, method: str) -> bytes:
+        """The whole answer within `timeout` seconds IN ALL (a socket timeout is per read: a trickle never ends it)."""
+        _deadline, clock, tick, _may_buy = self._step_now()
+        read = getattr(response, 'read1', None) or response.read
+        end, told, raw = clock() + timeout, clock(), bytearray()
+        while len(raw) <= limit:
+            piece = read(min(65536, limit + 1 - len(raw)))
+            if not piece:
+                break
+            raw += piece
+            now = clock()
+            if tick is not None and now - told >= ALIVE_EVERY_S:
+                told = now
+                if tick() and method != 'POST':          # the answer of the paid request is read to its end: it carries the id of what was paid
+                    raise GoogleVideoRefused(f'Google {self.kind} {method} was left when the step ended', definite=False)
+            if now >= end:
+                raise GoogleVideoRefused(f'Google {self.kind} {method} did not complete in {timeout:.0f} s; ask again with the same key', definite=False)
+        return bytes(raw)
+
     # ---- the network --------------------------------------------------------------------------------------------------
     def _send(self, method, url, *, body=None, limit=MAX_JSON_BYTES) -> bytes:
         """One exchange with Google. HTTPError leaves as it is; a broken connection and an oversized answer are named."""
@@ -282,9 +340,13 @@ class GoogleVideoProvider:
             headers['Content-Type'] = 'application/json'
         req = request.Request(url, data=body, method=method, headers=headers)
         req.add_unredirected_header('x-goog-api-key', self.key)
+        deadline, clock, _tick, _may_buy = self._step_now()
+        timeout = POST_TIMEOUT if method == 'POST' else GET_TIMEOUT
+        if deadline is not None:
+            timeout = min(timeout, max(deadline - clock(), POST_FLOOR if method == 'POST' else GET_FLOOR))
         try:
-            with self.urlopen(req, timeout=POST_TIMEOUT if method == 'POST' else GET_TIMEOUT) as response:
-                raw = response.read(limit + 1)
+            with self.urlopen(req, timeout=timeout) as response:
+                raw = self._read(response, limit, timeout, method)
                 stated = str(response.headers.get('Content-Length') or '')
         except error.HTTPError:
             raise
@@ -346,6 +408,7 @@ class GoogleVideoProvider:
                 said = self._said(exc)
                 if exc.code == 400 and 'background' in said.lower() and 'background' in body:
                     del body['background']
+                    self._send_again_after(0)
                     continue
                 if exc.code == 429:
                     after = ip.parse_retry_after_seconds(exc.headers.get('Retry-After') if exc.headers else None)
@@ -353,7 +416,9 @@ class GoogleVideoProvider:
                     if attempt >= ip.RATE_LIMIT_ATTEMPTS or waited + wait > ip.RATE_LIMIT_BUDGET_SECONDS:
                         raise ip.ProviderRateLimited(f'Google {self.kind} rate limited (HTTP 429: quota) after {attempt} tries. {said}'.strip(),
                                                      retry_after_seconds=after) from None
+                    self._send_again_after(wait)
                     self.sleep(wait)
+                    self._send_again_after(0)
                     waited += wait
                     continue
                 # 408, 409 and 425: the request may have been taken, so they are not a definite refusal
@@ -404,6 +469,9 @@ class GoogleVideoProvider:
             return ProviderTaskHandle(self.name, record.provider_task_id, requirement.id, idempotency_key)
         try:
             answer = self._create(plan)
+        except NotSent:
+            self.journal.clear(idempotency_key)         # nothing was created: no row, no money
+            raise
         except GoogleVideoRefused as exc:
             if exc.definite:
                 self.journal.clear(idempotency_key)
@@ -473,6 +541,9 @@ class GoogleVideoProvider:
                 raise GoogleVideoRefused(f'Google could not finish the {self.kind} file', definite=False)
             if state != 'PROCESSING':
                 break
+            deadline, clock, tick, _may_buy = self._step_now()
+            if (tick is not None and tick()) or (deadline is not None and clock() >= deadline):
+                raise GoogleVideoRefused(f'the {self.kind} file is still being processed; ask again with the same key (nothing is paid again)', definite=False)
             self.sleep(FILE_WAIT_SECONDS)
         else:
             raise GoogleVideoRefused(f'the {self.kind} file is still being processed; ask again with the same key (nothing is paid again)', definite=False)

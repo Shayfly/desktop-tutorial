@@ -36,7 +36,7 @@ class VideoError(RuntimeError):
     """`code`: input | consent | no_price | cap | spend_disabled | refused | rate_limited | unknown_outcome | failed | timeout | unusable.
     Only after `refused` and `rate_limited` may the same role be asked again as a new request; `timeout` and `unusable` ask again
     for the SAME paid clip; `unknown_outcome` and `failed` close the role.
-    Code `held`: `may_buy` refused the purchase, nothing was asked.
+    Code `held`: `may_buy` or `tick` refused the purchase, nothing was asked. `stopped`: `tick` ended the wait for a paid clip.
     `data`: the bytes of a clip that came and did not pass the check (cut, or not an MP4). They are never a result."""
 
     def __init__(self, code: str, reason: str, *, data: bytes | None = None) -> None:
@@ -140,6 +140,9 @@ def _named(exc) -> VideoError:
     from .providers.google_video import GoogleVideoRefused
     from .providers.image_provider import AmbiguousSubmission, ProviderRateLimited, SubmissionCapReached
     from .secret_redaction import redact
+    from .providers.google_video import NotSent
+    if isinstance(exc, NotSent):
+        return VideoError('held', redact(str(exc))[:400])
     for kinds, code in ((PermissionError, 'consent'), (SubmissionCapReached, 'cap'), (ProviderRateLimited, 'rate_limited'),
                         (ModelPolicyViolation, 'spend_disabled'), ((AmbiguousSubmission, CapabilityOutcomeUnknown), 'unknown_outcome'),
                         (CapabilityProviderFailure, 'refused'), (GoogleVideoRefused, 'unusable'), ((ValueError, LookupError), 'input')):
@@ -148,11 +151,16 @@ def _named(exc) -> VideoError:
     return VideoError('unusable', redact(f'{type(exc).__name__}: {exc}')[:400])
 
 
-def _wait(studio: Studio, handle):
-    """Bounded: WAIT_SECONDS in all. A status that could not be read is asked again, at most STATUS_FAILURES times in a row."""
+def _wait(studio: Studio, handle, wait_seconds=None, tick=None):
+    """Bounded: WAIT_SECONDS in all, or `wait_seconds` when the caller gives its own. A status that could not be read is asked again, at most
+    STATUS_FAILURES times in a row. `tick` (optional) is called before every status request: it reports that the build is alive and returns a reason
+    (a string) when the build must stop waiting, else None."""
     from .providers.google_video import GoogleVideoRefused
-    end, failures = studio.clock() + WAIT_SECONDS, 0
+    limit = WAIT_SECONDS if wait_seconds is None else float(wait_seconds)
+    end, failures = studio.clock() + limit, 0
     while True:
+        if tick is not None and (why := tick()):
+            raise VideoError('stopped', f'{why}; ask for the same role again to receive the clip (nothing is paid again)')
         try:
             state = studio.provider.poll(handle)
             failures = 0
@@ -166,7 +174,7 @@ def _wait(studio: Studio, handle):
         if state is not None and state.terminal:
             raise VideoError('failed', f'Google ended the {studio.provider.kind} as {state.error_code}: {state.error_message}')
         if studio.clock() >= end:
-            raise VideoError('timeout', f'the {studio.provider.kind} was not ready after {WAIT_SECONDS} seconds; ask for the same role again to receive it (nothing is paid again)')
+            raise VideoError('timeout', f'the {studio.provider.kind} was not ready after {limit:.0f} seconds; ask for the same role again to receive it (nothing is paid again)')
         studio.sleep(POLL_SECONDS)
 
 
@@ -184,15 +192,18 @@ def _collect_only(studio: Studio, handle):
     raise VideoError('timeout', 'the clip is not ready yet; it is paid and in the build journal')
 
 
-def bought(studio: Studio, requirement, key: str, *, may_buy=None, wait: bool = True):
+def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None, *, may_buy=None, wait: bool = True):
     """(result, handle, quoted, reused) of the one paid request of `key`: sent now, or found in the journal and only received. Every failure is a VideoError.
-    `may_buy` and `wait`: see make_clip."""
+    `may_buy`, `wait`, `wait_seconds` and `tick`: see make_clip."""
     provider = studio.provider
+    deadline = None if wait_seconds is None else studio.clock() + float(wait_seconds)          # ONE deadline: the paid request, the polls, the file and its download
+    limits = provider.step(deadline=deadline, clock=time.monotonic if deadline is None and tick is None else studio.clock, tick=tick, may_buy=may_buy)
+    limits.__enter__()
     try:
         handle = provider.stored(key)
         reused = handle is not None
         if not reused:
-            held = may_buy() if may_buy is not None else ''
+            held = (tick() if tick is not None else None) or (may_buy() if may_buy is not None else '')
             if held:
                 raise VideoError('held', held)
             try:
@@ -202,22 +213,29 @@ def bought(studio: Studio, requirement, key: str, *, may_buy=None, wait: bool = 
             handle = provider.submit(requirement, idempotency_key=key)
         else:
             quoted = provider.journal.priced_at(key)
-        (_wait if wait else _collect_only)(studio, handle)
+        if wait:
+            _wait(studio, handle, None if deadline is None else max(0.0, deadline - studio.clock()), tick)
+        else:
+            _collect_only(studio, handle)
         return provider.collect(handle), handle, quoted, reused
     except VideoError:
         raise
     except Exception as exc:        # noqa: BLE001 -- every failure of the provider leaves here under a name, never as a missing file
         raise _named(exc) from exc
+    finally:
+        limits.__exit__(None, None, None)
 
 
 def make_clip(studio: Studio, *, role: str, first_frame, description: str, seconds: int, last_frame=None, references=(),
-              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool, consent: str | None = None, may_buy=None, wait: bool = True) -> Clip:
+              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool, consent: str | None = None, may_buy=None, wait: bool = True,
+              wait_seconds=None, tick=None) -> Clip:
     """One clip. `first_frame`, `last_frame` and each of `references` (at most 6) are (bytes, mime) of a PNG, JPEG or WebP.
     3 to 15 whole seconds, or 3 to 10 with a last frame; the same picture first and last asks for a seamless loop.
     `resolution` None is the one of the build (`studio.resolution`); 720p, 1080p and 4k have a price. 16:9 or 9:16.
     Two threads may ask for different roles at the same time.
     `may_buy` is asked right before a NEW paid request and returns '' or why not (code `held`); a clip already bought is never asked about.
     `wait` False: a clip that is not ready now is left for later.
+    `wait_seconds` (None: WAIT_SECONDS for the polls, and each request its own timeout) is ONE deadline for the whole call; `tick` (see _wait) reports the step is alive and ends it.
     `shows_person` has no default: True when a picture shows a real person or was drawn from a photo of one, and then `consent` is required."""
     from .capabilities import CapabilityRequirement
     from .providers.google_video import CAPABILITY
@@ -232,7 +250,7 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     if last_frame is not None:
         constraints['last_frame'] = _picture(last_frame, 'the last frame')
     requirement = CapabilityRequirement(id=f'game-video-{role}', key=CAPABILITY, purpose='a moving picture of the game', required=False, constraints=constraints)
-    result, handle, quoted, reused = bought(studio, requirement, video_prefix(studio.build_id) + role, may_buy=may_buy, wait=wait)
+    result, handle, quoted, reused = bought(studio, requirement, video_prefix(studio.build_id) + role, may_buy=may_buy, wait=wait, wait_seconds=wait_seconds, tick=tick)
     artifact = result.artifacts[0]
     facts, problems = artifact.metadata, []
     w, h, asked = facts['width'], facts['height'], RESOLUTIONS.get(resolution)

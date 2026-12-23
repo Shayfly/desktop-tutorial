@@ -1293,6 +1293,125 @@
    "expect_failed": [
     "test_a_walk_is_cut_whole_and_a_sheet_that_does_not_fit_is_not_asked"
    ]
+  },
+  {
+   "id": "GV88",
+   "what": "an answer that trickles is read for as long as it trickles",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            if now >= end:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_download_that_trickles_ends_at_the_deadline_and_the_paid_clip_is_read_back"
+   ],
+   "expect_failed": [
+    "test_a_download_that_trickles_ends_at_the_deadline_and_the_paid_clip_is_read_back"
+   ]
+  },
+  {
+   "id": "GV89",
+   "what": "the paid request and the reads take their own timeouts, not what is left of the step",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            timeout = min(timeout, max(deadline - clock(), POST_FLOOR if method == 'POST' else GET_FLOOR))",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_the_paid_request_and_every_read_take_no_longer_than_what_is_left_of_the_step"
+   ],
+   "expect_failed": [
+    "test_the_paid_request_and_every_read_take_no_longer_than_what_is_left_of_the_step"
+   ]
+  },
+  {
+   "id": "GV90",
+   "what": "the wait for the finished file does not look at the deadline or the stop",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            if (tick is not None and tick()) or (deadline is not None and clock() >= deadline):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_the_wait_for_the_file_ends_at_the_deadline"
+   ],
+   "expect_failed": [
+    "test_the_wait_for_the_file_ends_at_the_deadline"
+   ]
+  },
+  {
+   "id": "GV91",
+   "what": "a 429 is sent again without asking the stop or the time",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        if why:\n            raise NotSent(",
+     "new": "        if False:\n            raise NotSent("
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once"
+   ],
+   "expect_failed": [
+    "test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once"
+   ]
+  },
+  {
+   "id": "GV92",
+   "what": "the Stop line is written again at every check",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        if stop and self._stop_said:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once"
+   ],
+   "expect_failed": [
+    "test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once"
+   ]
+  },
+  {
+   "id": "GV93",
+   "what": "a clip the step left behind is waited for with its own wait, not the step's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "wait_seconds=max(0.0, until - time.monotonic()), ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_clip_the_step_left_behind_is_not_asked_about_again"
+   ],
+   "expect_failed": [
+    "test_a_clip_the_step_left_behind_is_not_asked_about_again"
+   ]
+  },
+  {
+   "id": "GV94",
+   "what": "a game loop takes the platform ceiling of 2 MB instead of 300 KB",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "max_bytes: int = BG_MAX_BYTES",
+     "new": "max_bytes: int = 2_000_000"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceiling"
+   ],
+   "expect_failed": [
+    "test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceiling"
+   ]
   }
  ]
 }

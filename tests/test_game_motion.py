@@ -162,7 +162,7 @@ class FakeVideo:
         self.calls, self.bad, self.price, self.timeouts = [], bad or {}, Decimal(price), {}
         self._walk, self._loop = mp4_of(walking()), mp4_of([scene(i, 24) for i in range(24)] + [scene(0, 24)])
 
-    def __call__(self, studio, *, role, first_frame, description, seconds, last_frame=None, references=(), resolution=None, aspect_ratio='16:9', shows_person, consent=None, may_buy=None, wait=True):
+    def __call__(self, studio, *, role, first_frame, description, seconds, last_frame=None, references=(), resolution=None, aspect_ratio='16:9', shows_person, consent=None, may_buy=None, wait=True, wait_seconds=None, tick=None):
         from types import SimpleNamespace
         self.calls.append({'role': role, 'prompt': description, 'seconds': seconds, 'ratio': aspect_ratio, 'last': last_frame is not None, 'refs': len(references), 'person': shows_person, 'consent': consent,
                            'first': first_frame})
@@ -783,3 +783,11 @@ def test_a_strip_that_only_the_slowest_encode_fits_is_kept_not_refused(monkeypat
     monkeypatch.setattr(GM, 'STRIP_MAX_BYTES', len(slow))
     m = GM.make_motion(mp4, role='pilot', motion='walk')
     assert m.report['webp_quality'] == lowest and m.strip == slow
+
+
+def test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceiling():
+    noisy = [Image.effect_noise((320, 240), 40).convert('RGB') for _ in range(48)]
+    mp4 = mp4_of(noisy)
+    assert len(GM.platform_mp4(mp4, seconds=4.0)) <= 300_000 < len(GM.platform_mp4(mp4, seconds=4.0, max_bytes=2_000_000))
+    with pytest.raises(GM.VideoError, match=r'does not fit 1000 bytes .*crf 30'):
+        GM.platform_mp4(mp4, seconds=4.0, max_bytes=1000, crfs=(30,))

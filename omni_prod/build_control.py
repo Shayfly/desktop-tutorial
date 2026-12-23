@@ -72,6 +72,7 @@ class BuildControl:
             raise ValueError(f'progress_window_seconds must be a positive number below stop_at_seconds, '
                              f'got {progress_window_seconds!r}')
         self.progress_window_seconds = progress_window_seconds
+        self._stop_said = False            # the owner's Stop is written to the live log once, however often it is checked
         self._clock, self._started = clock, clock()
         self._last_progress = self._started
         from .queueing import OWNER_BUILD_HEARTBEAT_SECONDS
@@ -207,6 +208,9 @@ class BuildControl:
         except Exception:
             _log.warning('cancel check failed for %s', self.build_id, exc_info=True)
             return
+        if stop and self._stop_said:
+            raise BuildCancelled(f'build {self.build_id} stopped by its owner')
+        self._stop_said = bool(stop)
         if stop:
             self.log('cancel', 'הבנייה נעצרה לבקשתך. נחויב רק מה שכבר נוצל.')
             raise BuildCancelled(f'build {self.build_id} stopped by its owner')
