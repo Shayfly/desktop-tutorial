@@ -872,6 +872,25 @@ Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still mi
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
+// speaking instead of typing (the owner, 2026-12-23): the words of the microphone
+Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
+  voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח לאפל (Apple) או לגוגל (Google). אנחנו לא שומרים אותו.',
+  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'זיהוי הדיבור לא זמין. באייפון: ודאו ש-Siri או ההכתבה מופעלים, ופתחו את האתר ב-Safari.',
+  voiceErrSilence:'לא שמעתי כלום. לחצו על המיקרופון ודברו.', voiceErrNoMic:'לא נמצא מיקרופון.', voiceErrNetwork:'זיהוי הדיבור לא התחבר לרשת. נסו שוב.',
+  voiceErrLang:'הדפדפן לא מזהה דיבור בשפה הזאת.', voiceErrStart:'ההקלטה לא התחילה. נסו שוב.', voiceErrNoAnswer:'המיקרופון לא הגיב. נסו שוב, או הקלידו.',
+  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.' });
+Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
+  voicePrivacy:'Your browser does the recognition and may send the audio to Apple or Google. We do not keep it.',
+  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'Speech recognition is not available. On iPhone, check that Siri or Dictation is on and open the site in Safari.',
+  voiceErrSilence:'I did not hear anything. Tap the microphone and speak.', voiceErrNoMic:'No microphone was found.', voiceErrNetwork:'Speech recognition could not reach the network. Try again.',
+  voiceErrLang:'This browser does not recognise speech in this language.', voiceErrStart:'Recording did not start. Try again.', voiceErrNoAnswer:'The microphone did not respond. Try again, or type.',
+  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.' });
+Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
+  voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى Apple أو Google. نحن لا نحتفظ به.',
+  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'التعرّف على الكلام غير متاح. في آيفون: تأكدوا من تشغيل Siri أو الإملاء وافتحوا الموقع في Safari.',
+  voiceErrSilence:'لم أسمع شيئا. اضغطوا على الميكروفون وتحدثوا.', voiceErrNoMic:'لم يتم العثور على ميكروفون.', voiceErrNetwork:'تعذر اتصال التعرّف على الكلام بالشبكة. حاولوا مرة أخرى.',
+  voiceErrLang:'المتصفح لا يتعرّف على الكلام بهذه اللغة.', voiceErrStart:'لم يبدأ التسجيل. حاولوا مرة أخرى.', voiceErrNoAnswer:'الميكروفون لم يستجب. حاولوا مرة أخرى أو اكتبوا.',
+  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrBusy:'الرسالة ما زالت قيد الإرسال. يمكنكم التسجيل بعد وصول الرد.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.' });
 // warehouse 132: what a finding of the feasibility gate says when the server sent no words for it (an older server), and the
 // two sentences around the findings. The server's own words (omni_prod/planning/feasibility_words.py) are shown when they exist.
 Object.assign(T.he, { findingGeneralWhat:'יש משהו בבקשה שאי אפשר לבנות כרגע', findingGeneralWhy:'לכן הבנייה לא יכולה להתחיל',
@@ -4163,24 +4182,6 @@ async function loadEarlier() {
    The browser's own recognition: nothing is recorded or sent by this page, and nothing is sent to the conversation by
    itself. The words go into the box, where they can be edited. Safari on a phone ends a recording by itself after a
    silence (the person presses again to go on) and may never answer at all, so every session has a bound. */
-Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
-  voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח לאפל (Apple) או לגוגל (Google). אנחנו לא שומרים אותו.',
-  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'זיהוי הדיבור לא זמין. באייפון: ודאו ש-Siri או ההכתבה מופעלים, ופתחו את האתר ב-Safari.',
-  voiceErrSilence:'לא שמעתי כלום. לחצו על המיקרופון ודברו.', voiceErrNoMic:'לא נמצא מיקרופון.', voiceErrNetwork:'זיהוי הדיבור לא התחבר לרשת. נסו שוב.',
-  voiceErrLang:'הדפדפן לא מזהה דיבור בשפה הזאת.', voiceErrStart:'ההקלטה לא התחילה. נסו שוב.', voiceErrNoAnswer:'המיקרופון לא הגיב. נסו שוב, או הקלידו.',
-  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.' });
-Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
-  voicePrivacy:'Your browser does the recognition and may send the audio to Apple or Google. We do not keep it.',
-  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'Speech recognition is not available. On iPhone, check that Siri or Dictation is on and open the site in Safari.',
-  voiceErrSilence:'I did not hear anything. Tap the microphone and speak.', voiceErrNoMic:'No microphone was found.', voiceErrNetwork:'Speech recognition could not reach the network. Try again.',
-  voiceErrLang:'This browser does not recognise speech in this language.', voiceErrStart:'Recording did not start. Try again.', voiceErrNoAnswer:'The microphone did not respond. Try again, or type.',
-  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.' });
-Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
-  voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى Apple أو Google. نحن لا نحتفظ به.',
-  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'التعرّف على الكلام غير متاح. في آيفون: تأكدوا من تشغيل Siri أو الإملاء وافتحوا الموقع في Safari.',
-  voiceErrSilence:'لم أسمع شيئا. اضغطوا على الميكروفون وتحدثوا.', voiceErrNoMic:'لم يتم العثور على ميكروفون.', voiceErrNetwork:'تعذر اتصال التعرّف على الكلام بالشبكة. حاولوا مرة أخرى.',
-  voiceErrLang:'المتصفح لا يتعرّف على الكلام بهذه اللغة.', voiceErrStart:'لم يبدأ التسجيل. حاولوا مرة أخرى.', voiceErrNoAnswer:'الميكروفون لم يستجب. حاولوا مرة أخرى أو اكتبوا.',
-  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrBusy:'الرسالة ما زالت قيد الإرسال. يمكنكم التسجيل بعد وصول الرد.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.' });
 const VOICE_LANGS = { he: 'he-IL', en: 'en-US', ar: 'ar-SA' };
 const VOICE_ERRORS = { 'not-allowed': 'voiceErrDenied', 'service-not-allowed': 'voiceErrService', 'no-speech': 'voiceErrSilence',
   'audio-capture': 'voiceErrNoMic', network: 'voiceErrNetwork', 'language-not-supported': 'voiceErrLang' };
