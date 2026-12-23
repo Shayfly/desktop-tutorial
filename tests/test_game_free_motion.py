@@ -55,7 +55,7 @@ def test_with_video_the_motions_and_the_loops_reach_the_repository_the_page_and_
 
 
 def test_every_picture_sent_to_google_is_named_by_its_real_type(monkeypatch):
-    """The real provider refuses a picture whose bytes are not of the type it is sent under: a stage kept as WebP and sent as PNG lost every moving background (#905)."""
+    """The real provider refuses a picture whose bytes are not of the type it is sent under: a stage kept as WebP and only called PNG lost every moving background (#905)."""
     import base64
     from omni_prod.providers.google_video import GoogleVideoProvider
     clips, sent = FakeVideo(), []
@@ -67,7 +67,7 @@ def test_every_picture_sent_to_google_is_named_by_its_real_type(monkeypatch):
     assert {s.art.files[p][1] for p in s.art.stages} == {'image/webp'}                 # the case itself: the stages of this build are kept as WebP
     assert sum(role.startswith('stage') for role, _p in sent) == 4, [role for role, _p in sent]          # two loops, first and last frame
     for role, (data, mime) in sent:
-        assert GoogleVideoProvider._picture({'mime': mime, 'data': base64.b64encode(data).decode()}, role)[1] == mime
+        assert GoogleVideoProvider._picture({'mime': mime, 'data': base64.b64encode(data).decode()}, role)[1] == mime == 'image/png'          # Google's video is only known to take PNG and JPEG
 
 
 def test_a_page_without_a_live_background_keeps_the_media_wall_shut(monkeypatch):
