@@ -3,29 +3,29 @@
  "as_of": "2026-11-30",
  "summary": {
   "credential_state": {
-   "CREDENTIAL_PRESENT": 17,
+   "CREDENTIAL_PRESENT": 18,
    "CREDENTIAL_UNKNOWN": 12
   },
   "connection_state": {
    "CONNECTION_TESTED": 7,
-   "NOT_CONNECTED": 22
+   "NOT_CONNECTED": 23
   },
   "verification_state": {
    "REAL_EXECUTION_VERIFIED": 4,
-   "UNVERIFIED": 25
+   "UNVERIFIED": 26
   },
   "availability": {
    "AVAILABLE": 3,
    "DEPRECATED": 1,
-   "NOT_ROUTED": 23,
+   "NOT_ROUTED": 24,
    "UNKNOWN": 2
   },
   "implementation_status": {
-   "IMPLEMENTED": 22,
+   "IMPLEMENTED": 23,
    "NOT_IMPLEMENTED": 3,
    "REAL_SERVER_VERIFIED": 4
   },
-  "models": 29
+  "models": 30
  },
  "models": [
   {
@@ -1581,6 +1581,69 @@
    "blocker": ""
   },
   {
+   "provider_key": "gemini",
+   "model_key": "lyria-4",
+   "provider_model_id": "lyria-4",
+   "id_source": "Google cookbook Get_started_Lyria.ipynb (read 2026-12-22)",
+   "model_family": "Lyria",
+   "provider_type": "music",
+   "capability_types": [
+    "media.music.generate"
+   ],
+   "intended_task_types": [
+    "music_asset"
+   ],
+   "execution_adapter": "Google interactions (direct music)",
+   "adapter_implementation_path": "omni_prod/providers/google_music.py",
+   "supported_modalities": [
+    "text",
+    "audio"
+   ],
+   "supported_languages": [
+    "he",
+    "en"
+   ],
+   "context_window": null,
+   "maximum_output_tokens": null,
+   "supports_tool_calls": false,
+   "supports_structured_output": false,
+   "supports_streaming": false,
+   "supports_reasoning": false,
+   "supports_vision": false,
+   "supports_function_calling": false,
+   "credential_reference_names": [
+    "GEMINI_API_KEY"
+   ],
+   "credential_scope": "worker",
+   "credential_state": "CREDENTIAL_PRESENT",
+   "connection_state": "NOT_CONNECTED",
+   "verification_state": "UNVERIFIED",
+   "implementation_status": "IMPLEMENTED",
+   "health": "UNKNOWN",
+   "availability": "NOT_ROUTED",
+   "last_verified_at": "2026-10-10T20:17Z",
+   "evidence_reference": [
+    "deploy-worker run 38083162363 (annotation \"model catalog\") @ 2026-10-10T20:17Z (commit 67a0765): all six catalog routes CONFIGURED on the worker; OPENAI_API_KEY and ANTHROPIC_API_KEY added from GitHub secrets"
+   ],
+   "price_schedule_reference": null,
+   "price_in_force": null,
+   "price_changes_announced": [],
+   "deprecation_state": "ACTIVE",
+   "replacement_model": null,
+   "deprecation_warning": null,
+   "commercial_status": "CONDITIONAL",
+   "commercial_plan": "unknown plan",
+   "commercial_usage_constraints": "commercial music licence terms NOT yet reviewed: blocked until founder review",
+   "security_constraints": "secret references only; customer screenshots never sent to third-party AI; prompts carry no secrets",
+   "known_limitations": "never called live; $0.10 a piece stands in Google's notebook, the price page was not read (providers/google_music.PRICES, verified=False); off unless OMNI_GAME_MUSIC=owner, and then refused until OMNI_GOOGLE_MUSIC_COMMERCIAL_USE=true",
+   "fallback_eligibility": "none",
+   "in_worker_catalog": false,
+   "catalog_quality": null,
+   "eligible_tasks": [],
+   "current_operational_status": "direct music adapter implemented; off by default; generation, price and licence unverified",
+   "blocker": ""
+  },
+  {
    "provider_key": "openai",
    "model_key": "openai-gpt-6-2-astra",
    "provider_model_id": "gpt-6.2-astra",
@@ -2738,7 +2801,7 @@
   {
    "capability": "media.music.generate",
    "state": "NOT_CONNECTED",
-   "note": "provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)"
+   "note": "adapter written (providers/google_music.py) for games of the owner's account (owner decision 2026-12-22), off by default (OMNI_GAME_MUSIC); nothing was ever generated, the price is unverified and the licence unreviewed; a song for websites or as a product stays in the warehouse (137/153)"
   },
   {
    "capability": "media.video.generate",

@@ -304,6 +304,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.stored_spec = None
         # what decided the code of a stored version this build has no record of; a version that is scanned here says so instead
         self.stored_code = "the stored version's own report, not checked again here"
+        self.check_again = False                  # the next verification run is a second one, of a stored version that had passed
         self.plan = plan
         self.plan_id = plan_id
         self.acceptance_criteria = list(acceptance_criteria or [])   # approved intake criteria (G3)
@@ -637,7 +638,9 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
                             'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
                             'passed': passed, 'failed_checks': sorted(set(failures))[:20],
-                            'layers': sorted({layer_of(a) for a in failures})})
+                            'layers': sorted({layer_of(a) for a in failures}),
+                            **({'checked_again': True} if self.check_again else {})})
+        self.check_again = False
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
         self._verdict(passed, (getattr(found[0], 'message', '') if found else '') or
                       ('all checks passed' if passed else 'the chain failed and named no failure'))
@@ -867,7 +870,12 @@ class PlanBoundRecorder(BuildAgentRecorder):
             if tid is None or not reached or not code_accepted or not self._move(tid, 'RUNNING'):
                 continue
             task, evidence = carried_from(tid)
-            if passed:
+            if passed and self.enforce and resume.get('verify_again'):
+                # other code wrote the checkpoint: the engine runs the whole chain on this version before anything ships, so
+                # both tasks stay open and that run decides them
+                self.check_again = True
+                self._note(tid, {**{k: v for k, v in evidence.items() if k not in ('verification', 'output')}, 'round': rounds})
+            elif passed:
                 if self._move(tid, 'SUCCEEDED', {**evidence, 'round': rounds}):
                     self.done[self.agent_of[tid]] = tid
             else:
@@ -883,7 +891,14 @@ class PlanBoundRecorder(BuildAgentRecorder):
         at = max((i for i, r in enumerate(rounds) if r.get('repository') == resume.get('repository_sha256')), default=None)
         self.returns = [r for r in returns if r.get('round', 0) <= int(resume.get('round') or 0)]
         # one run a round at most: what is past that is the lost worker's, after the checkpoint, and runs again
-        self.rounds = rounds[:int(resume.get('round') or 0) + 1] if resume.get('stage') in ('round', 'finished') else []
+        # (a second run on a stored version belongs to the round that made it: 'checked_again')
+        kept, room = [], int(resume.get('round') or 0) + 1 if resume.get('stage') in ('round', 'finished') else 0
+        for r in rounds:
+            room -= not r.get('checked_again')
+            if room < 0:
+                break
+            kept.append(r)
+        self.rounds = kept if resume.get('stage') in ('round', 'finished') else []
         if resume.get('stage') in ('round', 'finished') and resume.get('repository_sha256'):
             self.artifacts['verified_repository'] = resume['repository_sha256']
             if resume.get('report_passed'):

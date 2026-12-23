@@ -688,6 +688,56 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
             self.assertEqual(run['tasks'][stage]['evidence']['verification']['result'], 'PASS', stage)
         return code
 
+    def lost_after_it_passed(self, *, commit=None, refuse=False) -> dict:
+        """The worker is lost when the loop has ended on a version that passed; a second one continues. `commit`: what both run
+        (None: not known, so the stored report is not believed). `refuse`: the checks no longer pass the stored version once."""
+        from omni_prod.agent_os.recorder import PlanBoundRecorder
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+
+        class Lost(BaseException):
+            pass
+        env = {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner', **({'OMNI_SOURCE_COMMIT': commit} if commit else {})}
+        build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan={**binding(), 'acceptance_criteria': APPROVED})
+        with mock.patch('omni_prod.game_free.picture_returns.run', side_effect=Lost()), \
+                mock.patch.object(PlanBoundRecorder, 'finish', lambda *a, **k: None), self.assertRaises(Lost):
+            self.work(build_id, env)
+        stored = self.db.one("SELECT evidence_json->'checkpoint' FROM build_jobs WHERE id=%s", build_id)[0]
+        self.assertEqual((stored['stage'], stored['report_passed']), ('finished', True))
+        self.assertEqual(janitor(self.db.pool)[0]['resumed'], [build_id])
+        real, seen = H.ProductChecks.execute, []
+
+        def checks(chain, *, repository, spec):
+            seen.append(1)
+            if refuse and len(seen) == 1:
+                return ExecutionReport(False, (AcceptanceFailure('A1', 'VERSION is 3; the new check refuses it', ''),), '')
+            return real(chain, repository=repository, spec=spec)
+        self.model.reset()
+        with mock.patch.object(H.ProductChecks, 'execute', checks):
+            said = self.work(build_id, env)
+        return {**self.read(build_id, said), 'checked': len(seen)}
+
+    def test_a_passed_version_that_other_code_checks_again_is_a_run_of_the_plan(self):
+        run = self.lost_after_it_passed()
+        self.assertEqual((run['status'], run['calls'], run['checked']), ('ready', {}, 1), run['error'])
+        t = run['tasks']
+        self.assertEqual([(k, t[k]['state']) for k in ('T04', 'T05', 'T06')], [(k, 'SUCCEEDED') for k in ('T04', 'T05', 'T06')])
+        rows = t['T05']['evidence']['rounds']
+        self.assertEqual([(r['passed'], r.get('checked_again')) for r in rows[-2:]], [(True, None), (True, True)])
+        self.assertEqual(rows[-1]['repository'], rows[-2]['repository'])
+        self.assertNotIn('own report', t['T05']['evidence']['verification']['detail'])
+
+    def test_a_passed_version_that_other_code_refuses_goes_back_to_the_repairer(self):
+        run = self.lost_after_it_passed(refuse=True)
+        self.assertEqual((run['status'], run['calls'], run['checked']), ('ready', {'repair': 1}, 2), run['error'])
+        self.assertEqual([r['passed'] for r in run['tasks']['T05']['evidence']['rounds'][-3:]], [True, False, True])
+        self.assertEqual(run['tasks']['T06']['evidence']['returns'][-1]['failures'][0]['message'], 'VERSION is 3; the new check refuses it')
+        self.assertEqual(run['tasks']['T06']['state'], 'SUCCEEDED')
+
+    def test_a_passed_version_of_the_same_code_is_not_checked_again(self):
+        run = self.lost_after_it_passed(commit='c' * 40)
+        self.assertEqual((run['status'], run['calls'], run['checked']), ('ready', {}, 0), run['error'])
+        self.assertEqual((run['tasks']['T05']['state'], run['tasks']['T05']['evidence']['verification']['result']), ('SUCCEEDED', 'PASS'))
+
     def test_a_code_checkpoint_without_the_sum_of_its_version_is_not_used(self):
         from omni_prod.build_checkpoint import CHECKPOINT_VERSION, usable
         h = 'a' * 64
@@ -975,6 +1025,31 @@ class TheRecorder(unittest.TestCase):
             code = rec.rt.get(rec.by_stage['codegen'])
             self.assertEqual((code['state'], code['evidence']['verification']['detail'], scan.call_count),
                              ('SUCCEEDED', words, scans))
+
+    def continued_by_other_code(self, subject_id, *, enforce=True, verify_again=True):
+        from omni_prod.agent_os.recorder import recorder_for
+        from omni_prod.workspace import _checksum
+        rec = recorder_for(self.pool, subject_id, binding(), enforce=enforce)
+        rec.reservation = BOUND
+        rec.start(from_brief=True, resume={'stage': 'finished', 'round': 0, 'report_passed': True, 'checkpoint': 'x',
+                                           'repository_sha256': _checksum(CODE), 'verify_again': verify_again})
+        return rec, rec.rt.get(rec.by_stage['unit_tests'])
+
+    def test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart(self):
+        from omni_prod.autonomous_core import ExecutionReport
+        first = self.recorder()
+        write_code(first)
+        first.on_check_start(CODE)
+        first.on_report(ExecutionReport(True, (), 'ok'))
+        rec, checks = self.continued_by_other_code(first.subject_id)
+        self.assertEqual((checks['state'], 'verification' in checks['evidence']), ('RUNNING', False))
+        rec.on_check_start(CODE)
+        rec.on_report(ExecutionReport(True, (), 'ok'))
+        third, checks = self.continued_by_other_code(first.subject_id, verify_again=False)
+        self.assertEqual((checks['state'], [r.get('checked_again') for r in checks['evidence']['rounds']]), ('SUCCEEDED', [None, True]))
+
+    def test_a_plan_that_is_only_recorded_carries_a_passed_version_as_before(self):
+        self.assertEqual(self.continued_by_other_code(f'bld_{uuid.uuid4().hex}', enforce=False)[1]['state'], 'SUCCEEDED')
 
     def test_what_the_database_refused_while_it_was_away_is_still_refused(self):
         from omni_prod.agent_os.recorder import PlanViolation

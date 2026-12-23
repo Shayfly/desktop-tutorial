@@ -11,8 +11,10 @@
                       it). A finding that moved to another file is not cleared: the skill still has a finding.
   FINDING_OPEN        the skill still has a static finding in the last recorded round
 
-Only the last two say a skill changed the delivered result. CHECKS_RAN_CLEAN means "ran", not "ran and affected": it is
-in `skills_applied` (the skill was executed) but it changed nothing; read `skills_effect` for the difference.
+Only FINDING_CLEARED says the delivered result changed after a skill's finding. FINDING_OPEN says its check ran and
+the finding is still in the result: the skill ran, but nothing shows it changed what was delivered. CHECKS_RAN_CLEAN
+means "ran", not "ran and affected": all three are in `skills_applied` (the skill was executed), and only one is an
+effect; read `skills_effect` for the difference.
 """
 from __future__ import annotations
 

@@ -1463,6 +1463,126 @@
    "expect_failed": [
     "test_the_language_and_the_layout_are_the_only_ones"
    ]
+  },
+  {
+   "id": "NC72",
+   "what": "a passed version that other code checks again is a violation: the paid build fails",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "if passed and self.enforce and resume.get('verify_again'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_passed_version_that_other_code_checks_again_is_a_run_of_the_plan"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_passed_version_that_other_code_checks_again_is_a_run_of_the_plan"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "the worker does not tell the plan that the stored version is checked again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "'verify_again': not same_code",
+     "new": "'verify_again': False"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_passed_version_that_other_code_refuses_goes_back_to_the_repairer"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_passed_version_that_other_code_refuses_goes_back_to_the_repairer"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "a passed version of the same code is left open in the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "'verify_again': not same_code",
+     "new": "'verify_again': True"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_passed_version_of_the_same_code_is_not_checked_again"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_passed_version_of_the_same_code_is_not_checked_again"
+   ]
+  },
+  {
+   "id": "NC75",
+   "what": "a second run of a stored version pushes the next round out of the record at a restart",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "room -= not r.get('checked_again')",
+     "new": "room -= 1"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "a task that is checked again still shows its old PASS",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "if k not in ('verification', 'output')}",
+     "new": "if k not in ()}"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart"
+   ]
+  },
+  {
+   "id": "NC77",
+   "what": "a plan that is only recorded is carried otherwise than on main",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "if passed and self.enforce and resume.get('verify_again'):",
+     "new": "if passed and resume.get('verify_again'):"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_plan_that_is_only_recorded_carries_a_passed_version_as_before"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_is_only_recorded_carries_a_passed_version_as_before"
+   ]
   }
  ]
 }

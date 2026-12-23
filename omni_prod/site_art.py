@@ -639,6 +639,7 @@ class Needs:
     icon: bytes | None = None          # the logo icon the capability plan already made: the symbol, so no second mark is asked
     panel: str = '#ffffff'             # the panel colour behind the mark: the kit's light background
     skipped: list = field(default_factory=list)
+    no_new: str | None = None          # why no NEW picture may be asked for (install); the pictures already made are still read
 
 
 def _story_taken(core, prompt: str) -> bool:
@@ -746,6 +747,8 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             symbol_png = None
             rep['fallbacks'].append({'role': 'symbol', 'kept': FALLBACK['symbol'], 'reason': f'the plan icon could not be used: {type(exc).__name__}'})
     stop = unavailable
+    if stop is None and needs.no_new:            # a finished build that is only being delivered: the pictures it has are read, none is asked for
+        stop = needs.no_new
     if stop is None and (wanted or needs.items):                  # a business of a generic subject too: its item pictures cost money under the same caps (review of #910)
         # The cap is per BUILD, not per attempt: every role this build may pay for counts, the ones earlier attempts paid (or may have paid:
         # a stored picture or a journal row) included. Checked once, before anything is asked: roles x price over the cap asks nothing new.
@@ -926,6 +929,34 @@ NAMED_THING = {
     'seafood other than fish': r'פירות ים|שרימפס|חסילון|סרטן|לובסטר|קלמרי|תמנון'}
 
 
+# A dish named by its FORM (a kebab, a patty, a burger, a roast, a steak, a sausage, a schnitzel, a shawarma) is as the customer's menu says: the ban on meat is lifted
+# (main's rule, kept). It stays ONLY when the word right after the form word (a leading "ה" allowed) is a WHOLE word of a closed list of unambiguous materials:
+# fish and fish names, vegan, vegetarian, soy, tofu, seitan, cauliflower, lentils ("קבב דגים", "קציצת דג", "ההמבורגר הטבעוני", "סטייק טונה"). A dish named
+# after anything else ("המבורגר הדגל", "שווארמה צלחת חומוס", "קבב תבשיל עדשים", "סטייק רוטב פטריות") behaves exactly as on main, and a title that names an animal or a cut
+# ("קבב דגים וכבש") is meat whatever else it says.
+_FORM_WORDS = {'meat': r'קציצ|המבורגר|בורגר|שווארמה|קבב|צלי|סטייק|נקניק', 'poultry': r'שניצל'}
+_ANIMAL_OR_CUT = re.compile(r'בקר|טלה|כבש|עגל|אנגוס|אסאדו|אנטריקוט|פרגית|כתף|עוף|הודו|בשר|כבד|צלע|אווז|ברווז|חזיר')
+_CLOSED_MATERIAL = re.compile(r'דג|דגים|דגי|טונה|סלמון|לוקוס|לברק|דניס|אמנון|מושט|מוסר|בורי|בקלה|פורל|קרפיון|סרדין|הרינג|טבעוני|טבעונית|טבעוניים|טבעוניות|'
+                              r'צמחוני|צמחונית|צמחוניים|צמחוניות|סויה|סוייה|טופו|סייטן|כרובית|עדשים')
+
+
+def _made_of_another_material(thing: str, title: str) -> bool:
+    """True when `title` names `thing` only by a form word ("קבב") and the very next word is a whole word of the closed list above: the dish is not made of
+    `thing`, so being named by a form must not lift the ban. Never when the title names an animal or a cut of it, or the thing itself."""
+    form = _FORM_WORDS.get(thing)
+    if not form or _ANIMAL_OR_CUT.search(title):
+        return False
+    material = [w for w in NAMED_THING[thing].split('|') if w not in form.split('|')]
+    if material and re.search('|'.join(material), title):
+        return False
+    words = title.replace(',', ' ').split()
+    at = next((n for n, w in enumerate(words) if re.search(form, w)), None)
+    if at is None or at + 1 >= len(words):
+        return False
+    after = words[at + 1]
+    return bool(_CLOSED_MATERIAL.fullmatch(after) or _CLOSED_MATERIAL.fullmatch(after[1:] if after.startswith('ה') else after))
+
+
 def item_exclusions(general: tuple, title: str, english: str = '') -> tuple:
     """What one dish's picture must not show: the site's general list, plus what the dish's own name says it is ("פסטה טבעונית"), less every thing the
     dish's name itself holds (an item named after a forbidden thing is not forbidden it: the customer's own menu says what the kitchen serves)."""
@@ -936,7 +967,7 @@ def item_exclusions(general: tuple, title: str, english: str = '') -> tuple:
     low = f'{title or ""} {english or ""}'.lower()
     for thing in list(out):
         hebrew = NAMED_THING.get(thing)
-        if (hebrew and re.search(hebrew, title or '')) or re.search(r'(?<![a-z])' + re.escape(thing.split(' ')[0]) + r'(?:s|es)?(?![a-z])', low):
+        if (hebrew and re.search(hebrew, title or '') and not _made_of_another_material(thing, title or '')) or re.search(r'(?<![a-z])' + re.escape(thing.split(' ')[0]) + r'(?:s|es)?(?![a-z])', low):
             out.discard(thing)
     return tuple(sorted(out))
 
@@ -1285,6 +1316,8 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
                          'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': 'what the site lacks could not be read: ' + reason} for r in ROLES]}
         _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, reason)
         return prompt
+    if getattr(core, 'only_delivering', None) is True:
+        needs.no_new = 'the build had finished and is only being delivered: no picture is asked for'
     provider, unavailable = None, None
     if any((needs.hero, needs.symbol, needs.share, needs.story, needs.items)):
         try:
