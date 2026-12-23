@@ -625,6 +625,7 @@ def _role_name(*parts) -> str:
 
 RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the same role again, nothing is paid twice
 RETRIES = 2
+OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
 def worst_case_chars(motions: int, loops: int) -> int:
@@ -677,7 +678,7 @@ def _journal_spent(studio):
 
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
                 budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
-                chars_limit: int | None = None) -> None:
+                chars_limit: int | None = None, before_asking=None) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
@@ -688,9 +689,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     TIME: `budget_s` is the video time of the WHOLE build, over all its rounds (art.video_seconds). `time_left`: a callable, the seconds the build can give this step now
     (BuildControl.room_for_optional_work). With less than CLIP_START_S of either, nothing new is bought: the clips already bought that are ready are collected.
     `stop`: BuildControl.checkpoint. It is asked before each new paid request and at every tick; when it raises, nothing more is bought, what came back is kept
-    and reported, and its exception leaves this call."""
+    and reported, and its exception leaves this call. `before_asking`: called once when there is a clip to ask for, before art.english is read."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-    english = art.english or 'a 2D game'
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
     before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
@@ -745,6 +745,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         else:
             rep['video']['nothing_to_ask'] = True          # every clip of the plan is already made or refused: a round with nothing left to ask is not a warning to the customer (review of #905, S2)
         return
+    if callable(before_asking):
+        before_asking()
+    english = art.english or 'a 2D game'
     capped = {'cap': None}
     lock = threading.Lock()
     floor = min(CLIP_START_S, budget_s / 10)
@@ -836,7 +839,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
         bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # one entry per clip, this round's; one that came back is no longer a failure
         if outcome != 'ok':
-            bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
+            bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({OPEN: True} if outcome in ('skipped', 'timeout') else {}), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
             _after_refusal(art, what, key, extra)
             return
         facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
@@ -919,6 +922,17 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
         stages[x['stage']] = x['path']
     live = [stages.get(n) for n in range(max(stages) + 1)] if stages else []
     return {'motions': motions, 'live': live, 'video_on': True}
+
+
+def restore(art, at: dict) -> None:
+    """What a build that continues needs of the videos: every clip the version has, and which are settled (made, or refused for good) and never asked again.
+    A clip that was only held (nothing was bought) or is still awaited (OPEN) is not settled: draw_videos asks for its role again, and the build journal
+    hands back a clip that was paid for. `at`: builder.art_paths of the version; art.report and art.files are already read back."""
+    art.motions = {role: dict(by) for role, by in (at.get('motions') or {}).items()}
+    art.live = {n: path for n, path in enumerate(at.get('live') or []) if path}
+    closed = [x for x in art.report.get('motions_failed', []) if not x.get(OPEN) and x.get('motion')]
+    art.video_done = {(r, m) for r, by in art.motions.items() for m in by} | {(x['role'], x['motion']) for x in closed}
+    art.video_done |= {('stage', n) for n in art.live} | {('stage', x['stage']) for x in art.report.get('live_failed', []) if not x.get(OPEN)}
 
 
 def asset_paths(art: dict) -> list:

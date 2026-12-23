@@ -79,9 +79,9 @@ class Live(unittest.TestCase):
         worker_env = {**H.worker_env(), **env, **({'OMNI_PLAN_DRIVEN': flag} if flag is not None else {})}
         return self.read(build_id, self.work(build_id, worker_env, capability_stage))
 
-    def work(self, build_id: str, env: dict | None = None, capability_stage=None) -> str:
+    def work(self, build_id: str, env: dict | None = None, capability_stage=None, rounds: int = 6) -> str:
         args = SimpleNamespace(database_url=self.db.url, build_id=build_id, model_url=self.model.url, store=self.store,
-                               kill_on_version=None, marker=None, capability_stage=capability_stage)
+                               kill_on_version=None, marker=None, capability_stage=capability_stage, rounds=rounds)
         said = io.StringIO()
         with mock.patch.dict(os.environ, env or {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner'}, clear=True), \
                 contextlib.redirect_stdout(said):
@@ -487,6 +487,46 @@ class ThePlanAndTheWritersTools(Live):
         self.assertIn('best version', tools['stop'])
         self.assertEqual((run['tasks']['T04']['state'], run['tasks']['T05']['state']), ('SUCCEEDED', 'SUCCEEDED'))
 
+    def lost_in_the_tools_and_continued_by_hand(self, env, plan, *steps, lost_at, **again) -> tuple[dict, dict, str]:
+        """(the save point of the build that was lost in the tools and failed, the build that continues it, what its worker said)."""
+        from omni_prod.agent_os.recorder import BuildAgentRecorder, PlanBoundRecorder
+        source = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan)
+        with self.tools(*steps, lost_at=lost_at), mock.patch.object(PlanBoundRecorder, 'finish', lambda *a, **k: None), \
+                mock.patch.object(BuildAgentRecorder, 'finish', lambda *a, **k: None), self.assertRaises(self.Lost):
+            self.work(source, env)
+        stored = self.db.one("SELECT evidence_json->'checkpoint' FROM build_jobs WHERE id=%s", source)[0]
+        with self.db.pool.connection() as conn, conn.transaction():
+            conn.execute("UPDATE build_jobs SET status='failed' WHERE id=%s", (source,))
+        build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan, resume_from={'build_id': source, 'checkpoint': stored})
+        self.model.reset()
+        with self.tools(*again.get('steps', ())):
+            said = self.work(build_id, env)
+        self.assertEqual(self.db.one("SELECT evidence_json->'checkpoint'->'codegen_tools' FROM build_jobs WHERE id=%s", source)[0], stored['codegen_tools'])
+        return stored, self.read(build_id, said), said
+
+    def test_the_draft_of_another_build_goes_on_and_its_tools_are_not_this_builds(self):
+        """The other build paid for its tools and settled it. This build runs none: it checks the best version that was run, and its record counts nothing of theirs."""
+        env = {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner', 'OMNI_CODEGEN_TOOLS': 'owner'}
+        stored, run, said = self.lost_in_the_tools_and_continued_by_hand(
+            env, {**binding(), 'acceptance_criteria': APPROVED}, writes(3, 0), RUN, writes(1, 3), RUN, lost_at=3)
+        self.assertEqual((stored['stage'], stored['draft'], stored['codegen_tools']['status']), ('code', True, 'RUNNING'))
+        self.assertGreater(stored['codegen_tools']['used']['steps'], 0)
+        self.assertEqual((run['status'], run['rounds'], run['calls'], self.ran), ('ready', 0, {}, []), run['error'] or said)
+        tools = run['evidence']['codegen_tools']
+        self.assertEqual((tools['status'], 'used' in tools, 'earlier_workers' in tools), ('NOT_STARTED', False, False), tools)
+
+    def test_the_plan_of_another_build_goes_on_with_the_tools_own_limits(self):
+        """Nothing of the code was kept (no plan drives): this build writes it with its own reservation, so what the other build's tools used does not come off its limits."""
+        env = {**H.worker_env(), 'OMNI_CODEGEN_TOOLS': 'owner'}
+        stored, run, said = self.lost_in_the_tools_and_continued_by_hand(
+            env, None, writes(1, 0), RUN, writes(2, 1), RUN, lost_at=3, steps=(writes(3, 0), RUN, SUBMIT))
+        self.assertEqual((stored['stage'], stored['codegen_tools']['status']), ('spec', 'RUNNING'))
+        self.assertGreater(stored['codegen_tools']['used']['steps'], 0)
+        self.assertEqual((run['status'], run['calls']), ('ready', {'generator': 1, 'step': 3}), run['error'] or said)
+        tools = run['evidence']['codegen_tools']
+        self.assertEqual((tools['status'], tools['used']['steps'], 'earlier_workers' in tools), ('IMPROVED', 3, False), tools)
+        self.assertEqual(tools['used']['cost_usd'], tools['model_cost_usd'])
+
     def test_without_a_plan_the_tools_keep_no_code(self):
         from omni_prod.build_checkpoint import CheckpointWriter
         kept, write = [], CheckpointWriter.__call__
@@ -793,6 +833,24 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
         for stage in ('T03', 'T05'):
             self.assertEqual(run['tasks'][stage]['evidence']['verification']['result'], 'PASS', stage)
         return code
+
+    def test_a_build_that_used_its_repair_rounds_continues_with_new_ones(self):
+        """The continuing build is a new one: the limit counts its own rounds, not those of the build it continues."""
+        plan = {**binding(), 'acceptance_criteria': APPROVED}
+        for commit in (None, 'c' * 40):          # the stored report is checked again, and it is believed
+            with self.subTest(commit=commit):
+                env = {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner', **({'OMNI_SOURCE_COMMIT': commit} if commit else {})}
+                source = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan)
+                self.work(source, env, rounds=2)
+                failed = self.read(source)
+                self.assertEqual((failed['status'], failed['error_code'], failed['rounds'], failed['evidence']['checkpoint']['stage']),
+                                 ('failed', 'verification_failed', 2, 'finished'), failed['error'])
+                build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan,
+                                          resume_from={'build_id': source, 'checkpoint': failed['evidence']['checkpoint']})
+                self.model.reset()
+                run = self.read(build_id, self.work(build_id, env, rounds=2))
+                self.assertEqual((run['status'], run['rounds'], run['calls']), ('ready', 1, {'repair': 1}), run['error'] or run['said'][-1500:])
+                self.assertEqual([(k, run['tasks'][k]['state']) for k in ('T04', 'T05', 'T06')], [(k, 'SUCCEEDED') for k in ('T04', 'T05', 'T06')])
 
     def lost_after_it_passed(self, *, commit=None, refuse=False) -> dict:
         """The worker is lost when the loop has ended on a version that passed; a second one continues. `commit`: what both run
