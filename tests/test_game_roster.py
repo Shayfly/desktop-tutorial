@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
+from omni_prod import game_lines as LI
 from omni_prod import game_motion as GM
 from omni_prod import game_roster as R
 from omni_prod import game_studio_art as GA
@@ -494,6 +495,50 @@ def late(monkeypatch, rounds, role='fighter-8'):
             GA._role(art, role, 'hero', reason='not done within the art budget of 240 s of this round')
         return real(plan, art, build_id=build_id, sprites=now) if now else art
     monkeypatch.setattr(GA, 'run_sprites', run)
+
+
+def refuse(monkeypatch, *, motions=(), stages=(), everything=False):
+    real, live = GM.make_motion, GM.make_live_background
+
+    def motion(data, *, role, motion, **kw):
+        if everything or (role, motion) in motions:
+            raise GM.VideoError('the hand left the picture')
+        return real(data, role=role, motion=motion, **kw)
+
+    def loop(data, *, stage, **kw):
+        if everything or stage in stages:
+            raise GM.VideoError('the loop does not close')
+        return live(data, stage=stage, **kw)
+    monkeypatch.setattr(GM, 'make_motion', motion)
+    monkeypatch.setattr(GM, 'make_live_background', loop)
+
+
+@pytest.mark.parametrize('request_', [REQUEST, 'a space courier game'])
+@pytest.mark.parametrize('lost,lines', [
+    ({}, []),
+    ({'motions': 1}, ['One movement of a character was not received, so it is missing from the game.']),
+    ({'motions': 2, 'stages': (0,)}, ['2 movements of characters were not received, so they are missing from the game.', 'One background stayed a picture without movement.']),
+    ({'stages': (0, 1)}, ['2 backgrounds stayed pictures without movement.']),
+    ({'everything': True}, ['The characters and the backgrounds of the game are pictures without movement, because their videos were not received.'])],
+    ids=['nothing', 'one', 'two-and-a-stage', 'two-stages', 'all'])
+def test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads(monkeypatch, request_, lost, lines):
+    """The warnings of #905 were in the build's evidence only: no screen shows it. Every game with videos, not only a fight; a game that misses nothing has no line."""
+    role = 'fighter-1' if request_ == REQUEST else 'pilot'
+    lost = dict(lost, motions=[(role, 'hit'), (role, 'walk')][:lost['motions']]) if 'motions' in lost else lost
+    setup = worst_cut
+
+    def cut_then_refuse(mp, **kw):
+        setup(mp, **kw)
+        refuse(mp, **lost)
+    monkeypatch.setitem(globals(), 'worst_cut', cut_then_refuse)
+    s, gw, files, fake = build(monkeypatch, [fight_answer() if request_ == REQUEST else dict(answer(), backgrounds=WAVES)], request=request_)
+    assert lines_of(s) == lines
+
+
+def test_a_game_without_videos_has_no_line_and_the_lines_exist_in_every_language(monkeypatch):
+    s, gw, files, fake = build(monkeypatch, [answer()], request='a space courier game', video=None)
+    assert lines_of(s) == [] and 'customer_lines' not in files['.omni/art.json']
+    assert set(LI.LINES['he']) == set(LI.LINES['en']) == set(LI.LINES['ar']) and set(LI.LINES) == set(B.LANGS)
 
 
 def test_a_late_picture_is_asked_once_more_and_then_the_game_is_whole(monkeypatch):

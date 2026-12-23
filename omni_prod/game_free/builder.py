@@ -730,7 +730,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
-        lines = customer_lines(art, lang=self.state.lang) if art is not None else []
+        lines = customer_lines(art, lang=self.state.lang, backgrounds=self.state.backgrounds) if art is not None else []
         if self.last_behavior and lines:
             self.last_behavior = dict(self.last_behavior, customer_lines=lines)      # the "ready" message of the build shows them (assets/app.js gameLines)
         if self.last_behavior and warning:

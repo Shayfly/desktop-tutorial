@@ -1068,6 +1068,57 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "GR61",
+   "what": "the customer is not told that a movement or a background is missing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "[]) + videos(art, lang, backgrounds)",
+     "new": "[])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[two-and-a-stage-a space courier game]"
+   ],
+   "expect_failed": [
+    "test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[two-and-a-stage-a space courier game]"
+   ]
+  },
+  {
+   "id": "GR62",
+   "what": "a still background is not counted because the build does not say what was to move",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "backgrounds=self.state.backgrounds)",
+     "new": "backgrounds=())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[two-stages-a space courier game]"
+   ],
+   "expect_failed": [
+    "test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[two-stages-a space courier game]"
+   ]
+  },
+  {
+   "id": "GR63",
+   "what": "a game with every video has a line about missing ones",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "if gone else []) +",
+     "new": "if True else []) +"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[nothing-a space courier game]"
+   ],
+   "expect_failed": [
+    "test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[nothing-a space courier game]"
+   ]
   }
  ]
 }
