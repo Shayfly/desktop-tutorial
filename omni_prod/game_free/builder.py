@@ -196,7 +196,7 @@ def _take_sprites(state: FreeState, data) -> None:
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
 
 
-SIZE_RETURNS = 2          # how many times a build is sent back for the size of its hero on a phone held sideways (FreeProbeExecutor._size_returns)
+SIZE_RETURNS = 1          # how many times a build is sent back for nothing but the size of its hero on a phone held sideways (FreeProbeExecutor._size_returns)
 
 
 def _phone_play(state) -> bool:
@@ -903,17 +903,21 @@ class FreeProbeExecutor(GameProbeExecutor):
             pt['review'] = {'status': 'NOT_RUN', 'reason': redact(f'{type(exc).__name__}: {str(exc)[:200]}'), 'information_only': True}
 
     _sizes_returned = 0
+    _played = 0
+    tries_allowed = 4          # the plays of the build: the first one and one after every repair round (the engine's factory sets it)
 
     def _size_returns(self, result: dict) -> dict:
-        """The hero's size sideways (probe.SIZE_KINDS, phone play only) goes back to the developer at most SIZE_RETURNS times in a build. After that it is a warning in the measures: the floor
-        and the ceiling are estimates, and a game that plays well is not refused for them."""
+        """The hero's size sideways (probe.SIZE_KINDS, phone play only) goes back to the developer with the other findings, and alone at most SIZE_RETURNS times and never when fewer than two
+        repair rounds are left (a repair that breaks something needs one more). Otherwise it is a warning in the measures: the floor and the ceiling are estimates, and a game that plays well is not
+        refused for them."""
+        self._played += 1
         sizes = [f for f in result.get('findings') or [] if f['kind'] in P.SIZE_KINDS]
         if not sizes:
             return result
-        if self._sizes_returned < SIZE_RETURNS:
-            self._sizes_returned += 1
-            return result
         rest = [f for f in result['findings'] if f['kind'] not in P.SIZE_KINDS]
+        if self._sizes_returned < SIZE_RETURNS and self.tries_allowed - self._played >= 2:
+            self._sizes_returned += not rest
+            return result
         measures = dict(result.get('measures') or {})
         for f in sizes:
             row = dict(measures.get(f['where']) or {})
@@ -1009,7 +1013,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     phone_play_enabled(owner)             # an unknown value raises here, before anything is paid for
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))), picture_build_id=picture_build_id)
     executor = FreeProbeExecutor(probe, sandbox)
-    executor.state = state
+    executor.state, executor.tries_allowed = state, 1 + int(max_repair_rounds)
     # nightly: the build's quote says the nightly self-test admitted it (stage_routing.quote_nightly_selftest). None = the caller did not say: no picture review (fail closed, S4 of the review of #900)
     if owner and nightly is False and gateway is not None:        # the owner's build only (OMNI_GAME_PLAYTEST=owner is read again where the pictures are taken): the one gateway the picture review may use
         executor.review_gateway = TaskTaggedGateway(gateway, GAME_PLAYTEST_TASK)

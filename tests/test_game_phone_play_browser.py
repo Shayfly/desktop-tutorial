@@ -80,6 +80,19 @@ class TheControls(unittest.TestCase):
                 self.assertEqual(c['arrows'], 0)
                 self.assertLess(c['stick']['x1'], 844 / 3)
 
+    def test_a_push_of_the_stick_is_one_press_like_a_tap_on_an_arrow(self):
+        with opened(game('dpad', "g.state.n = (g.state.n || 0) + (input.pressed('left') ? 1 : 0); p.x = 300; p.y = g.state.n; ")) as page:
+            st = page.evaluate(P._STICK_RECT)
+            cdp = page.context.new_cdp_session(page)
+            presses = lambda: page.evaluate('() => window.__studio.declared().tracked[0].y')
+            for n in (1, 2):
+                P._touch(page, cdp, 'touchStart', [(st['x'], st['y'])])
+                P._touch(page, cdp, 'touchMove', [(st['x'] - 48, st['y'])])
+                page.wait_for_timeout(300)
+                self.assertEqual(presses(), n, 'held is one press')
+                P._touch(page, cdp, 'touchEnd', [])
+                page.wait_for_timeout(100)
+
     def test_the_action_buttons_are_at_the_right_smaller_and_still_big_enough_for_a_finger(self):
         with opened(game()) as page:
             for b in controls(page)['buttons']:
@@ -152,6 +165,22 @@ class PlayedSideways(unittest.TestCase):
             self.assertEqual((page.evaluate(STATUS), page.evaluate(P._TURN_VISIBLE)), ('playing', False))
             self.assertEqual(world(page)['W'], 450)
 
+    def test_the_way_out_is_there_in_the_middle_of_a_play_too(self):
+        with opened(game()) as page:
+            turn(page, PHONE)
+            steps = page.evaluate('() => window.__studio.stats().steps')
+            page.locator('#turn-upright').tap()
+            self.assertFalse(page.evaluate(P._TURN_VISIBLE))
+            page.locator('#screen-btn').tap()
+            page.wait_for_timeout(200)
+            self.assertEqual(page.evaluate(STATUS), 'playing')
+            self.assertGreater(page.evaluate('() => window.__studio.stats().steps'), steps, 'the same play goes on')
+
+    def test_a_camera_told_to_keep_its_height_keeps_it_with_the_flag_off_too(self):
+        with opened(game('stick', 'g.camFollow(p.x, null); p.y = g.cam.y; '), phone=False) as page:
+            page.wait_for_timeout(400)
+            self.assertEqual(page.evaluate('() => window.__studio.declared().tracked[0].y'), 0)
+
     def test_a_game_played_with_the_finger_alone_is_not_asked_to_turn(self):
         with opened(game(None), size=PHONE, start=False) as page:
             page.locator('#screen-btn').tap()
@@ -214,6 +243,15 @@ class TheProbe(unittest.TestCase):
     def test_a_game_that_jumps_and_ducks_passes_and_so_does_a_sideways_only_one(self):
         self.assertEqual(self.kinds(game('dpad', DUCK_AND_JUMP))[0], {})
         self.assertEqual(self.kinds(game('lr'))[0], {})
+
+    def test_directions_that_mean_something_only_in_a_situation_are_not_dead(self):
+        snake = ("var d = p.d = p.d || [1, 0]; if (input.pressed('left') && !d[0]) p.d = [-1, 0]; if (input.pressed('right') && !d[0]) p.d = [1, 0]; "
+                 "if (input.pressed('up') && !d[1]) p.d = [0, 1]; if (input.pressed('down') && !d[1]) p.d = [0, -1]; p.x += p.d[0] * 60 * dt - input.x * 240 * dt; p.y += p.d[1] * 60 * dt; ")
+        car = "p.v = (p.v || 0) * 0.98 + (input.up ? 4 : input.down ? -4 : 0); p.y = p.v / 8; p.x += input.x * dt * (Math.abs(p.v) - 240); "
+        late = "p.x -= input.x * 240 * dt; if (g.time > 3) { p.y = clampY(p.y + (input.up ? 90 : input.down ? -90 : 0) * dt); p.x += input.x * 200 * dt; } function clampY(y) { return Math.max(0, Math.min(200, y)); } "
+        for name, update in (('snake', snake), ('car', car), ('countdown', late)):
+            with self.subTest(name):
+                self.assertNotIn('direction_dead', self.kinds(game('dpad', update))[0])
 
     def test_a_hero_at_the_edge_is_not_a_dead_direction(self):
         self.assertEqual(self.kinds(game('dpad', DUCK_AND_JUMP + 'p.x = Math.max(300, Math.min(700, p.x)); '))[0], {})

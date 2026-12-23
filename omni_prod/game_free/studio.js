@@ -502,7 +502,7 @@
       var p = tracked[0] && tracked[0].o; if (!p || typeof p.x !== 'number' || Math.abs(p.x - x) > 1) { camLead = 0; camLast = null; return 0; }
       if (camLast !== null && Math.abs(x - camLast) > 0.25) camDir = x > camLast ? 1 : -1;
       camLast = x; camLead = lerp(camLead, camDir * g.W / g.cam.zoom * 0.17, 0.05); return camLead; }
-    g.camFollow = function (x, y, k) { k = k === undefined ? 0.12 : k; if (PHONE) { if (y === null || y === undefined) y = g.cam.y + g.H / 2 / g.cam.zoom; x += lookAhead(x); } g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
+    g.camFollow = function (x, y, k) { k = k === undefined ? 0.12 : k; if (y === null || y === undefined) y = g.cam.y + g.H / 2 / g.cam.zoom; if (PHONE) { x += lookAhead(x); } g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
 
     // ---- drawing helpers
     var gfx = g.gfx = {
@@ -551,7 +551,7 @@
       if (zoomed() && view.cw) { resetZoom(); return; }
       var cw = window.innerWidth, ch = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = cw / ch;
       var W, H;
-      var small = PHONE && moves && touchCapable && Math.min(cw, ch) < PHONE_MAX_SIDE, held = small && ch > cw && !!lock && !upright && (g.status === 'playing' || gated);
+      var small = PHONE && moves && touchCapable && Math.min(cw, ch) < PHONE_MAX_SIDE, held = small && ch > cw && !!lock && !upright && !uprightOk && (g.status === 'playing' || gated);
       if (small && asp >= 1) { H = PHONE_BASE; W = clamp(Math.round(PHONE_BASE * asp), 560, 1500); }      // a phone held sideways: a nearer view, or a character is a thumbnail there
       else if (asp >= 1) { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); } else { W = BASE * 0.75; H = clamp(Math.round(W / asp), 700, 1500); }
       turnedNow = false;
@@ -588,7 +588,7 @@
       if (held && g.status === 'playing') { g.status = 'paused'; gated = true; }
       if ((gated || waiting) && !uprightNow() && turnTimer === null) turnTimer = setTimeout(function () {      // a moment, so the screen's new size has settled and the player holds the phone again
         turnTimer = null; if (uprightNow()) return;
-        if (waiting) { begin(); applyView(); return; }
+        if (waiting) { if (!document.hidden) { begin(); applyView(); } return; }      // turned while the page is hidden: the play begins when it is seen again (visibilitychange)
         if (gated) { gated = false; if (document.hidden) show(L.paused, '', L.resume); else if (g.status === 'paused') g.status = 'playing'; showTurn(); } }, TURN_SETTLE_MS);
       showTurn(); }
     function showTurn() {
@@ -597,9 +597,10 @@
         turnEl = document.createElement('div'); turnEl.id = 'turn'; turnEl.setAttribute('role', 'dialog'); turnEl.setAttribute('aria-live', 'assertive');
         turnEl.innerHTML = '<div class="phone" aria-hidden="true"></div><p class="big"></p><p class="small"></p><button type="button" id="turn-upright"></button>';
         turnEl.querySelector('.big').textContent = isolate(L.turnPhone); turnEl.querySelector('.small').textContent = isolate(L.turnPhoneText); turnEl.lastChild.textContent = L.upright;
-        turnEl.lastChild.addEventListener('click', function () { g.sound.unlock(); uprightOk = true; begin(); applyView(); });
+        turnEl.lastChild.addEventListener('click', function () { g.sound.unlock(); uprightOk = true; if (waiting) { begin(); applyView(); return; }
+          gated = false; noticed = false; g.status = 'playing'; fit(); applyView(); showTurn(); });      // in the middle of a play: the same play, behind the kit's own notice (go on as it is, or fit the screen)
         document.body.appendChild(turnEl); }
-      turnEl.hidden = !(gated || waiting); turnEl.lastChild.hidden = gated; }      // in the middle of a play the phone was sideways a moment ago: it can be turned back
+      turnEl.hidden = !(gated || waiting); }      // the way out is always there: a screen lock can be switched on in the middle of a play, and a narrow window cannot be turned
     var vox = 0, voy = 0;
     function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
     function toWorld(cx, cy) { return { x: (cx - vox) / view.s / g.cam.zoom + g.cam.x, y: (cy - voy) / view.s / g.cam.zoom + g.cam.y }; }
@@ -614,7 +615,7 @@
     });
     window.addEventListener('keyup', function (e) { var k = KEYS[e.code]; if (k) { held[k] = false; e.preventDefault(); } });
     window.addEventListener('blur', function () { held = {}; });
-    document.addEventListener('visibilitychange', function () { if (document.hidden && g.status === 'playing') togglePause(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden && g.status === 'playing') togglePause(); else if (PHONE && !document.hidden && waiting) turnGate(false); });
     // What the page refuses so that fast taps and two thumbs never zoom it (the viewport meta and touch-action:none are not enough on iOS, which zooms by pinch and double tap whatever they say):
     // the iOS gesture events, a second finger moving, a double click, and a second touchend within 350 ms on the canvas or an on-screen control. Blocked: pinch, double-tap zoom.
     // Not blocked (no page can): the browser's own accessibility zoom of the system, which resetZoom undoes at once.
@@ -738,7 +739,7 @@
       try { g.state = {}; def.init(g); } finally { S.recover(false); }
     }
     function begin() {
-      upright = uprightNow(); gated = false; waiting = false; if (PHONE) showTurn(); camLead = 0; camDir = 0; camLast = null; punch = null; heroPx = 0;
+      upright = uprightNow(); gated = false; waiting = false; if (PHONE) showTurn(); camLead = 0; camDir = 0; camLast = null; punch = null; heroPx = 0; pushed = {};
       lock = null; noticed = false; turnedShown = false; fit(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
@@ -755,10 +756,13 @@
     }
 
     // ---- the step and the frame
+    var pushed = {};
     function readInput() {
       var kx = (held.right ? 1 : 0) - (held.left ? 1 : 0), ky = (held.down ? 1 : 0) - (held.up ? 1 : 0);
       input.left = !!held.left || stick.x < -0.35; input.right = !!held.right || stick.x > 0.35; input.up = !!held.up || stick.y < -0.35; input.down = !!held.down || stick.y > 0.35;
       if (PHONE) { input.up = !!held.up || stick.y < -0.5; input.down = !!held.down || stick.y > 0.5; }      // a thumb that pushes sideways drifts up and down: it does not jump or duck by that
+      // The stick stands where a game may have declared arrow buttons: a push over the threshold is a press (input.pressed('left')), as a tap on an arrow is; a push held is one press.
+      if (PHONE) WAYS.forEach(function (w) { var on = stick.on && input[w] && !held[w]; if (on && !pushed[w]) edge[w] = true; pushed[w] = on; });
       input.x = clamp(kx + (stick.on ? stick.x : 0), -1, 1); input.y = clamp(ky + (stick.on ? stick.y : 0), -1, 1);
       input.action = !!held.action; input.action2 = !!held.action2;
     }
@@ -874,7 +878,7 @@
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
       c.save(); c.beginPath(); c.rect(0, 0, g.W, g.H); c.clip();
       if (shakeT > 0) { var m = shakeT * shakeT * 22; shakeX = Math.sin(g.steps * 12.9898) * m; shakeY = Math.cos(g.steps * 78.233) * m; c.translate(shakeX, shakeY); }   // a function of the step: a render never consumes the effects' random stream
-      c.save();
+      if (PHONE) c.save();
       if (punch) { var pz = 1 + punch.zoom * punch.t / PUNCH_LIFE, px = (punch.x - g.cam.x) * g.cam.zoom, py = (punch.y - g.cam.y) * g.cam.zoom; c.translate(px, py); c.scale(pz, pz); c.translate(-px, -py); }      // the world only: the HUD stays where it is
       screenM = c.getTransform(); c.save(); c.scale(g.cam.zoom, g.cam.zoom); c.translate(-g.cam.x, -g.cam.y);
       codeDrawing = true;
@@ -884,7 +888,7 @@
         if (p.glow) gfx.glow(c, p.x, p.y, p.s * 4, p.c, c.globalAlpha * 0.6);
         if (p.shape === 'square') c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); else { c.beginPath(); c.arc(p.x, p.y, p.s / 2, 0, 7); c.fill(); } });
       c.globalAlpha = 1; kitText += 1; floats.forEach(function (f) { c.globalAlpha = clamp(f.t / f.life * 1.6, 0, 1); gfx.text(c, f.text, f.x, f.y, { size: f.size, color: f.c }); }); kitText -= 1; c.globalAlpha = 1;
-      c.restore(); c.restore(); screenM = c.getTransform();
+      c.restore(); if (PHONE) c.restore(); screenM = c.getTransform();
       flashes.forEach(function (f) { c.globalAlpha = f.a; c.fillStyle = f.c; c.fillRect(0, 0, g.W, g.H); }); c.globalAlpha = 1;
       if (def.drawUI) def.drawUI(g, c);
       if (g.status !== 'title') drawHUD(c);

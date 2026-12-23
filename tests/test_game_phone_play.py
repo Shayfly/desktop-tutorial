@@ -97,15 +97,31 @@ class TheSizeOfTheHero(unittest.TestCase):
             out.append(executor._report({'ok': False, 'findings': [finding(k) for k in kinds], 'measures': {'phone_sideways': {}}}))
         return executor, out
 
-    def test_it_goes_back_twice_and_then_the_game_is_delivered_with_a_warning(self):
+    def test_it_goes_back_once_and_then_the_game_is_delivered_with_a_warning(self):
         executor, out = self.reports(['hero_too_small'], 3)
-        self.assertEqual([r.passed for r in out], [False, False, True])
+        self.assertEqual([r.passed for r in out], [False, True, True])
         self.assertIn('hero_too_small', executor.last_probe['measures']['phone_sideways']['layout_warnings'][0])
 
     def test_a_dead_direction_is_refused_every_time(self):
         _, out = self.reports(['direction_dead', 'hero_too_small'], 5)
         self.assertEqual([r.passed for r in out], [False] * 5)
         self.assertEqual(len(out[-1].failures), 1, 'the size is a warning by then, the dead direction is not')
+
+    def test_it_never_uses_the_last_rounds_of_a_build(self):
+        for rounds, want in ((1, 'ready'), (2, 'ready'), (6, 'ready')):
+            with self.subTest(rounds=rounds), environ('owner'):
+                seen = iter([['page_error']] * (rounds - 1) + [['hero_too_small']] * 3)
+
+                def probe(page, **k):
+                    kinds = next(seen)
+                    return {'ok': not kinds, 'findings': [finding(x) for x in kinds], 'measures': {'phone_sideways': {}}}
+                gateway = Gateway()
+                gateway.complete_json = lambda **k: {'title': 'Game', 'lang': 'en', 'design_notes': 'n', 'code': CODE.replace('x: 1', f'x: {next(numbers)}')}
+                numbers = iter(range(2, 99))
+                if rounds == 6:
+                    seen = iter([['page_error'], ['controls_dead'], ['blank_canvas'], ['page_error', 'blank_canvas'], ['hero_too_small'], ['hero_too_small']])
+                result = B.free_game_engine(gateway, build_id='b1', owner=True, probe=probe, max_repair_rounds=rounds).build('a platformer game')
+                self.assertEqual(result.status, want, result.stop_reason)
 
     def test_every_new_finding_has_words_for_the_customer(self):
         for kind in ('direction_dead', *P.SIZE_KINDS):

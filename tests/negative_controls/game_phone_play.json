@@ -131,8 +131,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "uprightOk = true; begin(); applyView(); });",
-     "new": "});"
+     "old": "uprightOk = true; if (waiting) { begin(); applyView(); return; }",
+     "new": "if (waiting) return;"
     }
    ],
    "targets": [
@@ -191,8 +191,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "x += lookAhead(x); }",
-     "new": "}"
+     "old": "if (PHONE) { x += lookAhead(x); }",
+     "new": ""
     }
    ],
    "targets": [
@@ -251,8 +251,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "if _delta_runs(one, two) == 0 and not _picture_differs(one, two):",
-     "new": "if True:"
+     "old": "for first in (back, *across):",
+     "new": "for first in across:"
     }
    ],
    "targets": [
@@ -396,15 +396,15 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "if self._sizes_returned < SIZE_RETURNS:",
-     "new": "if True:"
+     "old": "if self._sizes_returned < SIZE_RETURNS and",
+     "new": "if"
     }
    ],
    "targets": [
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_it_goes_back_twice_and_then_the_game_is_delivered_with_a_warning"
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_it_goes_back_once_and_then_the_game_is_delivered_with_a_warning"
    ],
    "expect_failed": [
-    "test_it_goes_back_twice_and_then_the_game_is_delivered_with_a_warning"
+    "test_it_goes_back_once_and_then_the_game_is_delivered_with_a_warning"
    ]
   },
   {
@@ -499,6 +499,103 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "PP30",
+   "what": "a push of the stick is never a press",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (on && !pushed[w]) edge[w] = true;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_push_of_the_stick_is_one_press_like_a_tap_on_an_arrow"
+   ],
+   "expect_failed": [
+    "test_a_push_of_the_stick_is_one_press_like_a_tap_on_an_arrow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP31",
+   "what": "a direction is judged only alone and after the opposite one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for first in (back, *across):",
+     "new": "for first in (back,):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheProbe::test_directions_that_mean_something_only_in_a_situation_are_not_dead"
+   ],
+   "expect_failed": [
+    "test_directions_that_mean_something_only_in_a_situation_are_not_dead"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP32",
+   "what": "no way out of the request in the middle of a play",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "gated = false; noticed = false; g.status = 'playing'; fit(); applyView(); showTurn(); });",
+     "new": "});"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_the_way_out_is_there_in_the_middle_of_a_play_too"
+   ],
+   "expect_failed": [
+    "test_the_way_out_is_there_in_the_middle_of_a_play_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP33",
+   "what": "a kept camera height needs the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (y === null || y === undefined) y =",
+     "new": "if (PHONE && (y === null || y === undefined)) y ="
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_a_camera_told_to_keep_its_height_keeps_it_with_the_flag_off_too"
+   ],
+   "expect_failed": [
+    "test_a_camera_told_to_keep_its_height_keeps_it_with_the_flag_off_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP34",
+   "what": "the size uses the last round of a build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "and self.tries_allowed - self._played >= 2:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_it_never_uses_the_last_rounds_of_a_build"
+   ],
+   "expect_failed": [
+    "test_it_never_uses_the_last_rounds_of_a_build"
    ]
   }
  ]
