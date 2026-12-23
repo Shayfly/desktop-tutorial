@@ -96,8 +96,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "        if not _retry_worthwhile(first):\n            raise\n",
-     "new": ""
+     "old": "                if not same_used and _retry_worthwhile(exc):\n",
+     "new": "                if not same_used:\n"
     }
    ],
    "targets": [
@@ -113,8 +113,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "    except Exception as first:                                   # noqa: BLE001\n        if not _retry_worthwhile(first)",
-     "new": "    except ZeroDivisionError as first:\n        if not _retry_worthwhile(first)"
+     "old": "                if not same_used and _retry_worthwhile(exc):\n",
+     "new": "                if False:\n"
     }
    ],
    "targets": [
