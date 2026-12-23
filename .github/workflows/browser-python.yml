@@ -366,6 +366,11 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_rider
+      # PR #929 run 51305832224: game_start_screen's controls target tests/test_game_runtime.py, which skips unless OMNI_CHROMIUM (or
+      # /opt/pw-browsers/chromium, a path of the agent container) is a file, so both controls were "DID NOT RUN: expected tests were skipped".
+      # The probe (omni_prod/game_runtime.py, browser_probe.py) launches OMNI_CHROMIUM, so it is pointed at the Chromium Playwright installed.
+      - name: Point the probe at the Playwright Chromium
+        run: python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); print('OMNI_CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
       # found in no workflow on 2026-12-22 (#909 review, ci_test_coverage.py); passed one by one in real Chromium on a 2-core machine in about 245 s and 38 s
       - name: Negative controls (browser, game start screen and quality)
         if: always()
