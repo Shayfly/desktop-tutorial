@@ -84,8 +84,10 @@ answers (a test in the review of #916, not a real build) one step had reached 3.
 **So the limit is held for every request, not only for every step.** Before each request of a call, a retry, another model
 or a continuation included, the router adds what was spent to that request's own worst case (its real prompt, counted in
 bytes, and its output cap) and does not send it when the sum could pass the stage's 3.00 USD or touch the 5.00 USD kept for
-the build (`Session.ceiling`, `RoutedModelGateway.stage_ceiling_usd`). The stage then ends with `money:` and the build goes
-on with the best version. The whole of a step with all its retries on every model is not reserved in advance: that is 4.80
+the build (`Session.ceiling`, `RoutedModelGateway.stage_ceiling_usd`). The stage then ends and the build goes on
+with the best version. Its record says `money:` when the limit alone refused the request. When one model broke first and the
+limit refused the others, it says `model: ModelGatewayError`, with "does not fit the remaining budget" beside each refused
+model. The whole of a step with all its retries on every model is not reserved in advance: that is 4.80
 USD, more than the limit, and no step could ever start.
 
 **The limits belong to the build, not to a worker.** Before every action the stage writes what it used with the build's
@@ -133,7 +135,8 @@ the first write had. Closing it is a separate change to the gate that reads the 
 ## With a plan that drives the build (#919)
 
 With both flags on, the tools are part of the plan's code task (T04). Its agent runs, looks and edits; the task keeps the
-number of looks (`writer_look_calls`) and all its cost. None of the writer's runs is a verification: the task is done when
+number of looks (`writer_look_calls`) and the cost of the writer's steps. The cost of a look is charged to the plan's review
+task (T15), because its call is a review call. So T15 can end `CANCELLED`, not reached, and still show an amount. None of the writer's runs is a verification: the task is done when
 the consistency check passes on what was handed over, and the whole chain then runs from the start under the plan's
 verification task (T05).
 

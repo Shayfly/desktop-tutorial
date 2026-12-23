@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/autonomous_core.py",
  "deleted_sha256": "8bedf3209bc2dad63cb6b20a166ca2e07478fd6963375d5ec9b32e32d1bba2c3",
- "reason": "keep_draft also takes a finished repository and says whether something was kept; the patch path is the same code, moved under a condition",
+ "reason": "keep_draft also takes a finished repository and says whether something was kept; the patch path is the same code, moved under a condition, and the patch is now held to the build's own size limit (#905)",
  "pr": "claude/plan-runs-build-1",
  "author": "claude",
  "reviewer": "pending",
