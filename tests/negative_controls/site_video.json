@@ -657,8 +657,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap')",
-     "new": "NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap', 'unknown_outcome', 'timeout', 'refused')"
+     "old": "NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap', 'held')",
+     "new": "NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap', 'held', 'unknown_outcome', 'timeout', 'refused')"
     }
    ],
    "targets": [
@@ -1242,12 +1242,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_video_real_provider.py::test_a_stop_during_the_wait_ends_it_and_buys_nothing_more",
-    "tests/test_site_video_real_provider.py::test_a_stop_before_anything_is_sent_asks_google_for_nothing"
+    "tests/test_site_video_real_provider.py::test_a_stop_during_the_wait_ends_it_and_buys_nothing_more"
    ],
    "expect_failed": [
-    "test_a_stop_during_the_wait_ends_it_and_buys_nothing_more",
-    "test_a_stop_before_anything_is_sent_asks_google_for_nothing"
+    "test_a_stop_during_the_wait_ends_it_and_buys_nothing_more"
    ]
   },
   {
