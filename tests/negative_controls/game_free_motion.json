@@ -617,23 +617,6 @@
    ]
   },
   {
-   "id": "GV48",
-   "what": "any number is accepted as the repository limit",
-   "mutations": [
-    {
-     "file": "omni_prod/game_motion.py",
-     "old": "    if not 0 < value <= REPOSITORY_MAX_CHARS:",
-     "new": "    if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_game_motion.py::test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes"
-   ],
-   "expect_failed": [
-    "test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes"
-   ]
-  },
-  {
    "id": "GV49",
    "what": "a portrait live background is shrunk to 405x720 (blurry on a phone)",
    "mutations": [
@@ -1258,6 +1241,57 @@
    ],
    "expect_failed": [
     "test_stop_pressed_before_the_video_step_buys_no_clip"
+   ]
+  },
+  {
+   "id": "GV85",
+   "what": "the video guard does not read the ceiling of the build (OMNI_GAME_REPO_CHARS): the owner with 40 pictures gets no clip",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": ",\n                       chars_limit=_repo_chars(state))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_40_full_pictures_and_42_full_clips_are_bought_built_packaged_and_reopened"
+   ],
+   "expect_failed": [
+    "test_40_full_pictures_and_42_full_clips_are_bought_built_packaged_and_reopened"
+   ]
+  },
+  {
+   "id": "GV86",
+   "what": "a new picture is asked without room for it: it is paid and then refused for size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "and held + chars > art.char_room:",
+     "new": "and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_at_8_million_no_picture_is_bought_that_the_build_would_refuse"
+   ],
+   "expect_failed": [
+    "test_at_8_million_no_picture_is_bought_that_the_build_would_refuse"
+   ]
+  },
+  {
+   "id": "GV87",
+   "what": "a sheet (four pictures of one paid request) is asked without room for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if not _book_room(art, provider, build_id, f'sheet-{role}-{action}', SHEET_FRAMES * chars_of(MAX_SPRITE_BYTES)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_a_walk_is_cut_whole_and_a_sheet_that_does_not_fit_is_not_asked"
+   ],
+   "expect_failed": [
+    "test_a_walk_is_cut_whole_and_a_sheet_that_does_not_fit_is_not_asked"
    ]
   }
  ]

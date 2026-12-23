@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 import os
 from dataclasses import dataclass, field
 import re
@@ -464,6 +465,8 @@ class ArtResult:
     look: str | None = None                          # the look of every picture of this game (game_look), None: STYLE
     english: str = ''                                # the game's description in English, translated once
     extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
+    char_room: int | None = None                     # the characters of the game's files that may hold art (builder._picture_room); None: not counted (the preview's one picture)
+    booked: dict = field(default_factory=dict)       # key role -> the characters held for a picture that is asked and not yet in `files`
     local: set = field(default_factory=set)          # roles whose request may have left in THIS process: the count when the provider keeps no journal
     pending: set = field(default_factory=set)        # roles holding a slot right now (asked, not settled): parallel requests never overrun the cap
     spend: dict = field(default_factory=lambda: {'quoted': Decimal('0')})
@@ -646,14 +649,14 @@ def art_description(request: str, *, limit: int = MAX_DESCRIPTION_CHARS) -> str:
 
 
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
-             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None) -> ArtResult:
+             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is
     not a failure: the photo is not sent, and the report says so."""
     if not 0 <= stages <= STAGES:
         raise ValueError(f'stages is 0 to {STAGES}')
     english = english_for({'subject': description}, translate=translate, store=None, key='')
-    out = ArtResult(english=english, look=look)
+    out = ArtResult(english=english, look=look, char_room=char_room)
     rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
                         'cap': {'max_images': MAX_IMAGES, 'counted': 0},
                         'photo': {'given': photo is not None, 'sent': False, 'sha256': None, 'consent': None, 'reason': None}}
@@ -696,6 +699,11 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
     for role, purpose, prompt, ratio, ph in jobs:
         note = {'role': role}
         kind = 'hero' if role == 'hero' else 'background'
+        if not _book_room(out, provider, build_id, role, chars_of(MAX_IMAGE_BYTES)):
+            why = _size_cut(out, role, kind)
+            rep['failed'].append({'role': role, 'reason': why})
+            _role(out, role, kind, reason=why)
+            continue
         if not _take_slot(out, provider, build_id, role):
             why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
             rep['failed'].append({'role': role, 'reason': why})
@@ -713,6 +721,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
                     rep['photo']['sent_by_earlier_attempt'] = True
             data, mime = _fit_png(data, role) if role == 'hero' else _fit(data, mime, label=role)
         except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the picture is absent, nothing replaces it
+            out.booked.pop(role, None)
             if ph is not None and note.get('photo_request_made'):
                 rep['photo']['sent'] = 'unknown'                  # the request went out and did not come back whole: say that, not "no"
             why = f'{type(exc).__name__}: {str(exc)[:200]}'
@@ -722,6 +731,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             continue
         path = (HERO_PATH if role == 'hero' else STAGE_PATH).format(n=role.split('-')[-1], ext=EXT[mime])
         out.files[path] = (data, mime)
+        out.booked.pop(role, None)
         if role == 'hero':
             out.hero = path
         else:
@@ -731,6 +741,34 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         _role(out, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
     _cost(out, provider, build_id)
     return out
+
+
+# ---- the room in the game's files --------------------------------------------------------------------------------------------------------------------
+# A picture is carried as base64 text in the game's files, which have one ceiling (game_free.flag.repo_chars). The room of a NEW picture is taken on the
+# calling thread BEFORE anything is sent, at the largest size it may have: nothing that was paid for is refused for size afterwards.
+def chars_of(n_bytes: int) -> int:
+    """The characters one file of `n_bytes` takes in the game's files (base64 and its envelope line)."""
+    return -(-n_bytes * 4 // 3) + 120
+
+
+def _book_room(art: ArtResult, provider, build_id: str, role: str, chars: int) -> bool:
+    """False: a new picture for `role` does not fit and must not be asked. A role this build already asked for is paid: it is booked and never refused."""
+    if art.char_room is None:
+        return True
+    with art.lock:
+        held = sum(chars_of(len(data)) for data, _mime in art.files.values()) + sum(art.booked.values())
+        if role not in art.booked and role not in _used(art, provider, build_id) and held + chars > art.char_room:
+            return False
+        art.booked[role] = chars
+        return True
+
+
+def _size_cut(art: ArtResult, role: str, kind: str) -> str:
+    """The reason of a picture that was not asked because it would not fit, written in the report (art.json and the build's evidence) and the log."""
+    why = f'no room left in the files of the game ({art.char_room:,} characters may hold pictures, each counted at the largest size it may take): not asked'
+    art.report.setdefault('size_cut', []).append({'role': role, 'kind': kind})
+    logging.getLogger(__name__).warning('GAME_ART_SIZE_CUT %s (%s): %s', role, kind, why)
+    return why
 
 
 # ---- the cap, the per-role report ----------------------------------------------------------------------------------------------------------------------
@@ -842,6 +880,21 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             _role(art, role, kind, reason='the hero is the cartoon of the customer\'s photo (g.hero()): no second hero is asked')
             continue
         todo.append(s)
+    # room is booked in the planner's order (who matters most first), a walk's two pictures together
+    ranked = sorted(todo, key=lambda s: PLAN_ORDER.index(s['kind']) if s['kind'] in PLAN_ORDER else len(PLAN_ORDER))
+    unfit = {s['role'] for s in ranked if not _book_room(art, provider, build_id, f"sprite-{s['role']}", chars_of(MAX_SPRITE_BYTES))}
+    for half, other in (('-walk-a', '-walk-b'), ('-walk-b', '-walk-a')):
+        for role in [r for r in unfit if r.endswith(half)]:
+            partner = role[:-len(half)] + other
+            if any(s['role'] == partner for s in todo):
+                unfit.add(partner)
+                art.booked.pop(f'sprite-{partner}', None)
+    for s in [s for s in todo if s['role'] in unfit]:
+        why = _size_cut(art, s['role'], s['kind'])
+        art.decided.add(s['role'])
+        rep['failed'].append({'role': s['role'], 'reason': why})
+        _role(art, s['role'], s['kind'], reason=why)
+    todo = [s for s in todo if s['role'] not in unfit]
     deadline = time.monotonic() + budget_s
     over_cap = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
 
@@ -901,6 +954,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             _role(art, role, kind, reason='its request of an earlier round is still in flight: drawn in code this round, not asked again (a later round reuses its picture)')
             return
         art.decided.add(role)
+        art.booked.pop(f'sprite-{role}', None)          # from here its file (when it has one) is what is counted
         if outcome in ('cap', 'failed'):
             rep['failed'].append({'role': role, 'reason': value, **({'quote': note['quote']} if 'quote' in note else {})})
             if outcome == 'failed':
@@ -1090,6 +1144,11 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
     english = art.english or 'a 2D game'
     deadline = time.monotonic() + budget_s
     todo = [j for j in sheet_jobs(art) if f'sheet-{j[0]}-{j[2]}' not in art.decided]
+    for role, kind, action in list(todo):
+        if not _book_room(art, provider, build_id, f'sheet-{role}-{action}', SHEET_FRAMES * chars_of(MAX_SPRITE_BYTES)):
+            art.decided.add(f'sheet-{role}-{action}')
+            rep['sheets_failed'].append({'role': role, 'action': action, 'reason': _size_cut(art, f'sheet-{role}-{action}', kind), 'asked': False})
+            todo.remove((role, kind, action))
 
     def one(job):        # a worker thread: it returns what happened and never touches the report or the files
         role, kind, action = job
@@ -1126,6 +1185,7 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
                 if outcome in ('late', 'inflight'):
                     rep['sheets_failed'].append({'role': role, 'action': action, 'reason': 'not done within the art budget of this round' if outcome == 'late' else 'its request of an earlier round is still in flight', 'asked': False})
                     continue
+                art.booked.pop(key, None)
                 art.decided.add(key)
                 if outcome != 'ok':
                     rep['sheets_failed'].append({'role': role, 'action': action, 'reason': value, 'asked': outcome == 'failed'})
@@ -1149,6 +1209,6 @@ def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[d
     return draw_sheets(plan.provider, art, build_id=build_id) if sheets_mode() == 'on' else art
 
 
-def run_plan(plan: ArtPlan, *, build_id: str, description: str) -> ArtResult:
+def run_plan(plan: ArtPlan, *, build_id: str, description: str, char_room: int | None = None) -> ArtResult:
     return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note,
-                    ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)
+                    char_room=char_room, ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)

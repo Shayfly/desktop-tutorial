@@ -293,12 +293,23 @@ def _req(state: 'FreeState', text: str) -> str:
     return GA.strip_bindings(text) if state.art_plan is not None else text
 
 
+def _repo_chars(state: 'FreeState') -> int:
+    """The one ceiling of the game's files (OMNI_GAME_REPO_CHARS), the same number the engine holds every patch to."""
+    from .flag import repo_chars
+    return repo_chars(state.owner)
+
+
+def _picture_room(state: 'FreeState') -> int:
+    """What of the ceiling may hold art: less the page, the server, the tests and the report (game_motion.RESERVE_CHARS) and the customer's own pictures."""
+    return _repo_chars(state) - GM.RESERVE_CHARS - _photo_chars(state)
+
+
 def _ensure_art(state: 'FreeState'):
     """Make the art once (a repair round must not spend again). Any failure is recorded and said; the game then has no generated art."""
     if state.art is not None or state.art_plan is None:
         return
     try:
-        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=GA.art_description(_req(state, state.request)))
+        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=GA.art_description(_req(state, state.request)), char_room=_picture_room(state))
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
@@ -314,6 +325,7 @@ def _ensure_sprites(state: 'FreeState'):
     if state.art is None:
         _ensure_art(state)
     try:
+        state.art.char_room = _picture_room(state)          # a repair round counts what the game holds by now, clips included
         GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=state.sprites)
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: every role not drawn is a fallback with this reason
         logging.getLogger(__name__).warning('GAME_FREE_SPRITES_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
@@ -353,7 +365,8 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None)
     plan = state.art_plan
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop)
+                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
+                       chars_limit=_repo_chars(state))
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         from ..verification_verdict import reraise_control
         reraise_control(exc)                  # the owner's stop and the build's time limit are the build's, not the step's

@@ -341,11 +341,13 @@ def test_a_missing_video_tool_stops_loudly_before_anything_is_asked_and_the_imag
     assert 'requirements-video.txt' in read('Dockerfile') and 'imageio-ffmpeg' not in read('requirements-production.txt')
 
 
-def test_the_repository_limit_this_module_counts_against_is_the_one_apply_patch_enforces():
+def test_the_ceiling_this_module_counts_against_is_the_one_the_engine_holds_every_patch_to():
     import inspect
+    from omni_prod.game_free.flag import repo_chars
     from omni_prod.repository_patch import apply_patch
-    assert inspect.signature(apply_patch).parameters['max_total_chars'].default == GM.REPOSITORY_MAX_CHARS
-
+    art = art_of(*FULL, stages=2)
+    assert inspect.signature(apply_patch).parameters['max_total_chars'].default == repo_chars(False, {}) == 8_000_000
+    assert GM.room_chars(art) == GM.room_chars(art, repo_chars(False, {})) == GM.room_chars(art, repo_chars(True, {})) - 12_000_000
 
 
 def test_a_refused_motion_leaves_a_log_line_and_the_build_goes_on(monkeypatch, caplog):
@@ -511,16 +513,6 @@ def test_only_one_clip_is_cut_at_a_time_while_the_waits_for_google_stay_parallel
     monkeypatch.setattr(GM, 'make_motion', counted)
     GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=3)
     assert state['most'] == 1 and len(art.motions['pilot']) == 7          # three loops cut together held 978 MB: one at a time
-
-
-def test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes(monkeypatch):
-    assert GM.repository_limit({}) == 8_000_000 == GM.REPOSITORY_MAX_CHARS
-    assert GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': '6000000'}) == 6_000_000
-    for bad in ('lots', '0', '-5', '8000001', '14000000'):          # a limit above apply_patch's would buy the clips and then fail the build (review of #905)
-        with pytest.raises(ValueError, match='OMNI_GAME_REPO_MAX_CHARS'):
-            GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': bad})
-    art = art_of(*FULL, stages=2)
-    assert GM.room_chars(art, GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': '6000000'})) == GM.room_chars(art) - 2_000_000
 
 
 def test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads():

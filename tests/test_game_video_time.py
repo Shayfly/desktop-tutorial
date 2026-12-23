@@ -141,7 +141,6 @@ def test_an_ordinary_game_of_42_clips_is_bought_whole(monkeypatch, clock):
     clock.patience = 30          # here only the clips move the time: a cut is not a wait
     roles = [('pilot', 'hero'), ('rival', 'hero')] + [(f'bat{i}', 'enemy') for i in range(6)] + [('dragon', 'boss'), ('wyrm', 'boss')]
     art = art_of(*roles, stages=4)
-    monkeypatch.setattr(GM, 'repository_limit', lambda: 10 ** 9)
     control = BuildControl.owner_staged(Jobs(), 'b1', clock=clock, used_seconds=900)
     GM.draw_videos('studio', art, looks={}, backgrounds=['flags'] * 4, parallel=1, time_left=control.room_for_optional_work, stop=control.checkpoint, progress=control.progress)
     assert art.report['video']['clips'] >= 42 and art.report['motions_failed'] == [] and art.report['live_failed'] == []

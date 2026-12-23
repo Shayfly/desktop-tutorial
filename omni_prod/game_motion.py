@@ -74,7 +74,6 @@ STRIP_SEARCH_METHOD = 4             # libwebp effort of the search for a size an
 STRIP_SLOW_MARGIN = 1.06             # a searched strip at most this far over STRIP_MAX_BYTES is encoded at method 6 before it is refused: on 48 strips of 4 real clips method 6 was 1.2 to 3.1% smaller than method 4 (review of #905, N1)
 STRIP_SIDES = (256, 224, 192)        # the tallest side of a frame, tried in order until the strip fits STRIP_MAX_BYTES at one of the qualities above
 RESERVE_CHARS = 900_000              # the page, the server, the manifest, the tests and the report of a game: ESTIMATE (not measured on a real build), kept out of the video's room
-REPOSITORY_MAX_CHARS = 8_000_000     # repository_patch.apply_patch(max_total_chars=): a build that exceeds it dies after the money is spent (test: tests/test_game_motion.py)
 CHARACTER_RATIO = '16:9'             # the clips of characters: wide, with a wide empty margin at each side (the punch of a 9:16 clip was cut at the edge; #904 moved to 16:9 for that reason)
 SECOND_BODY_SHARE = 0.2              # a detached component at least this share of the figure's is a second body
 ACTIVE_EPSILON = 0.004               # a frame differs from the first (or the last) by more than this share of the picture: the motion has begun (or has not ended)
@@ -622,20 +621,6 @@ def worst_case_chars(motions: int, loops: int) -> int:
     return motions * -(-STRIP_MAX_BYTES * 4 // 3) + loops * -(-BG_MAX_BYTES * 4 // 3)
 
 
-def repository_limit(env=None) -> int:
-    """The characters of one version the guard counts against: OMNI_GAME_REPO_MAX_CHARS or REPOSITORY_MAX_CHARS (8,000,000, what repository_patch.apply_patch enforces). A value is at most 8,000,000 (a larger one would be bought and then refused by apply_patch, review of #905); the owner's decision and is not touched here."""
-    raw = (os.environ if env is None else env).get('OMNI_GAME_REPO_MAX_CHARS')
-    if raw in (None, ''):
-        return REPOSITORY_MAX_CHARS
-    try:
-        value = int(raw)
-    except ValueError:
-        raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be a whole number, not {raw!r}') from None
-    if not 0 < value <= REPOSITORY_MAX_CHARS:
-        raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be between 1 and {REPOSITORY_MAX_CHARS} (what repository_patch.apply_patch enforces), not {value}: a game over it would be bought and then refused')
-    return value
-
-
 KIND_RANK = {'hero': 0, 'enemy': 1, 'boss': 2}
 MOTION_RANK = {m: i for i, m in enumerate(('walk', 'idle', 'strike-a', 'hit', 'strike-b', 'jump', 'win', 'attack', 'special', 'fall'))}
 REPAIR_PICTURES = 5                  # pictures a repair round may still add (measured by the review of #905: 5 new drawings take 8,389,669 characters of a game with 23 clips): their room is kept
@@ -655,9 +640,13 @@ def _fit_in_room(jobs: list, room: int) -> tuple[list, list, int]:
 
 
 def room_chars(art, limit: int | None = None) -> int:
-    """What is left of the repository's 8,000,000 characters (repository_patch.apply_patch) for video: the limit, minus the reserve for the page and the server, minus every file the art already holds."""
+    """What is left of the game's files for video: the ceiling of this build (`limit`, game_free.flag.repo_chars; None: the one every account is held to), minus the
+    reserve for the page and the server, minus every file the art already holds."""
+    if limit is None:
+        from .game_free.flag import repo_chars
+        limit = repo_chars(False)
     held = sum(-(-len(data) * 4 // 3) + 120 for data, _mime in art.files.values())
-    return (REPOSITORY_MAX_CHARS if limit is None else limit) - RESERVE_CHARS - held
+    return limit - RESERVE_CHARS - held
 
 
 _CUT_LOCK = threading.Lock()          # one clip is cut at a time: three loops decoded together held 978 MB; the waits for Google stay parallel
@@ -676,7 +665,8 @@ def _journal_spent(studio):
 
 
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
-                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None) -> None:
+                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
+                chars_limit: int | None = None) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
@@ -726,7 +716,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
-    limit = repository_limit()
+    if chars_limit is None:
+        from .game_free.flag import repo_chars
+        chars_limit = repo_chars(False)
+    limit = chars_limit
     room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
     jobs, left_out, used = _fit_in_room(jobs, room)            # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
