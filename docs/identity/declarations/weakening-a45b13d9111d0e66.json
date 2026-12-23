@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_roster_browser.py",
+ "line_sha256": "38f393784be49fac7abe6b1081ea02a11e2b6781708e75937990f205f5a3121f",
+ "count": 3,
+ "reason": "New browser tests skip where there is no browser, as every browser test here; the browser-python job game-roster runs them and fails on a skip",
+ "pr": "fighting-roster-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code, awaits the owner's signature (the coordinator, 2026-12-23: declarations stay pending)"
+}

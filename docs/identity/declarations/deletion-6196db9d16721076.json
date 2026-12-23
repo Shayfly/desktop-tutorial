@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "c398523d7e50ccaabd4b1cd85115824927c5bf29fc4558684b6485f3b512d3f1",
+ "reason": "Lines extended with the genre fight (its own motions, whole rounds, the roster in art.json); the other genres take the same path as before",
+ "pr": "fighting-roster-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code, awaits the owner's signature (the coordinator, 2026-12-23: declarations stay pending)"
+}

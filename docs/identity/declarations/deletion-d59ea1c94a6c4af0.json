@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "eafacc33724cd1b6c3a2be0d82af1f1bb5fe00b31617a9d358b5541bb4185712",
+ "reason": "Lines extended for a page with a roster (strips loaded on demand, block among the states, freeze keeps what is loaded); without ART.roster the same code runs",
+ "pr": "fighting-roster-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code, awaits the owner's signature (the coordinator, 2026-12-23: declarations stay pending)"
+}
