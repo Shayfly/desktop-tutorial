@@ -1,0 +1,218 @@
+{
+ "pr": "game-free-split",
+ "sha256": [
+  "tests/test_game_free_in_ci.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a browser test file is dropped from its part: it would run in no job",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "tests/test_game_free_browser.py tests/test_game_hero_preview_browser.py\n",
+     "new": "tests/test_game_free_browser.py\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_every_test_file_and_every_control_spec_of_the_old_job_runs_in_exactly_one_part",
+    "test_the_job_runs_the_browser_tests_and_a_skip_fails_it"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a browser test file runs in two parts",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "--junitxml=free-b.xml tests/test_game_free_art_browser.py",
+     "new": "--junitxml=free-b.xml tests/test_game_hero_preview_browser.py tests/test_game_free_art_browser.py"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_every_test_file_and_every_control_spec_of_the_old_job_runs_in_exactly_one_part"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the skip guard of part b reads another part's report: a skip in part b would pass",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "cases = list(ET.parse('free-b.xml').getroot().iter('testcase'))",
+     "new": "cases = list(ET.parse('free-a.xml').getroot().iter('testcase'))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_a_part_that_runs_tests_fails_on_a_skip_with_its_own_junit_file"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the job of the old name does not run when a part failed: it would stay skipped, not red",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  game-free:\n    if: always()\n",
+     "new": "  game-free:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_job_of_the_old_name_is_red_unless_every_part_succeeded"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the job of the old name accepts a cancelled or skipped part",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "if [ \"$r\" != \"success\" ]",
+     "new": "if [ \"$r\" = \"failure\" ]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_job_of_the_old_name_is_red_unless_every_part_succeeded",
+    "test_the_summary_script_exits_1_for_every_result_but_four_successes"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a control step runs another spec: the real controls would run in no part",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "run_negative_controls.py game_free_real_controls\n",
+     "new": "run_negative_controls.py game_free_real_controls_prompt\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_every_test_file_and_every_control_spec_of_the_old_job_runs_in_exactly_one_part"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a part may take 85 minutes again",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  game-free-tests-b:\n    runs-on: ubuntu-latest\n    timeout-minutes: 35\n",
+     "new": "  game-free-tests-b:\n    runs-on: ubuntu-latest\n    timeout-minutes: 85\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_playtest_has_a_job_of_its_own_and_game_frees_cap_is_unchanged"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the job of the old name no longer waits for one of the parts",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "needs: [game-free-tests-a, game-free-tests-b, game-free-controls-a, game-free-controls-b]",
+     "new": "needs: [game-free-tests-a, game-free-controls-a, game-free-controls-b]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_job_of_the_old_name_is_red_unless_every_part_succeeded"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the summary job no longer exits 1 for a failed part: its text still says so, it passes",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "echo \"::error title=game-free::a part ended '$r', not 'success'\"; exit 1; fi",
+     "new": "echo \"::error title=game-free::a part ended '$r', not 'success'\"; exit 0; fi"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_summary_script_exits_1_for_every_result_but_four_successes"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the summary job accepts fewer than four results (a part that did not report)",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "if [ \"$n\" -ne 4 ]; then",
+     "new": "if [ \"$n\" -lt 1 ]; then"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_summary_script_exits_1_for_every_result_but_four_successes",
+    "test_the_job_of_the_old_name_is_red_unless_every_part_succeeded"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the poses browser file is dropped from its part again: it would run in no job",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": " tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py",
+     "new": " tests/test_game_free_rotate_zoom_browser.py"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_every_test_file_and_every_control_spec_of_the_old_job_runs_in_exactly_one_part",
+    "test_the_poses_browser_tests_and_controls_run_in_a_job"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the poses controls are dropped from their part again: PB1-PB4 would run nowhere",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": " game_free_rotate_zoom game_free_poses\n",
+     "new": " game_free_rotate_zoom\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_every_test_file_and_every_control_spec_of_the_old_job_runs_in_exactly_one_part",
+    "test_the_poses_browser_tests_and_controls_run_in_a_job",
+    "test_the_hud_layer_controls_run_in_their_own_step"
+   ]
+  }
+ ]
+}
