@@ -47,6 +47,24 @@ class ThePlanFlagCheck(unittest.TestCase):
                 self.assertTrue(line.startswith('::error title=plan flag::OMNI_PLAN_DRIVEN is neither'), line)
                 self.assertNotIn(value, line)
 
+    def test_the_code_writers_tools_flag_is_read_too(self):
+        for value, said in (('off', 'is off'), ('owner', 'is owner')):
+            code, out, _ = check(f'OMNI_CODEGEN_TOOLS={value}')
+            self.assertEqual(code, 0, out)
+            self.assertIn(f'PASS OMNI_CODEGEN_TOOLS {said}', out)
+        for value in ('1', 'ownr', 'secretlooking-value'):
+            with self.subTest(value):
+                code, out, env = check(f'OMNI_CODEGEN_TOOLS={value}')
+                self.assertEqual((code, env['OMNI_CODEGEN_TOOLS']), (1, value), out)
+                [line] = out.splitlines()
+                self.assertTrue(line.startswith('::error title=code tools flag::OMNI_CODEGEN_TOOLS is neither'), line)
+                self.assertNotIn(value, line)
+
+    def test_two_unknown_values_are_both_named(self):
+        code, out, _ = check('OMNI_PLAN_DRIVEN=1\nOMNI_CODEGEN_TOOLS=1')
+        self.assertEqual((code, [line.split('::')[1] for line in out.splitlines()]),
+                         (1, ['error title=plan flag', 'error title=code tools flag']), out)
+
     def test_the_deploy_runs_it_in_the_new_image_before_the_drain_and_nothing_softens_it(self):
         steps = yaml.safe_load((ROOT / '.github/workflows/deploy-worker.yml').read_text(encoding='utf-8'))['jobs']['deploy']['steps']
         [at] = [i for i, s in enumerate(steps) if 'omni_prod.plan_flag_check' in s.get('run', '')]
