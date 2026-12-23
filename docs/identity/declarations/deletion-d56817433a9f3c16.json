@@ -5,7 +5,7 @@
  "reason": "game video release: the two sentences that said Google video was never called live and no clip was ever generated are rewritten to what is true now.",
  "pr": "claude/game-video-animation-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f603db16 (2026-12-23)."
 }

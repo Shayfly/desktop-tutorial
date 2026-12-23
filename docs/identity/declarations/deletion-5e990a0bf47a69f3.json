@@ -5,7 +5,7 @@
  "reason": "game video release: the control NC7 quotes the cap of game-free-tests-b, which is 40 minutes now, so the one line of its old text is rewritten. It still sets 85 and expects the same test to fail.",
  "pr": "claude/game-video-animation-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f603db16 (2026-12-23)."
 }
