@@ -91,6 +91,7 @@
    ],
    "expect_failed": [
     "test_a_finding_the_app_gate_reports_is_not_reported_twice",
+    "test_as_declared_today_no_check_asks_for_a_repair",
     "test_in_repair_the_finding_goes_to_the_repair_and_the_next_round_clears_it",
     "test_report_never_blocks_and_repair_blocks_only_what_is_declared"
    ]
@@ -148,6 +149,7 @@
    ],
    "expect_failed": [
     "test_a_hebrew_message_hidden_by_attribute",
+    "test_a_message_that_is_meant_to_be_seen_once",
     "test_the_messages"
    ]
   },
@@ -191,7 +193,7 @@
    "mutations": [
     {
      "file": "omni_prod/skill_checks.py",
-     "old": "    if _SIGN_IN_WORDS.search(_NO_LOGIN.sub(' ', text)):",
+     "old": "    if _SIGN_IN_WORDS.search(said):",
      "new": "    if False:"
     }
    ],
@@ -342,6 +344,7 @@
     "tests/test_skill_checks.py"
    ],
    "expect_failed": [
+    "test_a_check_that_repairs_has_no_finding_that_was_not_read_and_found_true",
     "test_a_password_field_that_is_not_a_sign_in"
    ]
   },
@@ -529,8 +532,9 @@
     "tests/test_skill_checks.py"
    ],
    "expect_failed": [
-    "test_report_only_says_why",
-    "test_as_declared_today_no_check_asks_for_a_repair"
+    "test_as_declared_today_no_check_asks_for_a_repair",
+    "test_report_never_blocks_and_repair_blocks_only_what_is_declared",
+    "test_report_only_says_why"
    ]
   }
  ]

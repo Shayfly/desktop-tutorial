@@ -415,7 +415,8 @@ class TheRecord(unittest.TestCase):
 
     def test_report_never_blocks_and_repair_blocks_only_what_is_declared(self):
         bug = fixture_repository(feedback_bug=True)
-        found, _ = self.run_skill(bug, *C.UI_STATES, mode='report')
+        with repairing('_message_never_returns'):
+            found, _ = self.run_skill(bug, *C.UI_STATES, mode='report')
         self.assertEqual({f.severity for f in found}, {'advisory'})
         found, _ = self.run_skill(bug, *C.UI_STATES)
         self.assertEqual({f.severity for f in found}, {'advisory'})           # as declared today, `repair` acts as `report`
