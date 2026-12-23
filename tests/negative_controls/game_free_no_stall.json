@@ -19,8 +19,9 @@
     "tests/test_game_free_no_stall.py::test_a_picture_that_is_not_transparent_is_asked_once_more"
    ],
    "expect_failed": [
-    "test_an_unknown_outcome_is_asked_once_more_under_a_new_key_and_the_first_stays_counted",
-    "test_a_picture_that_is_not_transparent_is_asked_once_more"
+    "test_a_picture_that_is_not_transparent_is_asked_once_more",
+    "test_an_unknown_outcome_is_asked_once_more_under_a_new_key_and_the_first_stays_counted[503]",
+    "test_an_unknown_outcome_is_asked_once_more_under_a_new_key_and_the_first_stays_counted[timeout]"
    ]
   },
   {
@@ -30,7 +31,12 @@
     {
      "file": "omni_prod/game_studio_art.py",
      "old": "if new_key and key_role is None and _new_key_worthwhile(exc)",
-     "new": "if new_key and len(str(first or \"\")) < 1 + 10**9 * (key_role is None) and _new_key_worthwhile(exc)"
+     "new": "if new_key and _new_key_worthwhile(exc)"
+    },
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "first, key_role = first or exc, role + NEW_KEY",
+     "new": "first, key_role = first or exc, (key_role or role) + NEW_KEY"
     }
    ],
    "targets": [
@@ -156,7 +162,9 @@
     "tests/test_game_free_no_stall.py::test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model"
    ],
    "expect_failed": [
-    "test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model"
+    "test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model[built]",
+    "test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model[inside]",
+    "test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model[not-drawn]"
    ]
   },
   {
@@ -309,7 +317,8 @@
     "tests/test_game_free_no_stall.py::test_a_stop_during_the_translation_ends_the_build_as_what_it_is"
    ],
    "expect_failed": [
-    "test_a_stop_during_the_translation_ends_the_build_as_what_it_is"
+    "test_a_stop_during_the_translation_ends_the_build_as_what_it_is[cancelled]",
+    "test_a_stop_during_the_translation_ends_the_build_as_what_it_is[deadline]"
    ]
   },
   {
@@ -343,7 +352,8 @@
     "tests/test_game_free_no_stall.py::test_a_second_ask_that_fails_leaves_the_first_answer_less_its_foreign_words"
    ],
    "expect_failed": [
-    "test_a_second_ask_that_fails_leaves_the_first_answer_less_its_foreign_words"
+    "test_a_second_ask_that_fails_leaves_the_first_answer_less_its_foreign_words[outage]",
+    "test_a_second_ask_that_fails_leaves_the_first_answer_less_its_foreign_words[budget]"
    ]
   },
   {
