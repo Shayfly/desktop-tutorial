@@ -71,7 +71,7 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | Skill | Category | Status | Primary agent | Why | Gap |
 |---|---|---|---|---|---|
 | `intent_classification` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/product_architect.py | keyword families, no model |
-| `requirement_extraction` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py |  |
+| `requirement_extraction` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py, omni_prod/skills_runtime.py |  |
 | `ambiguity_detection` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py | fixed question set |
 | `smart_question_generation` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py | deterministic questions, not generated |
 | `safe_default_selection` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py |  |
@@ -79,9 +79,9 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | `persona_definition` | Discovery / Requirements | **NOT_IMPLEMENTED** | discovery_agent | no implementation | not implemented |
 | `target_user_definition` | Discovery / Requirements | **NOT_IMPLEMENTED** | discovery_agent | no implementation | not implemented |
 | `product_goal_definition` | Discovery / Requirements | **NOT_IMPLEMENTED** | discovery_agent | no implementation | not implemented |
-| `functional_requirement_generation` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/product_architect.py |  |
+| `functional_requirement_generation` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/product_architect.py, omni_prod/skills_runtime.py |  |
 | `nonfunctional_requirement_generation` | Discovery / Requirements | **NOT_IMPLEMENTED** | discovery_agent | no implementation | not implemented |
-| `acceptance_criteria_generation` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
+| `acceptance_criteria_generation` | Discovery / Requirements | **IMPLEMENTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py |  |
 | `acceptance_contract_generation` | Discovery / Requirements | **UNIT_TESTED** | discovery_agent | real-server evidence is stale; code changed since: omni_prod/web_saas_acceptance.py |  |
 | `scope_detection` | Discovery / Requirements | **UNIT_TESTED** | discovery_agent | unit tests only |  |
 | `feature_prioritization` | Discovery / Requirements | **NOT_IMPLEMENTED** | discovery_agent | no implementation | not implemented |
@@ -110,8 +110,8 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | `cache_architecture` | Architecture | **NOT_IMPLEMENTED** | architecture_agent | no implementation | not implemented |
 | `deployment_architecture` | Architecture | **NOT_IMPLEMENTED** | architecture_agent | no implementation | not implemented |
 | `multi_tenant_architecture` | Architecture | **IMPLEMENTED** | architecture_agent | real-server evidence is stale; code changed since: omni_prod/preview_runtime.py | platform-level isolation of generated data |
-| `api_contract_design` | Architecture | **IMPLEMENTED** | architecture_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
-| `data_model_design` | Architecture | **IMPLEMENTED** | architecture_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
+| `api_contract_design` | Architecture | **IMPLEMENTED** | architecture_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py |  |
+| `data_model_design` | Architecture | **IMPLEMENTED** | architecture_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py |  |
 | `event_model_design` | Architecture | **NOT_IMPLEMENTED** | architecture_agent | no implementation | not implemented |
 | `scalability_design` | Architecture | **NOT_IMPLEMENTED** | architecture_agent | no implementation | not implemented |
 | `failure_mode_design` | Architecture | **NOT_IMPLEMENTED** | architecture_agent | no implementation | not implemented |
@@ -159,7 +159,7 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | `webhook_receiver` | Backend | **NOT_IMPLEMENTED** | backend_agent | no implementation | not implemented |
 | `webhook_sender` | Backend | **NOT_IMPLEMENTED** | backend_agent | no implementation | not implemented |
 | `rate_limit_enforcement` | Backend | **NOT_IMPLEMENTED** | backend_agent | no implementation | not implemented |
-| `server_error_handling` | Backend | **IMPLEMENTED** | backend_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
+| `server_error_handling` | Backend | **IMPLEMENTED** | backend_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py |  |
 | `idempotency` | Backend | **NOT_IMPLEMENTED** | backend_agent | no implementation | not implemented |
 | `transaction_handling` | Backend | **NOT_IMPLEMENTED** | backend_agent | no implementation | not implemented |
 | `pagination` | Backend | **NOT_IMPLEMENTED** | backend_agent | no implementation | not implemented |
@@ -224,7 +224,7 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | `duplicate_code_detection` | Coding | **NOT_IMPLEMENTED** | coding_agent | no implementation | not implemented |
 | `repository_diff_generation` | Coding | **NOT_IMPLEMENTED** | coding_agent | no implementation | not implemented |
 | `repository_patch_application` | Coding | **REAL_SERVER_VERIFIED** | coding_agent | verified for: in-build behavioural acceptance; acceptance failure repaired; requirements-aware scope; code generation; repair loop; browser  |  |
-| `unit_test_generation` | QA | **IMPLEMENTED** | qa_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
+| `unit_test_generation` | QA | **IMPLEMENTED** | qa_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py |  |
 | `unit_test_execution` | QA | **UNIT_TESTED** | qa_agent | real-server evidence is stale; code changed since: omni_prod/remote_sandbox.py |  |
 | `contract_test` | QA | **NOT_IMPLEMENTED** | qa_agent | no implementation | not implemented |
 | `integration_test_generation` | QA | **NOT_IMPLEMENTED** | qa_agent | no implementation | not implemented |
@@ -263,7 +263,7 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | `failure_classification` | Repair | **IMPLEMENTED** | repair_agent | real-server evidence is stale; code changed since: omni_prod/attempt_ledger.py |  |
 | `root_cause_analysis` | Repair | **NOT_IMPLEMENTED** | repair_agent | no implementation | not implemented |
 | `repair_plan_generation` | Repair | **NOT_IMPLEMENTED** | repair_agent | no implementation | not implemented |
-| `minimal_patch_generation` | Repair | **UNIT_TESTED** | repair_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
+| `minimal_patch_generation` | Repair | **UNIT_TESTED** | repair_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py |  |
 | `repair_execution` | Repair | **UNIT_TESTED** | repair_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
 | `repair_verification` | Repair | **IMPLEMENTED** | repair_agent | real-server evidence is stale; code changed since: omni_prod/behavior_acceptance.py, omni_prod/remote_sandbox.py |  |
 | `regression_after_repair` | Repair | **NOT_IMPLEMENTED** | repair_agent | no implementation | not implemented |
@@ -287,7 +287,7 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | `model_license_validation` | Compliance | **NOT_IMPLEMENTED** | compliance_ip_agent | no implementation | not implemented |
 | `commercial_output_validation` | Compliance | **NOT_IMPLEMENTED** | compliance_ip_agent | no implementation | not implemented |
 | `embedded_saas_validation` | Compliance | **NOT_IMPLEMENTED** | compliance_ip_agent | no implementation | not implemented |
-| `copyright_risk_detection` | Compliance | **IMPLEMENTED** | compliance_ip_agent | real-server evidence is stale; code changed since: omni_prod/rights_ip.py |  |
+| `copyright_risk_detection` | Compliance | **IMPLEMENTED** | compliance_ip_agent | real-server evidence is stale; code changed since: omni_prod/rights_ip.py, omni_prod/skill_units/rights_font_source/probe.py, omni_prod/skil |  |
 | `license_requirement_detection` | Compliance | **NOT_IMPLEMENTED** | compliance_ip_agent | no implementation | not implemented |
 | `user_consent_logging` | Compliance | **NOT_IMPLEMENTED** | compliance_ip_agent | no implementation | not implemented |
 | `ip_warning_generation` | Compliance | **IMPLEMENTED** | compliance_ip_agent | real-server evidence is stale; code changed since: omni_prod/rights_ip.py |  |
@@ -381,8 +381,8 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | `load_test` | Performance | **NOT_IMPLEMENTED** | performance_agent | no implementation | not implemented |
 | `keyboard_navigation_test` | Accessibility | **NOT_IMPLEMENTED** | accessibility_agent | no implementation | not implemented |
 | `semantic_html_test` | Accessibility | **NOT_IMPLEMENTED** | accessibility_agent | no implementation | not implemented |
-| `label_test` | Accessibility | **INTEGRATION_TESTED** | accessibility_agent | real-server evidence is stale; code changed since: omni_prod/consistency_gate.py, omni_prod/visual_qa.py | unlabelled_field rule, advisory |
-| `contrast_test` | Accessibility | **INTEGRATION_TESTED** | accessibility_agent | real-server evidence is stale; code changed since: omni_prod/visual_qa.py | WCAG AA ratio, advisory |
+| `label_test` | Accessibility | **INTEGRATION_TESTED** | accessibility_agent | real-server evidence is stale; code changed since: omni_prod/consistency_gate.py, omni_prod/skill_units/a11y_alt_text/probe.py, omni_prod/sk | unlabelled_field rule, advisory |
+| `contrast_test` | Accessibility | **INTEGRATION_TESTED** | accessibility_agent | real-server evidence is stale; code changed since: omni_prod/skill_units/a11y_contrast/probe.py, omni_prod/visual_qa.py | WCAG AA ratio, advisory |
 | `touch_target_test` | Accessibility | **INTEGRATION_TESTED** | accessibility_agent | real-server evidence is stale; code changed since: omni_prod/visual_qa.py | mobile 24x24 CSS px, advisory |
 | `screen_reader_structure_test` | Accessibility | **NOT_IMPLEMENTED** | accessibility_agent | no implementation | not implemented |
 | `focus_order_test` | Accessibility | **NOT_IMPLEMENTED** | accessibility_agent | no implementation | not implemented |

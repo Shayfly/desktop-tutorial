@@ -159,6 +159,11 @@ grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo "OMNI_GAME_PLAYTEST=owner" >> .env
 # and an unknown value raises). Information only: it never fails a build. The cap is held in the submission journal, across restarts. `off` in WORKER_ENV_OVERRIDES
 # and a redeploy turns it off.
 grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo "OMNI_GAME_PLAYTEST_REVIEW=owner" >> .env
+# The owner 2026-12-23 (in chat: "כן", to turning on the reviewer that returns defects to repair, up to about 1 USD a game, an estimate): a concrete finding the
+# picture reviewer is sure of in two looks goes back to the game's repairer before delivery (game_free/picture_returns.py, #914) for HIS account only
+# (OMNI_GAME_PLAYTEST_RETURNS=owner; it needs the playtest and the reviewer above; the code default is off and an unknown value raises). At most two returns, no picture
+# is bought, and a revision that is not better is dropped for the version that passed. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_PLAYTEST_RETURNS=.' .env || echo "OMNI_GAME_PLAYTEST_RETURNS=owner" >> .env
 # The owner 2026-12-21 (animation option 1: a frame sheet from Google) and 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): the hero's walk and action are
 # drawn as sheets of four frames (game_studio_art, #888, #896). The value is `on`, not `owner`: the sheets exist only where the generated art runs, and that is
 # OMNI_GAME_FREE_ART=owner above. 2 pictures more for each hero (each asked again at most once), inside the same caps of MAX_IMAGES and MAX_BUILD_USD; a sheet

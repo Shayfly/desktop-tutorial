@@ -46,7 +46,7 @@ The owner's account only (`pricing.codegen_tools`), and only builds with enough 
 1. Web apps, and sites on the code builder. They share one path (`engine.generator`). This is what is written.
 2. Free games. Later, in a pull request of its own: the writer answers with one file that the platform assembles.
 
-Not included: sites on the section library (the writer gives content, not code), plan-governed builds, nightly self-tests,
+Not included: sites on the section library (the writer gives content, not code), nightly self-tests,
 and a build whose spend cannot be measured. Each of these is recorded as `NOT_RUN` with its reason.
 
 ## Limits
@@ -79,8 +79,16 @@ billed. What is kept for the build counts that, in calls and in money: 9 calls a
 only when about 9.80 USD of the build's budget are left, and the same check stands before every later step: below about
 9.80 USD the loop stops. The stage's own 3.00 USD does not count it: 4.80 is more than the
 whole limit, and no step could ever start. With scripted errors in the middle of
-answers (a test in the review of #916, not a real build) one step reached 3.88 USD and the stage 4.66 USD. That is the case in which this stage passes its 3.00 USD; nothing follows it. A prompt much
-longer than 20,000 bytes on every try can pass either limit by the difference.
+answers (a test in the review of #916, not a real build) one step had reached 3.88 USD and the stage 4.66 USD.
+
+**So the limit is held for every request, not only for every step.** Before each request of a call, a retry, another model
+or a continuation included, the router adds what was spent to that request's own worst case (its real prompt, counted in
+bytes, and its output cap) and does not send it when the sum could pass the stage's 3.00 USD or touch the 5.00 USD kept for
+the build (`Session.ceiling`, `RoutedModelGateway.stage_ceiling_usd`). The stage then ends and the build goes on
+with the best version. Its record says `money:` when the limit alone refused the request. When one model broke first and the
+limit refused the others, it says `model: ModelGatewayError`, with "does not fit the remaining budget" beside each refused
+model. The whole of a step with all its retries on every model is not reserved in advance: that is 4.80
+USD, more than the limit, and no step could ever start.
 
 **The limits belong to the build, not to a worker.** Before every action the stage writes what it used with the build's
 checkpoint. A worker that continues the build, or starts it over, goes on from there, and the lost worker's record stays in
@@ -126,8 +134,15 @@ the first write had. Closing it is a separate change to the gate that reads the 
 
 ## With a plan that drives the build (#919)
 
-With both flags on, a build that the plan drives does not get these tools: `NOT_RUN`, with the reason. A `look` is a review
-call before the plan's review stage, and the plan would end the build for it.
+With both flags on, the tools are part of the plan's code task (T04). Its agent runs, looks and edits; the task keeps the
+number of looks (`writer_look_calls`) and the cost of the writer's steps. The cost of a look is charged to the plan's review
+task (T15), because its call is a review call. So T15 can end `CANCELLED`, not reached, and still show an amount. None of the writer's runs is a verification: the task is done when
+the consistency check passes on what was handed over, and the whole chain then runs from the start under the plan's
+verification task (T05).
+
+At every save of this stage the build's checkpoint holds the code too: the best version that was run, or the first write
+before any run. A worker that continues after a lost one goes on from that version. It writes nothing again and does not
+start the tools again; their record says `INTERRUPTED`. On a build that no plan drives, only the spec is kept, as before.
 
 ## Not verified
 

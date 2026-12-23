@@ -905,8 +905,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "earlier_spend(provider, store, project_id, build_id, ALL_ROLES)",
-     "new": "earlier_spend(provider, store, project_id, build_id, wanted)"
+     "old": "before = earlier_requests(provider, build_id, ALL_ROLES)",
+     "new": "before = earlier_requests(provider, build_id, wanted)"
     }
    ],
    "targets": [
@@ -1881,7 +1881,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),",
+     "old": "planner_spend=lambda _bid: _site_planner_spend(_site_app, _own_build),",
      "new": "planner_spend=lambda _bid: (0, site_art.Decimal('0')),"
     }
    ],

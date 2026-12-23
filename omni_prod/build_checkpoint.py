@@ -143,6 +143,44 @@ def usable(record) -> tuple[bool, str]:
     return True, ''
 
 
+def can_continue(status, error_code) -> bool:
+    """Whether a build that ended this way may be continued by a new approved build: it failed, or its owner stopped it (the owner 2026-12-23).
+    A build a gate stopped for a person to look at (gate_escalation) was not stopped by its owner: continuing it would meet the same gate."""
+    status = str(getattr(status, 'value', status) or '').lower()
+    return status == 'failed' or (status == 'cancelled' and error_code == 'cancelled_by_user')
+
+
+def continue_from(evidence, *, build_id: str, status, error_code) -> str | None:
+    """The build id a customer's "try again" continues from, or None when there is nothing to continue: the build that wrote the save point
+    this build's evidence carries, else the one it was given and never got to work on. A save point a worker refused to trust
+    (checkpoint_unusable) is not offered again: the next build would stop on it too, so it starts from the beginning."""
+    evidence = evidence if isinstance(evidence, dict) else {}
+    if not can_continue(status, error_code) or error_code == 'checkpoint_unusable':
+        return None
+    if usable(evidence.get('checkpoint'))[0]:
+        return str(evidence.get('checkpoint_build_id') or build_id)
+    given = evidence.get('resume_from') if isinstance(evidence.get('resume_from'), dict) else {}
+    return str(given['build_id']) if given.get('build_id') and usable(given.get('checkpoint'))[0] else None
+
+
+def picture_build(resume_from, build_id: str) -> str:
+    """The build whose id the pictures of `build_id` are kept, counted and capped under: its own, unless it continues another build. Then it is
+    the FIRST build of the chain, which every checkpoint carries on (`picture_build_id`), so what that build bought is read and never bought
+    again, and one cap holds for all the builds that continue each other."""
+    given = resume_from if isinstance(resume_from, dict) else {}
+    checkpoint = given.get('checkpoint') if isinstance(given.get('checkpoint'), dict) else {}
+    return str(checkpoint.get('picture_build_id') or given.get('build_id') or build_id)
+
+
+def picture_build_of(pool, build_id: str) -> str:
+    """picture_build, read from the build's own row (a game's pictures are set up before the claim is read)."""
+    if pool is None:
+        return build_id
+    with pool.connection() as conn:
+        row = conn.execute("SELECT evidence_json->'resume_from' FROM build_jobs WHERE id = %s", (build_id,)).fetchone()
+    return picture_build(row[0] if row else None, build_id)
+
+
 def not_resumable_reason(engine) -> str:
     """'' when a build on this engine can continue from its checkpoints. Later content-route rounds cannot resume
     because their document lives in worker memory; the spec checkpoint remains safe because generation reruns from it."""
@@ -226,11 +264,14 @@ def read_claim(pool, build_id: str) -> dict:
     if row is None:
         raise KeyError(f'build {build_id} has no job row')
     manual = row[3] if isinstance(row[3], dict) else None
-    if manual:
-        return {'epoch': int(row[0] or 0), 'checkpoint': manual.get('checkpoint'),
+    recovery = row[2] if isinstance(row[2], dict) else {}
+    # A worker of this continued build was lost after the build wrote a save point of its own: that one is the newest, not the one it was given.
+    own = bool(row[0]) and recovery.get('decision') == 'resume' and usable(row[1])[0]
+    if manual and not own:
+        return {'epoch': int(row[0] or 0), 'checkpoint': manual.get('checkpoint'), 'picture_build_id': picture_build(manual, build_id),
                 'checkpoint_build_id': manual.get('build_id'), 'recovery': {
                     'decision': 'resume', 'recovery_attempt': int(row[0] or 0), 'manual': True}}
-    return {'epoch': int(row[0] or 0), 'checkpoint': row[1], 'recovery': row[2]}
+    return {'epoch': int(row[0] or 0), 'checkpoint': row[1], 'recovery': row[2], 'picture_build_id': picture_build(manual, build_id)}
 
 
 def resume_record(claim: dict | None) -> dict | None:
@@ -451,10 +492,12 @@ class CheckpointWriter:
     previous checkpoint, if any, stays the one a recovery would use."""
 
     def __init__(self, *, pool, build_id: str, epoch: int, store, zip_repo, contract_fingerprint, prompt: str, engine,
-                 round_snapshots: list, flush=None, worker: str | None = None, why_not: str = ''):
+                 round_snapshots: list, flush=None, worker: str | None = None, why_not: str = '',
+                 picture_build_id: str | None = None):
         self.pool, self.build_id, self.epoch = pool, build_id, int(epoch)
         self.store, self.zip_repo, self.engine = store, zip_repo, engine
         self.contract_fingerprint = contract_fingerprint
+        self.picture_build_id = picture_build_id or build_id
         self.prompt_sha256 = prompt_sha256(prompt)
         self.round_snapshots, self.flush, self.worker, self.why_not = round_snapshots, flush, worker, why_not
         self.last: dict | None = None
@@ -498,6 +541,7 @@ class CheckpointWriter:
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
                   'source_commit': source_commit(), 'code_sha256': code_sha256(),
+                  'picture_build_id': self.picture_build_id,         # whose id the pictures are kept under, for the build that continues this one
                   'resumable': resumable, 'why_not': None if resumable else self.why_not}
         from .codegen_tools import evidence_of
         record.update(evidence_of(self.engine))      # OMNI_CODEGEN_TOOLS: what its stage used; no key when the flag is off
@@ -529,6 +573,11 @@ class CheckpointWriter:
 
     def __call__(self, stage: str, payload: dict) -> None:
         rounds = (payload.get('loop') or {}).get('rounds')
+        if stage != 'spec' and self.why_not:
+            # A record no build can continue from must not replace the one it can: the content route's rounds wrote over its spec, and a
+            # build that could have gone on from the spec had nothing to go on from.
+            _LOG.info('CHECKPOINT_KEPT build=%s stage=%s round=%s is not resumable: %s', self.build_id, stage, rounds, self.why_not)
+            return
         try:
             stored = write_record(self.pool, self.build_id, self.epoch, self.record(stage, payload))
         except Exception as exc:
