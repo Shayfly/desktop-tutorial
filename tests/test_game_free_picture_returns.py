@@ -171,11 +171,10 @@ class TheFlag(Case):
             self.assertEqual((review['status'], review['information_only']), ('REVIEWED', True))
             self.assertEqual(review['prompt']['system_chars'], len(R.SYSTEM))
 
-    def test_nothing_turns_it_on(self):
-        root = os.path.join(os.path.dirname(__file__), '..')
-        for path in ('infra/worker-host/write-env.sh', '.github/workflows/deploy-worker.yml'):
-            with open(os.path.join(root, path), encoding='utf-8') as f:
-                self.assertNotIn('OMNI_GAME_PLAYTEST_RETURNS', f.read(), path)
+    def test_only_the_worker_host_turns_it_on(self):
+        # The owner 2026-12-23: on for his account, in infra/worker-host/write-env.sh (tests/test_game_worker_host.py holds its value); the deploy workflow does not set it a second time.
+        with open(os.path.join(os.path.dirname(__file__), '..', '.github/workflows/deploy-worker.yml'), encoding='utf-8') as f:
+            self.assertNotIn('OMNI_GAME_PLAYTEST_RETURNS', f.read())
 
 
 class AFindingIsRepaired(Case):

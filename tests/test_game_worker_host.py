@@ -103,6 +103,20 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_REVIEW'), ['off'])
         self.assertNotIn('OMNI_GAME_PLAYTEST_REVIEW', self.compose_worker_env())
 
+    def test_write_env_turns_the_reviewers_returns_on_for_the_owner_only(self):
+        # The owner 2026-12-23, after #914: OMNI_GAME_PLAYTEST_RETURNS=owner; it needs the playtest and the reviewer too. WORKER_ENV wins, `off` reverts.
+        from omni_prod.game_free.flag import playtest_returns_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_RETURNS'), ['owner'])
+        env = {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner',       # the values of these two have their own tests above
+               'OMNI_GAME_PLAYTEST_RETURNS': values(dotenv, 'OMNI_GAME_PLAYTEST_RETURNS')[0]}
+        self.assertEqual((playtest_returns_enabled(True, env), playtest_returns_enabled(False, env)), (True, False))
+        code, out, dotenv = run(overrides='OMNI_GAME_PLAYTEST_RETURNS=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_RETURNS'), ['off'])
+        self.assertNotIn('OMNI_GAME_PLAYTEST_RETURNS', self.compose_worker_env())
+
     def test_write_env_turns_the_site_motion_pack_on_for_the_owner_only(self):
         # The owner 2026-12-22: OMNI_SITE_MOTION=owner (the code default is off); WORKER_ENV wins, `off` reverts; compose does not override it.
         from omni_prod.site_motion import site_motion_enabled
