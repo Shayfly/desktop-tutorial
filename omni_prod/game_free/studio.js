@@ -417,7 +417,7 @@
       var p = screenPoint(a[1], a[2]); if (!p || textRectsN >= 120) return;
       var key = a[0] + '|' + Math.round(p.x) + ',' + Math.round(p.y); if (textRects[key]) return;
       try { var m = c2.measureText(a[0]); if (!(m.width > 0)) return;
-        textRects[key] = { t: a[0].trim().slice(0, 40), x0: p.x - m.actualBoundingBoxLeft * p.k, x1: p.x + m.actualBoundingBoxRight * p.k, y0: p.y - m.actualBoundingBoxAscent * p.k, y1: p.y + m.actualBoundingBoxDescent * p.k }; textRectsN += 1;
+        textRects[key] = { t: a[0].replace(/[\u2066-\u2069]/g, '').trim().slice(0, 40), x0: p.x - m.actualBoundingBoxLeft * p.k, x1: p.x + m.actualBoundingBoxRight * p.k, y0: p.y - m.actualBoundingBoxAscent * p.k, y1: p.y + m.actualBoundingBoxDescent * p.k }; textRectsN += 1;
       } catch (e) { /* a context that cannot measure: nothing is recorded, never a false finding */ } }
     // The tallest figure the game draws with the art library (a character, a sprite, the hero), in screen pixels: a figure the size of a thumbnail on a phone is what the owner called "too small".
     function noteFigure(c, h) { try { var m = c.getTransform(), px = h * Math.hypot(m.a, m.b) / view.dpr; if (g.status === 'playing' && isFinite(px)) { figures.count += 1; if (px > figures.maxPx) figures.maxPx = px; } } catch (e) { /* no transform: not counted */ } }

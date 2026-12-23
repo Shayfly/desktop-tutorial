@@ -157,7 +157,8 @@
   function backdrop(c, g, img, o) {
     if (!img) return;      // g.stage(i) is null until it loads
     o = o || {}; var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, s = Math.max(g.H / ih, g.W / iw), w = iw * s, h = ih * s;
-    var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), y0 = g.H - h, k = Math.floor(pan / w);
+    var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), y0 = g.H - h;
+    var k = Math.floor(pan / w);
     // It covers the SCREEN, wherever it is called: g.draw runs inside the camera's transform, and there the picture was carried away with the world, so a player who walked on saw the
     // empty colour behind it (the owner's game of 2026-12-23). g.toScreen(c) puts the canvas back on the screen, before the camera.
     c.save(); if (g.toScreen) g.toScreen(c);
