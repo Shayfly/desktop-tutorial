@@ -330,7 +330,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "        for f in pending:\n            absorb(futures[f], 'timeout',",
+     "old": "        for f in sorted(pending, key=order.__getitem__):\n            absorb(futures[f], 'timeout',",
      "new": "        for f in ():\n            absorb(futures[f], 'timeout',"
     }
    ],
