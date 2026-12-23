@@ -76,7 +76,8 @@
    ],
    "expect_failed": [
     "test_every_spec_mapping_is_right",
-    "test_the_committed_crossref_is_the_generated_one"
+    "test_the_committed_crossref_is_the_generated_one",
+    "test_code_of_a_mapped_spec_that_its_skill_does_not_cite_is_listed"
    ]
   },
   {
@@ -127,6 +128,63 @@
     "tests/test_v10_skill_links.py"
    ],
    "expect_failed": [
+    "test_the_committed_crossref_is_the_generated_one"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "V10 step 3, review of 851115e4 (S2): a mapped spec's code that its Agent OS skill does not cite goes unlisted",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_catalog.py",
+     "old": "            if uncovered != _SKILL_KEY_UNCOVERED.get(s.key, ()):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_code_of_a_mapped_spec_that_its_skill_does_not_cite_is_listed"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "V10 step 3, review of 851115e4 (S1): a reason for no skill_key is no longer checked against the code",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_catalog.py",
+     "old": "            out += _reason_findings(s, skills, shares)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_a_reason_must_say_what_the_code_says"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "V10 step 3, review of 851115e4 (B1): a gate unit is linked to a model-instruction-only skill (it rises once evidence is fresh)",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/skills.py",
+     "old": "    'omni_prod.skill_units.blocks_empty.probe:probe': _CAP.format('empty_state_design'),\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/agent_os/skills.py",
+     "old": "    'contrast_test': ('omni_prod.skill_units.a11y_contrast.probe:probe',),\n",
+     "new": "    'contrast_test': ('omni_prod.skill_units.a11y_contrast.probe:probe',),\n    'empty_state_design': ('omni_prod.skill_units.blocks_empty.probe:probe',),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_no_link_moves_a_status",
     "test_the_committed_crossref_is_the_generated_one"
    ]
   }

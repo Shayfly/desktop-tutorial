@@ -14,25 +14,25 @@
 | `questions.select` | `smart_question_generation` | IMPLEMENTED |  |
 | `answers.merge` | `safe_default_selection` | IMPLEMENTED |  |
 | `ambiguity.resolve` | `ambiguity_detection` | IMPLEMENTED |  |
-| `contradiction.detect` | — | — | no Agent OS skill does this; its code (discovery.contradictions) is named by none |
+| `contradiction.detect` | — | — | its code (discovery.contradictions) is cited by no Agent OS skill |
 | `preferences.delegate` | `safe_default_selection` | IMPLEMENTED |  |
-| `references.ingest` | — | — | no Agent OS skill does this, and neither list has code |
-| `brief.summarize` | — | — | no Agent OS skill does this; its code (discovery.summary) is named by none |
+| `references.ingest` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `brief.summarize` | — | — | its code (discovery.summary) is cited by no Agent OS skill |
 | `acceptance.define` | `acceptance_criteria_generation` | IMPLEMENTED |  |
-| `brief.revise` | — | — | no Agent OS skill does this; its code (brief_repository.PostgresBriefRepository.save) is named by none |
-| `approval.bind` | — | — | no Agent OS skill does this; its code (brief_repository.PostgresBriefRepository.create_approval, job_repository.PostgresBuildRepository.claim_contract_build) is named by none |
-| `approval.validate` | — | — | no Agent OS skill does this; its code (build_contract.BuildContract.verify_fingerprint) is named by none |
-| `approval.invalidate` | — | — | no Agent OS skill does this; its code (brief_repository.PostgresBriefRepository.consume) is named by none |
+| `brief.revise` | — | — | its code (brief_repository.PostgresBriefRepository.save) is cited by no Agent OS skill |
+| `approval.bind` | — | — | its code (brief_repository.PostgresBriefRepository.create_approval, job_repository.PostgresBuildRepository.claim_contract_build) is cited by no Agent OS skill |
+| `approval.validate` | — | — | its code (build_contract.BuildContract.verify_fingerprint) is cited by no Agent OS skill |
+| `approval.invalidate` | — | — | its code (brief_repository.PostgresBriefRepository.consume) is cited by no Agent OS skill |
 | `scope.diff` | — | — | nearest scope_detection shares no code: this spec cites no code; scope_detection cites discovery.detection_text, product_architect.ProductArchitect |
-| `change.classify` | — | — | no Agent OS skill does this; its code (autonomous_agents.ChangeClassifierAgent) is named by none |
-| `brand.profile` | — | — | no Agent OS skill does this, and neither list has code |
+| `change.classify` | — | — | its code (autonomous_agents.ChangeClassifierAgent) is cited by no Agent OS skill |
+| `brand.profile` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `palette.propose` | `design_token_generation` | IMPLEMENTED |  |
 | `typography.select` | `design_system_generation` | IMPLEMENTED |  |
 | `design.tokens` | `design_token_generation` | IMPLEMENTED |  |
 | `screen.plan` | `wireframe_generation` | NOT_IMPLEMENTED |  |
 | `states.define` | `empty_state_design` | IMPLEMENTED |  |
 | `responsive.verify` | — | — | nearest responsive_test shares no code: this spec cites no code; responsive_test cites visual_qa.VisualQAExecutor |
-| `visual.compare` | — | — | no Agent OS skill does this, and neither list has code |
+| `visual.compare` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `accessibility.check` | — | — | nearest contrast_test shares no code: this spec cites no code; contrast_test cites visual_qa.VisualQAExecutor, skill_units.a11y_contrast.probe.probe |
 | `locale.verify` | `hebrew_localization` | IMPLEMENTED |  |
 | `capabilities.resolve` | — | — | nearest capability_closure shares no code: this spec cites capability_planner.CapabilityPlanner; capability_closure cites agent_os.resolver.resolve |
@@ -42,14 +42,14 @@
 | `data.schema` | — | — | nearest data_model_design shares no code: this spec cites no code; data_model_design cites autonomous_agents.ArchitectAgent, skills_runtime.DATA_MODEL |
 | `tasks.graph` | — | — | nearest task_decomposition shares no code: this spec cites no code; task_decomposition cites agent_os.runtime.AgentRuntime |
 | `risk.classify` | `risk_identification` | NOT_IMPLEMENTED |  |
-| `repository.inspect` | — | — | no Agent OS skill does this; its code (workspace.PostgresProjectWorkspace) is named by none |
-| `context.select` | — | — | no Agent OS skill does this, and neither list has code |
+| `repository.inspect` | — | — | shares code with artifact_commit, rollback_point_create, version_create, which do other work |
+| `context.select` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `code.generate` | `file_create` | IMPLEMENTED |  |
 | `code.patch` | `file_modify` | IMPLEMENTED |  |
 | `frontend.build` | `page_generation` | IMPLEMENTED |  |
 | `backend.build` | `api_endpoint_generation` | IMPLEMENTED |  |
 | `dependencies.lock` | `dependency_add` | IMPLEMENTED |  |
-| `diff.review` | — | — | no Agent OS skill does this; its code (product_review.ProductReviewExecutor) is named by none |
+| `diff.review` | — | — | shares code with xss_check, which do other work |
 | `migration.create` | `migration_generation` | NOT_IMPLEMENTED |  |
 | `migration.verify` | — | — | nearest migration_validation shares no code: this spec cites no code; migration_validation cites migrate.main, path.infra/staging/verify_neon_bootstrap.py |
 | `data.constraints` | `data_integrity_validation` | IMPLEMENTED |  |
@@ -57,41 +57,41 @@
 | `data.backup` | — | — | nearest database_backup shares no code: this spec cites no code; database_backup cites backup.upload, path..github/workflows/backup-restore.yml |
 | `data.restore` | — | — | nearest restore_database shares no code: this spec cites no code; restore_database cites path..github/workflows/backup-restore.yml |
 | `tenant.isolation.verify` | — | — | nearest data_isolation shares no code: this spec cites no code; data_isolation cites preview_runtime.project_data_dir |
-| `auth.configure` | — | — | no Agent OS skill does this, and neither list has code |
+| `auth.configure` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `authorization.verify` | `authorization_enforcement` | NOT_IMPLEMENTED |  |
-| `secrets.resolve` | — | — | no Agent OS skill does this, and neither list has code |
+| `secrets.resolve` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `integration.configure` | `api_connector_generation` | NOT_IMPLEMENTED |  |
 | `integration.probe` | — | — | nearest integration_health_check shares no code: this spec cites model_probe.probe; integration_health_check cites no code |
 | `webhook.verify` | `webhook_receiver` | NOT_IMPLEMENTED |  |
-| `connection.revoke` | — | — | no Agent OS skill does this, and neither list has code |
+| `connection.revoke` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `binding.validate` | `credential_validation` | NOT_IMPLEMENTED |  |
-| `sandbox.prepare` | — | — | no Agent OS skill does this; its code (sandbox.build_docker_command) is named by none |
+| `sandbox.prepare` | — | — | its code (sandbox.build_docker_command) is cited by no Agent OS skill |
 | `app.start` | `page_load_test` | UNIT_TESTED |  |
 | `runtime.readiness` | `preview_prepare` | IMPLEMENTED |  |
-| `task.checkpoint` | — | — | no Agent OS skill does this, and neither list has code |
+| `task.checkpoint` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `task.resume` | — | — | nearest job_resume shares no code: this spec cites no code; job_resume cites maintenance.recover_lost_running, build_checkpoint.CheckpointWriter |
 | `task.cancel` | `job_cancel` | IMPLEMENTED |  |
 | `operation.deduplicate` | — | — | nearest idempotency shares no code: this spec cites job_repository.PostgresBuildRepository.claim_contract_build; idempotency cites no code |
-| `effects.compensate` | — | — | no Agent OS skill does this; its code (maintenance.run_once) is named by none |
-| `resources.cleanup` | — | — | no Agent OS skill does this; its code (sandbox.sweep_stale_containers, maintenance.run_once) is named by none |
+| `effects.compensate` | — | — | its code (maintenance.run_once) is cited by no Agent OS skill |
+| `resources.cleanup` | — | — | its code (sandbox.sweep_stale_containers, maintenance.run_once) is cited by no Agent OS skill |
 | `tests.plan` | — | — | nearest unit_test_generation shares no code: this spec cites autonomous_agents.ArchitectAgent; unit_test_generation cites autonomous_agents.GeneratorAgent, skills_runtime.TEST_DESIGN |
 | `tests.run` | `unit_test_execution` | UNIT_TESTED |  |
 | `api.behavior.verify` | `behavioral_acceptance_test` | IMPLEMENTED |  |
 | `browser.flow.verify` | `browser_acceptance_test` | IMPLEMENTED |  |
-| `visual.inspect` | — | — | no Agent OS skill does this, and neither list has code |
-| `security.negative_test` | — | — | no Agent OS skill does this; its code (security_testing.hostile_repository_scan) is named by none |
+| `visual.inspect` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `security.negative_test` | — | — | shares code with secret_detection, which do other work |
 | `failure.reproduce` | — | — | nearest failure_classification shares no code: this spec cites no code; failure_classification cites attempt_ledger.classify_execution |
 | `repair.patch` | `minimal_patch_generation` | UNIT_TESTED |  |
 | `regression.verify` | — | — | nearest regression_test shares no code: this spec cites remote_sandbox.RemoteSandboxRepositoryExecutor; regression_test cites agent_os.meta.regression_guardian |
 | `artifact.commit` | `artifact_commit` | REAL_SERVER_VERIFIED |  |
 | `version.restore` | — | — | nearest restore_project shares no code: this spec cites spec_repository.restore_version_with_spec; restore_project cites backup.verify |
 | `preview.verify` | — | — | nearest preview_health_check shares no code: this spec cites preview_repository.PostgresPreviewRepository; preview_health_check cites preview_runtime.wait_until_healthy |
-| `project.export` | — | — | no Agent OS skill does this; its code (storage.S3ArtifactStore) is named by none |
+| `project.export` | — | — | its code (storage.S3ArtifactStore) is cited by no Agent OS skill |
 | `release.prepare` | `release_candidate_validation` | NOT_IMPLEMENTED |  |
 | `deployment.publish` | `production_deploy` | NOT_IMPLEMENTED |  |
 | `deployment.verify` | — | — | nearest deployment_verification shares no code: this spec cites no code; deployment_verification cites postdeploy_checks.main |
 | `deployment.rollback` | — | — | nearest deployment_rollback shares no code: this spec cites no code; deployment_rollback cites path.STATUS.md |
-| `handover.generate` | — | — | no Agent OS skill does this, and neither list has code |
+| `handover.generate` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `cost.quote` | `build_quote` | IMPLEMENTED |  |
 | `budget.reserve` | `credit_reservation` | IMPLEMENTED |  |
 | `usage.record` | — | — | nearest usage_metering shares no code: this spec cites routed_gateway.RoutedModelGateway; usage_metering cites attempt_ledger.metered_cost |
@@ -100,14 +100,14 @@
 | `budget.settle` | — | — | nearest credit_settlement shares no code: this spec cites subscription_store.PostgresSubscriptionService; credit_settlement cites worker_tasks.resolve_m5_billing |
 | `margin.calculate` | — | — | nearest margin_calculation shares no code: this spec cites no code; margin_calculation cites economics_report.compute |
 | `budget.guard` | — | — | nearest budget_guard shares no code: this spec cites routed_gateway.RoutedModelGateway, qa_budget.authorize_qa_build; budget_guard cites model_policy.authorize_model_call |
-| `assets.plan` | — | — | no Agent OS skill does this, and neither list has code |
+| `assets.plan` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `image.generate` | `text_to_image` | BLOCKED |  |
 | `image.edit` | `image_edit` | NOT_IMPLEMENTED |  |
 | `image.cutout` | `background_remove` | NOT_IMPLEMENTED |  |
 | `asset.inspect` | — | — | nearest image_quality_check shares no code: this spec cites no code; image_quality_check cites providers.image_provider.sniff_image |
 | `consistency.verify` | `brand_consistency` | NOT_IMPLEMENTED |  |
-| `asset.store` | — | — | no Agent OS skill does this, and neither list has code |
-| `provenance.record` | — | — | no Agent OS skill does this, and neither list has code |
+| `asset.store` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `provenance.record` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `script.write` | `script_generation` | NOT_IMPLEMENTED |  |
 | `storyboard.create` | `storyboard_generation` | NOT_IMPLEMENTED |  |
 | `shots.plan` | `shot_list_generation` | NOT_IMPLEMENTED |  |
@@ -119,31 +119,31 @@
 | `timeline.compose` | `video_composition` | NOT_IMPLEMENTED |  |
 | `media.render` | `video_render` | NOT_IMPLEMENTED |  |
 | `media.verify` | `video_quality_check` | NOT_IMPLEMENTED |  |
-| `media.export` | — | — | no Agent OS skill does this, and neither list has code |
+| `media.export` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `game.rules` | `genre_rules` | NOT_IMPLEMENTED |  |
-| `engine.select` | — | — | no Agent OS skill does this, and neither list has code |
-| `scene.build` | — | — | no Agent OS skill does this, and neither list has code |
+| `engine.select` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `scene.build` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `controls.bind` | `player_input` | NOT_IMPLEMENTED |  |
 | `physics.configure` | `physics_2d` | NOT_IMPLEMENTED |  |
 | `levels.generate` | `level_system` | NOT_IMPLEMENTED |  |
 | `save.load` | `save_system` | NOT_IMPLEMENTED |  |
 | `game.playtest` | `gameplay_test` | NOT_IMPLEMENTED |  |
-| `multiplayer.sync` | — | — | no Agent OS skill does this, and neither list has code |
-| `game.performance` | — | — | no Agent OS skill does this, and neither list has code |
+| `multiplayer.sync` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `game.performance` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `trigger.configure` | `trigger_definition` | NOT_IMPLEMENTED |  |
-| `workflow.execute` | — | — | no Agent OS skill does this, and neither list has code |
+| `workflow.execute` | — | — | this spec has no code, and no Agent OS skill was matched to it |
 | `schedule.configure` | `schedule_definition` | NOT_IMPLEMENTED |  |
 | `connector.invoke` | `api_connector_generation` | NOT_IMPLEMENTED |  |
 | `automation.replay` | `workflow_audit` | NOT_IMPLEMENTED |  |
-| `agent.configure` | — | — | no Agent OS skill does this, and neither list has code |
-| `memory.configure` | — | — | no Agent OS skill does this, and neither list has code |
-| `agent.evaluate` | — | — | no Agent OS skill does this, and neither list has code |
-| `skill.propose` | — | — | no Agent OS skill does this, and neither list has code |
-| `skill.implement` | — | — | no Agent OS skill does this, and neither list has code |
-| `skill.evaluate` | — | — | no Agent OS skill does this, and neither list has code |
-| `verification.refresh` | — | — | no Agent OS skill does this, and neither list has code |
-| `readiness.audit` | — | — | no Agent OS skill does this, and neither list has code |
-| `registry.audit` | — | — | no Agent OS skill does this; its code (registry_audit.audit) is named by none |
+| `agent.configure` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `memory.configure` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `agent.evaluate` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `skill.propose` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `skill.implement` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `skill.evaluate` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `verification.refresh` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `readiness.audit` | — | — | this spec has no code, and no Agent OS skill was matched to it |
+| `registry.audit` | — | — | its code (registry_audit.audit) is cited by no Agent OS skill |
 | `provider.benchmark` | — | — | nearest provider_quality_compare shares no code: this spec cites model_probe.probe; provider_quality_compare cites routed_gateway.RoutedModelGateway |
 
 ## Runtime prompt skills and gate units (57)
@@ -183,11 +183,11 @@ Linked through an Agent OS `implementation_location` only where the link moves n
 | `omni_prod.skill_units.a11y_focus.probe:probe` | — | the nearest Agent OS skill, focus_order_test, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |
 | `omni_prod.skill_units.a11y_heading_order.probe:probe` | — | the nearest Agent OS skill, semantic_html_test, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |
 | `omni_prod.skill_units.a11y_labels.probe:probe` | `label_test` |  |
-| `omni_prod.skill_units.blocks_empty.probe:probe` | `empty_state_design` |  |
+| `omni_prod.skill_units.blocks_empty.probe:probe` | — | the nearest Agent OS skill, empty_state_design, is model instruction only: a platform check lifts that cap and, once its live evidence is fresh, it would rise to REAL_SERVER_VERIFIED (the review of 851115e4) |
 | `omni_prod.skill_units.brand_name.probe:probe` | — | the nearest Agent OS skill, brand_consistency, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |
 | `omni_prod.skill_units.copy_filler.probe:probe` | — | the nearest Agent OS skill, translation_validation, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |
 | `omni_prod.skill_units.copy_placeholder.probe:probe` | — | the nearest Agent OS skill, missing_translation_detection, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |
-| `omni_prod.skill_units.design_minimum.probe:probe` | `design_system_generation` |  |
+| `omni_prod.skill_units.design_minimum.probe:probe` | — | the nearest Agent OS skill, design_system_generation, is model instruction only: a platform check lifts that cap and, once its live evidence is fresh, it would rise to REAL_SERVER_VERIFIED (the review of 851115e4) |
 | `omni_prod.skill_units.he_gender.probe:probe` | — | the nearest Agent OS skill, translation_validation, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |
 | `omni_prod.skill_units.he_grammar.probe:probe` | — | the nearest Agent OS skill, translation_validation, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |
 | `omni_prod.skill_units.he_translationese.probe:probe` | — | the nearest Agent OS skill, translation_validation, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |

@@ -42,6 +42,22 @@ class CatalogSkillKey(unittest.TestCase):
         self.assertIn('intent.parse: a skill_key and a reason for having none', C.skill_key_findings(catalog=(bad,)))
 
 
+    def test_a_reason_must_say_what_the_code_says(self):
+        # the review of 851115e4 (S1): security.negative_test shares code with secret_detection
+        bad = replace(C.BY_KEY['security.negative_test'], skill_key_reason='this spec has no code, and no Agent OS skill was matched to it')
+        self.assertIn('security.negative_test: says it has no code', C.skill_key_findings(catalog=(bad,)))
+        bad = replace(C.BY_KEY['brief.summarize'], skill_key_reason='shares code with xss_check, which do other work')
+        self.assertTrue(any(f.startswith('brief.summarize: shares code with []') for f in C.skill_key_findings(catalog=(bad,))))
+
+    def test_code_of_a_mapped_spec_that_its_skill_does_not_cite_is_listed(self):
+        # the review of 851115e4 (S2): a partial overlap is a match only with the rest listed
+        bad = replace(C.BY_KEY['intent.parse'], implementation=C.BY_KEY['intent.parse'].implementation + ('omni_prod.x:y',))
+        self.assertTrue(any(f.startswith("intent.parse: code ('omni_prod.x:y',) not cited")
+                            for f in C.skill_key_findings(catalog=(bad,))))
+        self.assertEqual(sorted(C._SKILL_KEY_UNCOVERED), ['ambiguity.resolve', 'budget.reserve', 'cost.quote',
+                                                          'data.persistence.verify'])
+
+
 class RuntimeLinks(unittest.TestCase):
     def test_every_runtime_skill_and_unit_is_linked_or_unlinked(self):
         cited = {sym for s in S.SKILLS for sym in s.implementation_location}
@@ -58,11 +74,21 @@ class RuntimeLinks(unittest.TestCase):
         self.assertLessEqual({sym for v in S.LINKS.values() for sym in v}, set(AU.runtime_skill_symbols()))
 
     def test_no_link_moves_a_status(self):
+        # today, and again with every live evidence fresh (the review of 851115e4: a platform check lifts the
+        # "model instruction only" cap, and the move shows only once the evidence is refreshed)
+        from unittest import mock
         lock = load_lock()
+
+        def both(record):
+            now = AU.status_of(record, lock)
+            with mock.patch.object(AU, 'freshness', lambda ev, files, lk: ('fresh', [])):
+                fresh = AU.status_of(record, lock)
+            return now['status'], now.get('last_verified_at'), fresh['status'], fresh.get('last_verified_at')
+
         for key, links in S.LINKS.items():
             s = S.BY_KEY[key]
             without = replace(s, implementation_location=tuple(i for i in s.implementation_location if i not in links))
-            self.assertEqual(AU.status_of(s, lock)['status'], AU.status_of(without, lock)['status'], key)
+            self.assertEqual(both(s), both(without), key)
 
 
 class CrossReference(unittest.TestCase):

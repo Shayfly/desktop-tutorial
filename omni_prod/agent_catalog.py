@@ -261,6 +261,16 @@ CATALOG = tuple(AgentRole(r.key, r.family, r.name, r.responsibility, r.skills, r
 BY_KEY = {role.key: role for role in CATALOG}
 
 
+def same_symbol(a: str, b: str) -> bool:
+    """One code symbol names the other: equal, or one is an attribute of the other (`mod:Cls` and `mod:Cls.method`)."""
+    return a == b or a.startswith(b + '.') or b.startswith(a + '.')
+
+
+def shares_code(a, b) -> bool:
+    """Two implementation lists share a code symbol. The one definition both catalogs use (the review of 851115e4)."""
+    return any(same_symbol(x, y) for x in a for y in b)
+
+
 def agent_key_findings(catalog=None, agent_keys=None, bound=None, other_sharers=None) -> list[str]:
     """Why a role's `agent_keys` would be wrong; empty when right. Imports lazily: this module stays light."""
     if agent_keys is None:
@@ -277,8 +287,7 @@ def agent_key_findings(catalog=None, agent_keys=None, bound=None, other_sharers=
     out += [f'{r}: reason for {k}, which is not an Agent OS agent' for r, ks in sorted(others.items())
             for k in sorted(ks) if k not in agent_keys]
 
-    def shares(role_impl, agent_impl):
-        return any(a == b or a.startswith(b + '.') or b.startswith(a + '.') for a in agent_impl for b in role_impl)
+    shares = shares_code
 
     for r in (CATALOG if catalog is None else catalog):
         for k in r.agent_keys:

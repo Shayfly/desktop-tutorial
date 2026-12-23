@@ -291,16 +291,19 @@ LINKS: dict[str, tuple[str, ...]] = {
     'server_error_handling': ('omni_prod.skills_runtime:ERROR_RESILIENCE',),
     'label_test': ('omni_prod.skills_runtime:ACCESSIBILITY', 'omni_prod.skill_units.a11y_alt_text.probe:probe', 'omni_prod.skill_units.a11y_labels.probe:probe'),
     'contrast_test': ('omni_prod.skill_units.a11y_contrast.probe:probe',),
-    'design_system_generation': ('omni_prod.skills_runtime:VISUAL_HIERARCHY', 'omni_prod.skills_runtime:VISUAL_CONSISTENCY', 'omni_prod.skill_units.design_minimum.probe:probe'),
+    'design_system_generation': ('omni_prod.skills_runtime:VISUAL_HIERARCHY', 'omni_prod.skills_runtime:VISUAL_CONSISTENCY'),
     'rtl_design': ('omni_prod.skills_runtime:HEBREW_TYPOGRAPHY',),
     'design_token_generation': ('omni_prod.skills_runtime:COLOR_THEORY',),
-    'empty_state_design': ('omni_prod.skill_units.blocks_empty.probe:probe',),
     'copyright_risk_detection': ('omni_prod.skill_units.rights_font_source.probe:probe', 'omni_prod.skill_units.rights_image_source.probe:probe', 'omni_prod.skill_units.rights_media_source.probe:probe'),
 }
 _MOVES = 'the nearest Agent OS skill, {}, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9)'
 _STALE = ('the nearest Agent OS skill, secret_detection, is REAL_SERVER_VERIFIED: one more implementation file makes its '
           'live evidence stale and it would drop to UNIT_TESTED')
+_CAP = ('the nearest Agent OS skill, {}, is model instruction only: a platform check lifts that cap and, once its '
+        'live evidence is fresh, it would rise to REAL_SERVER_VERIFIED (the review of 851115e4)')
 UNLINKED: dict[str, str] = {
+    'omni_prod.skill_units.design_minimum.probe:probe': _CAP.format('design_system_generation'),
+    'omni_prod.skill_units.blocks_empty.probe:probe': _CAP.format('empty_state_design'),
     'omni_prod.skills_runtime:PERFORMANCE_BASICS': _MOVES.format('frontend_performance_test'),
     'omni_prod.skills_runtime:COPY_QUALITY': _MOVES.format('translation_validation'),
     'omni_prod.skills_runtime:LANDING_CONVERSION': _MOVES.format('conversion_metric'),

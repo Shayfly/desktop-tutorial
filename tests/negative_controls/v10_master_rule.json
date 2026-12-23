@@ -89,7 +89,8 @@
    "expect_failed": [
     "test_no_master_word_is_above_the_rule",
     "test_the_auditor_fails_on_master_inflation",
-    "test_a_word_above_the_rule_is_inflation"
+    "test_a_word_above_the_rule_is_inflation",
+    "test_a_held_raise_is_below_the_rule"
    ]
   },
   {

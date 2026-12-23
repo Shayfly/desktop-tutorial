@@ -59,8 +59,16 @@ class MasterRule(unittest.TestCase):
                       AU.master_findings(RESULT, masters)['problems'])
 
     def test_a_held_raise_is_below_the_rule(self):
-        for line in FINDINGS['held']:
-            self.assertIn('raise held', line)
+        # recomputed here, not read from the text the function writes (the review of 851115e4)
+        skills, agents = _masters()
+        words = {**{a.key: a.status.value for a in agents.all()}, **{k.key: k.status.value for k in skills.all()}}
+        agent = {r['agent_key']: r['status'] for r in RESULT['agents']}
+        skill = {r['skill_key']: r['status'] for r in RESULT['skills']}
+        aliases = {**{k: [agent[a] for a in v[0]] for k, v in A.MASTER_AGENT_ALIASES.items()},
+                   **{k: [skill[a] for a in v] for k, v in S.MASTER_SKILL_ALIASES.items()}}
+        below = sorted(k for k, st in aliases.items() if AU.MASTER_RANK[words[k]] < AU.MASTER_RANK[AU.master_word(st)])
+        self.assertEqual(sorted(line.split(':')[0] for line in FINDINGS['held']), below)
+        self.assertTrue(below)
 
     def test_the_build_path_reads_the_same_versions(self):
         skills, agents = _masters()

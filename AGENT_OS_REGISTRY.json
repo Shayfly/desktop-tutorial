@@ -1997,19 +1997,15 @@
    "implementation_location": [
     "omni_prod.skills_runtime:VISUAL_DESIGN",
     "omni_prod.skills_runtime:VISUAL_HIERARCHY",
-    "omni_prod.skills_runtime:VISUAL_CONSISTENCY",
-    "omni_prod.skill_units.design_minimum.probe:probe"
+    "omni_prod.skills_runtime:VISUAL_CONSISTENCY"
    ],
    "gap": "instruction + CSS heuristic",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/skill_units/design_minimum/probe.py, omni_prod/skills_runtime.py",
+   "why": "model instruction only; no platform check verifies the result",
    "evidence": [],
-   "stale_evidence": [
-    "postdeploy-checks run 37961193099"
-   ],
-   "last_verified_at": "2026-10-09T16:43Z",
-   "last_verified_commit": "039574f"
+   "last_verified_at": null,
+   "last_verified_commit": null
   },
   {
    "skill_key": "design_token_generation",
@@ -2076,19 +2072,15 @@
    "primary_agent": "ux_ui_design_agent",
    "verifier_agent": "qa_agent",
    "implementation_location": [
-    "omni_prod.skills_runtime:UI_STATES",
-    "omni_prod.skill_units.blocks_empty.probe:probe"
+    "omni_prod.skills_runtime:UI_STATES"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/skill_units/blocks_empty/probe.py, omni_prod/skills_runtime.py",
+   "why": "model instruction only; no platform check verifies the result",
    "evidence": [],
-   "stale_evidence": [
-    "postdeploy-checks run 37961193099"
-   ],
-   "last_verified_at": "2026-10-09T16:43Z",
-   "last_verified_commit": "039574f"
+   "last_verified_at": null,
+   "last_verified_commit": null
   },
   {
    "skill_key": "error_state_design",

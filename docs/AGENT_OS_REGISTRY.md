@@ -119,12 +119,12 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | `user_flow_design` | UX/UI | **NOT_IMPLEMENTED** | ux_ui_design_agent | no implementation | not implemented |
 | `wireframe_generation` | UX/UI | **NOT_IMPLEMENTED** | ux_ui_design_agent | no implementation | not implemented |
 | `responsive_layout` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | model instruction only; no platform check verifies the result |  |
-| `design_system_generation` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | real-server evidence is stale; code changed since: omni_prod/skill_units/design_minimum/probe.py, omni_prod/skills_runtime.py | instruction + CSS heuristic |
+| `design_system_generation` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | model instruction only; no platform check verifies the result | instruction + CSS heuristic |
 | `design_token_generation` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | model instruction only; no platform check verifies the result |  |
 | `component_selection` | UX/UI | **NOT_IMPLEMENTED** | ux_ui_design_agent | no implementation | not implemented |
 | `form_design` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | model instruction only; no platform check verifies the result |  |
 | `navigation_design` | UX/UI | **NOT_IMPLEMENTED** | ux_ui_design_agent | no implementation | not implemented |
-| `empty_state_design` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | real-server evidence is stale; code changed since: omni_prod/skill_units/blocks_empty/probe.py, omni_prod/skills_runtime.py |  |
+| `empty_state_design` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | model instruction only; no platform check verifies the result |  |
 | `error_state_design` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | model instruction only; no platform check verifies the result |  |
 | `loading_state_design` | UX/UI | **IMPLEMENTED** | ux_ui_design_agent | model instruction only; no platform check verifies the result |  |
 | `mobile_layout` | UX/UI | **NOT_IMPLEMENTED** | ux_ui_design_agent | no implementation | not implemented |
