@@ -928,13 +928,13 @@ NAMED_THING = {
 
 # A dish named by its FORM (a kebab, a patty, a burger, a roast, a steak, a sausage, a schnitzel, a shawarma) is as the customer's menu says: the ban on meat is lifted
 # (main's rule, kept). It stays ONLY when the word right after the form word (a leading "ה" allowed) is a WHOLE word of a closed list of unambiguous materials:
-# fish and fish names, vegan, vegetarian, soy, tofu, seitan, cauliflower, lentils, chickpeas ("קבב דגים", "קציצת דג", "ההמבורגר הטבעוני", "סטייק טונה"). A dish named
+# fish and fish names, vegan, vegetarian, soy, tofu, seitan, cauliflower, lentils ("קבב דגים", "קציצת דג", "ההמבורגר הטבעוני", "סטייק טונה"). A dish named
 # after anything else ("המבורגר הדגל", "שווארמה צלחת חומוס", "קבב תבשיל עדשים", "סטייק רוטב פטריות") behaves exactly as on main, and a title that names an animal or a cut
 # ("קבב דגים וכבש") is meat whatever else it says.
 _FORM_WORDS = {'meat': r'קציצ|המבורגר|בורגר|שווארמה|קבב|צלי|סטייק|נקניק', 'poultry': r'שניצל'}
 _ANIMAL_OR_CUT = re.compile(r'בקר|טלה|כבש|עגל|אנגוס|אסאדו|אנטריקוט|פרגית|כתף|עוף|הודו|בשר|כבד|צלע|אווז|ברווז|חזיר')
 _CLOSED_MATERIAL = re.compile(r'דג|דגים|דגי|טונה|סלמון|לוקוס|לברק|דניס|אמנון|מושט|מוסר|בורי|בקלה|פורל|קרפיון|סרדין|הרינג|טבעוני|טבעונית|טבעוניים|טבעוניות|'
-                              r'צמחוני|צמחונית|צמחוניים|צמחוניות|סויה|סוייה|טופו|סייטן|כרובית|עדשים|חומוס')
+                              r'צמחוני|צמחונית|צמחוניים|צמחוניות|סויה|סוייה|טופו|סייטן|כרובית|עדשים')
 
 
 def _made_of_another_material(thing: str, title: str) -> bool:
