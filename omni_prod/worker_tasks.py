@@ -1842,8 +1842,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from . import codegen_tools                 # OMNI_CODEGEN_TOOLS, off by default: the writer runs its product before the gates
         codegen_tools.install(engine, request=request, gateway=gateway, control=control, prompt=build_prompt,
                               earlier=build_checkpoint.codegen_tools_of(claim),
-                              security_scan=security_fn,
-                              plan_governed=bool(agent_recorder is not None and getattr(agent_recorder, 'enforce', False)))
+                              security_scan=security_fn)
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
         resume = None
@@ -1875,6 +1874,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             logging.getLogger(__name__).info('BUILD_RESUMED build=%s from %s', build_id, build_checkpoint.label(recorded))
             if not same_code:
                 resume = dataclasses.replace(resume, verify_again=True)
+            if resume.draft:
+                codegen_tools.interrupted(engine)
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)
         else:
@@ -2335,8 +2336,8 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                     photo, note, defaulted = None, 'the owner rejected the hero preview of this picture: none was sent and no hero was made', None
                 else:
                     ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
-            from . import game_look                              # the look the customer's own words ask for, for every picture of this game; none asked: the pictures of today
-            asked = game_look.asked(request.get('prompt') or '')
+            from . import game_look_choice                       # the look the customer approved in the summary (no such line: the look their words ask for), for every picture of this game
+            asked = game_look_choice.of_request(request.get('prompt') or '')
             look_notes = [asked.note]
             if ready is not None:
                 from .game_hero_preview import other_look_note
@@ -2355,7 +2356,8 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
             provider = build_image_provider(os.environ, journal=journal, artifact_store=store)
             if provider is None:
                 raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
-            art_plan = GA.ArtPlan(provider=provider, translate=gateway_translator(gateway), photo=photo,
+            wins = game_look_choice.last_line_of_request(request.get('prompt') or '')          # words of another look that stayed in the request do not decide
+            art_plan = GA.ArtPlan(provider=game_look_choice.closing(provider, wins), translate=gateway_translator(gateway, game_look_choice.translator_rule(wins)), photo=photo,
                                   consent=GA.consent_text(request.get('user_id')) if photo else None,
                                   video=GV.open_studio(build_id, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,

@@ -89,8 +89,17 @@ CLIPS = (         # role, picture (first and last frame), seconds, ratio, descri
     ('street-loop', 'street', 8, '16:9', 'The street is alive: steam rises from the stalls, the flag waves in the wind, the traffic light changes, the reflections on the wet '
                                          'asphalt shimmer, people walk past far in the back. The floor in front stays empty. The camera is locked and does not move.'),
 )
-VIOLENT = ('hero-combo', 'rival-fall')
-ENDS_ELSEWHERE = ('rival-fall',)         # no last frame: every other clip ends on the picture it began with
+STRIKE_PICTURES = ('hero', 'rival')
+# `what` = strike-fall (the owner 2026-12-23, from a phone): the hero's strike and the rival's fall at 16:9, asked as the game asks them (game_motion.motion_prompt, the first
+# frame cut and set on the green like the game's own, game_motion._on_green) and cut by the game's own cutter (game_motion.make_motion); the page shows the clip, the strip
+# in motion and the report, or the refusal and its reason.
+WHATS = ('sample', 'strike-fall')
+STRIKE_CLIPS = (      # role, picture, seconds, ratio, (motion, in_place, who, kind)
+    ('hero-strike', 'hero', 3, '16:9', ('strike-a', False, 'an athletic man of about 30, a worn dark blue sleeveless jacket, black trousers with a copper stripe, hands wrapped in white cloth', 'hero')),
+    ('rival-fall', 'rival', 3, '16:9', ('fall', False, 'a very large heavy man of about 45, a shaved head, a dark red leather vest, grey work trousers', 'enemy')),
+)
+VIOLENT = ('hero-combo', 'rival-fall', 'hero-strike')
+ENDS_ELSEWHERE = ('rival-fall', 'hero-strike')         # no last frame: every other clip ends on the picture it began with
 
 
 def earlier_runs(env, urlopen=request.urlopen, *, workflow=WORKFLOW, paid_step=PAID_STEP) -> int:
@@ -144,15 +153,59 @@ def picture_requirement(name, look):
                                  constraints={'prompt': picture_prompt(name, look), 'aspect_ratio': PICTURES[name][0]})
 
 
-def plan_usd(images, resolution, look) -> Decimal:
+def plan_usd(images, resolution, look, pictures=None, clips=None) -> Decimal:
     """The quotes of everything this run may ask, before any call. An unknown price stops the run here."""
     total = Decimal('0')
-    for name in PICTURES:
+    for name in (pictures or PICTURES):
         quote = images.quote(picture_requirement(name, look))
         if unpriced(quote.pricing_version):
             raise SystemExit('REFUSED: the picture price is not configured; no call was made')
         total += quote.maximum_cost_usd
-    return total + sum((PRICES[resolution].usd_per_second * seconds + OVERHEAD_USD for _r, _p, seconds, _a, _d in CLIPS), Decimal('0'))
+    return total + sum((PRICES[resolution].usd_per_second * seconds + OVERHEAD_USD for _r, _p, seconds, _a, _d in (clips or CLIPS)), Decimal('0'))
+
+
+def strike_text(role, description, look) -> str:
+    """The game's own prompt for the motion, then the look of the sample (its style and what it keeps; the violent action line for a strike and a fall)."""
+    from omni_prod import game_motion as GM
+    motion, _in_place, who, kind = description
+    text = LOOKS[look]
+    return ' '.join(t for t in (GM.motion_prompt(who, kind, motion, 'action', 'a fighting game'), text['keep'], text['action']) if t)
+
+
+def first_on_green(drawn) -> tuple:
+    """The drawing of the sample on green, cut out and set on the green as the game sets its own first picture."""
+    from omni_prod import game_motion as GM
+    from omni_prod import game_studio_art as GA
+    return GM._on_green(GA.key_pose(drawn[0], drawn[0])), 'image/png'
+
+
+def cut_it(report, folder, role, description, data, clean) -> None:
+    """The game's own cutter on the clip as it came: the strip and its report, or the refusal and its reason (a refusal is a result, not a failure of the sample)."""
+    from omni_prod import game_motion as GM
+    motion, in_place, _who, _kind = description
+    try:
+        made = GM.make_motion(data, role=role.split('-')[0], motion=motion, loop=False, in_place=in_place)
+    except Exception as exc:        # noqa: BLE001 -- named in the page: this is what the owner came to see
+        report['cuts'].append({'role': role, 'motion': motion, 'refused': clean(f'{type(exc).__name__}: {exc}')[:600]})
+        return
+    (folder / f'{role}-strip.webp').write_bytes(made.strip)
+    report['cuts'].append({'role': role, 'motion': motion, 'strip': f'{role}-strip.webp', 'frames': made.frames, 'fps': made.fps, 'fw': made.fw, 'fh': made.fh, 'bytes': len(made.strip),
+                           'ax': made.ax, 'ref_h': made.ref_h, 'hit': made.hit, 'report': json.loads(json.dumps(made.report, default=str))})
+
+
+def cuts_page(report) -> str:
+    rows = []
+    for c in report.get('cuts', []):
+        clip = f'<video src="{c["role"]}.mp4" autoplay loop muted controls playsinline></video>'
+        if 'refused' in c:
+            rows.append(f'<h2>{html.escape(c["role"])} ({html.escape(c["motion"])})</h2>{clip}<p><b>REFUSED:</b> {html.escape(c["refused"])}</p>')
+            continue
+        rows.append(f'<h2>{html.escape(c["role"])} ({html.escape(c["motion"])})</h2>{clip}<p>{c["frames"]} frames, {c["fps"]}/s, {c["fw"]}x{c["fh"]}, {c["bytes"]} bytes</p>'
+                    f'<canvas data-strip="{c["strip"]}" data-frames="{c["frames"]}" data-fps="{c["fps"]}" data-fw="{c["fw"]}" data-fh="{c["fh"]}" style="background:#e6e6e6"></canvas>'
+                    f'<pre dir="ltr">{html.escape(json.dumps(c["report"], indent=1, ensure_ascii=False))}</pre>')
+    script = ('<script>for(const c of document.querySelectorAll("canvas[data-strip]")){const n=+c.dataset.frames,fw=+c.dataset.fw,fh=+c.dataset.fh,fps=+c.dataset.fps;c.width=fw;c.height=fh;'
+              'const im=new Image();im.onload=()=>{let i=0;setInterval(()=>{const x=c.getContext("2d");x.clearRect(0,0,fw,fh);x.drawImage(im,i*fw,0,fw,fh,0,0,fw,fh);i=(i+1)%n},1000/fps)};im.src=c.dataset.strip}</script>')
+    return ''.join(rows) + script
 
 
 def page(report) -> str:
@@ -166,7 +219,7 @@ def page(report) -> str:
     return ('<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + title + '</title>'
             '<style>body{font-family:sans-serif;margin:16px;background:#fff;color:#111}figure{margin:0 0 24px}video,img{max-width:100%;max-height:70vh}</style>'
             f'<h1>{title}</h1><p>הצעת מחיר: {report["spent_quoted_usd"]}$ (המחיר לא אומת מול גוגל)</p>{rows}'
-            + (f'<h2>לא נוצר</h2><ul>{failed}</ul>' if failed else '') + '</html>')
+            + (f'<h2>לא נוצר</h2><ul>{failed}</ul>' if failed else '') + (cuts_page(report) if report.get('cuts') is not None and report.get('what') == 'strike-fall' else '') + '</html>')
 
 
 def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, keyed=without_green, check=False) -> int:
@@ -174,6 +227,12 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
     # a phone adds a space after a word: spaces around the two texts do not matter, everything else is exact
     if (env.get('GOOGLE_VIDEO_SAMPLE_CONFIRM') or '').strip() != CONFIRM:
         raise SystemExit(f'REFUSED: the confirmation text is {CONFIRM!r}; no call was made')
+    what = (env.get('GOOGLE_VIDEO_SAMPLE_WHAT') or 'sample').strip()
+    if what not in WHATS:
+        raise SystemExit(f'REFUSED: what must be one of {list(WHATS)}, not {what!r}; no call was made')
+    strike = what == 'strike-fall'
+    pictures = STRIKE_PICTURES if strike else tuple(PICTURES)
+    clips = STRIKE_CLIPS if strike else CLIPS
     look = env.get('GOOGLE_VIDEO_SAMPLE_LOOK')
     if look not in LOOKS:
         raise SystemExit(f'REFUSED: the look must be one of {list(LOOKS)}, not {look!r}; no call was made')
@@ -190,15 +249,15 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
     cfg |= {'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1', 'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video'}
     inner = MemorySubmissionJournal()
     inner.durable = True            # for this one process: nothing is resumed after it ends (see the module text)
-    journal = GV.budget_journal(inner, build_id=BUILD, env=cfg, picture_cap=len(PICTURES), cap_usd=CAP_USD)
+    journal = GV.budget_journal(inner, build_id=BUILD, env=cfg, picture_cap=len(pictures), cap_usd=CAP_USD)
     store = MemoryArtifactStore()
     wait = {'sleep': sleep} if sleep else {}
     images = build_image_provider(cfg, journal=journal, artifact_store=store, urlopen=urlopen)
     if images is None:
         raise SystemExit('REFUSED: the Google picture provider is not configured; no call was made')
     studio = GV.open_studio(BUILD, env=cfg, journal=journal, artifact_store=store, urlopen=urlopen, **wait)
-    planned = plan_usd(images, studio.resolution, look)
-    out(f'planned ({look}): {len(PICTURES)} pictures and {len(CLIPS)} clips, {planned} USD quoted, cap {CAP_USD} USD')
+    planned = plan_usd(images, studio.resolution, look, pictures, clips)
+    out(f'planned ({look}, {what}): {len(pictures)} pictures and {len(clips)} clips, {planned} USD quoted, cap {CAP_USD} USD')
     if planned > CAP_USD:
         raise SystemExit(f'REFUSED: {planned} USD is over the {CAP_USD} USD cap; no call was made')
     if check:
@@ -209,7 +268,7 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         return redact(str(text).replace(key, '[KEY]'))
     folder = pathlib.Path(env.get('GOOGLE_VIDEO_SAMPLE_DIR') or 'google-video-sample')
     folder.mkdir(parents=True, exist_ok=True)
-    report = {'look': look, 'planned_usd': str(planned), 'cap_usd': str(CAP_USD), 'resolution': studio.resolution, 'video_price_verified': PRICES[studio.resolution].verified,
+    report = {'what': what, 'cuts': [], 'look': look, 'planned_usd': str(planned), 'cap_usd': str(CAP_USD), 'resolution': studio.resolution, 'video_price_verified': PRICES[studio.resolution].verified,
               'video_price_source': PRICES[studio.resolution].source, 'spent_quoted_usd': '0', 'files': [], 'failed': []}
 
     def save():
@@ -224,7 +283,7 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         save()
     save()
     drawn = {}
-    for name in PICTURES:
+    for name in pictures:
         try:
             payload = images.collect(images.submit(picture_requirement(name, look), idempotency_key=art_prefix(BUILD) + name)).payloads[0]
         except Exception as exc:        # noqa: BLE001 -- named in the report; the clips of this picture are not asked
@@ -235,15 +294,22 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         (folder / file).write_bytes(payload.data)
         report['files'].append({'name': name, 'file': file, 'note': 'drawing'})
         save()
-    for role, picture, seconds, ratio, description in CLIPS:
+    for role, picture, seconds, ratio, description in clips:
         if picture not in drawn:
             failed(role, f'not asked: its picture {picture} was not made')
             continue
+        first = drawn[picture]
+        if strike:
+            try:
+                first = first_on_green(drawn[picture])
+            except Exception as exc:        # noqa: BLE001 -- nothing was asked for this clip: its drawing cannot be cut out on the green
+                failed(role, f'not asked: the drawing cannot be set on the green: {type(exc).__name__}: {exc}')
+                continue
         started, tries, clip, came = time.monotonic(), 0, None, None
         while clip is None:
             tries += 1
             try:
-                clip = GV.make_clip(studio, role=role, first_frame=drawn[picture], last_frame=None if role in ENDS_ELSEWHERE else drawn[picture], description=clip_text(role, description, look),
+                clip = GV.make_clip(studio, role=role, first_frame=first, last_frame=None if role in ENDS_ELSEWHERE else drawn[picture], description=clip_text(role, description, look) if not strike else strike_text(role, description, look),
                                     seconds=seconds, aspect_ratio=ratio, shows_person=False)
             except GV.VideoError as exc:
                 row = journal.find(GV.video_prefix(BUILD) + role)
@@ -271,6 +337,10 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
                                 'sha256': clip.sha256, 'quoted_usd': str(clip.quoted_usd), 'took_seconds': took, 'problems': list(clip.problems)})
         out(f'::notice title=google-video-sample {role}::{note}')
         save()
+        if strike:
+            cut_it(report, folder, role, description, clip.data, clean)
+            save()
+            continue
         if picture != 'street':       # drawn on green
             file = f'{role}-no-green.mp4'
             try:

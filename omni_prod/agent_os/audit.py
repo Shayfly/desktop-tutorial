@@ -35,6 +35,7 @@ from .skills import SKILLS
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY_JSON = ROOT / 'AGENT_OS_REGISTRY.json'
 REGISTRY_MD = ROOT / 'docs' / 'AGENT_OS_REGISTRY.md'
+CROSSREF_MD = ROOT / 'docs' / 'SKILL_CROSSREF.md'
 GUIDANCE_PREFIX = 'omni_prod.skills_runtime:'
 OBSERVED_CONFIG = {
     # names observed on the build worker (deploy-worker notices); values never read
@@ -178,9 +179,108 @@ def markdown(result: dict) -> str:
     return '\n'.join(lines) + '\n'
 
 
+# V10 step 4, the design's explicit rule (CapabilityStatus has no IMPLEMENTED): an Agent OS status -> a MASTER word.
+# REAL_SERVER_VERIFIED is PARTIAL: MASTER LIVE stays for production evidence only.
+MASTER_RULE = {NOT_IMPLEMENTED: 'NOT_IMPLEMENTED', BLOCKED: 'BLOCKED', IMPLEMENTED: 'PARTIAL', UNIT_TESTED: 'PARTIAL',
+               INTEGRATION_TESTED: 'PARTIAL', REAL_SERVER_VERIFIED: 'PARTIAL', LIVE: 'LIVE'}
+MASTER_RANK = {'NOT_IMPLEMENTED': 0, 'BLOCKED': 1, 'NOT_CONFIGURED': 1, 'PARTIAL': 2, 'LIVE': 3}
+
+
+def master_word(statuses) -> str:
+    """The MASTER word for a set of aliased Agent OS statuses: the weakest of them, by MASTER_RULE."""
+    return min((MASTER_RULE[s] for s in statuses), key=MASTER_RANK.__getitem__)
+
+
+def master_findings(result: dict, masters=None) -> dict:
+    """Every MASTER status word against the rule on its aliases. `inflated` (a word above the rule) and `problems`
+    (a broken alias) are failures; `held` lists words below the rule: a raise is never applied without run evidence."""
+    from .agents import MASTER_AGENT_ALIASES, MASTER_AGENT_NO_ALIAS
+    from .skills import MASTER_SKILL_ALIASES, MASTER_SKILL_NO_ALIAS
+    if masters is None:
+        from ..agents_registry import build_canonical_agents_registry
+        from ..capability_registry import CapabilityRegistry
+        from ..skills_registry import build_canonical_skills_registry
+        skills = build_canonical_skills_registry(CapabilityRegistry())
+        masters = {'agents': {a.key: a.status.value for a in build_canonical_agents_registry(skills).all()},
+                   'skills': {k.key: k.status.value for k in skills.all()}}
+    agent = {r['agent_key']: r for r in result['agents']}
+    skill = {r['skill_key']: r['status'] for r in result['skills']}
+    out = {'inflated': [], 'held': [], 'problems': []}
+    sides = (('agents', {k: v[0] for k, v in MASTER_AGENT_ALIASES.items()}, MASTER_AGENT_NO_ALIAS,
+              {k: a['status'] for k, a in agent.items()}),
+             ('skills', MASTER_SKILL_ALIASES, MASTER_SKILL_NO_ALIAS, skill))
+    for side, aliases, reasons, statuses in sides:
+        words = masters[side]
+        out['problems'] += [f'{k}: aliased but not a MASTER {side[:-1]}' for k in sorted(set(aliases) | set(reasons))
+                            if k not in words]
+        out['problems'] += [f'{k}: an alias and a reason for none' for k in sorted(set(aliases) & set(reasons))]
+        for key, word in words.items():
+            keys = aliases.get(key, ())
+            unknown = [k for k in keys if k not in statuses]
+            if unknown:
+                out['problems'].append(f'{key}: alias to unknown {", ".join(unknown)}')
+                continue
+            if not keys:
+                if word != 'NOT_IMPLEMENTED' and not reasons.get(key, '').strip():
+                    out['problems'].append(f'{key}: {word} with no alias and no reason')
+                continue
+            rule = master_word(statuses[k] for k in keys)
+            if MASTER_RANK[word] > MASTER_RANK[rule]:
+                out['inflated'].append(f'{key}: {word} above the rule ({rule} from {", ".join(keys)})')
+            elif MASTER_RANK[word] < MASTER_RANK[rule]:
+                out['held'].append(f'{key}: {word}, the rule gives {rule} from {", ".join(keys)} (raise held)')
+    for key, (keys, symbol) in MASTER_AGENT_ALIASES.items():
+        if symbol and not any(symbol in agent[k]['implementation_location'] for k in keys if k in agent):
+            out['problems'].append(f'{key}: {symbol} is no implementation of {", ".join(keys)}')
+        if not symbol and any(agent[k]['implementation_location'] for k in keys if k in agent):
+            out['problems'].append(f'{key}: no symbol, but {", ".join(keys)} has code')
+    return out
+
+
+def runtime_skill_symbols() -> list[str]:
+    """Every runtime prompt skill (a `Skill` of skills_runtime) and every gate unit (omni_prod/skill_units/*), as the
+    implementation symbol an Agent OS skill would cite."""
+    from .. import skills_runtime
+    root = Path(__file__).resolve().parent.parent / 'skill_units'
+    runtime = [f'omni_prod.skills_runtime:{n}' for n, v in vars(skills_runtime).items() if type(v).__name__ == 'Skill']
+    units = [f'omni_prod.skill_units.{p.name}.probe:probe' for p in root.iterdir() if (p / 'manifest.json').is_file()]
+    return sorted(runtime) + sorted(units)
+
+
+def crossref_markdown(result: dict) -> str:
+    """docs/SKILL_CROSSREF.md (V10 step 3): which Agent OS skill each other skill list's entry is. Generated."""
+    from ..skill_catalog import CATALOG
+    from .skills import UNLINKED
+    status = {r['skill_key']: r['status'] for r in result['skills']}
+    cited: dict[str, list[str]] = {}
+    for r in result['skills']:
+        for sym in r['implementation_location']:
+            cited.setdefault(sym, []).append(r['skill_key'])
+    lines = ['# Skill cross-reference (computed)', '',
+             '> Generated by `python -m omni_prod.agent_os.audit --write` (V10 step 3, '
+             'docs/design/agents-skills-single-source.md). Do not edit by hand. Agent OS (`agent_os/skills.py`, '
+             f"{len(result['skills'])} skills) is the one skill list; this says which of its skills every entry of the other "
+             'lists is.', '',
+             f'## §9 catalog (`skill_catalog.py`, {len(CATALOG)} specs)', '',
+             f"{sum(1 for c in CATALOG if c.skill_key)} name an Agent OS skill that cites the same code (or neither "
+             f"cites any); {sum(1 for c in CATALOG if not c.skill_key)} name none, with the reason.", '',
+             '| Spec | Agent OS skill | Agent OS status | Reason for none |', '|---|---|---|---|']
+    lines += [f"| `{c.key}` | {('`' + c.skill_key + '`') if c.skill_key else '—'} | "
+              f"{status.get(c.skill_key, '—')} | {c.skill_key_reason or ''} |" for c in CATALOG]
+    syms = runtime_skill_symbols()
+    lines += ['', f'## Runtime prompt skills and gate units ({len(syms)})', '',
+              'Linked through an Agent OS `implementation_location` only where the link moves no status; the rest are '
+              '`UNLINKED` in `agent_os/skills.py`, with the reason (step 9 of the design is the owner\'s).', '',
+              '| Symbol | Agent OS skills | Reason unlinked |', '|---|---|---|']
+    lines += [f"| `{sym}` | {', '.join('`' + k + '`' for k in cited.get(sym, ())) or '—'} | {UNLINKED.get(sym, '')} |"
+              for sym in syms]
+    return '\n'.join(lines) + '\n'
+
+
 def write(result: dict, lock=None) -> None:
     REGISTRY_JSON.write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str) + '\n', encoding='utf-8')
     REGISTRY_MD.write_text(markdown(result), encoding='utf-8')
+    CROSSREF_MD.write_text(crossref_markdown(result), encoding='utf-8')
     from .meta import write_matrices
     write_matrices(result)
     from .truth_matrix import write as write_truth
@@ -196,6 +296,8 @@ def main(argv=None) -> int:
     else:
         result = audit()
     problems = inflation_findings(result)
+    master = master_findings(result)                  # V10 step 4: a MASTER word above the rule is inflation too
+    problems += [f'MASTER {p}' for p in master['inflated'] + master['problems']]
     print(json.dumps(result['summary']))
     if '--skill-permissions' in argv:
         print(json.dumps(skill_permission_report(result), indent=1))

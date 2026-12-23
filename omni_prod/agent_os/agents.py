@@ -233,6 +233,45 @@ def _contract(spec) -> AgentContract:
     )
 
 
+# V10 step 4 (docs/design/agents-skills-single-source.md): each MASTER agent (agents_registry.py, 27) -> the Agent OS
+# agents that do its work, with the code symbol that ties them (an implementation_location of one of those agents).
+# `audit.master_findings` checks every MASTER status word against the rule on these agents' statuses: a word ABOVE
+# the rule fails; a word below it is a held raise, listed, never applied without run evidence.
+MASTER_AGENT_ALIASES: dict[str, tuple[tuple[str, ...], str]] = {
+    'agent.chief_orchestrator': (('executive_orchestrator',), 'omni_prod.autonomous_core:AutonomousProductEngine'),
+    'agent.venice': (('requirements_agent', 'architecture_agent'), 'omni_prod.product_architect:ProductArchitect'),
+    'agent.clarification': (('discovery_agent',), 'omni_prod.discovery:start'),
+    'agent.cost_planner': (('product_planner',), 'omni_prod.build_cost_plan:build_economics_quote'),
+    'agent.design_director': (('ux_ui_design_agent',), 'omni_prod.skills_runtime:VISUAL_DESIGN'),
+    'agent.code': (('coding_agent',), 'omni_prod.autonomous_agents:GeneratorAgent'),
+    'agent.backend': (('backend_agent', 'database_agent'), 'omni_prod.autonomous_agents:GeneratorAgent'),
+    'agent.infrastructure': (('infrastructure_agent',), 'omni_prod.maintenance:run_once'),
+    'agent.integration': (('integration_agent',), ''),
+    'agent.asset_director': (('media_orchestrator',), 'omni_prod.media_pipeline:CreativeDirector'),
+    'agent.game_director': (('game_designer_2d_agent',), ''),
+    'agent.world_builder': (('level_designer_2d_agent',), ''),
+    'agent.audio_director': (('audio_music_agent', 'voice_speech_agent'), ''),
+    'agent.qa': (('qa_agent',), 'omni_prod.remote_sandbox:RemoteSandboxRepositoryExecutor'),
+    'agent.playtester': (('game_qa_2d_agent',), ''),
+    'agent.visual_qa': (('browser_rehearsal_agent',), 'omni_prod.browser_probe:BrowserFlowExecutor'),
+    'agent.performance': (('performance_agent',), ''),
+    'agent.security': (('security_agent',), 'omni_prod.security_testing:hostile_repository_scan'),
+    'agent.compliance': (('compliance_ip_agent',), 'omni_prod.rights_ip:RightsEngine'),
+    'agent.repair': (('repair_agent',), 'omni_prod.autonomous_agents:RepairAgent'),
+    'agent.deployment': (('deployment_agent',), 'omni_prod.preview_runtime:DockerPreviewProvider'),
+    'agent.cost_auditor': (('cost_economics_agent',), 'omni_prod.worker_tasks:resolve_m5_billing'),
+}
+# '' as symbol: both sides have no code (the Agent OS agent is NOT_IMPLEMENTED or BLOCKED with none).
+MASTER_AGENT_NO_ALIAS: dict[str, str] = {
+    'agent.plan_verifier': 'its code (intake/plan_verifier.py) is cited by no Agent OS agent; keeps its word',
+    'agent.capability_planner': 'its code (capability_planner.CapabilityPlanner) is cited by no Agent OS agent '
+                                '(V10 step 2 finding); keeps its word',
+    'agent.three_d': 'no Agent OS agent does 3D',
+    'agent.mission_designer': 'no Agent OS agent designs missions',
+    'agent.animation': 'no Agent OS agent rigs or animates',
+}
+
+
 AGENTS: tuple[AgentContract, ...] = tuple(_contract(s) for s in _SPECS)
 BY_KEY = {a.agent_key: a for a in AGENTS}
 GAPS = {s[0]: s[9].get('gap', '') for s in _SPECS}
