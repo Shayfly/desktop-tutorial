@@ -79,7 +79,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "data, _mime = _ask_retry(provider, build_id=build_id, role=key,",
+     "old": "data, _mime = _ask_retry(provider, new_key=False, deadline=deadline, build_id=build_id, role=key,",
      "new": "data, _mime = _ask(provider, build_id=build_id, role=key,"
     }
    ],

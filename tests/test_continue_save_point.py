@@ -76,6 +76,73 @@ class ContinuingAFailedBuildRepairsIt(unittest.TestCase):
         result = e.build('a reading list', resume=dataclasses.replace(T.stored(*saved[-1]), fresh_rounds=True))
         self.assertEqual((result.status, model.calls), ('ready', []))
 
+    def stopped_between_repairs(self, checks, **kw):
+        """A build that was stopped in its repairs (a 'round' save point with a failure), continued with these checks."""
+        saved = []
+        e, _ = T.engine(T.Model(), hook=lambda *a: saved.append(a))
+        e.build('a reading list')
+        point = [s for s in saved if s[0] == 'round' and not s[1]['loop']['report']['passed']][0]
+        self.assertFalse(point[1]['loop']['report']['passed'])
+        model = T.Model()
+        e, _ = T.engine(model, checks=checks)
+        result = e.build('a reading list', resume=dataclasses.replace(T.stored(*point), verify_again=True, **kw))
+        self.first_repair = repr(e.trace[len(point[1]['loop']['trace']):][:1])
+        return result, model, point[1]['repository']
+
+    def test_a_stopped_build_that_other_code_continues_is_checked_before_a_repair_is_paid_for(self):
+        class Works(T.Checks):
+            def execute(self, *, repository, spec):
+                return ExecutionReport(True, (), 'ok', 1)
+
+        result, model, kept = self.stopped_between_repairs(Works())
+        self.assertEqual((result.status, result.stop_reason, model.calls), ('ready', 'passed', []))
+        self.assertEqual(result.repository, kept)
+
+    def test_a_stopped_build_that_still_fails_is_repaired_for_what_it_fails_now(self):
+        result, model, _ = self.stopped_between_repairs(T.Checks())
+        self.assertEqual((result.status, set(model.calls)), ('ready', {'repair'}))
+
+    def test_a_new_fault_under_the_same_id_is_the_one_repaired(self):
+        class OtherWords(T.Checks):
+            ran = 0
+
+            def execute(self, *, repository, spec):
+                report = super().execute(repository=repository, spec=spec)
+                OtherWords.ran += 1
+                if OtherWords.ran == 1 and not report.passed:
+                    return ExecutionReport(False, tuple(AcceptanceFailure(f.acceptance_id, 'THE FAULT OF TODAY', '') for f in report.failures), '', 1)
+                return report
+
+        saved, told = [], []
+        e, _ = T.engine(T.Model(), hook=lambda *a: saved.append(a))
+        e.build('a reading list')
+        point = [s for s in saved if s[0] == 'round' and not s[1]['loop']['report']['passed']][0]
+        e, _ = T.engine(T.Model(), checks=OtherWords())
+        real = e.repairer.repair
+
+        def heard(*a, **kw):
+            told.append(repr((a, kw)))
+            return real(*a, **kw)
+
+        e.repairer.repair = heard
+        e.build('a reading list', resume=dataclasses.replace(T.stored(*point), verify_again=True))
+        self.assertIn('THE FAULT OF TODAY', told[0])
+
+    def test_a_check_that_did_not_run_leaves_the_stored_failure_to_repair(self):
+        class FirstBroken(T.Checks):
+            ran = 0
+
+            def execute(self, *, repository, spec):
+                FirstBroken.ran += 1
+                if FirstBroken.ran == 1:
+                    return ExecutionReport(False, (AcceptanceFailure('BEHAVIOR_UNVERIFIED', 'no browser', ''),), '', 1)
+                return super().execute(repository=repository, spec=spec)
+
+        result, model, _ = self.stopped_between_repairs(FirstBroken())
+        self.assertEqual((result.status, set(model.calls)), ('ready', {'repair'}))
+        self.assertIn('needs 4', self.first_repair)
+        self.assertNotIn('no browser', self.first_repair)
+
     def test_a_test_value_that_escalated_does_not_stop_the_new_rounds_by_itself(self):
         point = self.resume(fresh_rounds=True)
         point.loop['test_edits']['escalate'] = 'test_a.py: the same expected value was fixed twice'
@@ -531,6 +598,25 @@ class TheWholeRoadOfAContinuedGame(unittest.TestCase):
         self.assertEqual((w.outcome, w.play.played, len(model.repair_calls)), ('ready', [3], 1), h.final.get('error_message'))
         self.assertIn('// version 3', h.workspace.commit.call_args.kwargs['repository']['game.js'])
         self.assertIs(h.final['evidence_json']['recovery']['resumed_from'].get('stored_checks_believed'), True)
+
+    def continued_by_a_newer_kit(self, stage):
+        """The game's page was written with the kit of before; the code that continues it carries another one, and the game now passes."""
+        from omni_prod.game_free import assemble
+        from tests import test_game_free_picture_returns as P
+        w = P.TheWorkerDied()
+        w.job(P.Model([P.CLEAN], [P.V2]), P.OFF, record_at=stage, play=P.Play(fails=(1, 2)))
+        self.assertFalse(w.saved[1]['report_passed'])
+        model = P.Model()                                                          # any model call at all fails: it has no answers
+        with mock.patch.object(assemble, 'STUDIO', assemble.STUDIO + '\n// the kit of today'):
+            h = w.job(model, P.OFF, resume=w.saved, commit='d' * 40)
+        self.assertEqual((w.outcome, model.repair_calls, len(w.play.played)), ('ready', [], 1), h.final.get('error_message'))
+        self.assertIn('// the kit of today', h.workspace.commit.call_args.kwargs['repository']['index.html'])
+
+    def test_a_failed_game_that_newer_code_continues_gets_the_new_kit_and_pays_for_no_repair(self):
+        self.continued_by_a_newer_kit('finished')
+
+    def test_a_stopped_game_that_newer_code_continues_gets_the_new_kit_and_pays_for_no_repair(self):
+        self.continued_by_a_newer_kit('round')
 
     def test_a_worker_lost_between_rounds_goes_on_repairing(self):
         from tests import test_game_free_picture_returns as P

@@ -4815,7 +4815,7 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     from . import game_look_choice as GLC
     wins = _hero_last_line(project_id, req.description)
     try:
-        out = HP.preview(GLC.closing(provider, wins), store=store, translate=gateway_translator(_routed_gateway(), GLC.translator_rule(wins)), account_id=account.id, project_id=project_id,
+        out = HP.preview(GLC.closing(provider, wins), store=store, translate=gateway_translator(_routed_gateway(), GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS), account_id=account.id, project_id=project_id,
                          build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
                          look=look, look_note=look_note)
     except (GA.ArtError, ImagePromptError) as exc:

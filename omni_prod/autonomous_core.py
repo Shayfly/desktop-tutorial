@@ -714,6 +714,16 @@ class AutonomousProductEngine:
             restore = getattr(self.repairer, 'restore', None)
             if callable(restore) and (resume.verify_again or not report.passed):
                 restore(repo)
+            # a game's page holds the kit of the code that wrote it: other code makes the page again (no model call) before it checks it
+            reassemble = getattr(self.repairer, 'reassemble', None)
+            if resume.verify_again and callable(reassemble):
+                newer = reassemble(repo)
+                if newer != repo:
+                    if getattr(self, 'repository_transform', None):
+                        newer = self.repository_transform(newer)
+                    if best_repo == repo:
+                        best_repo = newer
+                    repo = newer
             # a stored failure is not repaired before it is checked again when other code found it, or when its check did not run
             recheck = fresh and (resume.verify_again or any(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in best_failures))
             if (resume.verify_again and report.passed) or recheck:
@@ -750,6 +760,30 @@ class AutonomousProductEngine:
                     stop_reason = 'resumed_not_repairable'
                 else:
                     resume = dataclasses.replace(resume, stage='round')
+            elif resume.stage == 'round' and resume.verify_again and not report.passed:
+                # Stopped between repairs, continued by other code (2026-12-23): the failure may have been the old check's own fault. The checks run once,
+                # with no model call: a version that passes is delivered as it is; one that fails is repaired for what it fails now; a check
+                # that did not run changes nothing, the stored failure is repaired as before.
+                try:
+                    now = self.executor.execute(repository=repo, spec=spec)
+                except Exception as exc:
+                    from .verification_verdict import reraise_control, unverified
+                    reraise_control(exc)       # a stop, the time, the budget
+                    now = unverified('RESUME', f'{type(exc).__name__}: {exc}')
+                observed = self._observed_failures(now)
+                # the same failures as the stored ones: nothing is recorded and the stored failure is repaired, as an uninterrupted build does
+                # compared by id and words (every probe finding shares one id), against the stored full list of the version that is checked
+                stored = best_failures if loop['best']['same_as_current'] or not self._taxonomy_rounds else self._taxonomy_rounds[-1][1]
+                changed = sorted((f.acceptance_id, f.message) for f in observed) != sorted((f.acceptance_id, f.message) for f in stored)
+                if now.passed or (changed and not all(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in observed or now.failures)):
+                    report = now
+                    self._taxonomy_rounds.append((rounds, observed))
+                    self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)
+                    if report.passed or loop['best']['same_as_current']:
+                        best_repo, best_report, best_failures = repo, report, observed
+                        discarded_signatures = {}
+                    if report.passed:
+                        stop_reason = 'passed'
         notes = (loop or {}).get('notes') or {}
         discarded_note = notes.get('discarded')
         # The plan verified in round 0 is a floor for every repair round (plan_floor, founder 2026-11-02).

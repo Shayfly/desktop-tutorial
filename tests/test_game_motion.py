@@ -569,9 +569,17 @@ def test_frames_at_the_start_where_a_blow_comes_in_from_the_side_are_cut_and_the
     assert first.getchannel('A').getbbox() is not None          # no side blow in the first frame: the figure is whole and its arm is small
 
 
+def test_one_bad_frame_leaves_the_clean_run_and_the_paid_clip_is_kept():
+    bad = lambda i: _blow_in(0, 1, second=True) if i == 12 else (lambda d: None)
+    clip = [GM.decode_frames(mp4_of(_strike(blow=bad)))]
+    assert GM._clean_start(clip[0], 'rival strike-a') == (0, 12)
+    m = GM.make_motion(mp4_of(_strike(blow=bad)), role='rival', motion='strike-a', loop=False, in_place=False)
+    assert m.report['frames'] >= GM.MOTION_MIN_FRAMES
+
+
 def test_a_second_body_or_an_edge_touch_after_the_clean_frame_rejects_the_motion():
     def late(i):
-        return _blow_in(0, 1, second=True) if i == 12 else (lambda d: None)
+        return _blow_in(0, 1, second=True) if i in (5, 11, 17) else (lambda d: None)          # no 8 clean frames in a row are left
     with pytest.raises(GM.VideoError, match='after the clean frame'):
         GM.make_motion(mp4_of(_strike(blow=late)), role='rival', motion='strike-a', loop=False, in_place=False)
 

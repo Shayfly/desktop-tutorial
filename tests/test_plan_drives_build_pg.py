@@ -852,6 +852,27 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
                 self.assertEqual((run['status'], run['rounds'], run['calls']), ('ready', 1, {'repair': 1}), run['error'] or run['said'][-1500:])
                 self.assertEqual([(k, run['tasks'][k]['state']) for k in ('T04', 'T05', 'T06')], [(k, 'SUCCEEDED') for k in ('T04', 'T05', 'T06')])
 
+    def test_only_a_build_that_continues_another_one_is_asked_for_the_clips_that_build_paid_for(self):
+        """The worker's own call (game_free/collect_videos.py): after the engine, with what the claim says, and what it gives back is what is delivered."""
+        from omni_prod.game_free import collect_videos as C
+        real, asked = C.run, []
+
+        def run(engine, result, **kw):
+            asked.append((result.status, kw))
+            engine.paid_videos = {'status': 'seen'}
+            return real(engine, result, **kw)
+        env = {**H.worker_env(), 'OMNI_SOURCE_COMMIT': 'c' * 40}
+        source = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID)
+        with mock.patch.object(C, 'run', run):
+            self.work(source, env)
+            stored = self.read(source)['evidence']['checkpoint']
+            self.assertEqual((stored['stage'], stored['report_passed']), ('finished', True))
+            build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, resume_from={'build_id': source, 'checkpoint': stored})
+            said = self.work(build_id, env)
+        self.assertEqual(asked, [('ready', {'resumed_stage': None, 'continues': False, 'recovered': False}),
+                                 ('ready', {'resumed_stage': 'finished', 'continues': True, 'recovered': False})], said[-1500:])
+        self.assertEqual(self.read(build_id)['evidence']['game_paid_videos'], {'status': 'seen'})
+
     def lost_after_it_passed(self, *, commit=None, refuse=False) -> dict:
         """The worker is lost when the loop has ended on a version that passed; a second one continues. `commit`: what both run
         (None: not known, so the stored report is not believed). `refuse`: the checks no longer pass the stored version once."""

@@ -269,17 +269,24 @@ def _clean(frame_png: bytes):
     return edge, len(sizes) > 1 and sizes[1] >= SECOND_BODY_SHARE * sizes[0] and sizes[1] >= 12
 
 
-def _clean_start(frames: list, label: str) -> int:
-    """The first frame of a motion that plays once: frames at the start where something touches the edge of the picture or a second body is in it (a blow comes in from the side) are cut;
-    the motion begins at the first clean frame. A frame like that AFTER the first clean one rejects the motion, with the reason."""
+def _clean_start(frames: list, label: str) -> tuple[int, int]:
+    """(first, end) of the frames of a motion that plays once. Frames at the start where something touches the edge of the picture or a second body is in it (a blow comes in
+    from the side) are cut; the motion begins at the first clean frame. A frame like that AFTER it no longer throws the paid clip away when a clean run of at least
+    MOTION_MIN_FRAMES frames is left: the longest such run is the motion. With none the motion is refused, with the reason."""
     marks = [_clean(f) for f in frames]
-    first = next((i for i, (edge, second) in enumerate(marks) if not edge and not second), None)
+    clean = [not (edge or second) for edge, second in marks]
+    first = next((i for i, ok in enumerate(clean) if ok), None)
     if first is None:
         raise VideoError(f'{label}: no frame of the clip is clean (something touches the edge of the picture or a second body is in it in all {len(frames)})')
-    for i in range(first, len(frames)):
-        if marks[i][0] or marks[i][1]:
-            raise VideoError(f'{label}: frame {i + 1} of {len(frames)} has {"a second body" if marks[i][1] else "something at the edge of the picture"} after the clean frame {first + 1}')
-    return first
+    if all(clean[first:]):
+        return first, len(frames)
+    runs = [(i, next((j for j in range(i, len(clean)) if not clean[j]), len(clean))) for i in range(first, len(clean)) if clean[i] and (i == first or not clean[i - 1])]
+    a, b = max(runs, key=lambda r: r[1] - r[0])
+    if b - a < MOTION_MIN_FRAMES:
+        i = next(i for i in range(first, len(frames)) if not clean[i])
+        raise VideoError(f'{label}: frame {i + 1} of {len(frames)} has {"a second body" if marks[i][1] else "something at the edge of the picture"} after the clean frame {first + 1}, '
+                         f'and no {MOTION_MIN_FRAMES} clean frames are left in a row')
+    return a, b
 
 
 def _hit_index(keyed: list):
@@ -343,8 +350,8 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
             raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%} of the picture, at most {LOOP_MAX_DIFF:.0%}; {inside:.1%} inside the box of the figure, at most {LOOP_FIGURE_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
         usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
     else:
-        c0 = _clean_start(decoded, label)              # the frames at the start where a blow comes in from the side are cut
-        a, b = _active_range(decoded[c0:])
+        c0, c1 = _clean_start(decoded, label)          # the frames at the start where a blow comes in from the side are cut, and a later bad frame with what follows or precedes it
+        a, b = _active_range(decoded[c0:c1])
         usable = decoded[c0 + a:c0 + b + 1]
     if len(usable) < MOTION_MIN_FRAMES:
         raise VideoError(f'{label}: the video has {len(usable)} usable frames, {MOTION_MIN_FRAMES} are needed')
@@ -676,9 +683,16 @@ def _journal_spent(studio):
         return None
 
 
+def _paid_and_known(studio, role: str) -> bool:
+    """The journal has the paid request of this clip and Google's id for it."""
+    from .game_video import video_prefix
+    row = studio.provider.journal.find(video_prefix(studio.build_id) + role)
+    return bool(row is not None and row.provider_task_id)
+
+
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
                 budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
-                chars_limit: int | None = None, before_asking=None) -> None:
+                chars_limit: int | None = None, before_asking=None, collect_only: float | None = None) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
@@ -689,7 +703,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     TIME: `budget_s` is the video time of the WHOLE build, over all its rounds (art.video_seconds). `time_left`: a callable, the seconds the build can give this step now
     (BuildControl.room_for_optional_work). With less than CLIP_START_S of either, nothing new is bought: the clips already bought that are ready are collected.
     `stop`: BuildControl.checkpoint. It is asked before each new paid request and at every tick; when it raises, nothing more is bought, what came back is kept
-    and reported, and its exception leaves this call. `before_asking`: called once when there is a clip to ask for, before art.english is read."""
+    and reported, and its exception leaves this call. `before_asking`: called once when there is a clip to ask for, before art.english is read.
+    `collect_only` (a time.monotonic() moment): nothing is bought and nothing else is asked; only clips that are paid for, with an id in the journal, are waited for, until that moment."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
@@ -727,6 +742,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
+    if collect_only is not None:
+        jobs = [j for j in jobs if _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
     if chars_limit is None:
         from .game_free.flag import repo_chars
         chars_limit = repo_chars(False)
@@ -745,7 +762,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         else:
             rep['video']['nothing_to_ask'] = True          # every clip of the plan is already made or refused: a round with nothing left to ask is not a warning to the customer (review of #905, S2)
         return
-    if callable(before_asking):
+    if callable(before_asking) and collect_only is None:
         before_asking()
     english = art.english or 'a 2D game'
     capped = {'cap': None}
@@ -757,6 +774,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     collect = allowed < floor
     started = time.monotonic()
     until = started + (COLLECT_S if collect else allowed)
+    if collect_only is not None:
+        collect, until = False, collect_only          # the clips are waited for, and may_buy refuses every purchase
     halted: list = []
 
     def stopped() -> bool:
@@ -769,6 +788,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             return bool(halted)
 
     def may_buy() -> str:
+        if collect_only is not None:
+            return 'only clips that are already paid for are collected: no new clip is bought'
         if stopped():
             return 'the build was stopped: no new clip is bought'
         if collect or until - time.monotonic() < floor:

@@ -257,6 +257,7 @@ class ControlledExecutor:
         self._control = control
         self._passed: set[str] = set()     # fingerprints of the versions that passed the whole chain here
         self._motion: dict | None = None   # visual_qa.motion of this build or modification, once
+        self.failure_unsaid = False        # True: a failed check repairs nothing and delivers the version before it, so the live log says no "repairing" (game_free/collect_videos)
 
     def motion_once(self, repository) -> dict:
         """visual_qa.motion (evidence only, PR-1 of the visual plan): the one motion pass of this build or modification.
@@ -293,7 +294,7 @@ class ControlledExecutor:
             self._control.recorder.on_check(bool(getattr(report, 'passed', False)), reason)
         if getattr(report, 'passed', False):
             self._control.log('check', f'סבב בדיקות {n}: כל הבדיקות עברו')
-        else:
+        elif not self.failure_unsaid:
             first = failures[0] if failures else None
             reason = plain_reason(first)
             self._control.log('check', f'סבב בדיקות {n}: {len(failures) or 1} נכשלו'

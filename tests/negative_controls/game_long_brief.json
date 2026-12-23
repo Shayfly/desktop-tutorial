@@ -106,8 +106,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "    return line(lambda _: without_foreign_words(said[-1]))\n",
-     "new": "    return line(lambda _: said[-1])\n"
+     "old": "            return line(lambda _: without_foreign_words(answer))\n",
+     "new": "            return line(lambda _: answer)\n"
     }
    ],
    "targets": [
@@ -123,7 +123,12 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "            if getattr(exc, 'translation_failed', False) or not said:\n",
+     "old": "            if not said:\n                raise\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if getattr(exc, 'translation_failed', False) or isinstance(exc, ModelPolicyViolation):\n",
      "new": "            if False:\n"
     }
    ],
