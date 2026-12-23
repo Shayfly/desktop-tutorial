@@ -276,6 +276,8 @@ def _other_failures_first(failures: list[dict], strat: dict) -> list[dict]:
 
 
 class AutonomousProductEngine:
+    max_repo_chars = apply_patch.__kwdefaults__['max_total_chars']      # 8,000,000: every patch of the build is held to it; only a free game on the owner's account raises it (game_free/flag.repo_chars)
+
     def __init__(self, *, architect, generator, repairer, executor: Executor,
                  max_repair_rounds: int = 3, repair_ceiling: int = 3):
         if isinstance(max_repair_rounds, bool) or not isinstance(max_repair_rounds, int) or max_repair_rounds < 0:
@@ -372,7 +374,7 @@ class AutonomousProductEngine:
     # check as it happens; it checks, records, and raises PlanViolation. None on every other build: nothing below runs.
     task_hook = None
 
-    def keep_draft(self, spec, initial=None, *, repository: dict | None = None) -> bool:
+    def keep_draft(self, spec, patch=None, *, repository: dict | None = None) -> bool:
         """For a writer that goes on working after its first draft (tools around `generator`): the draft (its patch, or the
         `repository` it makes, or a better version since), which is paid for, is
         kept as a 'code' checkpoint. A worker lost during that work continues from the draft: the draft is verified as it is,
@@ -381,7 +383,7 @@ class AutonomousProductEngine:
             return False
         repo = repository
         if repo is None:
-            repo = apply_patch({}, initial)
+            repo = apply_patch({}, patch, max_total_chars=self.max_repo_chars)
             if getattr(self, 'repository_transform', None):
                 repo = self.repository_transform(repo)
         self._checkpoint('code', {'spec': spec, 'repository': repo, 'draft': True})
@@ -472,7 +474,7 @@ class AutonomousProductEngine:
                 if not narrow:
                     outcome = 'patch_outside_the_allowed_files'
                     break
-                candidate = apply_patch(repo, narrow)
+                candidate = apply_patch(repo, narrow, max_total_chars=self.max_repo_chars)
                 if transform is not None:
                     candidate = transform(candidate)
                 if kind == 'preflight_marker_test':
@@ -645,7 +647,7 @@ class AutonomousProductEngine:
                     repo = self._preflight(repo, spec, 0)
             else:
                 initial = self.generator.generate(spec)
-                repo = apply_patch({}, initial)
+                repo = apply_patch({}, initial, max_total_chars=self.max_repo_chars)
                 if getattr(self,'repository_transform',None):
                     repo = self.repository_transform(repo)
                 repo = self._preflight(repo, spec, 0)
@@ -882,7 +884,7 @@ class AutonomousProductEngine:
                 if second_chance(stop_reason):
                     continue
                 break
-            candidate = apply_patch(repo, patch)
+            candidate = apply_patch(repo, patch, max_total_chars=self.max_repo_chars)
             if getattr(self,'repository_transform',None):
                 candidate = self.repository_transform(candidate)
             candidate, refused_tests = self.test_edits.review(repo, candidate)

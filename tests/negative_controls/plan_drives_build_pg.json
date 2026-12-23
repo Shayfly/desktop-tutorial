@@ -1723,6 +1723,26 @@
    "expect_failed": [
     "test_a_run_without_an_answer_is_not_a_round_of_the_next_worker"
    ]
+  },
+  {
+   "id": "NC85",
+   "what": "a draft is held to the default size and not to the build's own (#905)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "apply_patch({}, patch, max_total_chars=self.max_repo_chars)",
+     "new": "apply_patch({}, patch)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_a_draft_is_held_to_the_builds_own_size_and_not_to_the_default"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_draft_is_held_to_the_builds_own_size_and_not_to_the_default"
+   ]
   }
  ]
 }

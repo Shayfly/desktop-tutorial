@@ -114,7 +114,7 @@
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
-     "old": "  game-free-tests-b:\n    runs-on: ubuntu-latest\n    timeout-minutes: 35\n",
+     "old": "  game-free-tests-b:\n    runs-on: ubuntu-latest\n    timeout-minutes: 40\n",
      "new": "  game-free-tests-b:\n    runs-on: ubuntu-latest\n    timeout-minutes: 85\n"
     }
    ],

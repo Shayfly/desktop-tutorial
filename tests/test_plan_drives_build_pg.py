@@ -353,6 +353,14 @@ class AWriterThatWorksOnItsDraft(Live):
         self.assertEqual((kept[0][1]['repository'], kept[0][1]['draft']),
                          ({'app.py': 'VERSION = 0\n', 'added.txt': 'by the platform'}, True))
 
+    def test_a_draft_is_held_to_the_builds_own_size_and_not_to_the_default(self):
+        from omni_prod.autonomous_core import AutonomousProductEngine
+        engine = AutonomousProductEngine(architect=None, generator=None, repairer=None, executor=None)
+        engine.task_hook, engine.max_repo_chars = object(), 5
+        self.assertTrue(engine.keep_draft(model_spec(), (FilePatch('app.py', 'a = 1'),)))
+        with self.assertRaises(ValueError):
+            engine.keep_draft(model_spec(), (FilePatch('app.py', 'a = 12'),))
+
     def test_a_draft_that_is_continued_goes_through_the_preflight_first(self):
         """Lost while the writer worked on a draft with a syntax error: the cheap mend, as in a build that was not lost."""
         from omni_prod.autonomous_core import AutonomousProductEngine
