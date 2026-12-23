@@ -76,9 +76,10 @@ when that is more. So the loop stops at the latest when about 1.40 USD were spen
 
 **Retries.** The router asks a model again after a transient error (2 more times by default), and an answer that broke off is
 billed. What is kept for the build counts that, in calls and in money: 9 calls and 4.80 USD for a step. So the tools start
-only when about 9.80 USD of the build's budget are left. The stage's own 3.00 USD does not count it: 4.80 is more than the
-whole limit, and no step could ever start. In the review of #916, errors in the middle of answers brought one step to 3.88
-USD and the stage to 4.66 USD. That is the case in which this stage passes its 3.00 USD; nothing follows it. A prompt much
+only when about 9.80 USD of the build's budget are left, and the same check stands before every later step: below about
+9.80 USD the loop stops. The stage's own 3.00 USD does not count it: 4.80 is more than the
+whole limit, and no step could ever start. With scripted errors in the middle of
+answers (a test in the review of #916, not a real build) one step reached 3.88 USD and the stage 4.66 USD. That is the case in which this stage passes its 3.00 USD; nothing follows it. A prompt much
 longer than 20,000 bytes on every try can pass either limit by the difference.
 
 **The limits belong to the build, not to a worker.** Before every action the stage writes what it used with the build's
@@ -87,10 +88,11 @@ the evidence (`earlier_workers`). The call in which a worker died counts at its 
 1.60 USD as well, so after a crash inside a step the next worker gets no step at all. It does not run the sandbox either:
 the stage begins only when a run and a step after it fit in the money and in the 900 s. A crash inside a run costs no money.
 
-**The first run.** Before any run of the build was measured, it is expected to take 700 s, because runs of 600 to 700 s were
-seen in the review of #916. So the tools start only when 2300 s of the build are left. When the first run does take that
-long, only about one step and the final run follow it inside the 900 s: the loop is too short for such products. This is a
-reason to look at the 900 s again before the flag is turned on.
+**The first run.** Before any run of the build was measured, it is expected to take 700 s. This is a cautious
+estimate: no real run was timed. The one real figure found is a whole build, bld_590d9bc2: 2,610 s for the first round and
+six repair rounds, model calls included (`STATUS.md`). So the tools start only when 2300 s of the build are left. If a first run does take
+700 s, only about one step and the final run follow it inside the 900 s: the loop would be too short for such a
+product. Real run times are needed before the 900 s are decided.
 
 A cancel, the build's deadline and the build's own budget stop end the build as they do today.
 

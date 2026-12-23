@@ -887,6 +887,40 @@
    "expect_failed": [
     "test_the_first_run_is_expected_to_be_a_long_one"
    ]
+  },
+  {
+   "id": "CT53",
+   "what": "the warnings reach the writer without the redaction",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        return [redact(w) for w in version['warnings'][:_SHOWN_FAILURES]]\n",
+     "new": "        return list(version['warnings'][:_SHOWN_FAILURES])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheGuardsOfARepairRoundHold::test_the_warnings_reach_the_writer_redacted"
+   ],
+   "expect_failed": [
+    "test_the_warnings_reach_the_writer_redacted"
+   ]
+  },
+  {
+   "id": "CT54",
+   "what": "a scan that refuses and names nothing is not a failure",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            for f in report.findings if f.severity in ('blocker', 'high')] or [\n        AcceptanceFailure(SECURITY_FAILURE_ID, 'the security scan refuses this version and names no finding')]\n",
+     "new": "            for f in report.findings if f.severity in ('blocker', 'high')]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_a_scan_that_refuses_and_names_nothing_is_still_a_failure"
+   ],
+   "expect_failed": [
+    "test_a_scan_that_refuses_and_names_nothing_is_still_a_failure"
+   ]
   }
  ]
 }

@@ -416,6 +416,18 @@ class TheGuardsOfARepairRoundHold(Case):
         self.assertNotIn('HTTP 400', ''.join(said))
         self.assertEqual(self.result.repository['logo.txt'], 'BYTES-OF-THE-LOGO')
 
+    def test_the_warnings_reach_the_writer_redacted(self):
+        class Transform:
+            def __call__(self, repo): return repo
+            def redact(self, repo): return repo
+            def redact_text(self, text): return text.replace('THE-LOGO-BYTES', '<redacted>')
+        with mock.patch.object(CT, '_warnings', lambda copies, probe: (['SkillGate G11: a link to THE-LOGO-BYTES'], 1)):
+            self.build(edit('booking 1<', 'booking one<'), RUN, SUBMIT, first=product(bug=False), transform=Transform())
+        said = [c['user'] for c in Provider.sent('step')]
+        self.assertIn('a link to <redacted>', said[0])                          # the first message
+        self.assertIn('a link to <redacted>', json.loads(said[2])['history'][1]['result']['warnings'][0])
+        self.assertNotIn('THE-LOGO-BYTES', ''.join(said))
+
     def test_a_path_outside_the_repository_is_refused(self):
         self.build({'action': 'edit', 'files': [{'path': '../evil.py', 'content': 'x = 1\n'}]}, FIX, SUBMIT)
         told = json.loads(Provider.sent('step')[1]['user'])['history'][0]['result']
@@ -1008,6 +1020,13 @@ class TheWorker(unittest.TestCase):
             h.security = SimpleNamespace(passed=False, findings=(SecurityFinding('NEW_RULE', 'high', 'x.py'),), to_dict=dict)
         ev, _, _, _ = self.run_worker(SUBMIT, first=product(bug=False), setup=setup)
         self.assertEqual(ev['codegen_tools']['tools'][0]['failures'][0]['acceptance_id'], CT.SECURITY_FAILURE_ID)
+
+    def test_a_scan_that_refuses_and_names_nothing_is_still_a_failure(self):
+        def setup(h):
+            h.security = SimpleNamespace(passed=False, findings=(), to_dict=dict)
+        ev, _, _, _ = self.run_worker(SUBMIT, first=product(bug=False), setup=setup)
+        first = ev['codegen_tools']['tools'][0]
+        self.assertEqual((first['status'], [f['acceptance_id'] for f in first['failures']]), ('FAIL', [CT.SECURITY_FAILURE_ID]))
 
     def test_more_warnings_do_not_replace_a_clean_first_write_and_the_writer_reads_them(self):
         """The delta review of #916, F2: dead links failed G11 and PRO, which only warn, and the version was delivered."""
