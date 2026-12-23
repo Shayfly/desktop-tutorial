@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_look.py",
+ "deleted_sha256": "1be744a42ade4c81d10aa4aa019d6353d680e99f22cb540f4b21b171f5edc2d1",
+ "reason": "One Arabic sentence moved from 'two looks' to 'arcade, with a note', the check of the notes follows the new report, and lines were moved; tests were added.",
+ "pr": "game-look-2",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waits for the owner's signature"
+}
