@@ -5,7 +5,7 @@
  "reason": "A game read back from its files makes its English line through the same game_english; the local import of english_for went with it.",
  "pr": "937",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head ffe81dd8 (2026-12-23)."
 }

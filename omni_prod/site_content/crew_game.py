@@ -167,6 +167,12 @@ def bible(brief: dict) -> dict:
             'fingerprint': DB.fingerprint({'style_anchor': anchor, 'art': brief['art']})}
 
 
+def free_game(core) -> bool:
+    """True on a game the model writes freely (game_free): its writer reads the customer's request, never GameState.crew."""
+    from ..game_free.builder import FreeState
+    return isinstance(vars(core).get('game_state'), FreeState)
+
+
 class GameCrewArchitect:
     """Wraps the game's architect: the art director writes the brief before the spec, the game's state carries it to every
     definition call, and the spec carries it for a resume."""
@@ -174,16 +180,30 @@ class GameCrewArchitect:
     def __init__(self, inner, core, director):
         self._inner, self.core, self.director = inner, core, director
         self.applied = None             # the brief: the director is asked once per build
+        self.went_on = False            # a free game that goes on with no brief: the director is not asked again
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
 
     def create_spec(self, prompt, *args, **kwargs):
         from .crew_stage import with_brief
-        if self.applied is None:
-            self.applied = self._direct()
+        if self.applied is None and not self.went_on:
+            self.applied = self._direct_free() if free_game(self.core) else self._direct()
         spec = self._inner.create_spec(prompt, *args, **kwargs)
-        return with_brief(spec, self.applied, REQUIREMENT)
+        return spec if self.applied is None else with_brief(spec, self.applied, REQUIREMENT)
+
+    def _direct_free(self) -> dict | None:
+        """A free game is written from the customer's request and nothing in it reads this brief: a brief that could not be made is recorded and
+        the game goes on without it. A stop, a deadline or the build's own end still ends the build."""
+        from ..verification_verdict import reraise_control
+        try:
+            return self._direct()
+        except Exception as exc:
+            reraise_control(exc)
+            self.went_on = True
+            self.core.site_crew_game.update(status='not_applied', went_on=f'{type(exc).__name__}: {exc}'[:500])
+            _LOG.warning('SITE_CREW_GAME_WENT_ON_WITHOUT_BRIEF %s: %s', type(exc).__name__, str(exc)[:300])
+            return None
 
     def _direct(self) -> dict:
         from .agents import SiteRenderDefect
@@ -194,6 +214,8 @@ class GameCrewArchitect:
         try:                                  # what the director reads; a prompt the platform cannot read stops loudly
             customer = customer_words(approved)
             locked, words = stated_colours(approved)
+            if free_game(core):               # its brief names the clothes and the hair of its people: they are not the six colours of the page
+                locked = []
             script = _script(approved)
         except Exception as exc:
             record.update(status='failed', calls=director.calls, defect=f'{type(exc).__name__}: {exc}'[:500])
@@ -265,6 +287,10 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
     state = vars(core).get('game_state')
     if state is None:
         raise SiteRenderDefect(f'the stored spec carries a game design brief ({REQUIREMENT}) but this build is not a game')
+    if free_game(core):                 # nothing in a free game reads the brief: it is never a reason to stop a build that continues
+        if installed:
+            record.update(status='resumed_without_brief', calls=calls, restored_from_spec=False, note='a free game reads no design brief')
+        return False
     approved = getattr(core, 'site_crew_game_prompt', None) or prompt
     if not installed:
         core.site_crew_game = record = {'builder': BUILDER, 'schema': DB.SCHEMA, 'installed': False,
