@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "8edd20f3b6627fd6bb92d5a941edc5c98b834fcca6c7850a489cfb37e0826754",
+ "reason": "Four lines of law 5 are replaced: the shard count reads forty instead of thirty-six in three places, and the history of the count gains the entry of 2026-12-23. No rule is removed.",
+ "pr": "921",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 753b2598 (2026-12-23)."
+}
