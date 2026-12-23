@@ -126,14 +126,40 @@ def _picture_per_item(clause: str) -> str | None:
     return None
 
 
-_GALLERY_OR_CATEGORY = re.compile(r'גלרי|קטגור|אלבום|גאלרי|galler|categor|album|portfolio', re.I)
+# A picture for each item is drawn on the library route (site_art.ItemArt) only for what the library lists with its own picture: a dish, a product
+# or a service. This is an ALLOW list (review of #910): any other thing a picture may be asked for (a room, a project, an area, a kind, a course, a
+# collection, a property, an article...) and any gallery, album or portfolio of the brief keeps the old route, where the planner draws it.
+_ALLOWED_HE = ('מנה', 'מנות', 'מוצר', 'מוצרים', 'שירות', 'שירותים')
+_ALLOWED_EN = ('dish', 'dishes', 'product', 'products', 'service', 'services')
+_OTHER_ITEM_HE = re.compile(_P + _alt(tuple(w for w in ONE_ITEM_HE + ITEMS_HE if w not in _ALLOWED_HE)) + _E)
+_OTHER_ITEM_EN = re.compile(r'\b(?:' + '|'.join(w for w in ITEMS_EN if w not in ('dish', 'product', 'service')) + r')(?:s|es|ies)?\b', re.I)
+_ALLOWED_ITEM = re.compile(_P + _alt(_ALLOWED_HE) + _E + '|' + r'\b(?:' + '|'.join(_ALLOWED_EN) + r')\b', re.I)
+_GALLERY_OR_CATEGORY = re.compile(r'גלרי|גאלרי|קטגור|אלבום|תיק\s+עבודות|תיק-עבודות|galler|categor|album|portfolio', re.I)
+
+
+_EACH_NOUN = re.compile(_START + r'[ובשלמהכ]{0,2}(?:ליד\s+|עבור\s+|בשביל\s+)?כל\s+(?:ה)?([\w' + _HE + r'"\'-]+)|\b(?:each|every)\s+(?:\w+\s+)?([a-z]+)', re.I)
+_ALLOWED_NOUN = re.compile('^(?:' + '|'.join(_ALLOWED_HE) + '|' + '|'.join(_ALLOWED_EN) + r')$', re.I)
+
+
+def _asks_a_picture_for_each(clause: str) -> bool:
+    return bool(_picture_per_item(clause) or ((_first(_PICTURE_HE, clause) or _first(_PICTURE_EN, clause)) and _EACH_NOUN.search(clause)))
 
 
 def picture_per_item_in_a_gallery(text: str) -> bool:
-    """True when ANY sentence that asks a picture for each item also speaks of a gallery or of categories ("תמונה ליד כל קטגוריה בגלריה"). The library has no
-    gallery with content yet, so such an ask stays on the old route (review of #910); a picture per dish, product or service does not."""
-    for clause in (' '.join(c.split()) for c in _CLAUSE.split(text or '')):
-        if clause and _picture_per_item(clause) and _GALLERY_OR_CATEGORY.search(clause):
+    """True when the text may NOT take the owner's per-item exemption (an ALLOW list, review of #910): a sentence asks a picture for each of something
+    and any thing it names ("כל חדר", "כל כתבה", "each project") is not a dish, a product or a service, or the brief speaks of a gallery, an album,
+    categories or a portfolio anywhere (the library has no gallery with content yet). False when there is no picture for each item at all."""
+    clauses = [' '.join(c.split()) for c in _CLAUSE.split(text or '')]
+    asking = [c for c in clauses if c and _asks_a_picture_for_each(c)]
+    if not asking:
+        return False
+    if _GALLERY_OR_CATEGORY.search(' '.join(clauses)):
+        return True
+    for c in asking:
+        nouns = [(m.group(1) or m.group(2)).strip('"\'-') for m in _EACH_NOUN.finditer(c)]
+        if (nouns and not all(_ALLOWED_NOUN.match(n) for n in nouns)) or _OTHER_ITEM_HE.search(c) or _OTHER_ITEM_EN.search(c):
+            return True
+        if not nouns and not _ALLOWED_ITEM.search(c):
             return True
     return False
 

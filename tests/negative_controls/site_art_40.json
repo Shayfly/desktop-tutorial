@@ -356,6 +356,23 @@
    "expect_failed": [
     "test_a_kosher_word_after_a_sentence_a_comma_or_a_new_line_is_not_cancelled_by_what_came_before_it"
    ]
+  },
+  {
+   "id": "F20",
+   "what": "a spaced dash or a negated label (\"כשרות: אין\") is read wrongly",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if negatable and (_NEGATOR.search(before) or _NEGATED_AFTER.match(text, m.end())):",
+     "new": "        if negatable and _NEGATOR.search(before):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_kosher_with_a_spaced_dash_a_plural_dish_noun_the_place_itself_and_the_definite_article_and_a_negated_label"
+   ],
+   "expect_failed": [
+    "test_kosher_with_a_spaced_dash_a_plural_dish_noun_the_place_itself_and_the_definite_article_and_a_negated_label"
+   ]
   }
  ]
 }

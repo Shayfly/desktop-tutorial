@@ -851,22 +851,24 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
 KOSHER_NOT = ('shellfish', 'shrimp', 'prawns', 'crab', 'lobster', 'octopus', 'squid', 'seafood other than fish', 'pork')
 _W = r'(?<![\w\u0590-\u05ff])'                  # a word starts here (not inside a Hebrew or Latin word)
 _E = r'(?![\w\u0590-\u05ff])'
+_PH = r'[ובלכשה]?'                                    # the same with the definite article ("המסעדה הטבעונית"); kosher keeps _P: "הכשרה" is training, not kosher
 _P = r'[ובלכש]?'                                     # one prefix letter: and / in / to / as / that (not "מו" of "מוכשר")
 DIETARY_RULES = (            # (the word, what it forbids, whether a negator before it cancels it)
-    (re.compile(_W + r'(?:' + _P + r'(?:כשר(?:ה|ים|ות)?|כשרות|kosher)|ה(?:כשר(?:ים|ות)?|כשרות))' + _E, re.I), KOSHER_NOT, True),
-    (re.compile(_W + _P + r'(?:פרווה|פרוה|pareve|parve)' + _E, re.I), ('meat', 'cheese', 'dairy', 'milk'), True),
-    (re.compile(_W + _P + r'בשרי(?:ת|ים|ות)?' + _E, re.I), ('cheese', 'dairy', 'milk'), True),
-    (re.compile(_W + _P + r'חלבי(?:ת|ים|ות)?' + _E, re.I), ('meat', 'poultry'), True),
-    (re.compile(_W + _P + r'(?:טבעוני(?:ת|ים|ות)?|vegan)' + _E, re.I), ('meat', 'poultry', 'fish', 'seafood', 'cheese', 'dairy', 'milk', 'eggs', 'honey'), True),
-    (re.compile(_W + _P + r'(?:צמחוני(?:ת|ים|ות)?|vegetarian)' + _E, re.I), ('meat', 'poultry', 'fish', 'seafood'), True),
+    (re.compile(_W + r'(?:' + _P + r'(?:כשר(?:ה|ים|ות)?|כשרות|kosher)|ה(?:כשר(?:ים|ות)?|כשרות)|ה[א-ת]{2,}\s+הכשרה)' + _E, re.I), KOSHER_NOT, True),
+    (re.compile(_W + _PH + r'(?:פרווה|פרוה|pareve|parve)' + _E, re.I), ('meat', 'cheese', 'dairy', 'milk'), True),
+    (re.compile(_W + _PH + r'בשרי(?:ת|ים|ות)?' + _E, re.I), ('cheese', 'dairy', 'milk'), True),
+    (re.compile(_W + _PH + r'חלבי(?:ת|ים|ות)?' + _E, re.I), ('meat', 'poultry'), True),
+    (re.compile(_W + _PH + r'(?:טבעוני(?:ת|ים|ות)?|vegan)' + _E, re.I), ('meat', 'poultry', 'fish', 'seafood', 'cheese', 'dairy', 'milk', 'eggs', 'honey'), True),
+    (re.compile(_W + _PH + r'(?:צמחוני(?:ת|ים|ות)?|vegetarian)' + _E, re.I), ('meat', 'poultry', 'fish', 'seafood'), True),
     (re.compile(r'(?:ללא|בלי|ללא-)\s*גלוטן|גלוטן\s*פרי|gluten[- ]free', re.I), ('bread', 'pasta', 'noodles', 'pastry', 'wheat flour products'), False),
-    (re.compile(_W + _P + r'(?:חלאל|halal)' + _E, re.I), ('pork', 'alcohol', 'wine', 'beer'), True),
+    (re.compile(_W + _PH + r'(?:חלאל|halal)' + _E, re.I), ('pork', 'alcohol', 'wine', 'beer'), True),
 )
 FISH_WORDS = re.compile(r'דגים|דג\b|fish', re.I)
 MEAT_WORDS = re.compile(r'בשר|סטייק|אנטריקוט|עוף|הודו|שווארמה|קבב|המבורגר|\bmeat|steak|poultry|chicken|beef|burger', re.I)
 DAIRY_WORDS = re.compile(r'חלבי|גבינ|חלב\b|dairy|cheese|milk', re.I)
 _NEGATOR = re.compile(r"(?:^|[\s,.;(])(?:לא|אינו|אינה|אינם|אינן|אין|ללא|בלי|not|non|no|without|isn't|never)[\s\-]+(?:\S+[\s\-]+)?$", re.I)
-_ONE_DISH = re.compile(r"(?:גם|בנוסף|אפשרות|אפשרויות|אופציה|אופציות|מנה|מנות|מנת|also|as well|option|options|dish|dishes)[\s\-]+(?:\S+[\s\-]+){0,2}$", re.I)
+_ONE_DISH = re.compile(r"(?:(?:אפשרות|אפשרויות|אופציה|אופציות|מנה|מנת|option|options|dish)[\s\-]+(?:\S+[\s\-]+){0,2}|(?:גם|בנוסף|also|as well)[\s\-]+(?:\S+[\s\-]+){1,2})$", re.I)      # "גם כשרה" (the place itself) is not one more dish; "מנות דגים כשרות" is not either
+_NEGATED_AFTER = re.compile(r"\s*[:\-–]\s*(?:אין|לא|ללא|no\b|none|n/a)", re.I)       # "כשרות: אין", "kosher: no"
 
 
 _CLAUSE_END = '.,;:!?()\n\u05c3'
@@ -876,7 +878,7 @@ def _clause_before(text: str, start: int, width: int) -> str:
     """The words of the SAME clause before `start` (at most `width` characters): a negator or "also" in an earlier sentence, or before a comma, a colon or a
     new line, says nothing about the word that follows (review of #910: "ללא בשר. כשר למהדרין" lost its kosher)."""
     seg = text[max(0, start - width):start]
-    cut = max(seg.rfind(c) for c in _CLAUSE_END)
+    cut = max([seg.rfind(c) for c in _CLAUSE_END] + [seg.rfind(' - '), seg.rfind('–'), seg.rfind('—')])      # a spaced dash ends a clause too
     return seg[cut + 1:]
 
 
@@ -885,7 +887,7 @@ def _affirmed(rx, text: str, negatable: bool = True) -> list:
     out = []
     for m in rx.finditer(text or ''):
         before = _clause_before(text, m.start(), 30)
-        if negatable and _NEGATOR.search(before):
+        if negatable and (_NEGATOR.search(before) or _NEGATED_AFTER.match(text, m.end())):
             continue
         out.append(m)
     return out

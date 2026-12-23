@@ -894,3 +894,13 @@ def test_a_kosher_word_after_a_sentence_a_comma_or_a_new_line_is_not_cancelled_b
     assert 'meat' in SA.dietary_exclusions('מסעדת דגים ללא בשר. כשר למהדרין')                       # "without meat" does not name meat as served
     for text in ('הכשרה מקצועית לטבחים', 'מסעדה לא כשרה', 'ללא תעודת כשרות', 'שף מוכשר', 'יש גם מנות טבעוניות', 'מסעדה, לא טבעונית'):
         assert SA.dietary_exclusions(text) == (), text
+
+
+def test_kosher_with_a_spaced_dash_a_plural_dish_noun_the_place_itself_and_the_definite_article_and_a_negated_label():
+    """Review of #910, the owner's kosher brief again: "לא בשבת - כשר", "מנות דגים כשרות", "המסעדה גם כשרה", "המסעדה הכשרה", "המסעדה הטבעונית" count;
+    "כשרות: אין" and "כשר: לא" do not."""
+    for text in ('לא בשבת - כשר למהדרין', 'מנות דגים כשרות', 'המסעדה גם כשרה וגם נגישה', 'המסעדה הכשרה'):
+        assert 'shrimp' in SA.dietary_exclusions(text), text
+    assert {'meat', 'dairy', 'fish'} <= set(SA.dietary_exclusions('המסעדה הטבעונית'))
+    for text in ('כשרות: אין', 'כשר: לא', 'kosher: no', 'הכשרה מקצועית לטבחים', 'קורס הכשרה לטבחים'):
+        assert SA.dietary_exclusions(text) == (), text

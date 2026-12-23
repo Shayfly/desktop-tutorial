@@ -81,6 +81,19 @@ class TheRouteOfAPicturePerItem(unittest.TestCase):
                     self.assertEqual(got.route, 'legacy')
                     self.assertTrue(got.reason.startswith('beyond_one_page: picture_per_item'), got.reason)
 
+    def test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route(self):
+        """Review of #910 (an allow list, not a ban list): a picture for each room, project, kind, area, course, property or a gallery in ANOTHER sentence or a
+        portfolio keeps the old route (where the planner draws it), also when it comes with a dish; the full fish brief with the ask stays on this route."""
+        with on():
+            for ask in ('תמונה לכל חדר.', 'תמונה לכל פרויקט.', 'תמונה לכל סוג.', 'תמונה לכל תחום.', 'תמונה לכל קורס.', 'תמונה לכל נכס.',
+                        'תמונה לכל מנה ותמונה לכל חדר.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה. כאן יהיה תיק עבודות.', 'a picture for each project.'):
+                with self.subTest(ask):
+                    self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'legacy')
+            for ask in ('תמונה לכל מנה בתפריט.', 'תמונה לכל שירות ותמונה לכל מוצר.'):
+                with self.subTest(ask):
+                    self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'section_library')
+            self.assertEqual(decide(FISH_ASKED).route, 'section_library')
+
     def test_a_stated_number_of_pictures_goes_to_the_old_route_for_every_account_until_the_gallery(self):
         """Review of #910: "3 pictures of the restaurant" on this route made the planner buy 3 general pictures and then failed the build (the asset plan
         puts 2 to 3 in a gallery the route cannot render, image_place_gallery). Until the gallery of this route it leaves, as on main, for the owner too."""
@@ -156,6 +169,16 @@ class ThePlannerDoesNotPayTheDishesAgain(unittest.TestCase):
             self.assertIs(G.without_site_art_item_pictures(no_ask, engine=owner_engine(), request=OWNER), no_ask)
         with on(OMNI_SITE_ART='off'):
             self.assertIs(G.without_site_art_item_pictures(self.plan, engine=owner_engine(), request=OWNER), self.plan)
+
+    def test_a_picture_for_each_thing_that_is_not_a_dish_a_product_or_a_service_keeps_the_planners_pictures(self):
+        """Review of #910: an area, an article, a collection (words the one-page exit does not know) or a gallery: site_art draws nothing for them, so the plan is
+        given back as it is, never emptied; the fish brief with its ask is emptied as before."""
+        with on():
+            for ask in ('תמונה לכל אזור.', 'תמונה לכל כתבה.', 'תמונה לכל קולקציה.', 'תמונה לכל מנה ותמונה לכל כתבה.', 'תמונה לכל מנה. יש גם גלריה.'):
+                with self.subTest(ask):
+                    self.assertIs(G.without_site_art_item_pictures(self.plan, engine=owner_engine(), request=OWNER, prompt=REQUEST + ask + '\n' + BRIEF), self.plan)
+            got = G.without_site_art_item_pictures(self.plan, engine=owner_engine(), request=OWNER, prompt=FISH_ASKED)
+            self.assertEqual(self.items(got), [])
 
     def test_the_worker_calls_the_filter_right_after_the_free_game_filter(self):
         import inspect

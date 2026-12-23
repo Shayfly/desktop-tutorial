@@ -1660,7 +1660,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             capability_plan = without_free_game_pictures(capability_plan, request=request, prompt=prompt)
             # the owner's content-route build: site_art draws a picture for each service and dish, so the planner's per-item pictures are not paid twice
             from .generated_images import without_site_art_item_pictures
-            capability_plan = without_site_art_item_pictures(capability_plan, engine=engine, request=request)
+            capability_plan = without_site_art_item_pictures(capability_plan, engine=engine, request=request, prompt=prompt)
             _report_phase(jobs, build_id, 'ASSETS', 'generating and verifying required assets')
             # #324 (Michael 2026-11-13): an image is generated from an ENGLISH prompt translated once from the brief
             # (saved, never translated again) with a fixed negative list. The translation is a call through THIS

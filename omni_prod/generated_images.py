@@ -387,7 +387,7 @@ def without_free_game_pictures(plan, *, request: dict, prompt: str):
                                notes=tuple(plan.notes) + notes)
 
 
-def without_site_art_item_pictures(plan, *, engine, request: dict):
+def without_site_art_item_pictures(plan, *, engine, request: dict, prompt: str = ''):
     """The plan the WORKER builds from, with the capability planner's picture-per-item requirements (ITEM_PURPOSE) taken out when site_art draws
     them (the owner, 2026-12-22): on the owner's account with OMNI_SITE_ART=owner and a build that took the content route (site_content.decide
     set core.site_route), ItemArt draws a picture for each service and each dish of the price list from the customer's words, so the planner's
@@ -401,6 +401,12 @@ def without_site_art_item_pictures(plan, *, engine, request: dict):
         return plan
     route = getattr(getattr(engine, 'core', engine), 'site_route', None)
     if getattr(route, 'route', None) != 'section_library':
+        return plan
+    # a picture for each room, project, article, area... (anything but a dish, a product or a service) or a gallery in the brief: site_art draws
+    # none of it, so the planner keeps its own pictures (review of #910; the same allow list as site_content.decide)
+    from .site_content.facts import customer_text
+    from .site_content.one_page import picture_per_item_in_a_gallery
+    if picture_per_item_in_a_gallery(customer_text(prompt or (request or {}).get('prompt') or '')):
         return plan
     gone = {r.id for r in images}
     needing = [r.id for r in plan.requirements if r.id not in gone and gone & set(r.dependency_ids or ())]
