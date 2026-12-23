@@ -1800,6 +1800,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # the code builder's crew (site_content/crew_review.py, OMNI_SITE_CREW_CODE_REVIEW): its reviewer looks at the
         # product that passed every gate; a revision replaces the result only when it passes every gate again
         result = site_content.review_crew(engine, result, resumed_stage=resume.stage if resume is not None else None)
+        # the free game's picture reviewer (game_free/picture_returns.py, OMNI_GAME_PLAYTEST_RETURNS): the same object back when it is not installed
+        from .game_free.picture_returns import evidence as picture_returns_evidence, run as run_picture_returns
+        result = run_picture_returns(engine, result, resumed_stage=(resume.stage if resume is not None else None))
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -1986,6 +1989,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'consistency_gate': consistency_evidence(engine),
             'preview_smoke': preview_smoke_evidence(engine),
             'visual_qa': visual_evidence(engine),
+            **picture_returns_evidence(engine),            # 'game_picture_returns', only on a build that has the stage
             'site_route': site_content.report(engine),     # the content route: decided, why, and what it did
             'request_cut': _request_cut_evidence(prompt),  # the owner, 2026-11-26: a cut of the request, never silent
             'quality_report': quality_report.to_dict() if quality_report is not None else None,

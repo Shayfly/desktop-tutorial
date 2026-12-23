@@ -419,6 +419,8 @@ def failures_for(verdict: dict) -> list:
 
 
 class ReviewStage:
+    failures_for = staticmethod(failures_for)          # what a finding says to the developer; the free game's returns (game_free/picture_returns.py) say it for a game
+
     def __init__(self, gateway):
         from ..attempt_ledger import TaskTaggedGateway
         self.routed = gateway
@@ -554,7 +556,7 @@ class ReviewStage:
         index = int(getattr(result, 'repair_rounds', 0) or 0) + n     # the round index of its snapshot (round evidence)
         seen = self.__dict__.setdefault('verified', set())             # fingerprints of the versions verified so far
         seen.add(_fingerprint(repo))
-        failures = [f.__dict__ for f in failures_for(verdict)]
+        failures = [f.__dict__ for f in self.failures_for(verdict)]
         transform = getattr(core, 'repository_transform', None)
         if transform is not None and hasattr(transform, 'redact_text'):
             failures = [{k: transform.redact_text(v) if isinstance(v, str) else v for k, v in f.items()} for f in failures]

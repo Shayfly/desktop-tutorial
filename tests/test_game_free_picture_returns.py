@@ -1,0 +1,488 @@
+"""The picture reviewer's findings go back to the game's repairer before delivery (OMNI_GAME_PLAYTEST_RETURNS, game_free/picture_returns.py). No browser, no live call.
+Mutations: tests/negative_controls/game_free_picture_returns.json.
+
+REAL here: free_game_engine, AutonomousProductEngine and its loop, GameArchitect, FreeGenerator, FreeRepairer (the checker and the assembler with them), FreeProbeExecutor, the
+VerificationGroup over a threshold that runs the repository's own test_game.py, PlaytestReviewer with its cap and slots, the site crew's return road, and (the last class) the worker's job.
+DOUBLED: the model (Model), the browser's play (Play: a verdict and three pictures made from the game's code) and the journal's table (FakeJournal of the reviewer's own tests)."""
+import base64
+import json
+import os
+import unittest
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest import mock
+
+from omni_prod import game_studio_art as GA
+from omni_prod.build_control import BuildCancelled, BuildDeadline
+from omni_prod.game_free import builder as B, flag as F, picture_returns as X, playtest_review as R
+from omni_prod.model_policy import ModelPolicyViolation
+from omni_prod.verification_group import VerificationGroup
+from tests.test_game_free_limits import MINIMAL, _FilesTestThreshold
+from tests.test_game_free_playtest_review import FakeJournal
+
+ON = {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner', 'OMNI_GAME_PLAYTEST_RETURNS': 'owner'}
+OFF = {**ON, 'OMNI_GAME_PLAYTEST_RETURNS': 'off'}
+REQUEST = 'a football game with one ball and a referee, without foxes'
+V1, V2, V3 = (MINIMAL + f'\n// version {n}' for n in (1, 2, 3))
+
+
+def finding(kind='wrong_facing', picture='open', certainty='sure', **more):
+    return {'kind': kind, 'picture': picture, 'problem': f'the striker: {kind}', 'certainty': certainty, **more}
+
+
+def look(*findings, not_sure=()):
+    return {'findings': list(findings), 'not_sure': list(not_sure)}
+
+
+FACING, BALLS, CLEAN = finding(), finding('duplicated_object'), look()
+
+
+class Model:
+    """The model: the game's code for the writer and the repairer, a look for the reviewer. An answer that is an exception is raised."""
+    accepts_task_tag = True
+
+    def __init__(self, looks=(), repairs=(), first=V1):
+        self.looks, self.repairs, self.first = list(looks), list(repairs), first
+        self.reviews, self.repair_calls, self.last_usage = [], [], None
+
+    def complete_json(self, **kw):
+        self.last_usage = SimpleNamespace(model='gemini-3.8-flash', input_tokens=6000, output_tokens=800)
+        if kw.get('images'):
+            self.reviews.append(kw)
+            out = self.looks.pop(0)
+        elif 'current_code' in json.loads(kw['user']):
+            self.repair_calls.append(json.loads(kw['user']))
+            out = self.repairs.pop(0)
+        else:
+            out = self.first
+        if isinstance(out, BaseException):
+            raise out
+        return {'title': 't', 'lang': 'en', 'design_notes': 'n', 'code': out} if isinstance(out, str) else out
+
+
+class Play:
+    """The browser's play: a verdict and three pictures that belong to the code that was played."""
+
+    def __init__(self, measures=None, fails=()):
+        self.measures, self.fails, self.played = measures or {}, fails, []
+
+    def __call__(self, page, files=None, play=False):
+        version = next((n for n in (1, 2, 3) if f'// version {n}' in page), 0)
+        self.played.append(version)
+        m = {'computer': {'bot': {'status': 'won'}}, 'phone': {}}
+        if play:
+            m['playtest'] = {'status': 'done', 'info': [], 'measures': {}, 'shots': {
+                n: base64.b64encode(b'\xff\xd8\xff\xe0' + f'{n} v{version}'.encode()).decode() for n in ('open', 'sideways', 'after_taps')}}
+        for where, extra in self.measures.get(version, {}).items():
+            m[where] = {**m.get(where, {}), **extra}
+        bad = [{'kind': 'input_ignored', 'where': 'phone', 'message': 'no control changed the picture'}] if version in self.fails else []
+        return {'ok': not bad, 'findings': bad, 'measures': m}
+
+
+class Threshold(_FilesTestThreshold):
+    """The files test, and a control stop (the build's deadline) that reaches the chain while a version is verified."""
+
+    def __init__(self, stops=None):
+        self.stops = stops or {}
+
+    def execute(self, *, repository, spec):
+        for version, exc in self.stops.items():
+            if f'// version {version}' in repository['game.js']:
+                raise exc
+        return super().execute(repository=repository, spec=spec)
+
+
+class Case(unittest.TestCase):
+    def build(self, model, play=None, *, env=ON, owner=True, nightly=False, left=5000, art=None, resumed=None, over=False, journal=None, stops=None):
+        play = play or Play()
+        threshold = Threshold(stops)
+        with mock.patch.dict(os.environ, env):
+            engine = B.free_game_engine(model, build_id='bld_p', probe=play, max_repair_rounds=2, owner=owner, nightly=nightly,
+                                        verification=lambda attach: VerificationGroup(threshold, [attach(threshold)]))
+            self.engine, self.play, self.stage = engine, play, engine.executor._stages[0]
+            self.journal = self.stage.review_journal = journal or FakeJournal()
+            if art is not None:
+                engine.game_state.art_plan, engine.game_state.art = art
+            if left is not None:
+                engine.time_left = lambda: left
+            engine.out_of_time = lambda: over
+            passed = engine.build(REQUEST)
+            self.passed_all_gates = passed
+            self.passed_behavior = self.stage.last_behavior
+            result = X.run(engine, passed, resumed_stage=resumed)
+        self.ev = X.evidence(engine).get('game_picture_returns')
+        return result
+
+    def ships(self, result, version, status):
+        self.assertEqual(result.status, 'ready')
+        self.assertTrue(result.report.passed)
+        self.assertIn(f'// version {version}', result.repository['game.js'])
+        self.assertEqual(self.ev['status'], status, self.ev)
+        # the chain's evidence, the pictures and the game's own state are those of the version that ships
+        self.assertIn(f' v{version}'.encode(), self.stage.last_playtest_shots['open'])
+        self.assertIn(f'// version {version}', self.engine.game_state.code)
+        self.assertFalse(self.engine.game_state.picture_return)
+        if version == 1:
+            self.assertIs(result, self.passed_all_gates)
+            self.assertIs(self.stage.last_behavior, self.passed_behavior)
+
+
+class TheFlag(Case):
+    def test_off_by_default_owner_is_the_only_other_value_and_an_unknown_one_raises(self):
+        self.assertEqual(F.playtest_returns_mode({}), 'off')
+        self.assertEqual(F.playtest_returns_mode({'OMNI_GAME_PLAYTEST_RETURNS': ' Owner '}), 'owner')
+        for bad in ('on', '1', 'all', 'true'):
+            with self.assertRaises(ValueError, msg=bad):
+                F.playtest_returns_mode({'OMNI_GAME_PLAYTEST_RETURNS': bad})
+        with self.assertRaisesRegex(ValueError, 'OMNI_GAME_PLAYTEST_RETURNS'):       # and the build stops before anything is paid for
+            self.build(Model(), env={**ON, 'OMNI_GAME_PLAYTEST_RETURNS': 'yes'})
+
+    def test_it_needs_the_reviewer_the_playtest_and_the_owners_build(self):
+        self.assertTrue(F.playtest_returns_enabled(True, ON))
+        self.assertFalse(F.playtest_returns_enabled(False, ON))
+        for missing in ('OMNI_GAME_PLAYTEST', 'OMNI_GAME_PLAYTEST_REVIEW', 'OMNI_GAME_PLAYTEST_RETURNS'):
+            self.assertFalse(F.playtest_returns_enabled(True, {k: v for k, v in ON.items() if k != missing}), missing)
+
+    def test_another_account_and_the_nightly_self_test_have_no_stage(self):
+        for kw in ({'owner': False}, {'nightly': True}, {'nightly': None}):
+            model = Model()
+            result = self.build(model, **kw)
+            self.assertIsNone(self.ev, kw)
+            self.assertIs(result, self.passed_all_gates)
+            self.assertEqual((model.reviews, model.repair_calls), ([], []))
+
+    def test_with_the_flag_off_the_build_is_the_one_main_makes(self):
+        """The reviewer of #900 looks inside the probe step with its own prompt and only reports: no stage, no kept pictures, no key in the evidence, the same object back."""
+        old = look(finding('cut_off_character'))
+        for env in (OFF, {k: v for k, v in ON.items() if k != 'OMNI_GAME_PLAYTEST_RETURNS'}):
+            model = Model([old])
+            result = self.build(model, env=env)
+            self.assertIs(result, self.passed_all_gates)
+            self.assertEqual(X.evidence(self.engine), {})
+            self.assertEqual([c['system'] for c in model.reviews], [R.SYSTEM])
+            self.assertEqual(model.repair_calls, [])
+            self.assertIsNone(self.stage.last_playtest_shots)
+            self.assertNotIn('last_playtest_shots', vars(self.stage))
+            review = self.stage.last_probe['measures']['playtest']['review']
+            self.assertEqual((review['status'], review['information_only']), ('REVIEWED', True))
+            self.assertEqual(review['prompt']['system_chars'], len(R.SYSTEM))
+
+    def test_nothing_turns_it_on(self):
+        root = os.path.join(os.path.dirname(__file__), '..')
+        for path in ('infra/worker-host/write-env.sh', '.github/workflows/deploy-worker.yml'):
+            with open(os.path.join(root, path), encoding='utf-8') as f:
+                self.assertNotIn('OMNI_GAME_PLAYTEST_RETURNS', f.read(), path)
+
+
+class AFindingIsRepaired(Case):
+    def test_a_finding_seen_twice_is_repaired_and_the_better_version_ships(self):
+        model = Model([look(FACING), look(FACING), CLEAN], [V2])
+        result = self.build(model)
+        self.ships(result, 2, 'repaired')
+        self.assertEqual(self.play.played, [1, 2], 'the full probe ran again on the revision')
+        self.assertEqual({c['system'] for c in model.reviews}, {X.SYSTEM})
+        (told,) = model.repair_calls
+        self.assertEqual(told['current_code'], V1)
+        self.assertEqual([f['id'] for f in told['findings']], ['GAME-PICTURE'])
+        for words in ('wrong_facing', 'the striker: wrong_facing', 'Fix only this', 'name no new sprite'):
+            self.assertIn(words, told['findings'][0]['message'])
+        self.assertEqual((self.ev['result'], [x['purpose'] for x in self.ev['looks']]), ('replaced', ['first', 'confirm', 'revision']))
+        self.assertEqual(self.ev['returns'][0]['fixed'][0]['kind'], 'wrong_facing')
+        self.assertTrue(self.ev['returns'][0]['adopted'])
+        self.assertEqual(self.ev['cost']['reviewer_calls'], 3)
+        self.assertEqual(Decimal(self.ev['cost']['reviewer_usd']), Decimal('0.0225'))
+        self.assertNotEqual(self.ev['shipped'], self.ev['shipped_before'])
+        self.assertFalse(self.ev['looks'][0]['information_only'])
+        json.dumps(self.ev)                                          # it goes to build_jobs.evidence_json
+        # each look saw the pictures of its own version
+        self.assertEqual([c['images'][0][-2:] for c in model.reviews], [b'v1', b'v1', b'v2'])
+
+    def test_the_second_look_is_blind(self):
+        model = Model([look(FACING), look(FACING), CLEAN], [V2])
+        self.build(model)
+        self.assertEqual(model.reviews[0]['user'], model.reviews[1]['user'])
+
+    def test_at_most_two_returns(self):
+        goal = finding('impossible_place')
+        model = Model([look(FACING, BALLS, goal)] * 2 + [look(BALLS, goal)] * 2 + [look(goal)] * 2, [V2, V3])
+        result = self.build(model)
+        self.ships(result, 3, 'returns_exhausted')
+        self.assertEqual((len(model.repair_calls), len(model.reviews)), (2, 5), 'two returns, five looks')
+        self.assertEqual([f['kind'] for f in self.ev['open_findings']], ['impossible_place'])
+
+    def test_a_clean_game_gets_one_look_and_nothing_else(self):
+        model = Model([CLEAN])
+        self.ships(self.build(model), 1, 'passed')
+        self.assertEqual((len(model.reviews), model.repair_calls), (1, []))
+
+    def test_a_round_that_failed_the_probe_is_not_looked_at(self):
+        model = Model([CLEAN], [V2])
+        self.ships(self.build(model, Play(fails=(1,))), 2, 'passed')
+        self.assertEqual(len(model.reviews), 1)
+
+
+class NoFalseAlarm(Case):
+    def nothing_returned(self, model, status, **kw):
+        self.ships(self.build(model, **kw), 1, status)
+        self.assertEqual(model.repair_calls, [])
+
+    def test_a_finding_that_is_not_sure_is_not_returned(self):
+        self.nothing_returned(Model([look(finding(certainty='likely'), not_sure=[{'kind': 'wrong_facing', 'picture': 'open', 'note': 'x'}])]), 'passed')
+
+    def test_a_finding_only_one_look_saw_is_not_returned(self):
+        for second in (CLEAN, look(finding(picture='sideways')), look(BALLS), look(finding(certainty='likely'))):
+            self.nothing_returned(Model([look(FACING), second]), 'not_confirmed')
+
+    def test_only_what_both_looks_saw_is_returned(self):
+        model = Model([look(FACING, BALLS), look(BALLS), CLEAN], [V2])
+        self.build(model)
+        self.assertEqual([f['kind'] for f in self.ev['returns'][0]['findings']], ['duplicated_object'])
+        self.assertEqual(len(model.repair_calls[0]['findings']), 1)
+
+    def test_the_kinds_that_are_information_are_never_returned(self):
+        self.nothing_returned(Model([look(finding('looks_like_code'), finding('ui_covers_game'))]), 'passed')
+
+    def test_a_still_figure_or_a_floating_one_needs_the_probes_own_measure(self):
+        measures = {'does_not_move': {1: {'phone': {'art_info': ['sheet_not_played: hero has an animation sheet']}}},
+                    'not_on_floor': {1: {'playtest': {'info': [{'kind': 'feet_outside_floor_band', 'message': 'open: 1 above'}]}}}}
+        for kind, measured in measures.items():
+            self.nothing_returned(Model([look(finding(kind))]), 'passed')
+            model = Model([look(finding(kind))] * 2 + [CLEAN], [V2])
+            self.ships(self.build(model, Play(measured)), 2, 'repaired')
+
+    def test_something_missing_needs_the_customers_own_words(self):
+        for quote in (None, '', 'a stadium', 'foxes', 'ref', 'without foxes and'):          # none, not said, refused by the customer, half a word, not letter for letter
+            self.nothing_returned(Model([look(finding('missing_request', quote=quote))]), 'passed')
+        said = look(finding('missing_request', quote='a referee'))
+        model = Model([said, look(finding('missing_request', picture='sideways', quote='referee')), CLEAN], [V2])
+        self.ships(self.build(model), 2, 'repaired')
+        self.assertIn('The customer asked for: "a referee"', model.repair_calls[0]['findings'][0]['message'])
+
+    def test_a_negated_word_in_hebrew_is_not_a_request(self):
+        self.assertFalse(X.said_in('שועלים', 'משחק כדורגל בלי שועלים'))
+        self.assertTrue(X.said_in('שועלים', 'משחק כדורגל עם שועלים'))
+        self.assertTrue(X.said_in('foxes', 'no foxes in level one, then foxes'))
+
+    def test_two_different_missing_things_do_not_confirm_each_other(self):
+        self.nothing_returned(Model([look(finding('missing_request', quote='a referee')), look(finding('missing_request', quote='one ball'))]), 'not_confirmed')
+
+
+class TheEarlierVersionShips(Case):
+    TWICE = [look(FACING), look(FACING)]
+
+    def rejected(self, words, *, looks=(), repairs=(V2,), play=None, status='revision_rejected', repair_calls=1, **kw):
+        model = Model([*self.TWICE, *looks], list(repairs))
+        result = self.build(model, play, **kw)
+        self.ships(result, 1, status)
+        self.assertEqual(self.ev['result'], 'unchanged')
+        self.assertEqual(self.ev['shipped'], self.ev['shipped_before'])
+        self.assertIn(words, self.ev['returns'][0].get('rejected') or self.ev.get('detail') or '')
+        self.assertEqual(len(model.repair_calls), repair_calls, 'a revision that was not a gain is not tried again')
+        self.assertTrue(self.engine.game_state.model_calls >= 1)
+        return model
+
+    def test_a_revision_the_probe_refuses(self):
+        self.rejected('failed the gates', play=Play(fails=(2,)))
+
+    def test_a_revision_the_checker_refuses_twice(self):
+        bad = V2 + '\nvar s = Studio.internals(1);'
+        self.rejected('failed the gates', repairs=[bad, bad], repair_calls=2)          # the answer and the checker's one correction, as in every repair round
+
+    def test_a_revision_that_still_shows_the_finding(self):
+        self.rejected('still shows every finding', looks=[look(FACING)])
+        self.rejected('still shows every finding', looks=[look(finding(certainty='likely'))])
+        self.rejected('still shows every finding', looks=[look(not_sure=[{'kind': 'wrong_facing', 'picture': 'sideways', 'note': 'x'}])])
+
+    def test_a_revision_with_a_new_finding(self):
+        for new in (BALLS, finding(picture='after_taps'), finding('ui_covers_game')):
+            self.rejected('found something new', looks=[look(new)])
+
+    def test_a_finding_the_earlier_version_had_as_well_is_not_new(self):
+        ui = finding('ui_covers_game')
+        self.ships(self.build(Model([look(FACING, ui), look(FACING), look(ui)], [V2])), 2, 'repaired')
+
+    def test_a_revision_the_probe_measured_something_new_on(self):
+        for new in ({'phone': {'layout_warnings': ['hud_overlap (information): x']}}, {'computer': {'art_warnings': ['art_role_missing: y']}},
+                    {'playtest': {'info': [{'kind': 'page_error', 'message': 'z'}]}}, {'phone': {'art_unknown_roles': ['fox']}}):
+            model = self.rejected('measured something new', play=Play({2: new}))
+            self.assertEqual(len(model.reviews), 2, 'no look is paid for')
+
+    def test_a_revision_that_lost_the_playtest_or_the_end_of_the_game(self):
+        self.rejected('the playtest did not finish', play=Play({2: {'playtest': {'status': 'NOT_RUN'}}}))
+        self.rejected('no longer reaches an end', play=Play({2: {'computer': {'bot': {'status': 'playing'}}}}))
+
+    def test_a_revision_nobody_could_look_at(self):
+        self.rejected('did not complete', looks=[RuntimeError('503')])
+
+    def test_the_repairer_broke_or_changed_nothing(self):
+        self.rejected('RuntimeError', repairs=[RuntimeError('503')], status='failed')
+        self.rejected('changed nothing', repairs=[V1])
+
+    def test_the_budget_or_the_deadline_ends_the_stage_and_not_the_build(self):
+        self.rejected('ModelPolicyViolation', repairs=[ModelPolicyViolation('model budget')], status='failed')
+        self.rejected('BuildDeadline', repairs=[BuildDeadline('5400 s')], status='failed')
+        self.rejected('BuildDeadline', stops={2: BuildDeadline('5400 s')}, status='failed')
+
+    def test_a_deadline_after_the_first_return_ships_the_first_revision(self):
+        both = look(FACING, BALLS)
+        result = self.build(Model([both, both, look(BALLS), look(BALLS)], [V2, BuildDeadline('5400 s')]))
+        self.ships(result, 2, 'failed')
+        self.assertEqual(self.ev['result'], 'replaced')
+
+    def test_the_owners_stop_ends_the_build(self):
+        with self.assertRaises(BuildCancelled):
+            self.build(Model(self.TWICE, [BuildCancelled('stop')]))
+
+    def test_a_defect_of_the_stage_is_said_and_the_game_ships(self):
+        with mock.patch.object(X, 'returnable', side_effect=KeyError('boom')):
+            self.ships(self.build(Model([look(FACING)])), 1, 'failed')
+        self.assertIn('KeyError', self.ev['detail'])
+
+
+class TheReviewerNeverBlocks(Case):
+    def test_a_reviewer_that_fails_answers_nonsense_or_is_over_its_budget_ships_the_game(self):
+        for looks in ([RuntimeError('503')], [{'x': 1}, {'x': 1}], [ModelPolicyViolation('budget')], [BuildDeadline('late')], [look(FACING), RuntimeError('503')]):
+            model = Model(looks)
+            result = self.build(model)
+            self.assertEqual(result.status, 'ready')
+            self.assertIs(result, self.passed_all_gates)
+            self.assertIn(self.ev['status'], ('stopped', 'failed'))
+            self.assertEqual(model.repair_calls, [])
+
+    def test_no_pictures_no_look(self):
+        model = Model()
+        self.assertEqual(self.build(model, Play({1: {'playtest': {'status': 'NOT_RUN', 'shots': None}}})).status, 'ready')
+        self.assertEqual((self.ev['status'], model.reviews), ('stopped', []))
+
+
+class TheLimits(Case):
+    def test_the_cap_the_estimate_and_the_slots_are_those_of_900(self):
+        self.assertEqual(R.REVIEW_CAP_USD, Decimal('0.30'))
+        self.assertEqual(X.MAX_RETURNS, 2)
+        # this prompt with its correction is no longer than what one call was counted at: the same worst case, the same number of calls
+        from omni_prod.intelligence.prices import price_at
+        row = price_at(R.GAME_MODEL, R.WORST_PRICE_DATE)
+        chars = len(X.SYSTEM) + R.REQUEST_CHARS + 500 + len(X.CORRECTION) + 400
+        worst = (Decimal(chars + 3 * R.PICTURE_TOKENS) * row.input_per_million + Decimal(R.MAX_TOKENS) * row.output_per_million) / 1_000_000
+        self.assertLessEqual(worst, R.CALL_ESTIMATE_USD)
+        self.assertGreaterEqual(R.MAX_SLOTS, 1 + 2 * X.MAX_RETURNS, 'two full returns (five looks) fit in the cap')
+        for kind in X.KINDS:
+            self.assertIn(f'{kind}:', X.SYSTEM)
+
+    def test_the_slots_of_the_build_hold_across_the_stage(self):
+        journal = FakeJournal()
+        for n in range(1, R.MAX_SLOTS):                              # a crashed attempt of this build used all but one
+            journal.rows[f'bld_p:playtest-review:{n}'] = 'x'
+        model = Model([look(FACING)])
+        self.ships(self.build(model, journal=journal), 1, 'stopped')
+        self.assertEqual((len(model.reviews), len(journal.rows)), (1, R.MAX_SLOTS))
+
+    def test_no_repair_is_asked_for_when_no_look_is_left_to_judge_it(self):
+        with mock.patch.object(R, 'MAX_SLOTS', 2):
+            model = Model([look(FACING), look(FACING)])
+            self.ships(self.build(model), 1, 'stopped')
+        self.assertEqual(model.repair_calls, [])
+        self.assertIn('no call left', self.ev['reason'])
+
+    def test_no_return_without_the_time_for_it(self):
+        for kw in ({'left': X.MIN_SECONDS_LEFT - 1}, {'left': None}, {'over': True}):
+            model = Model([look(FACING)])
+            self.ships(self.build(model, **kw), 1, 'stopped')
+            self.assertEqual((len(model.reviews), model.repair_calls), (1, []), kw)
+
+    def test_a_build_resumed_after_its_loop_and_a_build_that_failed_are_not_looked_at(self):
+        model = Model()
+        self.build(model, resumed='finished')
+        self.assertEqual((self.ev['status'], model.reviews), ('not_run', []))
+        model = Model(repairs=[V1 + ' ', V1 + '  ', V1 + '   ', V1 + '    '])
+        self.assertNotEqual(self.build(model, Play(fails=(1,))).status, 'ready')
+        self.assertEqual((self.ev['status'], model.reviews), ('not_run', []))
+
+    def test_a_plan_governed_build_is_left_alone(self):
+        from omni_prod.agent_os.recorder import PlanAdmittedExecutor
+        model = Model([look(FACING)] * 2)
+        result = self.build(model, resumed='finished')
+        self.engine.executor = PlanAdmittedExecutor(self.engine.executor, None)
+        self.assertIs(X.run(self.engine, result), result)
+        self.assertEqual(self.ev['status'], 'not_run')
+        self.assertIn('plan-governed', X.evidence(self.engine)['game_picture_returns']['reason'])
+        self.assertEqual(model.reviews, [])
+
+
+class NoPictureIsBought(Case):
+    """With generated art on. The provider raises when it is asked for anything after the first version."""
+    HERO = [{'role': 'striker', 'kind': 'hero', 'look': 'a striker'}]
+
+    def art(self):
+        art = GA.ArtResult(files={'assets/148ai-sprite-striker.png': (b'\x89PNG\r\n\x1a\nstriker', 'image/png')}, sprites={'striker': 'assets/148ai-sprite-striker.png'},
+                           decided={'striker'}, report={'roles': [{'role': 'striker', 'kind': 'hero', 'source': 'google'}], 'images': []})
+        return GA.ArtPlan(provider=mock.Mock(model='m'), translate=None), art
+
+    def answer(self, code, sprites):
+        return {'title': 't', 'lang': 'en', 'design_notes': 'n', 'code': code, 'sprites': sprites}
+
+    def run_it(self, repair):
+        self.asked = []
+        with mock.patch.object(GA, 'run_sprites', side_effect=lambda plan, art, **kw: self.asked.append(kw)), mock.patch.object(GA, 'counted', return_value=1):
+            model = Model([look(FACING), look(FACING), CLEAN], [repair], first=self.answer(V1, self.HERO))
+            return self.build(model, art=self.art())
+
+    def test_a_repair_with_the_pictures_the_game_has_is_taken_and_asks_for_none(self):
+        result = self.run_it(self.answer(V2, self.HERO))
+        self.ships(result, 2, 'repaired')
+        self.assertEqual(len(self.asked), 1, 'only the first version asked for pictures')
+        assets = lambda r: {p: c for p, c in r.repository.items() if p.startswith('assets/')}       # noqa: E731
+        self.assertTrue(assets(result))
+        self.assertEqual(assets(result), assets(self.passed_all_gates))
+
+    def test_a_repair_that_names_a_new_picture_is_refused_and_nothing_is_asked(self):
+        result = self.run_it(self.answer(V2, self.HERO + [{'role': 'referee', 'kind': 'npc', 'look': 'a referee'}]))
+        self.ships(result, 1, 'failed')
+        self.assertIn('NewPictureRefused', self.ev['detail'])
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual([x['role'] for x in self.engine.game_state.sprites], ['striker'])
+
+    def test_a_revision_whose_picture_files_differ_is_not_taken(self):
+        stage = X.PictureReturns(None, SimpleNamespace(last_probe={'measures': {}}))
+        self.assertIn('picture files', stage._not_a_gain({'assets/a.png': '1'}, {'assets/a.png': '2'}, {}))
+        self.assertEqual(stage._not_a_gain({'assets/a.png': '1', 'game.js': 'x'}, {'assets/a.png': '1', 'game.js': 'y'}, {}), '')
+
+
+class TheWorkersJob(unittest.TestCase):
+    """The real worker job (worker_tasks._run_live_build_job): the stage runs after engine.build, the revision is what is committed and the evidence says so."""
+
+    def job(self, model, env, owner_clock=True):
+        from tests.test_m3_preview_logic import BuildHarness
+        from omni_prod import worker_tasks as W
+        from omni_prod.build_control import BuildControl
+        h, threshold = BuildHarness(), _FilesTestThreshold()
+        clock = (lambda jobs, build_id, binding, **kw: BuildControl.owner_staged(jobs, build_id)) if owner_clock else W.build_control_for      # the owner's staged build: 90 minutes
+        with mock.patch.dict(os.environ, {**env, 'OMNI_RELEASE_POLICY': 'shadow'}), mock.patch.object(W, 'build_control_for', clock):
+            h.engine = B.free_game_engine(model, build_id='bld_1', probe=Play(), max_repair_rounds=1, owner=True, nightly=False,
+                                          verification=lambda attach: VerificationGroup(threshold, [attach(threshold)]))
+            h.engine.executor._stages[0].review_journal = FakeJournal()
+            self.outcome = h.run()
+        return h
+
+    def test_the_repaired_version_is_committed_and_the_evidence_tells_it(self):
+        h = self.job(Model([look(FACING), look(FACING), CLEAN], [V2]), ON)
+        self.assertEqual(self.outcome, 'ready', h.final)
+        self.assertIn('// version 2', h.workspace.commit.call_args.kwargs['repository']['game.js'])
+        ev = h.final['evidence_json']['game_picture_returns']
+        self.assertEqual((ev['status'], ev['result'], len(ev['returns'])), ('repaired', 'replaced', 1))
+
+    def test_the_stage_reads_the_builds_own_clock(self):
+        # the clock of a build without the owner's staged plan (1,020 s) has less than a return needs: the finding stays open and the game is delivered
+        h = self.job(Model([look(FACING)]), ON, owner_clock=False)
+        self.assertEqual(self.outcome, 'ready', h.final)
+        self.assertIn('s left, under the 1800 s', h.final['evidence_json']['game_picture_returns']['reason'])
+
+    def test_with_the_flag_off_the_evidence_has_no_new_key(self):
+        h = self.job(Model([look(finding('cut_off_character'))]), OFF)
+        self.assertEqual(self.outcome, 'ready', h.final)
+        self.assertIn('// version 1', h.workspace.commit.call_args.kwargs['repository']['game.js'])
+        self.assertNotIn('game_picture_returns', h.final['evidence_json'])
+
+
+if __name__ == '__main__':
+    unittest.main()
