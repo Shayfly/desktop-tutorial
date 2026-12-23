@@ -354,8 +354,7 @@
     "tests/test_site_video.py::test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
    ],
    "expect_failed": [
-    "test_the_estimate_is_seconds_times_the_price_plus_the_overhead_for_each_ratio",
-    "test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
+    "test_the_estimate_is_seconds_times_the_price_plus_the_overhead_for_each_ratio"
    ]
   },
   {
@@ -897,6 +896,108 @@
    ],
    "expect_failed": [
     "test_the_worker_passes_the_studio_opener_to_site_art_install"
+   ]
+  },
+  {
+   "id": "SV51",
+   "what": "the nightly self-test is asked for a clip anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if no_clip:\n        return refuse(",
+     "new": "    if False:\n        return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_nightly_self_test_buys_no_video_and_opens_no_studio"
+   ],
+   "expect_failed": [
+    "test_the_nightly_self_test_buys_no_video_and_opens_no_studio"
+   ]
+  },
+  {
+   "id": "SV52",
+   "what": "the worker lets a nightly quote buy video",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "if _review_is_nightly(request) else None",
+     "new": "if False else None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_worker_reads_the_nightly_marker_of_the_quote_and_fails_closed"
+   ],
+   "expect_failed": [
+    "test_the_worker_reads_the_nightly_marker_of_the_quote_and_fails_closed"
+   ]
+  },
+  {
+   "id": "SV53",
+   "what": "a stop is not looked at before the first clip",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    if why := _stopped(core):\n        return refuse(",
+     "new": "    if False:\n        return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_a_stop_before_the_first_clip_asks_for_nothing_and_a_stop_between_clips_asks_for_no_second"
+   ],
+   "expect_failed": [
+    "test_a_stop_before_the_first_clip_asks_for_nothing_and_a_stop_between_clips_asks_for_no_second"
+   ]
+  },
+  {
+   "id": "SV54",
+   "what": "a stop is not looked at between clips",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "        if not is_paid and (why := _stopped(core)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_a_stop_before_the_first_clip_asks_for_nothing_and_a_stop_between_clips_asks_for_no_second"
+   ],
+   "expect_failed": [
+    "test_a_stop_before_the_first_clip_asks_for_nothing_and_a_stop_between_clips_asks_for_no_second"
+   ]
+  },
+  {
+   "id": "SV55",
+   "what": "the clips wait the fixed 240 s whatever the build has left",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    return max(0.0, min(float(TOTAL_WAIT_SECONDS), float(left()) - BUILD_RESERVE_SECONDS))",
+     "new": "    return float(TOTAL_WAIT_SECONDS)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_a_stuck_video_stays_inside_what_the_build_has_left"
+   ],
+   "expect_failed": [
+    "test_a_stuck_video_stays_inside_what_the_build_has_left"
+   ]
+  },
+  {
+   "id": "SV56",
+   "what": "a build that is only being delivered buys a new clip",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "        if getattr(core, 'only_delivering', None) is True:\n            ratios = []",
+     "new": "        if False:\n            ratios = []"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_a_build_that_is_only_being_delivered_buys_no_new_clip"
+   ],
+   "expect_failed": [
+    "test_a_build_that_is_only_being_delivered_buys_no_new_clip"
    ]
   }
  ]

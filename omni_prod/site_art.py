@@ -1298,7 +1298,7 @@ class ItemArt:
                                'build_upper_bound_usd': ((str(spend_now) if spend_now else '0') if known else 'unknown')}
 
 def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, planner_spend, env=None, store=None,
-            clock=time.monotonic, classify=None, video_open=None) -> str:
+            clock=time.monotonic, classify=None, video_open=None, no_video=None) -> str:
     """The worker's one call, before the asset plan (a4.install) so a generated hero is placed like any other. Returns the build prompt (with the
     hero's line when a hero was made). For any account but the owner's, or with the flag off, nothing happens and no provider is built."""
     if not site_art_enabled(request.get('user_id'), env):
@@ -1341,7 +1341,8 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         from . import site_video
         planner, second = made['report'].get('planner') or {}, made.get('second') or {}
         made['files'].update(site_video.install(core, hero=made['hero'], spend=second.get('spend'), stop=second.get('stop'), studio_factory=video_open,
-                                                build_id=build_id, planner_usd=(planner.get('usd') if planner.get('read', True) is not False else None), env=env))
+                                                build_id=build_id, planner_usd=(planner.get('usd') if planner.get('read', True) is not False else None), env=env,
+                                                no_clip=no_video))
         made['report']['video'] = core.site_video
     core.site_art = made['report']
     if made['files']:

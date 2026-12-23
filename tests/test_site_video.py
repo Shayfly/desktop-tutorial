@@ -221,8 +221,8 @@ def spend(**kw):
     return {'earlier': Decimal('0.134'), 'quoted': Decimal('0.0336'), 'price': Decimal('0.0336'), 'calls': 1, **kw}
 
 
-def run_install(make, *, spend_=None, hero=True, planner='0', factory=None, stop=None, route='section_library', **kw):
-    core = SimpleNamespace(site_route=SimpleNamespace(route=route) if route else None)
+def run_install(make, *, spend_=None, hero=True, planner='0', factory=None, stop=None, route='section_library', core_extra=None, **kw):
+    core = SimpleNamespace(site_route=SimpleNamespace(route=route) if route else None, **(core_extra or {}))
     studio = factory or (lambda planner_usd: SimpleNamespace(planner=planner_usd))
     with mock.patch.object(GV, 'make_clip', make):
         files = SV.install(core, hero=(hero_png(), 'image/png', 1280, 720) if hero else None, spend=spend() if spend_ is None else spend_,
@@ -658,6 +658,7 @@ def test_the_ticker_reports_progress_and_ends_the_wait_when_the_build_stops():
 def test_make_clip_waits_by_the_callers_limit_and_stops_when_told():
     class Provider:
         polls = 0
+        kind = "video"
 
         def poll(self, handle):
             Provider.polls += 1
@@ -754,3 +755,69 @@ def test_the_worker_passes_the_studio_opener_to_site_art_install():
     call = src[src.index('site_art.install('):]
     call = call[:call.index('classify=site_art.gateway_classifier(gateway))')]
     assert 'video_open=lambda planner_usd: _site_video_studio(_site_build, planner_usd, workspace, _site_app),' in call
+
+
+# ---- the three rules of the build that the site path shares with the game path (orchestrator 2026-12-23) -----------------------------------
+def test_the_nightly_self_test_buys_no_video_and_opens_no_studio():
+    make = Make(b'')
+    opened = []
+    core, files = run_install(make, factory=lambda planner_usd: opened.append(1), no_clip='the nightly self-test')
+    assert files == {} and make.calls == [] and opened == [] and 'nightly self-test' in core.site_video['failed'][0]['reason']
+
+
+def test_the_worker_reads_the_nightly_marker_of_the_quote_and_fails_closed():
+    from omni_prod import worker_tasks as W
+    quote = lambda **c: {'economics_quote': {'components': {'x': 1, **c}}}
+    assert W._site_no_video(quote(nightly_selftest=False)) is None
+    assert 'nightly' in W._site_no_video(quote(nightly_selftest=True))
+    assert W._site_no_video({}) and W._site_no_video(None) and W._site_no_video(quote(nightly_selftest='yes')), 'a quote that cannot be read buys no video'
+
+
+def test_a_build_that_is_only_being_delivered_buys_no_new_clip():
+    make = Make(b'')
+    core, files = run_install(make, core_extra={'only_delivering': True})
+    assert files == {} and make.calls == []
+
+
+@needs_ffmpeg
+def test_a_stop_before_the_first_clip_asks_for_nothing_and_a_stop_between_clips_asks_for_no_second():
+    def stopper(after):
+        n = []
+
+        def checkpoint():
+            n.append(1)
+            if len(n) > after:
+                raise RuntimeError('stopped by the owner')
+        return checkpoint
+    make = Make(b'')
+    opened = []
+    core, files = run_install(make, core_extra={'build_checkpoint': stopper(0)}, factory=lambda planner_usd: opened.append(1))
+    assert files == {} and make.calls == [] and opened == [] and 'stopped' in core.site_video['failed'][0]['reason']
+    make = Make(make_mp4(bar_scene(0)))
+
+    def after_the_first_clip():
+        if make.calls:
+            raise RuntimeError('stopped by the owner')
+    core, files = run_install(make, core_extra={'build_checkpoint': after_the_first_clip})
+    assert [k['aspect_ratio'] for k in make.calls] == ['16:9'] and list(files) == ['assets/148ai-video-1.mp4']
+    assert any('stopped' in f['reason'] for f in core.site_video['failed'])
+
+
+def test_a_stuck_video_stays_inside_what_the_build_has_left():
+    make = Make(b'')
+    core, files = run_install(make, core_extra={'time_left': lambda: SV.BUILD_RESERVE_SECONDS + 5})
+    assert make.calls == [] and files == {} and 'are used' in core.site_video['failed'][0]['reason']
+    assert SV._build_wait(SimpleNamespace(time_left=lambda: SV.BUILD_RESERVE_SECONDS + 100)) == 100
+    assert SV._build_wait(SimpleNamespace(time_left=lambda: 10 ** 6)) == SV.TOTAL_WAIT_SECONDS
+    assert SV._build_wait(SimpleNamespace(time_left=lambda: 0)) == 0 and SV._build_wait(SimpleNamespace()) == SV.TOTAL_WAIT_SECONDS
+
+
+def test_a_clip_that_times_out_leaves_the_site_and_says_so():
+    class Slow(Make):
+        def __call__(self, studio, **kw):
+            self.calls.append(kw)
+            raise GV.VideoError('timeout', 'not ready')
+    make = Slow(b'')
+    core, files = run_install(make)
+    assert files == {} and [k['aspect_ratio'] for k in make.calls] == ['16:9'], 'the 9:16 clip is not asked after the 16:9 one failed'
+    assert core.site_video['failed'][0]['reason']

@@ -51,6 +51,7 @@ FADE_FRAMES = 12             # the cross-fade into the first frame lasts this ma
 MAX_FRAMES = CLIP['seconds'] * 30 + 10        # a clip of CLIP seconds at 30 frames a second, and a few frames of margin (decode_frames refuses a longer one)
 TOTAL_WAIT_SECONDS = 240      # the clips of one site may take this long TOGETHER (measured: 27 to 43 s a clip); a clip that is late is read back when the build runs again
 MIN_WAIT_SECONDS = 20
+BUILD_RESERVE_SECONDS = 1800   # what the build keeps for writing and checking the site: the clips never wait into it (the owner's build ends at 90 minutes, queueing.OWNER_BUILD_CEILING_SECONDS)
 NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap')       # game_video.VideoError codes of a request that was never sent: nothing was charged
 DESCRIPTION = ('The picture, brought to life: the same scene, the same composition and the same colours, with only slow natural movement in it '
                '(water, light, clouds, steam, smoke, leaves or fabric, whatever this scene has). The camera does not move, or drifts very slowly. '
@@ -276,6 +277,27 @@ def _ticker(core):
     return tick
 
 
+def _stopped(core):
+    """A reason (string) when the build has been stopped or is out of time (the owner pressed stop, the ceiling, no progress), else None. Asked before
+    every NEW purchase: a stopped build buys nothing more (a clip already paid for is still read back, for it costs nothing)."""
+    check = getattr(core, 'build_checkpoint', None)
+    if check is None:
+        return None
+    try:
+        check()
+    except Exception as exc:  # noqa: BLE001 -- BuildCancelled, BuildDeadline, GateEscalation: the build is over or ending
+        return f'the build was stopped ({type(exc).__name__})'
+    return None
+
+
+def _build_wait(core) -> float:
+    """How long the clips may wait together: TOTAL_WAIT_SECONDS, less than that when the build has little time left (it keeps BUILD_RESERVE_SECONDS)."""
+    left = getattr(core, 'time_left', None)
+    if not callable(left):
+        return float(TOTAL_WAIT_SECONDS)
+    return max(0.0, min(float(TOTAL_WAIT_SECONDS), float(left()) - BUILD_RESERVE_SECONDS))
+
+
 def _count(spend: dict, usd: Decimal) -> None:
     with getattr(site_art_module(), 'SPEND_LOCK', _NO_LOCK):          # the one lock of the build's picture counts (site_art, PR #910); main has none: nothing else runs here yet
         spend['quoted'] = Decimal(spend['quoted']) + usd
@@ -286,9 +308,11 @@ def site_art_module():
     return site_art
 
 
-def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str, planner_usd, env=None, make=None, clock=None) -> dict:
+def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str, planner_usd, env=None, make=None, clock=None, no_clip: str | None = None) -> dict:
     """The worker's step after site_art made the hero: asks for the clips CLIP names, one after the other, and records the outcome in `core.site_video`.
     Returns the files to carry ({path: (bytes, 'video/mp4')}). Never raises: a clip that could not be made leaves the picture and says why.
+    `no_clip` is a reason that no NEW clip may be bought for this build (the nightly self-test): nothing is opened or asked. A build that is only being delivered
+    (core.only_delivering) buys none either, but reads back what an earlier attempt paid.
     Before the FIRST request everything a clip needs is checked (the hero, the planner's spend, no stop of the picture step, a page route that shows a video,
     ffmpeg, the cap); the 9:16 clip is asked only after the 16:9 one came back usable. Each clip is counted in `spend['quoted']` BEFORE it is asked."""
     site_art = site_art_module()
@@ -310,6 +334,10 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
         return refuse('no clip is asked: the picture step did not finish')
     if stop:
         return refuse(f'no clip is asked: {stop}')
+    if no_clip:
+        return refuse(f'no clip is asked: {no_clip}')
+    if why := _stopped(core):
+        return refuse(f'no clip is asked: {why}')
     if not route_shows_video(core):
         return refuse('no clip is asked: this build\'s page route does not put a video behind the hero (it would be paid for and never shown)')
     try:
@@ -328,8 +356,12 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
         # pictures only: the clips' own prices are in the journal's rows, so they are counted here, once, as quoted when they were paid).
         paid = {r: p for r in CLIP['ratios'] if (p := paid_usd(studio, build_id, r)) is not None}
         ratios = [r for r in CLIP['ratios'] if r not in paid]
+        if getattr(core, 'only_delivering', None) is True:
+            ratios = []                     # the build has finished and is only being delivered: nothing new is bought
         while ratios and not site_art.build_cap_allows(earlier + reserve, quoted + sum(paid.values(), Decimal('0')), estimate_usd(ratios=ratios)):
             ratios.pop()
+        if not ratios and not paid and getattr(core, 'only_delivering', None) is True:
+            return refuse('no clip is asked: the build had finished and is only being delivered')
         if not ratios and not paid:
             return refuse(f'the cap of {site_art.MAX_BUILD_USD} USD of this build does not fit the clip: {earlier} spent before, {quoted} quoted now, '
                           f'{reserve} kept for the pictures still to come, {estimate_usd(ratios=CLIP["ratios"][:1])} for one clip')
@@ -337,7 +369,8 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
             report['failed'].append({'reason': f'the cap does not fit the clips for {CLIP["ratios"]}: only {[r for r in CLIP["ratios"] if r in paid or r in ratios]} is made'})
     except Exception as exc:  # noqa: BLE001 -- anything that stops the price or the provider from being read leaves the picture
         return refuse(f'{type(exc).__name__}: {str(exc)[:200]}')
-    tick, started, first = _ticker(core), clock(), CLIP['ratios'][0]
+    tick, started, first, total = _ticker(core), clock(), CLIP['ratios'][0], _build_wait(core)
+    report['wait_seconds'] = round(total, 1)
     first_ok = None
     for ratio in [r for r in CLIP['ratios'] if r in paid or r in ratios]:
         if ratio != first and not first_ok:
@@ -345,9 +378,12 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
             break
         is_paid = ratio in paid
         counted = paid[ratio] if is_paid else estimate_usd(ratios=[ratio])
-        left = TOTAL_WAIT_SECONDS - (clock() - started)
+        left = total - (clock() - started)
         if left < MIN_WAIT_SECONDS and not is_paid:
-            report['failed'].append({'ratio': ratio, 'reason': f'the {TOTAL_WAIT_SECONDS} s that the clips may take together are used: no further clip is asked'})
+            report['failed'].append({'ratio': ratio, 'reason': f'the {total:.0f} s that the clips may take together (the build keeps {BUILD_RESERVE_SECONDS} s for the site) are used: no further clip is asked'})
+            break
+        if not is_paid and (why := _stopped(core)):
+            report['failed'].append({'ratio': ratio, 'reason': f'no clip is asked: {why}'})
             break
         _count(spend, counted)                 # counted BEFORE it is asked (as site_art.ask does), so a failure after the request still counts what may have been charged
         try:
