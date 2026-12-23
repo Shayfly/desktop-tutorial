@@ -231,8 +231,6 @@ _NO_AGENT_REASON: dict[str, str] = {
     'provider_evaluator': 'its code (model_probe.probe, rehearsal.cost_projection) is declared by no agent; nearest is '
                           'provider_router_agent (routed_gateway.RoutedModelGateway), which routes and does not probe',
 }
-# Built field by field, not with dataclasses.replace: scripts/resolve_evidence_runs.py counts a file that calls
-# replace and imports a module of evidence records as an evidence builder, and this file builds none.
 # Agents that share a code symbol with a bound role's binding but are not in its agent_keys, each with the reason
 # (the review of #917: every sharer is mapped or explained). coding_agent is mapped where it shares GeneratorAgent,
 # since it is the agent the recorder writes for the codegen task (agent_os/recorder.py MODEL_TASK_AGENT).
@@ -250,14 +248,27 @@ _OTHER_SHARERS: dict[str, dict[str, str]] = {
     },
     'cost_controller': {
         'cost_economics_agent': 'shares no symbol: it settles credits after the build (worker_tasks.resolve_m5_billing, '
-                                'recorder.py final tasks); cost_controller is the gateway and the QA budget before it',
+                                'recorder.py final tasks); cost_controller is the gateway and the QA budget, which run '
+                                'before and during the build',
     },
 }
 
+# Built field by field, not with dataclasses.replace: scripts/resolve_evidence_runs.py counts a file that calls
+# replace and imports a module of evidence records as an evidence builder, and this file builds none.
 CATALOG = tuple(AgentRole(r.key, r.family, r.name, r.responsibility, r.skills, r.acceptance, r.registry_key,
                           _AGENT_KEYS.get(r.key, ()), _NO_AGENT_REASON.get(r.key, '')) for r in CATALOG)
 
 BY_KEY = {role.key: role for role in CATALOG}
+
+
+def same_symbol(a: str, b: str) -> bool:
+    """One code symbol names the other: equal, or one is an attribute of the other (`mod:Cls` and `mod:Cls.method`)."""
+    return a == b or a.startswith(b + '.') or b.startswith(a + '.')
+
+
+def shares_code(a, b) -> bool:
+    """Two implementation lists share a code symbol. The one definition both catalogs use (the review of 851115e4)."""
+    return any(same_symbol(x, y) for x in a for y in b)
 
 
 def agent_key_findings(catalog=None, agent_keys=None, bound=None, other_sharers=None) -> list[str]:
@@ -276,8 +287,7 @@ def agent_key_findings(catalog=None, agent_keys=None, bound=None, other_sharers=
     out += [f'{r}: reason for {k}, which is not an Agent OS agent' for r, ks in sorted(others.items())
             for k in sorted(ks) if k not in agent_keys]
 
-    def shares(role_impl, agent_impl):
-        return any(a == b or a.startswith(b + '.') or b.startswith(a + '.') for a in agent_impl for b in role_impl)
+    shares = shares_code
 
     for r in (CATALOG if catalog is None else catalog):
         for k in r.agent_keys:
@@ -289,7 +299,7 @@ def agent_key_findings(catalog=None, agent_keys=None, bound=None, other_sharers=
             out.append(f'{r.key}: agent_keys and a reason for having none')
         if r.key in bound and not r.agent_keys and not r.agent_keys_reason.strip():
             out.append(f'{r.key}: bound in runtime_bindings with agent_keys=() and no reason')
-        if r.key in bound and r.agent_keys:
+        if r.key in bound:   # also when agent_keys is empty: a reason for none does not hide a sharer
             out += [f'{r.key}: agent {k} shares a code symbol with the binding but is not mapped and has no reason'
                     for k, impl in sorted(agent_keys.items()) if k not in r.agent_keys and shares(bound[r.key], impl)
                     and not others.get(r.key, {}).get(k, '').strip()]
