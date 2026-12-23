@@ -107,6 +107,7 @@ from omni_prod.game_free import assemble                                    # no
 from tests.test_game_free_art_browser import ART, FILES, USING, game, kinds   # noqa: E402
 from tests.test_game_free_browser import declared                           # noqa: E402
 
+
 def asks_for(role, *, ran=''):
     return (f"{USING} g.drawSprite(c, '{role}', g.W / 2, g.H * 0.8, 90, {{ face: 1 }}, function (c) {{ {ran} c.fillStyle = '#ff00ff'; c.fillRect(0, 0, g.W, g.H); }});")
 
