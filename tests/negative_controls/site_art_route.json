@@ -148,13 +148,8 @@
   },
   {
    "id": "R9",
-   "what": "the list of things a kosher kitchen never shows has no shrimp, or the kebab of the fish menu lifts the ban on meat",
+   "what": "a form word (kebab, patty, burger) lifts the ban on meat again although the title says the dish is fish or plants",
    "mutations": [
-    {
-     "file": "omni_prod/site_art.py",
-     "old": "KOSHER_NOT = ('shellfish', 'shrimp', ",
-     "new": "KOSHER_NOT = ('shellfish', "
-    },
     {
      "file": "omni_prod/site_art.py",
      "old": "(hebrew and re.search(hebrew, title or '') and not _made_of_another_material(thing, title or ''))",
@@ -162,10 +157,12 @@
     }
    ],
    "targets": [
-    "tests/test_site_art_route.py::TheFishRestaurantAcceptance::test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve"
+    "tests/test_site_art_route.py::TheFishRestaurantAcceptance::test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
+    "tests/test_site_art_route.py::TheForwardAndBackwardOfAFormWord::test_the_head_of_the_title_says_what_a_form_word_is_made_of_in_both_directions"
    ],
    "expect_failed": [
-    "test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve"
+    "test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
+    "test_the_head_of_the_title_says_what_a_form_word_is_made_of_in_both_directions"
    ]
   },
   {

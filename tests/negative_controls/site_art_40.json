@@ -257,26 +257,19 @@
   },
   {
    "id": "F14",
-   "what": "a dish named after a forbidden thing is forbidden it, but a dish named by its form only (a fish kebab, a vegan burger) is not made of the thing the form names",
+   "what": "a dish named after a forbidden thing is forbidden it",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
      "old": "            out.discard(thing)",
      "new": "            pass"
-    },
-    {
-     "file": "omni_prod/site_art.py",
-     "old": "(hebrew and re.search(hebrew, title or '') and not _made_of_another_material(thing, title or ''))",
-     "new": "(hebrew and re.search(hebrew, title or ''))"
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so",
-    "tests/test_site_art_items.py::test_a_dish_named_by_its_form_but_made_of_fish_or_plants_is_still_forbidden_meat_and_a_form_alone_is_not"
+    "tests/test_site_art_items.py::test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so"
    ],
    "expect_failed": [
-    "test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so",
-    "test_a_dish_named_by_its_form_but_made_of_fish_or_plants_is_still_forbidden_meat_and_a_form_alone_is_not"
+    "test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so"
    ]
   },
   {
@@ -298,19 +291,33 @@
   },
   {
    "id": "F16",
-   "what": "the cap of forty counts only the attempt, not the build",
+   "what": "the cap of forty counts only the attempt, not the build (independent mutations in the same control, each with its own tests: the list of things a kosher kitchen never shows has no shrimp; every dish named by a form and a side is forbidden meat)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
      "old": "    return spend['calls'] + len(spend.get('earlier_roles', ()))",
      "new": "    return spend['calls']"
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "KOSHER_NOT = ('shellfish', 'shrimp', ",
+     "new": "KOSHER_NOT = ('shellfish', "
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return bool(_OTHER_MATERIAL.search(_title_head(form, title)))",
+     "new": "    return True"
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest"
+    "tests/test_site_art_items.py::test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest",
+    "tests/test_site_art_route.py::TheFishRestaurantAcceptance::test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
+    "tests/test_site_art_route.py::TheForwardAndBackwardOfAFormWord::test_a_meat_restaurant_with_pareve_desserts_keeps_the_picture_of_its_meat_dishes_free_to_show_meat"
    ],
    "expect_failed": [
-    "test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest"
+    "test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest",
+    "test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
+    "test_a_meat_restaurant_with_pareve_desserts_keeps_the_picture_of_its_meat_dishes_free_to_show_meat"
    ]
   },
   {

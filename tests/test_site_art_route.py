@@ -219,7 +219,7 @@ def english(text):
     return 'a plated dish of fresh fish number ' + ' '.join('x' + chr(97 + int(c, 16)) for c in code[:4]) + ' on a table'
 
 
-def run_fish(prompt):
+def run_fish(prompt, document=None, kind='kosher fish restaurant'):
     """site_art.install and the item hook on the fish document, with Google's HTTP call the one fake. "מסעדת דגים" is no word of the catalogue (it names
     "מסעדה"), so the business type comes from the bounded classifier call, as in the worker."""
     from tests.test_site_art import MemoryArtifactStore, Transport, ON, make_provider, engine, Durable
@@ -227,9 +227,9 @@ def run_fish(prompt):
     t, store, journal, eng = Transport(), MemoryArtifactStore(), Durable(), engine(story_open=True)
     out = sa_install(eng, request={'user_id': OWNER['user_id'], 'prompt': prompt}, prompt=prompt, build_id='b1', translate=english,
                      provider_factory=lambda: make_provider(t, env=REAL, store=store, journal=journal), env=ON, store=store,
-                     classify=lambda text: 'kosher fish restaurant')
+                     classify=lambda text: kind)
     sh = sheet()
-    eng.core.site_item_art(fish_document(), sh)
+    eng.core.site_item_art(document or fish_document(), sh)
     return SimpleNamespace(t=t, sheet=sh, rep=eng.core.site_art, out=out)
 
 
@@ -258,6 +258,39 @@ class TheFishRestaurantAcceptance(unittest.TestCase):
                     self.assertEqual(len(said), 1, title)
                     for word in ('shrimp', 'octopus', 'seafood', 'cheese', 'meat'):                                 # every dish, the kebab included
                         self.assertIn(word, said[0], f'{title}: {word}')
+
+
+class TheForwardAndBackwardOfAFormWord(unittest.TestCase):
+    """A kosher meat restaurant whose desserts are pareve: its burgers, kebabs and roasts are meat and may show it, whatever side or sauce they name; a dish of
+    the fish menu, a vegan burger and a fish patty may not."""
+    MEAT_DISHES = ('המבורגר עם פטריות', 'צלי בקר בחומוס', 'קבב טלה עם חציל', 'שווארמה בפיתה עם חומוס', 'בורגר אנגוס עם פטריות')
+
+    def test_a_meat_restaurant_with_pareve_desserts_keeps_the_picture_of_its_meat_dishes_free_to_show_meat(self):
+        prompt = ('אתר תדמית למסעדת בשרים כשרה בחיפה. כל הקינוחים פרווה. שם העסק: "הגריל". האתר בעברית, עמוד אחד.\n'
+                  '1. פתיח: בשרים על האש.\n2. תפריט: ' + ', '.join(f'{d} {50 + n} ש"ח' for n, d in enumerate(self.MEAT_DISHES)) + '.\n3. צור קשר: טלפון 03-9000000.\n')
+        document = {'sections': {'pricelist': {'groups': [{'title': 'עיקריות', 'items': [{'name': d, 'price': '@price:1'} for d in self.MEAT_DISHES]}]}}}
+        with on():
+            r = run_fish(prompt, document, 'kosher restaurant')
+        bodies = [json.dumps(b, ensure_ascii=False) for b in r.t.bodies if 'illustrates' in json.dumps(b, ensure_ascii=False)]
+        self.assertEqual(len(bodies), len(self.MEAT_DISHES))
+        for body in bodies:
+            ban = body.split('must not show any of:')[-1].split('.')[0] if 'must not show any of' in body else ''
+            self.assertNotIn('meat', ban, body[:300])                                                       # a meat dish is not forbidden meat
+            self.assertIn('cheese', ban)                                                                    # the rest of the kitchen's rules stay
+
+    def test_the_head_of_the_title_says_what_a_form_word_is_made_of_in_both_directions(self):
+        from omni_prod import site_art as SA
+        general = ('cheese', 'meat', 'octopus', 'poultry', 'seafood', 'shrimp')
+        forbidden = ('קבב דגים על מקל קינמון', 'קבבי דגים', 'קציצת דג', 'ההמבורגר הטבעוני', 'המבורגר טבעוני', 'קציצות דגים בעגבניות', 'סטייק טונה',
+                     'סטייק סלמון', 'סטייק כרובית', 'נקניקיות טבעוניות', 'קבב חומוס', 'צלי פטריות', 'שווארמה סייטן', 'קבב לוקוס', 'קציצות מוסר ים', 'קבב אמנון')
+        free = ('קבב', 'קבב כבש', 'קציצות בשר', 'המבורגר', 'צלי בקר', 'קבב עם חומוס', 'קבב טלה עם חציל', 'קבב בקר עם סלט ירקות', 'קציצות בקר ועדשים',
+                'שווארמה בפיתה עם חומוס', 'צלי אסאדו עם ירקות שורש', 'בורגר אנגוס עם פטריות', 'המבורגר 200 גרם עם סלט ירקות', 'המבורגר עם פטריות',
+                'צלי בקר בחומוס', 'המבורגר בחומוס', 'סטייק', 'סטייק אנטריקוט', 'נקניק', 'שניצל', 'שניצל פילה', 'שניצל עם ירקות', 'שניצל פרגית עם ירקות')
+        for title in forbidden:
+            self.assertIn('meat', SA.item_exclusions(general, title), title)
+        for title in free:
+            self.assertNotIn('poultry' if 'שניצל' in title else 'meat', SA.item_exclusions(general, title), title)
+        self.assertIn('poultry', SA.item_exclusions(general, 'שניצל סויה'))
 
 
 if __name__ == '__main__':
