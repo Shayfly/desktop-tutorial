@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_core.py",
+ "deleted_sha256": "392d961170c2c41e0a59eee957012884798565d4c938b85bbf6bffbaa875140f",
+ "reason": "RESUME_STAGES gains 'code' and the spec-to-code steps are re-indented around the optional plan hook; without the hook the same calls run in the same order",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

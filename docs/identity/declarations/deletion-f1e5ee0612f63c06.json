@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "a36ca2fb887ea3d438dfa19030f7b1039d18d50547b239182691ce7e02ab3562",
+ "reason": "the pinned count of flag-only lines in worker_tasks.py goes from 1 to 2 (it reads OMNI_PLAN_DRIVEN too); still an exact count",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

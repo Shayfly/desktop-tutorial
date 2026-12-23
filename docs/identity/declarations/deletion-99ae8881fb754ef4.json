@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/recorder.py",
+ "deleted_sha256": "4959bbd7e5ef12375fd7d704847a986b39df1ee7352a6a9611ddb886726c0240",
+ "reason": "enforce mode edited: a task is done by its own check and not because the next step began, the verdict is the whole chain's, unknown calls still refused; no gate removed",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

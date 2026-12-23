@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "05d0ea45a025fcfc94e46d68b9306240cb6486195c13c6c7888534b9d84a802c",
+ "reason": "the plan endpoint reads the task evidence too and shows it for a build the plan drove; other builds get the same answer",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

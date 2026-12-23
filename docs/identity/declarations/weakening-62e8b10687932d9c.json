@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_plan_drives_build_pg.py",
+ "line_sha256": "fa90aae40e4d23efebc48078c3748f333667ff7bb51b2fd9810b9ee24acd6a08",
+ "count": 2,
+ "reason": "the same skip as every PostgreSQL test file: without a database the tests cannot run; intake-budget-pg runs them and fails on any skip",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

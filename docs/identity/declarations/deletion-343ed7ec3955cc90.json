@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_crash_resume_pg.py",
+ "deleted_sha256": "c171a22e7deff10ab0879f6f3b778db1a32563f64018d243ecefe1b6095bfc84",
+ "reason": "the plan-graph restart test reports each output, because a task now ends by its own check",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
