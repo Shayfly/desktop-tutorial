@@ -99,7 +99,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertIn('tests/test_game_free_poses_browser.py', FREE_TESTS)
         self.assertIn('game_free_poses', [t for name in PARTS for r in _control_runs(JOBS[name]) for t in r.split()])
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_poses.json').read_text(encoding='utf-8'))
-        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['PB1', 'PB2', 'PB3', 'PB4'])
+        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['PB1', 'PB2', 'PB3', 'PB4', 'PB-NS1'])
 
     def test_the_job_of_the_old_name_is_red_unless_every_part_succeeded(self):
         job = WORKFLOW['jobs']['game-free']
