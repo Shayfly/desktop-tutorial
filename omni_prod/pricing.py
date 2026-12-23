@@ -395,10 +395,10 @@ def codegen_tools(account_id) -> bool:
     """OMNI_CODEGEN_TOOLS: 'off' (the default) or 'owner'. 'owner' lets the agent that writes the code run its first version,
     read the errors, look at its screenshots and edit it before the gates (codegen_tools.py), on the owner's account only
     (owner_account). Any other value raises: no silent default."""
-    raw = os.getenv('OMNI_CODEGEN_TOOLS', 'off').strip()
-    if raw not in ('off', 'owner'):
-        raise ValueError(f"OMNI_CODEGEN_TOOLS must be 'off' or 'owner', not {raw!r}")
-    return raw == 'owner' and owner_account(account_id)
+    value = os.getenv('OMNI_CODEGEN_TOOLS', 'off').strip()
+    if value not in ('off', 'owner'):
+        raise ValueError(f"OMNI_CODEGEN_TOOLS must be 'off' or 'owner', not {value!r}")
+    return value == 'owner' and owner_account(account_id)
 
 
 def repair_strategy(account_id) -> bool:

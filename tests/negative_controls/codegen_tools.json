@@ -27,8 +27,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            **_codegen_tools_evidence(engine)}\n",
-     "new": "            }\n"
+     "old": "            **_codegen_tools_evidence(engine),\n",
+     "new": ""
     }
    ],
    "targets": [
@@ -61,7 +61,7 @@
    "mutations": [
     {
      "file": "omni_prod/pricing.py",
-     "old": "    if raw not in ('off', 'owner'):\n        raise ValueError(f\"OMNI_CODEGEN_TOOLS",
+     "old": "    if value not in ('off', 'owner'):\n        raise ValueError(f\"OMNI_CODEGEN_TOOLS",
      "new": "    if False:\n        raise ValueError(f\"OMNI_CODEGEN_TOOLS"
     }
    ],
@@ -78,8 +78,8 @@
    "mutations": [
     {
      "file": "omni_prod/pricing.py",
-     "old": "must be 'off' or 'owner', not {raw!r}\")\n    return raw == 'owner' and owner_account(account_id)\n\n\ndef repair_strategy",
-     "new": "must be 'off' or 'owner', not {raw!r}\")\n    return raw == 'owner'\n\n\ndef repair_strategy"
+     "old": "must be 'off' or 'owner', not {value!r}\")\n    return value == 'owner' and owner_account(account_id)\n\n\ndef repair_strategy",
+     "new": "must be 'off' or 'owner', not {value!r}\")\n    return value == 'owner'\n\n\ndef repair_strategy"
     }
    ],
    "targets": [

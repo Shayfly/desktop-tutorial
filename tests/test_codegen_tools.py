@@ -412,7 +412,7 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
         self.assertEqual((Provider.roles(), self.runner.chains()), (['architect', 'generator'], 1))
 
     def test_a_model_that_fails_ends_the_loop_and_keeps_the_best(self):
-        self.build(FIX, RUN, RuntimeError('provider down'), RuntimeError('provider down'))
+        self.build(FIX, RUN, *[RuntimeError('provider down')] * 20)       # every route of the plan, however many it has
         self.assertTrue(self.ev['stop'].startswith('model:'), self.ev['stop'])
         self.assertEqual((self.ev['status'], self.result.status), ('IMPROVED', 'ready'))
 

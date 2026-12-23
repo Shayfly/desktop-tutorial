@@ -682,10 +682,10 @@ def taxonomy_evidence(engine, *, ready: bool = False) -> dict:
     if engine is None:
         return {'failure_taxonomy': [], 'first_pass': False, 'taxonomy_note': 'the engine was never built'}
     return {'failure_taxonomy': list(getattr(engine, 'failure_taxonomy', None) or []),
-            'first_pass': bool(ready) and getattr(engine, 'first_pass', None) is True,
             # OMNI_CODEGEN_TOOLS: what the writer ran, saw and spent before round 0; no key when the flag is off. Here because
             # this record is written on success and on every failure exit alike
-            **_codegen_tools_evidence(engine)}
+            **_codegen_tools_evidence(engine),
+            'first_pass': bool(ready) and getattr(engine, 'first_pass', None) is True}
 
 
 def _codegen_tools_evidence(engine) -> dict:
