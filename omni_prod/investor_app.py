@@ -4744,13 +4744,16 @@ _HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח.
 def _hero_look(project_id: str, description: str) -> tuple:
     """(look, note) of the hero preview: read from the whole request of the conversation, like the build's pictures (worker_tasks), so the hero and the rest are one set.
     The card sends only the message the photo came with. A request that cannot be read is logged and said, and that message is read alone."""
-    from . import game_look
+    from . import game_look, game_look_choice
     try:
         row = _brief_repo().latest(project_id)
     except Exception as exc:  # noqa: BLE001 -- said below, never silent
         logging.getLogger(__name__).error('HERO_LOOK_BRIEF_UNREAD project=%s: %s', project_id, type(exc).__name__)
         asked = game_look.read(description)
         return asked.look, '; '.join(n for n in (asked.note, 'the look was read from this message only: the saved request could not be read') if n)
+    chosen = game_look_choice.held(row.brief) if row is not None else None
+    if chosen is not None:                             # the look shown in the summary: the hero and the build's pictures read the same one
+        return game_look_choice.VALUES[chosen], None
     asked = game_look.asked(description + '\n' + (row.brief.prompt or '') if row is not None else description)       # the later changes are at the end of the request: they win
     return asked.look, asked.note
 

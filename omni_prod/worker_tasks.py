@@ -2252,8 +2252,8 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                     photo, note, defaulted = None, 'the owner rejected the hero preview of this picture: none was sent and no hero was made', None
                 else:
                     ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
-            from . import game_look                              # the look the customer's own words ask for, for every picture of this game; none asked: the pictures of today
-            asked = game_look.asked(request.get('prompt') or '')
+            from . import game_look_choice                       # the look the customer approved in the summary (no such line: the look their words ask for), for every picture of this game
+            asked = game_look_choice.of_request(request.get('prompt') or '')
             look_notes = [asked.note]
             if ready is not None:
                 from .game_hero_preview import other_look_note
