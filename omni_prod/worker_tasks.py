@@ -1624,6 +1624,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # Michael 2026-11-10 condition 2: the truth gate's canon comes from the APPROVED request, not the spec summary.
         from .product_review import install_review_request
         install_review_request(engine, prompt)
+        # The owner's account only (OMNI_SKILL_CHECKS, off by default): the skills that were prompt text get a real check of the product.
+        from .skill_checks import install as install_skill_checks
+        install_skill_checks(engine, request.get('user_id'))
         # 2026-11-17: the generator is told the facts the review checks, before it writes (fact_canon.install_facts)
         from .fact_canon import install_facts
         install_facts(engine, prompt)

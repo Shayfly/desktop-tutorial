@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 import re
 from typing import Callable
 
+from . import skill_checks as _checks
 from .offscreen import VISUALLY_HIDDEN
 
 ROLE_ARCHITECT = 'architect'
@@ -73,6 +74,8 @@ class Skill:
     guidance: str
     checklist: tuple[str, ...]
     static_checks: tuple[Callable[[dict, dict], list[StaticFinding]], ...] = ()
+    # The same kind of check, run only when the review's context says so (OMNI_SKILL_CHECKS, the owner's account; omni_prod/skill_checks).
+    owner_checks: tuple[Callable[[dict, dict], list[StaticFinding]], ...] = ()
     # Task kinds this skill's guidance loads for (a crew station's group: 'opening', 'offer', 'proof', 'contact'; the
     # reviewer's 'review'). () = every call of its roles, the behaviour of every skill that existed before kinds did.
     kinds: tuple[str, ...] = ()
@@ -556,6 +559,7 @@ REQUEST_FIDELITY = Skill(
         'except the quality basics below. Keep the request language for every user-facing text.'),
     checklist=('Nothing the user explicitly excluded exists in the product (e.g. login when "without login").',
                'Every feature the user listed is reachable from the main page.'),
+    owner_checks=_checks.REQUEST_FIDELITY,
 )
 
 REQUEST_FIDELITY_GUIDANCE = (
@@ -597,6 +601,7 @@ UI_STATES = Skill(
                'Every action shows its status message, also the second and third time (no banner left hidden).',
                'An active filter is visible and can be cleared; a newly added item is not silently hidden.',
                'Row actions match the row state; buttons are disabled while a request runs.'),
+    owner_checks=_checks.UI_STATES,
 )
 
 TEXT_LOCALE = Skill(
@@ -878,6 +883,7 @@ ERROR_RESILIENCE = Skill(
         'a failed fetch by showing the error in its status area and keeping the user\'s input.'),
     checklist=('No request can crash the server; errors are JSON with a readable message.',
                'Startup order: env -> data dir -> schema -> listen.'),
+    owner_checks=_checks.ERROR_RESILIENCE,
 )
 
 ACCESSIBILITY = Skill(
@@ -1580,6 +1586,14 @@ def static_findings(repository: dict, context: dict | None = None, *,
                                'status': 'FINDINGS' if found else 'NO_FINDINGS',
                                'findings': len(found),
                                'blocking': sum(f.severity == 'blocking' for f in found)})
+        if skill.owner_checks and context.get('skill_checks'):
+            found, records = _checks.run(skill, repository, context)
+            out.extend(found)
+            if any(r['status'] in ('FINDINGS', 'NO_FINDINGS') for r in records):
+                checks.extend(records)
+            elif evidence is not None:              # nothing was judged: the reasons are kept and the skill is not called executed
+                evidence.append({**skill.ref(), 'status': 'NO_STATIC_CHECKS', 'checks': records})
+                continue
         if evidence is not None:
             evidence.append({**skill.ref(), 'status': 'STATIC_CHECKS_COMPLETED' if checks else 'NO_STATIC_CHECKS',
                              'checks': checks})
