@@ -4761,15 +4761,29 @@ _HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח.
 def _hero_look(project_id: str, description: str) -> tuple:
     """(look, note) of the hero preview: read from the whole request of the conversation, like the build's pictures (worker_tasks), so the hero and the rest are one set.
     The card sends only the message the photo came with. A request that cannot be read is logged and said, and that message is read alone."""
-    from . import game_look
+    from . import game_look, game_look_choice
     try:
         row = _brief_repo().latest(project_id)
     except Exception as exc:  # noqa: BLE001 -- said below, never silent
         logging.getLogger(__name__).error('HERO_LOOK_BRIEF_UNREAD project=%s: %s', project_id, type(exc).__name__)
         asked = game_look.read(description)
         return asked.look, '; '.join(n for n in (asked.note, 'the look was read from this message only: the saved request could not be read') if n)
+    chosen = game_look_choice.held(row.brief) if row is not None else None
+    if chosen is not None:                             # the look shown in the summary: the hero and the build's pictures read the same one
+        return game_look_choice.VALUES[chosen], None
     asked = game_look.asked(description + '\n' + (row.brief.prompt or '') if row is not None else description)       # the later changes are at the end of the request: they win
     return asked.look, asked.note
+
+
+def _hero_last_line(project_id: str, description: str) -> str | None:
+    """The line that closes the hero's prompt (game_look_choice.last_line). An unreadable request is said by _hero_look; with none there is no approved look."""
+    from . import game_look_choice as GLC
+    try:
+        row = _brief_repo().latest(project_id)
+    except Exception as exc:  # noqa: BLE001 -- the same read as _hero_look's, which puts it in the note the owner sees
+        logging.getLogger(__name__).error('HERO_LAST_LINE_BRIEF_UNREAD project=%s: %s', project_id, type(exc).__name__)
+        return None
+    return GLC.last_line(GLC.held(row.brief), description + '\n' + (row.brief.prompt or '')) if row is not None else None
 
 
 @app.post('/api/v28/projects/{project_id}/game-hero-preview')
@@ -4795,8 +4809,10 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     if provider is None:
         raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
     look, look_note = _hero_look(project_id, req.description)
+    from . import game_look_choice as GLC
+    wins = _hero_last_line(project_id, req.description)
     try:
-        out = HP.preview(provider, store=store, translate=gateway_translator(_routed_gateway()), account_id=account.id, project_id=project_id,
+        out = HP.preview(GLC.closing(provider, wins), store=store, translate=gateway_translator(_routed_gateway(), GLC.translator_rule(wins)), account_id=account.id, project_id=project_id,
                          build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
                          look=look, look_note=look_note)
     except (GA.ArtError, ImagePromptError) as exc:
