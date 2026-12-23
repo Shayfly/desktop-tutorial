@@ -279,13 +279,19 @@ def idempotency_key(build_id: str, role: str) -> str:
     return f'{build_id}:site-art:{role}'
 
 
-def price_key(project_id, build_id: str, role: str) -> str:
+def price_key(project_id, build_id: str, role: str, asker: str = '') -> str:
+    """`asker`: the build that sent the request, when it continues the build that owns the pictures. Each request keeps its own price."""
     from .artifact_keys import build_capability_artifact_key
-    return build_capability_artifact_key(project_id=str(project_id or 'none'), build_id=build_id, requirement_id=f'{PRICE_REQUIREMENT}-{role}',
+    return build_capability_artifact_key(project_id=str(project_id or 'none'), build_id=build_id, requirement_id=f'{PRICE_REQUIREMENT}-{role}' + (f'-{asker}' if asker else ''),
                                          filename=PRICE_FILENAME)
 
 
-def price_recorder(store, project_id, build_id: str):
+def asker_of(provider) -> str:
+    """The build whose requests these are when it continues the build that owns the pictures; '' otherwise."""
+    return getattr(getattr(provider, 'journal', None), 'asker', '')
+
+
+def price_recorder(store, project_id, build_id: str, asker: str = ''):
     """record(role, price): keep the quote of one picture in the durable store, written before the request is sent. Write-once: a second write of
     the same price is the same record (a re-queued attempt); a different price for the same key refuses (fail closed, the sum would be wrong).
     That refusal is the behaviour of the memory store (put_bytes raises KeyError for a key that exists); the production artifact store overwrites
@@ -294,21 +300,21 @@ def price_recorder(store, project_id, build_id: str):
         return None
 
     def record(role: str, price: Decimal) -> None:
-        key = price_key(project_id, build_id, role)
+        key = price_key(project_id, build_id, role, asker)
         try:
             store.put_bytes(key, str(price).encode('ascii'))
         except KeyError:
-            kept = recorded_price(store, project_id, build_id, role)
+            kept = recorded_price(store, project_id, build_id, role, asker)
             if kept != price:
                 raise SiteArtError(f'{role} refused before any request: its price record says {kept}, this quote says {price}') from None
     return record
 
 
-def recorded_price(store, project_id, build_id: str, role: str) -> Decimal | None:
+def recorded_price(store, project_id, build_id: str, role: str, asker: str = '') -> Decimal | None:
     """The price kept for this role, or None when no record exists, the store has none, or the record cannot be read (_cached turns any read error
     into None): the caller then counts the picture cap, the larger and so the safe number. A record that reads but is not a number in range raises."""
     from .image_prompt import _cached
-    text = _cached(store, price_key(project_id, build_id, role))
+    text = _cached(store, price_key(project_id, build_id, role, asker))
     if text is None:
         return None
     price = Decimal(text.strip())
@@ -317,20 +323,33 @@ def recorded_price(store, project_id, build_id: str, role: str) -> Decimal | Non
     return price
 
 
-def earlier_spend(provider, store, project_id, build_id: str, roles) -> tuple[set, Decimal]:
-    """(the roles an earlier attempt paid or may have paid, the sum of their kept prices). A paid role with no readable record counts at the
-    picture cap (the most one picture can cost): the sum is never below what was spent."""
-    paid, total = set(), Decimal('0')
+def earlier_requests(provider, build_id: str, roles) -> dict:
+    """{role: (the builds that asked for it, may this build ask once more)} of every role that was paid, or may have been, read from the journal's rows:
+    one entry a request, '' for one of the build that owns the pictures. A build that continues another may send a request of unknown outcome
+    once more (image_provider.ContinuedJournal): that is a new request, and the ones before it stay counted."""
+    journal, out = getattr(provider, 'journal', None), {}
     for role in roles:
-        if not already_spent(provider, idempotency_key(build_id, role)):
+        key = idempotency_key(build_id, role)
+        if not already_spent(provider, key):
             continue
-        paid.add(role)
-        try:
-            kept = recorded_price(store, project_id, build_id, role) if store is not None else None
-        except Exception:  # noqa: BLE001 -- unreadable record: the safe upper bound
-            kept = None
-        total += kept if kept is not None else MAX_IMAGE_USD
-    return paid, total
+        askers = (journal.askers(key + ':0') if hasattr(journal, 'askers') else []) or ['']       # a stored picture with no row left: one request
+        again = hasattr(journal, 'asker') and journal.asker not in askers and stored_handle(provider, key) is None
+        out[role] = (askers, again)
+    return out
+
+
+def earlier_spend(provider, store, project_id, build_id: str, roles, requests: dict | None = None) -> tuple[set, Decimal]:
+    """(the roles an earlier attempt paid or may have paid, the sum of the kept prices of every request for them). A request with no readable record
+    counts at the picture cap (the most one picture can cost): the sum is never below what was spent."""
+    requests, total = earlier_requests(provider, build_id, roles) if requests is None else requests, Decimal('0')
+    for role, (askers, _) in requests.items():
+        for asker in askers:
+            try:
+                kept = recorded_price(store, project_id, build_id, role, asker) if store is not None else None
+            except Exception:  # noqa: BLE001 -- unreadable record: the safe upper bound
+                kept = None
+            total += kept if kept is not None else MAX_IMAGE_USD
+    return set(requests), total
 
 
 def hero_prompt(english: str) -> str:
@@ -358,7 +377,7 @@ def share_prompt(english: str) -> str:
 def used_images(spend: dict) -> int:
     """The site pictures this BUILD holds or has asked: the roles an earlier attempt paid (or may have paid) and the fresh requests of this attempt. The
     cap of MAX_SITE_IMAGES is per build, not per attempt (review of #910: a restart of a build that had paid 34 asked 9 more, 43)."""
-    return spend['calls'] + len(spend.get('earlier_roles', ()))
+    return spend['calls'] + len(spend.get('earlier_roles', ())) + spend.get('earlier_more', 0)      # + the requests of earlier builds beyond one per role, and those this build may send once more
 
 
 ITEM_UNKNOWN_STOP = 3     # review of #910: one picture of an unknown outcome (a timeout) stopped all the rest (3 of 23 drawn); now three in a row stop them
@@ -768,9 +787,13 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             # every role an earlier attempt paid or may have paid, whatever THIS attempt wants, at the price KEPT for it (price_recorder, written
             # before each request); a role with no kept price counts at the picture cap, the most one picture can cost. The planner's pictures
             # of this build count as earlier spend too. Each picture is then decided by the running total (build_cap_allows), the hero first.
-            spend['earlier_roles'], spend['earlier'] = earlier_spend(provider, store, project_id, build_id, ALL_ROLES)
+            before = earlier_requests(provider, build_id, ALL_ROLES)
+            paid_roles, spend['earlier'] = earlier_spend(provider, store, project_id, build_id, ALL_ROLES, before)
+            # a role this build may ask once more is a new request (`fresh` in ask()): the requests before it count in the cap, and it is priced again
+            spend['earlier_roles'] = {r for r in paid_roles if not before[r][1]}
+            spend['earlier_more'] = sum(len(askers) for askers, _ in before.values()) - len(spend['earlier_roles'])
             spend['earlier'] += planner_usd
-            spend['record'] = price_recorder(store, project_id, build_id)
+            spend['record'] = price_recorder(store, project_id, build_id, asker_of(provider))
         except Exception as exc:  # noqa: BLE001 -- no price, or the store/journal cannot be read: nothing new is asked (fail closed)
             stop = f'the price or the earlier spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}'
             rep.setdefault('planner', {'read': False, 'error': stop})
@@ -1130,7 +1153,7 @@ class ItemArt:
         from .artifact_keys import build_capability_artifact_key
         st, started = self.state, self.clock()
         spend = st['spend']
-        spend['record'] = price_recorder(self.store, self.project_id, self.build_id)
+        spend['record'] = price_recorder(self.store, self.project_id, self.build_id, asker_of(self.provider))
         for place in [k for k in list(sheet.images) if PLACE_RX.fullmatch(k)]:
             sheet.images.pop(place, None)               # nothing a run before this one put in the sheet stays: a picture is placed again, by its title, or not at all
         groups: dict = {}                               # title digest -> ONE picture: its kind, every place that shows it (a service and a dish of one name share it), what each place shows

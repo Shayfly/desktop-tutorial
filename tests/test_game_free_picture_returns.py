@@ -957,7 +957,7 @@ class TheWorkerDied(unittest.TestCase):
         with mock.patch.object(W.BuildGates, 'install', staticmethod(install)):
             self.job(Model(), OFF, resume=saved, used=5401, epoch=1)
             self.job(Model(), OFF, resume=saved, commit='d' * 40, epoch=1)
-            self.job(Model(), OFF, resume=self.finished(), commit='d' * 40)       # the owner continues another build after a deploy, so it is no delivery: its pictures are that build's, read and never bought (build_checkpoint.picture_build)
+            self.job(Model(), OFF, resume=self.finished(), commit='d' * 40)       # the owner continues another build, after a deploy: not a delivery, and still told to buy no picture
             self.job(Model([CLEAN]), OFF)
         self.assertEqual(told, [True, False, False, True, False])      # (the fourth is the build that finished() makes)
         with self.assertRaises(Told):

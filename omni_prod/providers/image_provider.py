@@ -389,8 +389,10 @@ class ContinuedJournal:
     a picture that build paid for is read from storage and never sent. A row of the first build with no picture behind it (its request ended
     with an unknown outcome and may have been charged) would refuse that key for ever, and with it every build that continues it. The owner's
     coordinator, 2026-12-23: within one build such a request is never sent again; the build the customer chose to continue with sends it
-    ONCE more, under the same cap, and says so in its evidence (asked_again). So a new request of this build has a row of its own,
-    `<key>|build=<this build>`, which counts under the same prefix. Only keys under `prefixes` are changed."""
+    ONCE more and says so in its evidence (asked_again). So a new request of this build has a row of its own, `<key>|build=<this build>`. The caps
+    are the whole chain's and count requests, not pictures: a game's read the rows (CappedJournal, BuildBudgetJournal), a site's read them
+    through `askers` (site_art.earlier_requests), and a request sent once more is counted and priced like any new one. Only keys under
+    `prefixes` are changed."""
 
     MARK = '|build='
 
@@ -398,6 +400,7 @@ class ContinuedJournal:
         if not build_id or not prefixes or not all(prefixes):
             raise ValueError('a continued journal needs a build id and the prefixes of its pictures')
         self.inner, self.suffix, self.prefixes = inner, self.MARK + build_id, tuple(prefixes)
+        self.asker = build_id
         self.durable = getattr(inner, 'durable', False)
 
     def _own(self, key: str) -> str:
@@ -425,6 +428,10 @@ class ContinuedJournal:
 
     def find(self, key):
         return self.inner.find(self._own(key)) or self.inner.find(key)       # asked by this build, or by one it continues: both count as spent
+
+    def askers(self, key: str) -> list[str]:
+        """The builds that have a request for this key in the journal: '' for the build that owns the pictures, else the build that continued it."""
+        return sorted(k[len(key):].removeprefix(self.MARK) for k in self.inner.keys_with_prefix(key) if k == key or k.startswith(key + self.MARK))
 
     def record_task(self, idempotency_key: str, provider_task_id: str) -> None:
         self.inner.record_task(self._own(idempotency_key), provider_task_id)

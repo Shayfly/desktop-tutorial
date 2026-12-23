@@ -152,6 +152,18 @@ class WhichBuildTryAgainContinues(unittest.TestCase):
                                        ('READY', None, None), ('failed', None, 'bld_b')):
             self.assertEqual(self.source({'checkpoint': SAVED}, status, code), expected, (status, code))
 
+    def test_a_save_point_that_was_refused_is_not_offered_again(self):
+        from unittest import mock
+        from omni_prod import build_announcement as BA
+        for evidence in ({'checkpoint': SAVED}, {'checkpoint': SAVED, 'checkpoint_build_id': 'bld_a'}, {'resume_from': {'build_id': 'bld_a', 'checkpoint': SAVED}}):
+            self.assertIsNotNone(self.source(evidence, 'failed', 'verification_failed'))
+            self.assertIsNone(self.source(evidence, 'failed', 'checkpoint_unusable'))
+            for code, offered in (('checkpoint_unusable', False), ('verification_failed', True)):          # and in the chat
+                said, witness = mock.Mock(), mock.Mock(failed={'error_code': code, 'error_message': 'x', 'evidence_json': evidence})
+                self.assertTrue(BA.announce_if_failed(witness, conversation=said, request={'public_project_id': 'p', 'user_id': 'u'}, build_id='bld_b'))
+                (action,) = said.add_message.call_args.kwargs['interpretation']['actions']
+                self.assertEqual(bool(action.get('resume_from_build_id')), offered, (code, action))
+
 
 class ThePicturesOfTheBuildBefore(unittest.TestCase):
     """bld_b continues bld_a: what bld_a paid for is used, never bought again, and the caps go on under the first build of the chain."""
@@ -251,6 +263,63 @@ class ThePicturesOfTheBuildBefore(unittest.TestCase):
             self.assertEqual((build, len(t.bodies)), (build, sent))
             self.assertEqual({f['role'] for f in e.core.site_art['failed']} - {'share'}, set() if build == 'b3' else {'symbol'})
             self.assertEqual(asked_again(rows, build_id=build, picture_build_id='b1'), [f'b1:site-art:{r}:0' for r in again])
+
+    def chain(self, **caps):
+        """A site of 11 pictures, two of them (service1, service3) of an unknown outcome, continued twice; the provider fails those two each time.
+        [(requests of the build, its report)] for the first build, the two that continue it, and a recovery of the last."""
+        from unittest import mock
+        from omni_prod import site_art as SA
+        from omni_prod.providers.image_provider import continued_journal
+        from tests import test_site_art_items as I
+        store, rows, out = I.MemoryArtifactStore(), I.Durable(), []
+
+        class Lost(I.Transport):
+            def __call__(self, req, **kw):
+                self.fail_on = {len(self.bodies) + 1} if any(x in req.data.decode() for x in ('Sourdough bread', 'Pastries')) else set()
+                return super().__call__(req, **kw)
+        with mock.patch.multiple(SA, ITEM_WORKERS=1, **caps):
+            for build in ('b1', 'b2', 'b3', 'b3'):
+                t = Lost()
+                journal = continued_journal(rows, build_id=build, picture_build_id='b1', prefixes=('b1:site-art:',))
+                r = I.run(t=t, store=store, journal=journal, eng=I.engine(story_open=True))
+                out.append((len(t.bodies), r.rep))
+        self.rows_written = len(rows.keys_with_prefix('b1:site-art:'))
+        return out
+
+    def test_a_sites_request_sent_once_more_is_counted_and_priced(self):
+        ran = self.chain()
+        self.assertEqual([n for n, _ in ran], [11, 2, 2, 0])
+        self.assertEqual([r['cost']['build_upper_bound_usd'] for _, r in ran], ['0.3696', '0.4368', '0.5040', '0.5040'])
+        self.assertEqual([(r['cost']['calls'], r['cost']['quoted_usd']) for _, r in ran], [(11, '0.3696'), (2, '0.0672'), (2, '0.0672'), (0, '0')])
+        self.assertEqual(self.rows_written, 15)
+
+    def test_a_sites_caps_are_the_whole_chains_and_a_full_one_leaves_the_picture_out_and_says_why(self):
+        from decimal import Decimal
+        for caps in ({'MAX_BUILD_USD': Decimal('0.4032')}, {'MAX_SITE_IMAGES': 12}):              # room for one more request, in money or in number
+            with self.subTest(cap=next(iter(caps))):
+                ran = self.chain(**caps)
+                self.assertEqual([n for n, _ in ran], [11, 1, 0, 0])
+                self.assertEqual(self.rows_written, 12)
+                for _, report in ran[1:]:
+                    self.assertEqual({f['role'] for f in report['failed']}, {'feature1', 'feature3'})
+                    self.assertTrue([f for f in report['failed'] if 'would pass a cap of the build' in f['reason']], report['failed'])
+
+    def test_each_request_keeps_its_own_price(self):
+        from decimal import Decimal
+        from unittest import mock
+        from omni_prod import site_art as SA
+        from omni_prod.providers.image_provider import continued_journal
+        from tests import test_site_art_items as I
+        store, rows = I.MemoryArtifactStore(), I.Durable()
+        for build, price in (('b1', '0.1'), ('b2', '0.3')):
+            journal = continued_journal(rows, build_id=build, picture_build_id='b1', prefixes=('b1:site-art:',))
+            SA.price_recorder(store, None, 'b1', SA.asker_of(mock.Mock(journal=journal, spec=['journal'])))('hero', Decimal(price))
+            journal.begin('b1:site-art:hero:0', provider='g')
+        for build, again in (('b1', False), ('b2', False), ('b3', True)):
+            provider = I.make_provider(I.Transport(), env=I.REAL, store=store, journal=continued_journal(rows, build_id=build, picture_build_id='b1', prefixes=('b1:site-art:',)))
+            if build != 'b1':
+                self.assertEqual(SA.earlier_requests(provider, 'b1', ['hero', 'symbol']), {'hero': (['', 'b2'], again)})
+                self.assertEqual(SA.earlier_spend(provider, store, None, 'b1', ['hero']), ({'hero'}, Decimal('0.4')))
 
     def test_a_game_whose_required_picture_had_an_unknown_outcome_can_be_continued(self):
         from omni_prod.game_free import builder as B

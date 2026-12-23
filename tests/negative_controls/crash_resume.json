@@ -995,6 +995,114 @@
    "expect_failed": [
     "test_a_retry_that_fails_leaves_the_first_mismatch_to_stop_the_build"
    ]
+  },
+  {
+   "id": "CONTINUE-SITE-RESEND-FREE",
+   "what": "a site's request sent once more is taken for one already paid: no cap and no price",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "{r for r in paid_roles if not before[r][1]}",
+     "new": "set(paid_roles)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_sites_request_sent_once_more_is_counted_and_priced",
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_sites_caps_are_the_whole_chains_and_a_full_one_leaves_the_picture_out_and_says_why"
+   ],
+   "expect_failed": [
+    "test_a_sites_request_sent_once_more_is_counted_and_priced",
+    "test_a_sites_caps_are_the_whole_chains_and_a_full_one_leaves_the_picture_out_and_says_why"
+   ]
+  },
+  {
+   "id": "CONTINUE-SITE-CHAIN-COUNT",
+   "what": "the requests of the builds before do not count in the number of pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "spend['earlier_more'] = sum(len(askers) for askers, _ in before.values()) - len(spend['earlier_roles'])",
+     "new": "spend['earlier_more'] = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_sites_caps_are_the_whole_chains_and_a_full_one_leaves_the_picture_out_and_says_why"
+   ],
+   "expect_failed": [
+    "test_a_sites_caps_are_the_whole_chains_and_a_full_one_leaves_the_picture_out_and_says_why"
+   ]
+  },
+  {
+   "id": "CONTINUE-SITE-CHAIN-MONEY",
+   "what": "only one request a role counts in the money of the chain",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        for asker in askers:\n",
+     "new": "        for asker in askers[:1]:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_sites_request_sent_once_more_is_counted_and_priced",
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_sites_caps_are_the_whole_chains_and_a_full_one_leaves_the_picture_out_and_says_why",
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_each_request_keeps_its_own_price"
+   ],
+   "expect_failed": [
+    "test_a_sites_request_sent_once_more_is_counted_and_priced",
+    "test_a_sites_caps_are_the_whole_chains_and_a_full_one_leaves_the_picture_out_and_says_why",
+    "test_each_request_keeps_its_own_price"
+   ]
+  },
+  {
+   "id": "CONTINUE-SITE-PRICE-SHARED",
+   "what": "a request sent once more is priced at the first one's record",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "(f'-{asker}' if asker else '')",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_each_request_keeps_its_own_price"
+   ],
+   "expect_failed": [
+    "test_each_request_keeps_its_own_price"
+   ]
+  },
+  {
+   "id": "CONTINUE-REFUSED-POINT-AGAIN",
+   "what": "a save point that was refused is offered again, for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": " or error_code == 'checkpoint_unusable':",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::WhichBuildTryAgainContinues::test_a_save_point_that_was_refused_is_not_offered_again"
+   ],
+   "expect_failed": [
+    "test_a_save_point_that_was_refused_is_not_offered_again"
+   ]
+  },
+  {
+   "id": "CONTINUE-ITEM-PRICE-UNKEPT",
+   "what": "an item picture's price is kept as the first build's, so the next build counts it at the picture cap",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "self.build_id, asker_of(self.provider))",
+     "new": "self.build_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ThePicturesOfTheBuildBefore::test_a_sites_request_sent_once_more_is_counted_and_priced"
+   ],
+   "expect_failed": [
+    "test_a_sites_request_sent_once_more_is_counted_and_priced"
+   ]
   }
  ]
 }

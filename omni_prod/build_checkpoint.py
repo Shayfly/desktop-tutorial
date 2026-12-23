@@ -147,9 +147,10 @@ def can_continue(status, error_code) -> bool:
 
 def continue_from(evidence, *, build_id: str, status, error_code) -> str | None:
     """The build id a customer's "try again" continues from, or None when there is nothing to continue: the build that wrote the save point
-    this build's evidence carries, else the one it was given and never got to work on."""
+    this build's evidence carries, else the one it was given and never got to work on. A save point a worker refused to trust
+    (checkpoint_unusable) is not offered again: the next build would stop on it too, so it starts from the beginning."""
     evidence = evidence if isinstance(evidence, dict) else {}
-    if not can_continue(status, error_code):
+    if not can_continue(status, error_code) or error_code == 'checkpoint_unusable':
         return None
     if usable(evidence.get('checkpoint'))[0]:
         return str(evidence.get('checkpoint_build_id') or build_id)

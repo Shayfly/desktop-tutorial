@@ -905,8 +905,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "earlier_spend(provider, store, project_id, build_id, ALL_ROLES)",
-     "new": "earlier_spend(provider, store, project_id, build_id, wanted)"
+     "old": "before = earlier_requests(provider, build_id, ALL_ROLES)",
+     "new": "before = earlier_requests(provider, build_id, wanted)"
     }
    ],
    "targets": [
