@@ -723,6 +723,16 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
         self.assertEqual((self.ev['status'], self.result.status), ('IMPROVED', 'ready'))
 
 
+class AProductTooLargeToEdit(Case):
+    def test_no_step_is_paid_for_when_every_edit_would_be_refused(self):
+        def platform_files(repo):
+            return {**repo, 'assets/platform.txt': 'x' * 8_000_000}
+        self.build(FIX, RUN, SUBMIT, first=product(bug=False), transform=platform_files)
+        self.assertEqual((self.ev['status'], Provider.sent('step'), self.ev['runs'], self.ev['used']['cost_usd']), ('NOT_RUN', [], 0, '0'))
+        self.assertTrue(self.ev['reason'].startswith('size: repository size limit exceeded'), self.ev['reason'])
+        self.assertEqual(self.result.status, 'ready')
+
+
 class AStopOfTheBuildIsNeverSwallowed(Case):
     def test_a_cancel_between_steps_ends_the_build_and_the_evidence_survives(self):
         def before(case):
@@ -880,6 +890,8 @@ class AWorkerThatDiesDoesNotRenewTheLimits(Case):
         for decision in ('resume', 'restart'):
             self.assertEqual(codegen_tools_of({'checkpoint': checkpoint, 'recovery': {'decision': decision}}), checkpoint['codegen_tools'])
         self.assertIsNone(codegen_tools_of({'checkpoint': checkpoint, 'recovery': {'decision': 'resume', 'manual': True}}))
+        own = {'used': {'steps': 1}}                                              # its own lost worker's, beside the save point it was given
+        self.assertEqual(codegen_tools_of({'checkpoint': checkpoint, 'own_codegen_tools': own, 'recovery': {'decision': 'resume', 'manual': True}}), own)
         self.assertIsNone(codegen_tools_of({'checkpoint': None, 'recovery': None}))
         self.assertIsNone(codegen_tools_of(None))
 

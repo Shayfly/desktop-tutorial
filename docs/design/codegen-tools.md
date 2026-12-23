@@ -71,6 +71,9 @@ version, so that 5.00 USD and 40 calls stay for the repair and the reviews. A bu
 no tools and goes on to the gates as today. The 5.00 is an estimate: two repair rounds of up to 10 steps at about 0.13 USD
 each, one call held at its worst case (about 0.80), and the reviews (about 1.00).
 
+A product that is already past the size limit of an edit (8,000,000 characters or 2,000 files, the platform's own files
+included) gets no tools: every edit would be refused.
+
 Each stop is logged and written to the evidence, and the best version is kept.
 
 **The reserve covers every model the router may try for one call.** Today that is three models for a step: 0.40 + 0.40 +
@@ -101,7 +104,9 @@ the stage begins only when a run and a step after it fit in the money and in the
 
 When the object storage fails, no new checkpoint is written, but the stage's use is still written into the checkpoint the
 build already has (`build_checkpoint.write_used`, one row in the database, the same owner fence). The next worker goes on
-from the older version with the limits that are left. When the database cannot be written either, the use is lost: the
+from the older version with the limits that are left. A build that continues another one and has no checkpoint of its own keeps
+the use beside the checkpoint it was given (`resume_from`). The record never says that a version was delivered when the draft
+the build goes on from is an older one (`INTERRUPTED`, `lost_version`). When the database cannot be written either, the use is lost: the
 error is in the log, and in the evidence when the build gets to write it.
 
 **The first run.** Before any run of the build was measured, it is expected to take 700 s. This is a cautious

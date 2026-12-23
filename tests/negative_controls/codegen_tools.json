@@ -1142,6 +1142,40 @@
    "expect_failed": [
     "test_it_reads_the_failure_fixes_it_and_the_gates_pass_in_round_0"
    ]
+  },
+  {
+   "id": "CT68",
+   "what": "a product past the size limit is given to the tools",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        why = self.too_large()\n",
+     "new": "        why = ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::AProductTooLargeToEdit::test_no_step_is_paid_for_when_every_edit_would_be_refused"
+   ],
+   "expect_failed": [
+    "test_no_step_is_paid_for_when_every_edit_would_be_refused"
+   ]
+  },
+  {
+   "id": "CT69",
+   "what": "the use inside a save point that cannot be continued from is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "(row[1] or {}).get('codegen_tools') or manual.get('codegen_tools')",
+     "new": "manual.get('codegen_tools')"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ALostWorkerOfAContinuedBuild::test_what_its_lost_worker_used_of_the_tools_is_read_from_either_place"
+   ],
+   "expect_failed": [
+    "test_what_its_lost_worker_used_of_the_tools_is_read_from_either_place"
+   ]
   }
  ]
 }

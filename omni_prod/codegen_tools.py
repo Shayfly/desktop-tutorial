@@ -493,6 +493,15 @@ class Session:
             return f'loop_time: a run and a step after it would end at {int(both)} s, the limit is {LOOP_SECONDS} s'
         return self.cannot_start('run')
 
+    def too_large(self) -> str:
+        """Why no edit of this product could be applied (repository_patch.apply_patch holds each one to its limits), or ''. The
+        platform's own files count too, so a first write that fits may pass them; steps would then be paid for nothing."""
+        try:
+            apply_patch(self.base, ())
+        except PatchValidationError as exc:
+            return f'size: {exc} before any edit, so every edit would be refused'
+        return ''
+
     def save(self, in_flight=Decimal('0')) -> None:
         """Write what the stage used so far with the build's checkpoint, before the next action starts: a worker that continues
         the build goes on with the same limits. `in_flight` is the reserve of the call that starts now; a worker that dies in
@@ -717,6 +726,10 @@ class Session:
     def refine(self, spec, initial):
         """The patch to deliver: `initial` itself, or every file of the best version that was run."""
         work = self.open(initial)
+        why = self.too_large()
+        if why:
+            _not_run(self.report, why)
+            return initial
         first = self.run(work, 'platform')
         writer = ToolWriter(self)
         self.report['_writer'] = writer
@@ -894,10 +907,17 @@ def install(engine, *, request, gateway, control, prompt: str, chain_factory=_pr
     return True
 
 
-def interrupted(engine) -> None:
-    """The build continues from the draft of a worker that was lost in this stage: the stage is over, and its record says so."""
+def interrupted(engine, repository: dict) -> None:
+    """The build continues from `repository`, the draft of a worker that was lost in this stage: the stage is over, and its record
+    says so. A stage that had ended and whose version could not be stored is said too: the draft is an older version."""
+    from .autonomous_core import AutonomousProductEngine as Engine
     report = getattr(getattr(engine, 'core', engine), '__dict__', {}).get('codegen_tools')
-    if report and report.get('status') == 'RUNNING':
+    if report and report.get('delivered') and not Engine._fingerprint(repository).startswith(report['delivered']):
+        report.pop('kept', None)
+        report.update(status='INTERRUPTED', lost_version=report.pop('delivered'),
+                      stop='the version the tools made was not stored before the worker was lost; the build goes on from an older one')
+        _LOG.warning('CODEGEN_TOOLS_VERSION_LOST %s', report['lost_version'])
+    elif report and report.get('status') == 'RUNNING':
         report.update(status='INTERRUPTED', stop='the worker was lost in this stage; the build goes on from the best version '
                                                  'that was run (the first write when none was)')
         _LOG.warning('CODEGEN_TOOLS_INTERRUPTED %s', report['stop'])

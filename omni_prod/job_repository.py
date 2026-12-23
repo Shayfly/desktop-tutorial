@@ -202,10 +202,10 @@ class PostgresBuildRepository:
 
     def resume_checkpoint(self, cur, *, build_id: str, user_id: str, internal_project_id: str,
                           public_project_id: str, build_contract_id: str, contract_fingerprint: str) -> dict:
-        """Return a failed build's trusted checkpoint only for the same account, project and approved contract."""
+        """Return the trusted checkpoint of a build that failed or that its owner stopped, only for the same account, project and approved contract."""
         cur.execute(
             """
-            SELECT br.build_contract_id, bc.contract_fingerprint, bj.status, bj.evidence_json->'checkpoint'
+            SELECT br.build_contract_id, bc.contract_fingerprint, bj.status, bj.evidence_json->'checkpoint', bj.error_code
             FROM build_requests br
             JOIN build_jobs bj ON bj.id = br.build_id AND bj.project_id = br.internal_project_id
             LEFT JOIN m5_build_contracts bc ON bc.id = br.build_contract_id
@@ -218,10 +218,9 @@ class PostgresBuildRepository:
         row = cur.fetchone()
         if not row or row[0] != build_contract_id or row[1] != contract_fingerprint:
             raise ValueError('saved build is not bound to this account, project and approved contract')
-        from .models import BuildStatus
-        if row[2] != BuildStatus.FAILED.value:
-            raise ValueError('only a failed build can be continued')
-        from .build_checkpoint import usable
+        from .build_checkpoint import can_continue, usable
+        if not can_continue(row[2], row[4]):
+            raise ValueError('only a build that failed or that its owner stopped can be continued')
         ok, reason = usable(row[3])
         if not ok:
             raise ValueError(f'saved checkpoint is not usable: {reason}')

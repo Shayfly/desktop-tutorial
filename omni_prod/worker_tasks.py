@@ -632,6 +632,24 @@ def _site_art_evidence(engine):
         return None
 
 
+def _asked_again_evidence(pool, build_id: str) -> dict:
+    """{'pictures_asked_again': [...]} when this build continues another one and sent a request whose earlier outcome is unknown once more (it may
+    be charged twice); {} otherwise. Evidence never fails a build."""
+    if pool is None:
+        return {}
+    try:
+        from .build_checkpoint import picture_build_of
+        from .providers.image_provider import PostgresSubmissionJournal, asked_again
+        first = picture_build_of(pool, build_id)
+        again = [] if first == build_id else asked_again(PostgresSubmissionJournal(pool), build_id=build_id, picture_build_id=first)
+        if again:
+            logging.getLogger(__name__).warning('PICTURES_ASKED_AGAIN build=%s first=%s: %s', build_id, first, again)
+        return {'pictures_asked_again': again} if again else {}
+    except Exception as exc:
+        logging.getLogger(__name__).warning('asked-again evidence failed', exc_info=True)
+        return {'pictures_asked_again': f'not read: {type(exc).__name__}'}
+
+
 def _request_cut_evidence(prompt):
     """The owner, 2026-11-26: what the build prompt says it cut from the customer's request (discovery.build_prompt),
     for the build evidence; None when nothing was cut. Evidence never fails a build."""
@@ -1677,7 +1695,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 gateway.on_attempt_start = control.flush_attempts   # write-ahead ledger
             # A recovered build: calls a lost worker already made are still owed.
             gateway.prior_metered = prior_worker_metered_cost(attempt_pool, build_id)
-        loaded = carried_budget = None
+        loaded = carried_budget = source_build = None
+        new_rounds = False      # another build's finished loop that failed, continued by this approved one (never a recovery of its own): the rounds are counted from 0
+        pictures_of = build_id if claim is None else claim.get('picture_build_id') or build_id
         if claim is not None:
             # S4.2: the janitor requeued this build to continue. Its checkpoint is read back and every byte checked
             # HERE -- after the earlier workers' cost is known to the settlement (prior_metered), before any paid call of
@@ -1694,15 +1714,18 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 # janitor needs 15 minutes to find a lost worker). A model call or a round of checks puts the stop time back (BuildControl.new_work)
                 control.delivering = bool(same_code and recorded['stage'] == 'finished' and recorded.get('report_passed'))
                 # the installs below then read the pictures the build has and pay for no new one (site_art, image_retry): the provider's requests do not pass
-                # through before_model_call. Not when the owner continues a failed build: that is a new build id, and the pictures are kept under the old one
-                if control.delivering and not (claim.get('recovery') or {}).get('manual'):
+                # through before_model_call. A build that continues ANOTHER build reads them under that build's id (picture_build); a new
+                # picture would change the prompt its checkpoint was written from, and be paid for a build that then stops (check_prompt)
+                source_build = claim.get('checkpoint_build_id')      # the owner continues another build: a new build id
+                new_rounds = bool(source_build and recorded['stage'] == 'finished' and not recorded.get('report_passed'))
+                if control.delivering or (source_build and recorded['stage'] != 'spec'):
                     getattr(engine, 'core', engine).only_delivering = True
-                    if capability_stage is not None:
-                        capability_stage.only_delivering = True
+                if capability_stage is not None and (control.delivering or source_build):
+                    capability_stage.only_delivering = True
                 # the same budgets: what the earlier workers recorded (their metered cost and the authorized amount of
                 # their unanswered call, which the settlement adds) comes off the build's reserved budget and call limit,
                 # read in ONE snapshot that also becomes the settlement's prior_metered (re-review of 73ed4b7, S1)
-                if not (claim.get('recovery') or {}).get('manual'):
+                if not (claim.get('recovery') or {}).get('manual') or claim['epoch']:      # a continued build whose own worker was lost: that worker's spend counts
                     carried_budget = build_checkpoint.resume_budget(
                         gateway, attempt_pool, build_id, worker=getattr(getattr(gateway, 'recorder', None), 'trace_id', None))
         def start_agent_recorder() -> None:
@@ -1710,7 +1733,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # S4.2: a build that continues carries the lost worker's finished tasks into its run, never re-runs them
             agent_recorder.start(from_brief='Approved project brief' in (prompt or ''),
                                  **({'resume': {'checkpoint': build_checkpoint.label(recorded), 'stage': recorded['stage'],
-                                                'round': recorded.get('round'), 'written_at': recorded.get('written_at'),
+                                                'round': 0 if new_rounds else recorded.get('round'), 'written_at': recorded.get('written_at'),
                                                 'report_passed': recorded.get('report_passed'), 'verify_again': not same_code,
                                                 'repository': loaded.resume.repository if loaded is not None else None,
                                                 'repository_sha256': (recorded.get('snapshot') or {}).get('sha256')}}
@@ -1739,12 +1762,13 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             resolver = getattr(capability_stage, 'assignments_resolver', None)
             capability_plan = prepare_image_prompts(
                 capability_plan, translate=gateway_translator(gateway), store=artifact_store,
-                build_id=build_id, project_id=internal_project_id,
+                build_id=pictures_of, project_id=internal_project_id,      # the line the first build was drawn from, not a new translation
                 only=set((resolver(capability_plan) if resolver else {}) or {}))
             capability_evidence = capability_stage.prepare(
                 build_id=build_id, project_id=internal_project_id, plan=capability_plan,
                 authorized_maximum_usd=capability_ceiling_for(request),   # the founder: the safety bound
                 now=time.time(),
+                **({'continues': source_build} if source_build else {}),      # the pictures that build paid for are taken over, not bought again
             )
         if agent_recorder is not None:  # Agent OS: the real build as a durable agent task graph
             if not plan_drives:
@@ -1828,7 +1852,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                    **({'icon_from_logo': icon_row} if icon_row else {}),
                                    **({'platform_icons': platform_rows} if platform_rows else {})}
         # 2026-11-15 ("סבא שמעון"): the customer's own photo, chosen as the main image as is, goes in unchanged
-        getattr(engine, 'core', engine).site_art_build_id = build_id   # site_art (inside BuildGates.install) keys its pictures by the build
+        getattr(engine, 'core', engine).site_art_own_build_id = build_id
+        getattr(engine, 'core', engine).site_art_build_id = pictures_of   # site_art (inside BuildGates.install) keys its pictures by the build
         build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,
                                           attempt_pool=attempt_pool, workspace=workspace, gateway=gateway)
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
@@ -1853,13 +1878,14 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 contract_fingerprint=request.get('build_contract_fingerprint'), prompt=build_prompt, engine=engine,
                 round_snapshots=round_snapshots, flush=control.flush,
                 worker=getattr(getattr(gateway, 'recorder', None), 'trace_id', None),
-                why_not=build_checkpoint.not_resumable_reason(engine))
+                why_not=build_checkpoint.not_resumable_reason(engine), picture_build_id=pictures_of)
             getattr(engine, 'core', engine).checkpoint_hook = checkpoints
         if loaded is not None:
             # loaded and checked before any paid call (above); the prompt is final only now
             build_checkpoint.check_prompt(recorded, build_prompt)
             not_restored = build_checkpoint.restore_executors(engine, loaded.executors)
-            round_snapshots[:0] = loaded.round_snapshots
+            if not new_rounds:
+                round_snapshots[:0] = loaded.round_snapshots      # the source build keeps its own list
             evidence_restored = build_checkpoint.restore_round_evidence(engine, loaded.round_evidence if same_code else {})
             recovery_evidence = {**(recovery_evidence or {}), 'resumed_from': loaded.resumed_from(
                 carried_budget=carried_budget, history_not_restored=not_restored)}
@@ -1874,18 +1900,21 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             logging.getLogger(__name__).info('BUILD_RESUMED build=%s from %s', build_id, build_checkpoint.label(recorded))
             if not same_code:
                 resume = dataclasses.replace(resume, verify_again=True)
+            if new_rounds:
+                resume = dataclasses.replace(resume, fresh_rounds=True)
             if resume.draft:
-                codegen_tools.interrupted(engine)
+                codegen_tools.interrupted(engine, resume.repository)
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)
         else:
             result = engine.build(build_prompt)
         # the code builder's crew (site_content/crew_review.py, OMNI_SITE_CREW_CODE_REVIEW): its reviewer looks at the
         # product that passed every gate; a revision replaces the result only when it passes every gate again
-        result = site_content.review_crew(engine, result, resumed_stage=resume.stage if resume is not None else None)
+        resumed_stage = None if resume is None else ('round' if resume.fresh_rounds else resume.stage)
+        result = site_content.review_crew(engine, result, resumed_stage=resumed_stage)
         # the free game's picture reviewer (game_free/picture_returns.py, OMNI_GAME_PLAYTEST_RETURNS): the same object back when it is not installed
         from .game_free.picture_returns import evidence as picture_returns_evidence, run as run_picture_returns
-        result = run_picture_returns(engine, result, resumed_stage=(resume.stage if resume is not None else None),
+        result = run_picture_returns(engine, result, resumed_stage=resumed_stage,
                                      recovered=bool((claim or {}).get('epoch')))
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
@@ -1934,6 +1963,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             site_art_report = getattr(getattr(engine, 'core', engine), 'site_art', None)
             if site_art_report is not None:                # the owner's site pictures: what was made, each fallback and its reason
                 capability_evidence = {**capability_evidence, 'site_art': site_art_report}
+            again_row = _asked_again_evidence(attempt_pool, build_id)
+            if again_row:                                  # a continued build that sent a request of unknown outcome once more
+                capability_evidence = {**(capability_evidence or {}), **again_row}
             icon_row = getattr(getattr(engine, 'core', engine), 'icon_from_logo', None)
             if icon_row:                                   # and so does where the app-style icon comes from
                 capability_evidence = {**capability_evidence, 'icon_from_logo': icon_row}
@@ -2109,7 +2141,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),
                            'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
                            'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': model_budget_binding,
-                           **memory_evidence},
+                           **memory_evidence, **_asked_again_evidence(attempt_pool, build_id)},
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
         )
@@ -2137,7 +2169,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            **_aborted_review_evidence(engine),
                            'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),
                            'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
-                           'provider_spend_basis': SPEND_BASIS, **memory_evidence},
+                           'provider_spend_basis': SPEND_BASIS, **memory_evidence, **_asked_again_evidence(attempt_pool, build_id)},
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
         )
@@ -2168,6 +2200,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),
                            'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
                            'provider_spend_basis': SPEND_BASIS, **memory_evidence,
+                           **_asked_again_evidence(attempt_pool, build_id),
                            **plan_evidence(agent_recorder)},     # a picture gate stopped it: what the plan did until then
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
@@ -2200,7 +2233,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            **plan_evidence(agent_recorder),
                            'site_art': _site_art_evidence(engine),
                            'request_cut': _request_cut_evidence(prompt),
-                           'model_budget_binding': model_budget_binding, **memory_evidence},
+                           'model_budget_binding': model_budget_binding, **memory_evidence, **_asked_again_evidence(attempt_pool, build_id)},
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
         )
@@ -2284,11 +2317,13 @@ def _review_is_nightly(request) -> bool:
         return True
 
 
-def game_engine_for(jobs, build_id: str, engine, gateway):
+def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: str | None = None):
     """The builder of the build's output profile (omni_prod/output_profile). A game (`canvas_game_v1`, S12.1) is built by the
     same AutonomousProductEngine with the game agents (omni_prod/game_kit/builder.py); every other build keeps `engine`
     exactly as it was. A game build for an account the output rollout (OMNI_OUTPUT_GAME) does not allow RAISES: the
-    conversation refuses such a request first, so reaching the worker means something skipped it, and it is not built."""
+    conversation refuses such a request first, so reaching the worker means something skipped it, and it is not built.
+    `picture_build_id`: the build whose pictures this one continues (build_checkpoint.picture_build); its own id when none."""
+    pictures = picture_build_id or build_id
     from .game_kit.builder import art_mode, game_engine, is_game_build
     request = jobs.get_request(build_id)
     if not is_game_build(request):
@@ -2347,22 +2382,23 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                     logging.getLogger(__name__).exception('HERO_LOOK_UNREAD build=%s: the report cannot say in which look the approved hero was drawn', build_id)
                     look_notes.append('the look of the approved hero could not be read')
             from .image_prompt import gateway_translator
-            from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider
+            from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider, continued_journal
             # the owner's pictures of one game (MAX_IMAGES, 40 since 2026-12-21) are counted per BUILD in the durable journal (the review of #842, S1): the key past the cap of this build's art is refused
             # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of them.
-            journal = CappedJournal(PostgresSubmissionJournal(pool), prefix=GA.art_prefix(build_id), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))
+            rows = continued_journal(PostgresSubmissionJournal(pool), build_id=build_id, picture_build_id=pictures, prefixes=(GA.art_prefix(pictures),))
+            journal = CappedJournal(rows, prefix=GA.art_prefix(pictures), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))
             if with_video:         # pictures and video under one cap (game_video.MAX_BUILD_USD), counted in the same durable journal; the picture count stays capped
-                journal = GV.budget_journal(journal.inner, build_id=build_id, env=os.environ, picture_cap=journal.cap, pictures_before=1 if ready is not None else 0)
+                journal = GV.budget_journal(journal.inner, build_id=pictures, env=os.environ, picture_cap=journal.cap, pictures_before=1 if ready is not None else 0)
             provider = build_image_provider(os.environ, journal=journal, artifact_store=store)
             if provider is None:
                 raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             wins = game_look_choice.last_line_of_request(request.get('prompt') or '')          # words of another look that stayed in the request do not decide
             art_plan = GA.ArtPlan(provider=game_look_choice.closing(provider, wins), translate=gateway_translator(gateway, game_look_choice.translator_rule(wins)), photo=photo,
                                   consent=GA.consent_text(request.get('user_id')) if photo else None,
-                                  video=GV.open_studio(build_id, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
+                                  video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)
-        return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
+        return free_game_engine(gateway, build_id=build_id, picture_build_id=pictures, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
                                 owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)
                                 nightly=_review_is_nightly(request),         # the picture review runs only for a build the quote says is not the nightly self-test (a missing or unreadable quote: no review)
@@ -2373,17 +2409,18 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     from .pricing import owner_account       # 'owner' (the owner 2026-12-14): provider art for his account, else procedural
     if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):
         from .game_kit.art import ProviderImageSource
-        from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
+        from .providers.image_provider import PostgresSubmissionJournal, build_image_provider, continued_journal
         from . import investor_app
         _v28_pool = investor_app._v28_pool
         # artifact_store: the Google provider keeps every image in durable storage and refuses without it (that refusal
         # would be dropped per role by art.attach and the game would silently play procedurally)
-        provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool),
+        provider = build_image_provider(os.environ, journal=continued_journal(PostgresSubmissionJournal(_v28_pool), build_id=build_id, picture_build_id=pictures,
+                                                                              prefixes=(f'{pictures}:game-art:',)),
                                         artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),
                                                 'storage', None))
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
             raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')
-        source = ProviderImageSource(provider, build_id=build_id)
+        source = ProviderImageSource(provider, build_id=pictures, reuse_stored=pictures != build_id)
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
     from .remote_sandbox import remote_executor_from_env
@@ -2405,6 +2442,7 @@ def execute_live_build_job(build_id: str) -> None:
     from .preview_runtime import ensure_durable_workspace
     from .quality_gate import assess_repository
     from .security_testing import hostile_repository_scan
+    from . import build_checkpoint
     from .capability_repository import PostgresCapabilityRepository
     from .providers.image_provider import PostgresSubmissionJournal, build_image_capability_stage
     from .infrastructure_provisioner import (
@@ -2424,7 +2462,7 @@ def execute_live_build_job(build_id: str) -> None:
 
     def components_factory():
         engine, gateway = _live_components()
-        engine = game_engine_for(jobs, build_id, engine, gateway)     # the builder of the build's output profile
+        engine = game_engine_for(jobs, build_id, engine, gateway, picture_build_id=build_checkpoint.picture_build_of(_v28_pool, build_id))     # the builder of the build's output profile
         captured['gateway'] = gateway
         return engine, gateway
 
@@ -2601,17 +2639,19 @@ class BuildGates:
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
         from . import site_art
         _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build_id', None)   # set by _run_live_build_job; no id, no pictures
+        _own_build = getattr(getattr(engine, 'core', engine), 'site_art_own_build_id', None) or _site_build
         if _site_build and site_art.site_art_enabled(request.get('user_id')):
             from .image_prompt import gateway_translator as _site_translator
-            from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider
+            from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider, continued_journal
             from . import investor_app as _site_app
             build_prompt = site_art.install(
                 engine, request=request, prompt=build_prompt, build_id=_site_build, translate=_site_translator(gateway),
-                provider_factory=lambda: _site_provider(os.environ, journal=_SiteJournal(getattr(_site_app, '_v28_pool', None)),
+                provider_factory=lambda: _site_provider(os.environ, journal=continued_journal(
+                    _SiteJournal(getattr(_site_app, '_v28_pool', None)), build_id=_own_build, picture_build_id=_site_build, prefixes=(f'{_site_build}:site-art:',)),
                                                         artifact_store=getattr(workspace, 'storage', None)),
                 store=getattr(workspace, 'storage', None),        # the build's English line, kept so a re-queued attempt asks the same
                 # what the planner's own pictures of this build already cost counts in the build cap; read only, after the owner check above
-                planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),
+                planner_spend=lambda _bid: _site_planner_spend(_site_app, _own_build),     # its own rows: they hold the ones it took over
                 classify=site_art.gateway_classifier(gateway))    # the business type when the catalogue names none (validated, bounded)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan

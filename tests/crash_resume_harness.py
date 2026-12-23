@@ -200,7 +200,8 @@ class ProductChecks:
                                f'version {version}', 1)
 
 
-def create_build(pool, *, prompt: str = PROMPT, account: str | None = None, execution_plan: dict | None = None) -> str:
+def create_build(pool, *, prompt: str = PROMPT, account: str | None = None, execution_plan: dict | None = None,
+                 resume_from: dict | None = None) -> str:
     """One build as the API admits it: account, plan, reservation, request and QUEUED job (with its quote, and the approved
     execution plan when given)."""
     from omni_prod.job_repository import PostgresBuildRepository
@@ -222,7 +223,8 @@ def create_build(pool, *, prompt: str = PROMPT, account: str | None = None, exec
                             public_project_id=f'prj_pub_{case}')
         jobs.create_with_cursor(cur, build_id=build_id, project_id=project, version_id='pending',
                                 evidence_json={'economics_quote': {'components': {'llm_maximum_usd': str(LLM_BUDGET)}},
-                                               **({'execution_plan': execution_plan} if execution_plan else {})},
+                                               **({'execution_plan': execution_plan} if execution_plan else {}),
+                                               **({'resume_from': resume_from} if resume_from else {})},
                                 estimated_provider_cost_usd=LLM_BUDGET)
     return build_id
 
@@ -261,7 +263,7 @@ def worker(args) -> int:
         architect=ArchitectAgent(TaskTaggedGateway(gateway, 'architecture')),
         generator=GeneratorAgent(TaskTaggedGateway(gateway, 'codegen')),
         repairer=RepairAgent(TaskTaggedGateway(gateway, 'repair')),
-        executor=RecordingExecutor(checks, gateway.recorder), max_repair_rounds=6, repair_ceiling=6)
+        executor=RecordingExecutor(checks, gateway.recorder), max_repair_rounds=getattr(args, 'rounds', 6), repair_ceiling=6)
     engine.no_progress_retries = 1                       # as _live_components
     jobs = PostgresBuildRepository(pool)
     platform = V28Platform(token_secret='crash-resume-harness-' + 'x' * 32,
@@ -305,6 +307,7 @@ def main(argv=None) -> int:
     p.add_argument('--store', required=True)
     p.add_argument('--kill-on-version', type=int, default=None)
     p.add_argument('--marker', default=None)
+    p.add_argument('--rounds', type=int, default=6)
     return worker(p.parse_args(argv))
 
 

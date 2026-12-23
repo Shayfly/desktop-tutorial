@@ -326,7 +326,7 @@ class TestOtherAccountsAreMain:
         assert "if _site_build and site_art.site_art_enabled(request.get('user_id')):" in src[at - 900:at]
         assert src.index('site_art.install(') < src.index('install_asset_plan(engine')          # before the asset plan places the hero
         job = inspect.getsource(worker_tasks._run_live_build_job)
-        assert job.index("site_art_build_id = build_id") < job.index('BuildGates.install(')      # the build id reaches it, no id: no run
+        assert job.index("site_art_build_id = pictures_of") < job.index('BuildGates.install(')      # the build id reaches it, no id: no run
 
 
 def test_a_brief_that_cannot_be_read_keeps_todays_result_and_asks_nothing(monkeypatch):
@@ -1173,7 +1173,7 @@ def test_pr4_the_worker_passes_the_planner_spend_after_the_owner_check_and_site_
     src = inspect.getsource(worker_tasks.BuildGates.install)
     call = src[src.index('site_art.install('):]
     call = call[:call.index('# A4 (the owner')]
-    assert 'planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),' in call
+    assert 'planner_spend=lambda _bid: _site_planner_spend(_site_app, _own_build),' in call
     mod = inspect.getsource(SA)
     assert 'from .capability_repository' not in mod and 'import capability_repository' not in mod and 'PostgresCapabilityRepository' not in mod
 

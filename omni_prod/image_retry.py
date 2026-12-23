@@ -183,6 +183,9 @@ class ImageRetrier:
                                                        assignments={retry_req.id: assignment}, now=self.now())
             rows = {r['requirement_id']: r for r in self.stage.repository.requirements(build_id=self.build_id)}
             done = rows[retry_req.id]
+            broke = (done.get('verification') or {}).get('failure_reason') if done['status'] == 'FAILED' else None
+            if broke:                                # the executor kept the provider's error in the row: said here as loudly as one it raises
+                raise RuntimeError(broke)
             if done['status'] != 'VERIFIED':
                 return refused(f'the retry did not complete ({summary.status}, requirement {done["status"]})')
             from .generated_images import collect

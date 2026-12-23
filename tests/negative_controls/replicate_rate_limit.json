@@ -192,6 +192,8 @@
         "tests/test_resume_after_optional_image_failed.py"
       ],
       "expect_failed": [
+        "test_an_optional_picture_is_left_out_and_never_asked_again",
+        "test_each_one_is_left_out_said_so_and_asks_nothing",
         "test_a_resume_leaves_the_failed_optional_picture_out_and_never_pays_for_it_again",
         "test_an_optional_picture_skipped_before_a_provider_was_configured_does_not_stop_the_resume",
         "test_the_pictures_after_the_failed_one_are_still_made",
@@ -217,6 +219,7 @@
         "tests/test_resume_after_optional_image_failed.py"
       ],
       "expect_failed": [
+        "test_each_one_is_left_out_said_so_and_asks_nothing",
         "test_a_required_picture_that_failed_still_stops_the_resume",
         "test_an_optional_picture_skipped_before_a_provider_was_configured_does_not_stop_the_resume"
       ]

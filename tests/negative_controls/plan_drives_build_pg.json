@@ -1630,7 +1630,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            if resume.draft:\n                codegen_tools.interrupted(engine)\n",
+     "old": "            if resume.draft:\n                codegen_tools.interrupted(engine, resume.repository)\n",
      "new": ""
     }
    ],
@@ -1770,8 +1770,8 @@
    "mutations": [
     {
      "file": "omni_prod/build_checkpoint.py",
-     "old": "                \"AND recovery_attempts = %s\",\n                (dumps_evidence(used)",
-     "new": "                \"AND %s >= 0\",\n                (dumps_evidence(used)"
+     "old": "                \"AND id = %s AND status = 'running' AND recovery_attempts = %s\",\n                (dumps_evidence(used)",
+     "new": "                \"AND id = %s AND status = 'running' AND %s >= 0\",\n                (dumps_evidence(used)"
     }
    ],
    "targets": [
@@ -1790,8 +1790,8 @@
    "mutations": [
     {
      "file": "omni_prod/codegen_tools.py",
-     "old": "    if report and report.get('status') == 'RUNNING':",
-     "new": "    if report:"
+     "old": "    elif report and report.get('status') == 'RUNNING':",
+     "new": "    elif report:"
     }
    ],
    "targets": [
@@ -1822,6 +1822,66 @@
    ],
    "expect_failed": [
     "test_an_error_outside_a_verification_run_is_no_round"
+   ]
+  },
+  {
+   "id": "NC90",
+   "what": "a continued build with no save point of its own keeps no use",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "\"WHERE 'object' IN (jsonb_typeof(evidence_json->'checkpoint'), jsonb_typeof(evidence_json->'resume_from')) \"",
+     "new": "\"WHERE jsonb_typeof(evidence_json->'checkpoint') = 'object' \""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_continued_build_that_never_kept_a_save_point_does_not_renew_the_limits"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_that_never_kept_a_save_point_does_not_renew_the_limits"
+   ]
+  },
+  {
+   "id": "NC91",
+   "what": "the next worker does not read the use kept beside the given save point",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "(row[1] or {}).get('codegen_tools') or manual.get('codegen_tools')",
+     "new": "(row[1] or {}).get('codegen_tools')"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_continued_build_that_never_kept_a_save_point_does_not_renew_the_limits"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_that_never_kept_a_save_point_does_not_renew_the_limits"
+   ]
+  },
+  {
+   "id": "NC92",
+   "what": "a version that was not stored is said to be delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "if report and report.get('delivered') and not Engine._fingerprint(repository).startswith(report['delivered']):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_version_that_was_not_stored_is_not_said_to_be_delivered"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_version_that_was_not_stored_is_not_said_to_be_delivered"
    ]
   }
  ]

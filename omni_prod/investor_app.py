@@ -4175,6 +4175,7 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
     if not _v28_pool:
         raise HTTPException(503, "Durable build status requires OMNI_CREATOR_PERSISTENCE=postgres")
 
+    from .build_checkpoint import continue_from
     jobs = PostgresBuildRepository(_v28_pool)
     try:
         # Enforces isolation: internal_project_id bounds the build_id lookup.
@@ -4190,6 +4191,8 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
             "artifact_key": details.artifact_key,
             "error_code": details.error_code,
             "evidence": strip_internal_economics(details.evidence),
+            # the save point the build screen's "try again" continues from, the same one as the chat's button (None: nothing to continue)
+            "resume_from_build_id": continue_from(details.evidence, build_id=build_id, status=details.status, error_code=details.error_code),
             # warehouse 124: the screenshots a customer took of this build, both images and the five lines of each round
             "screenshots": _build_screenshots(project_id, build_id),
             # 2026-11-15: jobs ahead of a queued build on the single worker (a count only); None once it runs
