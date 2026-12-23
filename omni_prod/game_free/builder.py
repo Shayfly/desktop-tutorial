@@ -97,6 +97,8 @@ class FreeState(GameState):
         self.art_plan = art_plan             # game_studio_art.ArtPlan or None: generated hero and stage backgrounds (owner only, flagged)
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
+        self.fight_said = False              # a refused answer of the model said that this is a fighting game with a roster (_read_fight)
+        self.backgrounds_asked = []          # state.backgrounds as the last video step had it: what the game was to have moving (game_lines.videos)
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
         self.picture_return = False          # True only while a finding of the picture reviewer is being repaired (picture_returns.py): the repair may not name a new picture
@@ -172,12 +174,24 @@ def _known_heroes(state: FreeState) -> tuple:
     return tuple(r['role'] for r in (state.art.report.get('roles', []) if state.art else []) if r.get('kind') == 'hero')
 
 
+def _said_roster(data) -> bool:
+    said = data.get('fighting_game') if isinstance(data, dict) else None
+    return isinstance(said, dict) and said.get('roster') is True
+
+
+def _read_fight(state: FreeState, data) -> dict:
+    """R.choice of this answer. An answer that was refused said that this is a fighting game with a roster (state.fight_said): the corrected one cannot call it another game to get through."""
+    text = _req(state, state.request)
+    got = R.choice(text, data.get('fighting_game') if isinstance(data, dict) else None)
+    return R.choice(text) if state.fight_said and not got['roster'] else got
+
+
 def _fight(state: FreeState, data=None) -> dict | None:
     """None, or for a fighting game of a build that buys Google's videos (the owner's account): what R.problems needs to know. Every other build is exactly as before. `data`: the model's answer, whose
     "fighting_game" is read (R.choice) until one answer was accepted (state.fight_choice); from then on that one holds for every later round."""
     if getattr(state.art_plan, 'video', None) is None or not R.is_fight(state.request):
         return None
-    decided = state.fight_choice or R.choice(_req(state, state.request), data.get('fighting_game') if isinstance(data, dict) else None)
+    decided = state.fight_choice or _read_fight(state, data)
     return {'hero_given': bool(state.art and state.art.hero), 'count': decided['fighters']} if decided['roster'] else None
 
 
@@ -187,7 +201,7 @@ def _take_sprites(state: FreeState, data) -> None:
         state.sprites, state.dropped = [], []
         return
     if state.fight_choice is None and getattr(state.art_plan, 'video', None) is not None and R.is_fight(state.request):
-        state.fight_choice = R.choice(_req(state, state.request), data.get('fighting_game'))
+        state.fight_choice = _read_fight(state, data)
     named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
     if getattr(state.art_plan, 'video', None) is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
         state.backgrounds = GM.parse_backgrounds(data.get('backgrounds')) or state.backgrounds
@@ -217,6 +231,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         return got
     except InvalidFreeGame as first:
         state.model_calls += 1
+        state.fight_said = state.fight_said or _said_roster(data)
         note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
@@ -227,6 +242,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
             _take_sprites(state, data)
             return got
         except InvalidFreeGame as second:
+            state.fight_said = state.fight_said or _said_roster(data)
             message = f'the model returned game code the checker refused twice: {second} (first: {first})'
             lenient = _lenient(data, state)
             if state.rejected_rounds <= 0:
@@ -351,7 +367,7 @@ def _ensure_sprites(state: 'FreeState'):
             sprites = [dict(x, look=R.picture_look(x['look'])) if R.is_fighter(x['role']) else x for x in sprites]
         GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=sprites)
         if state.fight_choice is not None:
-            state.art.report['roster_choice'] = dict(state.fight_choice)
+            state.art.report['roster_choice'] = {k: v for k, v in state.fight_choice.items() if k != 'quote'}      # this report is served with the game: the customer's words stay in the build's evidence (check)
         waiting = [x for x in sprites if state.art.roster and R.is_fighter(x['role']) and x['role'] not in state.art.decided]
         if waiting:                              # the time of the pictures ended before these fighters had theirs: once more, for them alone (one that landed meanwhile is read from the journal, not bought)
             GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=waiting)
@@ -391,6 +407,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None)
         return
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
     plan = state.art_plan
+    state.backgrounds_asked = list(state.backgrounds)
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), backgrounds=list(getattr(state, 'backgrounds', None) or []),
                        shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero'), consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
@@ -730,7 +747,9 @@ class FreeProbeExecutor(GameProbeExecutor):
             # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
-        lines = customer_lines(art, lang=self.state.lang, backgrounds=self.state.backgrounds) if art is not None else []
+        lines = customer_lines(art, lang=self.state.lang, backgrounds=self.state.backgrounds_asked) if art is not None else []
+        if self.last_behavior and art is not None and self.state.fight_choice is not None:
+            self.last_behavior = dict(self.last_behavior, roster_choice=dict(self.state.fight_choice))          # with the quoted words of the request: the build's evidence only, never a file of the game
         if self.last_behavior and lines:
             self.last_behavior = dict(self.last_behavior, customer_lines=lines)      # the "ready" message of the build shows them (assets/app.js gameLines)
         if self.last_behavior and warning:

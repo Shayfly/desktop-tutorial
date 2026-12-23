@@ -73,7 +73,12 @@ def levels(art):
 # ---- who is a fighting game, and one set for everybody ----------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize('text', ['משחק קרבות עם 8 לוחמים', 'תבנה לי משחק מכות', 'משחק כמו מורטל קומבט', 'כמו סטריט פייטר', 'אחד על אחד בין לוחמים, קרב עד הסוף', 'a fighting game', 'like Street Fighter',
                                   'fighting game, choose your fighter and win', 'بدي لعبة قتال', 'לא משחק מרוצים אלא משחק מכות', 'משחק מכות בלי דם, עם 8 לוחמים', 'לא רק משחק מכות, גם סיפור',
-                                  'משחק מכות עם בחירת לוחם, בלי בחירת זירה'])
+                                  'משחק מכות עם בחירת לוחם, בלי בחירת זירה',
+                                  # the second review of #933 (N2): each of these got no roster, in silence
+                                  pytest.param('משחק קרבות עם 8 דמויות לבחירה', id='battle-choice'), 'משחק לחימה עם 8 דמויות לבחירה', pytest.param('משחק קרבות עם בחירת שחקן', id='battle-player'), 'משחק קרבות 8 לוחמים', 'משחק קרבות שמונה לוחמים', 'משחק קרבות רחוב עם 8 לוחמים',
+                                  pytest.param('בלי פרסומות\nמשחק מכות עם 8 לוחמים לבחירה', id='line-break'), pytest.param('אין לי ניסיון ואני רוצה משחק מכות עם 10 לוחמים', id='no-experience'), 'I have no experience and I want a fighting game',
+                                  pytest.param('משחק מכות עם 8 לוחמים בלי לבחור רמת קושי', id='no-level'), 'משחק קרב עם 8 לוחמים',
+                                  'משחק קרבות - 8 לוחמים', 'משחק קרבות (8 לוחמים)', 'משחק קרבות ריאליסטי עם 8 לוחמים לבחירה', 'משחק קרבות שאפשר לבחור בו דמות', 'משחק קרבות ברחוב עם 8 לוחמים'])
 def test_a_request_for_a_fighting_game_is_one(text):
     assert R.is_fight(text) and GM.genre_of(text) == 'fight'
 
@@ -85,7 +90,9 @@ def test_another_request_is_not(text):
 
 # The review of #933 (B1): each of these was taken for a fighting game, and the owner would have paid for 61 clips of a game nobody asked for.
 NOT_ASKED = ['אני לא רוצה משחק מכות אלא משחק מרוצים', 'אל תעשה משחק מכות, תעשה משחק פלטפורמה', "I don't want a fighting game", 'I don’t want a fighting game', 'משחק קרבות חלל', 'משחק קרבות טנקים',
-             'choose a fighter jet and fly', 'משחק מכות בלי בחירת דמות', 'fighting game without character selection', 'משחק לחימה בטנקים', 'משחק קרבות בין חלליות']
+             'choose a fighter jet and fly', 'משחק מכות בלי בחירת דמות', 'fighting game without character selection', 'משחק לחימה בטנקים', 'משחק קרבות בין חלליות',
+             pytest.param('משחק קרבות עם טנקים ו-8 דמויות לבחירה', id='battle-tanks'), 'משחק קרבות חלל עם 8 דמויות לבחירה', 'משחק קרב', 'משחק מכות בלי לבחור', 'משחק מכות בלי דמויות לבחירה', 'אל תעשה לי משחק מכות',
+             'משחק קרבות אוויריים עם לוחמים', 'משחק קרבות ימיים עם 8 לוחמים לבחירה', 'משחק קרבות קלפים עם 8 דמויות לבחירה', pytest.param('משחק קרבות בלי דמויות', id='battle-nobody')]
 
 
 @pytest.mark.parametrize('text', NOT_ASKED)
@@ -404,7 +411,9 @@ def test_the_number_of_fighters_is_the_customers_when_they_wrote_one(text, count
 @pytest.mark.parametrize('text,count', [('בכל קרב שני לוחמים, ויש 10 לוחמים לבחירה', 10), ('2 fighters in each match, choose from 12 characters', 12), ('two fighters face off; a fighting game with 8 fighters', 8),
                                         ('אחד על אחד בין שני לוחמים', None), ('שנים עשר לוחמים', 12), ('שניים עשר לוחמים', 12), ('אחד עשר לוחמים', 11), ('שתים עשרה דמויות', 12), ('ארבעה שחקנים לבחירה', 4),
                                         ('4 unique characters', 4), ('8 fighters to choose from and 2 fighters in each fight', 8), ('2 לוחמים לבחירה', 2), ('a team of 3 fighters', None),
-                                        ('4 fighters and then 6 fighters', None), ('עשרים לוחמים', 20), ('2 fighters to choose from', 2)])
+                                        ('4 fighters and then 6 fighters', None), ('עשרים לוחמים', 20), ('2 fighters to choose from', 2), ('twenty-four fighters', 24), ('שמונה-עשר לוחמים', 18), ('עשרים וארבעה לוחמים', 24), ('thirty fighters', 30),
+                                        ('5 fighters in a row', None), ('2-4 fighters', None), ('8 לוחמים ו-10 שלבים', 8), ('2 players, 8 fighters', 8), ('משחק מכות ללא אלימות עם 4 לוחמים', 4), ('fighting game with no blood with 4 fighters', 4),
+                                        ('אני לא רוצה משחק עם 3 לוחמים, אני רוצה 10 לוחמים', 10)])
 def test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from(text, count):
     """The review of #933 (B2): the two of a duel, a number in each match and half of a Hebrew teen were taken for the roster."""
     assert R.fighters_asked(text) == count
@@ -412,7 +421,9 @@ def test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from(tex
 
 # ---- the model that writes the game reads the request too ---------------------------------------------------------------------------------------------------
 SON = 'הבן שלי אוהב משחקי מכות אבל אני רוצה משחק מרוצים'
-PAIRS = 'משחק מכות, שני לוחמים בזירה ויש חמישה טיפוסים שאפשר להיות'
+PAIRS = 'משחק מכות, קודם 3 לוחמים לאימון ואחר כך 5 לוחמים בטורניר'          # two numbers: the words cannot tell which
+OWNERS = 'משחק מכות כמו מורטל קומבט, לפחות 8 לוחמים, עם בחירה של איזה שחקן אני רוצה'
+GARDEN = 'My son loves fighting games but I want something about gardens'
 
 
 @pytest.mark.parametrize('text,said,roster,count,basis', [
@@ -421,12 +432,26 @@ PAIRS = 'משחק מכות, שני לוחמים בזירה ויש חמישה ט�
     (SON, {'roster': False, 'fighters': None, 'quote': None}, True, None, 'words'),
     ('משחק מכות, 10 לוחמים לבחירה', {'roster': False, 'fighters': None, 'quote': 'משחק מכות, 10'}, True, 10, 'words'),               # the words are certain: the model cannot save itself the work
     ('משחק מכות, 10 לוחמים לבחירה', {'roster': True, 'fighters': 2, 'quote': '10 לוחמים לבחירה'}, True, 10, 'words'),
-    (PAIRS, {'roster': True, 'fighters': 5, 'quote': 'ויש חמישה טיפוסים שאפשר להיות'}, True, 5, 'model'),
-    (PAIRS, {'roster': True, 'fighters': 3, 'quote': 'ויש חמישה טיפוסים שאפשר להיות'}, True, None, 'words'),                          # a number that is not in its own quote
-    (PAIRS, {'roster': True, 'fighters': 5, 'quote': 'יש 5 לוחמים'}, True, None, 'words'),
-    ('משחק מכות עם 6 לוחמים', {'roster': True, 'fighters': None, 'quote': None}, True, None, 'model'),                               # the model read it and says the 6 are something else: at least 8
-    ('משחק מכות עם 6 לוחמים', {'roster': 'yes'}, True, 6, 'words'), ('משחק מכות עם 6 לוחמים', None, True, 6, 'words')],
-    ids=['another-game', 'invented-words', 'no-quote', 'declined-against-the-words', 'other-number-against-the-words', 'five', 'number-not-in-the-quote', 'invented-number', 'null', 'bad-answer', 'no-answer'])
+    (PAIRS, {'roster': True, 'fighters': 5, 'quote': '5 לוחמים בטורניר'}, True, 5, 'model'),
+    (PAIRS, {'roster': True, 'fighters': 3, 'quote': '5 לוחמים בטורניר'}, True, None, 'words'),                          # a number that is not in its own quote
+    (PAIRS, {'roster': True, 'fighters': 5, 'quote': 'יש 5 לוחמים לבחירה'}, True, None, 'words'),
+    ('משחק מכות עם 6 לוחמים', {'roster': True, 'fighters': None, 'quote': None}, True, 6, 'words'),                                  # the number the customer wrote stands
+    ('משחק מכות עם 6 לוחמים', {'roster': 'yes'}, True, 6, 'words'), ('משחק מכות עם 6 לוחמים', None, True, 6, 'words'),
+    # the second review (N1): the model took back in silence what the customer wrote
+    ('משחק מכות עם 20 לוחמים', {'roster': True, 'fighters': None, 'quote': None}, True, 20, 'words'),
+    ('משחק מכות, 8 לוחמים ו-10 שלבים', {'roster': True, 'fighters': 10, 'quote': '10 שלבים'}, True, 8, 'words'),
+    ('fighting game, 2 players, 8 fighters', {'roster': True, 'fighters': 2, 'quote': '2 players'}, True, 8, 'words'),
+    ('fighting game, 2 players and a menu', {'roster': True, 'fighters': 2, 'quote': '2 players'}, True, None, 'words'),
+    ('fighting game with 28 characters or 9 fighters', {'roster': True, 'fighters': 8, 'quote': '8 characters'}, True, None, 'words'),
+    (OWNERS, {'roster': False, 'fighters': None, 'quote': 'משחק מכות'}, True, 8, 'words'),
+    (OWNERS, {'roster': False, 'fighters': None, 'quote': 'עם בחירה של איזה'}, True, 8, 'words'),
+    ('אני רוצה משחק מכות', {'roster': False, 'fighters': None, 'quote': 'אני רוצה משחק'}, True, None, 'words'),
+    ('משחק מכות עם 8 לוחמים. אני רוצה גרפיקה יפה', {'roster': False, 'fighters': None, 'quote': 'אני רוצה גרפיקה יפה'}, True, 8, 'words'),
+    (SON + ' עם 8 דמויות לבחירה', {'roster': False, 'fighters': None, 'quote': 'אני רוצה משחק מרוצים'}, False, None, 'model'),
+    ('משחק מכות עם 8 לוחמים, בלי פאזל', {'roster': False, 'fighters': None, 'quote': 'בלי פאזל'}, True, 8, 'words'),
+    (GARDEN, {'roster': False, 'fighters': None, 'quote': 'I want something about gardens'}, False, None, 'model')],
+    ids=['another-game', 'invented-words', 'no-quote', 'declined-against-the-words', 'other-number-against-the-words', 'five', 'number-not-in-the-quote', 'invented-number', 'null', 'bad-answer', 'no-answer',
+         'twenty-and-null', 'stages', 'players', 'players-alone', 'part-of-a-number', 'owner-declined', 'owner-choice-declined', 'cut-quote', 'only-a-wish', 'racing-with-characters', 'no-puzzle', 'gardens'])
 def test_the_models_reading_counts_only_with_the_customers_own_words(text, said, roster, count, basis):
     got = R.choice(text, said)
     assert (got['roster'], got['fighters'], got['basis']) == (roster, count, basis)
@@ -435,7 +460,8 @@ def test_the_models_reading_counts_only_with_the_customers_own_words(text, said,
 def test_a_request_the_model_says_is_another_game_is_built_as_that_game(monkeypatch):
     s, gw, files, fake = build(monkeypatch, [dict(answer(), fighting_game={'roster': False, 'fighters': None, 'quote': 'אני רוצה משחק מרוצים'})] * 2, request=SON)
     assert len(gw.calls) == 1 and assemble.ROSTER_BLOCK not in files['index.html'] and {c['role'] for c in fake.calls} == {f'pilot-{m}' for m in GM.MOTIONS['hero']}
-    assert json.loads(files['.omni/art.json'])['video']['roster_choice']['quote'] == 'אני רוצה משחק מרוצים'
+    assert json.loads(files['.omni/art.json'])['video']['roster_choice']['roster'] is False
+    assert behaviour(s)['roster_choice']['quote'] == 'אני רוצה משחק מרוצים' and not [p for p, text in files.items() if 'אני רוצה משחק מרוצים' in text and p.startswith('.omni/')]          # those files are served with the game
     told = json.loads(gw.calls[0]['user'])['sprite_art']['fighting_game']
     assert 'read_the_request_first' in told and 'g.poseRole(heroRole' in told['if_not_a_fighting_game']['poses']
     B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'A', 'message': 'input_ignored'}])          # settled once: the repair round is not told of a roster again
@@ -443,14 +469,30 @@ def test_a_request_the_model_says_is_another_game_is_built_as_that_game(monkeypa
 
 
 def test_the_number_the_model_proved_is_enforced(monkeypatch):
-    five = {'fighting_game': {'roster': True, 'fighters': 5, 'quote': 'ויש חמישה טיפוסים שאפשר להיות'}}
+    five = {'fighting_game': {'roster': True, 'fighters': 5, 'quote': '5 לוחמים בטורניר'}}
     s, gw, files, fake = build(monkeypatch, [dict(fight_answer(), **five), dict(fight_answer(sprites=FIGHT_SPRITES[:5] + OTHERS), **five)], request=PAIRS)
     assert len(gw.calls) == 2 and json.loads(files['index.html'].split('window.__art = ')[1].split(';</script>')[0])['roster'] == ROLES[:5]
 
 
+def test_a_corrected_answer_cannot_drop_the_roster_to_get_through(monkeypatch):
+    """The owner's own words, nearly: the answer with 3 fighters was refused, and the corrected one said "another game" and was accepted without a choosing screen."""
+    three = dict(fight_answer(sprites=FIGHT_SPRITES[:3] + OTHERS), fighting_game={'roster': True, 'fighters': None, 'quote': None})
+    out = dict(answer(), fighting_game={'roster': False, 'fighters': None, 'quote': 'משחק מכות'})
+    with pytest.raises(ValueError, match='at least 8 fighters'):
+        build(monkeypatch, [three, out], request=OWNERS)
+    racing = SON + ' עם 8 דמויות לבחירה'                                 # the quote alone would be accepted in a first answer
+    with pytest.raises(ValueError, match='at least 8 fighters'):
+        build(monkeypatch, [three, dict(answer(), fighting_game={'roster': False, 'fighters': None, 'quote': 'אני רוצה משחק מרוצים'})], request=racing)
+
+
+def test_four_asked_and_a_model_that_says_null_are_four(monkeypatch):
+    s, gw, files, fake = build(monkeypatch, [dict(fighters(4), fighting_game={'roster': True, 'fighters': None, 'quote': None})], request='משחק מכות עם 4 לוחמים')
+    assert len(gw.calls) == 1 and json.loads(files['index.html'].split('window.__art = ')[1].split(';</script>')[0])['roster'] == ROLES[:4]
+
+
 # ---- what the customer is told, and a fighter without a picture ------------------------------------------------------------------------------------------------
-def lines_of(s):
-    """The line on the road the customer reads it: the build's behaviour row, then the function of the page that writes the "ready" message."""
+def behaviour(s):
+    """The build's behaviour row, as the evidence of the build keeps it."""
     stage = B.FreeProbeExecutor.__new__(B.FreeProbeExecutor)
     stage.state = s
     parent = B.FreeProbeExecutor.__mro__[1]
@@ -460,11 +502,17 @@ def lines_of(s):
         stage.check(repository={}, spec=None, report=None)
     finally:
         parent.check = real
+    return stage.last_behavior
+
+
+def lines_of(s):
+    """The line on the road the customer reads it: the build's behaviour row, then the function of the page that writes the "ready" message."""
+    row = behaviour(s)
     src = (Path(__file__).resolve().parents[1] / 'omni_prod/assets/app.js').read_text(encoding='utf-8')
     ready = src[src.index("if (status === 'ready') { msg.className"):]
     assert 'gameLines(b.evidence)) msg.append(' in ready[:ready.index("else if (status === 'cancelled')")]
     fn = re.search(r'^function gameLines\(.*?^\}', src, re.S | re.M).group(0)
-    out = subprocess.run(['node', '-e', f"{fn}\nconsole.log(JSON.stringify([gameLines({json.dumps({'behavior_acceptance': {'last': stage.last_behavior}})}), gameLines({{}}), gameLines(null)]))"], capture_output=True, text=True, timeout=60)
+    out = subprocess.run(['node', '-e', f"{fn}\nconsole.log(JSON.stringify([gameLines({json.dumps({'behavior_acceptance': {'last': row}})}), gameLines({{}}), gameLines(null)]))"], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     shown, *empty = json.loads(out.stdout)
     assert empty == [[], []]
@@ -477,8 +525,9 @@ def fighters(n):
     return fight_answer(code=game, sprites=[{'role': r, 'kind': 'hero', 'look': f'a fighter number {i}'} for i, r in enumerate(roles)] + OTHERS)
 
 
-def test_twenty_asked_are_twelve_and_the_customer_reads_it(monkeypatch):
-    s, gw, files, fake = build(monkeypatch, [dict(fighters(12), lang='he', code=fighters(12)['code'].replace("lang: 'en'", "lang: 'he'"))], request='משחק מכות עם 20 לוחמים')
+@pytest.mark.parametrize('said_by_model', [None, {'roster': True, 'fighters': None, 'quote': None}], ids=['no-answer', 'null'])
+def test_twenty_asked_are_twelve_and_the_customer_reads_it(monkeypatch, said_by_model):
+    s, gw, files, fake = build(monkeypatch, [dict(fighters(12), fighting_game=said_by_model, lang='he', code=fighters(12)['code'].replace("lang: 'en'", "lang: 'he'"))], request='משחק מכות עם 20 לוחמים')
     said = json.loads(files['.omni/art.json'])['video']['roster_choice']
     assert (said['fighters'], said['most_in_a_game']) == (20, 12)
     assert lines_of(s) == ['ביקשתם 20 לוחמים. במשחק אחד יש מקום ל-12 לכל היותר, ולכן יש במשחק 12 לוחמים.']
@@ -516,10 +565,10 @@ def refuse(monkeypatch, *, motions=(), stages=(), everything=False):
 @pytest.mark.parametrize('request_', [REQUEST, 'a space courier game'])
 @pytest.mark.parametrize('lost,lines', [
     ({}, []),
-    ({'motions': 1}, ['One movement of a character was not received, so it is missing from the game.']),
-    ({'motions': 2, 'stages': (0,)}, ['2 movements of characters were not received, so they are missing from the game.', 'One background stayed a picture without movement.']),
+    ({'motions': 1}, ['One movement of a character is missing from the game.']),
+    ({'motions': 2, 'stages': (0,)}, ['2 movements of characters are missing from the game.', 'One background stayed a picture without movement.']),
     ({'stages': (0, 1)}, ['2 backgrounds stayed pictures without movement.']),
-    ({'everything': True}, ['The characters and the backgrounds of the game are pictures without movement, because their videos were not received.'])],
+    ({'everything': True}, ['The characters and the backgrounds of the game are pictures without movement.'])],
     ids=['nothing', 'one', 'two-and-a-stage', 'two-stages', 'all'])
 def test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads(monkeypatch, request_, lost, lines):
     """The warnings of #905 were in the build's evidence only: no screen shows it. Every game with videos, not only a fight; a game that misses nothing has no line."""
@@ -533,6 +582,14 @@ def test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads(m
     monkeypatch.setitem(globals(), 'worst_cut', cut_then_refuse)
     s, gw, files, fake = build(monkeypatch, [fight_answer() if request_ == REQUEST else dict(answer(), backgrounds=WAVES)], request=request_)
     assert lines_of(s) == lines
+
+
+def test_a_background_named_after_the_last_video_step_is_not_said_to_be_missing(monkeypatch):
+    """A round of the pictures takes a new plan from the model and no video step runs after it: the stage that was meant to stand still was asked of nobody."""
+    s, gw, files, fake = build(monkeypatch, [dict(answer(), backgrounds=WAVES[:1] + [None] + WAVES[2:])], request='a space courier game')
+    assert lines_of(s) == [] and 1 not in s.art.live
+    s.backgrounds = list(WAVES)
+    assert lines_of(s) == []
 
 
 def test_a_game_without_videos_has_no_line_and_the_lines_exist_in_every_language(monkeypatch):
