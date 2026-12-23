@@ -31,7 +31,7 @@
    "agent_key": "discovery_agent",
    "name": "Discovery Agent",
    "category": "management",
-   "verifier": "requirements_traceability",
+   "verifier": "system_test_orchestrator",
    "allowed_skills": [
     "intent_classification",
     "ambiguity_detection",
@@ -57,7 +57,7 @@
    "agent_key": "requirements_agent",
    "name": "Requirements Agent",
    "category": "management",
-   "verifier": "requirements_traceability",
+   "verifier": "system_test_orchestrator",
    "allowed_skills": [
     "requirement_extraction",
     "functional_requirement_generation",
@@ -382,7 +382,7 @@
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/remote_sandbox.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/quality_gate.py, omni_prod/remote_sandbox.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099 (attempt ledger via inspect run 37962090098)",
@@ -820,7 +820,7 @@
    "agent_key": "analytics_agent",
    "name": "Analytics Agent",
    "category": "platform",
-   "verifier": "privacy_reviewer",
+   "verifier": "compliance_ip_agent",
    "allowed_skills": [
     "event_schema_generation",
     "event_tracking",
@@ -1071,7 +1071,7 @@
    "agent_key": "support_agent",
    "name": "Support Agent",
    "category": "platform",
-   "verifier": "customer_success",
+   "verifier": "sre_reliability_agent",
    "allowed_skills": [
     "incident_creation"
    ],
@@ -1222,7 +1222,7 @@
    "skill_key": "intent_classification",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.product_architect:ProductArchitect"
    ],
@@ -1241,7 +1241,7 @@
    "skill_key": "requirement_extraction",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.discovery:requirements_text",
     "omni_prod.product_architect:ProductArchitect"
@@ -1262,7 +1262,7 @@
    "skill_key": "ambiguity_detection",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.discovery:next_group"
    ],
@@ -1281,7 +1281,7 @@
    "skill_key": "smart_question_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.discovery:next_group"
    ],
@@ -1300,7 +1300,7 @@
    "skill_key": "safe_default_selection",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.discovery:answer"
    ],
@@ -1319,7 +1319,7 @@
    "skill_key": "confidence_scoring",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1332,7 +1332,7 @@
    "skill_key": "persona_definition",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1345,7 +1345,7 @@
    "skill_key": "target_user_definition",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1358,7 +1358,7 @@
    "skill_key": "product_goal_definition",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1371,7 +1371,7 @@
    "skill_key": "functional_requirement_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.product_architect:ProductArchitect"
    ],
@@ -1390,7 +1390,7 @@
    "skill_key": "nonfunctional_requirement_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1403,7 +1403,7 @@
    "skill_key": "acceptance_criteria_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.autonomous_agents:ArchitectAgent"
    ],
@@ -1422,7 +1422,7 @@
    "skill_key": "acceptance_contract_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.web_saas_acceptance:acceptance_scope"
    ],
@@ -1443,7 +1443,7 @@
    "skill_key": "scope_detection",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.discovery:detection_text",
     "omni_prod.product_architect:ProductArchitect"
@@ -1462,7 +1462,7 @@
    "skill_key": "feature_prioritization",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1475,7 +1475,7 @@
    "skill_key": "risk_identification",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1488,7 +1488,7 @@
    "skill_key": "constraint_extraction",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.product_architect:no_login_requested"
    ],
@@ -1507,7 +1507,7 @@
    "skill_key": "dependency_analysis",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "system_test_orchestrator",
    "implementation_location": [
     "omni_prod.capability_planner:CapabilityPlanner"
    ],
@@ -6452,7 +6452,7 @@
    "skill_key": "event_schema_generation",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6465,7 +6465,7 @@
    "skill_key": "event_tracking",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6478,7 +6478,7 @@
    "skill_key": "funnel_definition",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6491,7 +6491,7 @@
    "skill_key": "usage_metric",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6504,7 +6504,7 @@
    "skill_key": "conversion_metric",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6517,7 +6517,7 @@
    "skill_key": "error_metric",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6530,7 +6530,7 @@
    "skill_key": "feature_usage_metric",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],

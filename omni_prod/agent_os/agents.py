@@ -38,11 +38,11 @@ _SPECS = [
     ('discovery_agent', 'Discovery Agent', 'management', 'professional discovery conversation',
      'asks only what is missing, records delegated choices and contradictions',
      ('intent_classification', 'ambiguity_detection', 'smart_question_generation', 'safe_default_selection'),
-     'requirements_traceability', ('omni_prod.discovery:start', 'omni_prod.discovery:answer'), (PAID,), {}),
+     'system_test_orchestrator', ('omni_prod.discovery:start', 'omni_prod.discovery:answer'), (PAID,), {}),
     ('requirements_agent', 'Requirements Agent', 'management', 'turn the brief into binding requirements',
      'writes the requirements block and acceptance criteria the build is held to',
      ('requirement_extraction', 'functional_requirement_generation', 'acceptance_criteria_generation', 'scope_detection'),
-     'requirements_traceability', ('omni_prod.discovery:requirements_text', 'omni_prod.product_architect:ProductArchitect'),
+     'system_test_orchestrator', ('omni_prod.discovery:requirements_text', 'omni_prod.product_architect:ProductArchitect'),
      (PAID, REHEARSAL_ACCEPT), {}),
     # Wave A (2026-10-11): the conversational intake and the Chief Architect
     # are their own agents with their own code; unit/integration evidence only
@@ -140,7 +140,7 @@ _SPECS = [
     ('localization_rtl_agent', 'Localization / RTL Agent', 'quality', 'Hebrew/RTL and locale formats', 'language, direction, dates',
      ('hebrew_localization', 'rtl_layout', 'locale_date'), 'qa_agent', ('omni_prod.skills_runtime:TEXT_LOCALE',), (PAID,), {}),
     ('seo_web_quality_agent', 'SEO / Web Quality Agent', 'quality', 'metadata and web quality', 'titles, descriptions, sitemaps', ('metadata_generation', 'sitemap_generation', 'seo_validation'), 'qa_agent', (), (), {'gap': 'not implemented'}),
-    ('analytics_agent', 'Analytics Agent', 'platform', 'product analytics', 'event schema with consent', ('event_schema_generation', 'event_tracking', 'usage_metric'), 'privacy_reviewer', (), (), {'gap': 'not implemented'}),
+    ('analytics_agent', 'Analytics Agent', 'platform', 'product analytics', 'event schema with consent', ('event_schema_generation', 'event_tracking', 'usage_metric'), 'compliance_ip_agent', (), (), {'gap': 'not implemented'}),
     ('product_evolution_agent', 'Product Evolution Agent', 'software', 'change an existing product', 'classifies and applies a natural-language change, keeps the rest',
      ('file_modify',), 'qa_agent', ('omni_prod.modification_engine:CandidateModificationEngine', 'omni_prod.autonomous_agents:ChangeClassifierAgent'),
      (Evidence('live', 'mod_c14435dc9baa44bdac784d0c15ed9b85 -> v_0bc82ef7b33b4210', 'founder change accepted 2026-10-08', '3a4d822', 'workspace',
@@ -167,7 +167,7 @@ _SPECS = [
     # ---- support ------------------------------------------------------------------------
     ('diagnostic_agent', 'Diagnostic Agent', 'platform', 'diagnose failures', 'collects logs/evidence for a failed run',
      ('failure_trace', 'execution_trace'), 'sre_reliability_agent', ('path:.github/workflows/worker-diagnostics.yml', 'path:.github/workflows/build-evidence.yml'), (DEPLOY,), {}),
-    ('support_agent', 'Support Agent', 'platform', 'answer customers', 'explains failures and next steps', ('incident_creation',), 'customer_success', (), (), {'gap': 'not implemented'}),
+    ('support_agent', 'Support Agent', 'platform', 'answer customers', 'explains failures and next steps', ('incident_creation',), 'sre_reliability_agent', (), (), {'gap': 'not implemented'}),
     # ---- meta agents that verify 148AI itself (§8) ---------------------------------------
     ('platform_capability_auditor', 'Platform Capability Auditor', 'meta', 'claims vs reality',
      'computes every agent/skill status from code, configuration and fresh evidence; downgrades stale claims', ('regression_test',),
@@ -189,8 +189,17 @@ _SPECS = [
      ('security_release_gate', 'release_gate'), '', ('omni_prod.agent_os.meta:quality_gate',), (U('tests/test_agent_os.py'),), {}),
 ]
 
-# Roles referenced as verifiers that live in the older catalog (directive 2026-10-09 §8).
-_EXTRA_VERIFIERS = {'requirements_traceability', 'privacy_reviewer', 'customer_success'}
+# The verifier names that lived outside AGENTS until V10 step 2 (docs/design/agents-skills-single-source.md):
+# directive 2026-10-09 §8 named three roles of the older catalog as verifiers, and `audit.inflation_findings` accepted
+# them by a hard-coded set. Each is now an existing agent, so a verifier is an `agent_key` and nothing else; no agent
+# was added. Kept as the record of the mapping, read only by the tests:
+#   requirements_traceability -> system_test_orchestrator: it holds `requirement_traceability_test`;
+#   privacy_reviewer          -> compliance_ip_agent: the privacy and compliance agent of department D11;
+#   customer_success          -> sre_reliability_agent: support_agent's skill is `incident_creation`, and SRE
+#                                already verifies the incident path (infrastructure, observability, diagnostics).
+ABSORBED_VERIFIERS = {'requirements_traceability': 'system_test_orchestrator',
+                      'privacy_reviewer': 'compliance_ip_agent',
+                      'customer_success': 'sre_reliability_agent'}
 
 
 def _contract(spec) -> AgentContract:
