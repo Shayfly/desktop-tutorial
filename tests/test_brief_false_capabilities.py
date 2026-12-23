@@ -50,7 +50,7 @@ class BuilderInstructionsAndGameScreensAreNotCapabilities(unittest.TestCase):
 
     def test_mobile_browser_is_a_screen(self):
         for sentence in (MOBILE, 'Mobile-friendly, with mobile controls.', 'Works on mobile and desktop.',
-                         'Runs in Android and iOS browsers.', 'Test it in desktop browsers.',
+                         'Runs in Android and iOS browsers.', 'A mobile web app.', 'Test it in desktop browsers.',
                          'שיעבוד טוב בדפדפן במובייל.'):
             self.assert_nothing_extra(sentence)
         self.assertEqual(extra('Our web app must work in a mobile browser.'), (set(), set()))
@@ -65,12 +65,15 @@ class RealRequestsStillCount(unittest.TestCase):
                        'אני רוצה סוכן AI שעונה ללקוחות, עם זיכרון לשיחות קודמות.'):
             keys, _ = compiled(prompt)
             self.assertLessEqual({'target.agent', 'ai.agent.tools', 'ai.agent.memory'}, keys, prompt)
+        self.assertIn('target.agent', compiled('Use an AI agent to make the site chat with visitors.')[0])
+        self.assertIn('target.agent', compiled('Use an AI agent to create code reviews for my developers.')[0])
         self.assertIn('target.agent', compiled('Use an AI agent to answer our customers on the site.')[0])
         self.assertIn('target.agent', compiled(AGENT + ' The product is an AI agent for players.')[0])
 
     def test_a_map(self):
         for prompt in ('A website for my cafe with a map showing our location.',
                        'אתר למספרה עם מפה והוראות הגעה.',
+                       'A game shop site with a map showing our branches.',
                        GAME + 'Players walk in their real neighbourhood using GPS and a map.'):
             keys, integrations = compiled(prompt)
             self.assertIn('integration.maps', keys, prompt)

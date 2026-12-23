@@ -71,7 +71,7 @@ _MOBILE_APP_PHRASE = re.compile(MOBILE_APP_PHRASE)
 # the same sentence speaks of an app ("an app for mobile devices").
 _PHONE = r"(?:mobile|smartphone|phone|android|ios|iphone|ipad)"
 _BROWSER = re.compile(
-    rf"(?<![a-z0-9]){_PHONE}(?:(?:\s*(?:,|/|&|and|or)\s*)(?:desktop|{_PHONE}))*[\s\-]+(?:web[\s\-]+)?(?:browsers?|web(?![\s\-]*(?:app|view)))(?![a-z0-9])"
+    rf"(?<![a-z0-9]){_PHONE}(?:(?:\s*(?:,|/|&|and|or)\s*)(?:desktop|{_PHONE}))*[\s\-]+(?:web[\s\-]+)?(?:browsers?|web)(?![a-z0-9])"
     rf"|(?<![a-z0-9])browsers?\s+(?:on|for|of)\s+(?:a\s+|the\s+)?{_PHONE}(?:s|\s+devices?|\s+phones?)?(?![a-z0-9])"
     r"|(?<![a-z0-9])desktop[\s\-]+(?:web[\s\-]+)?browsers?(?![a-z0-9])"
     r"|(?<![a-z0-9])mobile[\s\-]+(?:friendly|first|responsive)(?![a-z0-9])"
@@ -125,8 +125,8 @@ _TO_USE = re.compile(
     r"|^\W*(?:(?:אפשר|מותר|תוכלו|כדאי)\s+)?(?:ל?השתמש|תשתמש|השתמשו|היעזר|תיעזר|להיעזר)")
 _FOR_THE_DELIVERABLE = re.compile(
     r"(?<![a-z])to\s+(?:help\s+)?(?:produce|create|generate|build|develop|design|make|craft|deliver|achieve|ensure)\s+"
-    r"(?:(?!for\s)[\w\-]+[\s,]+){0,4}?(?:assets?|art|artwork|graphics|visuals?|animations?|sprites?|quality|code|"
-    r"(?:the|this)\s+(?:game|site|website|app|product))(?![a-z])"
+    r"(?:(?!for\s)[\w\-]+[\s,]+){0,4}?(?:assets?|art|artwork|graphics|visuals?|animations?|sprites?|quality)(?![a-z])"
+    r"|(?<![a-z])to\s+(?:help\s+)?(?:produce|create|build|develop|design)\s+(?:the|this)\s+(?:game|site|website|app|product)(?![a-z])"
     r"|(?:כדי|על\s+מנת|בשביל)\s+ל(?:ייצר|יצור|הפיק|בנות|עצב|פתח)\s+(?:את\s+)?(?:ה)?"
     r"(?:נכסים|גרפיקה|אנימציות|איורים|משחק|אתר|אפליקציה|קוד)")
 _BUILDERS_AGENTS = re.compile(r"(?<![a-z])(?:development|developer|coding|dev)\s+agents?(?![a-z])|סוכני\s+(?:פיתוח|קוד)")
@@ -159,7 +159,7 @@ _DRAWN_MAP = re.compile(
     r"|מפ(?:ה|ת)\s+(?:ה)?(?:עולם|עולמות|שלבים|משחק|בחירה|בחירת|אתר|אוצר)")
 _REAL_WORLD = re.compile(
     r"(?<![a-z])(?:gps|google\s+maps?|mapbox|openstreetmap|geo[\s\-]*location|location|address|directions|navigat\w+|waze|"
-    r"real[\s\-]+world\s+maps?)(?![a-z])|מיקום|ניווט|כתובת|הגעה|גוגל\s+מפ")
+    r"real[\s\-]+world\s+maps?|branch(?:es)?|find\s+us|located)(?![a-z])|מיקום|סניפ|סניף|להגיע|ניווט|כתובת|הגעה|גוגל\s+מפ")
 
 
 def map_intent(text: str) -> bool:
