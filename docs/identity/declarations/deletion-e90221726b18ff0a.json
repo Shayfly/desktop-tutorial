@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_motion.py",
+ "deleted_sha256": "57ef2ba6027c60277bad506f5b484c96296fc41000a5da0f92c8a8255922c645",
+ "reason": "The rejected clip now has no clean run of 8; one bad frame alone is a new test that keeps the clip.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: awaiting review"
+}

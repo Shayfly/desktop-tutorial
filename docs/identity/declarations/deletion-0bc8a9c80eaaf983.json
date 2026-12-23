@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_sheets.json",
+ "deleted_sha256": "ed9e9fd11c4c516bed72a7166c905cc46f0b7b0f5599193a9010a1b6bdac8750",
+ "reason": "Controls whose mutated line or target test changed were moved to the new line or name; no control was removed.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: awaiting review"
+}

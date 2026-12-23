@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_look_choice.py",
+ "deleted_sha256": "d87fbb4115d72a3ab4929bb867fd87f33338fe1c63f9cf062fa954b8a612628e",
+ "reason": "The translator stand-in passes the new max_tokens keyword through.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: awaiting review"
+}

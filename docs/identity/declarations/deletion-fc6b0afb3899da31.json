@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_look_choice.json",
+ "deleted_sha256": "0ede4f48b9a85d4f6da846cbe52bf6a652554f7d792df103ac989a14894bb1a5",
+ "reason": "Controls whose mutated line or target test changed were moved to the new line or name; no control was removed.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: awaiting review"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "44740b3c88e94ef7fc15429af950e49342ddde0ead7456f96c1066a2b387896a",
+ "reason": "The parse of the model's answer now passes plan=True and repairs faults of form first, the round's time and progress reach the sprite step, the art-not-done reasons moved to game_studio_art, and each replaced line has its new form beside it.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: awaiting review"
+}

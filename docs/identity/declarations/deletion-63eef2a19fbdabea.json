@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_poses.py",
+ "deleted_sha256": "7042ec0040a8614e9e4c25d9e431c749059361d758ad840cddcba930b2a45822",
+ "reason": "Expected counts follow the one new ask (it takes a slot of the cap) and the characters-first order of the requests.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: awaiting review"
+}

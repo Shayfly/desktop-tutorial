@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "7714bf2b455f4635bf5187ea82c24a4787d4be39030e7e07227c459e019b438e",
+ "reason": "The hero preview's translator now asks for the game's token room.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: awaiting review"
+}
