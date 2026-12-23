@@ -1330,6 +1330,26 @@
    "expect_failed": [
     "test_a_build_that_continues_buys_no_clip_it_has"
    ]
+  },
+  {
+   "id": "CONTINUE-PLAN-OLD-ROUNDS",
+   "what": "the plan's recorder counts the rounds of the build that is continued, so the first new repair is over the limit",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "'round': 0 if new_rounds else recorded.get('round')",
+     "new": "'round': recorded.get('round')"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_build_that_used_its_repair_rounds_continues_with_new_ones"
+   ],
+   "expect_failed": [
+    "test_a_build_that_used_its_repair_rounds_continues_with_new_ones"
+   ],
+   "envs": [
+    "pg"
+   ]
   }
  ]
 }

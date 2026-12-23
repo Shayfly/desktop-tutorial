@@ -79,9 +79,9 @@ class Live(unittest.TestCase):
         worker_env = {**H.worker_env(), **env, **({'OMNI_PLAN_DRIVEN': flag} if flag is not None else {})}
         return self.read(build_id, self.work(build_id, worker_env, capability_stage))
 
-    def work(self, build_id: str, env: dict | None = None, capability_stage=None) -> str:
+    def work(self, build_id: str, env: dict | None = None, capability_stage=None, rounds: int = 6) -> str:
         args = SimpleNamespace(database_url=self.db.url, build_id=build_id, model_url=self.model.url, store=self.store,
-                               kill_on_version=None, marker=None, capability_stage=capability_stage)
+                               kill_on_version=None, marker=None, capability_stage=capability_stage, rounds=rounds)
         said = io.StringIO()
         with mock.patch.dict(os.environ, env or {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner'}, clear=True), \
                 contextlib.redirect_stdout(said):
@@ -687,6 +687,24 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
         for stage in ('T03', 'T05'):
             self.assertEqual(run['tasks'][stage]['evidence']['verification']['result'], 'PASS', stage)
         return code
+
+    def test_a_build_that_used_its_repair_rounds_continues_with_new_ones(self):
+        """The continuing build is a new one: the limit counts its own rounds, not those of the build it continues."""
+        plan = {**binding(), 'acceptance_criteria': APPROVED}
+        for commit in (None, 'c' * 40):          # the stored report is checked again, and it is believed
+            with self.subTest(commit=commit):
+                env = {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner', **({'OMNI_SOURCE_COMMIT': commit} if commit else {})}
+                source = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan)
+                self.work(source, env, rounds=2)
+                failed = self.read(source)
+                self.assertEqual((failed['status'], failed['error_code'], failed['rounds'], failed['evidence']['checkpoint']['stage']),
+                                 ('failed', 'verification_failed', 2, 'finished'), failed['error'])
+                build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan,
+                                          resume_from={'build_id': source, 'checkpoint': failed['evidence']['checkpoint']})
+                self.model.reset()
+                run = self.read(build_id, self.work(build_id, env, rounds=2))
+                self.assertEqual((run['status'], run['rounds'], run['calls']), ('ready', 1, {'repair': 1}), run['error'] or run['said'][-1500:])
+                self.assertEqual([(k, run['tasks'][k]['state']) for k in ('T04', 'T05', 'T06')], [(k, 'SUCCEEDED') for k in ('T04', 'T05', 'T06')])
 
     def lost_after_it_passed(self, *, commit=None, refuse=False) -> dict:
         """The worker is lost when the loop has ended on a version that passed; a second one continues. `commit`: what both run

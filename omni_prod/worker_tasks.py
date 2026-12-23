@@ -1696,6 +1696,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # A recovered build: calls a lost worker already made are still owed.
             gateway.prior_metered = prior_worker_metered_cost(attempt_pool, build_id)
         loaded = carried_budget = source_build = None
+        new_rounds = False      # another build's finished loop that failed, continued by this approved one (never a recovery of its own): the rounds are counted from 0
         pictures_of = build_id if claim is None else claim.get('picture_build_id') or build_id
         if claim is not None:
             # S4.2: the janitor requeued this build to continue. Its checkpoint is read back and every byte checked
@@ -1716,6 +1717,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 # through before_model_call. A build that continues ANOTHER build reads them under that build's id (picture_build); a new
                 # picture would change the prompt its checkpoint was written from, and be paid for a build that then stops (check_prompt)
                 source_build = claim.get('checkpoint_build_id')      # the owner continues another build: a new build id
+                new_rounds = bool(source_build and recorded['stage'] == 'finished' and not recorded.get('report_passed'))
                 if control.delivering or (source_build and recorded['stage'] != 'spec'):
                     getattr(engine, 'core', engine).only_delivering = True
                 if capability_stage is not None and (control.delivering or source_build):
@@ -1731,7 +1733,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # S4.2: a build that continues carries the lost worker's finished tasks into its run, never re-runs them
             agent_recorder.start(from_brief='Approved project brief' in (prompt or ''),
                                  **({'resume': {'checkpoint': build_checkpoint.label(recorded), 'stage': recorded['stage'],
-                                                'round': recorded.get('round'), 'written_at': recorded.get('written_at'),
+                                                'round': 0 if new_rounds else recorded.get('round'), 'written_at': recorded.get('written_at'),
                                                 'report_passed': recorded.get('report_passed'), 'verify_again': not same_code,
                                                 'repository': loaded.resume.repository if loaded is not None else None,
                                                 'repository_sha256': (recorded.get('snapshot') or {}).get('sha256')}}
@@ -1883,8 +1885,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # loaded and checked before any paid call (above); the prompt is final only now
             build_checkpoint.check_prompt(recorded, build_prompt)
             not_restored = build_checkpoint.restore_executors(engine, loaded.executors)
-            if not (loaded.resume.stage == 'finished' and claim.get('checkpoint_build_id') and not recorded.get('report_passed')):
-                round_snapshots[:0] = loaded.round_snapshots      # new rounds (below) are counted from 0: the source build keeps its own list
+            if not new_rounds:
+                round_snapshots[:0] = loaded.round_snapshots      # the source build keeps its own list
             evidence_restored = build_checkpoint.restore_round_evidence(engine, loaded.round_evidence if same_code else {})
             recovery_evidence = {**(recovery_evidence or {}), 'resumed_from': loaded.resumed_from(
                 carried_budget=carried_budget, history_not_restored=not_restored)}
@@ -1899,8 +1901,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             logging.getLogger(__name__).info('BUILD_RESUMED build=%s from %s', build_id, build_checkpoint.label(recorded))
             if not same_code:
                 resume = dataclasses.replace(resume, verify_again=True)
-            if resume.stage == 'finished' and claim.get('checkpoint_build_id') and not recorded.get('report_passed'):
-                resume = dataclasses.replace(resume, fresh_rounds=True)      # another build's finished loop, continued by this approved one (never a recovery of its own)
+            if new_rounds:
+                resume = dataclasses.replace(resume, fresh_rounds=True)
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)
         else:
