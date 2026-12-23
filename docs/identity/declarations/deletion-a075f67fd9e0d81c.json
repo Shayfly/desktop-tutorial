@@ -5,7 +5,7 @@
  "reason": "One line rewritten: the stage picture is read and converted to PNG before it is sent to Google, instead of WebP bytes sent under the name PNG. The clip request is otherwise the same; nothing is removed.",
  "pr": "934",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: waits for a separate reviewer"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f015a598 (2026-12-23)."
 }
