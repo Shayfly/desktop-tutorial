@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "adbb77c37da642c13fa0ae6481b78f186387aa28b750d40d8f9e275e17bc9d57",
+ "reason": "game video release: the call of run_plan is given the room for pictures; a build that starts again keeps the pictures it paid for (the keep set gains them); the art warning also names refused videos; the list of carried assets also holds the video files.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

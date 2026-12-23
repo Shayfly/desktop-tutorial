@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/google_video.py",
+ "deleted_sha256": "f104150802293a69a6eb9ba13cdd8ce7348cee0a6024b61efe01ca3870917dff",
+ "reason": "game video release: one exchange is bounded in all (_read) and by what is left of the step, so the two lines of _send that set the timeout and read the answer are rewritten; the wait of a 429 is sliced (_back_off) so a Stop ends it.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

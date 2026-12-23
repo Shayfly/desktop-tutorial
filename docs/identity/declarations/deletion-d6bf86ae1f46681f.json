@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_video.py",
+ "deleted_sha256": "74c7c0a3863021cab7c8aace686cf8d35e1ce401ab50db636b2165cbbc688daf",
+ "reason": "game video release: _wait takes the caller's limit and tick; bought and make_clip take may_buy, wait, wait_seconds and tick (one deadline for the step, no request after a Stop), and their calls changed with the signatures. A caller that passes none of them behaves as before.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
