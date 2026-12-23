@@ -23,7 +23,9 @@ from unittest import mock
 
 from tests import crash_resume_harness as H
 from tests.test_crash_resume_pg import DATABASE_URL, ROOT, Database, janitor
-from tests.test_plan_driven_execution import APPROVED, BOUND, CODE, binding, plan_graph, write_code
+from tests.test_plan_driven_execution import APPROVED, BOUND, CODE, binding, model_spec, plan_graph, write_code
+from tests.test_conversation_os import complete_brief
+from omni_prod.repository_patch import FilePatch
 from omni_prod.pricing import OWNER_ACCOUNT_ID
 
 SYNTAX = 'VERSION = 0\ndef broken(:\n'                      # the engine's preflight sees it
@@ -245,6 +247,46 @@ class ThePlanDrives(Live):
         run = self.build(plan=None)
         self.assertEqual((run['status'], run['evidence']['plan_execution']),
                          ('ready', {'driven': False, 'reason': 'the build carries no approved plan'}))
+
+
+class AWriterThatWorksOnItsDraft(Live):
+    def written_with_tools(self, flag) -> tuple[list, dict]:
+        """A build whose writer keeps its first draft and then changes it, before the code is handed over (#916's place)."""
+        from omni_prod.autonomous_core import AutonomousProductEngine
+        from omni_prod.build_checkpoint import CheckpointWriter
+        kept, build, write = [], AutonomousProductEngine.build, CheckpointWriter.__call__
+
+        class Tools:
+            def __init__(self, core):
+                self.core, self.inner = core, core.generator
+
+            def __getattr__(self, name):
+                return getattr(self.inner, name)
+
+            def generate(self, spec):
+                initial = self.inner.generate(spec)
+                self.core.keep_draft(spec, initial)
+                return (*initial, FilePatch('worked_on.py', 'DONE = True\n'))
+
+        def engine_build(engine, *a, **k):
+            engine.generator = Tools(engine)
+            return build(engine, *a, **k)
+
+        def writer(self_, stage, payload):
+            kept.append((stage, 'worked_on.py' in (payload.get('repository') or {})))
+            return write(self_, stage, payload)
+        with mock.patch.object(AutonomousProductEngine, 'build', engine_build), mock.patch.object(CheckpointWriter, '__call__', writer):
+            return kept, self.build(flag=flag)
+
+    def test_the_draft_is_kept_before_the_work_and_the_result_after_it(self):
+        kept, run = self.written_with_tools('owner')
+        self.assertEqual(run['status'], 'ready', run['error'] or run['said'])
+        self.assertEqual(kept[:4], [('spec', False), ('code', False), ('code', True), ('round', True)])
+        self.assertEqual(run['tasks']['T04']['evidence']['verification']['result'], 'PASS')
+
+    def test_nothing_more_is_kept_when_no_plan_drives(self):
+        kept, run = self.written_with_tools('off')
+        self.assertEqual((run['status'], [k for k in kept if k[0] == 'code']), ('ready', []), run['error'])
 
 
 class OffIsMain(Live):
@@ -505,6 +547,49 @@ class TheRecorder(unittest.TestCase):
         kept = str(rec.rt.tasks(rec.run_id))
         self.assertIn('the call failed with', kept)
         self.assertNotIn(key, kept)
+
+    def test_the_writers_look_at_its_own_product_is_part_of_the_code_task(self):
+        from omni_prod.agent_os.recorder import PlanViolation
+        rec = self.recorder()
+        rec.on_model('architecture')
+        rec.on_output('architecture', spec=model_spec())
+        rec.on_model('codegen')
+        rec.on_model('review')
+        rec.on_model('codegen')
+        rec.on_model('review')
+        code = rec.by_stage['codegen']
+        self.assertEqual(rec.state[code], 'RUNNING')                       # a look finishes nothing
+        rec.on_output('codegen', repository=CODE)
+        evidence = next(t for t in rec.rt.tasks(rec.run_id) if t['id'] == code)['evidence']
+        self.assertEqual((evidence['writer_look_calls'], evidence['verification']['result']), (2, 'PASS'))
+        with self.assertRaisesRegex(PlanViolation, 'review outside an admitted verification run'):
+            rec.on_model('review')                                         # handed over and not verified yet
+
+    def test_every_web_plan_uses_only_skills_its_agents_may_use(self):
+        """agent_os.resolver asks for skills no agent may use (rtl_implementation, auth_test, touch_controls ...). It names what
+        a product needs; the plan's skills are the architect's, so a request of that kind is no PlanViolation."""
+        from omni_prod.agent_os.agents import BY_KEY
+        from omni_prod.agent_os.recorder import recorder_for
+        from omni_prod.agent_os.resolver import required_skills
+        from omni_prod.intake import contract as C
+        from omni_prod.planning.architect import ChiefArchitect
+        from omni_prod.planning.contracts import plan_problems
+        from omni_prod.planning.graph import ExecutionGraph
+        allowed = {s for a in BY_KEY.values() for s in a.allowed_skills}
+        for words in ('מערכת פנימית לצוות שלי למעקב אחרי השאלת ציוד, בעברית, עם התחברות. בלי מידע אישי. תחליט אתה על השאר',
+                      'I need an internal tool for my team to track touch screen orders, in English, with login. No personal data. You decide the rest'):
+            with self.subTest(words[:20]):
+                asked = required_skills({'prompt': words, 'user_roles': ['admin', 'member']})
+                self.assertIn('auth_test', asked)
+                contract = C.build(complete_brief(words))
+                graph = ChiefArchitect().plan(contract)['execution_graph']
+                self.assertEqual({t['stage'] for t in graph['tasks']}, {t['stage'] for t in plan_graph()['tasks']})
+                self.assertEqual(plan_problems(ExecutionGraph.from_dict(graph)), [])
+                self.assertLessEqual({s for t in graph['tasks'] for s in t['required_skills']}, allowed)
+                rec = recorder_for(self.pool, f'bld_{uuid.uuid4().hex}', binding(graph), enforce=True)
+                rec.reservation = BOUND
+                rec.start(from_brief=True)                                  # each task is written with its skills, or this raises
+                self.assertEqual(len(rec.rt.tasks(rec.run_id)), len(graph['tasks']))
 
     def test_a_game_keeps_its_own_builder(self):
         from omni_prod import worker_tasks as W

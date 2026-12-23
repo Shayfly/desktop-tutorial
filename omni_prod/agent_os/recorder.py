@@ -273,6 +273,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.finishing = False
         self.accepted_version: str | None = None  # the last version the whole chain passed
         self.preflight_calls = 0
+        self.writer_looks = 0
         self.engine_started = False              # materials (pictures and their check) are prepared before it
         self.rounds: list[dict] = []
         self.returns: list[dict] = []
@@ -777,6 +778,13 @@ class PlanBoundRecorder(BuildAgentRecorder):
             # The QA review runs inside an admitted verification run (its outcome
             # is decided later by the release policy). Outside one it may look at the pictures before the engine starts,
             # and at the product that passed; never at code nobody has verified.
+            code = self.by_stage.get('codegen')
+            if self.engine_started and self._last_state(code) == 'RUNNING' and not self.in_verification:
+                # the writer looks at its own product while it writes: part of the code task, written down on it. It verifies
+                # nothing: the code task's check and the verification run after it decide
+                self.writer_looks += 1
+                self._note(code, {'writer_look_calls': self.writer_looks})
+                return
             passed = self._last_state(self.by_stage.get('unit_tests')) == 'SUCCEEDED'
             if passed and self.after is not None:      # looking again: a return whose patch changed nothing was not verified
                 self._close_after(False, 'the return changed nothing that was verified')

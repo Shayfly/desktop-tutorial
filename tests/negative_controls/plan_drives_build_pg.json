@@ -227,7 +227,8 @@
     "pg"
    ],
    "expect_failed": [
-    "test_code_that_was_paid_for_is_verified_and_never_written_again"
+    "test_code_that_was_paid_for_is_verified_and_never_written_again",
+    "test_the_draft_is_kept_before_the_work_and_the_result_after_it"
    ]
   },
   {
@@ -249,6 +250,7 @@
    "expect_failed": [
     "test_a_build_begun_with_the_flag_off_is_finished_the_way_it_began",
     "test_a_route_the_plan_does_not_drive_is_built_as_before_and_says_so",
+    "test_nothing_more_is_kept_when_no_plan_drives",
     "test_off_unset_and_another_account_leave_the_build_as_it_was"
    ]
   },
@@ -311,7 +313,8 @@
     "pg"
    ],
    "expect_failed": [
-    "test_pictures_may_be_looked_at_before_the_engine_starts_and_code_nobody_verified_may_not"
+    "test_pictures_may_be_looked_at_before_the_engine_starts_and_code_nobody_verified_may_not",
+    "test_the_writers_look_at_its_own_product_is_part_of_the_code_task"
    ]
   },
   {
@@ -357,6 +360,7 @@
     "test_code_that_fails_its_own_check_goes_back_before_any_verification_run",
     "test_code_that_was_paid_for_is_verified_and_never_written_again",
     "test_tasks_run_in_order_each_done_by_its_own_check_and_failures_go_back_as_patches",
+    "test_the_draft_is_kept_before_the_work_and_the_result_after_it",
     "test_the_preflight_repair_of_new_code_is_part_of_the_code_task"
    ]
   },
@@ -498,6 +502,86 @@
    ],
    "expect_failed": [
     "test_a_key_in_a_failure_message_is_not_kept_in_the_evidence"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a paid draft is not kept before the writer goes on working",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            repo = self.repository_transform(repo)\n        self._checkpoint('code', {'spec': spec, 'repository': repo})",
+     "new": "            repo = self.repository_transform(repo)\n        return"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_draft_is_kept_before_the_work_and_the_result_after_it"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a draft is kept on a build no plan drives",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if self.task_hook is None:\n            return\n        repo = apply_patch({}, initial)",
+     "new": "        repo = apply_patch({}, initial)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_nothing_more_is_kept_when_no_plan_drives"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the writer's look at its own product ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if self.engine_started and self._last_state(code) == 'RUNNING' and not self.in_verification:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_writers_look_at_its_own_product_is_part_of_the_code_task"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the plan asks for a skill no agent may use",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/architect.py",
+     "old": "'architecture_agent', ('data_model_design', 'api_contract_design'), ('T02',)",
+     "new": "'architecture_agent', ('data_model_design', 'rtl_implementation'), ('T02',)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_every_web_plan_uses_only_skills_its_agents_may_use"
    ]
   }
  ]
