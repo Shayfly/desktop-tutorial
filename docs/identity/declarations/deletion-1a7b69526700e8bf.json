@@ -3,7 +3,7 @@
  "path": "omni_prod/investor_app.py",
  "deleted_sha256": "2bded467b133f649fc2e3a6d4efc6ea7a757a638f644f77caf4d9a088df9227a",
  "reason": "the unhandled-error line puts the root cause first; Vercel truncated the old line before its cause",
- "pr": "0",
+ "pr": "945",
  "author": "claude-code",
  "reviewer": "shai",
  "reviewed_at": "2026-12-05",
