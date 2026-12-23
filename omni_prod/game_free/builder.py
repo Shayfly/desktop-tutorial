@@ -29,7 +29,8 @@ from ..repository_patch import parse_patch
 from . import probe as P
 from .. import game_studio_art as GA
 from .. import game_motion as GM
-from .assemble import build_page, core
+from .. import game_roster as R
+from .assemble import ROSTER_BLOCK, build_page, core
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
 
@@ -105,7 +106,7 @@ class FreeState(GameState):
         self.notes = ''
 
 
-def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None = None, heroes=()) -> tuple[str, str, str, str]:
+def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None = None, heroes=(), fight: dict | None = None) -> tuple[str, str, str, str]:
     """(title, lang, notes, code) from the model's answer, or InvalidFreeGame naming what is wrong. Nothing is repaired."""
     if not isinstance(data, dict):
         raise InvalidFreeGame(['the answer must be a JSON object {"title", "lang", "design_notes", "code"}'])
@@ -127,6 +128,8 @@ def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None =
         undeclared = sorted(GA.sprite_roles_in(code) - {x['role'] for x in sprites} - set(sprites_known))
         if undeclared:
             problems.append(f'the code draws the sprite role(s) {undeclared[:10]} that the answer\'s "sprites" list does not name: name each role the code draws')
+        if fight is not None:                    # a fighting game with a roster (_fight): the fighters, their names and the kit's choosing screen
+            problems += R.problems(sprites, code, known=sprites_known, **fight)
     m = re.search(r"\blang\s*:\s*['\"](he|ar|en)['\"]", code)
     if m and m.group(1) != lang:
         problems.append(f"the lang of the answer ({lang!r}) is not the lang in Studio.game ({m.group(1)!r})")
@@ -167,6 +170,13 @@ def _known_heroes(state: FreeState) -> tuple:
     return tuple(r['role'] for r in (state.art.report.get('roles', []) if state.art else []) if r.get('kind') == 'hero')
 
 
+def _fight(state: FreeState) -> dict | None:
+    """None, or for a fighting game of a build that buys Google's videos (the owner's account): what R.problems needs to know. Every other build is exactly as before."""
+    if getattr(state.art_plan, 'video', None) is None or not R.is_fight(state.request):
+        return None
+    return {'hero_given': bool(state.art and state.art.hero)}
+
+
 def _take_sprites(state: FreeState, data) -> None:
     """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
     if state.art_plan is None:
@@ -192,7 +202,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     state.model_calls += 1
     data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens)
     try:
-        got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state))
+        got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state))
         state.rejections, state.rejection = 0, None
         _take_sprites(state, data)
         return got
@@ -203,7 +213,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
         data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens)
         try:
-            got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state))
+            got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state))
             state.rejections, state.rejection = 0, None
             _take_sprites(state, data)
             return got
@@ -314,7 +324,11 @@ def _ensure_sprites(state: 'FreeState'):
     if state.art is None:
         _ensure_art(state)
     try:
-        GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=state.sprites)
+        sprites = state.sprites
+        if _fight(state) is not None:
+            state.art.roster = True
+            sprites = [dict(x, look=R.picture_look(x['look'])) if R.is_fighter(x['role']) else x for x in sprites]
+        GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=sprites)
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: every role not drawn is a fallback with this reason
         logging.getLogger(__name__).warning('GAME_FREE_SPRITES_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         for x in state.sprites:
@@ -348,7 +362,7 @@ def _ensure_videos(state: 'FreeState', progress=None):
     plan = state.art_plan
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress)
+                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero'), consent=plan.consent, held_chars=_photo_chars(state), progress=progress)
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         import logging
         logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
@@ -503,6 +517,12 @@ def _sprite_note(state: FreeState) -> dict:
         note['video'] = GM.model_note()
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
         note['poses'] += (' Give the answer of g.poseRole straight to g.drawSprite and nothing else: never compare it, print it or use it as a key (it can carry the state the hero is in).')
+    fight = _fight(state)
+    if fight is not None:                    # a fighting game with a roster: its own names, screen and motions, in place of the lines about one hero
+        told = R.note(**fight)
+        note['fighting_game'] = told
+        note['poses'] = 'No poses in a fighting game: every fighter has its own video motions.'
+        note['video'] = dict(note['video'], use=told['motions'] + ' A character with motions is drawn by its frames only: no sx, sy, rot or bob on it. A second strike in a row starts again only when you pass {since: g.time of its start} in the options of g.drawSprite.')
     note['world_rule'] = ('GENERATED ART IS ON: every thing the player sees in the world is a picture from the art studio, not a drawing of yours. The ground is part of each stage background (g.stage(i): a continuous '
                           f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
                           'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
@@ -595,6 +615,8 @@ def _art_warning(state) -> str:
         notes.append('the spend cap of the build stopped the video step: ' + caps[0][:120])
     if failed:
         notes.append(f'{failed} motion(s) or live background(s) did not come back or were refused and are not in the game (the report lists each with its reason)')
+    if video.get('genre') == 'fight' and not video.get('blocked') and R.sentence(art):
+        notes.append(R.sentence(art))
     if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
         text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
     return text
@@ -619,6 +641,8 @@ class FreeProbeExecutor(GameProbeExecutor):
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
+        if art.get('roster') and ROSTER_BLOCK not in page_in_repo:
+            return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
             return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band

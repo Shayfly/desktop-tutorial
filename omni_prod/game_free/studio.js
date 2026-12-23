@@ -14,6 +14,8 @@
   var STEP = 1 / 60;
   var SAVE_KIT = window.StudioSave;           // taken before any game code runs, then removed from the page: a game cannot wrap it to reach the storage the kit hands it
   try { delete window.StudioSave; } catch (e) { window.StudioSave = undefined; }
+  var ROSTER_KIT = window.StudioRoster;       // the choosing screen of a fighting game (roster.js): only a page with a roster carries it
+  try { delete window.StudioRoster; } catch (e) { window.StudioRoster = undefined; }
   var KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
                Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2' };
   var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout'];
@@ -220,6 +222,7 @@
     function liveFor(im) {
       if (frozen) return null;      // the probe froze the game to replay it: the still picture is drawn, so two replays give one canvas (a playing video would give two different hashes: nondeterministic, input_ignored)
       var i = stageImgs.indexOf(im); if (i < 0 || !(ART.live || [])[i]) return null;
+      if (ROSTER && liveWanted !== i) Object.keys(liveVids).forEach(function (k) { if (+k === i) return; var x = liveVids[k]; x.pause(); x.removeAttribute('src'); x.load(); if (x.parentNode) x.parentNode.removeChild(x); delete liveVids[k]; });      // a fighting game holds the video of ONE arena
       if (liveWanted !== i) { Object.keys(liveVids).forEach(function (k) { if (+k !== i) liveVids[k].pause(); }); liveWanted = i; }       // one video plays at a time: the stage on the screen
       var v = liveVids[i] || liveStart(i); if (!v) return null;
       if (v.paused && !document.hidden && v.__go) v.__go();
@@ -337,6 +340,7 @@
         walkFrame(pm[0], x, y, o, 'still'); var pb = poseBody(pm[0], role);
         if (pb) { im.bbox = pb.box; try { return window.StudioArt.sprite(c, im, x, y, h * pb.k, o); } finally { delete im.bbox; } } }
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
+      if (ROSTER && role === 'hero' && g.hero()) return window.StudioArt.sprite(c, g.hero(), x, y, h, o);      // the cartoon of the customer's photo is a fighter: its picture is g.hero()
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
       if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
     // the hero's pose series (game_studio_art kind 'pose'): the role to draw for a state. idle is the base role itself; walk alternates <base>-walk-a / -walk-b by t (8 steps a second);
@@ -354,12 +358,37 @@
     // g.drawSprite plays the motion of the state the GAME says (g.poseRole(role, state, g.time)): a looping motion (idle, walk) from the game clock, any other from its first frame at each
     // new state and holds its last one until the state changes. A role with motions is drawn by these frames ONLY: no sx, sy, rot or bob (nothing is animated in code); a state with no video
     // shows the idle video, or the standing picture when there is none. Every motion is drawn at one scale: src_h is the height of its box in the video's own pixels, against the idle one's.
-    var VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1 };
+    var VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1, block: 1 };
+    // A fighting game (ART.roster) has 8 fighters and more, seven strips each: they are NOT all loaded with the page. A strip is loaded when its fighter is about to be drawn (the choosing screen: the
+    // standing motion of the fighter under the cursor; the "versus" screen: every motion of the two who fight), and a fighter who was not drawn for ROSTER_KEEP_FRAMES gives its strips back when more
+    // than two are held. While the probe has the game frozen nothing is loaded or given back and only what was loaded at the freeze is drawn: two replays give one picture.
+    var ROSTER = ART.roster && ART.roster.length ? {} : null, ROSTER_KEEP_FRAMES = 30, rosterNow = null;
+    if (ROSTER) ART.roster.forEach(function (r) { ROSTER[r] = { drawn: -1 }; });
+    function motionHere(e) { return ROSTER && frozen ? !!e.kept && ready(e.im) : ready(e.im); }
+    function wantMotions(role, names) {
+      var by = motionImgs[role]; if (!by || !ROSTER || !ROSTER[role] || frozen) return;
+      ROSTER[role].drawn = g.frames;
+      (names || Object.keys(by)).forEach(function (m) { var e = by[m]; if (!e || e.im) return; e.im = new Image(); e.im.__motionRole = role; e.im.src = e.d.path; if (e.im.decode) e.im.decode().catch(function () {}); }); }
+    function rosterHeld() { return Object.keys(ROSTER || {}).filter(function (r) { var by = motionImgs[r] || {}; return Object.keys(by).some(function (m) { return !!by[m].im; }); }); }
+    function rosterSweep() {
+      if (!ROSTER || frozen) return; var held2 = rosterHeld(); if (held2.length <= 2) return;
+      held2.sort(function (a, b) { return ROSTER[a].drawn - ROSTER[b].drawn; }).slice(0, held2.length - 2).forEach(function (r) { if (g.frames - ROSTER[r].drawn < ROSTER_KEEP_FRAMES) return;
+        Object.keys(motionImgs[r]).forEach(function (m) { var e = motionImgs[r][m]; if (e.im) { e.im.removeAttribute('src'); e.im = null; } }); }); }
+    function rosterFreeze() { if (ROSTER) Object.keys(motionImgs).forEach(function (r) { Object.keys(motionImgs[r]).forEach(function (m) { var e = motionImgs[r][m]; e.kept = ready(e.im); }); }); }
+    function rosterReady(role) { var by = motionImgs[role] || {}; return Object.keys(by).every(function (m) { var im = by[m].im; return !!im && im.complete; }); }      // complete, also when a file is broken: a fight never waits for a file that will not come
+    g.roster = function (list, o) {
+      if (!ROSTER || !ROSTER_KIT) fail('g.roster: this game has no roster of fighters');
+      rosterNow = ROSTER_KIT.make(g, { all: ART.roster, fail: fail, want: wantMotions, ready: rosterReady, frozen: function () { return frozen; }, stages: stageImgs.length,
+        picture: function (role) { return g.sprite(role) || (role === 'hero' ? g.hero() : null); },
+        quiet: function (fn) { var was = codeDrawing; codeDrawing = false; kitText += 1; try { fn(); } finally { kitText -= 1; codeDrawing = was; } } }, list, o);
+      return rosterNow; };
     Object.keys(ART.motions || {}).forEach(function (r) { motionImgs[r] = {}; Object.keys(ART.motions[r]).forEach(function (m) {
-      var d = ART.motions[r][m], im = new Image(); im.__motionRole = r; im.src = d.path; motionImgs[r][m] = { im: im, d: d }; }); });
+      var d = ART.motions[r][m]; if (ROSTER && ROSTER[r]) { motionImgs[r][m] = { im: null, d: d, kept: false }; return; }
+      var im = new Image(); im.__motionRole = r; im.src = d.path; motionImgs[r][m] = { im: im, d: d }; }); });
     function motionOf(role, state) {
       var by = motionImgs[role]; if (!by) return null;
       var want = state === 'action' ? (by['strike-a'] ? 'strike-a' : 'attack') : state;
+      if (ROSTER) return by[want] && motionHere(by[want]) ? { e: by[want], own: true } : by.idle && motionHere(by.idle) ? { e: by.idle, own: false } : null;
       if (by[want] && ready(by[want].im)) return { e: by[want], own: true };
       return by.idle && ready(by.idle.im) ? { e: by.idle, own: false } : null; }
     function motionRef(role) { var by = motionImgs[role], e = by && (by.idle || by.walk); if (e) return e.d.src_h; var k = Object.keys(by || {})[0]; return k ? by[k].d.src_h : 1; }
@@ -373,6 +402,7 @@
       var st = state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle');
       if (tr.state !== st) { tr.state = st; tr.t0 = g.time; }
       if (o && typeof o.since === 'number' && isFinite(o.since) && o.since !== tr.since) { tr.since = o.since; tr.t0 = o.since; }          // the same motion started again (a second strike in a row): the game says when
+      if (ROSTER) wantMotions(role, [st, 'idle']);
       var m = motionOf(role, st); if (!m) return false;
       var e = m.e, d = e.d, i = (d.loop || !m.own) ? (d.pp ? (function (j) { return j < d.frames ? j : 2 * (d.frames - 1) - j; })(Math.floor(g.time * d.fps) % Math.max(1, 2 * (d.frames - 1))) : Math.floor(g.time * d.fps) % d.frames) : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
       var hh = h * d.src_h / (d.ref_h || motionRef(role)), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
@@ -380,7 +410,7 @@
       try { c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, -dw * (d.ax == null ? 0.5 : d.ax), -hh, dw, hh); } finally { c.restore(); }
       use(role).animated += 1; return true; }
     // What a motion is, for a game that times itself by it: { frames, fps, seconds, loop, hit (the frame of a strike's contact, or null), hitAt (seconds after the motion began), own } or null
-    g.motionInfo = function (role, state) { var m = motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
+    g.motionInfo = function (role, state) { var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
@@ -696,6 +726,7 @@
       readInput(); g.steps += 1; g.time += STEP;
       if (def.timeLimit && g.time >= def.timeLimit) { def.update(g, STEP, input); return g.lose(); }
       def.update(g, STEP, input);
+      if (ROSTER && g.steps === 30 && !(rosterNow && rosterNow.used)) fail('a fighting game opens on the choosing screen: g.state.roster = g.roster([...], {onFight}) in init, and "if (g.state.roster.update(dt, input)) return;" first in update');
       // effects advance with the step so a replay at any speed looks the same
       for (var i = tweens.length - 1; i >= 0; i--) { var tw = tweens[i]; tw.t += STEP; var k = Math.min(1, tw.t / tw.d), e = tw.e(k);
         Object.keys(tw.to).forEach(function (key) { tw.o[key] = lerp(tw.from[key], tw.to[key], e); }); if (k >= 1) { tweens.splice(i, 1); if (tw.done) tw.done(); } }
@@ -793,7 +824,7 @@
     }
     var drawHUDRaw = drawHUD; drawHUD = function (c) { kitText += 1; try { drawHUDRaw(c); } finally { kitText -= 1; } };      // the kit's own HUD words are not the game's: they are not measured as the game's text
     function render() {
-      codeDrawing = false; callIdx = {}; warmBodies();
+      codeDrawing = false; callIdx = {}; warmBodies(); rosterSweep();
       drawnArcs = []; drawnTexts = []; readTopInset();
       var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
@@ -842,7 +873,10 @@
       // the picture, and the saved progress the start screen shows (g.progress): a game that shows what it loaded only there still shows it
       hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); }
         for (i = 0; i < progressText.length; i++) { h ^= progressText.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; },
-      freeze: function (on) { frozen = !!on; },
+      freeze: function (on) { if (on && !frozen) rosterFreeze(); frozen = !!on; },
+      // a fighting game: the screen it is on, the fighters whose strips are held now and the memory their pixels take (width x height x 4)
+      roster: function () { if (!ROSTER) return null; var bytes = 0, strips = 0; rosterHeld().forEach(function (r) { Object.keys(motionImgs[r]).forEach(function (m) { var im = motionImgs[r][m].im; if (im) { strips += 1; bytes += im.naturalWidth * im.naturalHeight * 4; } }); });
+        return { fighters: ART.roster.length, held: rosterHeld(), strips: strips, bytes: bytes, arenas: Object.keys(liveVids).length, screen: rosterNow ? rosterNow.state() : null }; },
       // what the game declared (g.play, g.track) and what it draws that looks like a control, read now
       declared: function () { return declaredNow(); },
       drawnControls: function () { return drawnNow.slice(); },

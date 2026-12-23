@@ -23,6 +23,7 @@ import time
 from dataclasses import dataclass
 from decimal import Decimal
 
+from . import game_roster as R
 from .game_video import VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
 
 
@@ -528,7 +529,7 @@ MOTIONS = {
     'boss': ('walk', 'attack', 'special', 'hit', 'fall'),
 }
 LOOPING = frozenset({'idle', 'walk'})                 # the others play once and stop on their last frame
-IN_PLACE = frozenset({'idle', 'walk', 'hit', 'win'})   # the body stays on one middle; a strike, a jump and a fall are allowed to travel in the frame
+IN_PLACE = frozenset({'idle', 'walk', 'hit', 'win', 'block'})   # the body stays on one middle; a strike, a jump and a fall are allowed to travel in the frame
 SPORT = ('football', 'soccer', 'basketball', 'tennis', 'baseball', 'volleyball', 'rugby', 'hockey', 'כדורגל', 'כדורסל', 'טניס', 'בייסבול', 'כדורעף', 'רוגבי', 'הוקי')
 SPORT_STRIKES = {'strike-a': 'kicks the ball with a full swing of the leg', 'strike-b': 'throws or hits the ball with both arms'}
 STRIKES = {'strike-a': 'attacks with a fast strike of the right arm', 'strike-b': 'attacks with a second, different strike (a sweep of the left arm)'}
@@ -545,7 +546,9 @@ DESCRIBE = {
 
 
 def genre_of(text: str) -> str:
-    """'sport' when the game's request names a ball sport (so the strikes are a kick and a throw), else 'action'. A keyword guess, said so in the report: it is not read from the model."""
+    """'fight' for a fighting game with a roster (game_roster.is_fight), 'sport' when the game's request names a ball sport (so the strikes are a kick and a throw), else 'action'. A keyword guess, said so in the report: it is not read from the model."""
+    if R.is_fight(text):
+        return 'fight'
     t = (text or '').lower()
     return 'sport' if any(w in t for w in SPORT) else 'action'
 
@@ -572,7 +575,7 @@ def _cartoon_line(cartoon_only: bool) -> str:
 
 
 def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '') -> str:
-    what = (SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
+    what = (R.DESCRIBE if genre == 'fight' else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
             f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
@@ -615,6 +618,13 @@ def _role_name(*parts) -> str:
 
 RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the same role again, nothing is paid twice
 RETRIES = 2
+
+
+def motions_for(kind, genre: str) -> tuple:
+    """The motions of a character of this kind: MOTIONS, or in a fighting game the one set of every fighter, whoever plays it."""
+    if genre == 'fight':
+        return R.fight_motions() if kind in R.FIGHTER_KINDS else ()
+    return MOTIONS.get(kind or '', ())
 
 
 def worst_case_chars(motions: int, loops: int) -> int:
@@ -712,7 +722,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             rep['motions_failed'].append({'role': 'hero', 'motion': None, 'reason': f'the hero of the photo has no clean figure on green: {exc}', 'asked': False})
     jobs = []
     for role in sorted(sources, key=lambda r: (KIND_RANK.get(kinds.get(r), 9), r)):
-        for motion in sorted(MOTIONS.get(kinds.get(role) or '', ()), key=lambda m: MOTION_RANK.get(m, 99)):
+        for motion in sorted(motions_for(kinds.get(role), genre), key=lambda m: MOTION_RANK.get(m, 99)):
             jobs.append(('motion', role, kinds.get(role), motion))
     for n, moving in enumerate(backgrounds or []):
         if moving and n < len(art.stages):
@@ -720,12 +730,22 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
     limit = repository_limit()
     room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
-    jobs, left_out, used = _fit_in_room(jobs, room)            # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
+    reasons = {}
+    if genre == 'fight':                                       # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
+        price = {'motion': R.clip_usd(studio, seconds_character), 'live': R.clip_usd(studio, seconds_background)}
+        jobs, dropped, used = R.plan(jobs, room=room, chars=lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1))), money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]],
+                                     paid=lambda j: R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop')))
+        left_out, reasons = [j for j, _why in dropped], {j: why for j, why in dropped}
+    else:
+        jobs, left_out, used = _fit_in_room(jobs, room)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
     if left_out:
         rep['video']['not_asked'] = [{'role': j[1], 'motion': j[3]} if j[0] == 'motion' else {'stage': j[1]} for j in left_out]
         rep['video']['not_asked_reason'] = (f'the repository has room for {room:,} more characters of {limit:,} (the page, the customer\'s pictures and the pictures still to come are counted): '
                                             f'{len(left_out)} clip(s) were not asked')
+        if reasons:                                            # a fighting game: each clip with its own reason (the room or the money), and one line that names the first
+            rep['video']['not_asked'] = [{**x, 'reason': reasons[j]} for x, j in zip(rep['video']['not_asked'], left_out)]
+            rep['video']['not_asked_reason'] = f'{len(left_out)} clip(s) were not asked: {reasons[left_out[0]]}'
         logging.getLogger('omni.game_motion').warning('game video: %s', rep['video']['not_asked_reason'])
     if not jobs:
         if rep['video'].get('not_asked_reason'):
@@ -820,6 +840,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             for f in sorted(got, key=order.__getitem__):          # in the order the clips were planned, whatever the order they came back in
                 absorb(*f.result())          # each clip that came back is kept in the game at once: a stop or a retry later does not cut it again
             tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
+        if genre == 'fight':                                   # what is still in the queue is taken out of it: nothing was sent for it, and the report of the fighters says so
+            for f in [f for f in sorted(pending, key=order.__getitem__) if f.cancel()]:
+                pending.discard(f)
+                absorb(futures[f], 'skipped', f'the {budget_s:.0f} s of the video step ended before it was asked: nothing was sent', None)
         for f in sorted(pending, key=order.__getitem__):
             absorb(futures[f], 'timeout', f'not back within {budget_s:.0f} s: what the provider may still have charged is in the build journal', None)
     finally:
@@ -841,14 +865,15 @@ def _after_refusal(art, what, key, extra) -> None:
 def paths_of(art) -> dict:
     """The part of window.__art that carries the videos: {'motions': {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}}, 'live': [path or None per stage]}."""
     live = [art.live.get(n) for n in range(max(art.live) + 1)] if art.live else []
-    return {'motions': {r: dict(by) for r, by in art.motions.items()}, 'live': live, 'video_on': True}
+    fighters = {'roster': R.roster_of(art.report.get('roles'))} if (art.report.get('video') or {}).get('genre') == 'fight' else {}
+    return {'motions': {r: dict(by) for r, by in art.motions.items()}, 'live': live, 'video_on': True, **fighters}
 
 
 def file_entries(art) -> dict:
     """The keys .omni/art.json gets when the build asked for video (and only then): what was made, what failed and why, what it cost."""
     rep = art.report
     return {'motions': [{k: v for k, v in m.items() if k != 'clip_id'} | {'clip_id': m.get('clip_id')} for m in rep.get('motions', [])], 'motions_failed': list(rep.get('motions_failed', [])),
-            'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {})}
+            'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {}) | ({'roster': R.summary(art)} if (rep.get('video') or {}).get('genre') == 'fight' else {})}
 
 
 def paths_from_file(doc: dict, repository: dict) -> dict:
@@ -868,7 +893,8 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
             raise ValueError(f'.omni/art.json names the video {x["path"]!r} and the repository does not hold it')
         stages[x['stage']] = x['path']
     live = [stages.get(n) for n in range(max(stages) + 1)] if stages else []
-    return {'motions': motions, 'live': live, 'video_on': True}
+    fighters = {'roster': R.roster_of(doc.get('roles'))} if (doc.get('video') or {}).get('genre') == 'fight' else {}
+    return {'motions': motions, 'live': live, 'video_on': True, **fighters}
 
 
 def asset_paths(art: dict) -> list:

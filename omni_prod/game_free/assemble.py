@@ -11,7 +11,9 @@ from .guard import MAX_CODE_CHARS, check_code
 
 KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')       # in this order: studio.js reads what the others put on window
 STUDIO = '\n'.join(Path(__file__).with_name(n).read_text(encoding='utf-8') for n in KIT_FILES)
-if '</script' in STUDIO.lower() or '<!--' in STUDIO:
+ROSTER_KIT = Path(__file__).with_name('roster.js').read_text(encoding='utf-8')      # the choosing screen of a fighting game (game_roster): only a page whose art has a roster carries it
+ROSTER_BLOCK = f'<script>{ROSTER_KIT}</script>\n'
+if '</script' in (STUDIO + ROSTER_KIT).lower() or '<!--' in STUDIO + ROSTER_KIT:
     raise RuntimeError('the kit holds a script-closing tag or a comment opener: the page would swallow itself')
 
 CSS = """
@@ -71,7 +73,7 @@ ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
 SPRITE_PATH = re.compile(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png')      # fullmatch: no trailing newline
 
 
-MOTION_PATH = re.compile(r'^assets/148ai-motion-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(idle|walk|strike-a|strike-b|jump|hit|win|attack|special|fall)\.webp$')
+MOTION_PATH = re.compile(r'^assets/148ai-motion-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(idle|walk|strike-a|strike-b|jump|hit|win|attack|special|fall|block)\.webp$')
 LIVE_PATH = re.compile(r'^assets/148ai-live-[0-9]+\.mp4$')
 
 
@@ -82,6 +84,9 @@ def _check_video_art(art: dict) -> None:
         raise ValueError('art video_on is true: the build asked for Google video (its absence means it did not)')
     if not isinstance(motions, dict) or not isinstance(live, list):
         raise ValueError('art motions are {role: {motion: {...}}} and art live is a list of video paths')
+    roster = art.get('roster')
+    if roster is not None and not (isinstance(roster, list) and all(isinstance(x, str) and SPRITE_PATH.fullmatch(f'assets/148ai-sprite-{x}.png') for x in roster) and len(set(roster)) == len(roster)):
+        raise ValueError(f'art roster is the list of the fighters\' roles, each once, not {roster!r}')
     for role, by in motions.items():
         if not isinstance(by, dict):
             raise ValueError(f'art motions of {role!r} are {{motion: {{...}}}}')
@@ -100,7 +105,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    video = {k: art[k] for k in ('motions', 'live', 'video_on') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
+    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'roster') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
     art = {k: v for k, v in art.items() if k not in video}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
@@ -161,6 +166,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         '<div id="touch" hidden></div>\n'
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
         + (f'<script>window.__art = {json.dumps({k: v for k, v in {**art, **video}.items() if v})};</script>\n' if any({**art, **video}.values()) else '') +
+        (ROSTER_BLOCK if video.get('roster') else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
 
 

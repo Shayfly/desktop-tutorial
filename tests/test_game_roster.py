@@ -1,0 +1,364 @@
+"""A fighting game with a roster (the owner 2026-12-23: at least 8 fighters and a menu to choose one): what is bought, in which order, what happens when the money, the time or the room ends, and
+what a stop, a repair and an edit do not buy again. Google is a local fake: tests/test_google_video.py's server behind the REAL provider and the REAL budget journal, or FakeVideo. No live call, no
+money. The cutting of a clip is replaced here by its worst case in size (it is tested on real MP4s in tests/test_game_motion.py). NOT tested here: real Google clips and their real time.
+The choosing screen: tests/test_game_roster_browser.py. Mutations: tests/negative_controls/game_roster.json."""
+import io
+import json
+import threading
+import time
+from collections import Counter
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from PIL import Image
+
+from omni_prod import game_motion as GM
+from omni_prod import game_roster as R
+from omni_prod import game_studio_art as GA
+from omni_prod import game_video as GV
+from omni_prod.game_free import builder as B
+from omni_prod.game_free import assemble, guard
+from tests.test_game_free_sprites import GAME, SPRITES, Gateway, Transport, answer, provider
+from tests.test_game_motion import FakeVideo, art_of
+from tests.test_google_video import OK, Durable, desk, google  # noqa: F401  -- `google` is a fixture
+
+REQUEST = 'משחק קרבות עם 8 לוחמים'
+ROLES = [f'fighter-{n}' for n in range(1, 9)]
+FIGHTERS = tuple((r, 'hero') for r in ROLES)
+LOOKS = {r: f'a fighter number {n}' for n, r in enumerate(ROLES)}
+WAVES = ['a flag waves', 'smoke rises', 'a crowd cheers', 'rain falls', 'lamps swing']
+TWENTY_MILLION = 20_000_000              # the repository limit of the owner's account that #905 brings; REPOSITORY_MAX_CHARS is still 8M on this branch
+
+
+def worst_cut(monkeypatch, seconds=0.0, strip=None, loop_mp4=None):
+    """The cut of a clip at the most it may weigh, one at a time as in the real step; `seconds`: how long a cut takes; `strip`, `loop_mp4`: a real file instead, for
+    a build whose repository checks its files."""
+    def motion(data, *, role, motion, loop, in_place, **kw):
+        time.sleep(seconds)
+        return SimpleNamespace(strip=strip or b'x' * GM.STRIP_MAX_BYTES, frames=8, fw=200, fh=256, fps=10, loop=loop, src_h=100, ax=0.5, ref_h=100, pp=False, hit=3 if 'strike' in motion else None,
+                               report={'role': role, 'motion': motion, 'frames': 8, 'fw': 200, 'fh': 256, 'fps': 10, 'loop': loop, 'src_h': 100})
+
+    def live(data, *, stage, **kw):
+        time.sleep(seconds)
+        return SimpleNamespace(mp4=loop_mp4 or b'x' * GM.BG_MAX_BYTES, report={'stage': stage})
+    monkeypatch.setattr(GM, 'make_motion', motion)
+    monkeypatch.setattr(GM, 'make_live_background', live)
+
+
+def fight(monkeypatch, studio, *, art=None, limit=TWENTY_MILLION, stages=5, **kw):
+    monkeypatch.setattr(GM, 'repository_limit', lambda: limit)
+    art = art_of(*FIGHTERS, stages=stages) if art is None else art
+    GM.draw_videos(studio, art, looks=LOOKS, genre='fight', backgrounds=WAVES[:stages], **kw)
+    return art
+
+
+def pictures(studio, n):
+    for i in range(n):
+        studio.provider.journal.begin(f'{studio.provider.journal.picture_prefix}p{i}', provider='google')
+
+
+def levels(art):
+    return [len(art.motions.get(r, {})) for r in ROLES]
+
+
+# ---- who is a fighting game, and one set for everybody ----------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('text', ['משחק קרבות עם 8 לוחמים', 'תבנה לי משחק מכות', 'משחק כמו מורטל קומבט', 'כמו סטריט פייטר', 'אחד על אחד בין לוחמים, קרב עד הסוף', 'a fighting game', 'like Street Fighter',
+                                  'choose your fighter and win', 'بدي لعبة قتال'])
+def test_a_request_for_a_fighting_game_is_one(text):
+    assert R.is_fight(text) and GM.genre_of(text) == 'fight'
+
+
+@pytest.mark.parametrize('text', ['', None, 'משחק קרב חלל עם אסטרואידים', 'a tank war', 'משחק כדורגל', 'משחק פאזל, לא משחק מכות', 'a puzzle, not a fighting game', 'משחק יריות נגד זומבים', 'a space courier game'])
+def test_another_request_is_not(text):
+    assert not R.is_fight(text) and GM.genre_of(text) != 'fight'
+
+
+def test_seven_motions_by_default_ten_by_the_parameter_and_no_other_number():
+    assert R.FIGHT_SET == 7 and len(R.fight_motions()) == 7 and len(R.fight_motions(10)) == 10
+    assert set(R.fight_motions(10)) - set(R.fight_motions(7)) == {'jump', 'block', 'win'}
+    assert set(R.fight_motions(10)) <= set(R.DESCRIBE)
+    for bad in (0, 8, '7'):
+        with pytest.raises(ValueError):
+            R.fight_motions(bad)
+
+
+def test_an_opponent_and_a_boss_get_exactly_the_players_set_and_other_games_keep_theirs():
+    assert {GM.motions_for(k, 'fight') for k in ('hero', 'enemy', 'boss')} == {R.fight_motions()} and GM.motions_for('obstacle', 'fight') == ()
+    for genre in ('action', 'sport'):
+        assert {k: GM.motions_for(k, genre) for k in ('hero', 'enemy', 'boss')} == GM.MOTIONS
+
+
+# ---- the whole game inside the money, the room and the time -------------------------------------------------------------------------------------------------
+def test_eight_fighters_and_five_arenas_are_61_clips_inside_20_usd_and_20_million_characters(monkeypatch, google):  # noqa: F811
+    """The real provider and the real journal of the build, with its cap of 20 USD and the 13 pictures already paid."""
+    worst_cut(monkeypatch)
+    studio = desk(google)
+    pictures(studio, 13)
+    art = fight(monkeypatch, studio)
+    assert levels(art) == [7] * 8 and sorted(art.live) == [0, 1, 2, 3, 4] and art.report['video']['clips'] == 61 == len(google.paid())
+    assert not art.report['motions_failed'] and not art.report['live_failed'] and 'not_asked' not in art.report['video']
+    spent = studio.provider.journal.spent_usd()
+    assert spent == 13 * Decimal('0.0336') + 56 * Decimal('0.26') + 5 * Decimal('0.61') == Decimal('18.0468') and spent < GV.MAX_BUILD_USD == 20
+    chars = sum(-(-len(data) * 4 // 3) for data, _mime in art.files.values())
+    assert chars + GM.RESERVE_CHARS < TWENTY_MILLION and chars > GM.REPOSITORY_MAX_CHARS - GM.RESERVE_CHARS       # and it does not fit the 8 million of this branch: it waits for #905's 20 million
+    assert R.sentence(art) == ''
+
+
+def test_the_61_clips_come_back_inside_the_1800_seconds_at_a_hundredth_of_the_time(monkeypatch):
+    """The real order of work (three clips at a time, one cut at a time) at 1/100 of the time: 43 s for a clip of Google (an ESTIMATE) and 6 s for a cut (measured 4 to 5 s on 4 cores, 1280x720)."""
+    worst_cut(monkeypatch, seconds=0.06)
+
+    def clip(studio, *, role, seconds, **kw):
+        time.sleep(0.43)
+        return SimpleNamespace(data=b'', seconds=float(seconds), width=1280, height=720, quoted_usd=Decimal('0.26'), request_id=role, problems=(), reused=False)
+    monkeypatch.setattr(GM, 'make_clip', clip)
+    began = time.monotonic()
+    art = fight(monkeypatch, 'studio', budget_s=18.0)
+    took = time.monotonic() - began
+    assert levels(art) == [7] * 8 and len(art.live) == 5 and took < 18, took
+
+
+def test_ten_motions_do_not_fit_20_usd_and_nobody_gets_ahead(monkeypatch, google):  # noqa: F811
+    """8 x 10 + 5 arenas: 80 x 0.26 + 5 x 0.61 = 23.85 USD. With 20 USD: the 7 rounds and the 5 arenas, then no round of the last three (each costs 2.08)."""
+    worst_cut(monkeypatch)
+    monkeypatch.setattr(R, 'FIGHT_SET', 10)
+    studio = desk(google)
+    pictures(studio, 13)
+    art = fight(monkeypatch, studio)
+    assert levels(art) == [7] * 8 and len(art.live) == 5 and len(google.paid()) == 61
+    left = art.report['video']['not_asked']
+    assert len(left) == 24 and Counter(x['motion'] for x in left) == {'jump': 8, 'block': 8, 'win': 8} and all('reason' in x for x in left)
+    assert 'spend cap' in left[0]['reason'] and '2.08' in left[0]['reason']
+
+
+def test_ten_motions_fit_30_usd_and_20_million_characters(monkeypatch, google):  # noqa: F811
+    """What the owner was asked: only a calculation with another cap in this test, no cap is changed in the code."""
+    worst_cut(monkeypatch)
+    monkeypatch.setattr(R, 'FIGHT_SET', 10)
+    studio = desk(google, cap=Decimal('30'))
+    pictures(studio, 13)
+    art = fight(monkeypatch, studio)
+    assert levels(art) == [10] * 8 and len(art.live) == 5 and studio.provider.journal.spent_usd() == Decimal('24.2868')
+
+
+# ---- when something ends ------------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('cap', ['3', '5', '8', '12', '14'])
+def test_when_the_money_ends_every_fighter_has_the_same_motions(monkeypatch, google, cap):  # noqa: F811
+    worst_cut(monkeypatch)
+    studio = desk(google, cap=Decimal(cap))
+    art = fight(monkeypatch, studio)
+    have = levels(art)
+    assert len(set(have)) == 1 and studio.provider.journal.spent_usd() <= Decimal(cap), have
+    made = have[0]
+    assert set(art.motions.get('fighter-1', {})) == set(R.CORE[:made])
+    assert len({tuple(sorted(art.motions.get(r, {}))) for r in ROLES}) == 1
+    s = R.summary(art)
+    assert s['least'] == s['most'] == made and all('spend cap' in why for f in s['fighters'].values() for why in f['missing'].values())
+    assert '8 of 8 fighters miss' in R.sentence(art)
+
+
+def test_when_the_repository_has_no_room_every_fighter_has_the_same_motions(monkeypatch):
+    worst_cut(monkeypatch)
+    monkeypatch.setattr(GM, 'make_clip', FakeVideo())
+    art = fight(monkeypatch, 'studio', limit=6_000_000)
+    have = levels(art)
+    assert len(set(have)) == 1 and 0 < have[0] < 7
+    assert 'no room in the repository' in art.report['video']['not_asked'][0]['reason']
+
+
+def test_when_the_time_ends_the_fighters_are_at_most_one_motion_apart_and_what_was_not_sent_says_so(monkeypatch):
+    worst_cut(monkeypatch)
+    sent, lock = [], threading.Lock()
+
+    def slow(studio, *, role, seconds, **kw):
+        with lock:
+            sent.append(role)
+        time.sleep(0.05)
+        return SimpleNamespace(data=b'', seconds=3.0, width=1280, height=720, quoted_usd=Decimal('0.26'), request_id=role, problems=(), reused=False)
+    monkeypatch.setattr(GM, 'make_clip', slow)
+    art = fight(monkeypatch, 'studio', budget_s=0.55)
+    have = levels(art)
+    assert max(have) - min(have) <= 1 and 0 < sum(have) < 56, have
+    skipped = [x for x in art.report['motions_failed'] if not x['asked']]
+    assert skipped and all('nothing was sent' in x['reason'] for x in skipped)
+    asked = {GM._role_name(x['role'], x['motion']) for x in skipped}
+    assert not asked & set(sent), 'a clip that was sent is reported as not sent'
+    missing = R.summary(art)['fighters']['fighter-8']['missing']
+    assert missing and all(missing.values())
+
+
+def test_a_refused_strike_leaves_one_fighter_without_it_with_the_reason_and_nothing_in_its_place(monkeypatch):
+    """What the fighter does instead is the owner's decision (asked 2026-12-23): today its standing motion plays, and the report and the summary the customer reads name the fighter and the motion."""
+    monkeypatch.setattr(GM, 'repository_limit', lambda: TWENTY_MILLION)
+    real = GM.make_motion
+    worst_cut(monkeypatch)
+    made = GM.make_motion
+    monkeypatch.setattr(GM, 'make_motion', lambda data, *, role, motion, **kw: (real if (role, motion) == ('fighter-3', 'strike-a') else made)(data, role=role, motion=motion, **kw))
+    fake = FakeVideo(bad={'fighter-3-strike-a': 'still'})
+    monkeypatch.setattr(GM, 'make_clip', fake)
+    art = fight(monkeypatch, 'studio')
+    assert levels(art) == [7, 7, 6, 7, 7, 7, 7, 7] and 'strike-a' not in art.motions['fighter-3']
+    assert list(R.summary(art)['fighters']['fighter-3']['missing']) == ['strike-a'] and 'same picture' in R.summary(art)['fighters']['fighter-3']['missing']['strike-a']
+    assert R.sentence(art) == '1 of 8 fighters miss some of their 7 motions (between 6 and 7 each): fighter-3: strike-a'
+    asked = len(fake.calls)
+    fight(monkeypatch, 'studio', art=art)
+    assert len(fake.calls) == asked                             # a refused clip was paid for: it is not bought again
+
+
+# ---- a stop, a second attempt, a repair and an edit ----------------------------------------------------------------------------------------------------------
+def test_a_build_that_goes_on_after_a_stop_buys_only_what_is_missing(monkeypatch, google):  # noqa: F811
+    """The first attempt dies with its memory; the journal and the store are what is left. The second one receives the paid clips again and buys the rest: one payment per clip."""
+    from omni_prod.memory_adapters import MemoryArtifactStore
+    worst_cut(monkeypatch)
+    inner, store = Durable(), MemoryArtifactStore()
+    first = desk(google, inner=inner, store=store)
+    for motion in R.CORE[:2]:                                   # what the first attempt paid for before the stop: two rounds
+        for role in ROLES:
+            GV.make_clip(first, role=GM._role_name(role, motion), first_frame=(png(), 'image/png'), description='x', seconds=3, shows_person=False)
+    assert len(google.paid()) == 16
+    second = desk(google, inner=inner, store=store)
+    art = fight(monkeypatch, second)
+    assert levels(art) == [7] * 8 and len(art.live) == 5 and len(google.paid()) == 61
+    assert second.provider.journal.spent_usd() == Decimal('17.61')
+
+
+def test_what_is_already_paid_takes_no_money_from_the_rounds(monkeypatch, google):  # noqa: F811
+    """A cap that holds exactly 3 rounds (6.24): the first attempt paid 2 of them. Counted twice, the third would not be asked."""
+    worst_cut(monkeypatch)
+    inner = Durable()
+    cap = Decimal('6.24') + 5 * Decimal('0.0336')              # and the 5 pictures a repair may add
+    first = desk(google, inner=inner, cap=cap)
+    for motion in R.CORE[:2]:
+        for role in ROLES:
+            GV.make_clip(first, role=GM._role_name(role, motion), first_frame=(png(), 'image/png'), description='x', seconds=3, shows_person=False)
+    art = fight(monkeypatch, desk(google, inner=inner, cap=cap))
+    assert levels(art) == [3] * 8 and len(google.paid()) == 24
+
+
+def png(kind='PNG'):
+    out = io.BytesIO()
+    Image.new('RGB', (64, 64), (0, 255, 0)).save(out, format=kind)
+    return out.getvalue()
+
+
+FIGHT_GAME = GAME.replace('pilot', 'fighter-1').replace('init: function (g) {', "init: function (g) { g.state.roster = g.roster([" + ', '.join(f"{{role: '{r}', name: 'F{n}'}}" for n, r in enumerate(ROLES)) + "], {onFight: function (m) {}});", 1)
+FIGHT_SPRITES = [{'role': r, 'kind': 'hero', 'look': look} for r, look in LOOKS.items()]
+
+
+def fight_answer(**kw):
+    a = answer(code=kw.pop('code', FIGHT_GAME), sprites_=kw.pop('sprites', FIGHT_SPRITES + [s for s in SPRITES if s['kind'] not in R.FIGHTER_KINDS]))
+    a['backgrounds'] = WAVES
+    return a
+
+
+def build(monkeypatch, answers, request=REQUEST, video='studio', fake=None):
+    fake = FakeVideo() if fake is None else fake
+    monkeypatch.setattr(GM, 'make_clip', fake)
+    monkeypatch.setattr(GM, 'repository_limit', lambda: TWENTY_MILLION)
+    worst_cut(monkeypatch, strip=png('WEBP'), loop_mp4=OK)
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(Transport()), lambda x: x if x.isascii() else 'a fighting game', video=video))
+    s.request = request
+    gw = Gateway(answers)
+    return s, gw, {f.path: f.content for f in B.FreeGenerator(gw, s).generate(None)}, fake
+
+
+def test_a_build_of_a_fighting_game_draws_eight_fighters_and_carries_the_choosing_screen(monkeypatch):
+    s, gw, files, fake = build(monkeypatch, [fight_answer()])
+    page, art = files['index.html'], json.loads(files['.omni/art.json'])
+    assert all(f'assets/148ai-sprite-{r}.png' in files for r in ROLES) and len(fake.calls) == 61
+    assert assemble.ROSTER_BLOCK in page and page.index(assemble.ROSTER_BLOCK) < page.index('window.StudioRoster;')
+    assert json.loads(page.split('window.__art = ')[1].split(';</script>')[0])['roster'] == ROLES
+    assert art['video']['genre'] == 'fight' and art['video']['roster']['least'] == art['video']['roster']['most'] == 7
+    told = json.dumps(gw.calls[0], default=str, ensure_ascii=False)
+    assert 'FIGHTING GAME WITH A ROSTER' in told and 'g.state.roster.won()' in told
+    assert all('punch' in c['prompt'] for c in fake.calls if c['role'].endswith('strike-a'))
+
+
+def test_a_repair_and_an_edit_buy_no_motion_again_and_the_page_is_rebuilt_from_the_repository(monkeypatch):
+    s, gw, files, fake = build(monkeypatch, [fight_answer(), fight_answer()])
+    n = len(fake.calls)
+    B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'A', 'message': 'input_ignored'}])
+    assert len(fake.calls) == n == 61
+    paths = B.art_paths(files)                                   # the road of an edit: the page from the repository's own files, no provider
+    assert paths['roster'] == ROLES and set(paths['motions']['fighter-8']) == set(R.CORE)
+    notes = json.loads(files['.omni/design.json'])
+    rebuilt = assemble.build_page(files['game.js'], title=notes['title'], lang=notes['lang'], art=paths)
+    assert assemble.ROSTER_BLOCK in rebuilt and assemble.core(rebuilt) == assemble.core(files['index.html'])
+
+
+@pytest.mark.parametrize('request_,video', [('a space courier game', 'studio'), (REQUEST, None)])
+def test_another_game_and_another_account_are_untouched(monkeypatch, request_, video):
+    """Not a fighting game, or a fighting game of an account without Google's videos: no word of the roster in what the model is told, no block in the page, the motions of before."""
+    s, gw, files, fake = build(monkeypatch, [answer()], request=request_, video=video)
+    told = json.dumps(gw.calls[0], default=str)
+    assert 'fighting_game' not in told and 'ROSTER' not in told
+    assert assemble.ROSTER_BLOCK not in files['index.html'] and '"roster"' not in files['index.html'].split('window.__art')[1].split('</script>')[0] and '"roster"' not in files['.omni/art.json']
+    assert {c['role'] for c in fake.calls} == ({f'pilot-{m}' for m in GM.MOTIONS['hero']} if video else set())
+
+
+OTHERS = [s for s in SPRITES if s['kind'] not in R.FIGHTER_KINDS]
+
+
+@pytest.mark.parametrize('change,word', [('few', 'this answer has 5'), ('no-screen', "opens on the kit's choosing screen: call g.roster("), ('dragon', "not ['dragon']")])
+def test_an_answer_with_fewer_fighters_without_the_screen_or_with_another_name_goes_back_to_the_model(monkeypatch, change, word):
+    bad = {'few': {'sprites': FIGHT_SPRITES[:5] + OTHERS}, 'no-screen': {'code': GAME.replace('pilot', 'fighter-1')},
+           'dragon': {'sprites': FIGHT_SPRITES + OTHERS + [{'role': 'dragon', 'kind': 'boss', 'look': 'a big dragon'}]}}[change]
+    s, gw, files, fake = build(monkeypatch, [fight_answer(**bad), fight_answer()])
+    assert len(gw.calls) == 2 and len(fake.calls) == 61
+    with pytest.raises(B.InvalidFreeGame) as e:                  # and this is the ONLY thing wrong with the answer
+        a = fight_answer(**bad)
+        B._parse(a, 100_000, sprites_known=set(), fight={'hero_given': False})
+    assert len(e.value.problems) == 1 and word in e.value.problems[0]
+
+
+def test_the_customer_on_the_photo_is_one_of_the_eight():
+    seven = [{'role': r, 'kind': 'hero'} for r in ROLES[:7]]
+    assert R.problems(seven, 'g.roster([])', hero_given=True) == [] and R.problems(seven, 'g.roster([])')
+    assert R.roster_of(seven + [{'role': 'hero', 'kind': 'hero'}, {'role': 'coin', 'kind': 'collectible'}]) == ['hero'] + ROLES[:7]
+
+
+def test_the_note_for_the_model_names_only_the_motions_that_are_bought(monkeypatch):
+    seven = json.dumps(R.note(False))
+    assert all(f'\\"{m}\\"' in seven for m in R.CORE) and '\\"block\\"' not in seven and 'no jump, guard or victory' in seven
+    monkeypatch.setattr(R, 'FIGHT_SET', 10)
+    assert '\\"block\\" the guard' in json.dumps(R.note(False))
+    assert 'fighter-7' in R.note(True)['rule'] and 'fighter-8' not in R.note(True)['rule']
+
+
+# ---- the time of a cut --------------------------------------------------------------------------------------------------------------------------------------
+def _loop_key(im):
+    """The rule of the green key, pixel by pixel, as it was written before it was computed at once."""
+    out = []
+    for r, g, b in zip(*[iter(im.convert('RGB').tobytes())] * 3):
+        dom, a = g - max(r, b), 255
+        if g > 90 and dom > 36:
+            a = round(255 * min(1.0, max(0.0, 1 - (dom - 36) / 70)))
+        if 0 < a < 255 or dom > 14:
+            g = min(g, max(r, b) + 8)
+        out.append((r, g, b, a))
+    return out
+
+
+def test_the_key_of_the_green_is_the_same_to_the_last_bit():
+    """Every pair of green against the larger of red and blue, once led by red and once by blue, inside a green picture."""
+    for lead in (0, 2):
+        im = Image.new('RGB', (300, 300), (0, 255, 0))
+        px = im.load()
+        for g in range(256):
+            for m in range(256):
+                c = [m // 3, g, m // 3]
+                c[lead] = m
+                px[20 + g, 20 + m] = tuple(c)
+        out = io.BytesIO()
+        im.save(out, format='PNG')
+        keyed = Image.open(io.BytesIO(GA.key_pose(out.getvalue(), out.getvalue()))).tobytes()
+        assert keyed == bytes(v for p in _loop_key(im) for v in p)
+
+
+def test_an_account_without_video_is_not_a_roster_build():
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(None, lambda x: x, video=None))
+    s.request = REQUEST
+    assert B._fight(s) is None
+    s.art_plan = GA.ArtPlan(None, lambda x: x, video='studio')
+    assert B._fight(s) == {'hero_given': False}
