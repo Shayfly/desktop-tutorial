@@ -27,6 +27,9 @@ OLD_TEST_FILES = ['tests/test_game_free_browser.py', 'tests/test_game_free_art_b
                   'tests/test_game_free_rotate_zoom_browser.py', 'tests/test_game_free_world_fit_browser.py', 'tests/test_game_free_sheets_browser.py']
 OLD_CONTROL_RUNS = ['game_free.json', 'game_free_art game_free_rights game_free_sprites game_free_world_fit game_free_sheets', 'game_free_real_controls',
                     'game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom game_free_poses']
+# the game's video animation (2026-12-23, PR #905): a browser file and a spec with browser controls, both in the lighter part
+OLD_TEST_FILES += ['tests/test_game_free_motion_browser.py']
+OLD_CONTROL_RUNS += ['game_free_motion']
 SPEC = ROOT / 'tests' / 'negative_controls' / 'game_free.json'
 
 

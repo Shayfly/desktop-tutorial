@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "9c1e9ba65e73763ea92351c0d8334682c08bd3aa5d14bcb5e1d7f13fc42a8de4",
+ "reason": "One joint record for the game video release and the changes it now carries (bundle 746904121, claude/owner-game-size): the digest is over all deleted lines of the file against main.  The deleted lines are two signatures and two calls of generate and run_plan that take char_room, with the lines of the video change.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f603db16 (2026-12-23)."
+}
