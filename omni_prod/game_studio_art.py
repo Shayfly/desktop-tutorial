@@ -534,18 +534,62 @@ def _retry_worthwhile(exc: Exception) -> bool:
     return isinstance(exc, CapabilityProviderFailure) and not isinstance(exc, CapabilityOutcomeUnknown) and str(exc).startswith(GOOGLE_DEFINITE)
 
 
-def _ask_retry(provider, **kw) -> tuple[bytes, str]:
-    """_ask, and ONE more try with the same key (build + role) when the provider answered that it drew nothing (_retry_worthwhile: the connector's own definite refusal, or an ended-as-FAILED
-    poll). A second failure raises ArtError naming both. The second try counts its quote in the build's spend again (conservative: the cap is checked against more than was probably paid)."""
+# The owner 2026-12-23: a passing fault of Google must not stop a paid game. Every way of asking again is counted and bounded:
+#   - "drew nothing, charged nothing" (above): once more under the same key;
+#   - a 429 that outlasted the connector's own backoff (nothing was created, its journal entry is closed): the waits of RATE_LIMIT_WAITS_S, then the same key again;
+#   - a 5xx, a timeout or a broken connection (the request may have been charged), or a picture that is not transparent (it was made): ONE more request under a NEW
+#     key (NEW_KEY), as a continued build does (image_provider.ContinuedJournal). The first stays in the journal and in the quoted total; the new one takes its own
+#     slot of MAX_IMAGES and passes the same money caps.
+NEW_KEY = '~2'
+RATE_LIMIT_WAITS_S = (30.0, 90.0)
+UNKNOWN_PAUSE_S = 5.0
+UNKNOWN_TRANSIENT = ('Google image request did not complete', 'Google image request failed (HTTP 5', 'Google image request failed (HTTP 408', 'Google image request failed (HTTP 425')
+NOT_TRANSPARENT = 'Google answered a transparent request'
+
+
+def _new_key_worthwhile(exc: Exception) -> bool:
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    if isinstance(exc, CapabilityOutcomeUnknown):
+        return str(exc).startswith(UNKNOWN_TRANSIENT)
+    return isinstance(exc, CapabilityProviderFailure) and str(exc).startswith(NOT_TRANSPARENT)
+
+
+def _ask_retry(provider, *, art=None, deadline: float | None = None, new_key: bool = True, **kw) -> tuple[bytes, str]:
+    """_ask, asked again when the fault is one that passes (the rules above). At most one extra try under the same key, len(RATE_LIMIT_WAITS_S) waits and ONE new key,
+    so the loop ends. `new_key` False: a request whose outcome is unknown is never sent twice (the customer's own photo: the recorded consent says once a build; an
+    animation sheet: the build goes on without it). `art`: the slot of the new key is taken in it. `deadline` (time.monotonic): no wait that would pass it."""
+    from .providers.image_provider import ProviderRateLimited
+    role, build_id = kw.get('role'), kw.get('build_id')
+    sleep = getattr(provider, 'sleep', None) or time.sleep
+    waits, same_used, first, key_role, taken = list(RATE_LIMIT_WAITS_S), False, None, None, None
+    log = logging.getLogger(__name__)
     try:
-        return _ask(provider, **kw)
-    except Exception as first:                                   # noqa: BLE001
-        if not _retry_worthwhile(first):
-            raise
-        try:
-            return _ask(provider, **kw)
-        except Exception as second:                              # noqa: BLE001
-            raise ArtError(f'{type(second).__name__}: {str(second)[:160]} (after one retry; the first try: {str(first)[:100]})') from second
+        while True:
+            try:
+                return _ask(provider, **kw, **({'key_role': key_role} if key_role else {}))
+            except ProviderRateLimited as exc:
+                if not waits or (deadline is not None and time.monotonic() + waits[0] >= deadline):
+                    raise
+                wait_s = waits.pop(0)
+                log.warning('GAME_ART_ASKED_AGAIN build=%s role=%s: rate limited, nothing was created: waiting %g s (%s)', build_id, role, wait_s, str(exc)[:160])
+                sleep(wait_s)
+            except Exception as exc:                              # noqa: BLE001
+                if not same_used and _retry_worthwhile(exc):
+                    same_used, first = True, first or exc
+                    log.warning('GAME_ART_ASKED_AGAIN build=%s role=%s: nothing was made, same key: %s', build_id, role, str(exc)[:160])
+                    continue
+                if new_key and key_role is None and _new_key_worthwhile(exc) and (art is None or _take_slot(art, provider, build_id, role + NEW_KEY)):
+                    first, key_role = first or exc, role + NEW_KEY
+                    taken = key_role if art is not None else None
+                    log.warning('GAME_ART_ASKED_AGAIN build=%s role=%s: one more request under a new key, the first stays counted: %s', build_id, role, str(exc)[:160])
+                    sleep(UNKNOWN_PAUSE_S)
+                    continue
+                if first is None:
+                    raise
+                raise ArtError(f'{type(exc).__name__}: {str(exc)[:160]} (after one retry; the first try: {str(first)[:100]})') from exc
+    finally:
+        if taken:
+            _settle_slot(art, taken, kw.get('note') or {})
 
 
 def build_cap(provider) -> Decimal:
@@ -557,10 +601,12 @@ def build_cap(provider) -> Decimal:
 
 
 def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict,
-         shows_person: bool = True, transparent: bool = False, lock=None) -> tuple[bytes, str]:
+         shows_person: bool = True, transparent: bool = False, lock=None, key_role: str | None = None) -> tuple[bytes, str]:
     from .capabilities import CapabilityRequirement
     stored = getattr(provider, 'stored', None)
-    handle = stored(art_prefix(build_id) + role) if callable(stored) else None
+    handle = None
+    for name in ((key_role,) if key_role else (role, role + NEW_KEY)):          # an earlier attempt may have the picture under the new key of an ask-again
+        handle = handle or (stored(art_prefix(build_id) + name) if callable(stored) else None)
     if handle is not None:
         # the review of #842 (S2): an earlier attempt of this build already paid for this role. Its picture is used as it is, whatever request
         # made it (a new translation or look would make submit refuse the key): nothing is sent, nothing is quoted again, the report says so
@@ -599,7 +645,13 @@ def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio
     note['requested'] = True                                     # from here the request may reach the provider: it counts against MAX_IMAGES
     if photo is not None:
         note['photo_request_made'] = True                        # from here the picture may have left the platform, whatever happens next
-    handle = provider.submit(req, idempotency_key=art_prefix(build_id) + role)
+    from .providers.image_provider import ProviderRateLimited
+    try:
+        handle = provider.submit(req, idempotency_key=art_prefix(build_id) + (key_role or role))
+    except ProviderRateLimited:                                  # refused before anything was made (the connector closed its journal entry): nothing is held for it
+        with (lock or _NO_LOCK):
+            spend['quoted'] -= price
+        raise
     return _collect(provider, handle, role)
 
 
@@ -739,8 +791,8 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             continue
         try:
             try:
-                data, mime = _ask_retry(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note,
-                                  spend=spend, lock=out.lock)
+                data, mime = _ask_retry(provider, art=out, new_key=ph is None, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph,
+                                  consent=consent, note=note, spend=spend, lock=out.lock)
             finally:
                 _settle_slot(out, role, note)
             if ph is not None:
@@ -1199,7 +1251,7 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
                 return 'cap', f'over the cap of {MAX_IMAGES} generated pictures per game: the {action} sheet is not asked', note
             ref = art.files[art.sprites[role]]
             try:
-                data, _mime = _ask_retry(provider, build_id=build_id, role=key, purpose=f'game {kind} {action} sheet', ratio=SHEET_RATIO, prompt=sheet_prompt(english, action, art.look),
+                data, _mime = _ask_retry(provider, new_key=False, deadline=deadline, build_id=build_id, role=key, purpose=f'game {kind} {action} sheet', ratio=SHEET_RATIO, prompt=sheet_prompt(english, action, art.look),
                                          photo=ref, consent=None, shows_person=False, transparent=False, note=note, spend=art.spend, lock=art.lock)
             finally:
                 _settle_slot(art, key, note)
