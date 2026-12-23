@@ -1334,6 +1334,23 @@
    "expect_failed": [
     "test_the_first_frame_is_sent_to_google_as_a_real_png_or_jpeg_never_as_webp"
    ]
+  },
+  {
+   "id": "SV76",
+   "what": "the clips are keyed by the build's own id and not by the first build of the chain: a \"continue\" buys the clips again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "video_open=lambda planner_usd: _site_video_studio(_site_build, planner_usd, workspace, _site_app),",
+     "new": "video_open=lambda planner_usd: _site_video_studio(_own_build, planner_usd, workspace, _site_app),"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_worker_passes_the_studio_opener_to_site_art_install"
+   ],
+   "expect_failed": [
+    "test_the_worker_passes_the_studio_opener_to_site_art_install"
+   ]
   }
  ]
 }

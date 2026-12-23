@@ -758,6 +758,8 @@ def test_the_worker_passes_the_studio_opener_to_site_art_install():
     call = src[src.index('site_art.install('):]
     call = call[:call.index('classify=site_art.gateway_classifier(gateway))')]
     assert 'video_open=lambda planner_usd: _site_video_studio(_site_build, planner_usd, workspace, _site_app),' in call
+    assert 'build_id=_site_build,' in call, 'the install of the pictures and of the clips is keyed by the FIRST build of the chain (core.site_art_build_id)'
+    assert '_own_build' not in call.split('provider_factory=')[0] and call.count('_own_build') == 2, 'the build\'s own id is for the journal rows and the planner only, never for a clip'
 
 
 # ---- the three rules of the build that the site path shares with the game path (orchestrator 2026-12-23) -----------------------------------
