@@ -1388,6 +1388,35 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-23",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a build the plan drives can use the code writer's tools and every request of that stage is held to the stage's money limit; both flags stay off. A separate reviewer agent confirmed the paths, hashes and reason at head fbdec5ce (2026-12-23); after it only worker_tasks.py moved, by the clean merge of #926."
+  },
+  {
+   "id": "preview-smoke-lists-every-picture",
+   "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+   "to_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+   "added": [
+    "omni_prod/game_free/collect_videos.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/build_control.py",
+    "omni_prod/game_free/builder.py",
+    "omni_prod/game_hero_preview.py",
+    "omni_prod/game_look_choice.py",
+    "omni_prod/game_motion.py",
+    "omni_prod/game_studio_art.py",
+    "omni_prod/image_prompt.py",
+    "omni_prod/investor_app.py",
+    "omni_prod/preview_smoke.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [
+    "omni_prod/game_free/studio.js"
+   ],
+   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) lists every file under assets/ instead of the first 50. The owner's finished game of 2026-12-23 was refused in every round because its fourth background came after the 50th name. The check looks at more files and accepts nothing it refused for a real fault: a missing, broken or wrongly served picture still fails. That script is the only thing that moves the flag-off digest, from 59ea6134 (main e59ee273) to 8dbd7594; measured with python -m omni_prod.pipeline_identity on main and on the branch. The other paths are this pull request's game changes (passing picture faults, late paid clips), which leave the digest as it was; the path sets are those of scripts/identity_declared.diff of the two source manifests.",
+   "author": "claude",
+   "reviewer": "pending",
+   "reviewed_at": "2026-12-23",
+   "signature_note": "not signed: prepared by Claude Code"
   }
  ]
 }

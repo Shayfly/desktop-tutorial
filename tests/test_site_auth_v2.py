@@ -54,7 +54,9 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # to docs/identity/allowed-identity-changes.json): the prompts of the generator, the repairer, the art director and the page developer state what their gates check,
 # plan_floor keeps a date corrected to a placeholder, quality_gate names the file of a secret blocker, and a refused sandbox
 # file is a repairable failure (ten files of the gates' closure).
-BASELINE_DIGEST = '59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84'
+# 2026-12-23 (preview-smoke-lists-every-picture, declared in docs/identity/allowed-identity-changes.json, signed under the owner's standing
+# approval): the preview check shipped to the sandbox lists every file under assets/, not the first 50.
+BASELINE_DIGEST = '8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76'
 
 
 def _digest(flag: str) -> str:
