@@ -12,7 +12,7 @@
     en: { choose: 'Choose your fighter', fight: 'Fight!', versus: 'VS', match: 'Fight', champion: 'The champion', loading: 'Loading' } };
   var VERSUS_SECONDS = 2, LOAD_WAIT_SECONDS = 8, NAME_MAX = 14;
 
-  // k: what the kit lends (studio.js): { all: the roles of the art's roster, fail, want(role, motions or null), ready(role), frozen(), picture(role), stages, quiet(fn) }
+  // k: what the kit lends (studio.js): { all: the roles of the art's roster, gone: the fighters whose picture did not come, fail, want(role, motions or null), ready(role), frozen(), picture(role), stages, quiet(fn) }
   function make(g, k, list, o) {
     if (!Array.isArray(list) || list.length < 2) k.fail('g.roster(list, {onFight}): list is every fighter of the game, [{role, name}, ...]');
     var seen = {};
@@ -20,9 +20,11 @@
       if (!f || typeof f.role !== 'string' || typeof f.name !== 'string' || !f.name.trim() || f.name.trim().length > NAME_MAX) k.fail('g.roster: a fighter is {role, name}, the name 1 to ' + NAME_MAX + ' characters');
       if (seen[f.role]) k.fail('g.roster names the fighter ' + f.role + ' twice');
       seen[f.role] = 1; return { role: f.role, name: f.name.trim() }; });
-    var missing = k.all.filter(function (r) { return !seen[r]; }), strange = men.filter(function (f) { return k.all.indexOf(f.role) < 0; }).map(function (f) { return f.role; });
+    var missing = k.all.filter(function (r) { return !seen[r]; }), strange = men.filter(function (f) { return k.all.indexOf(f.role) < 0 && k.gone.indexOf(f.role) < 0; }).map(function (f) { return f.role; });
     if (missing.length) k.fail('g.roster: every fighter of the game is on the choosing screen; missing: ' + missing.join(', '));
     if (strange.length) k.fail('g.roster: no such fighter: ' + strange.join(', '));
+    men = men.filter(function (f) { return k.gone.indexOf(f.role) < 0; });      // a fighter without a picture is not a card and not an opponent
+    if (men.length < 2) k.fail('g.roster: fewer than two fighters have a picture');
     if (!o || typeof o.onFight !== 'function') k.fail('g.roster(list, {onFight: function (match) {}}): onFight sets up a fight');
     var W = WORDS[g.lang], cols = 4, rows = Math.ceil(men.length / cols), at = 0, phase = 'choose', t = 0, me = null, ladder = [], number = 0, was = { x: 0, y: 0 };
     var cursor = { x: 0, y: 0 }, R = { match: null, used: 0 };

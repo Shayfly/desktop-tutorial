@@ -312,6 +312,22 @@ class WhatStopsAndWhatDoesNot(unittest.TestCase):
         with opened(page_of(code(rows))) as (pg, errors, asked):
             self.assertTrue(any('missing: fighter-8' in e for e in errors), errors)
 
+    def test_a_fighter_without_a_picture_is_no_card_and_no_opponent(self):
+        """The game's code names eight and one picture never came (assemble: roster_gone): seven cards, six opponents, no error."""
+        art, files = make_art()
+        files = {k: v for k, v in files.items() if 'fighter-2' not in k}
+        art = {**art, 'sprites': {r: p for r, p in art['sprites'].items() if r != 'fighter-2'}, 'motions': {r: v for r, v in art['motions'].items() if r != 'fighter-2'},
+               'roster': [r for r in ROLES if r != 'fighter-2'], 'roster_gone': ['fighter-2']}
+        with opened(page_of(quick(), art=art), files) as (pg, errors, asked):
+            pg.click('#screen-btn')
+            until(pg, 'choose')
+            press(pg, 'ArrowRight')
+            self.assertEqual((state(pg)['screen']['fighters'], state(pg)['screen']['at']), (7, 'fighter-3'))
+            press(pg, 'Space')
+            until(pg, 'fight')
+            self.assertEqual(state(pg)['screen']['match']['total'], 6)
+            self.assertEqual(errors, [])
+
     def test_a_game_that_never_shows_the_screen_is_refused(self):
         with opened(page_of(code(easy=True).replace('if (s.roster.update(dt, input)) return;', 'if (true) return;'))) as (pg, errors, asked):
             pg.click('#screen-btn')

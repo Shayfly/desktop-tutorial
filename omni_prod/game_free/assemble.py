@@ -86,6 +86,9 @@ def _check_video_art(art: dict) -> None:
     if not isinstance(motions, dict) or not isinstance(live, list):
         raise ValueError('art motions are {role: {motion: {...}}} and art live is a list of video paths')
     roster = art.get('roster')
+    gone = art.get('roster_gone', [])
+    if not (isinstance(gone, list) and all(isinstance(x, str) and SPRITE_PATH.fullmatch(f'assets/148ai-sprite-{x}.png') for x in gone) and not set(gone) & set(roster or ())):
+        raise ValueError(f'art roster_gone is the list of the fighters whose picture did not come, none of them on the roster, not {gone!r}')
     if roster is not None and not (isinstance(roster, list) and all(isinstance(x, str) and SPRITE_PATH.fullmatch(f'assets/148ai-sprite-{x}.png') for x in roster) and len(set(roster)) == len(roster)):
         raise ValueError(f'art roster is the list of the fighters\' roles, each once, not {roster!r}')
     for role, by in motions.items():
@@ -106,7 +109,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'roster') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
+    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'roster', 'roster_gone') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
     art = {k: v for k, v in art.items() if k not in video}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')

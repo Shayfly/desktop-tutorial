@@ -544,9 +544,9 @@ DESCRIBE = {
 }
 
 
-def genre_of(text: str) -> str:
+def genre_of(text: str, fight: bool | None = None) -> str:
     """'fight' for a fighting game with a roster (game_roster.is_fight), 'sport' when the game's request names a ball sport (so the strikes are a kick and a throw), else 'action'. A keyword guess, said so in the report: it is not read from the model."""
-    if R.is_fight(text):
+    if R.is_fight(text) if fight is None else fight:          # `fight`: what the build decided (builder._fight), when it did
         return 'fight'
     t = (text or '').lower()
     return 'sport' if any(w in t for w in SPORT) else 'action'
@@ -938,7 +938,7 @@ def _after_refusal(art, what, key, extra, *, paid: bool = False) -> str | None:
 def paths_of(art) -> dict:
     """The part of window.__art that carries the videos: {'motions': {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}}, 'live': [path or None per stage]}."""
     live = [art.live.get(n) for n in range(max(art.live) + 1)] if art.live else []
-    fighters = {'roster': R.roster_of(art.report.get('roles'))} if (art.report.get('video') or {}).get('genre') == 'fight' else {}
+    fighters = R.on_screen(art.report.get('roles'), R.pictured(art)) if (art.report.get('video') or {}).get('genre') == 'fight' else {}
     motions = {r: dict(by) for r, by in art.motions.items()}
     if fighters:
         motions = stand_ins(motions, art.report['video'].get('after_refusal', 'stand'))
@@ -949,7 +949,7 @@ def file_entries(art) -> dict:
     """The keys .omni/art.json gets when the build asked for video (and only then): what was made, what failed and why, what it cost."""
     rep = art.report
     return {'motions': [{k: v for k, v in m.items() if k != 'clip_id'} | {'clip_id': m.get('clip_id')} for m in rep.get('motions', [])], 'motions_failed': list(rep.get('motions_failed', [])),
-            'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {}) | ({'roster': R.summary(art)} if (rep.get('video') or {}).get('genre') == 'fight' else {})}
+            'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {}) | ({'roster_choice': rep['roster_choice'] | {'most_in_a_game': R.ROSTER_MAX}} if rep.get('roster_choice') else {}) | ({'roster': R.summary(art)} if (rep.get('video') or {}).get('genre') == 'fight' else {})}
 
 
 def paths_from_file(doc: dict, repository: dict) -> dict:
@@ -969,7 +969,8 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
             raise ValueError(f'.omni/art.json names the video {x["path"]!r} and the repository does not hold it')
         stages[x['stage']] = x['path']
     live = [stages.get(n) for n in range(max(stages) + 1)] if stages else []
-    fighters = {'roster': R.roster_of(doc.get('roles'))} if (doc.get('video') or {}).get('genre') == 'fight' else {}
+    drawn = {m[1] for p in repository if (m := re.fullmatch(r'assets/148ai-sprite-(.+)\.png', p))} | ({'hero'} if any(p.startswith('assets/148ai-hero-1.') for p in repository) else set())
+    fighters = R.on_screen(doc.get('roles'), drawn) if (doc.get('video') or {}).get('genre') == 'fight' else {}
     if fighters:
         motions = stand_ins(motions, doc['video'].get('after_refusal', 'stand'))
     return {'motions': motions, 'live': live, 'video_on': True, **fighters}

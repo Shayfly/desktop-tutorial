@@ -378,7 +378,7 @@
     function rosterReady(role) { var by = motionImgs[role] || {}; return Object.keys(by).every(function (m) { var im = by[m].im; return !!im && im.complete; }); }      // complete, also when a file is broken: a fight never waits for a file that will not come
     g.roster = function (list, o) {
       if (!ROSTER || !ROSTER_KIT) fail('g.roster: this game has no roster of fighters');
-      rosterNow = ROSTER_KIT.make(g, { all: ART.roster, fail: fail, want: wantMotions, ready: rosterReady, frozen: function () { return frozen; }, stages: stageImgs.length,
+      rosterNow = ROSTER_KIT.make(g, { all: ART.roster, gone: ART.roster_gone || [], fail: fail, want: wantMotions, ready: rosterReady, frozen: function () { return frozen; }, stages: stageImgs.length,
         picture: function (role) { return g.sprite(role) || (role === 'hero' ? g.hero() : null); },
         quiet: function (fn) { var was = codeDrawing; codeDrawing = false; kitText += 1; try { fn(); } finally { kitText -= 1; codeDrawing = was; } } }, list, o);
       return rosterNow; };

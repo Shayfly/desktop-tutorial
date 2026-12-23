@@ -2,7 +2,7 @@
 
 Only a build that already buys Google's videos (OMNI_GAME_VIDEO=owner, the owner's account: game_studio_art.ArtPlan.video) and whose request plainly asks for a fighting game comes here; every other
 request and every other account runs exactly as before. What is here:
-- which request is a fighting game (`is_fight`), the names of its fighters and what the model must answer (`problems`, `note`);
+- which request is a fighting game and how many fighters it asks for (`is_fight`, `choice`), the names of its fighters and what the model must answer (`problems`, `note`);
 - the ONE set of motions every fighter gets, the player's and the opponents' alike (`fight_motions`: 7 or 10, a parameter);
 - what is bought and in which order (`plan`): whole rounds, one motion for EVERY fighter in each round, so the fighters are always at one level; a round that does not fit is not begun;
 - what each fighter has and misses, with the reason (`summary`).
@@ -41,36 +41,105 @@ DESCRIBE = {
 # keeps game_motion.MOTIONS. The owner asked for more lists (boxing, football, basketball, golf, journeys): each will be a row here.
 GENRES = {'fight': {'kinds': FIGHTER_KINDS, 'sets': SETS, 'describe': DESCRIBE}}
 
-_FIGHT = re.compile(r"\bfighting[ -]?games?\b|\bstreet ?fighter\b|\bmortal ?[kc]ombat\b|\btekken\b|\b(?:choose|pick|select) (?:your|a) fighter\b"
-                    r"|משחקי? (?:ה)?(?:מכות|לחימה|קרבות)|מורטל קומב[אט]|סטריט ?פייטר|(?:בחירת|לבחור|בוחרים|בוחר) (?:את |ב)?(?:ה)?לוחם|لعبة قتال")
+# ---- what the customer asked for ------------------------------------------------------------------------------------------------------------------------------
+# Two readers. The words below are the narrow gate: only a request that plainly asks for a fighting game passes (what follows costs many clips), and every other request never hears of a roster.
+# For one that passes, the model that writes the game reads the request too and answers "fighting_game" with the customer's own words as proof (`choice`): it can say that this is another game after
+# all, and how many fighters there are to choose from. No list of words does that well, and it costs no call. A quote that is not in the request proves nothing: the words then decide alone.
+_FIGHT = re.compile(r"\bfighting[ -]?games?\b|\bstreet ?fighter\b|\bmortal ?[kc]ombat\b|\btekken\b|משחקי? (?:ה)?מכות|מורטל קומב[אט]|סטריט ?פייטר|لعبة قتال"
+                    r"|משחקי? (?:ה)?(?:לחימה|קרבות)(?=\s*(?:$|[.,!?:;\n]|מלא(?!\w))|\s+(?:עם|בין|כמו|שבו|של|אחד על אחד)(?!\w).*לוחמ)")
 _WEAK = re.compile(r'קרב|מכות|לחימה')
 _DUEL = re.compile(r'אחד על אחד|אחד נגד אחד')
-_NOT = re.compile(r"(?:\bnot an?|\bno|לא|בלי|ולא)\s*$")
-
-
-_NUMBERS = {'שני': 2, 'שתי': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4, 'חמישה': 5, 'חמש': 5, 'שישה': 6, 'שש': 6, 'שבעה': 7, 'שבע': 7, 'שמונה': 8, 'תשעה': 9, 'תשע': 9, 'עשרה': 10, 'עשר': 10,
-            'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11, 'twelve': 12}
-_COUNT = re.compile(r'(?<![\w.])(\d{1,3}|' + '|'.join(sorted(_NUMBERS, key=len, reverse=True)) + r")\s+(?:different |שונים )?(?:fighters|characters|לוחמים|לוחמות|דמויות|مقاتلين)")
+_NOT = re.compile(r"(?<!\w)[ושכ]?(?:לא|אל|בלי|ללא|אין|אי אפשר|במקום)(?!\w)(?! רק(?!\w))|\b(?:no|not|never|without|instead of|don'?t|doesn'?t|cannot|can'?t)\b(?! (?:only|just)\b)|(?<!\w)(?:لا|ليس|بدون)(?!\w)")
+_CLAUSE = re.compile(r"[.,!?;:\n]|(?<!\w)(?:אלא|אבל)(?!\w)|\bbut\b")
 _ONE = re.compile(r'(?:גיבור|גיבורה|לוחם|לוחמת) (?:אחד|אחת)(?! (?:על|נגד) )|\b(?:one|a single|only one) (?:hero|fighter)\b|(?:مقاتل|بطل) واحد')
-_CHOOSE = re.compile(r'בחיר|לבחור|בוחר|\b(?:choose|pick|select)\b|اختيار|اختر')
+_CHOOSE = re.compile(r'בחיר|לבחור|בוחר|\b(?:choos|choice|pick|select)\w*|اختيار|اختر')
+
+_UNITS = {'אחד': 1, 'אחת': 1, 'שני': 2, 'שתי': 2, 'שנים': 2, 'שניים': 2, 'שתים': 2, 'שתיים': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4, 'חמישה': 5, 'חמש': 5, 'שישה': 6, 'שש': 6,
+          'שבעה': 7, 'שבע': 7, 'שמונה': 8, 'תשעה': 9, 'תשע': 9}
+_NUMBERS = {**{w: n for w, n in _UNITS.items() if n > 1}, **{f'{w} {ten}': n + 10 for w, n in _UNITS.items() for ten in ('עשר', 'עשרה')}, 'עשרה': 10, 'עשר': 10, 'עשרים': 20,
+            'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11, 'twelve': 12, 'sixteen': 16, 'twenty': 20}
+_N = r'(?<![\w.])(?<!\d-)(\d{1,3}|' + '|'.join(sorted(_NUMBERS, key=len, reverse=True)) + r')(?![\w.]*\d)'
+_WHO = r'(?:fighters|characters|warriors|לוחמים|לוחמות|דמויות|مقاتلين)'
+_WHO_CHOSEN = r'(?:fighters|characters|warriors|heroes|players|לוחמים|לוחמות|דמויות|שחקנים|גיבורים|مقاتلين)'          # beside "to choose from" a player is a fighter; alone, "2 players" are people
+_COUNT = re.compile(_N + r'\s+(?:[a-z]+(?<!s)\s+)?' + _WHO + r'(?!\w)')
+# The number is the number to choose from only where the words say so next to it.
+_TO_CHOOSE = (re.compile(_N + r'\s+(?:[a-z]+(?<!s)\s+)?' + _WHO_CHOSEN + r'\s+(?:שונים |שונות |different )?(?:לבחירה|לבחור|שאפשר לבחור|to choose|to pick|to select|للاختيار)'),
+              re.compile(r'\b(?:choos|choice|pick|select)\w*\s+(?:\w+\s+){0,3}?(?:from|between|among|of)\s+(?:(?:the|all|about|a roster of|a list of)\s+)?' + _N + r'\s+(?:[a-z]+(?<!s)\s+)?' + _WHO_CHOSEN + r'\b'),
+              re.compile(r'(?:בחיר\w*|לבחור|בוחר\w*)\s+(?:\w+\s+){0,3}?(?:מתוך|מבין|בין|מ-?)\s*' + _N + r'(?:\s+' + _WHO_CHOSEN + r'(?!\w)|\s*(?:$|[.,!?;\n]))'))
+_AT_ONCE = re.compile(r'\b(?:each|every|per|team|at once|at a time)\b|(?<!\w)בכל(?!\w)|קבוצ|בו זמנית')
+
+
+def _plain(text: str | None) -> str:
+    return re.sub(r'\s+', ' ', (text or '').replace('’', "'").lower()).strip()
+
+
+def _negated(t: str, at: int) -> bool:
+    """True when a "not" stands before this place in its own clause ("I don't want a fighting game"); one after it, or in another clause, is about something else."""
+    start = max((m.end() for m in _CLAUSE.finditer(t, 0, at)), default=0)
+    return bool(_NOT.search(t, start, at))
+
+
+def _clause(t: str, at: int) -> str:
+    start = max((m.end() for m in _CLAUSE.finditer(t, 0, at)), default=0)
+    end = _CLAUSE.search(t, at)
+    return t[start:end.start() if end else len(t)]
+
+
+def _value(word: str) -> int:
+    return int(word) if word.isdigit() else _NUMBERS[word]
+
+
+def to_choose_from(text: str | None) -> int | None:
+    """The number written right beside "to choose from" ("10 לוחמים לבחירה", "choose from 12 characters"), 2 or more; None without one, or when two different ones are written."""
+    t = _plain(text)
+    found = {_value(m[1]) for rx in _TO_CHOOSE for m in rx.finditer(t) if not _negated(t, m.start())} - {0, 1}
+    return found.pop() if len(found) == 1 else None
 
 
 def fighters_asked(text: str | None) -> int | None:
-    """How many fighters the customer wrote ("4 fighters", "ארבעה לוחמים"), 2 or more; None when no number is written. The number of the customer decides, also 2 or 4."""
-    m = _COUNT.search((text or '').lower())
-    n = None if m is None else int(m[1]) if m[1].isdigit() else _NUMBERS[m[1]]
-    return n if n is not None and n >= 2 else None
+    """How many fighters the customer wrote, by the words alone: the number to choose from, else the one number of fighters in the request. None when it is not clear: a 2 alone is what every fight
+    has ("two fighters face off"), a number "in each match" or "per team" is not the roster, and two different numbers do not say which. None means at least ROSTER_MIN, never a guess."""
+    t = _plain(text)
+    n = to_choose_from(t)
+    if n is not None:
+        return n
+    found = {_value(m[1]) for m in _COUNT.finditer(t) if not _negated(t, m.start()) and not _AT_ONCE.search(_clause(t, m.start()))} - {0, 1, 2}
+    return found.pop() if len(found) == 1 else None
 
 
 def is_fight(text: str | None) -> bool:
-    """True when the request plainly asks for a one-on-one fighting game. A keyword rule on purpose narrow (a space battle, a war of tanks and a football match are not one): what follows costs
-    many clips. A phrase right after "not" does not count."""
-    t = (text or '').lower()
-    if _ONE.search(t) and not _CHOOSE.search(t) and fighters_asked(t) is None:
-        return False                                              # one hero and nobody to choose: the game it always was
-    if any(not _NOT.search(t[max(0, m.start() - 8):m.start()]) for m in _FIGHT.finditer(t)):
+    """True when the request plainly asks for a fighting game whose fighter can be chosen. In doubt it is False, and the build is exactly the one it always was."""
+    t = _plain(text)
+    chosen = [_negated(t, m.start()) for m in _CHOOSE.finditer(t)]
+    if chosen and all(chosen):
+        return False                                              # "without character selection"
+    if _ONE.search(t) and not chosen and fighters_asked(t) is None:
+        return False                                              # one hero and nobody to choose
+    if any(not _negated(t, m.start()) for m in _FIGHT.finditer(t)):
         return True
-    return bool(_WEAK.search(t) and _DUEL.search(t) and 'לוחמ' in t)
+    return any(not _negated(t, m.start()) for m in _WEAK.finditer(t)) and bool(_DUEL.search(t)) and 'לוחמ' in t
+
+
+def choice(text: str | None, answer=None) -> dict:
+    """What this request, one that is_fight, is built as: {'roster', 'fighters': the number the customer wrote or None, 'basis': 'model' | 'words', 'quote'}. `answer`: the model's "fighting_game",
+    {"roster", "fighters", "quote"}. It counts only with a quote that is in the request word for word; a number must be written in the quote too. The number the words find right beside "to choose
+    from" is certain: the model can neither change it nor say that nobody chooses."""
+    t, sure = _plain(text), to_choose_from(text)
+    by_words = {'roster': True, 'fighters': fighters_asked(text), 'basis': 'words', 'quote': None}
+    if not isinstance(answer, dict) or not isinstance(answer.get('roster'), bool):
+        return by_words
+    quote = _plain(answer.get('quote')) if isinstance(answer.get('quote'), str) else ''
+    proven = len(quote) >= 5 and quote in t
+    if not answer['roster']:
+        return {'roster': False, 'fighters': None, 'basis': 'model', 'quote': quote[:200]} if proven and sure is None else by_words
+    n = answer.get('fighters')
+    if sure is not None:
+        return dict(by_words, fighters=sure)
+    if n is None:
+        return {'roster': True, 'fighters': None, 'basis': 'model', 'quote': None}
+    if type(n) is int and n >= 2 and proven and n in {_value(m[1]) for m in re.finditer(_N, quote)}:
+        return {'roster': True, 'fighters': n, 'basis': 'model', 'quote': quote[:200]}
+    return by_words
 
 
 def fight_motions(count: int | None = None) -> tuple:
@@ -93,6 +162,14 @@ def _order(role: str) -> tuple:
 def roster_of(rows) -> list:
     """The fighters of a game, in order, from its art rows ([{'role', 'kind'}]): fighter-<n>, and 'hero' when it is the cartoon of the customer's photo."""
     return sorted({r['role'] for r in rows or () if isinstance(r, dict) and r.get('kind') in FIGHTER_KINDS and (is_fighter(r.get('role')) or r.get('role') == 'hero')}, key=_order)
+
+
+def on_screen(rows, pictured) -> dict:
+    """{'roster': the fighters the player can choose, 'roster_gone': the ones whose picture did not come (only when there are any)}. The game's code names every fighter, so the page says which of
+    them the kit leaves out: a card with no picture is not a fighter anybody can choose. A later round that gets the picture brings the fighter back."""
+    everybody = roster_of(rows)
+    gone = [r for r in everybody if r not in pictured]
+    return {'roster': [r for r in everybody if r not in gone], **({'roster_gone': gone} if gone else {})}
 
 
 def _bounds(count: int | None) -> tuple:
@@ -189,12 +266,20 @@ def summary(art) -> dict:
     rep, motions = art.report, fight_motions()
     why = {(x.get('role'), x.get('motion')): x.get('reason') for x in (rep.get('video') or {}).get('not_asked', []) if 'role' in x}
     why.update({(x.get('role'), x.get('motion')): x.get('reason') for x in rep.get('motions_failed', [])})
-    fighters = {}
+    fighters, rows = {}, {r.get('role'): r for r in rep.get('roles') or ()}
+    gone = on_screen(rep.get('roles'), pictured(art)).get('roster_gone', [])
     for role in roster_of(rep.get('roles')):
+        if role in gone:                                 # no picture, so no clip was asked: the reason is the picture's
+            why.update({(role, m): f'no picture of this fighter: {rows[role].get("reason") or "no reason was recorded"}' for m in motions})
         has = [m for m in motions if m in art.motions.get(role, {})]
         fighters[role] = {'has': has, 'missing': {m: str(why.get((role, m)) or 'not made: no reason was recorded')[:200] for m in motions if m not in has}}
     counts = [len(f['has']) for f in fighters.values()]
-    return {'motions': list(motions), 'fighters': fighters, 'least': min(counts, default=0), 'most': max(counts, default=0)}
+    return {'motions': list(motions), 'fighters': fighters, 'least': min(counts, default=0), 'most': max(counts, default=0), 'not_offered': gone}
+
+
+def pictured(art) -> set:
+    """The roles that have a picture: the sprites that came back, and 'hero' when the cartoon of the customer's photo was made."""
+    return set(art.sprites) | ({'hero'} if art.hero else set())
 
 
 def sentence(art) -> str:
@@ -208,13 +293,19 @@ def sentence(art) -> str:
 
 
 # ---- what the model is told --------------------------------------------------------------------------------------------------------------------------------
-def note(hero_given: bool, count: int | None = None) -> dict:
-    """The part of the sprite note a fighting game gets (and only it)."""
+def note(hero_given: bool, count: int | None = None, *, open_question: bool = False) -> dict:
+    """The part of the sprite note a fighting game gets (and only it). `open_question`: no answer of the model was accepted yet, so it is asked what the customer wrote (`choice`)."""
     motions, (least, most) = fight_motions(), _bounds(count)
     how_many = f'at least {least} fighters (at most {most}, only when the customer asks for more)' if least != most else f'exactly {least} fighters, the number the customer asked for' if count == least else f'exactly {least} fighters (the customer asked for {count}; {least} is the most a game can have)'
     states = ' | '.join(f'"{m}"' for m in motions)
     named = (f'g.hero(), the cartoon of the customer, is one fighter: its role is "hero". Name the other fighters fighter-1 to fighter-{least - 1}' if hero_given else f'Name them fighter-1 to fighter-{least}')
+    ask = {'read_the_request_first': (
+        'Add "fighting_game" to your JSON: {"roster": true, "fighters": <number or null>, "quote": "<the words of the customer_request that say the number, copied exactly>"}. "fighters" is how many fighters the '
+        'customer wants to CHOOSE FROM; not how many fight at once ("two fighters in each match"), not a number of players, stages or rounds; null (and quote null) when the request does not say. When it is a number, '
+        f'the game has exactly that many fighters, at most {ROSTER_MAX}, whatever the number below. If the customer really asks for ANOTHER kind of game, or for a game where no fighter is chosen, answer '
+        '{"roster": false, "fighters": null, "quote": "<the exact words that say so>"}, ignore everything else under fighting_game, follow if_not_a_fighting_game, and build the game the customer asked for.')} if open_question else {}
     return {
+        **ask,
         'rule': (f'THIS IS A FIGHTING GAME WITH A ROSTER of {how_many}. {named}, every one of kind "hero", each a clearly different person: '
                  'another body, face, outfit, colours and way of fighting. No other sprite is of kind hero, enemy or boss, and there are no poses. The player chooses one; the others are the opponents, one fight after '
                  'another, and the last one in your list is the champion: list them from the easiest to the hardest.'),
