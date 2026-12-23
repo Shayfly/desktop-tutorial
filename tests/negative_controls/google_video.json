@@ -715,6 +715,23 @@
     "test_the_worker_host_writes_the_video_flag_and_its_provider_once_and_an_operator_value_wins",
     "test_with_what_the_host_writes_the_owners_game_gets_a_video_studio"
    ]
+  },
+  {
+   "id": "GV40",
+   "what": "the nightly self-test buys clips on the owner account: the video studio ignores the quote that says nightly",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": " and not _review_is_nightly(request)\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_nightly_self_test_buys_no_clip_on_the_owners_account"
+   ],
+   "expect_failed": [
+    "test_the_nightly_self_test_buys_no_clip_on_the_owners_account"
+   ]
   }
  ]
 }

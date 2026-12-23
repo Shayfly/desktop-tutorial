@@ -428,13 +428,17 @@ def test_the_flag_has_two_values_and_only_the_owner_gets_it():
         GV.video_enabled('usr_other', {'OMNI_GAME_VIDEO': 'all'})
 
 
-def worker(monkeypatch, env):
+OWNER_BUILD = dict(GAME, economics_quote={'components': {'model_usd': '1.00'}})             # an ordinary build's admission quote
+NIGHTLY = dict(GAME, economics_quote={'components': {'model_usd': '1.00', 'nightly_selftest': True}})   # golden-rehearsal.yml's game kind
+
+
+def worker(monkeypatch, env, request=OWNER_BUILD):
     """The real game branch of the worker (worker_engine); returns what the builder got."""
     from omni_prod import investor_app
     monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=MemoryArtifactStore()))), raising=False)
     for k, v in {'GEMINI_API_KEY': KEY, 'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner', **env}.items():
         monkeypatch.setenv(k, v)
-    return worker_engine(monkeypatch, GAME, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]
+    return worker_engine(monkeypatch, request, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]
 
 
 def test_with_the_flag_off_the_build_is_mains(monkeypatch):
@@ -492,8 +496,23 @@ def host_env(monkeypatch):
 
 def test_with_what_the_host_writes_the_owners_game_gets_a_video_studio(monkeypatch):
     env = host_env(monkeypatch)
-    plan = worker_engine(monkeypatch, GAME, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
+    plan = worker_engine(monkeypatch, OWNER_BUILD, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
     assert isinstance(plan.video.provider, V.GoogleVideoProvider) and plan.video.provider.journal.cap_usd == Decimal('20')
+
+
+@pytest.mark.parametrize('request_', [NIGHTLY, GAME, dict(GAME, economics_quote={'components': {}}), dict(GAME, economics_quote='unreadable')],
+                         ids=['nightly', 'no_quote', 'empty_quote', 'unreadable_quote'])
+def test_the_nightly_self_test_buys_no_clip_on_the_owners_account(monkeypatch, request_):
+    """The self-test runs a game on the owner's account every night, in the host's own environment: no studio, no video journal, no clip.
+    A quote that is missing or cannot be read counts as nightly. Everything else is main's build."""
+    env, opened, journals = host_env(monkeypatch), [], []
+    monkeypatch.setattr(GV, 'open_studio', lambda *a, **k: opened.append('studio'))
+    monkeypatch.setattr(GV, 'budget_journal', lambda *a, **k: opened.append('journal'))
+    monkeypatch.setattr('omni_prod.providers.image_provider.CappedJournal', lambda *a, **k: journals.append(CappedJournal(*a, **k)) or journals[-1])
+    assert GV.video_enabled(OWNER, env) is True                                                  # the flag IS on for this account
+    plan = worker_engine(monkeypatch, request_, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
+    assert plan.video is None and opened == []
+    assert (journals[-1].prefix, journals[-1].cap) == (GA.art_prefix('b1'), GA.MAX_IMAGES) and GA.build_cap(SimpleNamespace(journal=journals[-1])) == GA.MAX_BUILD_USD
 
 
 def test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video(monkeypatch):

@@ -2228,7 +2228,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         photos, art_plan = [], None
         from . import game_studio_art as GA
         from . import game_video as GV
-        with_video = GV.video_enabled(request.get('user_id'))         # OMNI_GAME_VIDEO=owner and the owner's account; off (the default): nothing below changes
+        # OMNI_GAME_VIDEO=owner, the owner's account, and not the nightly self-test (it runs a game on that account every night: a missing
+        # or unreadable quote counts as nightly). Off (the default) or nightly: nothing below changes
+        with_video = GV.video_enabled(request.get('user_id')) and not _review_is_nightly(request)
         if with_video and not GA.art_enabled(request.get('user_id')):
             raise RuntimeError('OMNI_GAME_VIDEO=owner needs OMNI_GAME_FREE_ART=owner: a clip starts from a drawn picture')
         if GA.art_enabled(request.get('user_id')):
