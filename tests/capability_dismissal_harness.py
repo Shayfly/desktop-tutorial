@@ -89,7 +89,7 @@ class Harness(ExitStack):
         turn = sup_factory().turn(project_id=project, account_id='usr_1', message=text, lang=lang)
         for _ in range(10):
             row = self.repo.latest(project)
-            if row is not None and row.complete:
+            if row is not None and (row.complete or [q.id for q in turn.questions] == ['unavailable']):      # or it asks what to do with what cannot be built yet (#753)
                 return turn
             ids = [q.id for q in turn.questions] or [q['id'] for q in d.missing(row.brief)['pending']]
             turn = sup_factory().turn(project_id=project, account_id='usr_1', lang=lang,
