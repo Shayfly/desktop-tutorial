@@ -433,7 +433,7 @@ def test_a_step_that_raises_leaves_the_build_going_and_what_came_back(monkeypatc
     from types import SimpleNamespace
     art = art_of(('pilot', 'hero'), stages=0)
     art.motions['pilot'] = {'walk': {'path': 'x'}}
-    state = SimpleNamespace(art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=())
+    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=())
     monkeypatch.setattr(B.GM, 'draw_videos', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('pool broke')))
     B._ensure_videos(state)
     assert 'RuntimeError: pool broke' in art.report['video']['error'] and art.motions['pilot'] == {'walk': {'path': 'x'}}
@@ -738,7 +738,7 @@ def test_the_builders_video_step_counts_the_customers_pictures_and_hands_over_th
     art = art_of(('pilot', 'hero'), stages=0)
     photo = io.BytesIO()
     Image.new('RGB', (900, 900), (120, 90, 60)).save(photo, format='JPEG')
-    state = SimpleNamespace(art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=((photo.getvalue(), 'image/jpeg', 'me'),))
+    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=((photo.getvalue(), 'image/jpeg', 'me'),))
     ticks = []
     B._ensure_videos(state, lambda: ticks.append(1))
     assert seen['held_chars'] == B._photo_chars(state) > 1_000 and seen['progress'] is not None
