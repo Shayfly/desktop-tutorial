@@ -309,6 +309,18 @@ class QuarantineSafetyTests(unittest.TestCase):
         self.assertFalse(r.passed)
         self.assertEqual(ex.quarantined, [])
 
+    def test_a_released_finding_stays_released_until_its_node_changes(self):
+        ex, _ = self._review()
+        ex._max_reviews = 20
+        spec = type('S', (), {'title': '', 'summary': '', 'requirements': (), 'acceptance': ()})()
+        same = {'index.html': GOOD_PAGE.replace(' dir="rtl"', '')}
+        passed = [ex.execute(repository=same, spec=spec).passed for _ in range(7)]
+        self.assertEqual(passed, [False, False, True, True, True, True, True])       # it was blocked again in rounds 4, 5 and 7
+        self.assertEqual((len(ex.quarantined), ex.gate_waste_rounds), (1, 2))         # one release, counted once
+        self.assertTrue(all(any(f.get('quarantined') for f in r['findings']) for r in ex.reviews[2:]))      # and said in every round
+        changed = {'index.html': GOOD_PAGE.replace(' dir="rtl"', ' class="a"')}
+        self.assertFalse(ex.execute(repository=changed, spec=spec).passed)            # another node: a finding of its own
+
     def test_critical_quarantine_is_flagged_and_waste_is_measured(self):
         ex, gw = self._review()
         spec = type('S', (), {'title': '', 'summary': '', 'requirements': (), 'acceptance': ()})()

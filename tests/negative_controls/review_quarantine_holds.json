@@ -1,0 +1,48 @@
+{
+ "pr": "review-quarantine-holds",
+ "sha256": [
+  "tests/test_gate_mutations_20261110.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "A released finding is forgotten and blocks again: main before this change.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "(f.get('severity') == 'blocking' or f.get('quarantined'))}",
+     "new": "f.get('severity') == 'blocking'}"
+    }
+   ],
+   "targets": [
+    "tests/test_gate_mutations_20261110.py"
+   ],
+   "expect_failed": [
+    "test_a_released_finding_stays_released_until_its_node_changes"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "The release holds after the node changed.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "            return {(f['skill'], f['problem'], f.get('anchor')) for f in",
+     "new": "            return {(f['skill'], f['problem'], 'x') for f in"
+    },
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "            key = (f['skill'], f['problem'], f.get('anchor'))\n            if",
+     "new": "            key = (f['skill'], f['problem'], 'x')\n            if"
+    }
+   ],
+   "targets": [
+    "tests/test_gate_mutations_20261110.py"
+   ],
+   "expect_failed": [
+    "test_changed_node_is_a_product_bug_not_quarantined",
+    "test_a_released_finding_stays_released_until_its_node_changes"
+   ]
+  }
+ ]
+}

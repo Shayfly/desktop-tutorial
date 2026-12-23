@@ -129,7 +129,9 @@ class ProductReviewExecutor:
             return static
         def blocking_static(review):
             return {(f['skill'], f['problem'], f.get('anchor')) for f in review.get('findings', ())
-                    if f.get('source') == 'static' and f.get('severity') == 'blocking' and f.get('anchor')}
+                    if f.get('source') == 'static' and f.get('anchor')
+                    # a finding already released was stored as advisory: it still counts, or it would block again next round
+                    and (f.get('severity') == 'blocking' or f.get('quarantined'))}
         repeated = blocking_static(self.reviews[-1]) & blocking_static(self.reviews[-2])
         out = []
         for f in static:
