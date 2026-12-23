@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "03a6053febfb9c28f5d5089e0f112373546a2e292dd4fc59c421711acbdd8144",
+ "reason": "One line rewritten: _ensure_videos gains the optional argument collect_only, None for every existing caller.",
+ "pr": "continue-save-point-1-collect-paid-video",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: signed only after a separate reviewer has checked the change and this declaration"
+}
