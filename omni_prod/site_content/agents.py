@@ -1005,7 +1005,8 @@ class ContentSiteGenerator:
         fallback to the library's look)."""
         from . import page_developer as PD
         developer, crew = self.developer, self.core.site_report.setdefault('crew', {})
-        evidence = crew['design'] = {'schema': PD.SCHEMA, 'groups': PD.present(site.every)}
+        evidence = crew['design'] = {'schema': PD.SCHEMA, 'groups': PD.present(site.every),
+                                     'bound': {'calls': PD.MAX_CALLS, 'cost_usd': str(developer.max_cost_usd)}}
         try:
             design = developer.style(self._design_payload(site, sheet, route, brief))
         except SiteContentInvalid as exc:
@@ -1309,6 +1310,10 @@ class ContentSiteRepairer:
             self.trace.append({'declined': 'platform_render_defect', 'why': str(exc)[:1500]})
             raise RepairDeclined('platform_render_defect', str(exc), paid_call=paid()) from exc
         except SiteContentInvalid as exc:
+            ceiling = getattr(exc, 'stop_reason', None)      # the page developer's own ceiling (DesignCeiling): money or calls, never the content
+            if ceiling:
+                self.trace.append({'declined': ceiling, 'why': str(exc)[:1500]})
+                raise RepairDeclined(ceiling, str(exc), paid_call=paid()) from exc
             self.trace.append({'declined': 'site_content_invalid', 'why': str(exc)[:1500], 'problems': exc.problems[:12]})
             raise RepairDeclined('site_content_invalid', str(exc), paid_call=paid()) from exc
         except ModelJSONRejected as exc:                       # a rewrite that is not {"set": {...}} (plain gateway)

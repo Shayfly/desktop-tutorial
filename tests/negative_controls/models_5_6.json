@@ -2,7 +2,8 @@
  "pr": "models-5-6",
  "sha256": [
   "tests/test_models_5_6.py",
-  "tests/test_stage_catalog_check.py"
+  "tests/test_stage_catalog_check.py",
+  "tests/test_site_crew_design.py"
  ],
  "controls": [
   {
@@ -306,8 +307,8 @@
    "mutations": [
     {
      "file": "omni_prod/stage_catalog_check.py",
-     "old": "'WORKER_ENV_OVERRIDES, remove it (the repository catalog is then used) and deploy again')\n        return 1",
-     "new": "'WORKER_ENV_OVERRIDES, remove it (the repository catalog is then used) and deploy again')\n        return 0"
+     "old": "{_remedy(plan)}')\n        return 1",
+     "new": "{_remedy(plan)}')\n        return 0"
     }
    ],
    "targets": [
@@ -376,7 +377,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_review.py",
-     "old": "        begin_repair_round(core.repairer)",
+     "old": "        begin_repair_round(core.repairer, index)",
      "new": "        begin_repair_round(None)"
     }
    ],
@@ -385,6 +386,161 @@
    ],
    "expect_failed": [
     "test_at_most_two_returns"
+   ]
+  },
+  {
+   "id": "N21",
+   "what": "A return gives no round number, so after a restart it starts again at round 1.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "begin_repair_round(core.repairer, index)",
+     "new": "begin_repair_round(core.repairer)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards::test_the_first_return_of_a_restarted_build_follows_the_rounds_done_before_the_restart"
+   ],
+   "expect_failed": [
+    "test_the_first_return_of_a_restarted_build_follows_the_rounds_done_before_the_restart"
+   ]
+  },
+  {
+   "id": "N22",
+   "what": "A missing key is answered with the advice to remove the catalog.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_catalog_check.py",
+     "old": "    if any(n not in entries for n in needed):",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_a_model_without_its_key_fails"
+   ],
+   "expect_failed": [
+    "test_a_model_without_its_key_fails"
+   ]
+  },
+  {
+   "id": "N23",
+   "what": "The owner's page writing is back at 4 USD a build.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "OWNER_MAX_COST_USD = Decimal('8.00')",
+     "new": "OWNER_MAX_COST_USD = Decimal('4.00')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight"
+   ]
+  },
+  {
+   "id": "N24",
+   "what": "Every account gets the 8 USD ceiling.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "return value == 'owner' and pricing.owner_account(account_id)",
+     "new": "return value == 'owner'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_another_account_stays_at_four_dollars",
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_an_operator_list_of_founders_does_not_widen_it"
+   ],
+   "expect_failed": [
+    "test_another_account_stays_at_four_dollars",
+    "test_an_operator_list_of_founders_does_not_widen_it"
+   ]
+  },
+  {
+   "id": "N25",
+   "what": "The install does not hand the owner's ceiling to the page developer.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "PD.OWNER_MAX_COST_USD if owner_ceiling else PD.MAX_COST_USD",
+     "new": "PD.MAX_COST_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight"
+   ]
+  },
+  {
+   "id": "N26",
+   "what": "An unknown value of the ceiling flag is read as off.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in PAGE_WRITER_CEILING_MODES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_off_puts_the_owner_back_on_four_dollars_and_an_unknown_value_raises_for_every_account"
+   ],
+   "expect_failed": [
+    "test_off_puts_the_owner_back_on_four_dollars_and_an_unknown_value_raises_for_every_account"
+   ]
+  },
+  {
+   "id": "N27",
+   "what": "A build stopped by the money ceiling is reported as invalid content.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if isinstance(exc, DesignCeiling): ",
+     "new": "    if False: "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money"
+   ],
+   "expect_failed": [
+    "test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money"
+   ]
+  },
+  {
+   "id": "N28",
+   "what": "A repair stopped by the money ceiling is recorded as refused content.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "ceiling = getattr(exc, 'stop_reason', None) ",
+     "new": "ceiling = None "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_a_repair_stopped_by_the_ceiling_says_so_too"
+   ],
+   "expect_failed": [
+    "test_a_repair_stopped_by_the_ceiling_says_so_too"
+   ]
+  },
+  {
+   "id": "N29",
+   "what": "The customer is told the request is too big, not that the page design reached its spending limit.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "/page developer reached its ceiling of \\$/",
+     "new": "/never written/"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money"
+   ],
+   "expect_failed": [
+    "test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money"
    ]
   }
  ]

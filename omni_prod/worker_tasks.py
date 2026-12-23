@@ -556,6 +556,9 @@ def failure_code(exc: BaseException) -> str:
         return 'model_game_rejected'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
         return 'checkpoint_unusable'
+    from .site_content.page_developer import DesignCeiling
+    if isinstance(exc, DesignCeiling):             # the page developer's own ceiling: money or calls, not the content (a SiteContentInvalid by class)
+        return 'model_budget_exhausted'
     if isinstance(exc, SiteContentInvalid):        # the model's content document, still invalid after its correction
         return 'site_content_invalid'
     if isinstance(exc, SiteRenderDefect):          # the platform's own render (library, fact sheet, contract)
@@ -1365,6 +1368,7 @@ def evaluate_release_gates(*, result, quality, security, rights) -> tuple[bool, 
         out_of_time = getattr(result, 'stop_reason', '') == 'time_budget'
         no_repair_model = getattr(result, 'stop_reason', '') == 'repair_model_unavailable'
         platform_defect = getattr(result, 'stop_reason', '') in ('platform_render_defect', 'unowned_finding')
+        page_ceiling = {'design_cost_ceiling': 'cost', 'design_call_ceiling': 'call'}.get(getattr(result, 'stop_reason', ''))
         content_refused = getattr(result, 'stop_reason', '') == 'site_content_invalid'
         head = (
             f'build did not pass sandbox verification after {getattr(result, "repair_rounds", "?")} repair round(s)'
@@ -1373,7 +1377,9 @@ def evaluate_release_gates(*, result, quality, security, rights) -> tuple[bool, 
             + (' (stopped repairing: the failure is in the platform\'s own page renderer, not in the written content; '
                'no repair model was asked to fix it)' if platform_defect else '')
             + (' (stopped repairing: the repair model\'s rewrite of the copy was refused by the content checks)'
-               if content_refused else ''))
+               if content_refused else '')
+            + (f' (stopped repairing: the page developer reached its {page_ceiling} ceiling for one build; its content was not '
+               'refused)' if page_ceiling else ''))
         # Name what still failed (the UI shows this under technical details): the KEPT version's full list, lowest
         # stage first, and what does not fit is counted, never dropped (bld_cb2d1b90a90f430c98603d14f8afa1a8: the first
         # four items were kept, the fifth -- the ALSO_FAILING line that carried VISUAL, the real blocker -- was cut).
