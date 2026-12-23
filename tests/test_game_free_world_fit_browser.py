@@ -124,3 +124,24 @@ class TheBackgroundOfAWalkingGame(unittest.TestCase):
                     self.assertEqual(page.evaluate(look), [True] * 19, f'the camera walked {walked}')
             finally:
                 b.close()
+
+    def test_the_same_view_comes_back_only_after_twice_the_picture_and_the_edges_meet(self):
+        from playwright.sync_api import sync_playwright
+        calls = """(walked) => { var out = [], m = [1, 0], st = [], c = { save() { st.push(m.slice()); }, restore() { m = st.pop(); }, translate(x) { m[1] += m[0] * x; }, scale(x) { m[0] *= x; },
+            drawImage(im, x, y, w) { var a = m[1] + m[0] * x, b = m[1] + m[0] * (x + w); out.push([a, b]); } };       // where the picture's left and right edge land
+          window.StudioArt.backdrop(c, { W: 400, H: 900, cam: { x: walked } }, { naturalWidth: 1600, naturalHeight: 900 }, { parallax: 1 }); return out; }"""
+        with sync_playwright() as p:
+            b = P._launch(p)
+            try:
+                page = b.new_page()
+                page.set_content('<html><body></body></html>')
+                page.add_script_tag(content=ART_JS)
+                at = {x: page.evaluate(calls, x) for x in (100, 1400, 1700, 3000, 3300, -100)}
+            finally:
+                b.close()
+        self.assertEqual(at[100], [[-100, 1500]])
+        self.assertEqual(at[1400], [[-1400, 200], [1800, 200]])                # the right edge meets the mirror's right edge
+        self.assertEqual(at[1700], [[1500, -100]])                             # one picture on: the mirror, not the same view
+        self.assertEqual(at[3000], [[200, -1400], [200, 1800]])                # and its left edge meets the picture's left edge
+        self.assertEqual(at[3300], at[100])
+        self.assertEqual(at[-100], [[100, -1500], [100, 1700]])                # walking back past the start
