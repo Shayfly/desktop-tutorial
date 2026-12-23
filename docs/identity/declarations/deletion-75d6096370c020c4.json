@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/render.py",
+ "deleted_sha256": "d3651dda86ebe66698a1e799abf19cdceb8bc9c415c7d97185f12e51c37933f5",
+ "reason": "APP_PY, the site's fixed server, answers a byte range for a file the build carries (warehouse 137, S4 of the review of #911): the lines that sent every asset as a 200 with its headers are rewritten in place to send a 206 with Content-Range or a 416 when a Range header asks, and a 200 as before without one (tests/test_site_video_range.py through the real app.py and the preview router; tests/test_hero_video.py, tests/test_site_content_render.py)",
+ "pr": "site-google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}
