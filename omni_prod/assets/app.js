@@ -1360,6 +1360,7 @@ function signOutLocal() {
   $('nameRow').hidden = true; $('authTitle').dataset.i18n = 'signinTitle'; $('authTitle').textContent = t('signinTitle');   // back to sign-in
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
+  voiceDrop(); voiceForget(); $('voiceStatus').hidden = $('voiceNote').hidden = true;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
   $('sbSettings').open = false;
@@ -1631,6 +1632,7 @@ function titleFrom(text) {
 }
 async function selectProject(id) {
   Object.values(S.timers).forEach(clearTimeout); S.timers = {};
+  if (S.lastShownProject !== id) voiceDrop();
   if (S.lastShownProject && S.lastShownProject !== id) {
     const draft = $('chatInput').value;
     const sending = S.inFlight && S.inFlight.project === S.lastShownProject && S.inFlight.text === draft.trim();
@@ -1642,7 +1644,7 @@ async function selectProject(id) {
   S.buildCard = null; S.buildCardKey = '';
   S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
   S.langPicked = false; S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.convLang = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
-  if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
+  if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || voiceDraftFor(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
   $('planPanel').hidden = true; $('progressPanel').hidden = true;
   Object.assign(S, {proposal:null, proposalUndo:null, proposalOpen:null, proposalWindows:null, proposalLoad:null, planRequest:null});
@@ -3058,6 +3060,7 @@ async function sendChat(body, shownText, path) {
       }
     }
     S.chatRetry=null;
+    if (body.message && ((voiceStored() || {}).text || '').trim() === S.inFlight.text) voiceForget();
     // review F5 (2026-11-22): the customer moved to another project while this was in flight -- the reply is that
     // project's, shown when it is opened again; this composer and this view are not touched
     if (S.projectId !== project) { if ((projectDrafts.get(project) || '').trim() === S.inFlight.text) projectDrafts.delete(project); return true; }
@@ -3078,6 +3081,7 @@ async function submitChat(e) {
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
   if (!text && !images) return;
+  voiceDrop();                     // nothing heard late may refill a sent box
   if (!S.projectId) {
     // the first message of a new conversation creates its project, named from the message (the owner, 2026-11-22);
     // the attached images stay attached through the switch to the new project (VE.reset)
@@ -4146,6 +4150,153 @@ async function loadEarlier() {
   } catch (e) { if (stillOn(project)) $('composerMsg').textContent = explain(e); }
   finally { olderBusy = false; if (stillOn(project)) renderChat(); }
 }
+/* ---------- speaking instead of typing (the owner, 2026-12-23) ----------
+   The browser's own recognition: nothing is recorded or sent by this page, and nothing is sent to the conversation by
+   itself. The words go into the box, where they can be edited. Safari on a phone ends a recording by itself after a
+   silence (the person presses again to go on) and may never answer at all, so every session has a bound. */
+Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
+  voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח לאפל (Apple) או לגוגל (Google). אנחנו לא שומרים אותו.',
+  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'זיהוי הדיבור לא זמין. באייפון: ודאו ש-Siri או ההכתבה מופעלים, ופתחו את האתר ב-Safari.',
+  voiceErrSilence:'לא שמעתי כלום. לחצו על המיקרופון ודברו.', voiceErrNoMic:'לא נמצא מיקרופון.', voiceErrNetwork:'זיהוי הדיבור לא התחבר לרשת. נסו שוב.',
+  voiceErrLang:'הדפדפן לא מזהה דיבור בשפה הזאת.', voiceErrStart:'ההקלטה לא התחילה. נסו שוב.', voiceErrNoAnswer:'המיקרופון לא הגיב. נסו שוב, או הקלידו.',
+  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.' });
+Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
+  voicePrivacy:'Your browser does the recognition and may send the audio to Apple or Google. We do not keep it.',
+  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'Speech recognition is not available. On iPhone, check that Siri or Dictation is on and open the site in Safari.',
+  voiceErrSilence:'I did not hear anything. Tap the microphone and speak.', voiceErrNoMic:'No microphone was found.', voiceErrNetwork:'Speech recognition could not reach the network. Try again.',
+  voiceErrLang:'This browser does not recognise speech in this language.', voiceErrStart:'Recording did not start. Try again.', voiceErrNoAnswer:'The microphone did not respond. Try again, or type.',
+  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.' });
+Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
+  voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى Apple أو Google. نحن لا نحتفظ به.',
+  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'التعرّف على الكلام غير متاح. في آيفون: تأكدوا من تشغيل Siri أو الإملاء وافتحوا الموقع في Safari.',
+  voiceErrSilence:'لم أسمع شيئا. اضغطوا على الميكروفون وتحدثوا.', voiceErrNoMic:'لم يتم العثور على ميكروفون.', voiceErrNetwork:'تعذر اتصال التعرّف على الكلام بالشبكة. حاولوا مرة أخرى.',
+  voiceErrLang:'المتصفح لا يتعرّف على الكلام بهذه اللغة.', voiceErrStart:'لم يبدأ التسجيل. حاولوا مرة أخرى.', voiceErrNoAnswer:'الميكروفون لم يستجب. حاولوا مرة أخرى أو اكتبوا.',
+  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.' });
+const VOICE_LANGS = { he: 'he-IL', en: 'en-US', ar: 'ar-SA' };
+const VOICE_ERRORS = { 'not-allowed': 'voiceErrDenied', 'service-not-allowed': 'voiceErrService', 'no-speech': 'voiceErrSilence',
+  'audio-capture': 'voiceErrNoMic', network: 'voiceErrNetwork', 'language-not-supported': 'voiceErrLang' };
+const VOICE_IDLE_MS = 30000;              // no event from the browser for this long: the session is over, and it is said
+const VOICE_DRAFT = '148ai_voice_draft', VOICE_SEEN = '148ai_voice_note';
+let voiceSession = null;                  // the one session whose words may still reach the box
+const voiceApi = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+
+/* A dictated draft outlives a reload (iOS drops background pages): one draft, of one account and one project, kept in
+   this browser until it is sent or deleted. Storage that is blocked costs only that. */
+function voiceStored() {
+  try { return JSON.parse(localStorage.getItem(VOICE_DRAFT)); } catch { return null; }
+}
+function voiceDraftFor(project) {
+  const d = voiceStored();
+  return d && S.me && d.account === S.me.id && d.project === project ? d.text : '';
+}
+function voiceForget() { try { localStorage.removeItem(VOICE_DRAFT); } catch { /* nothing was kept */ } }
+function voiceKeep() {
+  const text = $('chatInput').value;
+  if (!text) { voiceForget(); return; }
+  try { localStorage.setItem(VOICE_DRAFT, JSON.stringify({ account: S.me && S.me.id, project: S.projectId, text })); }
+  catch { /* the box still holds it */ }
+}
+function voiceShow(listening, status) {
+  $('micBtn').setAttribute('aria-pressed', listening ? 'true' : 'false');
+  $('voiceStatus').textContent = status ? t(status) : '';
+  $('voiceStatus').hidden = !status;
+}
+// The button goes back to rest; words still on their way from this session are accepted.
+function voiceEnd(session, status) {
+  clearTimeout(session.timer);
+  session.listening = false;
+  voiceShow(false, status);
+}
+function voiceFail(session, key) {
+  voiceEnd(session);
+  session.failed = true;
+  $('composerMsg').textContent = t(key);
+}
+function voiceStop() {
+  const s = voiceSession;
+  if (!s || !s.listening) return;
+  voiceEnd(s);
+  try { s.rec.stop(); } catch { /* it had already stopped */ }
+}
+// Nothing more from the current session reaches the box.
+function voiceDrop() {
+  const s = voiceSession;
+  if (!s) return;
+  voiceSession = null;
+  voiceEnd(s);
+  try { s.rec.abort(); } catch { /* it had already stopped */ }
+}
+function voiceJoin(base, heard) {
+  return !heard ? base : base && !/\s$/.test(base) ? `${base} ${heard}` : base + heard;
+}
+function voiceWrite(session, results) {
+  let all = '';
+  for (const result of Array.from(results)) {
+    const part = String(result[0].transcript || '').trim();
+    if (!part) continue;
+    // Safari on a phone can repeat what it already said inside the next result
+    if (all && part.startsWith(`${all} `)) all = part;
+    else all = all ? `${all} ${part}` : part;
+  }
+  const heard = all;
+  const text = voiceJoin(session.base, heard);
+  const max = chatLimit();
+  const cut = [...text].length > max;
+  $('chatInput').value = cut ? [...text].slice(0, max).join('') : text;
+  autoGrow(); voiceKeep();
+  if (cut) { voiceStop(); voiceSession = null; $('composerMsg').textContent = t('voiceErrLimit'); }
+}
+function voiceStart() {
+  voiceDrop();
+  const Recognition = voiceApi();
+  $('composerMsg').textContent = '';
+  const session = { base: $('chatInput').value, listening: true, failed: false, timer: 0, rec: null };
+  voiceSession = session;
+  const mine = () => voiceSession === session;
+  const alive = () => {                   // every sign of life restarts the bound
+    clearTimeout(session.timer);
+    if (session.listening) session.timer = setTimeout(() => {
+      if (!mine()) return;
+      voiceFail(session, 'voiceErrNoAnswer'); voiceDrop();
+    }, VOICE_IDLE_MS);
+  };
+  try {
+    const rec = session.rec = new Recognition();
+    rec.lang = VOICE_LANGS[S.lang] || VOICE_LANGS.he;
+    rec.interimResults = true;
+    rec.continuous = false;               // Safari on a phone ends after a silence in any case
+    rec.onstart = () => { if (mine()) alive(); };
+    rec.onresult = event => { if (!mine()) return; alive(); voiceWrite(session, event.results); };
+    rec.onerror = event => {
+      if (!mine() || (event.error === 'aborted' && !session.listening)) return;
+      voiceFail(session, VOICE_ERRORS[event.error] || 'voiceErrOther');
+    };
+    rec.onend = () => { if (mine() && session.listening) voiceEnd(session, 'voiceEnded'); };
+    voiceShow(true, 'voiceListening');
+    alive();
+    rec.start();                          // inside the press: a phone allows the microphone only from a gesture
+  } catch {
+    voiceFail(session, 'voiceErrStart');
+    return;
+  }
+  let seen = false;
+  try { seen = localStorage.getItem(VOICE_SEEN) === '1'; localStorage.setItem(VOICE_SEEN, '1'); } catch { /* shown again */ }
+  if (!seen) $('voiceNote').hidden = false;
+}
+function wireVoice() {
+  $('micBtn').hidden = !voiceApi();
+  $('micBtn').addEventListener('click', () => {
+    if (voiceSession && voiceSession.listening) voiceStop(); else voiceStart();
+  });
+  $('chatInput').addEventListener('input', () => {
+    const kept = voiceStored();
+    voiceDrop();                     // the person's own edit wins
+    if (kept && kept.project === S.projectId) voiceKeep();
+  });
+  // a locked screen or another app: stop listening; the text stays in the box
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') voiceStop(); });
+  window.addEventListener('pagehide', voiceStop);
+}
 function wireWorkspace() {
   const ws = $('workspaceView');
   try { const w = Number(localStorage.getItem('148ai_stage_w')); if (w) setStageWidth(w); } catch { /* default width */ }
@@ -4157,6 +4308,7 @@ function wireWorkspace() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchTyping()) submitChat(e); });
   $('chatInput').addEventListener('focusout', () => setTimeout(syncViewport, 60));
   $('chatInput').addEventListener('input', autoGrow);
+  wireVoice();
   $('chatExpand').addEventListener('click', () => {
     setComposerExpanded(!$('chatForm').classList.contains('composerExpanded'));
   });

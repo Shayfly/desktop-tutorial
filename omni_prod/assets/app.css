@@ -312,6 +312,22 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .composer.composerExpanded #attachBtn{grid-column:2;grid-row:3}
 .composer.composerExpanded #chatExpand{grid-column:3;grid-row:3}
 .composer.composerExpanded #chatSend{grid-column:4;grid-row:3}
+/* speaking instead of typing: the microphone is one more control on the row (hidden where the browser cannot listen) */
+.micBtn{flex-shrink:0;align-self:center}
+.composer #micBtn{min-width:44px;min-height:44px;background:var(--sunk);border:1px solid var(--rule);color:var(--ink)}
+.composer #micBtn[aria-pressed="true"]{background:var(--v-yellow);border-color:var(--v-yellow-line);color:var(--v-dark)}
+.composer.composerExpanded:has(#micBtn:not([hidden])){grid-template-columns:minmax(0,1fr) repeat(4,44px)}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #attachBtn{grid-column:2}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #chatExpand{grid-column:3}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #micBtn{grid-column:4;grid-row:3}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #chatSend{grid-column:5}
+.voiceLine{text-align:center;font-size:.8rem;margin:0 0 .25rem}
+/* four controls beside the text leave a phone one or two words a line: the text takes its own row, the buttons under it */
+@media (max-width:600px){
+.composer:has(#micBtn:not([hidden])):not(.composerExpanded){flex-wrap:wrap}
+.composer:has(#micBtn:not([hidden])):not(.composerExpanded) #chatInput{order:-1;flex:1 1 100%}
+.composer:has(#micBtn:not([hidden])):not(.composerExpanded) #chatSend{margin-inline-start:auto}
+}
 .composerHint{text-align:center;font-size:.78rem;margin:.1rem 0 .5rem}
 .chatCount{text-align:center;font-size:.8rem;margin:0 0 .25rem}
 .chatCount.limit{color:var(--bad,#b3261e);font-weight:600}
@@ -623,7 +639,7 @@ body.signed-out .topbar :focus-visible{outline-color:var(--signal)}
 .workspace[data-pane]>.chat,.workspace[data-pane]>.stage,.workspace[data-pane]>.editor{display:none!important}
 .workspace[data-pane="chat"]>.chat,.workspace[data-pane="preview"]>.stage,.workspace[data-pane="edit"]>.editor,
 .workspace[data-pane="versions"]>.chat{display:flex!important}
-.workspace[data-pane="versions"] .chat>:is(.projectCards,.thread,.attachTray,.composer,.composerHint,#composerMsg),
+.workspace[data-pane="versions"] .chat>:is(.projectCards,.thread,.attachTray,.composer,.voiceLine,.composerHint,#composerMsg),
 .workspace[data-pane="versions"] #ctx .ctxToolbar{display:none!important}
 .workspace[data-pane="versions"] #ctx{display:block;max-height:none;flex:1}
 .workspace[data-pane="versions"] #ctx .panel:not(#versionsPanel){display:none}
