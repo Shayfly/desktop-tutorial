@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/plan_drives_build_pg.json",
+ "deleted_sha256": "987f88a908022a968908ee60d7c1bc75daf2b196af52c8dae5978f3ca07f9722",
+ "reason": "The control NC80 removes the call of codegen_tools.interrupted. The call now passes the version the build goes on from, so the control names the new line. Its test and expected failure are the same.",
+ "pr": "#936",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
