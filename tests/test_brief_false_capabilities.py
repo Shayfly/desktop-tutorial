@@ -31,11 +31,11 @@ class TheBriefsFourForms(unittest.TestCase):
 
     def test_instruction_to_use_development_agents(self):
         for sentence in (AGENT, 'You may use AI agents to create the artwork and animations.',
-                         'Please leverage coding agents.', 'השתמשו בסוכן AI כדי לייצר גרפיקה ואנימציות איכותיות.'):
+                         'Please leverage coding agents.', 'השתמשו בסוכני פיתוח.', 'השתמשו בסוכן AI כדי לייצר גרפיקה ואנימציות איכותיות.'):
             self.assert_nothing_extra(GAME + sentence)
 
     def test_memory_and_screens(self):
-        for sentence in (MEMORY, MAP, 'A level map.', MOBILE, 'Mobile-friendly, with mobile controls.',
+        for sentence in (MEMORY, MAP, 'A level select map.', 'מפת בחירת השלבים.', MOBILE, 'Mobile-friendly, with mobile controls.',
                          'Runs on mobile and desktop browsers.', 'Platform:\nMobile browser'):
             self.assert_nothing_extra(GAME + sentence)
 
@@ -67,12 +67,34 @@ DOUBTFUL = (
     'אני רוצה דפדפן לאנדרואיד', 'Build a mobile browser with an ad blocker', 'A desktop app for my accounting.',
     'Use development tools and build an AI agent that answers customers',
     'An AI agent with efficient memory management.',
+    'website with a world map showing our offices', 'אתר עם מפת העולמות שבהם אנחנו פועלים',
+    'An AI assistant with efficient memory management.', 'עוזר אישי עם ניהול זיכרון יעיל',
+    'An app that works in a mobile browser', 'A mobile-friendly app for my customers', 'אפליקציה שעובדת בדפדפן נייד',
 )
+# in a game request too: the sentence asks for more than our own tools
+DOUBTFUL_IN_A_GAME = (
+    'Use AI agents to create graphics for shop owners.',
+    'Use an AI agent that chats with players to produce game assets.',
+    'Use an AI agent to help players to create graphics.',
+    'Use an AI agent for shop owners and AI models to produce assets.',
+    'השתמשו בסוכן AI שמדבר עם שחקנים כדי לייצר גרפיקה.',
+)
+# outside a game request these are not cut
+NOT_A_GAME = ('Use an AI agent to produce game assets.', 'Please leverage coding agents.',
+              'A studio tool. Use development agents to create high-quality art.')
 
 
 class DoubtfulRequestsAreUntouched(unittest.TestCase):
     def test_reviewed_sentences(self):
         for sentence in DOUBTFUL:
+            self.assertEqual(without_non_requests(sentence), sentence)
+
+    def test_more_than_tools_in_a_game(self):
+        for sentence in DOUBTFUL_IN_A_GAME:
+            self.assertEqual(without_non_requests(GAME + sentence), GAME + sentence)
+
+    def test_instructions_outside_a_game(self):
+        for sentence in NOT_A_GAME:
             self.assertEqual(without_non_requests(sentence), sentence)
 
     def test_a_request_beside_an_instruction(self):
