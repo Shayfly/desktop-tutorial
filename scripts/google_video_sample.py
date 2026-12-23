@@ -93,7 +93,7 @@ VIOLENT = ('hero-combo', 'rival-fall')
 ENDS_ELSEWHERE = ('rival-fall',)         # no last frame: every other clip ends on the picture it began with
 
 
-def earlier_runs(env, urlopen=request.urlopen) -> int:
+def earlier_runs(env, urlopen=request.urlopen, *, workflow=WORKFLOW, paid_step=PAID_STEP) -> int:
     """How many other runs of this workflow reached the paid step. A run that was refused before it (a typing mistake) is not one: GitHub
     says its paid step was skipped. A run GitHub does not describe that clearly counts, and an answer that cannot be read stops the run:
     the owner approved one sample, so "unknown" is not "none"."""
@@ -107,9 +107,9 @@ def earlier_runs(env, urlopen=request.urlopen) -> int:
     def refused_before_paying(run):
         jobs = ask(f'runs/{int(run["id"])}/jobs?filter=all&per_page=100')['jobs']
         return run.get('status') == 'completed' and bool(jobs) and all(
-            job.get('conclusion') == 'skipped' or [s.get('conclusion') for s in job.get('steps') or [] if s.get('name') == PAID_STEP] == ['skipped'] for job in jobs)
+            job.get('conclusion') == 'skipped' or [s.get('conclusion') for s in job.get('steps') or [] if s.get('name') == paid_step] == ['skipped'] for job in jobs)
     try:
-        runs = ask(f'workflows/{WORKFLOW}/runs?per_page=100')['workflow_runs']
+        runs = ask(f'workflows/{workflow}/runs?per_page=100')['workflow_runs']
         return sum(1 for r in runs if str(r['id']) != env['GITHUB_RUN_ID'] and not refused_before_paying(r))
     except Exception as exc:        # noqa: BLE001 -- every way of not knowing ends here
         raise SystemExit(f'REFUSED: the earlier runs could not be read ({type(exc).__name__}); no call was made') from None

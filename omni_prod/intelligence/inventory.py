@@ -237,6 +237,13 @@ INVENTORY: tuple[ModelEntry, ...] = (
                S.CREDENTIAL_PRESENT, S.NOT_CONNECTED, S.UNVERIFIED, (DEPLOY_NOTICE,),
                'commercial music licence terms NOT yet reviewed: blocked until founder review', _NO_SECRETS,
                'no adapter; licence unreviewed', 'none'),
+    ModelEntry('gemini', 'lyria-4', 'lyria-4', 'Google cookbook Get_started_Lyria.ipynb (read 2026-12-22)', 'Lyria', 'music',
+               ('media.music.generate',), ('music_asset',), 'Google interactions (direct music)', 'omni_prod/providers/google_music.py', ('text', 'audio'),
+               LANG_HE_EN, None, None, False, False, False, False, False, False, ('GEMINI_API_KEY',), 'worker',
+               S.CREDENTIAL_PRESENT, S.NOT_CONNECTED, S.UNVERIFIED, (DEPLOY_NOTICE,),
+               'commercial music licence terms NOT yet reviewed: blocked until founder review', _NO_SECRETS,
+               "never called live; $0.10 a piece stands in Google's notebook, the price page was not read (providers/google_music.PRICES, verified=False); "
+               'off unless OMNI_GAME_MUSIC=owner, and then refused until OMNI_GOOGLE_MUSIC_COMMERCIAL_USE=true', 'none'),
 )
 
 # Code paths that can route model calls but are not part of the governed
@@ -260,7 +267,8 @@ GAPS = (
      'note': 'no 3D model in the Google/OpenAI catalogs read 2026-10-11; Replicate models vary by licence: founder decision'},
     {'capability': 'media.sfx.generate', 'state': 'NOT_CONNECTED', 'note': 'no provider selected'},
     {'capability': 'media.music.generate', 'state': 'NOT_CONNECTED',
-     'note': 'provider-independent layer exists (intelligence/media_providers.py); no provider registered, owner decision pending (warehouse 137/153)'},
+     'note': 'adapter written (providers/google_music.py) for games of the owner\'s account (owner decision 2026-12-22), off by default (OMNI_GAME_MUSIC); '
+             'nothing was ever generated, the price is unverified and the licence unreviewed; a song for websites or as a product stays in the warehouse (137/153)'},
     {'capability': 'media.video.generate', 'state': 'NOT_CONNECTED',
      'note': 'adapter written (providers/google_video.py) for games of the owner\'s account (owner decision 2026-12-22), off by default '
              'in code (OMNI_GAME_VIDEO; the worker\'s write-env.sh writes `owner`); clips were generated in the owner\'s sample runs only (2026-12-22), none yet in a build, and the price is unverified; '

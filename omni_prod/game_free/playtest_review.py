@@ -123,7 +123,7 @@ def _cut(text, n=EVIDENCE_CHARS) -> str:
     return text if len(text) <= n else text[:n] + f'...[{len(text) - n} more characters]'
 
 
-def _check(data, names: tuple) -> tuple[dict | None, str]:
+def _check(data, names: tuple, kinds: tuple = KINDS) -> tuple[dict | None, str]:
     """The answer, cleaned, or (None, why) when it is not the shape asked for. An unknown kind, an unknown picture or a missing field is a wrong shape: nothing is
     guessed into a finding."""
     if not isinstance(data, dict):
@@ -137,8 +137,8 @@ def _check(data, names: tuple) -> tuple[dict | None, str]:
         for row in rows[:MAX_FINDINGS]:
             if not isinstance(row, dict) or any(not isinstance(row.get(f), str) or not row.get(f).strip() for f in fields):
                 return None, f'an entry of "{key}" is missing one of {list(fields)}'
-            if row['kind'] not in KINDS:
-                return None, f'"{row["kind"][:40]}" is not one of {list(KINDS)}'
+            if row['kind'] not in kinds:
+                return None, f'"{row["kind"][:40]}" is not one of {list(kinds)}'
             if row['picture'] not in names:
                 return None, f'"{row["picture"][:40]}" is not one of the pictures {list(names)}'
             if key == 'findings' and row['certainty'] not in CERTAINTY:
@@ -180,6 +180,9 @@ def _ledger_cost(gateway, call_id: str) -> tuple[Decimal, str] | None:
 class PlaytestReviewer:
     """One per build (it lives on the free executor), so `spent` is the running total of the whole build, repair rounds included."""
 
+    last_slot = 0                                    # the number of the journal slot taken last: the calls of earlier attempts of this build are in it
+    system, correction = SYSTEM, CORRECTION          # what is asked: picture_returns.ReturnsReviewer asks for more kinds; the model, the cap, the slots and the journal are these
+
     def __init__(self, gateway, *, request_text: str = '', cap: Decimal = REVIEW_CAP_USD, today=None, journal=None, build_id: str = '', time_left=None):
         self.gateway, self.cap, self._today = gateway, Decimal(cap), today
         self.journal, self.build_id, self.time_left = journal, str(build_id or ''), time_left
@@ -207,6 +210,7 @@ class PlaytestReviewer:
                 except SubmissionCapReached:
                     break
                 if not getattr(row, 'preexisting', True):        # a new row: this slot is ours; an old one is a call of an earlier attempt, paid or not
+                    self.last_slot = n
                     return ''
         except Exception as exc:        # noqa: BLE001 -- an unreadable record counts as paid: nothing is sent
             reraise_control(exc)
@@ -254,7 +258,7 @@ class PlaytestReviewer:
         payload = {'customer_request': self.request_text, 'pictures': list(names)}
         user = json.dumps(payload, ensure_ascii=False)
         images = tuple(shots[n] for n in names)
-        record = {'prompt': {'sha256': hashlib.sha256(SYSTEM.encode()).hexdigest()[:16], 'system_chars': len(SYSTEM), 'user': _cut(user)}, 'answers': [], 'calls': []}
+        record = {'prompt': {'sha256': hashlib.sha256(self.system.encode()).hexdigest()[:16], 'system_chars': len(self.system), 'user': _cut(user)}, 'answers': [], 'calls': []}
         why = ''
         for attempt in range(1, MAX_CALLS + 1):
             if not self._affordable():
@@ -268,10 +272,10 @@ class PlaytestReviewer:
             if blocked:
                 record.update(status='STOPPED', reason=blocked[:300])
                 return self._record(record)
-            ask = user if attempt == 1 else user + '\n' + CORRECTION.format(why=why)
+            ask = user if attempt == 1 else user + '\n' + self.correction.format(why=why)
             call_id = ''
             try:
-                kwargs = dict(system=SYSTEM, user=ask, max_tokens=MAX_TOKENS, images=images)
+                kwargs = dict(system=self.system, user=ask, max_tokens=MAX_TOKENS, images=images)
                 if getattr(self.gateway, 'accepts_task_tag', False):
                     kwargs['task'] = TASK
                 if getattr(self.gateway, 'accepts_call_id', False):
@@ -289,12 +293,15 @@ class PlaytestReviewer:
             usage = getattr(self.gateway, 'last_usage', None)
             self._pay(record, attempt, usage, call_id)
             record['answers'].append(_cut(json.dumps(data, ensure_ascii=False, default=str)))
-            clean, why = _check(data, names)
+            clean, why = self._read(data, names)
             if clean is not None:
                 record.update(status='REVIEWED', model=getattr(usage, 'model', None), findings=clean['findings'], not_sure=clean['not_sure'], corrected=attempt > 1)
                 return self._record(record)
         record.update(status='INVALID_ANSWER', reason=_redacted(f'after one correction the answer is still not the shape asked for: {why}')[:300])
         return self._record(record)
+
+    def _read(self, data, names: tuple) -> tuple[dict | None, str]:
+        return _check(data, names)
 
     def _pay(self, record: dict, attempt: int, usage, call_id: str = '') -> None:
         priced = _ledger_cost(self.gateway, call_id)

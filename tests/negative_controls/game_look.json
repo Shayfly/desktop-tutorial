@@ -1,7 +1,7 @@
 {
  "pr": "game-look",
  "sha256": {
-  "tests/test_game_look.py": "2b4ff0c20a106243c51cdb0913cb20dd59bd111b1ac2e2611ca5e7d3f234f990"
+  "tests/test_game_look.py": "91c5ea80a843c77e31a986ccefe161ec031f9f50949fddbab637b3104cc2bd92"
  },
  "controls": [
   {
@@ -16,12 +16,14 @@
    ],
    "targets": [
     "tests/test_game_look.py::test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
    ],
    "expect_failed": [
     "test_a_later_message_takes_back_a_look_and_a_later_wish_brings_one",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[none]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[realistic]"
@@ -77,11 +79,17 @@
    ],
    "targets": [
     "tests/test_game_look.py::test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "tests/test_game_look.py::test_a_persons_request_with_no_word_of_realism_is_as_it_was[football with realistic ball physics]",
+    "tests/test_game_look.py::test_a_persons_request_with_no_word_of_realism_is_as_it_was[realistic physics]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "tests/test_game_look.py::test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ],
    "expect_failed": [
     "test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "test_a_persons_request_with_no_word_of_realism_is_as_it_was[football with realistic ball physics]",
+    "test_a_persons_request_with_no_word_of_realism_is_as_it_was[realistic physics]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[arcade]",
     "test_the_look_is_read_from_real_sentences_in_three_languages[none]"
    ]
@@ -717,13 +725,47 @@
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
-    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+    "test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[CGI]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a film still]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a true likeness]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[exactly like in the photo]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[lifelike]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[live action]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo quality]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo-like]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photographic]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[real-life]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[semi realistic]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[shot on a DSLR]"
    ],
    "targets": [
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-off]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[asked-player]",
     "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-off]",
-    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]"
+    "tests/test_game_look.py::test_a_realistic_description_brings_no_realistic_word_into_a_request_that_carries_the_person[two-looks-none-chosen-player]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[CGI]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a film still]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a true likeness]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[exactly like in the photo]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[lifelike]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[live action]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo quality]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo-like]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photographic]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[real-life]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[semi realistic]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[shot on a DSLR]"
    ]
   },
   {
@@ -868,6 +910,116 @@
    "targets": [
     "tests/test_game_look.py::test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_is_none[arcade-90s]",
     "tests/test_game_look.py::test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_is_none[realistic-3d]"
+   ]
+  },
+  {
+   "id": "GL45",
+   "what": "\"photo quality\" or \"live action\" beside a person adds no cartoon line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "        return any(_NEAR_REALISM.search(t) for t in texts), texts ",
+     "new": "        return False, texts "
+    }
+   ],
+   "expect_failed": [
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[CGI]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a film still]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a true likeness]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[exactly like in the photo]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[lifelike]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[live action]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo quality]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo-like]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photographic]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[real-life]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[semi realistic]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[shot on a DSLR]",
+    "test_the_models_own_hebrew_words_about_the_person_add_the_line"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[CGI]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a film still]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[a true likeness]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[exactly like in the photo]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[lifelike]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[live action]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no less realistic than a photo]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo quality]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photo-like]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[photographic]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[real-life]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[realistic punches]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[semi realistic]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[shot on a DSLR]",
+    "tests/test_game_look.py::test_the_models_own_hebrew_words_about_the_person_add_the_line"
+   ]
+  },
+  {
+   "id": "GL46",
+   "what": "the physics of the ball adds a line to the person's request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "realis(?!\\w*\\s+(?:\\w+\\s+)?physics)",
+     "new": "realis"
+    }
+   ],
+   "expect_failed": [
+    "test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "test_a_persons_request_with_no_word_of_realism_is_as_it_was[football with realistic ball physics]",
+    "test_a_persons_request_with_no_word_of_realism_is_as_it_was[realistic physics]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_request_word_for_word",
+    "tests/test_game_look.py::test_a_persons_request_with_no_word_of_realism_is_as_it_was[football with realistic ball physics]",
+    "tests/test_game_look.py::test_a_persons_request_with_no_word_of_realism_is_as_it_was[realistic physics]"
+   ]
+  },
+  {
+   "id": "GL47",
+   "what": "\"not a cartoon\" beside a person is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "(?:cartoon|comic|anime|drawn|illustrat)",
+     "new": "(?:comic|anime|illustrat)"
+    }
+   ],
+   "expect_failed": [
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[no cartoon look]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not a cartoon]",
+    "tests/test_game_look.py::test_any_word_of_realism_beside_a_person_ends_the_request_with_cartoon_only_and_cuts_nothing[not drawn too big]"
+   ]
+  },
+  {
+   "id": "GL48",
+   "what": "a drawing refused in Hebrew by the model is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look.py",
+     "old": "(?:מצויר|קריקטורה|קומיקס)",
+     "new": "(?:קריקטורה|קומיקס)"
+    }
+   ],
+   "expect_failed": [
+    "test_the_models_own_hebrew_words_about_the_person_add_the_line"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_the_models_own_hebrew_words_about_the_person_add_the_line"
    ]
   }
  ]

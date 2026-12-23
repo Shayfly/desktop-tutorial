@@ -12,8 +12,8 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | Agent | Category | Status | Verifier | Why / evidence | Gap |
 |---|---|---|---|---|---|
 | Executive Orchestrator (`executive_orchestrator`) | management | **IMPLEMENTED** | quality_gate_agent | real-server evidence is stale; code changed since: omni_prod/agent_os/runtime.py, omni_prod/autonomous_core.py, omni_prod/worker_tasks.py |  |
-| Discovery Agent (`discovery_agent`) | management | **IMPLEMENTED** | requirements_traceability | real-server evidence is stale; code changed since: omni_prod/discovery.py |  |
-| Requirements Agent (`requirements_agent`) | management | **IMPLEMENTED** | requirements_traceability | real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py |  |
+| Discovery Agent (`discovery_agent`) | management | **IMPLEMENTED** | behavioral_acceptance_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py |  |
+| Requirements Agent (`requirements_agent`) | management | **IMPLEMENTED** | behavioral_acceptance_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py |  |
 | Intake Agent (`intake_agent`) | management | **UNIT_TESTED** | requirements_agent | unit tests only — tests/test_conversation_os.py |  |
 | Chief Architect (`chief_architect`) | software | **UNIT_TESTED** | quality_gate_agent | unit tests only — tests/test_conversation_os.py |  |
 | Product Planner (`product_planner`) | management | **IMPLEMENTED** | cost_economics_agent | real-server evidence is stale; code changed since: omni_prod/build_cost_plan.py, omni_prod/creator_plan.py |  |
@@ -26,7 +26,7 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | Integration Agent (`integration_agent`) | software | **NOT_IMPLEMENTED** | security_agent | no implementation | no generated-app integration path |
 | Coding Agent (`coding_agent`) | software | **IMPLEMENTED** | code_review_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
 | Code Review Agent (`code_review_agent`) | quality | **IMPLEMENTED** | qa_agent | real-server evidence is stale; code changed since: omni_prod/product_review.py |  |
-| QA Agent (`qa_agent`) | quality | **IMPLEMENTED** | quality_gate_agent | real-server evidence is stale; code changed since: omni_prod/remote_sandbox.py |  |
+| QA Agent (`qa_agent`) | quality | **IMPLEMENTED** | quality_gate_agent | real-server evidence is stale; code changed since: omni_prod/quality_gate.py, omni_prod/remote_sandbox.py |  |
 | Browser Rehearsal Agent (`browser_rehearsal_agent`) | quality | **IMPLEMENTED** | quality_gate_agent | real-server evidence is stale; code changed since: omni_prod/browser_probe.py |  |
 | Behavioral Acceptance Agent (`behavioral_acceptance_agent`) | quality | **IMPLEMENTED** | quality_gate_agent | real-server evidence is stale; code changed since: omni_prod/behavior_acceptance.py |  |
 | Repair Agent (`repair_agent`) | quality | **IMPLEMENTED** | qa_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py |  |
@@ -45,7 +45,7 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | Accessibility Agent (`accessibility_agent`) | quality | **IMPLEMENTED** | qa_agent | model instruction only; no platform check verifies the result | instructions + review only; no automated a11y test |
 | Localization / RTL Agent (`localization_rtl_agent`) | quality | **IMPLEMENTED** | qa_agent | model instruction only; no platform check verifies the result |  |
 | SEO / Web Quality Agent (`seo_web_quality_agent`) | quality | **NOT_IMPLEMENTED** | qa_agent | no implementation | not implemented |
-| Analytics Agent (`analytics_agent`) | platform | **NOT_IMPLEMENTED** | privacy_reviewer | no implementation | not implemented |
+| Analytics Agent (`analytics_agent`) | platform | **NOT_IMPLEMENTED** | compliance_ip_agent | no implementation | not implemented |
 | Product Evolution Agent (`product_evolution_agent`) | software | **IMPLEMENTED** | qa_agent | real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/modification_engine.py |  |
 | Automation Agent (`automation_agent`) | automation | **NOT_IMPLEMENTED** | qa_agent | no implementation | not implemented |
 | Media Orchestrator (`media_orchestrator`) | media | **UNIT_TESTED** | compliance_ip_agent | unit tests only — tests/test_m495_worker_capabilities.py |  |
@@ -58,7 +58,7 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | 2D Game Engineering Agent (`game_engineering_2d_agent`) | games | **NOT_IMPLEMENTED** | game_qa_2d_agent | no implementation | no game pipeline; Phaser is not in the sandbox allowlist |
 | 2D Game QA Agent (`game_qa_2d_agent`) | games | **NOT_IMPLEMENTED** | quality_gate_agent | no implementation | not implemented |
 | Diagnostic Agent (`diagnostic_agent`) | platform | **IMPLEMENTED** | sre_reliability_agent | real-server evidence is stale; code changed since: .github/workflows/worker-diagnostics.yml |  |
-| Support Agent (`support_agent`) | platform | **NOT_IMPLEMENTED** | customer_success | no implementation | not implemented |
+| Support Agent (`support_agent`) | platform | **NOT_IMPLEMENTED** | sre_reliability_agent | no implementation | not implemented |
 | Platform Capability Auditor (`platform_capability_auditor`) | meta | **UNIT_TESTED** | quality_gate_agent | unit tests only — tests/test_agent_os.py |  |
 | Regression Guardian (`regression_guardian`) | meta | **UNIT_TESTED** | quality_gate_agent | unit tests only — tests/test_agent_os.py |  |
 | Golden Path Verifier (`golden_path_verifier`) | meta | **IMPLEMENTED** | quality_gate_agent | real-server evidence is stale; code changed since: .github/workflows/postdeploy-checks.yml, omni_prod/postdeploy_checks.py |  |
