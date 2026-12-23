@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/google_video.json",
+ "deleted_sha256": "84e02e0a48b41c264b27ee7cbf068c730a1a6695295c8e22b17e020221969ec0",
+ "reason": "control GV30 of the sample workflow: its old text followed the clip list as a constant; it now follows the (clips or CLIPS) parameter introduced for the strike-fall mode. Same mutation, same target test.",
+ "pr": "claude/game-video-owner-strike-sample-2",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

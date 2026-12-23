@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/google_video_sample.py",
+ "deleted_sha256": "2817f13c121a0e189149cf5594cc05f1f3a1eb2077e5b0d1c5ff3e0c3c6558ce",
+ "reason": "owner's strike-fall sample choice: the lines that took the clip list, the picture prompt and the page were rewritten to carry a second mode (what=strike-fall); with what=sample (the default) the clips, prompts, cost and page are those of today (tests/test_google_video_strike_fall.py). Paid workflow, main only, hard cap 3 USD, run only by the owner.",
+ "pr": "claude/game-video-owner-strike-sample-2",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
