@@ -442,7 +442,7 @@ class CheckpointWriter:
             record['image_questions'] = [dict(q) for q in getattr(getattr(self.engine, 'core', self.engine),
                                                                   'image_questions', None) or ()]
         if stage == 'code':
-            record['snapshot'] = self._snapshot_ref(payload['repository'])
+            record.update(snapshot=self._snapshot_ref(payload['repository']), draft=bool(payload.get('draft')))
         elif stage != 'spec':
             state = {'loop': loop, 'executors': capture_executors(self.engine),
                      'round_snapshots': [dict(e) for e in self.round_snapshots]}
@@ -563,7 +563,7 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
         return repo
     repo = repository(record['snapshot'], 'repository archive')
     if record['stage'] == 'code':
-        return Loaded(ResumePoint('code', spec, 0, repo), record, {}, [])
+        return Loaded(ResumePoint('code', spec, 0, repo, draft=record.get('draft') is True), record, {}, [])
     state_ref = record['state']
     best = repository(record['best_snapshot'], 'best version archive') if record.get('best_snapshot') else None
     try:

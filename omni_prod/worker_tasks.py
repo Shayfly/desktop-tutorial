@@ -76,7 +76,11 @@ def merge_approved_criteria(spec, criteria: list[dict]):
     spec under platform-owned ids (APPROVED-AC1 ...). The behavioural acceptance
     runner already requires a passing HTTP step for every spec acceptance id,
     so each approved criterion must be exercised; the model may enrich the spec
-    but cannot drop these. Deterministic, no model call."""
+    but cannot drop these. Deterministic, no model call.
+
+    A criterion no HTTP step can prove (contracts.judged_outside_http: the layout, the language) becomes a requirement
+    without an acceptance id: the code must meet it, and the release report says what measured it, or that nothing did."""
+    from .planning.contracts import judged_outside_http
     from .product_spec import ProductSpec
     d = spec.to_dict()
     req_ids = {r['id'] for r in d['requirements']}
@@ -86,6 +90,13 @@ def merge_approved_criteria(spec, criteria: list[dict]):
         if not aid or not text:
             raise ValueError(f'approved acceptance criterion without id/text: {a!r}')
         rid = APPROVED_PREFIX + (str(a.get('covers') or '').strip() or aid)
+        if judged_outside_http(a)[0]:
+            if rid not in req_ids:
+                d['requirements'].append({'id': rid, 'kind': 'quality', 'mandatory': False, 'text': (
+                    f'Customer-approved requirement, the product must meet it: {text}'[:1900] +
+                    ' (No HTTP step can prove it: add none for it.)')})
+                req_ids.add(rid)
+            continue
         if rid not in req_ids:
             d['requirements'].append({'id': rid, 'text': f'Customer-approved requirement: {text}'[:2000],
                                       'kind': 'functional', 'mandatory': True})
@@ -118,12 +129,13 @@ def install_approved_criteria(engine, plan_binding: dict | None) -> bool:
     if not criteria or getattr(engine, 'architect', None) is None:
         return False
     if not isinstance(engine.architect, ApprovedCriteriaArchitect):
-        engine.architect = ApprovedCriteriaArchitect(engine.architect, criteria)
+        # kept on the engine too: later stages wrap the architect again, and the release report must still find what was bound
+        engine.approved_criteria = engine.architect = ApprovedCriteriaArchitect(engine.architect, criteria)
     return True
 
 
 def approved_criteria_evidence(engine) -> dict | None:
-    arch = getattr(engine, 'architect', None)
+    arch = getattr(engine, 'approved_criteria', None)
     if not isinstance(arch, ApprovedCriteriaArchitect):
         return None
     return {'ids': list(arch.approved_ids), 'criteria': list(arch.criteria)}
@@ -539,7 +551,7 @@ def failure_code(exc: BaseException) -> str:
     was reported as the generic worker_exception ("internal error")."""
     from .model_gateway import ModelGatewayError, ProviderQuotaUnavailable
     from .model_policy import ModelPolicyViolation
-    from .agent_os.recorder import PlanViolation
+    from .agent_os.recorder import PlanUnavailable, PlanViolation
     from .attempt_ledger import AttemptLedgerUnavailable
     from .build_control import BuildDeadline
     from .verification_verdict import queue_timeouts
@@ -564,6 +576,8 @@ def failure_code(exc: BaseException) -> str:
         return 'build_timeout'
     if isinstance(exc, AttemptLedgerUnavailable):
         return 'attempt_ledger_unavailable'
+    if isinstance(exc, PlanUnavailable):           # our setting or our database, not a step outside the approved plan
+        return 'worker_exception'
     if isinstance(exc, PlanViolation):
         return 'plan_violation'
     if isinstance(exc, ProviderQuotaUnavailable):
@@ -1664,6 +1678,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                  **({'resume': {'checkpoint': build_checkpoint.label(recorded), 'stage': recorded['stage'],
                                                 'round': recorded.get('round'), 'written_at': recorded.get('written_at'),
                                                 'report_passed': recorded.get('report_passed'),
+                                                'repository': loaded.resume.repository if loaded is not None else None,
                                                 'repository_sha256': (recorded.get('snapshot') or {}).get('sha256')}}
                                     if recorded is not None else {}))
         if loaded is not None and getattr(agent_recorder, 'enforce', False):
@@ -2097,7 +2112,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            **_aborted_review_evidence(engine),
                            'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),
                            'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
-                           'provider_spend_basis': SPEND_BASIS, **memory_evidence},
+                           'provider_spend_basis': SPEND_BASIS, **memory_evidence,
+                           **plan_evidence(agent_recorder)},     # a picture gate stopped it: what the plan did until then
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
         )
@@ -2406,7 +2422,7 @@ def _read_execution_plan(pool, build_id: str) -> dict | None:
 def plan_recorder_arguments(pool, jobs, build_id: str) -> dict:
     """recorder_for's arguments. OMNI_PLAN_DRIVEN off (the default) or another account: the stored plan, recorded only. 'owner'
     and the owner's account: the plan drives the build, and a plan that cannot be read is an error, not a build without one.
-    A bad value of the flag fails the build by name (plan_violation) once it is claimed: raised here, it would leave the
+    A bad value of the flag fails the build by name (PlanUnavailable) once it is claimed: raised here, it would leave the
     build QUEUED with nobody told."""
     from .feature_flags import plan_driven
     from .pricing import OWNER_ACCOUNT_ID, founder_no_build_limit

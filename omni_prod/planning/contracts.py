@@ -126,6 +126,19 @@ def performer_problems(engine) -> list[str]:
     return out
 
 
+# Approved criteria no HTTP step can prove, by the requirement they cover (intake/contract.build writes both): the release row
+# that measures each one, or None when nothing does. Asking for an HTTP step on them buys a step that proves nothing.
+NOT_OVER_HTTP = {'N1': 'language', 'N2': 'visual_layout_desktop_mobile'}
+
+
+def judged_outside_http(criterion: dict) -> tuple[bool, str | None]:
+    """(whether no HTTP step can prove this approved criterion, the release check that measures it or None)."""
+    row = NOT_OVER_HTTP.get(str(criterion.get('covers') or '').strip())
+    if row == 'language':                 # the platform measures direction only; no check reads which language the text is in
+        return True, 'rtl_verification' if 'Hebrew, right-to-left' in str(criterion.get('given_when_then') or '') else None
+    return row is not None, row
+
+
 def spec_problems(spec, approved: list[dict]) -> list[str]:
     """T03's check: the spec is a valid ProductSpec and holds every criterion the customer approved."""
     from ..product_spec import ProductSpec
@@ -134,10 +147,14 @@ def spec_problems(spec, approved: list[dict]) -> list[str]:
     except Exception as exc:
         return [f'the spec is not valid: {type(exc).__name__}: {exc}']
     texts = {a.id: a.text for a in spec.acceptance}
+    held = {r.id: r.text for r in spec.requirements}
     out = []
     for a in approved or []:
         aid = 'APPROVED-' + str(a.get('id') or '').strip()
-        if aid not in texts:
+        if judged_outside_http(a)[0]:         # a requirement of the spec, not a step of the behaviour plan
+            if str(a.get('given_when_then') or '').strip() not in held.get('APPROVED-' + str(a['covers']).strip(), ''):
+                out.append(f'the approved criterion {aid} is not in the spec')
+        elif aid not in texts:
             out.append(f'the approved criterion {aid} is not in the spec')
         elif texts[aid] != str(a.get('given_when_then') or '').strip()[:2000].strip():
             out.append(f'the spec changed the words of the approved criterion {aid}')

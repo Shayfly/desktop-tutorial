@@ -67,11 +67,14 @@ class AgentRuntime:
         self.pool = pool
 
     # ---------------------------------------------------------------- runs
-    def create_run(self, subject_kind: str, subject_id: str, *, budget_usd: Decimal | None = None) -> str:
-        run_id = f'run_{uuid.uuid4().hex[:20]}'
+    def create_run(self, subject_kind: str, subject_id: str, *, budget_usd: Decimal | None = None,
+                   run_id: str | None = None) -> str:
+        """`run_id`: the caller's own id, so that a write whose answer was lost can be sent again and be one run."""
+        run_id = run_id or f'run_{uuid.uuid4().hex[:20]}'
         with self.pool.connection() as conn:
             with conn.transaction():
-                conn.execute('INSERT INTO agent_runs(id, subject_kind, subject_id, budget_usd) VALUES (%s, %s, %s, %s)',
+                conn.execute('INSERT INTO agent_runs(id, subject_kind, subject_id, budget_usd) VALUES (%s, %s, %s, %s) '
+                             'ON CONFLICT (id) DO NOTHING',
                              (run_id, subject_kind, subject_id, budget_usd))
         return run_id
 
@@ -116,14 +119,14 @@ class AgentRuntime:
 
     # --------------------------------------------------------------- tasks
     def add_task(self, run_id: str, agent_key: str, *, skills=(), depends_on=(), budget_usd: Decimal | None = None,
-                 evidence: dict | None = None) -> str:
+                 evidence: dict | None = None, task_id: str | None = None) -> str:
         PermissionEngine.check(agent_key, skills)
-        task_id = f'tsk_{uuid.uuid4().hex[:20]}'
+        task_id = task_id or f'tsk_{uuid.uuid4().hex[:20]}'      # the caller's own id: sent twice, it is one task
         state = 'READY' if not depends_on else 'PENDING'
         with self.pool.connection() as conn:
             with conn.transaction():
                 conn.execute('INSERT INTO agent_tasks(id, run_id, agent_key, skill_keys, state, depends_on, budget_usd, evidence) '
-                             'VALUES (%s, %s, %s, %s::jsonb, %s, %s::jsonb, %s, %s::jsonb)',
+                             'VALUES (%s, %s, %s, %s::jsonb, %s, %s::jsonb, %s, %s::jsonb) ON CONFLICT (id) DO NOTHING',
                              (task_id, run_id, agent_key, json.dumps(list(skills)), state, json.dumps(list(depends_on)),
                               budget_usd, json.dumps(evidence or {}, default=str)))
         return task_id

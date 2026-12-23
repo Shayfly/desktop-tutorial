@@ -11,9 +11,11 @@ build's outcome.
 from __future__ import annotations
 
 import logging
+import time
+import uuid
 from decimal import Decimal
 
-from .runtime import AgentRuntime, RuntimeViolation
+from .runtime import ALLOWED, AgentRuntime, RuntimeViolation
 
 _log = logging.getLogger(__name__)
 
@@ -206,6 +208,17 @@ class PlanViolation(RuntimeError):
     without durable plan state). The build fails closed: error plan_violation."""
 
 
+class PlanUnavailable(PlanViolation):
+    """The flag has an unknown value, or the approved plan could not be read: a fault of the platform, not a step outside the
+    plan the customer approved. The build stops before it pays; the customer is told it is on our side (worker_exception)."""
+
+
+# A write of the plan's record that is lost (a dropped connection) is sent again, after these waits; one that is lost for good
+# never ends a build that was paid for: it waits, in order, for the next write, and the evidence says what is missing.
+WRITE_WAITS = (0.2, 1.0)
+MAX_LOST_IN_A_ROW = 5          # then the database is taken as gone and not asked again until the build ends (10 s a question)
+
+
 class PlanAdmittedExecutor:
     """Outermost executor wrapper of a plan-governed build: no verification run
     starts unless the plan admits it (on_check_start). Keeps `_inner` so the
@@ -270,7 +283,6 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.artifacts: dict[str, str] = {}      # artifact name -> its sha256, fingerprint or id, as produced
         self.code_failures: tuple = ()           # what the code task's own check last failed on
         self.guarded = False                     # the whole chain is wrapped: its report is the verdict, not a link's
-        self.finishing = False
         self.accepted_version: str | None = None  # the last version the whole chain passed
         self.preflight_calls = 0
         self.writer_looks = 0
@@ -280,6 +292,12 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.outside_plan: dict[str, str] = {}
         self.after: dict | None = None           # a return after the product passed: {'repair': task id, 'check': task id}
         self.after_tasks: list[tuple[str, str]] = []     # their (stage, task id) rows
+        self.needs: dict[str, tuple] = {}        # task id -> the task ids it depends on: the state is known without the database
+        self.unwritten: list[dict] = []          # writes the database did not take yet, in order
+        self.writes = 0
+        self.lost_in_a_row = 0
+        self.lost: list[dict] = []               # what will stay missing from the durable record
+        self.stored_spec = None
         self.plan = plan
         self.plan_id = plan_id
         self.acceptance_criteria = list(acceptance_criteria or [])   # approved intake criteria (G3)
@@ -327,11 +345,102 @@ class PlanBoundRecorder(BuildAgentRecorder):
             return out
         self.cost_source = spent_by_task
 
-    def _violation(self, why: str):
+    def _violation(self, why: str, kind=PlanViolation):
         _log.warning('plan violation on %s: %s', self.subject_id, why)
         if self.violation is None:
             self.violation = why
-        raise PlanViolation(why)
+        raise kind(why)
+
+    # ------------------------------------------------- the durable record, when a write of it is lost
+    def _tried(self, fn, *a, **k):
+        """`fn`, again after each wait while the database does not answer. An answer of the runtime (a refusal) is final."""
+        for wait in (*WRITE_WAITS, None):
+            try:
+                return fn(*a, **k)
+            except RuntimeViolation:
+                raise
+            except Exception as exc:
+                if wait is None:
+                    raise
+                _log.warning('agent recorder: %s, again in %s s', exc, wait)
+                time.sleep(wait)
+
+    def _record(self, tid: str, target: str | None = None, *, cost: Decimal = Decimal('0'), evidence: dict | None = None,
+                add: dict | None = None) -> None:
+        """One write of a plan-driven build: a new task (`add`), a new state, or cost and evidence. Raises RuntimeViolation for
+        what the runtime refuses, never for a lost connection. Each write has a number, so one sent twice is written once."""
+        self.writes += 1
+        w = {'tid': tid, 'target': target, 'cost': cost, 'add': add, 'number': self.writes, 'sent': False,
+             'evidence': {**(evidence or {}), 'write': self.writes}}
+        self.unwritten.append(w)
+        if not self._flush():
+            state = self.state.get(tid)                    # the database did not say; the same two rules, from what is known
+            if target is not None and (target not in ALLOWED.get(state, ()) or (target == 'RUNNING' and any(
+                    self.state.get(d) != 'SUCCEEDED' for d in self.needs.get(tid, ())))):
+                self.unwritten.remove(w)
+                raise RuntimeViolation(f'{state} -> {target} is not possible now')
+        if target is not None:
+            self._moved(tid, target)
+
+    def _moved(self, tid: str, target: str) -> None:
+        """What the runtime does to the tasks after this one, known here too."""
+        self.state[tid] = target
+        for t, needs in self.needs.items():
+            if tid not in needs or self.state.get(t) not in ('PENDING', 'READY'):
+                continue
+            if target == 'FAILED':
+                self._moved_down(t)
+            elif target == 'SUCCEEDED' and all(self.state.get(d) == 'SUCCEEDED' for d in needs):
+                self.state[t] = 'READY'
+
+    def _moved_down(self, tid: str) -> None:
+        self.state[tid] = 'BLOCKED'
+        for t, needs in self.needs.items():
+            if tid in needs and self.state.get(t) in ('PENDING', 'READY'):
+                self._moved_down(t)
+
+    def _flush(self) -> bool:
+        """Everything waiting is written, oldest first. False: the database still does not take it."""
+        while self.unwritten:
+            if self.lost_in_a_row >= MAX_LOST_IN_A_ROW:
+                return False
+            w = self.unwritten[0]
+            try:
+                (self._send if self.lost_in_a_row else lambda w: self._tried(self._send, w))(w)
+            except RuntimeViolation:
+                self.unwritten.pop(0)
+                raise
+            except Exception as exc:
+                self.lost_in_a_row += 1
+                w['error'] = type(exc).__name__
+                _log.warning('PLAN_RECORD_NOT_WRITTEN %s: %s', self.subject_id, exc)
+                return False
+            self.unwritten.pop(0)
+            self.lost_in_a_row = 0
+        return True
+
+    def _send(self, w: dict) -> None:
+        if w['add'] is not None:
+            self.rt.add_task(self.run_id, task_id=w['tid'], **w['add'])
+            return
+        if w['sent'] and int((self.rt.get(w['tid'])['evidence'] or {}).get('write') or 0) >= w['number']:
+            return                                          # it was written; only the answer was lost
+        w['sent'] = True
+        if w['target'] is None:
+            self.rt.charge(w['tid'], w['cost'], evidence=w['evidence'])
+        else:
+            self.rt.transition(w['tid'], w['target'], evidence=w['evidence'])
+
+    def _add(self, agent: str, *, depends_on=(), **task) -> str:
+        tid = f'tsk_{uuid.uuid4().hex[:20]}'
+        self.needs[tid], self.state[tid] = tuple(depends_on), 'PENDING' if depends_on else 'READY'
+        self._record(tid, add={'agent_key': agent, 'depends_on': depends_on, **task})
+        return tid
+
+    def unrecorded(self) -> list[dict]:
+        """What the durable record of this build misses, or []."""
+        return self.lost + [{'task': self.plan_task_of.get(w['tid']), 'missing': 'task' if w['add'] else w['target'] or 'cost or evidence',
+                             'cost_usd': str(w['cost']), 'error': w.get('error', 'waits for an earlier write')} for w in self.unwritten]
 
     def raise_if_violated(self) -> None:
         """Sticky: a violation swallowed by a caller (e.g. the QA reviewer turns
@@ -363,7 +472,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
             if delta > 0:
                 over = self._over_plan_cap(stage, spent) if self.owner_limits else {}
                 try:
-                    self.rt.charge(tid, delta, evidence={'charged_task_type': task_type, **over})
+                    self._record(tid, cost=delta, evidence={'charged_task_type': task_type, **over})
                 except RuntimeViolation as exc:
                     self._violation(f'{stage}: {exc}')
                 self.charged[tid] = spent
@@ -379,7 +488,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         from ..planning.contracts import criteria_problems, performer_problems, plan_problems
         from ..planning.graph import ExecutionGraph
         if self.plan_error:
-            self._violation(self.plan_error)
+            self._violation(self.plan_error, PlanUnavailable)
         try:
             graph = ExecutionGraph.from_dict(self.plan)
         except Exception as exc:
@@ -400,13 +509,14 @@ class PlanBoundRecorder(BuildAgentRecorder):
         """A build that continues from a stored spec. One written without the plan (the flag was off then) lacks the approved
         criteria: that build is finished the way it began, recorded only, and says so. Decided before anything is paid for."""
         from ..planning.contracts import spec_problems
+        self.stored_spec = spec
         if self.enforce and spec_problems(spec, self.acceptance_criteria):
             self.stand_down('the build continues from a checkpoint written without the plan')
 
     def stand_down(self, reason: str) -> None:
         """This build's route is not driven by the plan: it is recorded as on every build, and the evidence says why."""
         if self.plan_error:                 # a bad flag value or an unreadable plan is an error on every route
-            self._violation(self.plan_error)
+            self._violation(self.plan_error, PlanUnavailable)
         _log.warning('plan does not drive %s: %s', self.subject_id, reason)
         self.enforce, self.not_driven = False, reason
 
@@ -425,14 +535,13 @@ class PlanBoundRecorder(BuildAgentRecorder):
 
     def _note(self, tid: str | None, evidence: dict) -> None:
         if tid is not None:
-            self._safe(self.rt.charge, tid, Decimal('0'), evidence=evidence)
+            self._safe(self._record, tid, evidence=evidence)
 
     def _step(self, tid: str, target: str, evidence: dict) -> None:
         try:
-            self.rt.transition(tid, target, evidence=evidence)
+            self._record(tid, target, evidence=evidence)
         except RuntimeViolation as exc:
             self._violation(f'{self.plan_task_of.get(tid)} could not become {target}: {exc}')
-        self.state[tid] = target
 
     def on_output(self, stage: str, *, spec=None, repository=None) -> None:
         """The engine produced `stage`'s output: its own check runs now, and only a pass makes the task SUCCEEDED."""
@@ -490,7 +599,11 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.returns.append(entry)
         self._note(self.by_stage['repair'], {'returns': self.returns})
         source = self.by_stage['unit_tests' if self._last_state(self.by_stage['codegen']) == 'SUCCEEDED' else 'codegen']
-        self._safe(self.rt.handoff, source, 'repair_agent', entry)
+        try:
+            self.rt.handoff(source, 'repair_agent', entry)
+        except Exception as exc:                 # the same return is on the repair task's evidence
+            self.lost.append({'task': self.plan_task_of.get(source), 'missing': f'handoff of round {round_index}',
+                              'error': type(exc).__name__})
 
     def on_report(self, report) -> None:
         """One verification run, kept on T05: which version, what failed and on which layer."""
@@ -519,7 +632,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         base = self.by_stage[stage]
         task = next(t for t in self.plan['tasks'] if t['stage'] == stage)
         depends = [self.by_stage['unit_tests']] if stage == 'repair' else [self.by_stage['codegen']]
-        tid = self.rt.add_task(self.run_id, self.agent_of[base], skills=task.get('required_skills') or (), depends_on=depends,
+        tid = self._add(self.agent_of[base], skills=task.get('required_skills') or (), depends_on=depends,
                                evidence={'plan_task': self.plan_task_of[base], 'plan_id': self.plan_id, 'stage': stage,
                                          'again_after': base, 'returned_by': self.plan_task_of[self.by_stage['review']]})
         self.agent_of[tid], self.plan_task_of[tid] = self.agent_of[base], self.plan_task_of[base]
@@ -552,10 +665,9 @@ class PlanBoundRecorder(BuildAgentRecorder):
             return tid
         if st in ('PENDING', 'READY', 'REPAIRING'):
             try:
-                self.rt.transition(tid, 'RUNNING')
+                self._record(tid, 'RUNNING')
             except RuntimeViolation as exc:
                 self._violation(f'{stage} not admitted: {exc}')
-            self.state[tid] = 'RUNNING'
             return tid
         self._violation(f'{stage} not admitted: task is {st}')
 
@@ -564,10 +676,9 @@ class PlanBoundRecorder(BuildAgentRecorder):
         st = self._last_state(tid) if tid else None
         if st == 'RUNNING':
             try:
-                self.rt.transition(tid, 'SUCCEEDED', evidence=evidence)
+                self._record(tid, 'SUCCEEDED', evidence=evidence)
             except RuntimeViolation as exc:
                 self._violation(f'{stage} could not complete: {exc}')
-            self.state[tid] = 'SUCCEEDED'
             self.done[self.agent_of[tid]] = tid
 
     def on_check_start(self, repository: dict | None = None) -> bool | None:
@@ -595,6 +706,13 @@ class PlanBoundRecorder(BuildAgentRecorder):
     def _move(self, tid, target, evidence=None):
         if tid is None:
             return False
+        if self.enforce:
+            try:
+                self._record(tid, target, evidence=evidence)
+            except RuntimeViolation as exc:
+                _log.warning('agent recorder: %s', exc)
+                return self._last_ok(tid, target)
+            return True
         ok = self._safe(self.rt.transition, tid, target, evidence=evidence or {}) is None and self._last_ok(tid, target)
         return ok
 
@@ -611,14 +729,20 @@ class PlanBoundRecorder(BuildAgentRecorder):
             self.prepare()
 
         def go():
-            self.rt.supersede_open_runs(self.subject_kind, self.subject_id)
-            self.run_id = self.rt.create_run(self.subject_kind, self.subject_id, budget_usd=self.budget)
+            if self.enforce:
+                self._tried(self.rt.supersede_open_runs, self.subject_kind, self.subject_id)
+                self.run_id = self._tried(self.rt.create_run, self.subject_kind, self.subject_id, budget_usd=self.budget,
+                                          run_id=f'run_{uuid.uuid4().hex[:20]}')
+            else:
+                self.rt.supersede_open_runs(self.subject_kind, self.subject_id)
+                self.run_id = self.rt.create_run(self.subject_kind, self.subject_id, budget_usd=self.budget)
+            add = self._add if self.enforce else lambda *a, **k: self.rt.add_task(self.run_id, *a, **k)
             ids: dict[str, str] = {}
             from ..planning.graph import ExecutionGraph
             graph = ExecutionGraph.from_dict(self.plan)
             for plan_task_id in graph.order():
                 t = graph.by_id[plan_task_id]
-                tid = self.rt.add_task(self.run_id, t.responsible_agent, skills=t.required_skills,
+                tid = add(t.responsible_agent, skills=t.required_skills,
                                        depends_on=[ids[x] for x in t.dependencies],
                                        budget_usd=t.maximum_authorized_cost_usd * t.max_iterations
                                        if t.maximum_authorized_cost_usd and t.model_task and not self.owner_limits else None,
@@ -632,7 +756,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 if not t.executable:
                     self.rt.transition(tid, 'BLOCKED', evidence={'gap': t.gap or 'no execution engine'})
         self._safe(go)
-        if self.enforce and (self.run_id is None or not self.by_stage):
+        if self.enforce and (self.run_id is None or not self.by_stage or self.unwritten):
             self._violation('the approved plan could not be materialized as durable tasks')
         for stage, note in (('intake', 'approved brief bound to the approval'), ('planning', 'build contract + reserved quote')):
             tid = self.by_stage.get(stage)
@@ -649,9 +773,10 @@ class PlanBoundRecorder(BuildAgentRecorder):
         run with their cost (the same plan budgets); the verification and repair tasks stand where the checkpoint's
         round left them -- REPAIRING after a failed round, SUCCEEDED after a passed one -- with the plan's repair count,
         so the plan admits the next repair round exactly as it would have."""
-        old = self._safe(self.rt.last_superseded_run, self.subject_kind, self.subject_id)
+        ask = (lambda fn, *a: self._tried(fn, *a)) if self.enforce else (lambda fn, *a: fn(*a))
+        old = self._safe(ask, self.rt.last_superseded_run, self.subject_kind, self.subject_id)
         old_tasks, again = {}, {}
-        for t in (self._safe(self.rt.tasks_until, old) or []) if old else []:
+        for t in (self._safe(ask, self.rt.tasks_until, old) or []) if old else []:
             name = (t.get('evidence') or {}).get('plan_task')
             if 'again_after' in (t.get('evidence') or {}):       # a return after the product passed: its cost, not its state
                 again[name] = again.get(name, Decimal('0')) + Decimal(str(t.get('cost_usd') or 0))
@@ -668,13 +793,19 @@ class PlanBoundRecorder(BuildAgentRecorder):
             for k, held in (('rounds', self.rounds), ('returns', self.returns)):
                 if held and self.plan_task_of.get(tid) == self.plan_task_of.get(self.by_stage['unit_tests' if k == 'rounds' else 'repair']):
                     kept[k] = held
+            if self.enforce and 'verification' not in kept:
+                kept.update(self._checked_again(tid, resume, code_accepted))
             return task, {'carried_from': {'run': old, 'task': task['id'] if task else None},
                           'checkpoint': resume.get('checkpoint'), **kept}
 
         def carry_cost(tid, task):
             cost = Decimal(str((task or {}).get('cost_usd') or 0)) + again.get(self.plan_task_of.get(tid), Decimal('0'))
             if task and cost:
-                self._safe(self.rt.charge, tid, cost, evidence={'carried_cost_from_task': task['id']})
+                said = {'carried_cost_from_task': task['id']}
+                if self.enforce:
+                    self._safe(self._record, tid, cost=cost, evidence=said)
+                else:
+                    self._safe(self.rt.charge, tid, cost, evidence=said)
 
         for stage in COVERED_STAGES.get(resume.get('stage'), ()):
             tid = self.by_stage.get(stage)
@@ -729,7 +860,27 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 self.accepted_version = resume['repository_sha256']
         if at is not None:
             return bool(rounds[at].get('code_accepted'))
-        return (evidence('codegen').get('verification') or {}).get('result') != 'FAIL'
+        said = (evidence('codegen').get('verification') or {}).get('result')
+        if said or resume.get('stage') not in ('round', 'finished') or resume.get('report_passed'):
+            return said != 'FAIL'
+        # no record of the build that wrote this version (one continued by hand is a new build): its free check runs again
+        if not isinstance(resume.get('repository'), dict):
+            self._violation('the checkpoint gives no stored version to check')
+        from ..consistency_gate import failures, scan
+        return not failures(scan(resume['repository']))
+
+    def _checked_again(self, tid: str, resume: dict, code_accepted: bool) -> dict:
+        """The evidence of a finished task this build continues from and has no record of: what decided it here."""
+        stage, sha = next((s for s, t in self.by_stage.items() if t == tid), None), resume.get('repository_sha256')
+        if stage == 'architecture' and self.stored_spec is not None:
+            from ..build_checkpoint import spec_fingerprint
+            return self._checked(stage, True, 'the stored spec, checked again', output=spec_fingerprint(self.stored_spec))
+        if resume.get('stage') in ('round', 'finished') and sha:
+            if stage == 'codegen':
+                return self._checked(stage, code_accepted, 'the stored version, checked again', output=sha)
+            if stage == 'unit_tests' and resume.get('report_passed'):
+                return self._checked(stage, True, "the stored version's own report", output=sha)
+        return {}
 
     def _stage_state(self, stage):
         tid = self.by_stage.get(stage)
@@ -779,7 +930,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
             # is decided later by the release policy). Outside one it may look at the pictures before the engine starts,
             # and at the product that passed; never at code nobody has verified.
             code = self.by_stage.get('codegen')
-            if self.engine_started and self._last_state(code) == 'RUNNING' and not self.in_verification:
+            if self.engine_started and self._last_state(code) == 'RUNNING':     # no verification run is open then
                 # the writer looks at its own product while it writes: part of the code task, written down on it. It verifies
                 # nothing: the code task's check and the verification run after it decide
                 self.writer_looks += 1
@@ -874,7 +1025,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         qr = ev.get('quality_report') or {}
         checks = {c.get('check'): c.get('status') for c in qr.get('checks') or []}
         ready = status == 'ready'
-        self.finishing = True
+        self.lost_in_a_row = 0                      # the last chance for what was not written
         if self.enforce:
             self._safe(self._charge)
             self._safe(self._close_after, False, 'the return changed nothing that was verified')
@@ -937,15 +1088,12 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 self._safe(self.rt.verify, tid, verifier)
 
     def _last_state(self, tid):
+        if self.enforce and self.unwritten:         # the database is behind: what this build did is known here
+            return self.state.get(tid)
         try:
             st = self.rt.get(tid)['state']
-        except Exception as exc:
-            if not self.enforce or self.finishing or tid is None:
-                return None
-            try:
-                st = self.rt.get(tid)['state']             # one lost connection does not end a build
-            except Exception:
-                self._violation(f'the state of {self.plan_task_of.get(tid)} could not be read: {type(exc).__name__}')
+        except Exception:
+            return self.state.get(tid) if self.enforce else None
         self.state[tid] = st
         return st
 
@@ -970,9 +1118,12 @@ def plan_evidence(recorder) -> dict:
         return {'plan_execution': {'driven': False, 'reason': recorder.not_driven}}
     if not getattr(recorder, 'enforce', False):
         return {}
+    recorder._safe(recorder._flush)
     rows = recorder._safe(recorder.rt.tasks, recorder.run_id) if recorder.run_id else None
+    missing = recorder.unrecorded()
     return {'plan_execution': {'driven': True, 'plan_id': recorder.plan_id, 'run_id': recorder.run_id,
-                               'violation': recorder.violation, 'outside_plan_usd': recorder.outside_plan,
+                               'violation': recorder.violation,
+                               **({'unrecorded': missing} if missing else {}), 'outside_plan_usd': recorder.outside_plan,
                                'note': 'as of the end of the engine; the release tasks close after it, in agent_tasks',
                                'tasks': task_report(rows) if rows is not None else 'not read'}}
 

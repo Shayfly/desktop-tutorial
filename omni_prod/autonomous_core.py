@@ -86,6 +86,7 @@ class ResumePoint:
     repository: dict | None = None
     loop: dict | None = None
     best_repository: dict | None = None     # #541: the best version, when it is not the current one
+    draft: bool = False                     # 'code' only: kept while its writer was still working on it (keep_draft)
 
     def __post_init__(self):
         if self.stage not in RESUME_STAGES:
@@ -378,7 +379,7 @@ class AutonomousProductEngine:
         repo = apply_patch({}, initial)
         if getattr(self, 'repository_transform', None):
             repo = self.repository_transform(repo)
-        self._checkpoint('code', {'spec': spec, 'repository': repo})
+        self._checkpoint('code', {'spec': spec, 'repository': repo, 'draft': True})
 
     def _checkpoint(self, stage: str, payload: dict) -> None:
         if self.checkpoint_hook is None:
@@ -634,6 +635,8 @@ class AutonomousProductEngine:
         if loop is None:
             if resume is not None and resume.stage == 'code':
                 repo = dict(resume.repository)          # generated and paid for by the lost worker, not verified yet
+                if resume.draft:                        # kept before the pre-flight; a finished version has been through it
+                    repo = self._preflight(repo, spec, 0)
             else:
                 initial = self.generator.generate(spec)
                 repo = apply_patch({}, initial)

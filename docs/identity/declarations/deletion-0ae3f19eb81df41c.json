@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/test_plan_driven_execution.py",
  "deleted_sha256": "24233511d3ed316857582ae183e5d99ca901aafbf54a054201158fc1086735ef",
- "reason": "the enforce tests report each output and use a real spec; the superseded worker's T04 stays done because it had passed its check; every other assertion kept",
+ "reason": "the enforce tests report each output and use a real spec; the superseded worker's T04 stays done because it had passed its check; every other assertion was kept or reworded with the same meaning",
  "pr": "claude/plan-runs-build-1",
  "author": "claude",
  "reviewer": "pending",
