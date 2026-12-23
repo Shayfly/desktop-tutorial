@@ -266,6 +266,20 @@ Revert = `git revert` of that PR; no step writes data.
 Order: 1-3 add links without moving any status (step 3 by the no-move rule, asserted); 4-5 move report-only words; 7 is the only step that touches build
 evidence, and it is behind a flag.
 
+**Step 4 as built (coordinator decision, 2026-12-23).** The MASTER words are **checked** against the rule, not computed
+from it. `agents_registry.py` and `skills_registry.py` are on the build path (`product_architect.py:380-381`), so they
+are not edited, and computing the words at build time would put the Agent OS audit on that path. Instead
+`MASTER_AGENT_ALIASES` (`agent_os/agents.py`: 22 of 27 aliased, 5 with a reason) and `MASTER_SKILL_ALIASES`
+(`agent_os/skills.py`: 47 of 104 aliased; the 2 PARTIAL with no honest alias keep their word with a reason; 55
+NOT_IMPLEMENTED with no counterpart) feed `audit.master_findings`:
+- a MASTER word **above** the rule is inflation. It fails `tests/test_v10_master_rule.py` and
+  `python -m omni_prod.agent_os.audit`, which is the "Capability auditor" step of the required `test` job;
+- a word **below** the rule is a held raise. It is listed, never applied without run evidence: 16 on 2026-12-23
+  (8 agents, 8 skills). Those raises, with the permission table of step 2's 289 skills, go to the owner when the
+  planner is ready to switch on.
+The 11 hand-written PARTIAL agents and the 19 PARTIAL skills stay hand-written, and each passes the rule. `version`
+stays `m4.95-v2` (asserted), and no generated MASTER file changes. Step 6 (delete MASTER) stays held for the owner.
+
 ## 6. What stays unchanged
 
 - **No schema change.** Inputs read existing columns. Any later column or table is HELD for the owner.

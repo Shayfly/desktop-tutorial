@@ -274,6 +274,129 @@ CONFIG_SKILLS = {  # implemented code that needs configuration not observed on t
 }
 
 
+# V10 step 3 (docs/design/agents-skills-single-source.md): the runtime prompt skills (skills_runtime.WEB_SKILLS and
+# CREW_SKILLS) and the gate units (omni_prod/skill_units/*) that no Agent OS skill named. Each is linked here, to the
+# Agent OS skill that does the same work, ONLY where the link leaves that skill's status_of result unchanged (the test
+# recomputes every status without these links). Every other one is in UNLINKED with the reason. Linking one of those
+# moves a status the planner reads, which is step 9 of the design: the owner's decision, not made here.
+LINKS: dict[str, tuple[str, ...]] = {
+    'requirement_extraction': ('omni_prod.skills_runtime:REQUEST_FIDELITY',),
+    'acceptance_criteria_generation': ('omni_prod.skills_runtime:ACCEPTANCE_PLAN',),
+    'unit_test_generation': ('omni_prod.skills_runtime:TEST_DESIGN',),
+    'minimal_patch_generation': ('omni_prod.skills_runtime:REPAIR_METHOD',),
+    'xss_check': ('omni_prod.skills_runtime:SECURITY_BASICS',),
+    'functional_requirement_generation': ('omni_prod.skills_runtime:SPEC_PRECISION',),
+    'api_contract_design': ('omni_prod.skills_runtime:API_DESIGN',),
+    'data_model_design': ('omni_prod.skills_runtime:DATA_MODEL',),
+    'server_error_handling': ('omni_prod.skills_runtime:ERROR_RESILIENCE',),
+    'label_test': ('omni_prod.skills_runtime:ACCESSIBILITY', 'omni_prod.skill_units.a11y_alt_text.probe:probe', 'omni_prod.skill_units.a11y_labels.probe:probe'),
+    'contrast_test': ('omni_prod.skill_units.a11y_contrast.probe:probe',),
+    'design_system_generation': ('omni_prod.skills_runtime:VISUAL_HIERARCHY', 'omni_prod.skills_runtime:VISUAL_CONSISTENCY'),
+    'rtl_design': ('omni_prod.skills_runtime:HEBREW_TYPOGRAPHY',),
+    'design_token_generation': ('omni_prod.skills_runtime:COLOR_THEORY',),
+    'copyright_risk_detection': ('omni_prod.skill_units.rights_font_source.probe:probe', 'omni_prod.skill_units.rights_image_source.probe:probe', 'omni_prod.skill_units.rights_media_source.probe:probe'),
+}
+_MOVES = 'the nearest Agent OS skill, {}, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9)'
+_STALE = ('the nearest Agent OS skill, secret_detection, is REAL_SERVER_VERIFIED: one more implementation file makes its '
+          'live evidence stale and it would drop to UNIT_TESTED')
+_CAP = ('the nearest Agent OS skill, {}, is model instruction only: a platform check lifts that cap and, once its '
+        'live evidence is fresh, it would rise to REAL_SERVER_VERIFIED (the review of 851115e4)')
+UNLINKED: dict[str, str] = {
+    'omni_prod.skill_units.design_minimum.probe:probe': _CAP.format('design_system_generation'),
+    'omni_prod.skill_units.blocks_empty.probe:probe': _CAP.format('empty_state_design'),
+    'omni_prod.skills_runtime:PERFORMANCE_BASICS': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skills_runtime:COPY_QUALITY': _MOVES.format('translation_validation'),
+    'omni_prod.skills_runtime:LANDING_CONVERSION': _MOVES.format('conversion_metric'),
+    'omni_prod.skills_runtime:GAME_2D': _MOVES.format('game_loop_design'),
+    'omni_prod.skills_runtime:CODE_STRUCTURE': _MOVES.format('code_cleanup'),
+    'omni_prod.skills_runtime:SITE_AUTH': _MOVES.format('auth_ui'),
+    'omni_prod.skills_runtime:MICRO_INTERACTIONS': _MOVES.format('loading_ui'),
+    'omni_prod.skill_units.a11y_focus.probe:probe': _MOVES.format('focus_order_test'),
+    'omni_prod.skill_units.a11y_heading_order.probe:probe': _MOVES.format('semantic_html_test'),
+    'omni_prod.skill_units.brand_name.probe:probe': _MOVES.format('brand_consistency'),
+    'omni_prod.skill_units.copy_filler.probe:probe': _MOVES.format('translation_validation'),
+    'omni_prod.skill_units.copy_placeholder.probe:probe': _MOVES.format('missing_translation_detection'),
+    'omni_prod.skill_units.he_gender.probe:probe': _MOVES.format('translation_validation'),
+    'omni_prod.skill_units.he_grammar.probe:probe': _MOVES.format('translation_validation'),
+    'omni_prod.skill_units.he_translationese.probe:probe': _MOVES.format('translation_validation'),
+    'omni_prod.skill_units.links_address.probe:probe': _MOVES.format('navigation_test'),
+    'omni_prod.skill_units.links_anchor.probe:probe': _MOVES.format('navigation_test'),
+    'omni_prod.skill_units.links_tel.probe:probe': _MOVES.format('navigation_test'),
+    'omni_prod.skill_units.perf_blocking_script.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.perf_font_display.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.perf_font_preconnect.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.perf_hero_eager.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.perf_inline_image_weight.probe:probe': _MOVES.format('bundle_analysis'),
+    'omni_prod.skill_units.perf_lazy_images.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.share_meta.probe:probe': _MOVES.format('opengraph_generation'),
+    'omni_prod.skill_units.secrets_api_keys.probe:probe': _STALE,
+    'omni_prod.skill_units.secrets_assignment.probe:probe': _STALE,
+    'omni_prod.skill_units.secrets_bearer.probe:probe': _STALE,
+    'omni_prod.skill_units.secrets_db_url.probe:probe': _STALE,
+    'omni_prod.skill_units.secrets_private_key.probe:probe': _STALE,
+}
+
+
+# V10 step 4: each MASTER skill (skills_registry.py, 104) -> the Agent OS skills that are it. Checked like the MASTER
+# agents (audit.master_findings): a MASTER word above the rule on these skills' statuses fails; one below is a held
+# raise. A MASTER skill with no honest alias keeps its word: listed in MASTER_SKILL_NO_ALIAS when its word is PARTIAL
+# (the only word that needs code), and otherwise left NOT_IMPLEMENTED with no Agent OS counterpart.
+MASTER_SKILL_ALIASES: dict[str, tuple[str, ...]] = {
+    'skill.software.plan': ('build_plan_generation',),
+    'skill.software.architecture': ('stack_selection',),
+    'skill.software.code.generate': ('file_create',),
+    'skill.software.code.modify': ('file_modify',),
+    'skill.software.dependencies.install': ('dependency_add',),
+    'skill.software.test': ('unit_test_execution',),
+    'skill.software.repair': ('repair_execution',),
+    'skill.software.preview': ('preview_deploy',),
+    'skill.software.deploy.web': ('production_deploy',),
+    'skill.target.web': ('page_generation',),
+    'skill.target.saas': ('page_generation', 'api_endpoint_generation', 'schema_generation'),
+    'skill.target.backend': ('api_endpoint_generation',),
+    'skill.target.database': ('schema_generation',),
+    'skill.target.game.2d': ('game_loop_design',),
+    'skill.target.automation': ('trigger_definition',),
+    'skill.media.image.generate': ('text_to_image',),
+    'skill.media.image.edit': ('image_edit',),
+    'skill.media.image.remove_background': ('background_remove',),
+    'skill.media.image.upscale': ('image_upscale',),
+    'skill.media.audio.sfx': ('sound_effect_generation',),
+    'skill.media.audio.music': ('music_generation',),
+    'skill.media.audio.tts': ('text_to_speech',),
+    'skill.media.audio.stt': ('speech_to_text',),
+    'skill.media.video.generate': ('text_to_video',),
+    'skill.media.video.lipsync': ('lip_sync',),
+    'skill.media.video.captions': ('caption_generation',),
+    'skill.media.film.storyboard': ('storyboard_generation',),
+    'skill.media.film.shot_plan': ('shot_list_generation',),
+    'skill.media.film.render': ('video_render',),
+    'skill.integration.oauth': ('oauth_connector',),
+    'skill.integration.webhook': ('webhook_connector',),
+    'skill.integration.analytics': ('event_tracking',),
+    'skill.publish.web': ('release_publish',),
+    'skill.internal.requirements.clarify': ('smart_question_generation',),
+    'skill.internal.capability.plan': ('dependency_analysis',),
+    'skill.internal.cost.plan': ('cost_estimation',),
+    'skill.internal.design.direct': ('design_system_generation',),
+    'skill.internal.infrastructure.plan': ('deployment_architecture',),
+    'skill.internal.integration.bind': ('api_connector_generation',),
+    'skill.internal.game.design': ('game_concept',),
+    'skill.internal.playtest': ('gameplay_test',),
+    'skill.internal.visual_qa': ('desktop_view_test',),
+    'skill.internal.performance_qa': ('frontend_performance_test',),
+    'skill.internal.security_review': ('secret_detection', 'xss_check'),
+    'skill.internal.compliance_review': ('copyright_risk_detection',),
+    'skill.internal.cost_audit': ('reconciliation',),
+    'skill.internal.release.gate': ('release_gate',),
+}
+MASTER_SKILL_NO_ALIAS: dict[str, str] = {
+    'skill.software.build': 'the sandbox build has no Agent OS skill of its own (unit_test_execution runs the tests, '
+                            'not the build); keeps its word',
+    'skill.software.export': 'the ZIP export of a version has no Agent OS skill; keeps its word',
+}
+
+
 def _name(key: str) -> str:
     return key.replace('_', ' ').capitalize()
 
@@ -281,6 +404,7 @@ def _name(key: str) -> str:
 def _contract(category: str, key: str) -> SkillContract:
     agent, verifier, targets, cost, data, providers = _CAT[category]
     impl, evidence, gap = IMPL.get(key, ((), (), 'not implemented'))
+    impl = impl + LINKS.get(key, ())
     return SkillContract(
         skill_key=key, name=_name(key), version='1', category=category,
         purpose=f'{_name(key)} for the {category} stage of a product build',
