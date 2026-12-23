@@ -205,11 +205,15 @@ STAGE_CHECK = {'preview': 'preview_starts', 'behavior': 'behavioural_acceptance'
 class PlanViolation(RuntimeError):
     """A plan-governed build tried a step the approved execution plan does not
     admit now (out of order, repeated, over its iteration limit or budget, or
-    without durable plan state). The build fails closed: error plan_violation."""
+    without durable plan state when it starts). The build fails closed: error plan_violation.
+
+    A database that is lost later, after the plan was written down and the build began to pay, does not end the build (until
+    2026-12-23 it did): the same order and dependency rules are applied to the state this process knows, and what the durable
+    record misses is said (`unrecorded`). What such a build may rely on is this process alone, not a second reader."""
 
 
 class PlanUnavailable(PlanViolation):
-    """The flag has an unknown value, or the approved plan could not be read: a fault of the platform, not a step outside the
+    """The flag has an unknown value, or the approved plan could not be read or written down: a fault of the platform, not a step outside the
     plan the customer approved. The build stops before it pays; the customer is told it is on our side (worker_exception)."""
 
 
@@ -298,6 +302,8 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.lost_in_a_row = 0
         self.lost: list[dict] = []               # what will stay missing from the durable record
         self.stored_spec = None
+        # what decided the code of a stored version this build has no record of; a version that is scanned here says so instead
+        self.stored_code = "the stored version's own report, not checked again here"
         self.plan = plan
         self.plan_id = plan_id
         self.acceptance_criteria = list(acceptance_criteria or [])   # approved intake criteria (G3)
@@ -309,6 +315,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         # admits every engine step; recording-only otherwise (legacy behaviour).
         self.enforce = enforce
         self.violation: str | None = None
+        self.violation_kind = PlanViolation
         self.in_verification = False
         self.repair_rounds = 0
         self.verification_rounds = 0
@@ -348,7 +355,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
     def _violation(self, why: str, kind=PlanViolation):
         _log.warning('plan violation on %s: %s', self.subject_id, why)
         if self.violation is None:
-            self.violation = why
+            self.violation, self.violation_kind = why, kind
         raise kind(why)
 
     # ------------------------------------------------- the durable record, when a write of it is lost
@@ -370,7 +377,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         """One write of a plan-driven build: a new task (`add`), a new state, or cost and evidence. Raises RuntimeViolation for
         what the runtime refuses, never for a lost connection. Each write has a number, so one sent twice is written once."""
         self.writes += 1
-        w = {'tid': tid, 'target': target, 'cost': cost, 'add': add, 'number': self.writes, 'sent': False,
+        w = {'tid': tid, 'target': target, 'cost': cost, 'add': add, 'number': self.writes,
              'evidence': {**(evidence or {}), 'write': self.writes}}
         self.unwritten.append(w)
         if not self._flush():
@@ -423,13 +430,11 @@ class PlanBoundRecorder(BuildAgentRecorder):
         if w['add'] is not None:
             self.rt.add_task(self.run_id, task_id=w['tid'], **w['add'])
             return
-        if w['sent'] and int((self.rt.get(w['tid'])['evidence'] or {}).get('write') or 0) >= w['number']:
-            return                                          # it was written; only the answer was lost
-        w['sent'] = True
+        # `once`: the runtime looks for the number with the row locked, so a write whose answer was lost is written once
         if w['target'] is None:
-            self.rt.charge(w['tid'], w['cost'], evidence=w['evidence'])
+            self.rt.charge(w['tid'], w['cost'], evidence=w['evidence'], once=w['number'])
         else:
-            self.rt.transition(w['tid'], w['target'], evidence=w['evidence'])
+            self.rt.transition(w['tid'], w['target'], evidence=w['evidence'], once=w['number'])
 
     def _add(self, agent: str, *, depends_on=(), **task) -> str:
         tid = f'tsk_{uuid.uuid4().hex[:20]}'
@@ -446,7 +451,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         """Sticky: a violation swallowed by a caller (e.g. the QA reviewer turns
         any exception into 'reviewer unavailable') still fails the build."""
         if self.enforce and self.violation is not None:
-            raise PlanViolation(self.violation)
+            raise self.violation_kind(self.violation)
 
     def guard(self, engine) -> None:
         """Admission and verdict around the engine's WHOLE verification chain. The worker calls this after its last gate is
@@ -600,7 +605,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self._note(self.by_stage['repair'], {'returns': self.returns})
         source = self.by_stage['unit_tests' if self._last_state(self.by_stage['codegen']) == 'SUCCEEDED' else 'codegen']
         try:
-            self.rt.handoff(source, 'repair_agent', entry)
+            self._tried(self.rt.handoff, source, 'repair_agent', entry, once=True)
         except Exception as exc:                 # the same return is on the repair task's evidence
             self.lost.append({'task': self.plan_task_of.get(source), 'missing': f'handoff of round {round_index}',
                               'error': type(exc).__name__})
@@ -755,9 +760,18 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 self.plan_task_of[tid] = t.task_id
                 if not t.executable:
                     self.rt.transition(tid, 'BLOCKED', evidence={'gap': t.gap or 'no execution engine'})
-        self._safe(go)
-        if self.enforce and (self.run_id is None or not self.by_stage or self.unwritten):
-            self._violation('the approved plan could not be materialized as durable tasks')
+        refused = []
+
+        def kept_refusal():
+            try:
+                go()
+            except RuntimeViolation as exc:                # the plan's own fault; anything else is the platform's
+                refused.append(exc)
+                raise
+        self._safe(kept_refusal)
+        if self.enforce and (self.run_id is None or not self.by_stage or self.unwritten or refused):
+            self._violation('the approved plan could not be materialized as durable tasks' + ''.join(f': {e}' for e in refused),
+                            PlanViolation if refused else PlanUnavailable)
         for stage, note in (('intake', 'approved brief bound to the approval'), ('planning', 'build contract + reserved quote')):
             tid = self.by_stage.get(stage)
             if tid and self._move(tid, 'RUNNING'):
@@ -867,6 +881,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         if not isinstance(resume.get('repository'), dict):
             self._violation('the checkpoint gives no stored version to check')
         from ..consistency_gate import failures, scan
+        self.stored_code = 'the stored version, checked again'
         return not failures(scan(resume['repository']))
 
     def _checked_again(self, tid: str, resume: dict, code_accepted: bool) -> dict:
@@ -877,7 +892,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
             return self._checked(stage, True, 'the stored spec, checked again', output=spec_fingerprint(self.stored_spec))
         if resume.get('stage') in ('round', 'finished') and sha:
             if stage == 'codegen':
-                return self._checked(stage, code_accepted, 'the stored version, checked again', output=sha)
+                return self._checked(stage, code_accepted, self.stored_code, output=sha)
             if stage == 'unit_tests' and resume.get('report_passed'):
                 return self._checked(stage, True, "the stored version's own report", output=sha)
         return {}
@@ -1074,6 +1089,8 @@ class PlanBoundRecorder(BuildAgentRecorder):
             elif st in ('RUNNING', 'REPAIRING', 'VERIFYING'):
                 self._move(tid, 'FAILED', {'note': f'interrupted: build {status}'})
         self._safe(self.rt.finish_run, self.run_id, status)
+        if self.enforce and self.unrecorded():      # the build's evidence is closed by now, so the log is the place that says it
+            _log.error('PLAN_RECORD_INCOMPLETE %s: %s', self.subject_id, self.unrecorded())
 
     def _decided(self, stage: str, passed: bool, detail: str = '') -> dict:
         """The evidence of a stage the release policy, the settlement or the commit decided (enforce only)."""

@@ -436,6 +436,42 @@ class ApprovedCriteriaTests(unittest.TestCase):
         c, _ = self._report(approved={'ids': []}, covered=[])
         self.assertEqual(c.status, 'FAIL')
 
+    def test_only_a_step_that_passed_covers_a_criterion(self):
+        from omni_prod.release_policy import build_report
+        from omni_prod.worker_tasks import merge_approved_criteria
+        ok = SimpleNamespace(passed=True, score=90, minimum_score=80, publish_allowed=True, status='CLEAR')
+        result = SimpleNamespace(status='ready', spec=merge_approved_criteria(model_spec(), APPROVED), report=ExecutionReport(True))
+        for second, status in ((True, 'PASS'), (False, 'FAIL'), (None, 'FAIL')):
+            steps = [{'acceptance_ids': ['APPROVED-AC1'], 'passed': True}, {'acceptance_ids': ['APPROVED-AC2'], 'passed': second}]
+            r = build_report(build_id='b', artifact_sha256='0' * 64, result=result, quality=ok, security=ok, rights=ok, evidence={
+                'approved_acceptance': {'ids': ['APPROVED-AC1', 'APPROVED-AC2']},
+                'behavior_acceptance': {'last': {'status': 'PASS', 'checks': steps}}})
+            self.assertEqual({c.check: c.status for c in r.checks}['approved_criteria_covered'], status, second)
+
+    def _outside(self, criteria, *, spec=None, **evidence):
+        from omni_prod.release_policy import build_report
+        from omni_prod.worker_tasks import merge_approved_criteria
+        ok = SimpleNamespace(passed=True, score=90, minimum_score=80, publish_allowed=True, status='CLEAR')
+        result = SimpleNamespace(status='ready', spec=spec or merge_approved_criteria(model_spec(), criteria), report=ExecutionReport(True))
+        r = build_report(build_id='b', artifact_sha256='0' * 64, result=result, quality=ok, security=ok, rights=ok, evidence={
+            'approved_acceptance': {'ids': [f"APPROVED-{a['id']}" for a in criteria], 'criteria': criteria},
+            'behavior_acceptance': {'last': {'status': 'PASS', 'checks': []}}, **evidence})
+        return {c.check: c for c in r.checks}
+
+    def test_a_check_that_did_not_apply_proves_no_criterion(self):
+        hebrew = [{'id': 'AC3', 'covers': 'N1', 'given_when_then': 'Verified: Hebrew, right-to-left'}]
+        for said, status in (('pass', 'PASS'), ('fail', 'FAIL'), ('NOT_APPLICABLE', 'NOT_RUN')):
+            rows = self._outside(hebrew, rtl_verify={'mode': 'warn', 'last': {'status': said}})
+            self.assertEqual((rows['approved_criteria_outside_http'].status, rows['approved_criteria_outside_http'].required),
+                             (status, False), said)
+
+    def test_a_layout_criterion_that_left_the_spec_fails_the_release(self):
+        layout = [{'id': 'AC4', 'covers': 'N2', 'given_when_then': 'Verified: Responsive on desktop and mobile'}]
+        self.assertEqual(self._outside(layout)['approved_criteria_covered'].status, 'PASS')
+        row = self._outside(layout, spec=model_spec())['approved_criteria_covered']
+        self.assertEqual((row.status, row.required), ('FAIL', True))
+        self.assertIn('missing from the spec: APPROVED-AC4', row.detail)
+
     def test_legacy_builds_have_no_approved_check(self):
         from omni_prod.release_policy import build_report
         ok = SimpleNamespace(passed=True, score=90, minimum_score=80, publish_allowed=True, status='CLEAR')

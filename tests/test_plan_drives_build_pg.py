@@ -785,6 +785,147 @@ class TheRecorder(unittest.TestCase):
             rec.on_check(True, 'ok')
         self.assertEqual({r['task']: r['state'] for r in self.finished(rec)}['T05'], 'SUCCEEDED')
 
+    def slow_commit(self, name: str, change):
+        """The first try of one write reaches the database, its COMMIT is slow and the connection falls meanwhile: the caller
+        sees an error and tries again while the first try is still being committed."""
+        import contextlib
+        import threading
+        from omni_prod.agent_os.runtime import AgentRuntime
+        pool, written, tried = self.pool, threading.Event(), []
+
+        class Conn:
+            def __init__(self, conn):
+                self.conn = conn
+
+            def execute(self, *a):
+                return self.conn.execute(*a)
+
+            @contextlib.contextmanager
+            def transaction(self):
+                with self.conn.transaction():
+                    yield
+                    written.set()
+                    time.sleep(0.5)
+
+        class Pool:
+            @contextlib.contextmanager
+            def connection(self):
+                with pool.connection() as conn:
+                    yield Conn(conn)
+        real = getattr(AgentRuntime, name)
+
+        def write(rt, *a, **k):
+            if tried:
+                return real(rt, *a, **k)
+            tried.append(threading.Thread(target=lambda: real(AgentRuntime(Pool()), *a, **k)))
+            tried[0].start()
+            self.assertTrue(written.wait(5))
+            raise OSError('connection reset')
+        from omni_prod.agent_os import recorder as R
+        with mock.patch.object(AgentRuntime, name, write), mock.patch.object(R, 'WRITE_WAITS', (0, 0)):
+            try:
+                change()
+            finally:
+                tried[0].join()
+
+    def test_a_charge_whose_commit_was_slow_is_counted_once(self):
+        rec = self.recorder()
+        tid = rec.by_stage['cost']
+        self.slow_commit('charge', lambda: rec._record(tid, cost=Decimal('0.01')))
+        self.assertEqual(Decimal(str(rec.rt.get(tid)['cost_usd'])), Decimal('0.01'))
+        self.assertEqual(rec.unrecorded(), [])
+
+    def test_a_move_whose_commit_was_slow_does_not_end_the_build(self):
+        rec = self.recorder()
+        tid = rec._admit('architecture')
+        self.slow_commit('transition', lambda: rec._step(tid, 'VERIFYING', {}))
+        self.assertEqual((rec.rt.get(tid)['state'], rec.violation, rec.unrecorded()), ('VERIFYING', None, []))
+
+    def test_a_refused_budget_whose_answer_was_lost_is_still_refused(self):
+        from omni_prod.agent_os.runtime import AgentRuntime, RuntimeViolation
+        rt = AgentRuntime(self.pool)
+        tid = rt.add_task(rt.create_run('build', f'bld_{uuid.uuid4().hex}'), 'coding_agent', budget_usd=Decimal('0.01'))
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeViolation, 'budget 0.01.* exceeded'):
+                rt.charge(tid, Decimal('0.02'), evidence={'write': 1}, once=1)
+        self.assertEqual(Decimal(str(rt.get(tid)['cost_usd'])), Decimal('0.02'))
+
+    def test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing(self):
+        from omni_prod.agent_os import recorder as R
+        rec, real, lost = self.recorder(), R.AgentRuntime.handoff, []
+        write_code(rec)
+
+        def handoff(rt, *a, **k):
+            real(rt, *a, **k)
+            if not lost:
+                lost.append(1)
+                raise OSError('connection reset')
+        with mock.patch.object(R.AgentRuntime, 'handoff', handoff), mock.patch.object(R, 'WRITE_WAITS', (0, 0)):
+            rec.on_return(1, [])
+        with self.pool.connection() as conn:
+            rows = conn.execute('SELECT count(*) FROM agent_handoffs WHERE run_id = %s', (rec.run_id,)).fetchone()[0]
+        self.assertEqual((lost, rows, rec.unrecorded()), ([1], 1, []))
+
+    def test_a_database_that_is_gone_is_asked_a_bounded_number_of_times(self):
+        from omni_prod.agent_os import recorder as R
+        rec = self.recorder()
+        tid, real, asked, gone = rec.by_stage['cost'], rec.rt.charge, [], [True]
+
+        def charge(*a, **k):
+            asked.append(1)
+            if gone[0]:
+                raise OSError('gone')
+            return real(*a, **k)
+        with mock.patch.object(rec.rt, 'charge', charge), mock.patch.object(R, 'WRITE_WAITS', (0, 0)):
+            rec._note(tid, {'n': 0})
+            self.assertEqual(len(asked), 3)                    # the first loss is tried three times, the next ones once
+            for n in range(1, 20):
+                rec._note(tid, {'n': n})
+            self.assertEqual(len(asked), 3 + 4)
+            self.assertEqual(len(rec.unrecorded()), 20)
+            gone[0], rec.lost_in_a_row = False, 1
+            self.assertIs(rec._flush(), True)
+            gone[0], asked[:] = True, []
+            rec._note(tid, {'n': 20})                          # it answered in between: a new loss is a first loss again
+            self.assertEqual(len(asked), 3)
+
+    def test_what_is_lost_after_the_evidence_was_written_is_said_in_the_log(self):
+        rec = self.recorder()
+        with mock.patch.object(rec.rt, 'transition', side_effect=OSError('gone')), mock.patch('time.sleep'), \
+                self.assertLogs('omni_prod.agent_os.recorder', 'ERROR') as said:
+            rec.finish(status='failed', evidence=None)
+        self.assertIn('PLAN_RECORD_INCOMPLETE', ' '.join(said.output))
+        self.assertIn("'missing': 'CANCELLED'", ' '.join(said.output))
+
+    def test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not(self):
+        from omni_prod.agent_os.recorder import PlanUnavailable, PlanViolation, recorder_for
+        from omni_prod.agent_os.runtime import RuntimeViolation
+        for error, kind in ((OSError('gone'), PlanUnavailable), (RuntimeViolation('not allowed'), PlanViolation)):
+            rec = recorder_for(self.pool, f'bld_{uuid.uuid4().hex}', binding(), enforce=True)
+            rec.reservation = BOUND
+            with mock.patch.object(rec.rt, 'add_task', side_effect=error), mock.patch('time.sleep'):
+                with self.assertRaisesRegex(PlanViolation, 'could not be materialized') as said:
+                    rec.start(from_brief=True)
+            self.assertIs(type(said.exception), kind)
+            with self.assertRaises(PlanViolation) as again:
+                rec.raise_if_violated()                        # swallowed by a caller, it is raised again as what it was
+            self.assertIs(type(again.exception), kind)
+
+    def test_a_stored_version_is_said_to_be_checked_again_only_when_it_was(self):
+        from omni_prod import consistency_gate
+        from omni_prod.agent_os.recorder import recorder_for
+        from omni_prod.workspace import _checksum
+        for passed, scans, words in ((True, 0, "the stored version's own report, not checked again here"),
+                                     (False, 1, 'the stored version, checked again')):
+            rec = recorder_for(self.pool, f'bld_{uuid.uuid4().hex}', binding(), enforce=True)
+            rec.reservation = BOUND
+            with mock.patch.object(consistency_gate, 'scan', wraps=consistency_gate.scan) as scan:
+                rec.start(from_brief=True, resume={'stage': 'round', 'round': 0, 'report_passed': passed, 'checkpoint': 'x',
+                                                   'repository_sha256': _checksum(CODE), 'repository': CODE})
+            code = rec.rt.get(rec.by_stage['codegen'])
+            self.assertEqual((code['state'], code['evidence']['verification']['detail'], scan.call_count),
+                             ('SUCCEEDED', words, scans))
+
     def test_what_the_database_refused_while_it_was_away_is_still_refused(self):
         from omni_prod.agent_os.recorder import PlanViolation
         rec = self.recorder()

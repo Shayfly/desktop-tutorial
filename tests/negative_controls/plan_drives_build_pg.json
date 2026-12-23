@@ -3,7 +3,9 @@
  "sha256": [
   "tests/test_plan_drives_build_pg.py",
   "omni_prod/agent_os/recorder.py",
-  "omni_prod/planning/contracts.py"
+  "omni_prod/planning/contracts.py",
+  "omni_prod/agent_os/runtime.py",
+  "omni_prod/release_policy.py"
  ],
  "controls": [
   {
@@ -627,9 +629,9 @@
    "what": "a write whose answer was lost is written twice",
    "mutations": [
     {
-     "file": "omni_prod/agent_os/recorder.py",
-     "old": "        if w['sent'] and int(",
-     "new": "        if False and int("
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "        return once is not None and int((",
+     "new": "        return False and int(("
     }
    ],
    "targets": [
@@ -1040,6 +1042,306 @@
    ],
    "expect_failed": [
     "test_the_recorders_switch_does_not_take_the_plan_off_the_owners_build"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "a move whose first try was still being committed is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "                if self._written(held, once):          # a transition",
+     "new": "                if False:          # a transition"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_move_whose_commit_was_slow_does_not_end_the_build"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_move_whose_commit_was_slow_does_not_end_the_build"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "a refused budget whose answer was lost is taken as written",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "                    if state == 'BLOCKED' and str(",
+     "new": "                    if False and str("
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_refused_budget_whose_answer_was_lost_is_still_refused"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_refused_budget_whose_answer_was_lost_is_still_refused"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "a handoff sent again is a second row",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "                if once:\n",
+     "new": "                if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "a handoff whose answer was lost is reported missing",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "self._tried(self.rt.handoff, source, 'repair_agent', entry, once=True)",
+     "new": "self.rt.handoff(source, 'repair_agent', entry, once=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "losses in a row are not counted: every write waits for a database that is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                self.lost_in_a_row += 1",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "a database that is gone is asked without end",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "MAX_LOST_IN_A_ROW = 5 ",
+     "new": "MAX_LOST_IN_A_ROW = 500 "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a database that answered again is still counted as lost",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            self.unwritten.pop(0)\n            self.lost_in_a_row = 0",
+     "new": "            self.unwritten.pop(0)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "what was lost after the evidence was written is said nowhere",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if self.enforce and self.unrecorded():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_what_is_lost_after_the_evidence_was_written_is_said_in_the_log"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_what_is_lost_after_the_evidence_was_written_is_said_in_the_log"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "a database that fell before the build began is told as a step outside the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "PlanViolation if refused else PlanUnavailable)",
+     "new": "PlanViolation)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a violation raised again loses what it was",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            raise self.violation_kind(self.violation)",
+     "new": "            raise PlanViolation(self.violation)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a version that was not scanned is said to be checked again",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        self.stored_code = \"the stored version's own report, not checked again here\"",
+     "new": "        self.stored_code = 'the stored version, checked again'"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_stored_version_is_said_to_be_checked_again_only_when_it_was"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_stored_version_is_said_to_be_checked_again_only_when_it_was"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "a step that failed covers its criterion",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": " and c.get('passed') is True\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_driven_execution.py::ApprovedCriteriaTests::test_only_a_step_that_passed_covers_a_criterion"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_only_a_step_that_passed_covers_a_criterion"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "a check that did not apply proves the criterion",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "(NOT_RUN if st == NA else st, row)",
+     "new": "(PASS if st == NA else st, row)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_driven_execution.py::ApprovedCriteriaTests::test_a_check_that_did_not_apply_proves_no_criterion"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_check_that_did_not_apply_proves_no_criterion"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "a layout criterion that left the spec is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "        not_in_spec = [i for i in bound if ",
+     "new": "        not_in_spec = [i for i in ids if "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_driven_execution.py::ApprovedCriteriaTests::test_a_layout_criterion_that_left_the_spec_fails_the_release"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_layout_criterion_that_left_the_spec_fails_the_release"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "the new row reaches the customer as an internal name",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": " approved_criteria_outside_http:'השפה והמראה שאישרתם',",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_not_run_list.py::TheCustomerReadsTheList::test_every_check_the_report_can_name_has_customer_words"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_every_check_the_report_can_name_has_customer_words"
    ]
   }
  ]
