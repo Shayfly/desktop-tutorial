@@ -3,9 +3,9 @@
  "path": "tests/test_codegen_tools.py",
  "deleted_sha256": "b71137bf9f3d7b2b87537a39465b94c92824f369dd5a1a289c48ac691f73cb95",
  "reason": "two lines replaced: the import also brings the runner's own checks, and the runner's answer comes from _once, which runs each distinct command on the same files once in this module; no test or assertion is removed",
- "pr": "claude/codegen-tools-test-fast-1",
+ "pr": "claude/plan-runs-build-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 69ad7d26 (2026-12-23)."
 }
