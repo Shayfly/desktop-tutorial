@@ -455,14 +455,23 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     bad = [p for p in places if p not in ('hero', 'story')] + [p for p in set(places) if places.count(p) > 1]
     if bad:
         return Route(LEGACY, f'image_place_{bad[0]}')
+    # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)
     from ..a4 import pictures
     if pictures(prompt)['asked'] > 1:
         return Route(LEGACY, 'several_pictures')
+    # 2026-12-22 (the owner: "אני לא רוצה את המסלול הישן"): on the owner's account with OMNI_SITE_ART=owner, Google draws a picture for
+    # each service and each dish on THIS route (site_art.ItemArt), so "a picture per item" is no reason to leave it. Any other account:
+    # exactly the old exits, the account is checked first.
+    from .. import site_art
+    art = site_art.site_art_enabled(_account(request))
     # route-honesty (bld_3938e570): a picture per item, a page per item or separate pages, or the owner adding content
     # later is more than this route's one page holds -- the legacy path writes the site's code (its own routes and
     # pages), so the build goes there, by name, with the customer's words that asked for it (one_page.beyond)
     from .one_page import beyond, page_per_item
+    from .one_page import picture_per_item_in_a_gallery
     asked = beyond(Fx.customer_text(prompt))
+    if art and not picture_per_item_in_a_gallery(Fx.customer_text(prompt)):
+        asked = [(kind, words) for kind, words in asked if kind != 'picture_per_item']      # drawn by site_art on this route
     if pages_on and page_per_item(Fx.customer_text(prompt)) is None:
         # separate pages as such ("עמודים נפרדים", "כמה עמודים") are what a multi-page site is: the route builds them. A
         # page of its own for EACH item is still more than the site's pages hold, and goes on by name as before
