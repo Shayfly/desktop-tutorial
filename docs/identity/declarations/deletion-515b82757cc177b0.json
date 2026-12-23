@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "1c14ef92a4c1fef119f85178d594187139b7f8b611a7317d844eeef38c8fd421",
+ "reason": "Lines extended with the genre fight (its own motions, whole rounds, the roster in art.json, one value for a refused strike); the other genres take the same path as before; the genre may be given by what the build decided, and a fighter without a picture is off the roster",
+ "pr": "933",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code, awaits the owner's signature (the coordinator, 2026-12-23: declarations stay pending)"
+}
