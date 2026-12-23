@@ -5,7 +5,7 @@
  "reason": "A comment said the round number is there to survive a restart; it is there so that the router counts the round the evidence records. The call on the line is unchanged",
  "pr": "claude/page-ceiling-words",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: waiting for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e888a9e (2026-12-23)."
 }
