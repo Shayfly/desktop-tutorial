@@ -602,8 +602,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "    if ratio == '16:9':\n        return hero[0], hero[1]",
-     "new": "    if True:\n        return hero[0], hero[1]"
+     "old": "    if ratio == '16:9':\n        if hero[1] in",
+     "new": "    if True:\n        if hero[1] in"
     }
    ],
    "targets": [
@@ -1316,6 +1316,23 @@
    ],
    "expect_failed": [
     "test_the_room_follows_the_pictures_of_the_site_by_the_pixels_of_each_place"
+   ]
+  },
+  {
+   "id": "SV75",
+   "what": "a WebP hero goes to Google as WebP, the first frame is not converted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "        if hero[1] in ('image/png', 'image/jpeg'):\n            return hero[0], hero[1]\n",
+     "new": "        if True:\n            return hero[0], hero[1]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_first_frame_is_sent_to_google_as_a_real_png_or_jpeg_never_as_webp"
+   ],
+   "expect_failed": [
+    "test_the_first_frame_is_sent_to_google_as_a_real_png_or_jpeg_never_as_webp"
    ]
   }
  ]

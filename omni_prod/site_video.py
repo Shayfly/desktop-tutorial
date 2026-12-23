@@ -197,7 +197,12 @@ def picture_for(hero: tuple, ratio: str) -> tuple:
     """The hero picture as the first and last frame of a clip of this ratio. 16:9 is the hero as it is. 9:16 is cut out of its middle, full height, by us, so that
     Google neither crops nor stretches it (the owner's phone shows the middle of the hero, as `object-fit: cover` does)."""
     if ratio == '16:9':
-        return hero[0], hero[1]
+        if hero[1] in ('image/png', 'image/jpeg'):
+            return hero[0], hero[1]
+        from PIL import Image                # a WebP rendition of the hero (web_rendition picks the smallest) goes to Google as a real PNG (the coordinator's note on #934)
+        out = io.BytesIO()
+        Image.open(io.BytesIO(hero[0])).convert('RGB').save(out, 'PNG')
+        return out.getvalue(), 'image/png'
     if ratio != '9:16':
         raise SiteVideoError(f'a clip is 16:9 or 9:16, not {ratio!r}')
     from PIL import Image
@@ -302,8 +307,8 @@ def _ticker(core):
     return tick
 
 
-NO_ROOM_NOTE = {'he': 'לא הוספנו וידאו ברקע לאתר הזה: האתר מלא בתמונות ואין בו מקום לקובץ וידאו בלי לסכן אותו. האתר והתמונות לא נפגעו, והראשי נשאר תמונה.',
-                'en': 'We did not add a background video to this site: it is full of pictures and has no room for a video file without putting the site at risk. The site and its pictures are untouched, and the top of the page stays a picture.'}
+NO_ROOM_NOTE = {'he': 'לא הוספנו וידאו ברקע, כי האתר כבר מלא בתמונות ואין בו מקום לקובץ וידאו. האתר והתמונות לא נפגעו.',
+                'en': 'We did not add a background video, because the site is already full of pictures and has no room for a video file. The site and its pictures are untouched.'}
 ENVELOPE_CHARS = 120                      # the head of a carried file (repository_assets: `148ai-binary:v1;mime=...;sha256=...;base64,`)
 SITE_TEXT_RESERVE_CHARS = 1_000_000       # the page, its styles and scripts: 174,894 characters measured on the production row of the content route, kept at five times that
 

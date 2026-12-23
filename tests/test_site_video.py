@@ -883,3 +883,16 @@ def test_the_room_follows_the_pictures_of_the_site_by_the_pixels_of_each_place()
     assert SV.room_needed(b'x' * 260_000, 0, hero_side=1600, made=4) < limit < SV.room_needed(b'x' * 260_000, 1, hero_side=1600, made=4)
     assert SV.room_needed(b'x' * 300_000, 0, hero_side=1600, made=4) > limit, 'a site with the largest hero and 40 pictures is full before any clip'
     assert SV.NO_ROOM_NOTE['he'] and SV.NO_ROOM_NOTE['en']
+
+
+def test_the_first_frame_is_sent_to_google_as_a_real_png_or_jpeg_never_as_webp():
+    """The hero the page carries may be a WebP rendition (web_rendition picks the smallest of the formats); Google's first frame is a PNG or a JPEG."""
+    png = hero_png()
+    webp = io.BytesIO()
+    Image.open(io.BytesIO(png)).save(webp, 'WEBP')
+    for ratio in ('16:9', '9:16'):
+        data, mime = SV.picture_for((webp.getvalue(), 'image/webp'), ratio)
+        assert mime == 'image/png' and data[:8] == b'\x89PNG\r\n\x1a\n', ratio
+        assert Image.open(io.BytesIO(data)).size == ((1280, 720) if ratio == '16:9' else (404, 720)), ratio
+    assert SV.picture_for((png, 'image/png'), '16:9') == (png, 'image/png'), 'a PNG or a JPEG goes as it is'
+    assert SV.NO_ROOM_NOTE['he'].startswith('לא הוספנו וידאו')
