@@ -71,12 +71,40 @@ ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
 SPRITE_PATH = re.compile(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png')      # fullmatch: no trailing newline
 
 
+MOTION_PATH = re.compile(r'^assets/148ai-motion-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(idle|walk|strike-a|strike-b|jump|hit|win|attack|special|fall)\.webp$')
+LIVE_PATH = re.compile(r'^assets/148ai-live-[0-9]+\.mp4$')
+
+
+def _check_video_art(art: dict) -> None:
+    """art['motions'] is {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}} (the files of game_motion.draw_videos) and art['live'] a list with a video path or None per stage."""
+    motions, live = art.get('motions') or {}, art.get('live') or []
+    if art.get('video_on') not in (None, True):
+        raise ValueError('art video_on is true: the build asked for Google video (its absence means it did not)')
+    if not isinstance(motions, dict) or not isinstance(live, list):
+        raise ValueError('art motions are {role: {motion: {...}}} and art live is a list of video paths')
+    for role, by in motions.items():
+        if not isinstance(by, dict):
+            raise ValueError(f'art motions of {role!r} are {{motion: {{...}}}}')
+        for motion, d in by.items():
+            m = MOTION_PATH.match(d.get('path', '') if isinstance(d, dict) else '')
+            ok = isinstance(d, dict) and set(d) - {'hit', 'ax', 'ref_h', 'pp'} == {'path', 'frames', 'fw', 'fh', 'fps', 'loop', 'src_h'} and m and m[1] == role and m[2] == motion
+            nums = ok and all(isinstance(d[k], int) and not isinstance(d[k], bool) and d[k] > 0 for k in ('frames', 'fw', 'fh', 'fps', 'src_h')) and isinstance(d['loop'], bool) and (d.get('ax') is None or (isinstance(d['ax'], (int, float)) and not isinstance(d['ax'], bool) and 0 <= d['ax'] <= 1)) and (d.get('pp') is None or d['pp'] is True) and (d.get('ref_h') is None or (isinstance(d['ref_h'], int) and not isinstance(d['ref_h'], bool) and d['ref_h'] > 0)) and (d.get('hit') is None or (isinstance(d['hit'], int) and not isinstance(d['hit'], bool) and 0 <= d['hit'] < d['frames']))
+            if not nums:
+                raise ValueError(f'a generated motion is {{path: assets/148ai-motion-<role>-<motion>.webp of its own role and motion, frames, fw, fh, fps, src_h: whole numbers, loop: true|false}}, not {role!r} {motion!r}: {d!r}')
+    for n, p in enumerate(live):
+        if p is not None and not (isinstance(p, str) and LIVE_PATH.match(p)):
+            raise ValueError(f'a live background is a file assets/148ai-live-<n>.mp4 (or null for a stage with none), not {p!r} at stage {n}')
+
+
 def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
+    video = {k: art[k] for k in ('motions', 'live', 'video_on') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
+    art = {k: v for k, v in art.items() if k not in video}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
+    _check_video_art(video)
     walk = [] if art.get('walk') is None else art['walk']
     if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()):
         raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom}')
@@ -117,6 +145,9 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         raise ValueError('the game code is refused: ' + '; '.join(problems))
     direction = 'ltr' if lang == 'en' else 'rtl'
     t = html.escape(title)
+    CSP = globals()['CSP']                      # the page's own policy: the same as the module's, and with live background videos only, its media wall opens to the page's own files (nothing else)
+    if any(video.get('live') or ()):
+        CSP = CSP.replace("media-src 'none'", "media-src 'self'")
     return (
         '<!doctype html>\n'
         f'<html lang="{lang}" dir="{direction}">\n<head>\n<meta charset="utf-8">\n'
@@ -129,7 +160,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         '<button id="mute" class="chip" type="button"></button><button id="pausebtn" class="chip" type="button"></button>\n'      # the kit draws their icons (studio.js ICONS): no emoji
         '<div id="touch" hidden></div>\n'
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
-        + (f'<script>window.__art = {json.dumps({k: v for k, v in art.items() if v})};</script>\n' if any(art.values()) else '') +
+        + (f'<script>window.__art = {json.dumps({k: v for k, v in {**art, **video}.items() if v})};</script>\n' if any({**art, **video}.values()) else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
 
 

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "5298d41cbfbfadadc011fc3fad59e6dffcb11b719f3df4ec8c7a1214854808a0",
+ "reason": "checkNames in Hebrew, English and Arabic gain the words of the new row approved_criteria_outside_http; the three lines are long lines rewritten with one more entry, no words removed",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 29ace1c7 (2026-12-23)."
+}

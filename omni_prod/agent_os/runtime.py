@@ -67,11 +67,14 @@ class AgentRuntime:
         self.pool = pool
 
     # ---------------------------------------------------------------- runs
-    def create_run(self, subject_kind: str, subject_id: str, *, budget_usd: Decimal | None = None) -> str:
-        run_id = f'run_{uuid.uuid4().hex[:20]}'
+    def create_run(self, subject_kind: str, subject_id: str, *, budget_usd: Decimal | None = None,
+                   run_id: str | None = None) -> str:
+        """`run_id`: the caller's own id, so that a write whose answer was lost can be sent again and be one run."""
+        run_id = run_id or f'run_{uuid.uuid4().hex[:20]}'
         with self.pool.connection() as conn:
             with conn.transaction():
-                conn.execute('INSERT INTO agent_runs(id, subject_kind, subject_id, budget_usd) VALUES (%s, %s, %s, %s)',
+                conn.execute('INSERT INTO agent_runs(id, subject_kind, subject_id, budget_usd) VALUES (%s, %s, %s, %s) '
+                             'ON CONFLICT (id) DO NOTHING',
                              (run_id, subject_kind, subject_id, budget_usd))
         return run_id
 
@@ -116,14 +119,14 @@ class AgentRuntime:
 
     # --------------------------------------------------------------- tasks
     def add_task(self, run_id: str, agent_key: str, *, skills=(), depends_on=(), budget_usd: Decimal | None = None,
-                 evidence: dict | None = None) -> str:
+                 evidence: dict | None = None, task_id: str | None = None) -> str:
         PermissionEngine.check(agent_key, skills)
-        task_id = f'tsk_{uuid.uuid4().hex[:20]}'
+        task_id = task_id or f'tsk_{uuid.uuid4().hex[:20]}'      # the caller's own id: sent twice, it is one task
         state = 'READY' if not depends_on else 'PENDING'
         with self.pool.connection() as conn:
             with conn.transaction():
                 conn.execute('INSERT INTO agent_tasks(id, run_id, agent_key, skill_keys, state, depends_on, budget_usd, evidence) '
-                             'VALUES (%s, %s, %s, %s::jsonb, %s, %s::jsonb, %s, %s::jsonb)',
+                             'VALUES (%s, %s, %s, %s::jsonb, %s, %s::jsonb, %s, %s::jsonb) ON CONFLICT (id) DO NOTHING',
                              (task_id, run_id, agent_key, json.dumps(list(skills)), state, json.dumps(list(depends_on)),
                               budget_usd, json.dumps(evidence or {}, default=str)))
         return task_id
@@ -137,17 +140,26 @@ class AgentRuntime:
         return dict(zip(('id', 'run_id', 'agent_key', 'state', 'depends_on', 'cost_usd', 'budget_usd',
                          'verified_by_task', 'attempt', 'evidence'), row))
 
-    def transition(self, task_id: str, target: str, *, evidence: dict | None = None, cost_usd: Decimal | None = None) -> None:
+    @staticmethod
+    def _written(evidence, once: int | None) -> bool:
+        """`once`: the caller's number of this write (kept as evidence.write). Asked with the task's row locked, so a first try
+        whose COMMIT was still on its way when the connection fell is waited for, and never counted twice."""
+        return once is not None and int((evidence or {}).get('write') or 0) >= once
+
+    def transition(self, task_id: str, target: str, *, evidence: dict | None = None, cost_usd: Decimal | None = None,
+                   once: int | None = None) -> None:
         if target not in STATES:
             raise RuntimeViolation(f'unknown state {target}')
         blocked = None
         with self.pool.connection() as conn:
             with conn.transaction():
-                row = conn.execute('SELECT state, depends_on, budget_usd, cost_usd, run_id FROM agent_tasks WHERE id = %s '
+                row = conn.execute('SELECT state, depends_on, budget_usd, cost_usd, run_id, evidence FROM agent_tasks WHERE id = %s '
                                    'FOR UPDATE', (task_id,)).fetchone()
                 if row is None:
                     raise KeyError(task_id)
-                state, deps, budget, cost, run_id = row
+                state, deps, budget, cost, run_id, held = row
+                if self._written(held, once):          # a transition
+                    return
                 if target not in ALLOWED[state]:
                     raise RuntimeViolation(f'illegal task transition {state} -> {target}')
                 if target == 'RUNNING' and deps:
@@ -165,7 +177,7 @@ class AgentRuntime:
         if blocked:
             raise RuntimeViolation(blocked)
 
-    def charge(self, task_id: str, cost_usd: Decimal, *, evidence: dict | None = None) -> Decimal:
+    def charge(self, task_id: str, cost_usd: Decimal, *, evidence: dict | None = None, once: int | None = None) -> Decimal:
         """Add spend to a task without changing its state (plan-governed builds
         charge each model call to the plan task that made it). Exceeding the
         task budget BLOCKS the task (committed) and raises; exceeding the run
@@ -176,11 +188,15 @@ class AgentRuntime:
         blocked = None
         with self.pool.connection() as conn:
             with conn.transaction():
-                row = conn.execute('SELECT state, budget_usd, cost_usd, run_id FROM agent_tasks WHERE id = %s FOR UPDATE',
+                row = conn.execute('SELECT state, budget_usd, cost_usd, run_id, evidence FROM agent_tasks WHERE id = %s FOR UPDATE',
                                    (task_id,)).fetchone()
                 if row is None:
                     raise KeyError(task_id)
-                state, budget, cost, run_id = row
+                state, budget, cost, run_id, held = row
+                if self._written(held, once):          # a charge
+                    if state == 'BLOCKED' and str(held.get('blocked')).startswith('budget '):
+                        raise RuntimeViolation(f"task {held['blocked']}")       # the lost answer was this refusal
+                    return Decimal(str(cost))
                 new_cost = Decimal(str(cost)) + cost_usd
                 if budget is not None and new_cost > Decimal(str(budget)):
                     conn.execute("UPDATE agent_tasks SET state = 'BLOCKED', cost_usd = %s, evidence = evidence || %s::jsonb "
@@ -227,10 +243,18 @@ class AgentRuntime:
                 " SELECT 1 FROM jsonb_array_elements_text(t.depends_on) d JOIN agent_tasks x ON x.id = d"
                 " WHERE x.state <> 'SUCCEEDED')", (run_id,))
 
-    def handoff(self, from_task: str, to_agent: str, payload: dict) -> None:
+    def handoff(self, from_task: str, to_agent: str, payload: dict, *, once: bool = False) -> None:
+        """`once`: the same handoff sent again (its answer was lost) is one row."""
         task = self.get(from_task)
         with self.pool.connection() as conn:
             with conn.transaction():
+                if once:
+                    # the run's row, not the task's: supersede_open_runs locks the run first and its tasks after it
+                    conn.execute('SELECT 1 FROM agent_runs WHERE id = %s FOR UPDATE', (task['run_id'],))
+                    if conn.execute('SELECT 1 FROM agent_handoffs WHERE run_id = %s AND from_task = %s AND to_agent = %s '
+                                    'AND payload = %s::jsonb', (task['run_id'], from_task, to_agent,
+                                                                json.dumps(payload, default=str))).fetchone():
+                        return
                 conn.execute('INSERT INTO agent_handoffs(run_id, from_task, to_agent, payload) VALUES (%s, %s, %s, %s::jsonb)',
                              (task['run_id'], from_task, to_agent, json.dumps(payload, default=str)))
 
