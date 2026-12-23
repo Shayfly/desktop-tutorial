@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/release_policy.py",
+ "deleted_sha256": "c8f04aca4ec48c6005b38e9fa6126549a92837792ad7537a271335180c100f8c",
+ "reason": "approved_criteria_covered also reads the passed steps of the report (it read a list the evidence never holds) and judges only criteria an HTTP step can prove; the others get their own advisory row",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 29ace1c7 (2026-12-23)."
+}

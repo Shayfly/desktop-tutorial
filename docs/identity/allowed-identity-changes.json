@@ -1299,6 +1299,44 @@
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the intake chat no longer repeats the same word searches, and the suite that holds back releases runs faster, with the same answers. A separate reviewer agent recomputed the digest, the changed path and the sha256 at head 79e45c6c."
   },
   {
+   "id": "plan-drives-build-source-only",
+   "kind": "source_only",
+   "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+   "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+   "added": [
+    "omni_prod/planning/contracts.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/agent_os/recorder.py",
+    "omni_prod/agent_os/runtime.py",
+    "omni_prod/autonomous_core.py",
+    "omni_prod/build_checkpoint.py",
+    "omni_prod/investor_app.py",
+    "omni_prod/release_policy.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [
+    "omni_prod/assets/app.js"
+   ],
+   "content": {
+    "omni_prod/agent_os/recorder.py": "b81a6e89c7742f88bb09bfbfb7d9729a60d04135a1b454833c5c6346e38f232d",
+    "omni_prod/agent_os/runtime.py": "79b92a21f7e1f2da5e547cc3443602243c46e29c4068d042aad6d68152bd2fc0",
+    "omni_prod/assets/app.js": "44b8aab6ca5174a8de1f136bf2ee71bc7a09af97bd69152dbf0ff72847c4acc2",
+    "omni_prod/autonomous_core.py": "f8046a740785dedb25307be81a2c9bb863761fdd19b68bcd6f774956826fb1bd",
+    "omni_prod/build_checkpoint.py": "7fd6ff5741275c6262e1759b53c99669235443376f4acd1b71cd3accfb2f6a91",
+    "omni_prod/investor_app.py": "fd54e0ab7a2f32b94a3a49d150cfae07c0c443ff06527773dc8bf41e16872b87",
+    "omni_prod/planning/contracts.py": "cd70858c3cb91ec70732e7db7ce399c87419c7763aba5234f9540e1ae0459bb8",
+    "omni_prod/release_policy.py": "c6fd8cae2f4a84696eac92d86c798b7a2c447f28dfa4322a9e4270e17077583f",
+    "omni_prod/worker_tasks.py": "38129d94f555936a8fcaf658b2f0db3eba0df5421ad60e45bf69327468487d02"
+   },
+   "reason": "OMNI_PLAN_DRIVEN=owner (off by default): the approved plan drives the owner's code-builder builds. The engine gains an optional hook that is None on every other build, the checkpoint a 'code' stage written only with that hook, the worker and the plan endpoint the reading of the flag. The flag-off digest does not move.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-23",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: with the flag on, the approved plan enforces the order, the checks and the responsible agent of a build, and a version checked again after a restart no longer fails a paid build; with the flag off the behaviour is unchanged (both digests equal). A separate reviewer agent checked the digests, the path sets and the nine content hashes at head 29ace1c7. Merge order of the owner: 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\")."
+  },
+  {
     "id": "prompt-gate-contradiction-fixes",
     "from_digest": "a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3",
     "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
