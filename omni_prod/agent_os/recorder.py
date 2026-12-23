@@ -242,7 +242,11 @@ class PlanAdmittedExecutor:
             # the code task's own check failed and this chain has no consistency gate to say it: no sandbox runs on it
             report = ExecutionReport(False, self._recorder.code_failures, '')
         else:
-            report = self._inner.execute(repository=repository, spec=spec)
+            try:
+                report = self._inner.execute(repository=repository, spec=spec)
+            except Exception as exc:
+                self._recorder.on_run_ended(exc)
+                raise
         self._recorder.on_report(report)               # the whole chain's answer decides, every gate included
         return report
 
@@ -645,6 +649,18 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self._verdict(passed, (getattr(found[0], 'message', '') if found else '') or
                       ('all checks passed' if passed else 'the chain failed and named no failure'))
 
+    def on_run_ended(self, exc: Exception) -> None:
+        """A verification run that ended without an answer (the sandbox failed, the build was stopped): written down on T05,
+        and no round, no verdict and no return comes of it. The exception goes on unchanged."""
+        if not self.enforce or not self.in_verification:
+            return
+        from ..secret_redaction import redact
+        self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
+                            'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
+                            'passed': None, 'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300],
+                            **({'checked_again': True} if self.check_again else {})})
+        self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
+
     def on_kept(self, repository: dict) -> None:
         """The version the engine kept: what the release checks of this build were about (a failed build keeps its best)."""
         from ..workspace import _checksum
@@ -894,7 +910,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         # (a second run on a stored version belongs to the round that made it: 'checked_again')
         kept, room = [], int(resume.get('round') or 0) + 1 if resume.get('stage') in ('round', 'finished') else 0
         for r in rounds:
-            room -= not r.get('checked_again')
+            room -= not (r.get('checked_again') or r.get('ended_by'))      # a run without an answer made no round
             if room < 0:
                 break
             kept.append(r)

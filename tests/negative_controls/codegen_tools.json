@@ -673,8 +673,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "                              security_scan=security_fn,\n",
-     "new": ""
+     "old": "                              security_scan=security_fn)\n",
+     "new": "                              )\n"
     }
    ],
    "targets": [
@@ -920,6 +920,142 @@
    ],
    "expect_failed": [
     "test_a_scan_that_refuses_and_names_nothing_is_still_a_failure"
+   ]
+  },
+  {
+   "id": "CT55",
+   "what": "a call's retries are not held to the stage's money (the 4.66 USD of the review of #916)",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        self._gateway.stage_ceiling_usd = self._ceiling()\n",
+     "new": "        self._gateway.stage_ceiling_usd = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_step_that_keeps_breaking_off_cannot_pass_the_money_limit"
+   ],
+   "expect_failed": [
+    "test_a_step_that_keeps_breaking_off_cannot_pass_the_money_limit"
+   ]
+  },
+  {
+   "id": "CT56",
+   "what": "a request is authorized without the stage's limit",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                policy=self._call_policy(),\n                state=self.state,",
+     "new": "                policy=self.policy,\n                state=self.state,"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_step_that_keeps_breaking_off_cannot_pass_the_money_limit"
+   ],
+   "expect_failed": [
+    "test_a_step_that_keeps_breaking_off_cannot_pass_the_money_limit"
+   ]
+  },
+  {
+   "id": "CT57",
+   "what": "a continuation is authorized without the stage's limit",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "policy=router._call_policy()",
+     "new": "policy=router.policy"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_continuation_is_held_to_the_limit_too"
+   ],
+   "expect_failed": [
+    "test_a_continuation_is_held_to_the_limit_too"
+   ]
+  },
+  {
+   "id": "CT58",
+   "what": "the stage's limit stays on for the rest of the build",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            self._gateway.stage_ceiling_usd = None\n            usage",
+     "new": "            usage"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_step_that_keeps_breaking_off_cannot_pass_the_money_limit"
+   ],
+   "expect_failed": [
+    "test_a_step_that_keeps_breaking_off_cannot_pass_the_money_limit"
+   ]
+  },
+  {
+   "id": "CT59",
+   "what": "a request this stage's limit refuses ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "if isinstance(exc, ModelPolicyViolation) and 'budget exceeded' in str(exc):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_request_the_limit_refuses_ends_the_stage_and_not_the_build"
+   ],
+   "expect_failed": [
+    "test_a_request_the_limit_refuses_ends_the_stage_and_not_the_build"
+   ]
+  },
+  {
+   "id": "CT60",
+   "what": "the limit raises the build's own budget",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "if self.stage_ceiling_usd is None or self.stage_ceiling_usd >= self.policy.external_budget_usd:",
+     "new": "if self.stage_ceiling_usd is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_stage_limit_never_raises_the_builds_budget"
+   ],
+   "expect_failed": [
+    "test_a_stage_limit_never_raises_the_builds_budget"
+   ]
+  },
+  {
+   "id": "CT61",
+   "what": "the money kept for the build is not in a request's limit",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "external_budget_usd)) - KEEP_FOR_THE_BUILD_USD)",
+     "new": "external_budget_usd)))"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_the_ceiling_of_a_call_is_the_nearer_of_the_two_limits"
+   ],
+   "expect_failed": [
+    "test_the_ceiling_of_a_call_is_the_nearer_of_the_two_limits"
+   ]
+  },
+  {
+   "id": "CT62",
+   "what": "a look that was not sent is told as an unreadable picture",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            if isinstance(exc, StageMoney):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_look_the_limit_refuses_is_said_to_the_writer"
+   ],
+   "expect_failed": [
+    "test_a_look_the_limit_refuses_is_said_to_the_writer"
    ]
   }
  ]
