@@ -18,9 +18,33 @@ EXTENSIONS_MAP = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE
 
 # The app.py the platform writes (standard library only: no install step runs in the sandbox). Kept as one text so the free game and the game kit
 # cannot drift apart.
-SERVER_APP = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n'
+SERVER_APP = ('import http.server, os, re\n\n\nclass _Part:\n'
+              '    """The bytes start..end of an open file, for a 206: copyfile reads it like a file."""\n'
+              '    def __init__(self, f, left):\n        self.f, self.left = f, left\n'
+              '    def read(self, n=-1):\n'
+              '        n = self.left if n is None or n < 0 else min(n, self.left)\n'
+              '        data = self.f.read(n)\n        self.left -= len(data)\n        return data\n'
+              '    def close(self):\n        self.f.close()\n\n\n'
+              'class H(http.server.SimpleHTTPRequestHandler):\n'
               '    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,\n'
               "                      '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}\n\n"
-              '    def log_message(self, *a):\n        pass\n\n\n'
+              '    def log_message(self, *a):\n        pass\n\n'
+              '    def send_head(self):\n'
+              "        # A phone asks a video for a byte range (iOS Safari plays nothing else): 206 with Content-Range, 416 for a range outside the file. No Range, a Range that is not one\n"
+              "        # single bytes range, a directory: exactly what http.server does without this method.\n"
+              "        m = re.fullmatch(r'bytes=(\\d*)-(\\d*)', (self.headers.get('Range') or '').strip())\n"
+              '        path = self.translate_path(self.path)\n'
+              "        if not m or not (m.group(1) or m.group(2)) or not os.path.isfile(path):\n            return super().send_head()\n"
+              '        size = os.path.getsize(path)\n'
+              '        num = lambda t: min(int(t[:19]) if len(t) < 19 else 10 ** 18, 10 ** 18)          # a number of thousands of digits is a number past the end, not an error\n'
+              "        if m.group(1):\n            start, end = num(m.group(1)), (num(m.group(2)) if m.group(2) else size - 1)\n"
+              "        else:\n            start, end = max(0, size - num(m.group(2))), size - 1\n"
+              '        if start >= size or start > end or (not m.group(1) and num(m.group(2)) == 0):\n'
+              "            self.send_response(416)\n            self.send_header('Content-Range', 'bytes */%d' % size)\n            self.send_header('Content-Length', '0')\n            self.end_headers()\n            return None\n"
+              '        end = min(end, size - 1)\n'
+              "        f = open(path, 'rb')\n        f.seek(start)\n"
+              "        self.send_response(206)\n        self.send_header('Content-Type', self.guess_type(path))\n        self.send_header('Accept-Ranges', 'bytes')\n"
+              "        self.send_header('Content-Range', 'bytes %d-%d/%d' % (start, end, size))\n        self.send_header('Content-Length', str(end - start + 1))\n        self.end_headers()\n"
+              '        return _Part(f, end - start + 1)\n\n\n'
               'os.chdir(os.path.dirname(os.path.abspath(__file__)))\n'
               "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")

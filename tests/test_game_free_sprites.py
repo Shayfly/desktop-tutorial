@@ -309,6 +309,7 @@ def answer(code=GAME, sprites_=SPRITES):
 def built(transport, answers=None, plan=True):
     s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(transport), lambda x: x) if plan else None)
     s.request = 'a space courier game'
+    s.owner = True                  # pictures are bought on the owner's account only (GA.art_enabled): his ceiling of characters (OMNI_GAME_REPO_CHARS)
     gw = Gateway(answers or [answer()])
     files = {f.path: f.content for f in B.FreeGenerator(gw, s).generate(None)}
     return s, gw, files
