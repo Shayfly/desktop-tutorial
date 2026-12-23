@@ -179,7 +179,10 @@ def _take_sprites(state: FreeState, data) -> None:
     fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
     used = GA.counted(state.art, state.art_plan.provider, state.build_id) if state.art else None       # the slots the earlier rounds hold: the cap is for the whole build, not for one answer
     cut_fresh, cut = GA.prioritise(fresh, stages=len(state.art.stages) if state.art and state.art.stages else GA.STAGES, hero_given=bool(state.art and state.art.hero), used=used)
-    keep = {x['role'] for x in cut_fresh} | decided
+    paid = GA.paid_sprites(state.art, state.art_plan.provider, state.build_id) if cut and state.art else set()          # read only when the plan would leave something out
+    if held := {x['role'] for x in fresh if x['role'] in paid}:          # a restart from the spec checkpoint: what was paid for keeps its slot and is read back
+        cut_fresh, cut = GA.prioritise([x for x in fresh if x['role'] not in held], used=used, stages=len(state.art.stages) or GA.STAGES, hero_given=bool(state.art.hero))
+    keep = {x['role'] for x in cut_fresh} | decided | held
     state.sprites = [x for x in named if x['role'] in keep]
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
 
@@ -293,12 +296,23 @@ def _req(state: 'FreeState', text: str) -> str:
     return GA.strip_bindings(text) if state.art_plan is not None else text
 
 
+def _repo_chars(state: 'FreeState') -> int:
+    """The one ceiling of the game's files (OMNI_GAME_REPO_CHARS), the same number the engine holds every patch to."""
+    from .flag import repo_chars
+    return repo_chars(state.owner)
+
+
+def _picture_room(state: 'FreeState') -> int:
+    """What of the ceiling may hold art: less the page, the server, the tests and the report (game_motion.RESERVE_CHARS) and the customer's own pictures."""
+    return _repo_chars(state) - GM.RESERVE_CHARS - _photo_chars(state)
+
+
 def _ensure_art(state: 'FreeState'):
     """Make the art once (a repair round must not spend again). Any failure is recorded and said; the game then has no generated art."""
     if state.art is not None or state.art_plan is None:
         return
     try:
-        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=GA.art_description(_req(state, state.request)))
+        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=GA.art_description(_req(state, state.request)), char_room=_picture_room(state))
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
@@ -314,6 +328,7 @@ def _ensure_sprites(state: 'FreeState'):
     if state.art is None:
         _ensure_art(state)
     try:
+        state.art.char_room = _picture_room(state)          # a repair round counts what the game holds by now, clips included
         GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=state.sprites)
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: every role not drawn is a fallback with this reason
         logging.getLogger(__name__).warning('GAME_FREE_SPRITES_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
@@ -339,7 +354,12 @@ def _progress_of(gateway):
     return call if callable(call) else (lambda: None)
 
 
-def _ensure_videos(state: 'FreeState', progress=None):
+def _video_limits(gateway) -> dict:
+    """What holds the video step inside the build: its stop check and the time it may take (set on the gateway by build_control.install)."""
+    return {'time_left': getattr(gateway, 'optional_time_left', None), 'stop': getattr(gateway, 'stop_check', None)}
+
+
+def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
@@ -348,8 +368,11 @@ def _ensure_videos(state: 'FreeState', progress=None):
     plan = state.art_plan
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress)
+                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
+                       chars_limit=_repo_chars(state))
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)                  # the owner's stop and the build's time limit are the build's, not the step's
         import logging
         logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
         state.art.report.setdefault('video', {})['error'] = f'{type(exc).__name__}: {str(exc)[:300]}'
@@ -541,7 +564,7 @@ class FreeGenerator:
         _ensure_sprites(self.state)
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
-        _ensure_videos(self.state, _progress_of(self.gateway))
+        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
         return _patch(self.state, got)
 
 
@@ -572,7 +595,7 @@ class FreeRepairer:
             return _patch(self.state, got)
         _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
         _stop_on_art_failure(self.state)
-        _ensure_videos(self.state, _progress_of(self.gateway))
+        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
         return _patch(self.state, got)
 
 
@@ -850,6 +873,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     RAISES: that is the road on which stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
     from ..intelligence.task_policy import GAME_PLAYTEST_TASK
+    from .flag import repo_chars
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))))
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
@@ -865,6 +889,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
         executor=executor_wrapper(chain) if executor_wrapper else chain,
         max_repair_rounds=max_repair_rounds, repair_ceiling=max(3, max_repair_rounds))
     engine.no_progress_retries = 1
+    engine.max_repo_chars = repo_chars(state.owner)
     engine.game_state = state
     engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine

@@ -97,7 +97,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "                    stop['cap'] = f'{exc.code}: {exc.reason}'",
+     "old": "                    capped['cap'] = f'{exc.code}: {exc.reason}'",
      "new": "                    pass"
     }
    ],
@@ -262,8 +262,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "                if exc.code in RETRY_CODES and attempt < RETRIES:",
-     "new": "                if False and exc.code in RETRY_CODES and attempt < RETRIES:"
+     "old": "                if exc.code in RETRY_CODES and attempt < RETRIES and not collect:",
+     "new": "                if False and exc.code in RETRY_CODES and attempt < RETRIES and not collect:"
     }
    ],
    "targets": [
@@ -330,8 +330,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "        for f in sorted(pending, key=order.__getitem__):\n            absorb(futures[f], 'timeout',",
-     "new": "        for f in ():\n            absorb(futures[f], 'timeout',"
+     "old": "        for f in sorted(pending, key=order.__getitem__):\n            if f.done():",
+     "new": "        for f in ():\n            if f.done():"
     }
    ],
    "targets": [
@@ -614,23 +614,6 @@
    ],
    "expect_failed": [
     "test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads"
-   ]
-  },
-  {
-   "id": "GV48",
-   "what": "any number is accepted as the repository limit",
-   "mutations": [
-    {
-     "file": "omni_prod/game_motion.py",
-     "old": "    if not 0 < value <= REPOSITORY_MAX_CHARS:",
-     "new": "    if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_game_motion.py::test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes"
-   ],
-   "expect_failed": [
-    "test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes"
    ]
   },
   {
@@ -1147,8 +1130,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "held_chars=_photo_chars(state), progress=progress)",
-     "new": "held_chars=_photo_chars(state))"
+     "old": "held_chars=_photo_chars(state), progress=progress, ",
+     "new": "held_chars=_photo_chars(state), "
     }
    ],
    "targets": [
@@ -1181,7 +1164,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        _progress_of(self.gateway)()\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway))",
+     "old": "        _progress_of(self.gateway)()\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))",
      "new": "        _progress_of(self.gateway)()\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state)"
     }
    ],
@@ -1198,7 +1181,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "only for a NEW role\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway))",
+     "old": "only for a NEW role\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))",
      "new": "only for a NEW role\n        _stop_on_art_failure(self.state)\n        _ensure_videos(self.state)"
     }
    ],
@@ -1224,6 +1207,295 @@
    ],
    "expect_failed": [
     "test_a_clip_that_never_comes_back_does_not_take_the_build_with_it"
+   ]
+  },
+  {
+   "id": "GV83",
+   "what": "the video time is per round again, not one time for the whole build: a hanging provider eats the 90 minutes round after round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    allowed = budget_s - art.video_seconds\n",
+     "new": "    allowed = budget_s\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_provider_that_never_answers_leaves_the_build_inside_its_90_minutes_and_pays_once"
+   ],
+   "expect_failed": [
+    "test_a_provider_that_never_answers_leaves_the_build_inside_its_90_minutes_and_pays_once[10]"
+   ]
+  },
+  {
+   "id": "GV84",
+   "what": "the builder hands the video step no stop check: clips are bought after the owner pressed Stop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'stop': getattr(gateway, 'stop_check', None)}",
+     "new": "'stop': None}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_stop_pressed_before_the_video_step_buys_no_clip"
+   ],
+   "expect_failed": [
+    "test_stop_pressed_before_the_video_step_buys_no_clip"
+   ]
+  },
+  {
+   "id": "GV85",
+   "what": "the video guard does not read the ceiling of the build (OMNI_GAME_REPO_CHARS): the owner with 40 pictures gets no clip",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": ",\n                       chars_limit=_repo_chars(state))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_40_full_pictures_and_42_full_clips_are_bought_built_packaged_and_reopened"
+   ],
+   "expect_failed": [
+    "test_40_full_pictures_and_42_full_clips_are_bought_built_packaged_and_reopened"
+   ]
+  },
+  {
+   "id": "GV86",
+   "what": "a new picture is asked without room for it: it is paid and then refused for size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "and held + chars > art.char_room:",
+     "new": "and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_at_8_million_no_picture_is_bought_that_the_build_would_refuse"
+   ],
+   "expect_failed": [
+    "test_at_8_million_no_picture_is_bought_that_the_build_would_refuse"
+   ]
+  },
+  {
+   "id": "GV87",
+   "what": "a sheet (four pictures of one paid request) is asked without room for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if not _book_room(art, provider, build_id, f'sheet-{role}-{action}', SHEET_FRAMES * chars_of(MAX_SPRITE_BYTES)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_a_walk_is_cut_whole_and_a_sheet_that_does_not_fit_is_not_asked"
+   ],
+   "expect_failed": [
+    "test_a_walk_is_cut_whole_and_a_sheet_that_does_not_fit_is_not_asked"
+   ]
+  },
+  {
+   "id": "GV88",
+   "what": "an answer that trickles is read for as long as it trickles",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            if now >= end:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_download_that_trickles_ends_at_the_deadline_and_the_paid_clip_is_read_back"
+   ],
+   "expect_failed": [
+    "test_a_download_that_trickles_ends_at_the_deadline_and_the_paid_clip_is_read_back"
+   ]
+  },
+  {
+   "id": "GV89",
+   "what": "the paid request and the reads take their own timeouts, not what is left of the step",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            timeout = min(timeout, max(deadline - clock(), POST_FLOOR if method == 'POST' else GET_FLOOR))",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_the_paid_request_and_every_read_take_no_longer_than_what_is_left_of_the_step"
+   ],
+   "expect_failed": [
+    "test_the_paid_request_and_every_read_take_no_longer_than_what_is_left_of_the_step"
+   ]
+  },
+  {
+   "id": "GV90",
+   "what": "the wait for the finished file does not look at the deadline or the stop",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            if (tick is not None and tick()) or (deadline is not None and clock() >= deadline):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_the_wait_for_the_file_ends_at_the_deadline"
+   ],
+   "expect_failed": [
+    "test_the_wait_for_the_file_ends_at_the_deadline"
+   ]
+  },
+  {
+   "id": "GV91",
+   "what": "a 429 is sent again without asking the stop or the time",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "        if why:\n            raise NotSent(",
+     "new": "        if False:\n            raise NotSent("
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once"
+   ],
+   "expect_failed": [
+    "test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once"
+   ]
+  },
+  {
+   "id": "GV92",
+   "what": "the Stop line is written again at every check",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        if stop and self._stop_said:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once"
+   ],
+   "expect_failed": [
+    "test_stop_pressed_while_google_says_429_buys_no_clip_and_is_said_once"
+   ]
+  },
+  {
+   "id": "GV93",
+   "what": "a clip the step left behind is waited for with its own wait, not the step's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "wait_seconds=max(0.0, until - time.monotonic()), ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_clip_the_step_left_behind_is_not_asked_about_again"
+   ],
+   "expect_failed": [
+    "test_a_clip_the_step_left_behind_is_not_asked_about_again"
+   ]
+  },
+  {
+   "id": "GV94",
+   "what": "a game loop takes the platform ceiling of 2 MB instead of 300 KB",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "max_bytes: int = BG_MAX_BYTES",
+     "new": "max_bytes: int = 2_000_000"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceiling"
+   ],
+   "expect_failed": [
+    "test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceiling"
+   ]
+  },
+  {
+   "id": "GV95",
+   "what": "a request is sent without asking the Stop and the time first",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            self._send_again_after(0)           # before EVERY send, the first and each repeat: the caller's Stop and its time",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_nothing_is_sent_when_the_stop_came_between_the_check_and_the_request"
+   ],
+   "expect_failed": [
+    "test_nothing_is_sent_when_the_stop_came_between_the_check_and_the_request"
+   ]
+  },
+  {
+   "id": "GV96",
+   "what": "the wait of a 429 sleeps to its end whatever the Stop says",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "                    self._back_off(wait)",
+     "new": "                    self.sleep(wait)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_stop_during_a_long_429_wait_ends_the_wait_and_nothing_is_sent"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_a_long_429_wait_ends_the_wait_and_nothing_is_sent"
+   ]
+  },
+  {
+   "id": "GV97",
+   "what": "a paid request with no answer yet is written off: its clip is never collected",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "'unknown_outcome': 'timeout', ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_time.py::test_a_paid_request_with_no_answer_when_the_time_ends_is_collected_by_a_later_round"
+   ],
+   "expect_failed": [
+    "test_a_paid_request_with_no_answer_when_the_time_ends_is_collected_by_a_later_round"
+   ]
+  },
+  {
+   "id": "GV98",
+   "what": "a build that starts again plans out the pictures it already paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    keep = {x['role'] for x in cut_fresh} | decided | held",
+     "new": "    keep = {x['role'] for x in cut_fresh} | decided"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_a_build_that_starts_again_keeps_the_pictures_it_paid_for_and_buys_none_again"
+   ],
+   "expect_failed": [
+    "test_a_build_that_starts_again_keeps_the_pictures_it_paid_for_and_buys_none_again"
+   ]
+  },
+  {
+   "id": "GV99",
+   "what": "an edit of a game over the ceiling is refused after the paid model call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "        if state.owner:          # a game of his",
+     "new": "        if False:          # a game of his"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_room.py::test_a_game_built_over_the_ceiling_can_still_be_edited"
+   ],
+   "expect_failed": [
+    "test_a_game_built_over_the_ceiling_can_still_be_edited"
    ]
   }
  ]

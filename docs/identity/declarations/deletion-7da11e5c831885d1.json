@@ -5,7 +5,7 @@
  "reason": "game video, game_serve.py: the app.py text the platform writes (SERVER_APP) is extended with a send_head that answers a byte Range with 206 or 416 (a phone plays a video only through ranges); the lines of main's text that end it (the handler class and the server start) are rewritten around it. A request with no Range, or a Range that is not one bytes range, goes to http.server's own send_head as before (tests/test_game_serve_range.py, the real server and the real router).",
  "pr": "claude/game-video-animation-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f603db16 (2026-12-23)."
 }

@@ -1398,7 +1398,7 @@
    "commercial_plan": "Gemini API paid tier (billing enabled by the founder, Tier 1, 2026-10-08)",
    "commercial_usage_constraints": "Gemini API paid tier: outputs usable commercially; paid-tier prompts not used to improve products",
    "security_constraints": "secret references only; customer screenshots never sent to third-party AI; prompts carry no secrets",
-   "known_limitations": "never called live; the price per second comes from third-party pages only (providers/google_video.PRICES, verified=False); off unless OMNI_GAME_VIDEO=owner",
+   "known_limitations": "called live only by the owner's sample runs (2026-12-22, scripts/google_video_sample.py), never by a build; the price per second comes from third-party pages only (providers/google_video.PRICES, verified=False); off unless OMNI_GAME_VIDEO=owner (the worker's write-env.sh writes it)",
    "fallback_eligibility": "none",
    "in_worker_catalog": false,
    "catalog_quality": null,
@@ -2806,7 +2806,7 @@
   {
    "capability": "media.video.generate",
    "state": "NOT_CONNECTED",
-   "note": "adapter written (providers/google_video.py) for games of the owner's account (owner decision 2026-12-22), off by default (OMNI_GAME_VIDEO); no clip was ever generated and the price is unverified; video for websites stays in the warehouse (137/153)"
+   "note": "adapter written (providers/google_video.py) for games of the owner's account (owner decision 2026-12-22), off by default in code (OMNI_GAME_VIDEO; the worker's write-env.sh writes `owner`); clips were generated in the owner's sample runs only (2026-12-22), none yet in a build, and the price is unverified; video for websites stays in the warehouse (137/153)"
   },
   {
    "capability": "review.independent_provider",

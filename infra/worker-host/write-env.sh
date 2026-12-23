@@ -164,6 +164,14 @@ grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo "OMNI_GAME_PLAYTEST_REVIEW=o
 # OMNI_GAME_FREE_ART=owner above. 2 pictures more for each hero (each asked again at most once), inside the same caps of MAX_IMAGES and MAX_BUILD_USD; a sheet
 # that fails leaves the standing picture. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
+# The owner 2026-12-22/23 (approved in chat, relayed by the coordinator): Google's video animates the characters and stage backgrounds of the free game studio
+# (omni_prod/game_video, game_motion) for HIS account only (OMNI_GAME_VIDEO=owner: pricing.owner_account, never a list; the code default is off and an unknown value
+# raises). PAID: one clip per motion and per moving background, under the one cap of the build's pictures and video (game_video.MAX_BUILD_USD, 20 USD), checked before
+# every submit. It needs the generated art above (OMNI_GAME_FREE_ART=owner: with the art `off` and this on, the owner's game build stops and says so), the GEMINI_API_KEY
+# of the image block below and the provider chosen here (OMNI_MEDIA_PROVIDER_VIDEO, read by game_video.open_studio alone; site builds ask no clip). A value from
+# WORKER_ENV or a secret wins; OMNI_GAME_VIDEO=off in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_VIDEO=.' .env || echo "OMNI_GAME_VIDEO=owner" >> .env
+grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=google_video" >> .env
 # The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
 # a missing hero, the brand symbol and icons of a site with no logo kit, the share scene) for HIS account only (OMNI_SITE_ART=owner: pricing.owner_account,
 # never a list; the code default is off and an unknown value raises). Caps stay in the code (site_art: MAX_SITE_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked
