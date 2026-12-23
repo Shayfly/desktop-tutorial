@@ -590,6 +590,11 @@ def planned_images(content: dict, plan: dict) -> list[dict]:
                 shown = list((content.get(key) or {}).get('item_images') or ())
                 for image in shown[:p['teasers'][key]] if key in p['teasers'] else shown:
                     add(image, place, [p['file']])
+        if 'pricelist' in p['sections'] and content.get('pricelist'):       # the dishes' pictures travel with their rows (the home page's teaser cuts the rows)
+            part = teaser('pricelist', content['pricelist'], p['teasers']['pricelist']) if 'pricelist' in p['teasers'] else content['pricelist']
+            for g in part.get('groups') or ():
+                for item in g.get('items') or ():
+                    add(item.get('image'), 'dish', [p['file']])
         if 'gallery' in p['sections']:
             shown = list((content.get('gallery') or {}).get('images') or ())
             for image in shown[:p['teasers']['gallery']] if 'gallery' in p['teasers'] else shown:
