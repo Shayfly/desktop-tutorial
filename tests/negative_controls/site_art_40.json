@@ -291,19 +291,33 @@
   },
   {
    "id": "F16",
-   "what": "the cap of forty counts only the attempt, not the build",
+   "what": "the cap of forty counts only the attempt, not the build (independent mutations in the same control, each with its own tests: the list of things a kosher kitchen never shows has no shrimp; every dish named by a form and a side is forbidden meat)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
      "old": "    return spend['calls'] + len(spend.get('earlier_roles', ()))",
      "new": "    return spend['calls']"
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "KOSHER_NOT = ('shellfish', 'shrimp', ",
+     "new": "KOSHER_NOT = ('shellfish', "
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return bool(_CLOSED_MATERIAL.fullmatch(after) or _CLOSED_MATERIAL.fullmatch(after[1:] if after.startswith('ה') else after))",
+     "new": "    return True"
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest"
+    "tests/test_site_art_items.py::test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest",
+    "tests/test_site_art_route.py::TheFishRestaurantAcceptance::test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
+    "tests/test_site_art_route.py::TheForwardAndBackwardOfAFormWord::test_a_meat_restaurant_with_pareve_desserts_keeps_the_picture_of_its_meat_dishes_free_to_show_meat"
    ],
    "expect_failed": [
-    "test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest"
+    "test_the_cap_of_forty_is_for_the_build_not_for_the_attempt_a_restart_asks_no_more_than_the_rest",
+    "test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
+    "test_a_meat_restaurant_with_pareve_desserts_keeps_the_picture_of_its_meat_dishes_free_to_show_meat"
    ]
   },
   {
