@@ -366,6 +366,7 @@ class AFixIsReturnedAndEveryGateRunsAgain(unittest.TestCase):
         self.assertEqual((ev['status'], ev['result'], len(ev['returns']), ev['calls']), ('returns_exhausted', 'replaced', 2, 3))
         self.assertEqual(version(committed(h)['index.html']), 'V3')
         self.assertEqual(len(Provider.reviews), 1)            # the fourth scripted answer was never asked for
+        self.assertEqual(h.gateway.repair_round, 2)          # each return is a repair round of its own (stage_routing)
 
     def test_a_revision_that_fails_a_gate_is_not_adopted(self):
         h, _, outcome, sandbox = run_worker(reviews=(review('fix', [FINDING]),), repairs=(BROKEN,))

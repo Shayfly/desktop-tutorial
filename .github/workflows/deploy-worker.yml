@@ -201,6 +201,13 @@ jobs:
           sys.exit(1)
           PY
 
+      # 2026-12-22 (review of #906): a catalog kept in the worker secret may miss a model of the owner's stage plan, and
+      # then each of his builds fails before its first call. New image + new .env, before the drain; no model is called.
+      - name: Prove the worker catalog serves the owner's stage plan
+        id: stage_catalog
+        working-directory: infra/worker-host
+        run: docker compose run --rm --no-deps -T worker python -m omni_prod.stage_catalog_check
+
       # Directive 2026-10-09 §18: never replace a worker in the middle of a build
       # or change. `docker stop` sends SIGTERM; an RQ worker then makes a warm
       # shutdown -- it takes no new job and finishes the one it is running. We

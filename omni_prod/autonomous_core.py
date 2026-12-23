@@ -7,6 +7,7 @@ from typing import Protocol
 from .product_spec import ProductSpec
 from .repository_patch import apply_patch
 from .secret_redaction import redact as redact_secrets
+from .stage_routing import begin_repair_round
 
 @dataclass(frozen=True)
 class AcceptanceFailure:
@@ -434,6 +435,7 @@ class AutonomousProductEngine:
                     failure = {k: transform.redact_text(v) if isinstance(v, str) else v for k, v in failure.items()}
                 said = str(failure.get('message') or '')[:300]      # after redaction: what was wrong, for the record
                 try:
+                    begin_repair_round(self.repairer, round_index)      # a pre-flight fix uses up no round
                     patch = self.repairer.repair(spec=spec, repo_summary=self._repair_summary(repo, [failure]),
                                                  failures=[failure])
                 except Exception:   # the cheap fix is optional; the real round still runs
@@ -776,6 +778,7 @@ class AutonomousProductEngine:
             if transform is not None and hasattr(transform, 'redact_text'):
                 failures = [{k: transform.redact_text(v) if isinstance(v, str) else v
                              for k, v in f.items()} for f in failures]
+            begin_repair_round(self.repairer, rounds)
             try:
                 patch = self.repairer.repair(
                     spec=spec,
