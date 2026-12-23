@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/skills.py",
+ "deleted_sha256": "58ae463877ddc75e00385e075dd3ab9b110b3c859d3179a4af0421a8a0b8eb6e",
+ "reason": "V10 step 2: two category verifiers rewritten from the absorbed names to their agents (25 skills); no skill removed",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: left unsigned at the coordinator's instruction (2026-12-22, V10 step 2); the owner or the coordinator signs"
+}

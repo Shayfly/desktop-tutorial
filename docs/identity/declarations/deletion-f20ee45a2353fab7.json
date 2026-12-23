@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/system_map.py",
+ "deleted_sha256": "c7e909bad056b613d85030b77b50dbb45eedba9dc655e0b0f911048af924e747",
+ "reason": "review of #835: wording 'as relayed by the coordinator'; plan_state's no-code rule now covers the skill_effect words (stricter); the skill_effect rule text names it",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: left unsigned at the coordinator's instruction (2026-12-22, V10 step 2); the owner or the coordinator signs"
+}

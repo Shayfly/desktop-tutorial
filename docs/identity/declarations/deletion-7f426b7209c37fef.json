@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/audit.py",
+ "deleted_sha256": "548fad1311a3027a743d061c1ea1c8829785396515f056471c40c408bf16621f",
+ "reason": "V10 step 2: inflation_findings drops the hard-coded three names (one namespace) and now also checks every skill's agents; the check is stricter, not weaker",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: left unsigned at the coordinator's instruction (2026-12-22, V10 step 2); the owner or the coordinator signs"
+}

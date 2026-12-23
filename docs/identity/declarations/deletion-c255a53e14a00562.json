@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skill_effect.py",
+ "deleted_sha256": "c0e1753a9fd163c423129a811660419e43522be658322476609cea7a46778f1c",
+ "reason": "review of #835: the docstring said FINDING_OPEN shows an effect; rewritten so only FINDING_CLEARED is an effect",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: left unsigned at the coordinator's instruction (2026-12-22, V10 step 2); the owner or the coordinator signs"
+}
