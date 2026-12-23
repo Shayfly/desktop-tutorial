@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "66520ba1a7a4e04bea75c1e152a7ecf845fd9f3008d153210be765265141088d",
+ "reason": "Two assertions on the worker's source follow renamed variables (pictures_of, _own_build).",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: signed only after a separate reviewer has checked it"
+}
