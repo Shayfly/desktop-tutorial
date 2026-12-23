@@ -1601,6 +1601,40 @@
    "envs": [
     "pg"
    ]
+  },
+  {
+   "id": "COLLECT-VIDEO-SAID",
+   "what": "the live log tells the customer that the refused version is being repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    said.failure_unsaid = True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
+   ],
+   "expect_failed": [
+    "test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-UNSAID-LATER",
+   "what": "the checks after the collection no longer say what failed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    return lambda: setattr(said, 'failure_unsaid', False)\n",
+     "new": "    return lambda: None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
+   ],
+   "expect_failed": [
+    "test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
+   ]
   }
  ]
 }

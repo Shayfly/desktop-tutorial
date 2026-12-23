@@ -95,11 +95,12 @@ def _collect(core, state, result, record):
         record.update(status='not_used', reason=late)
         return result
     candidate = through({**repo, **B._files(state)})
-    put_back = _paid_look_off(core.executor)
+    put_back = [_paid_look_off(core.executor), _failure_unsaid(core.executor)]
     try:
         report = core.executor.execute(repository=candidate, spec=result.spec)
     finally:
-        put_back()
+        for step in put_back:
+            step()
     observed = core._observed_failures(report)
     if not report.passed:
         record.update(status='rejected', reason='the version with the clips failed its checks: ' + '; '.join(f'{f.acceptance_id}: {f.message}'[:200] for f in observed[:8]))
@@ -118,6 +119,17 @@ def _paid_look_off(executor):
         return lambda: None
     kept, probe.review_gateway = probe.review_gateway, None
     return lambda: setattr(probe, 'review_gateway', kept)
+
+
+def _failure_unsaid(executor):
+    """The live log's line of a failed check ends with "repairing". Nothing is repaired here and the customer gets the version that was checked, so a failure is in the evidence only."""
+    from ..behavior_acceptance import find_in_chain
+    from ..build_control import ControlledExecutor
+    said = find_in_chain(executor, ControlledExecutor)
+    if said is None:
+        return lambda: None
+    said.failure_unsaid = True
+    return lambda: setattr(said, 'failure_unsaid', False)
 
 
 def evidence(engine) -> dict:

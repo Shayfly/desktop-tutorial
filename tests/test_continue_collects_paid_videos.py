@@ -7,7 +7,7 @@ import pytest
 
 from omni_prod import game_motion as GM
 from omni_prod.autonomous_core import ResumePoint
-from omni_prod.build_control import BuildCancelled, BuildDeadline
+from omni_prod.build_control import BuildCancelled, BuildControl, BuildDeadline, ControlledExecutor
 from omni_prod.game_free import builder as B
 from omni_prod.game_free import collect_videos as C
 from omni_prod.page_locale import install as page_locale
@@ -109,6 +109,22 @@ def test_a_failed_check_brings_back_the_version_that_was_checked(chain):
     kept = [{'status': 'PASS', 'summary': 'the version that was checked'}]
     chain.kept(chain.second(before=refuse), 'rejected')
     assert 'the walk does not play' in chain.said['reason'] and chain.now.executor._stages[0].last_behavior is kept[0]
+
+
+def test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log(chain):
+    """The line of a failed check says that it is being repaired. Nothing is repaired here."""
+    log = []
+
+    def controlled(engine, play):
+        play.refuses = 'pilot-walk'
+        control = BuildControl(None, 'second')
+        control.log = lambda kind, message: log.append((kind, message))
+        control.new_work = control.checkpoint = control.flush_attempts = lambda: None
+        engine.executor = ControlledExecutor(engine.executor, control)
+    chain.kept(chain.second(before=controlled), 'rejected')
+    assert 'the walk does not play' in chain.said['reason'] and [x for x in log if x[0] == 'check'] == []
+    assert not chain.now.executor.execute(repository={**chain.delivered.repository, B.PAGE_FILE: 'pilot-walk'}, spec=chain.delivered.spec).passed
+    assert [x[0] for x in log] == ['check'] and log[0][1].endswith('מתקן.'), 'every other check still says what failed'
 
 
 def test_a_defect_of_the_check_or_its_deadline_does_not_take_the_finished_game(chain):
