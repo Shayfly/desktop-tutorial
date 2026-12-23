@@ -21,7 +21,9 @@ never run is dropped, by name. When the first write stays the best, its own patc
 
 Bounds, all in code; each stop is logged and kept in the evidence with its reason:
   MAX_STEPS model steps; MAX_RUNS runs (the first is the platform's, before the first step) and one final run; MAX_LOOKS;
-  LOOP_SECONDS to start a step; MIN_SECONDS_LEFT of the build's own time, below which nothing here starts; MAX_COST_USD of
+  LOOP_SECONDS to start a step; MIN_SECONDS_LEFT of the build's own time, below which nothing here starts;
+  KEEP_FOR_THE_BUILD_USD and KEEP_FOR_THE_BUILD_CALLS of the whole build's own budget, which no call here may touch, so the
+  repair after this stage always has money (a build that starts with less gets no tools); MAX_COST_USD of
   measured model spend, checked BEFORE each call with a reserve for that call (CALL_RESERVE_USD, or the dearest call so
   far). A call that costs more than its reserve can end above the ceiling by the difference, and then nothing follows it.
 A cancel, a deadline, a lost ledger or the build's own budget stop is never swallowed (verification_verdict).
@@ -51,6 +53,10 @@ LOOP_SECONDS = 900
 MIN_SECONDS_LEFT = 1500            # what the gates and at least one repair round need after this stage
 MAX_COST_USD = Decimal('3.00')
 CALL_RESERVE_USD = Decimal('0.40')     # 16,000 output tokens at 20 USD/M is 0.32, and the input
+# What the loop leaves of the WHOLE build's budget and call limit for the repair and the reviews after it (an estimate: two
+# repair rounds of up to 10 steps, one call held at its worst case, and the reviews; docs/design/codegen-tools.md)
+KEEP_FOR_THE_BUILD_USD = Decimal('5.00')
+KEEP_FOR_THE_BUILD_CALLS = 40
 STEP_MAX_TOKENS = 16_000
 LOOK_MAX_TOKENS = 3_000
 MAX_LOOK_FINDINGS = 6
@@ -219,6 +225,7 @@ class Session:
         self.core, self.control, self.prompt, self.report, self._clock = core, control, prompt, report, clock
         self.chain_factory = chain_factory
         self.calls: list[dict] = []                 # every model call of this stage, measured
+        self.gateway = gateway
         self.steps = Metered(TaskTaggedGateway(gateway, 'codegen'), 'step', self.calls, clock)
         self.eyes = Metered(TaskTaggedGateway(gateway, 'review'), 'look', self.calls, clock)
         self.started = clock()
@@ -241,6 +248,23 @@ class Session:
         return '' if left >= MIN_SECONDS_LEFT else (f'build_time: {int(left)} s are left of the build, less than the '
                                                     f'{MIN_SECONDS_LEFT} s kept for the gates')
 
+    def reserve(self) -> Decimal:
+        """What the next call is taken to cost: CALL_RESERVE_USD, or the dearest call so far."""
+        return max([CALL_RESERVE_USD, *(Decimal(c['cost_usd']) for c in self.calls)])
+
+    def no_build_budget(self) -> str:
+        """Why no further call may start for the sake of the BUILD's own budget and call limit, or ''."""
+        policy, state = self.gateway.policy, self.gateway.state
+        left = Decimal(str(policy.external_budget_usd)) - Decimal(str(state.external_spend_usd))
+        if left - self.reserve() < KEEP_FOR_THE_BUILD_USD:
+            return (f'build_budget: {left} USD are left of the build, and {KEEP_FOR_THE_BUILD_USD} USD are kept for the '
+                    'repair and the reviews after this stage')
+        calls = policy.max_external_calls_per_build - (state.external_calls - state.continuation_calls)
+        if calls - 1 < KEEP_FOR_THE_BUILD_CALLS:
+            return (f'build_calls: {calls} calls are left of the build, and {KEEP_FOR_THE_BUILD_CALLS} are kept for the '
+                    'repair and the reviews after this stage')
+        return ''
+
     def cannot_start(self) -> str:
         """Why no further step, run or look may start, or ''."""
         elapsed = self._clock() - self.started
@@ -248,8 +272,9 @@ class Session:
             return f'loop_time: {int(elapsed)} s used, the limit is {LOOP_SECONDS} s'
         if self.no_time():
             return self.no_time()
-        spent = self.spent()
-        reserve = max([CALL_RESERVE_USD, *(Decimal(c['cost_usd']) for c in self.calls)])
+        if self.no_build_budget():
+            return self.no_build_budget()
+        spent, reserve = self.spent(), self.reserve()
         if spent + reserve > MAX_COST_USD:
             return f'money: {spent} USD spent and {reserve} USD kept for the next call pass the limit of {MAX_COST_USD} USD'
         if self.ledger is not None and self.ledger.escalate:
@@ -504,7 +529,7 @@ class ToolUsingGenerator:
         from .verification_verdict import control_exceptions
         report = self._session['report']
         session = Session(**self._session)
-        why = session.no_time()
+        why = session.no_time() or session.no_build_budget()
         if why:
             _not_run(report, why)
             return initial

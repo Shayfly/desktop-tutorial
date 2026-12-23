@@ -43,6 +43,14 @@ and a build whose spend cannot be measured. Each of these is recorded as `NOT_RU
 | Time to start a step | 900 s |
 | Build time that must be left | 1500 s |
 | Model spend | 3.00 USD, checked before each call with a reserve |
+| Left of the whole build's budget | 5.00 USD and 40 calls, never touched by this stage |
+
+These numbers are a proposal. The owner decides on them before the flag is turned on.
+
+**When the whole build's budget runs low in the middle of the loop,** the loop stops before the next call and keeps the best
+version. At least 5.00 USD and 40 calls stay for the repair and the reviews. A build that starts this stage with less gets
+no tools and goes on to the gates as today. The 5.00 is an estimate: two repair rounds of up to 10 steps at about 0.13 USD
+each, one call held at its worst case (about 0.80), and the reviews (about 1.00).
 
 Each stop is logged and written to the evidence, and the best version is kept. The reserve is the larger of 0.40 USD and
 the dearest call so far, so one unusually dear call can end above 3.00 USD by the difference. Nothing follows it.
@@ -50,9 +58,18 @@ A cancel, the build's deadline and the build's own budget stop end the build as 
 
 ## Cost (an estimate, not a measurement)
 
-8 steps x (35,000 input tokens at 4 USD per million + 2,000 output tokens at 20 USD per million) = 1.44 USD without the
-prompt cache, about 0.69 USD with it. Two looks add about 0.04 USD. So about 0.75 to 1.50 USD and about 8 minutes a build.
-The writer thinks at effort `medium` since #906, which can raise the output tokens. A repair round that is no longer
+Prices of the code writer, checked against the catalog and `intelligence/prices.py` after #906 (USD per million tokens):
+input 4, output 20, cache write 5 (1.25 x input), cache read 0.20. The build's ledger counts a cache read at 0.40
+(`attempt_ledger.CACHE_READ_RATE`), so what it records is never below the bill.
+
+Assumed: 8 steps, a prompt that grows from 14,000 to 56,000 tokens (280,000 in all), each part of it written to the cache once.
+
+| Output a step | No cache | With cache, as billed | With cache, as the ledger counts |
+|---|---|---|---|
+| 2,000 tokens | 1.44 | 0.64 | 0.69 |
+| 4,000 tokens (the writer thinks at effort `medium` since #906) | 1.76 | 0.96 | 1.01 |
+
+Two looks add about 0.05 USD. So about 0.70 to 1.80 USD and about 8 minutes a build. A repair round that is no longer
 needed is a saving that is not counted here.
 
 ## Evidence

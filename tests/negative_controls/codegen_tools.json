@@ -292,6 +292,40 @@
    "expect_failed": [
     "test_it_reads_the_failure_fixes_it_and_the_gates_pass_in_round_0"
    ]
+  },
+  {
+   "id": "CT18",
+   "what": "the loop eats the money of the repair after it",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        if left - self.reserve() < KEEP_FOR_THE_BUILD_USD:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_the_builds_budget_runs_low_mid_loop_and_the_repair_still_has_its_money"
+   ],
+   "expect_failed": [
+    "test_the_builds_budget_runs_low_mid_loop_and_the_repair_still_has_its_money"
+   ]
+  },
+  {
+   "id": "CT19",
+   "what": "an edit that was never run is delivered with the best version",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "sorted(self.best['repository'].items()))",
+     "new": "sorted(self.product(self.work).items()))"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::OnlyTheBestVersionThatWasRunIsDelivered::test_a_later_edit_that_was_never_run_is_not_delivered_with_the_best_version"
+   ],
+   "expect_failed": [
+    "test_a_later_edit_that_was_never_run_is_not_delivered_with_the_best_version"
+   ]
   }
  ]
 }

@@ -213,6 +213,9 @@ class Case(unittest.TestCase):
         self.ev = CT.evidence_of(engine).get('codegen_tools')
         return self.result
 
+    def bound(self, **limits):
+        self.gateway.policy = dataclasses.replace(self.gateway.policy, **limits)
+
 
 class TheWriterRunsAndFixes(Case):
     def test_it_reads_the_failure_fixes_it_and_the_gates_pass_in_round_0(self):
@@ -313,6 +316,28 @@ class OnlyTheBestVersionThatWasRunIsDelivered(Case):
         self.assertIn('CODEGEN_TOOLS_EDITS_DROPPED', '\n'.join(logs.output))
         self.assertIn('BUG = True', self.result.repository['app.py'])
 
+    def test_a_later_edit_that_was_never_run_is_not_delivered_with_the_best_version(self):
+        def before(case):
+            real = CT.Session.run
+
+            def run(session, work, by):
+                case.runner.down = by == 'final'
+                try:
+                    return real(session, work, by)
+                finally:
+                    case.runner.down = False
+            case.enterContext(mock.patch.object(CT.Session, 'run', run))
+        self.build(FIX, RUN, edit('<td>booking 1</td>', '<td>never run</td>'), SUBMIT, before=before)
+        self.assertEqual((self.ev['status'], self.result.status), ('IMPROVED', 'ready'))
+        self.assertIn('BUG = False', self.result.repository['app.py'])
+        self.assertNotIn('never run', self.result.repository['app.py'])
+        self.assertIn(self.ev['delivered'], [t['version'] for t in self.ev['tools'] if t['status'] == 'PASS'])
+
+    def test_a_version_worse_than_a_failing_first_write_does_not_replace_it(self):
+        self.build(edit('Bookings</h1>', 'Bookings</h1><p>OVERFLOW</p>'), RUN, SUBMIT)
+        self.assertEqual((self.ev['first_failures'], self.ev['tools'][1]['failure_count']), (1, 3))   # the overflow, once a viewport
+        self.assertEqual((self.ev['status'], self.result.repository), ('KEPT_FIRST', product(bug=True)))
+
     def test_a_sandbox_that_is_down_at_the_start_leaves_the_first_version_and_says_so(self):
         def before(case):
             real = CT.Session.refine
@@ -359,6 +384,7 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
     def test_the_numbers(self):
         self.assertEqual((CT.MAX_STEPS, CT.MAX_RUNS, CT.MAX_LOOKS, CT.LOOP_SECONDS, CT.MIN_SECONDS_LEFT, CT.MAX_COST_USD),
                          (12, 4, 3, 900, 1500, Decimal('3.00')))
+        self.assertEqual((CT.KEEP_FOR_THE_BUILD_USD, CT.KEEP_FOR_THE_BUILD_CALLS), (Decimal('5.00'), 40))
 
     def test_steps(self):
         with self.assertLogs('omni_prod.codegen_tools', 'WARNING') as logs:
@@ -389,6 +415,30 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
         self.assertEqual(len(Provider.sent('step')), 4)                         # 2.88: a fifth would pass 3.00
         self.assertLessEqual(Decimal(self.ev['model_cost_usd']), CT.MAX_COST_USD)
         self.assertEqual((self.ev['status'], self.result.status), ('IMPROVED', 'ready'))
+
+    def test_the_builds_budget_runs_low_mid_loop_and_the_repair_still_has_its_money(self):
+        """The whole build has 7 USD: the loop stops at the remainder, and the repair round after it really runs."""
+        breaks = edit('BUG = True', 'BUG = True  # tried')
+        with self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
+            self.build(breaks, RUN, tokens=(100_000, 5_000), rounds=1,          # 0.5 USD a call
+                       before=lambda case: case.bound(external_budget_usd=Decimal('7')))
+        self.assertTrue(self.ev['stop'].startswith('build_budget:'), self.ev['stop'])
+        steps = Provider.roles().index('repairer')
+        spent = sum(r.metered_cost_usd for r in self.gateway.recorder.records if r.kind == 'provider_call'
+                    and r.task_type != 'repair')
+        self.assertGreaterEqual(Decimal('7') - spent, CT.KEEP_FOR_THE_BUILD_USD)
+        self.assertLess(len(Provider.sent('step')), CT.MAX_STEPS)
+        self.assertGreater(steps, 2)
+        self.assertEqual((self.result.status, self.result.repair_rounds), ('ready', 1))
+
+    def test_a_build_that_starts_with_less_than_the_remainder_gets_no_tools(self):
+        for limits, word in (({'external_budget_usd': Decimal('5')}, 'build_budget:'),
+                             ({'max_external_calls_per_build': 40}, 'build_calls:')):
+            with self.subTest(word):
+                self.build(FIX, first=product(bug=False), before=lambda case, limits=limits: case.bound(**limits))
+                self.assertEqual(self.ev['status'], 'NOT_RUN')
+                self.assertTrue(self.ev['reason'].startswith(word), self.ev['reason'])
+                self.assertEqual((Provider.sent('step'), self.result.status), ([], 'ready'))
 
     def test_loop_time(self):
         clock = Clock()
@@ -451,8 +501,9 @@ class AStopOfTheBuildIsNeverSwallowed(Case):
     def test_the_builds_own_budget_stop_is_raised_after_the_loop_swallowed_it(self):
         from omni_prod.model_policy import ModelPolicyViolation
         with self.assertRaises(ModelPolicyViolation):
-            self.build(FIX, before=lambda case: setattr(
-                case.gateway, 'policy', dataclasses.replace(case.gateway.policy, max_external_calls_per_build=2)))
+            # the loop's own remainder is set aside here: this is the stop behind it
+            with mock.patch.object(CT, 'KEEP_FOR_THE_BUILD_CALLS', -100):
+                self.build(FIX, before=lambda case: case.bound(max_external_calls_per_build=2))
 
 
 class ALookThatDidNotReadThePictures(Case):
