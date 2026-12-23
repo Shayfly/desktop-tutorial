@@ -633,8 +633,39 @@ class TheOwnersPageWriterCeiling(unittest.TestCase):
             said = run_js(f'failureView({json.dumps(failed(failure_code(exc), str(exc)))}).text', lang=lang, me=CUSTOMER)
             self.assertIn(money, said)
             self.assertNotIn(content, said)
-        calls = failed('model_budget_exhausted', 'the page developer reached its ceiling of 14 calls for one build')
-        self.assertNotIn('spending limit', run_js(f'failureView({json.dumps(calls)}).text', lang='en', me=CUSTOMER))
+
+    def test_a_build_stopped_by_the_call_ceiling_says_steps_and_not_that_the_request_is_too_big(self):
+        from omni_prod.worker_tasks import failure_code
+        from tests.test_plain_words_failure_and_approval import CUSTOMER, failed, run_js
+        with mock.patch.object(PD, 'MAX_CALLS', 1):                      # the first stylesheet takes five calls
+            Provider.reset(art_director=[brief_for(PROMPT)], content=[content_for(PROMPT)])
+            engine, _ = crew_engine()
+            with self.assertRaises(PD.DesignCeiling) as caught:
+                engine.generator.generate(engine.architect.create_spec(PROMPT))
+        exc = caught.exception
+        self.assertEqual((exc.stop_reason, failure_code(exc)), ('design_call_ceiling', 'model_budget_exhausted'))
+        for lang, steps, too_big, money in (('he', 'בכל הצעדים', 'גדולה מדי', 'ההוצאה'), ('en', 'all the steps', 'too big', 'spending'),
+                                            ('ar', 'جميع الخطوات', 'كبير جدًا', 'الإنفاق')):
+            said = run_js(f'failureView({json.dumps(failed(failure_code(exc), str(exc)))}).text', lang=lang, me=CUSTOMER)
+            self.assertIn(steps, said)
+            self.assertNotIn(too_big, said)
+            self.assertNotIn(money, said)
+
+    def test_after_either_ceiling_the_screen_and_the_conversation_offer_the_same_retry(self):
+        from omni_prod.build_announcement import message_for
+        from tests.test_plain_words_failure_and_approval import CUSTOMER, failed, run_js
+        money = 'the page developer reached its ceiling of $8.00 for one build ($8.01 spent)'
+        calls = 'the page developer reached its ceiling of 14 calls for one build'
+        for lang in ('he', 'en', 'ar'):
+            chat = message_for(build_id='bld_x', error_code='model_budget_exhausted', billing=None, lang=lang)
+            self.assertEqual(chat['interpretation']['actions'][0]['type'], 'retry_build')
+            for message in (money, calls):
+                with self.subTest(lang=lang, message=message):
+                    view = run_js(f'failureView({json.dumps(failed("model_budget_exhausted", message))})', lang=lang, me=CUSTOMER)
+                    self.assertEqual(view['action'], 'retry')
+                    self.assertIn(f'"{view["label"]}"', chat['content'])          # the button the conversation names
+            other = run_js(f'failureView({json.dumps(failed("model_budget_exhausted", "external model budget exceeded"))})', lang=lang, me=CUSTOMER)
+            self.assertEqual(other['action'], 'edit')                              # the whole build's budget: unchanged
 
     def test_a_repair_stopped_by_the_ceiling_says_so_too(self):
         from types import SimpleNamespace

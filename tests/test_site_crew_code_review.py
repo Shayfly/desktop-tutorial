@@ -736,8 +736,9 @@ class TheReturnPathGuards(unittest.TestCase):
     def setUp(self):
         Provider.reset()
 
-    def test_the_first_return_of_a_restarted_build_follows_the_rounds_done_before_the_restart(self):
-        """Another worker, a fresh gateway: the build had one repair round, so this return is round 2, not round 1."""
+    def test_a_return_tells_the_router_the_round_its_evidence_records(self):
+        """The result says one repair round was done, so this return is round 2 for the evidence and for the router alike,
+        whatever the router counted itself (here: nothing)."""
         gateway = routed_gateway()
         developer = Developer({'index.html': PAGE_V2})
         developer.gateway = TaskTaggedGateway(gateway, 'repair')
