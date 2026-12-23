@@ -311,7 +311,7 @@ def test_an_answer_with_fewer_fighters_without_the_screen_or_with_another_name_g
     assert len(gw.calls) == 2 and len(fake.calls) == 61
     with pytest.raises(B.InvalidFreeGame) as e:                  # and this is the ONLY thing wrong with the answer
         a = fight_answer(**bad)
-        B._parse(a, 100_000, sprites_known=set(), fight={'hero_given': False})
+        B._parse(a, 100_000, sprites_known=set(), fight={'hero_given': False, 'count': 8})
     assert len(e.value.problems) == 1 and word in e.value.problems[0]
 
 
@@ -364,7 +364,7 @@ def test_an_account_without_video_is_not_a_roster_build():
     s.request = REQUEST
     assert B._fight(s) is None
     s.art_plan = GA.ArtPlan(None, lambda x: x, video='studio')
-    assert B._fight(s) == {'hero_given': False}
+    assert B._fight(s) == {'hero_given': False, 'count': 8}
 
 
 def test_today_with_8_million_characters_the_worst_case_is_two_motions_for_everybody(monkeypatch):
@@ -373,3 +373,85 @@ def test_today_with_8_million_characters_the_worst_case_is_two_motions_for_every
     monkeypatch.setattr(GM, 'make_clip', FakeVideo())
     art = fight(monkeypatch, 'studio', limit=GM.REPOSITORY_MAX_CHARS, held_chars=PICTURES_WORST)
     assert levels(art) == [2] * 8, (levels(art), len(art.live), art.report['video'].get('room_chars'))
+
+
+# ---- the number the customer wrote ---------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('text,count', [('משחק קרבות עם 4 לוחמים', 4), ('משחק מכות עם שני לוחמים', 2), ('a fighting game with four fighters', 4), ('משחק קרבות עם עשרה לוחמים', 10), ('a fighting game', None),
+                                        ('משחק קרבות מלא עם בחירת לוחם', None), ('לעבור 10 שלבים במשחק קרבות', None), ('a fighting game for 2 players', None)])
+def test_the_number_of_fighters_is_the_customers_when_they_wrote_one(text, count):
+    assert R.is_fight(text) and R.fighters_asked(text) == count
+
+
+@pytest.mark.parametrize('text', ['משחק מכות עם גיבור אחד', 'a fighting game with one hero', 'משחק קרבות עם לוחם אחד'])
+def test_one_hero_with_nobody_to_choose_stays_the_game_it_was(text):
+    assert not R.is_fight(text)
+
+
+def test_one_of_many_and_one_on_one_are_still_a_roster():
+    assert R.is_fight('משחק קרבות, לבחור לוחם אחד מתוך שמונה') and R.is_fight('משחק מכות של לוחם אחד על אחד')
+
+
+@pytest.mark.parametrize('have,ok', [(3, False), (4, True), (5, False)])
+def test_four_asked_are_exactly_four(have, ok):
+    rows = [{'role': f'fighter-{n + 1}', 'kind': 'hero'} for n in range(have)]
+    assert (R.problems(rows, 'g.roster([])', count=4) == []) is ok
+    assert 'exactly 4 fighters' in R.note(False, 4)['rule'] and 'fighter-4' in R.note(False, 4)['rule'] and 'fighter-5' not in R.note(False, 4)['rule']
+
+
+def test_more_than_a_game_can_have_is_said_and_not_cut_in_silence():
+    assert 'the customer asked for 20; 12 is the most' in R.note(False, 20)['rule']
+
+
+# ---- a refused strike: one value, three answers ----------------------------------------------------------------------------------------------------------------
+def refused(monkeypatch, rule, first_only=False):
+    if rule:
+        monkeypatch.setattr(GM, 'AFTER_REFUSAL', rule)
+    real = GM.make_motion
+    monkeypatch.setattr(GM, 'make_clip', FakeVideo())
+    worst_cut(monkeypatch)
+    made, seen = GM.make_motion, []
+
+    def cut(data, *, role, motion, **kw):
+        if (role, motion) == ('fighter-3', 'strike-a'):
+            seen.append(role)
+            if not first_only or len(seen) == 1:
+                raise GM.VideoError('the hand left the picture')
+        return made(data, role=role, motion=motion, **kw)
+    monkeypatch.setattr(GM, 'make_motion', cut)
+    assert real is not cut
+    art = fight(monkeypatch, 'studio')
+    return art, [c['role'] for c in GM.make_clip.calls if c['role'].startswith('fighter-3-strike-a')]
+
+
+def test_by_default_a_refused_strike_is_not_asked_again_and_has_no_stand_in(monkeypatch):
+    art, asked = refused(monkeypatch, None)
+    assert GM.AFTER_REFUSAL == 'stand' and asked == ['fighter-3-strike-a'] and 'strike-a' not in GM.paths_of(art)['motions']['fighter-3']
+
+
+def test_with_other_strike_the_page_plays_the_strike_he_has_and_the_report_still_says_what_is_missing(monkeypatch):
+    art, asked = refused(monkeypatch, 'other-strike')
+    paths = GM.paths_of(art)
+    assert len(asked) == 1 and paths['motions']['fighter-3']['strike-a']['path'] == 'assets/148ai-motion-fighter-3-strike-b.webp'
+    assert R.summary(art)['fighters']['fighter-3']['missing'].keys() == {'strike-a'}
+    monkeypatch.setattr(GM, 'AFTER_REFUSAL', 'stand')                          # an edit much later keeps the page this build made, whatever the value is then
+    doc = {'roles': art.report['roles'], **GM.file_entries(art)}
+    assert GM.paths_from_file(json.loads(json.dumps(doc)), art.files)['motions']['fighter-3']['strike-a']['path'].endswith('strike-b.webp')
+    assemble._check_video_art(paths)
+    with pytest.raises(ValueError):                                             # only a strike, and only in a fighting game
+        assemble._check_video_art({k: v for k, v in paths.items() if k != 'roster'})
+
+
+@pytest.mark.parametrize('first_only,has', [(True, 7), (False, 6)])
+def test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time(monkeypatch, first_only, has):
+    art, asked = refused(monkeypatch, 'again', first_only)
+    assert asked == ['fighter-3-strike-a', 'fighter-3-strike-a-again'] and len(art.motions['fighter-3']) == has and art.report['video']['clips'] == 62
+    assert (R.sentence(art) == '') is first_only
+
+
+def test_an_unknown_value_is_an_error():
+    with pytest.raises(ValueError, match='AFTER_REFUSAL'):
+        GM.stand_ins({}, 'maybe')
+
+
+def test_the_motions_of_a_genre_are_a_row_of_one_table(monkeypatch):
+    assert set(R.GENRES) == {'fight'} and all(set(s) <= set(R.GENRES['fight']['describe']) for s in R.GENRES['fight']['sets'].values())

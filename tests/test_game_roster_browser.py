@@ -190,7 +190,7 @@ QUICK = """Studio.game({ title: 'Quick', lang: 'en', texts: { start: 'Choose a f
     g.drawSprite(c, g.poseRole(s.m.player, 'idle', g.time), g.W * 0.3, g.H * 0.9, g.H * 0.4, {}, null); g.drawSprite(c, g.poseRole(s.m.rival, 'idle', g.time), g.W * 0.7, g.H * 0.9, g.H * 0.4, { face: -1 }, null); } });"""
 
 
-def quick(hold=0.3, rows=None):
+def quick(rows=None, hold=0.3):
     return code(rows, QUICK).replace('HOLD', str(hold))
 
 
@@ -267,6 +267,19 @@ class TheLadder(unittest.TestCase):
             self.assertEqual([m['rival'] for m in met], ['fighter-1'] + ROLES[2:])
             self.assertEqual([m['champion'] for m in met], [False] * 6 + [True])
             self.assertEqual([m['arena'] for m in met], [0, 0, 1, 2, 2, 3, 4])             # the arenas in order, the last one for the champion
+            self.assertEqual(errors, [])
+
+    def test_two_fighters_the_number_a_customer_may_ask_are_one_fight_and_it_is_the_champions(self):
+        art, files = make_art(ROLES[:2])
+        with opened(page_of(quick([{'role': r, 'name': n} for r, n in zip(ROLES[:2], NAMES)][:2]), art=art), files) as (pg, errors, asked):
+            pg.click('#screen-btn')
+            until(pg, 'choose')
+            press(pg, 'ArrowDown')                                                       # one row: nothing to move to
+            self.assertEqual(state(pg)['screen']['at'], 'fighter-1')
+            press(pg, 'Space')
+            m = state(pg)['screen']['match']
+            self.assertEqual((m['rival'], m['number'], m['total'], m['champion']), ('fighter-2', 1, 1, True))
+            pg.wait_for_function('() => window.__studio.stats().status === "won"', timeout=15000)
             self.assertEqual(errors, [])
 
     def test_only_the_arena_of_the_fight_holds_its_video(self):

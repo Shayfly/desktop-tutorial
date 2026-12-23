@@ -174,7 +174,7 @@ def _fight(state: FreeState) -> dict | None:
     """None, or for a fighting game of a build that buys Google's videos (the owner's account): what R.problems needs to know. Every other build is exactly as before."""
     if getattr(state.art_plan, 'video', None) is None or not R.is_fight(state.request):
         return None
-    return {'hero_given': bool(state.art and state.art.hero)}
+    return {'hero_given': bool(state.art and state.art.hero), 'count': R.fighters_asked(state.request)}
 
 
 def _take_sprites(state: FreeState, data) -> None:

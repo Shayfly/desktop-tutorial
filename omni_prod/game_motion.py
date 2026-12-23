@@ -575,7 +575,7 @@ def _cartoon_line(cartoon_only: bool) -> str:
 
 
 def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '') -> str:
-    what = (R.DESCRIBE if genre == 'fight' else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
+    what = (R.GENRES[genre]['describe'] if genre in R.GENRES else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
             f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
@@ -621,9 +621,9 @@ RETRIES = 2
 
 
 def motions_for(kind, genre: str) -> tuple:
-    """The motions of a character of this kind: MOTIONS, or in a fighting game the one set of every fighter, whoever plays it."""
-    if genre == 'fight':
-        return R.fight_motions() if kind in R.FIGHTER_KINDS else ()
+    """The motions of a character of this kind: MOTIONS, or the genre's own row in game_roster.GENRES (a fighting game: one set for every fighter, whoever plays it)."""
+    if genre in R.GENRES:
+        return R.fight_motions() if kind in R.GENRES[genre]['kinds'] else ()
     return MOTIONS.get(kind or '', ())
 
 
@@ -739,6 +739,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     else:
         jobs, left_out, used = _fit_in_room(jobs, room)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
+    if genre == 'fight':
+        rep['video']['after_refusal'] = AFTER_REFUSAL
     if left_out:
         rep['video']['not_asked'] = [{'role': j[1], 'motion': j[3]} if j[0] == 'motion' else {'stage': j[1]} for j in left_out]
         rep['video']['not_asked_reason'] = (f'the repository has room for {room:,} more characters of {limit:,} (the page, the customer\'s pictures and the pictures still to come are counted): '
@@ -777,7 +779,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 p = person(role, kind)
                 cartoon_only, (about, described) = _for_a_person(art.look, p, english, looks.get(role) or role)
                 looping = motion in LOOPING
-                clip = ask(role=_role_name(role, motion), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
+                clip = ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
                            description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
                            shows_person=p, consent=consent if p else None)
                 with _CUT_LOCK:
@@ -799,6 +801,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
+    again = set()                            # (role, motion) of the refused strikes asked a second time (AFTER_REFUSAL = 'again')
     pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-video')
     futures = {pool.submit(one, j): j for j in jobs}
     spent = {'total': Decimal(str(rep['video']['quoted_usd']))}
@@ -814,7 +817,11 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
         if outcome != 'ok':
             bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
-            _after_refusal(art, what, key, extra)
+            if _after_refusal(art, what, key, extra, paid=clip is not None and outcome == 'failed') == 'again' and (key, extra) not in again:
+                again.add((key, extra))
+                f = pool.submit(one, job)
+                futures[f], order[f] = job, len(order)
+                pending.add(f)
             return
         bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # a clip that came back is no longer a failure of an earlier round
         facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
@@ -854,10 +861,36 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         rep['video']['build_spent_usd'] = str(spent)            # the journal's own sum (pictures and video): the report above is what this process saw, this is what was charged
 
 
-def _after_refusal(art, what, key, extra) -> None:
-    """What happens after a motion or a loop was refused or failed. THE ONE PLACE: the owner has not decided it (2026-12-22, asked through the orchestrator), so nothing happens here but the
-    report that draw_videos already wrote: the character keeps its standing picture and the stage its still one, and no default is chosen. Replace this body when the owner answers."""
+# What a fighter does when his strike came back and was refused by the check. ONE value; the owner is asked (2026-12-23), until he answers it is as before:
+#   'stand'        his standing motion plays, the report says which strike is missing;
+#   'other-strike' his other strike plays in its place (stand_ins);
+#   'again'        the clip is asked once more, as a new clip that is paid again (0.26 USD).
+AFTER_REFUSAL = 'stand'
+AFTER_REFUSALS = ('stand', 'other-strike', 'again')
+
+
+def stand_ins(motions: dict, rule: str) -> dict:
+    """The motions of a fighting game's page: with 'other-strike', a strike a fighter misses is the first strike he has; else as they are. The files and the report are not changed."""
+    if rule not in AFTER_REFUSALS:
+        raise ValueError(f'AFTER_REFUSAL is one of {AFTER_REFUSALS}, not {rule!r}')
+    if rule != 'other-strike':
+        return motions
+    out = {}
+    for role, by in motions.items():
+        has = [m for m in R.STRIKES if m in by]
+        out[role] = {**by, **{m: dict(by[has[0]]) for m in R.STRIKES if has and m not in by}}
+    return out
+
+
+def _after_refusal(art, what, key, extra, *, paid: bool = False) -> str | None:
+    """What happens after a motion or a loop was refused or failed. THE ONE PLACE: a refused strike of a fighting game follows AFTER_REFUSAL ('again' is returned to ask it once more; 'other-strike' is
+    applied where the page is written, stand_ins); everything else keeps its standing picture and the report draw_videos already wrote (the owner has not decided it: 2026-12-22, asked through the
+    orchestrator). `paid`: the clip came back and our check refused it."""
     import logging
+    if AFTER_REFUSAL not in AFTER_REFUSALS:
+        raise ValueError(f'AFTER_REFUSAL is one of {AFTER_REFUSALS}, not {AFTER_REFUSAL!r}')
+    if AFTER_REFUSAL == 'again' and paid and what == 'motion' and extra in R.STRIKES and (art.report.get('video') or {}).get('genre') == 'fight':
+        return 'again'
     logging.getLogger('omni.game_motion').warning('game video: %s %s %s was refused or failed and keeps its standing picture (reason in .omni/art.json)', what, key, extra)
 
 
@@ -866,7 +899,10 @@ def paths_of(art) -> dict:
     """The part of window.__art that carries the videos: {'motions': {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}}, 'live': [path or None per stage]}."""
     live = [art.live.get(n) for n in range(max(art.live) + 1)] if art.live else []
     fighters = {'roster': R.roster_of(art.report.get('roles'))} if (art.report.get('video') or {}).get('genre') == 'fight' else {}
-    return {'motions': {r: dict(by) for r, by in art.motions.items()}, 'live': live, 'video_on': True, **fighters}
+    motions = {r: dict(by) for r, by in art.motions.items()}
+    if fighters:
+        motions = stand_ins(motions, art.report['video'].get('after_refusal', 'stand'))
+    return {'motions': motions, 'live': live, 'video_on': True, **fighters}
 
 
 def file_entries(art) -> dict:
@@ -894,6 +930,8 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
         stages[x['stage']] = x['path']
     live = [stages.get(n) for n in range(max(stages) + 1)] if stages else []
     fighters = {'roster': R.roster_of(doc.get('roles'))} if (doc.get('video') or {}).get('genre') == 'fight' else {}
+    if fighters:
+        motions = stand_ins(motions, doc['video'].get('after_refusal', 'stand'))
     return {'motions': motions, 'live': live, 'video_on': True, **fighters}
 
 

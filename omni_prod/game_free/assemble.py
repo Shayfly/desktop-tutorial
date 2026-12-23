@@ -7,6 +7,7 @@ import json
 import re
 from pathlib import Path
 
+from ..game_roster import STRIKES
 from .guard import MAX_CODE_CHARS, check_code
 
 KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')       # in this order: studio.js reads what the others put on window
@@ -92,7 +93,7 @@ def _check_video_art(art: dict) -> None:
             raise ValueError(f'art motions of {role!r} are {{motion: {{...}}}}')
         for motion, d in by.items():
             m = MOTION_PATH.match(d.get('path', '') if isinstance(d, dict) else '')
-            ok = isinstance(d, dict) and set(d) - {'hit', 'ax', 'ref_h', 'pp'} == {'path', 'frames', 'fw', 'fh', 'fps', 'loop', 'src_h'} and m and m[1] == role and m[2] == motion
+            ok = isinstance(d, dict) and set(d) - {'hit', 'ax', 'ref_h', 'pp'} == {'path', 'frames', 'fw', 'fh', 'fps', 'loop', 'src_h'} and m and m[1] == role and (m[2] == motion or roster is not None and {m[2], motion} <= set(STRIKES))      # a fighter's refused strike may play his other strike (game_motion.AFTER_REFUSAL)
             nums = ok and all(isinstance(d[k], int) and not isinstance(d[k], bool) and d[k] > 0 for k in ('frames', 'fw', 'fh', 'fps', 'src_h')) and isinstance(d['loop'], bool) and (d.get('ax') is None or (isinstance(d['ax'], (int, float)) and not isinstance(d['ax'], bool) and 0 <= d['ax'] <= 1)) and (d.get('pp') is None or d['pp'] is True) and (d.get('ref_h') is None or (isinstance(d['ref_h'], int) and not isinstance(d['ref_h'], bool) and d['ref_h'] > 0)) and (d.get('hit') is None or (isinstance(d['hit'], int) and not isinstance(d['hit'], bool) and 0 <= d['hit'] < d['frames']))
             if not nums:
                 raise ValueError(f'a generated motion is {{path: assets/148ai-motion-<role>-<motion>.webp of its own role and motion, frames, fw, fh, fps, src_h: whole numbers, loop: true|false}}, not {role!r} {motion!r}: {d!r}')

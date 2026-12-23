@@ -517,7 +517,7 @@ jobs:
         run: python scripts/run_negative_controls.py game_free_playtest game_free_playtest_shots game_free_playtest_review
 
   # A fighting game with a roster (2026-12-23, the owner: at least 8 fighters and a menu to choose one; new task to upgrade what the customer sees): the kit's choosing screen by keyboard and finger,
-  # the ladder up to the champion and what a phone holds in memory, in real Chromium (tests/test_game_roster_browser.py, 11 tests, 65 s on 4 cores) and its browser controls. A job of its own, so
+  # the ladder up to the champion and what a phone holds in memory, in real Chromium (tests/test_game_roster_browser.py, 12 tests, about 70 s on 4 cores) and its browser controls. A job of its own, so
   # `game-free` is not raised. The limit is the sum of the step limits: 9 + 8 + 10 + 1 = 28, rounded up to 30. A skip fails here.
   game-roster:
     runs-on: ubuntu-latest

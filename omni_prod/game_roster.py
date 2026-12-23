@@ -21,6 +21,7 @@ FIGHTER_RE = re.compile(r'fighter-([1-9][0-9]?)')
 CORE = ('idle', 'walk', 'strike-a', 'hit', 'strike-b', 'fall', 'special')
 MORE = ('jump', 'block', 'win')
 SETS = {7: CORE, 10: CORE + MORE}
+STRIKES = ('strike-a', 'strike-b', 'special')
 FIGHT_SET = 7                                         # the owner was asked about 10 (2026-12-23); until he answers it is 7
 
 DESCRIBE = {
@@ -36,6 +37,10 @@ DESCRIBE = {
     'win': 'celebrates the victory with both arms up',
 }
 
+# The motions of each genre that has a list of its own, one row a genre: which kinds of character get it, the sets by their size, and how each motion is told to Google. A genre with no row
+# keeps game_motion.MOTIONS. The owner asked for more lists (boxing, football, basketball, golf, journeys): each will be a row here.
+GENRES = {'fight': {'kinds': FIGHTER_KINDS, 'sets': SETS, 'describe': DESCRIBE}}
+
 _FIGHT = re.compile(r"\bfighting[ -]?games?\b|\bstreet ?fighter\b|\bmortal ?[kc]ombat\b|\btekken\b|\b(?:choose|pick|select) (?:your|a) fighter\b"
                     r"|משחקי? (?:ה)?(?:מכות|לחימה|קרבות)|מורטל קומב[אט]|סטריט ?פייטר|(?:בחירת|לבחור|בוחרים|בוחר) (?:את |ב)?(?:ה)?לוחם|لعبة قتال")
 _WEAK = re.compile(r'קרב|מכות|לחימה')
@@ -43,10 +48,26 @@ _DUEL = re.compile(r'אחד על אחד|אחד נגד אחד')
 _NOT = re.compile(r"(?:\bnot an?|\bno|לא|בלי|ולא)\s*$")
 
 
+_NUMBERS = {'שני': 2, 'שתי': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4, 'חמישה': 5, 'חמש': 5, 'שישה': 6, 'שש': 6, 'שבעה': 7, 'שבע': 7, 'שמונה': 8, 'תשעה': 9, 'תשע': 9, 'עשרה': 10, 'עשר': 10,
+            'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11, 'twelve': 12}
+_COUNT = re.compile(r'(?<![\w.])(\d{1,3}|' + '|'.join(sorted(_NUMBERS, key=len, reverse=True)) + r")\s+(?:different |שונים )?(?:fighters|characters|לוחמים|לוחמות|דמויות|مقاتلين)")
+_ONE = re.compile(r'(?:גיבור|גיבורה|לוחם|לוחמת) (?:אחד|אחת)(?! (?:על|נגד) )|\b(?:one|a single|only one) (?:hero|fighter)\b|(?:مقاتل|بطل) واحد')
+_CHOOSE = re.compile(r'בחיר|לבחור|בוחר|\b(?:choose|pick|select)\b|اختيار|اختر')
+
+
+def fighters_asked(text: str | None) -> int | None:
+    """How many fighters the customer wrote ("4 fighters", "ארבעה לוחמים"), 2 or more; None when no number is written. The number of the customer decides, also 2 or 4."""
+    m = _COUNT.search((text or '').lower())
+    n = None if m is None else int(m[1]) if m[1].isdigit() else _NUMBERS[m[1]]
+    return n if n is not None and n >= 2 else None
+
+
 def is_fight(text: str | None) -> bool:
     """True when the request plainly asks for a one-on-one fighting game. A keyword rule on purpose narrow (a space battle, a war of tanks and a football match are not one): what follows costs
     many clips. A phrase right after "not" does not count."""
     t = (text or '').lower()
+    if _ONE.search(t) and not _CHOOSE.search(t) and fighters_asked(t) is None:
+        return False                                              # one hero and nobody to choose: the game it always was
     if any(not _NOT.search(t[max(0, m.start() - 8):m.start()]) for m in _FIGHT.finditer(t)):
         return True
     return bool(_WEAK.search(t) and _DUEL.search(t) and 'לוחמ' in t)
@@ -74,8 +95,13 @@ def roster_of(rows) -> list:
     return sorted({r['role'] for r in rows or () if isinstance(r, dict) and r.get('kind') in FIGHTER_KINDS and (is_fighter(r.get('role')) or r.get('role') == 'hero')}, key=_order)
 
 
-def problems(sprites: list, code: str, *, known=(), hero_given: bool = False) -> list:
-    """What is wrong with the model's answer for a fighting game (nothing is repaired; the checker's corrective call names each): at least ROSTER_MIN fighters, each named fighter-<n>, no other
+def _bounds(count: int | None) -> tuple:
+    """(the fewest, the most) fighters: exactly what the customer wrote, at most ROSTER_MAX; 8 or more when no number is written."""
+    return (ROSTER_MIN, ROSTER_MAX) if count is None else (min(count, ROSTER_MAX),) * 2
+
+
+def problems(sprites: list, code: str, *, known=(), hero_given: bool = False, count: int | None = None) -> list:
+    """What is wrong with the model's answer for a fighting game (nothing is repaired; the checker's corrective call names each): the number of fighters the customer wrote (`count`) or at least ROSTER_MIN, each named fighter-<n>, no other
     character that fights, and the kit's choosing screen."""
     out = []
     roles = {x['role'] for x in sprites if x['kind'] in FIGHTER_KINDS} | {r for r in known if is_fighter(r)}
@@ -83,11 +109,12 @@ def problems(sprites: list, code: str, *, known=(), hero_given: bool = False) ->
     if wrong:
         out.append(f'this is a fighting game: every character that fights is a sprite of kind "hero" named fighter-1, fighter-2, ...; not {wrong[:6]}')
     have = len(roles) - len(wrong)
-    need = ROSTER_MIN - (1 if hero_given else 0)
+    least, most = (n - (1 if hero_given else 0) for n in _bounds(count))
+    need = least
     if have < need:
         out.append(f'a fighting game has at least {need} fighters in "sprites" (fighter-1 to fighter-{need}), each with its own look' + (' beside g.hero()' if hero_given else '') + f'; this answer has {have}')
-    if have > ROSTER_MAX:
-        out.append(f'a fighting game has at most {ROSTER_MAX} fighters; this answer has {have}')
+    if have > most:
+        out.append(f'this fighting game has at most {most} fighters in "sprites"' + (' beside g.hero()' if hero_given else '') + f'; this answer has {have}')
     if not re.search(r'\.\s*roster\s*\(', code or ''):
         out.append('a fighting game opens on the kit\'s choosing screen: call g.roster([{role, name}, ...], {onFight}) in init, and its update and draw')
     return out
@@ -181,13 +208,14 @@ def sentence(art) -> str:
 
 
 # ---- what the model is told --------------------------------------------------------------------------------------------------------------------------------
-def note(hero_given: bool) -> dict:
+def note(hero_given: bool, count: int | None = None) -> dict:
     """The part of the sprite note a fighting game gets (and only it)."""
-    motions = fight_motions()
+    motions, (least, most) = fight_motions(), _bounds(count)
+    how_many = f'at least {least} fighters (at most {most}, only when the customer asks for more)' if least != most else f'exactly {least} fighters, the number the customer asked for' if count == least else f'exactly {least} fighters (the customer asked for {count}; {least} is the most a game can have)'
     states = ' | '.join(f'"{m}"' for m in motions)
-    named = (f'g.hero(), the cartoon of the customer, is one fighter: its role is "hero". Name the other fighters fighter-1 to fighter-{ROSTER_MIN - 1}' if hero_given else f'Name them fighter-1 to fighter-{ROSTER_MIN}')
+    named = (f'g.hero(), the cartoon of the customer, is one fighter: its role is "hero". Name the other fighters fighter-1 to fighter-{least - 1}' if hero_given else f'Name them fighter-1 to fighter-{least}')
     return {
-        'rule': (f'THIS IS A FIGHTING GAME WITH A ROSTER of at least {ROSTER_MIN} fighters (at most {ROSTER_MAX}, only when the customer asks for more). {named}, every one of kind "hero", each a clearly different person: '
+        'rule': (f'THIS IS A FIGHTING GAME WITH A ROSTER of {how_many}. {named}, every one of kind "hero", each a clearly different person: '
                  'another body, face, outfit, colours and way of fighting. No other sprite is of kind hero, enemy or boss, and there are no poses. The player chooses one; the others are the opponents, one fight after '
                  'another, and the last one in your list is the champion: list them from the easiest to the hardest.'),
         'screen': ('The kit has the choosing screen (touch and keyboard), the "versus" screen between fights and the order of the fights: do not write your own. In init: '

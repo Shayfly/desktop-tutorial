@@ -79,7 +79,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "        return R.fight_motions() if kind in R.FIGHTER_KINDS else ()",
+     "old": "        return R.fight_motions() if kind in R.GENRES[genre]['kinds'] else ()",
      "new": "        return R.fight_motions() if kind == 'hero' else MOTIONS.get(kind or '', ())"
     }
    ],
@@ -283,8 +283,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_roster.py",
-     "old": "    need = ROSTER_MIN - (1 if hero_given else 0)",
-     "new": "    need = ROSTER_MIN"
+     "old": "    least, most = (n - (1 if hero_given else 0) for n in _bounds(count))",
+     "new": "    least, most = _bounds(count)"
     }
    ],
    "targets": [
@@ -603,6 +603,125 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "GR34",
+   "what": "the number the customer wrote does not decide",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return (ROSTER_MIN, ROSTER_MAX) if count is None else (min(count, ROSTER_MAX),) * 2",
+     "new": "    return (ROSTER_MIN, ROSTER_MAX)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_four_asked_are_exactly_four[4-True]"
+   ],
+   "expect_failed": [
+    "test_four_asked_are_exactly_four[4-True]"
+   ]
+  },
+  {
+   "id": "GR35",
+   "what": "the number the customer wrote is not read from the request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'count': R.fighters_asked(state.request)}",
+     "new": "'count': None}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_an_account_without_video_is_not_a_roster_build"
+   ],
+   "expect_failed": [
+    "test_an_account_without_video_is_not_a_roster_build"
+   ]
+  },
+  {
+   "id": "GR36",
+   "what": "one hero with nobody to choose becomes a roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if _ONE.search(t) and",
+     "new": "    if False and"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_one_hero_with_nobody_to_choose_stays_the_game_it_was[a fighting game with one hero]"
+   ],
+   "expect_failed": [
+    "test_one_hero_with_nobody_to_choose_stays_the_game_it_was[a fighting game with one hero]"
+   ]
+  },
+  {
+   "id": "GR37",
+   "what": "a refused strike is bought again without the owner having chosen it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "AFTER_REFUSAL = 'stand'",
+     "new": "AFTER_REFUSAL = 'again'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_by_default_a_refused_strike_is_not_asked_again_and_has_no_stand_in"
+   ],
+   "expect_failed": [
+    "test_by_default_a_refused_strike_is_not_asked_again_and_has_no_stand_in"
+   ]
+  },
+  {
+   "id": "GR38",
+   "what": "a refused strike is asked again and again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": " == 'again' and (key, extra) not in again:",
+     "new": " == 'again' and len(futures) < 70:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time[False-6]"
+   ],
+   "expect_failed": [
+    "test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time[False-6]"
+   ]
+  },
+  {
+   "id": "GR39",
+   "what": "the second try carries the name of the first, so the paid and refused clip comes back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "*(('again',) if (role, motion) in again else ())",
+     "new": "*()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time[True-7]"
+   ],
+   "expect_failed": [
+    "test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time[True-7]"
+   ]
+  },
+  {
+   "id": "GR40",
+   "what": "the other strike is not put in the place of the refused one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if rule != 'other-strike':",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_with_other_strike_the_page_plays_the_strike_he_has_and_the_report_still_says_what_is_missing"
+   ],
+   "expect_failed": [
+    "test_with_other_strike_the_page_plays_the_strike_he_has_and_the_report_still_says_what_is_missing"
    ]
   }
  ]
