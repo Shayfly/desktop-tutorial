@@ -117,14 +117,13 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         self.assertEqual(values(dotenv, 'OMNI_SITE_MOTION'), ['off'])
         self.assertNotIn('OMNI_SITE_MOTION', self.compose_worker_env())
 
-    def test_write_env_turns_the_site_video_on_for_the_owner_only_and_not_the_game_video(self):
+    def test_write_env_turns_the_site_video_on_for_the_owner_only(self):
         # The owner 2026-12-23: OMNI_SITE_VIDEO=owner (the code default is off); WORKER_ENV wins, `off` reverts; the commercial-use declaration is not written here.
         from omni_prod.site_video import site_video_enabled
         code, out, dotenv = run()
         self.assertEqual(code, 0, out)
         self.assertEqual(values(dotenv, 'OMNI_SITE_VIDEO'), ['owner'])
-        self.assertEqual(values(dotenv, 'OMNI_MEDIA_PROVIDER_VIDEO'), ['google_video'])
-        self.assertEqual(values(dotenv, 'OMNI_GAME_VIDEO'), [])
+        self.assertEqual(values(dotenv, 'OMNI_MEDIA_PROVIDER_VIDEO'), ['google_video'], 'one line, written for the game video and used by the site video')
         self.assertEqual(values(dotenv, 'OMNI_GOOGLE_VIDEO_COMMERCIAL_USE'), [])
         env = {'OMNI_SITE_VIDEO': 'owner'}
         self.assertTrue(site_video_enabled('usr_GCWlMxENgr9vpwph', env))
