@@ -618,8 +618,6 @@ class AutonomousProductEngine:
             self._checkpoint('spec', {'spec': spec})
         else:
             spec = resume.spec
-            if self.task_hook is not None:
-                self.task_hook.on_resumed(spec)
             self.resumed_from = {'stage': resume.stage, 'round': None if resume.stage in ('spec', 'code') else resume.round}
         loop = resume.loop if resume is not None and resume.stage != 'spec' else None
         if loop is None:

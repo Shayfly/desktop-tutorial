@@ -284,7 +284,7 @@ class OffIsMain(Live):
 
 
 class ARestartRepeatsNoFinishedPaidWork(Live):
-    def killed_then_continued(self, *, flag, version) -> tuple[dict, dict]:
+    def killed_then_continued(self, *, flag, version, then=None) -> tuple[dict, dict]:
         """The worker process is killed while `version` is being verified; the janitor requeues; a second process continues."""
         build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID,
                                   execution_plan={**binding(), 'acceptance_criteria': APPROVED})
@@ -306,7 +306,7 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
         out, _ = janitor(self.db.pool)
         self.assertEqual(out['resumed'], [build_id])
         self.model.reset()
-        done = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
+        done = subprocess.run(cmd, cwd=ROOT, env={**env, 'OMNI_PLAN_DRIVEN': then or flag}, capture_output=True, text=True, timeout=90)
         return {'calls': lost, 'checkpoint': at_kill}, self.read(build_id, done.stdout + done.stderr)
 
     def test_code_that_was_paid_for_is_verified_and_never_written_again(self):
@@ -327,6 +327,13 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
         self.assertEqual(run['tasks']['T04']['evidence']['verification']['result'], 'PASS')
         self.assertEqual([r['passed'] for r in run['tasks']['T05']['evidence']['rounds']][-1], True)
 
+
+    def test_a_build_begun_with_the_flag_off_is_finished_the_way_it_began(self):
+        lost, run = self.killed_then_continued(flag='off', then='owner', version=1)
+        self.assertEqual(lost['checkpoint'], 'round')
+        self.assertEqual((run['status'], run['calls']), ('ready', {'repair': 3}), run['error'] or run['said'][-1500:])
+        shown = run['evidence']['plan_execution']
+        self.assertEqual(shown, {'driven': False, 'reason': 'the build continues from a checkpoint written without the plan'})
 
     def test_a_worker_lost_while_refused_code_was_being_repaired_leaves_the_code_task_open(self):
         """The checkpoint holds code its own check refused. The task stays open, and what passes at the end is the patch."""
@@ -487,6 +494,17 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual(rows['T04']['over_plan_cap'], {'cap_usd': '0.20', 'spent_usd': '1.50', 'stopped': False})
         self.assertEqual(rows['T04']['state'], 'SUCCEEDED')
         self.assertEqual(rows['T14']['outside_plan_usd'], {'general': '0.002'})
+
+    def test_a_key_in_a_failure_message_is_not_kept_in_the_evidence(self):
+        from omni_prod.autonomous_core import AcceptanceFailure
+        key = 'sk-ant-' + 'api03-' + 'a1B2c3D4' * 6
+        rec = self.recorder()
+        write_code(rec)
+        rec.on_check_start(CODE)
+        rec.on_return(1, [AcceptanceFailure('A1', f'the call failed with {key}')])
+        kept = str(rec.rt.tasks(rec.run_id))
+        self.assertIn('the call failed with', kept)
+        self.assertNotIn(key, kept)
 
     def test_a_game_keeps_its_own_builder(self):
         from omni_prod import worker_tasks as W

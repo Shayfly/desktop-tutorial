@@ -395,6 +395,13 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.artifacts.update(approved_plan=graph.fingerprint())
         self.prepared = True
 
+    def continue_from(self, spec) -> None:
+        """A build that continues from a stored spec. One written without the plan (the flag was off then) lacks the approved
+        criteria: that build is finished the way it began, recorded only, and says so. Decided before anything is paid for."""
+        from ..planning.contracts import spec_problems
+        if self.enforce and spec_problems(spec, self.acceptance_criteria):
+            self.stand_down('the build continues from a checkpoint written without the plan')
+
     def stand_down(self, reason: str) -> None:
         """This build's route is not driven by the plan: it is recorded as on every build, and the evidence says why."""
         if self.plan_error:                 # a bad flag value or an unreadable plan is an error on every route
@@ -405,6 +412,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
     def _checked(self, stage: str, passed: bool, detail: str = '', *, output: str | None = None, **extra) -> dict:
         """The evidence of one task: what it was given, what it made, which check decided and who answers for it."""
         from ..planning.contracts import CONTRACTS
+        from ..secret_redaction import redact
         c = CONTRACTS[stage]
         if output is not None:
             self.artifacts[c.produces] = output
@@ -412,7 +420,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 'output': {'artifact': c.produces, 'ref': self.artifacts.get(c.produces), **extra},
                 'verification': {'check': c.check, 'decided_by': 'platform code, not the agent that did the work',
                                  'answers_for_it': c.verifier, 'result': 'PASS' if passed else 'FAIL',
-                                 'detail': str(detail)[:300]}}
+                                 'detail': redact(str(detail))[:300]}}
 
     def _note(self, tid: str | None, evidence: dict) -> None:
         if tid is not None:
@@ -469,11 +477,12 @@ class PlanBoundRecorder(BuildAgentRecorder):
         the plan's repair agent as a patch of that output. Nothing is generated again."""
         from ..planning.contracts import owner_of
         from ..autonomous_core import SUMMARY_FAILURE_ID
+        from ..secret_redaction import redact
         rows = []
         for f in [f for f in failures if getattr(f, 'acceptance_id', '') != SUMMARY_FAILURE_ID][:40]:
             o = owner_of(f)
             owner = self.by_stage.get(o['output_of_stage']) if o['output_of_stage'] else None
-            rows.append({'check': o['check'], 'message': str(getattr(f, 'message', ''))[:200],
+            rows.append({'check': o['check'], 'message': redact(str(getattr(f, 'message', '')))[:200],
                          'found_by': self.plan_task_of.get(self.by_stage[o['found_by_stage']]),
                          'output_of': self.plan_task_of.get(owner), 'responsible_agent': self.agent_of.get(owner) or 'platform'})
         entry = {'round': round_index, 'returned_to': 'repair_agent', 'as': 'patch', 'failures': rows}
@@ -497,13 +506,6 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
         self._verdict(passed, (getattr(found[0], 'message', '') if found else '') or
                       ('all checks passed' if passed else 'the chain failed and named no failure'))
-
-    def on_resumed(self, spec) -> None:
-        """A build that continues: the stored spec is held to the approved criteria again before anything more is paid for."""
-        from ..planning.contracts import spec_problems
-        problems = spec_problems(spec, self.acceptance_criteria)
-        if problems:
-            self._violation('the stored spec fails the architecture check: ' + '; '.join(problems))
 
     def on_kept(self, repository: dict) -> None:
         """The version the engine kept: what the release checks of this build were about (a failed build keeps its best)."""
@@ -718,7 +720,8 @@ class PlanBoundRecorder(BuildAgentRecorder):
         rounds, returns = evidence('unit_tests').get('rounds') or [], evidence('repair').get('returns') or []
         at = max((i for i, r in enumerate(rounds) if r.get('repository') == resume.get('repository_sha256')), default=None)
         self.returns = [r for r in returns if r.get('round', 0) <= int(resume.get('round') or 0)]
-        self.rounds = rounds if at is None else rounds[:at + 1]
+        # one run a round at most: what is past that is the lost worker's, after the checkpoint, and runs again
+        self.rounds = rounds[:int(resume.get('round') or 0) + 1] if resume.get('stage') in ('round', 'finished') else []
         if resume.get('stage') in ('round', 'finished') and resume.get('repository_sha256'):
             self.artifacts['verified_repository'] = resume['repository_sha256']
             if resume.get('report_passed'):

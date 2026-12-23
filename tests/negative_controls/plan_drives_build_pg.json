@@ -247,6 +247,7 @@
     "pg"
    ],
    "expect_failed": [
+    "test_a_build_begun_with_the_flag_off_is_finished_the_way_it_began",
     "test_a_route_the_plan_does_not_drive_is_built_as_before_and_says_so",
     "test_off_unset_and_another_account_leave_the_build_as_it_was"
    ]
@@ -457,6 +458,46 @@
    ],
    "expect_failed": [
     "test_one_lost_connection_does_not_end_the_build_and_a_dead_one_is_named"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a build begun with the flag off is refused when it continues with the flag on",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if self.enforce and spec_problems(spec, self.acceptance_criteria):\n            self.stand_down(",
+     "new": "        if self.enforce and spec_problems(spec, self.acceptance_criteria):\n            self._violation("
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_build_begun_with_the_flag_off_is_finished_the_way_it_began"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a key in a failure message is kept in the task evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "'message': redact(str(getattr(f, 'message', '')))[:200],",
+     "new": "'message': str(getattr(f, 'message', ''))[:200],"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_key_in_a_failure_message_is_not_kept_in_the_evidence"
    ]
   }
  ]

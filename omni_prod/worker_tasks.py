@@ -1666,6 +1666,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                                 'report_passed': recorded.get('report_passed'),
                                                 'repository_sha256': (recorded.get('snapshot') or {}).get('sha256')}}
                                     if recorded is not None else {}))
+        if loaded is not None and getattr(agent_recorder, 'enforce', False):
+            agent_recorder.continue_from(loaded.resume.spec)
         plan_drives = bool(getattr(agent_recorder, 'enforce', False))
         if plan_drives:
             # OMNI_PLAN_DRIVEN=owner: a plan that cannot run ends the build here, before the pictures -- the first paid step
