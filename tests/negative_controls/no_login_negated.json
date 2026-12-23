@@ -1,0 +1,77 @@
+{
+ "pr": "no-login-negated",
+ "sha256": [
+  "tests/test_no_login_negated.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The refusal is not read: main before this change.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    return bool(_NOT_WITHOUT.search(said))",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_no_login_negated.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_without_sign_in_asks_for_one",
+    "test_a_request_that_says_both_keeps_the_sign_in"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "A refusal in an earlier clause counts.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    before = _CLAUSE.split(text[max(0, match.start() - 300):match.start()])[-1]",
+     "new": "    before = text[max(0, match.start() - 300):match.start()]"
+    }
+   ],
+   "targets": [
+    "tests/test_no_login_negated.py"
+   ],
+   "expect_failed": [
+    "test_a_request_with_no_sign_in_is_read_as_before"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "A list with commas is cut at its last comma.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    said = before if re.search(",
+     "new": "    said = last if re.search("
+    }
+   ],
+   "targets": [
+    "tests/test_no_login_negated.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_without_sign_in_asks_for_one"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "The line of the approved brief is ignored.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    if re.search(r\"sign-in:\\s*none\", text, re.I):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_no_login_negated.py"
+   ],
+   "expect_failed": [
+    "test_the_line_of_the_approved_brief_decides"
+   ]
+  }
+ ]
+}

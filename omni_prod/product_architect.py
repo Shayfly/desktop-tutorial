@@ -198,8 +198,33 @@ _NO_LOGIN = re.compile(r"(בלי|ללא|אין צורך ב|לא צריך)\s*-?\s
                        r"sign-in:\s*none", re.I)
 
 
+# "אי אפשר להזמין בלי התחברות", "you cannot order without login": the words of _NO_LOGIN, and the customer asks for a sign-in.
+_NOT_WITHOUT = re.compile(
+    r"(?<![א-ת])(?:ש|ו|כי\s+)?(?:אי[ -]אפשר|לא\s+(?:ניתן|אפשרי|יכול(?:ה|ים|ות)?|[יתנ]וכל(?:ו|י)?|רוצ(?:ה|ים|ות)|[יתנ]הי(?:ה|ו)\s+(?:ניתן|אפשר)|לאפשר|מאפשרים?)"
+    r"|אין\s+(?:אפשרות|דרך|גישה|כניסה)|אסור|אף\s+אחד\s+לא)(?![א-ת])"
+    r"|\b(?:can(?:no|')?t|can\s+not|impossible|not\s+(?:be\s+)?(?:possible|allowed|able)|(?:must|may|should|do|does|will)\s+not|(?:shouldn|don|doesn|won)'t|"
+    r"no\s?(?:one|body)|unable|never)\b", re.I)
+_CLAUSE = re.compile(r"[.;:!?\n]|(?<![א-ת])(?:אבל|אלא|אך)(?![א-ת])|\b(?:but|however)\b|(?<![א-ת])ו(?:ה[א-ת]+|אפשר|ניתן)(?![א-ת])"
+                     r"|\band\s+(?:\w+\s+){1,3}(?:is|are|can)\b", re.I)
+
+
+def _asks_for_sign_in(text: str, match) -> bool:
+    """Is this "without login" inside a refusal: "you cannot see prices or order without login"? Only the clause before it is
+    read. A comma ends the clause unless the words after it go on with a list ("see prices, order or pay without login")."""
+    before = _CLAUSE.split(text[max(0, match.start() - 300):match.start()])[-1]
+    last = before.rsplit(",", 1)[-1]
+    said = before if re.search(r"(?<![א-ת])או(?![א-ת])|\bor\b", last, re.I) else last
+    return bool(_NOT_WITHOUT.search(said))
+
+
 def no_login_requested(prompt: str) -> bool:
-    return bool(_NO_LOGIN.search(prompt or ''))
+    """The request excludes sign-in. The approved brief's own line ("Sign-in: NONE") decides; otherwise a request that says
+    anything is impossible without a sign-in asks for one, whatever else it says."""
+    text = (prompt or '').replace("\u2019", "'")
+    if re.search(r"sign-in:\s*none", text, re.I):
+        return True
+    found = list(_NO_LOGIN.finditer(text))
+    return bool(found) and not any(_asks_for_sign_in(text, m) for m in found)
 
 
 def _collects_visitor_contact_data(prompt: str) -> bool:
