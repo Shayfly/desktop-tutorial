@@ -692,7 +692,10 @@ def _aborted_review_evidence(engine) -> dict:
     rounds = [{'round': review['round'], 'skill_execution': review['skill_execution']}
               for review in reviews if review.get('skill_execution')]
     from .game_free.picture_returns import evidence as picture_returns_evidence      # what was paid for before the stop; {} on every other build
-    return {**({'product_review_skill_execution': rounds} if rounds else {}), **picture_returns_evidence(engine)}
+    returns = picture_returns_evidence(engine)
+    if returns:
+        return {**returns, **({'product_review_skill_execution': rounds} if rounds else {})}
+    return {'product_review_skill_execution': rounds} if rounds else {}
 
 
 def resolve_billing(subscriptions, *, build_id: str, ready: bool, spent: Decimal, external_calls: int) -> str:
