@@ -1,0 +1,134 @@
+{
+ "pr": "v10-skill-links",
+ "sha256": [
+  "tests/test_v10_skill_links.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "V10 step 3: a runtime skill that no Agent OS skill cites is missing from UNLINKED (a new orphan)",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/skills.py",
+     "old": "    'omni_prod.skills_runtime:SITE_AUTH': _MOVES.format('auth_ui'),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_every_runtime_skill_and_unit_is_linked_or_unlinked",
+    "test_the_committed_crossref_is_the_generated_one"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "V10 step 3: a link that moves a status (focus_order_test NOT_IMPLEMENTED -> IMPLEMENTED)",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/skills.py",
+     "old": "    'contrast_test': ('omni_prod.skill_units.a11y_contrast.probe:probe',),\n",
+     "new": "    'contrast_test': ('omni_prod.skill_units.a11y_contrast.probe:probe',),\n    'focus_order_test': ('omni_prod.skill_units.a11y_focus.probe:probe',),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_every_runtime_skill_and_unit_is_linked_or_unlinked",
+    "test_no_link_moves_a_status",
+    "test_the_committed_crossref_is_the_generated_one"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "V10 step 3: a link to a skill key that is not in Agent OS",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/skills.py",
+     "old": "    'contrast_test': ('omni_prod.skill_units.a11y_contrast.probe:probe',),\n",
+     "new": "    'contrast_testt': ('omni_prod.skill_units.a11y_contrast.probe:probe',),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_every_runtime_skill_and_unit_is_linked_or_unlinked",
+    "test_every_link_is_to_a_skill_and_of_a_runtime_symbol",
+    "test_the_committed_crossref_is_the_generated_one",
+    "test_no_link_moves_a_status"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "V10 step 3: a catalog spec names an Agent OS skill that does not exist",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_catalog.py",
+     "old": "    'intent.parse': 'intent_classification',\n",
+     "new": "    'intent.parse': 'intent_classificationn',\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_every_spec_mapping_is_right",
+    "test_the_committed_crossref_is_the_generated_one"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "V10 step 3: the catalog check no longer requires shared code",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_catalog.py",
+     "old": "        elif s.skill_key and (s.implementation or skills[s.skill_key]) and not shares(s.implementation, skills[s.skill_key]):\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_the_check_refuses_a_key_that_shares_no_code"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "V10 step 3: the catalog check accepts a spec with no key and no reason",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_catalog.py",
+     "old": "        elif not s.skill_key and not s.skill_key_reason.strip():\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_the_check_refuses_no_key_and_no_reason"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "V10 step 3: the cross-reference is edited by hand",
+   "mutations": [
+    {
+     "file": "docs/SKILL_CROSSREF.md",
+     "old": "| `omni_prod.skills_runtime:SITE_AUTH` | — |",
+     "new": "| `omni_prod.skills_runtime:SITE_AUTH` | `auth_ui` |"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_skill_links.py"
+   ],
+   "expect_failed": [
+    "test_the_committed_crossref_is_the_generated_one"
+   ]
+  }
+ ]
+}

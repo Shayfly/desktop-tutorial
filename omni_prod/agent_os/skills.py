@@ -274,6 +274,66 @@ CONFIG_SKILLS = {  # implemented code that needs configuration not observed on t
 }
 
 
+# V10 step 3 (docs/design/agents-skills-single-source.md): the runtime prompt skills (skills_runtime.WEB_SKILLS and
+# CREW_SKILLS) and the gate units (omni_prod/skill_units/*) that no Agent OS skill named. Each is linked here, to the
+# Agent OS skill that does the same work, ONLY where the link leaves that skill's status_of result unchanged (the test
+# recomputes every status without these links). Every other one is in UNLINKED with the reason. Linking one of those
+# moves a status the planner reads, which is step 9 of the design: the owner's decision, not made here.
+LINKS: dict[str, tuple[str, ...]] = {
+    'requirement_extraction': ('omni_prod.skills_runtime:REQUEST_FIDELITY',),
+    'acceptance_criteria_generation': ('omni_prod.skills_runtime:ACCEPTANCE_PLAN',),
+    'unit_test_generation': ('omni_prod.skills_runtime:TEST_DESIGN',),
+    'minimal_patch_generation': ('omni_prod.skills_runtime:REPAIR_METHOD',),
+    'xss_check': ('omni_prod.skills_runtime:SECURITY_BASICS',),
+    'functional_requirement_generation': ('omni_prod.skills_runtime:SPEC_PRECISION',),
+    'api_contract_design': ('omni_prod.skills_runtime:API_DESIGN',),
+    'data_model_design': ('omni_prod.skills_runtime:DATA_MODEL',),
+    'server_error_handling': ('omni_prod.skills_runtime:ERROR_RESILIENCE',),
+    'label_test': ('omni_prod.skills_runtime:ACCESSIBILITY', 'omni_prod.skill_units.a11y_alt_text.probe:probe', 'omni_prod.skill_units.a11y_labels.probe:probe'),
+    'contrast_test': ('omni_prod.skill_units.a11y_contrast.probe:probe',),
+    'design_system_generation': ('omni_prod.skills_runtime:VISUAL_HIERARCHY', 'omni_prod.skills_runtime:VISUAL_CONSISTENCY', 'omni_prod.skill_units.design_minimum.probe:probe'),
+    'rtl_design': ('omni_prod.skills_runtime:HEBREW_TYPOGRAPHY',),
+    'design_token_generation': ('omni_prod.skills_runtime:COLOR_THEORY',),
+    'empty_state_design': ('omni_prod.skill_units.blocks_empty.probe:probe',),
+    'copyright_risk_detection': ('omni_prod.skill_units.rights_font_source.probe:probe', 'omni_prod.skill_units.rights_image_source.probe:probe', 'omni_prod.skill_units.rights_media_source.probe:probe'),
+}
+_MOVES = 'the nearest Agent OS skill, {}, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9)'
+_STALE = ('the nearest Agent OS skill, secret_detection, is REAL_SERVER_VERIFIED: one more implementation file makes its '
+          'live evidence stale and it would drop to UNIT_TESTED')
+UNLINKED: dict[str, str] = {
+    'omni_prod.skills_runtime:PERFORMANCE_BASICS': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skills_runtime:COPY_QUALITY': _MOVES.format('translation_validation'),
+    'omni_prod.skills_runtime:LANDING_CONVERSION': _MOVES.format('conversion_metric'),
+    'omni_prod.skills_runtime:GAME_2D': _MOVES.format('game_loop_design'),
+    'omni_prod.skills_runtime:CODE_STRUCTURE': _MOVES.format('code_cleanup'),
+    'omni_prod.skills_runtime:SITE_AUTH': _MOVES.format('auth_ui'),
+    'omni_prod.skills_runtime:MICRO_INTERACTIONS': _MOVES.format('loading_ui'),
+    'omni_prod.skill_units.a11y_focus.probe:probe': _MOVES.format('focus_order_test'),
+    'omni_prod.skill_units.a11y_heading_order.probe:probe': _MOVES.format('semantic_html_test'),
+    'omni_prod.skill_units.brand_name.probe:probe': _MOVES.format('brand_consistency'),
+    'omni_prod.skill_units.copy_filler.probe:probe': _MOVES.format('translation_validation'),
+    'omni_prod.skill_units.copy_placeholder.probe:probe': _MOVES.format('missing_translation_detection'),
+    'omni_prod.skill_units.he_gender.probe:probe': _MOVES.format('translation_validation'),
+    'omni_prod.skill_units.he_grammar.probe:probe': _MOVES.format('translation_validation'),
+    'omni_prod.skill_units.he_translationese.probe:probe': _MOVES.format('translation_validation'),
+    'omni_prod.skill_units.links_address.probe:probe': _MOVES.format('navigation_test'),
+    'omni_prod.skill_units.links_anchor.probe:probe': _MOVES.format('navigation_test'),
+    'omni_prod.skill_units.links_tel.probe:probe': _MOVES.format('navigation_test'),
+    'omni_prod.skill_units.perf_blocking_script.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.perf_font_display.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.perf_font_preconnect.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.perf_hero_eager.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.perf_inline_image_weight.probe:probe': _MOVES.format('bundle_analysis'),
+    'omni_prod.skill_units.perf_lazy_images.probe:probe': _MOVES.format('frontend_performance_test'),
+    'omni_prod.skill_units.share_meta.probe:probe': _MOVES.format('opengraph_generation'),
+    'omni_prod.skill_units.secrets_api_keys.probe:probe': _STALE,
+    'omni_prod.skill_units.secrets_assignment.probe:probe': _STALE,
+    'omni_prod.skill_units.secrets_bearer.probe:probe': _STALE,
+    'omni_prod.skill_units.secrets_db_url.probe:probe': _STALE,
+    'omni_prod.skill_units.secrets_private_key.probe:probe': _STALE,
+}
+
+
 def _name(key: str) -> str:
     return key.replace('_', ' ').capitalize()
 
@@ -281,6 +341,7 @@ def _name(key: str) -> str:
 def _contract(category: str, key: str) -> SkillContract:
     agent, verifier, targets, cost, data, providers = _CAT[category]
     impl, evidence, gap = IMPL.get(key, ((), (), 'not implemented'))
+    impl = impl + LINKS.get(key, ())
     return SkillContract(
         skill_key=key, name=_name(key), version='1', category=category,
         purpose=f'{_name(key)} for the {category} stage of a product build',
