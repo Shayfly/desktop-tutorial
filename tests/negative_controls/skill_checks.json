@@ -378,6 +378,160 @@
    "expect_failed": [
     "test_a_finding_the_app_gate_reports_is_not_reported_twice"
    ]
+  },
+  {
+   "id": "NC22",
+   "what": "A message shown once per page is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "            if caller is None or caller[0] not in again:",
+     "new": "            if caller is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_message_that_is_meant_to_be_seen_once"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "A method wrapped from outside is read as bare.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "if _WHOLE_REQUEST & set(methods) or wrapped or cls",
+     "new": "if _WHOLE_REQUEST & set(methods) or cls"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_server_whose_methods_are_wrapped_from_outside"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "A name that stands for several errors is read as catching none.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    return names | ({'BaseException'} if unknown else set())",
+     "new": "    return names"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_server_whose_methods_are_wrapped_from_outside"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "The approved line hides a private area the brief also asks for.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "re.sub(r'(?m)^Sign-in: NONE\\b.*$', ' ', text))\n    if _SIGN",
+     "new": "re.sub(r'(?m)^Sign-in: NONE\\b.*$', ' ', text))\n    if not _brief_block(text) and _SIGN"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_request_that_gives_the_owner_a_private_area_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "An old sign-in address that is refused is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "            out += [] if refused(n.body) else literals(n.test)",
+     "new": "            out += literals(n.test)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_an_old_sign_in_address_and_another_service_are_not_a_sign_in"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "A page of foreign names under Hebrew headings is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if share < MIN_SHARE and written < WRITTEN_LETTERS:",
+     "new": "        if share < MIN_SHARE:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_language_said_in_the_request_or_in_the_brief"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "A payment address written as text is read as a payment form.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "re.compile(r'(?:src|action)\\s*=\\s*[\"\\']https?",
+     "new": "re.compile(r'https?"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_an_integration_the_customer_chose_to_build_without"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "A link to a payment page is read as a payment form.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "re.compile(r'(?:src|action)\\s*=",
+     "new": "re.compile(r'(?:src|href|action)\\s*="
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_an_integration_the_customer_chose_to_build_without"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "A check starts to repair without calibration.",
+   "mutations": [
+    {
+     "file": "omni_prod/probe_manifest.py",
+     "old": "'_message_never_returns': {'skill': 'skill.ui_states', 'critical': False, 'repairs': False",
+     "new": "'_message_never_returns': {'skill': 'skill.ui_states', 'critical': False, 'repairs': True"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_report_only_says_why",
+    "test_as_declared_today_no_check_asks_for_a_repair"
+   ]
   }
  ]
 }

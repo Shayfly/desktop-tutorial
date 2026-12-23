@@ -41,10 +41,13 @@ PROBES: dict[str, dict] = {
 # A table of its own: PROBES is what every build is judged by, and with the flag off nothing below runs.
 #   same_as_gate  the gate that runs the same scan: a finding it reports or repairs is not reported a second time here.
 #   repairs  True: in mode `repair` a finding blocks the round and goes to the repair. False: report-only, and `why` says why.
+#   No check repairs today, so `repair` acts as `report`. One is turned to True only after calibration on real builds and the owner's decision.
 _SCREEN_SCAN = 'the scan of the scripts and the server (app_states) reads source: a state that is not on the screen now is only in code'
+_ACCUSED = 'the review of 2026-12-23 wrote good products it accused: '
 SKILL_CHECK_PROBES: dict[str, dict] = {
-    '_message_never_returns': {'skill': 'skill.ui_states', 'critical': False, 'repairs': True,
-                               'reads_source': 'a timer that hides a message is a script; the served DOM shows only the first moment'},
+    '_message_never_returns': {'skill': 'skill.ui_states', 'critical': False, 'repairs': False,
+                               'reads_source': 'a timer that hides a message is a script; the served DOM shows only the first moment',
+                               'why': _ACCUSED + 'a message shown once by design (a greeting, a flash after a full post, one answer) looks the same in the script'},
     '_second_send_open': {'skill': 'skill.ui_states', 'critical': False, 'repairs': False,
                           'reads_source': 'whether a button is disabled during a request is decided in the script',
                           'why': 'the review policy says rapid repeated clicks are advisory (product_review._REVIEW_SYSTEM)'},
@@ -57,13 +60,18 @@ SKILL_CHECK_PROBES: dict[str, dict] = {
     '_failed_answer_shown': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': False, 'reads_source': _SCREEN_SCAN, 'same_as_gate': 'APP_STATES',
                              'why': 'measured false alarms on 148AI\'s own console: an error turned into a sentence by a function (explain(e)) is '
                                     'read as the raw error, and a service worker that passes an answer on is asked for a status check'},
-    '_request_can_drop': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': True,
-                          'reads_source': 'an exception nobody catches is server code: the page shows it only when it happens'},
-    '_excluded_sign_in_page': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True, 'reads_source': None},
-    '_excluded_sign_in_route': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True,
-                                'reads_source': 'a route is server code: no page has to link to it'},
-    '_page_in_another_language': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True, 'reads_source': None},
-    '_excluded_integration_on_page': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True, 'reads_source': None},
+    '_request_can_drop': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': False,
+                          'reads_source': 'an exception nobody catches is server code: the page shows it only when it happens',
+                               'why': _ACCUSED + 'a handler can be wrapped from outside in ways a scan of the source does not follow'},
+    '_excluded_sign_in_page': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': False, 'reads_source': None,
+                               'why': _ACCUSED + 'a request can keep a private area in words no list holds ("with a personal code")'},
+    '_excluded_sign_in_route': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': False,
+                                'reads_source': 'a route is server code: no page has to link to it',
+                               'why': _ACCUSED + 'as _excluded_sign_in_page: whether the request keeps a private area is read from free text'},
+    '_page_in_another_language': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': False, 'reads_source': None,
+                               'why': _ACCUSED + 'a request can ask for another language in words no list holds ("for the American market")'},
+    '_excluded_integration_on_page': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': False, 'reads_source': None,
+                               'why': _ACCUSED + 'a customer can ask in words for one payment button after the brief excluded payments'},
 }
 
 _FLAG_ONLY = {'site_auth_v2': ()}

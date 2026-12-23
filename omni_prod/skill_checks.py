@@ -9,7 +9,7 @@ static finding takes (product_review -> REVIEW failure -> repair). No model, no 
 OMNI_SKILL_CHECKS = off | report | repair, default off, the owner's account only (pricing.owner_account). Any other value raises.
   off      nothing here runs; findings and evidence are what they were
   report   every check runs; every finding is advisory: it is in the build evidence and no repair is asked for
-  repair   a finding of a check declared `repairs: True` blocks the round and goes to the repair with its file and line; a
+  repair   (acts as `report` today: no check is declared `repairs: True`) a finding of a check declared so blocks the round and goes to the repair with its file and line; a
            check declared `repairs: False` stays report-only, for the reason written beside it in the manifest
 
 A check that cannot judge a product raises NotJudged(reason). It is recorded NOT_JUDGED with the reason, never as a pass, and a
@@ -192,7 +192,14 @@ _SHOWS = {
 _SHOWN_BARE = {'hidden': re.compile(r'\.\s*hidden\s*=(?!=)(?!\s*true\b)|\.\s*(?:removeAttribute|toggleAttribute)\s*\(\s*[\'"]hidden[\'"]'),
                'display': re.compile(r'\.\s*style\s*\.\s*display\s*=(?!=)(?!\s*[\'"`]none[\'"`])')}
 _OPAQUE_SHOW = re.compile(r'\bObject\s*\.\s*assign\s*\([^,()]*\.\s*style\b|\breplaceWith\s*\(|\bouterHTML\s*=(?!=)|\bcloneNode\s*\(|'
-                          r'\bstyle\s*\[|\[\s*[\'"]hidden[\'"]\s*\]')
+                          r'\bstyle\s*\[|\[\s*[\'"]hidden[\'"]\s*\]|\.\s*(?:prop|attr|removeAttr|css)\s*\(\s*(?:\{|[\'"](?:hidden|style|display)[\'"])')
+_SERVER_MARKUP = re.compile(r'\.\s*text\s*\(\s*\)|\bDOMParser\b|\.\s*load\s*\(\s*[\'"`]|\bhx-(?:get|post|swap)\b')
+_REPLACES = re.compile(r'\b(?:innerHTML|outerHTML)\s*=(?!=)|\binsertAdjacentHTML\s*\(|\.\s*(?:html|load|replaceChildren)\s*\(|\bhx-(?:get|post|swap)\b')
+_DONE_ONCE = re.compile(r'\bonce\s*:\s*true\b')
+_DISABLES = re.compile(r'\.\s*disabled\s*=\s*true\b')
+_ENABLES = re.compile(r'\.\s*disabled\s*=(?!=)(?!\s*true\b)|removeAttribute\s*\(\s*[\'"]disabled')
+_LISTENER = re.compile(r'\baddEventListener\s*\(\s*[\'"`](?!(?:load|DOMContentLoaded|pageshow)[\'"`])|(?<![\w$])setInterval\s*\(')
+_ON_EVENT = re.compile(r'\.\s*on(?:click|submit|change|input|key\w+|pointer\w+|mouse\w+|touch\w+)\s*=(?!=)\s*')
 _LEAVES_PAGE = re.compile(r'\blocation\b|\.\s*submit\s*\(|\bhistory\s*\.')
 _WRITES = re.compile(_RECEIVER + r'\s*\??\.\s*(?:textContent|innerText|innerHTML)\s*=(?!=)')
 _TIMER = re.compile(r'(?<![\w$.])(?:window\s*\.\s*)?setTimeout\s*\(')
@@ -270,9 +277,18 @@ def _message_never_returns(repository: dict, context: dict) -> list:
         if sum(1 for o in scripts for _ in o.matches(rx)) > sum(1 for o in scripts for m in o.matches(_SHOWS[how])
                                                                 if rx.search(m.group(0))):
             shown[how].append(None)
+    if any(True for s in scripts for _ in s.matches(_REPLACES)) and any(True for s in scripts for _ in s.matches(_SERVER_MARKUP)):
+        raise NotJudged('the server sends parts of the screen: the element may come back with them')
+    if any(True for s in scripts for _ in s.matches(_DONE_ONCE)) or (
+            any(True for s in scripts for _ in s.matches(_DISABLES)) and not any(True for s in scripts for _ in s.matches(_ENABLES))):
+        raise NotJudged('an action here can be done once: its message may be the only one')
+    again = _run_by_an_event(scripts, markup)
     out, seen = [], set()
     for s in scripts:
         for timer in s.matches(_TIMER):
+            caller = s.scope(timer.start())
+            if caller is None or caller[0] not in again:
+                continue                                  # a greeting or a message written by the server: shown once per page
             for how, element, pos in _hidden_by(s, timer):
                 if element in shown[how] or None in shown[how]:
                     continue
@@ -293,6 +309,37 @@ def _message_never_returns(repository: dict, context: dict) -> list:
                     f'in the function that writes the message, set {undo} on {element} before writing, and clear the '
                     'previous timer (clearTimeout) so it cannot hide the new message', element + how))
     return out
+
+
+def _run_by_an_event(scripts: list, markup: str) -> set[str]:
+    """The names of the functions something the visitor does (or an interval) runs, itself or through another function: only
+    these can speak a second time on the same page. A script that names no such function gives an empty set."""
+    from . import app_states as A
+    bodies = []                                           # what runs on an event: (script, start, end)
+    for s in scripts:
+        for m in s.matches(_LISTENER):
+            opened = s.masked.find('(', m.start())
+            close = A.match(s.masked, opened)
+            bodies.append((s, opened, close if close > 0 else opened))
+        for m in s.matches(_ON_EVENT):
+            inside = [f for f in s.functions if m.end() <= f[1] <= m.end() + 12]
+            stop = inside[0][3] if inside else m.end() + 60
+            bodies.append((s, m.end(), stop))
+    attributes = ' '.join(
+        re.findall(r'(?<![\w-])on(?!load\b)[a-z]+\s*=\s*("[^"]*"|\'[^\']*\')', markup))
+    named = [(f, s) for s in scripts for f in s.functions if f[0]]
+    words = set(re.findall(r'[\w$]+', attributes))
+    for s, a, b in bodies:
+        words |= set(re.findall(r'[\w$]+', s.masked[a:b]))
+    run, more = set(), True
+    while more:                                           # each turn adds a function or stops
+        more = False
+        for f, s in named:
+            if f[0] in words and f[0] not in run:
+                run.add(f[0])
+                words |= set(re.findall(r'[\w$]+', s.masked[f[2]:f[3]]))
+                more = True
+    return run
 
 
 def _hidden_by(s: _Script, timer) -> list[tuple[str, str, int]]:
@@ -414,10 +461,19 @@ def _names(node) -> set[str]:
     return {p.attr if isinstance(p, ast.Attribute) else getattr(p, 'id', '') for p in parts}
 
 
+def _caught_by(node) -> set[str]:
+    """The exceptions an `except` names. A name that is no exception this scan knows (DB_ERRORS = (ValueError, ...), a class of the
+    product) may stand for any of them, so it is taken as catching everything."""
+    import builtins
+    names = _names(node)
+    unknown = [n for n in names if not n.endswith('Error') and not isinstance(getattr(builtins, n or '-', None), type)]
+    return names | ({'BaseException'} if unknown else set())
+
+
 def _risk(call: ast.Call) -> str | None:
     f = call.func
     if isinstance(f, ast.Attribute) and f.attr in ('loads', 'load') and isinstance(f.value, ast.Name) and f.value.id == 'json':
-        return 'json'
+        return None if call.args and isinstance(call.args[0], ast.Constant) else 'json'
     if isinstance(f, ast.Attribute) and f.attr in ('execute', 'executemany', 'executescript'):
         said = call.args[0] if call.args else None
         if isinstance(said, ast.JoinedStr) and said.values:
@@ -494,7 +550,7 @@ class _Server:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
                 return
             if isinstance(node, ast.Try):
-                named = set().union(*(_names(h.type) for h in node.handlers)) if node.handlers else set()
+                named = set().union(*(_caught_by(h.type) for h in node.handlers)) if node.handlers else set()
                 for child in node.body:
                     visit(child, caught | named)
                 for child in [*node.handlers, *node.orelse, *node.finalbody]:
@@ -522,12 +578,21 @@ class _Server:
         return out
 
 
+def _wraps_a_method(node) -> bool:
+    """do_POST = safe(do_POST), H.do_POST = safe(H.do_POST) or setattr(H, name, ...): the method that runs is another one."""
+    if isinstance(node, ast.Assign) and not isinstance(node.value, ast.Name):
+        return any(_HTTP_METHOD.fullmatch(getattr(t, 'attr', getattr(t, 'id', '')) or '') for t in node.targets)
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'setattr'
+
+
 def _request_can_drop(repository: dict, context: dict) -> list:
     """skill.error_resilience: "Every request handler is wrapped ... never a dropped connection". In an http.server handler an
     exception nobody catches closes the connection with no answer. A finding is a do_X method from which a body parse or a
     database statement is reached with no try that catches its failure anywhere on the way."""
     server = _Server(_product(repository))
     handlers, out = 0, []
+    bases = {name for tree in server.trees.values() for c in ast.walk(tree) if isinstance(c, ast.ClassDef) for b in c.bases for name in _names(b)}
+    wrapped = any(_wraps_a_method(n) for tree in server.trees.values() for n in ast.walk(tree))
     for path, tree in server.trees.items():
         for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
             if not any(name.endswith('HTTPRequestHandler') for b in cls.bases for name in _names(b)):
@@ -537,8 +602,8 @@ def _request_can_drop(repository: dict, context: dict) -> list:
                 if isinstance(n, ast.Assign) and isinstance(n.value, ast.Name) and n.value.id in methods:
                     methods.update({t.id: methods[n.value.id] for t in n.targets if isinstance(t, ast.Name)})
             handlers += 1
-            if _WHOLE_REQUEST & set(methods):
-                continue                                  # the request is wrapped above the methods
+            if _WHOLE_REQUEST & set(methods) or wrapped or cls.decorator_list or len(cls.bases) > 1 or cls.name in bases:
+                continue                                  # the request is, or may be, wrapped above the methods
             for name, function in methods.items():
                 if not _HTTP_METHOD.fullmatch(name) or function.decorator_list:
                     continue
@@ -559,10 +624,13 @@ def _request_can_drop(repository: dict, context: dict) -> list:
 
 # ----------------------------------------------------------------------------------------------- skill.request_fidelity
 
-_SIGN_IN_WORDS = re.compile(r'ניהול|אזור\s+אישי|דשבורד|\bdashboard\b|\bprivate\b|\bmanager\b|התחבר|כניסה\s+(?:ל|של\s+)?(?:מנהל|צוות|עובד|אדמין)|סיסמ|אדמין|פאנל\s+ניהול|\blog-?\s?in\b|\bsign[- ]?in\b|\badmin\b|\bpassword\b', re.I)
+_SIGN_IN_WORDS = re.compile(r'ניהול|אזור\s+אישי|דשבורד|\bdashboard\b|\bprivate\b|\bmanager\b|התחבר|כניסה\s+(?:ל|של\s+)?(?:מנהל|צוות|עובד|אדמין)|סיסמ|אדמין|פאנל\s+ניהול|\blog-?\s?in\b|\bsign[- ]?in\b|\badmin\b|\bpassword\b|'
+                            # a code only some people have is a sign-in under another name
+                            r'(?<![א-ת])[בו]?קוד(?![א-ת])|רק\s+אני|\bPIN\b|\bcode\b|\bback[- ]?office\b|\bonly\s+(?:me|I)\b', re.I)
 _PASSWORD_FIELD = re.compile(r'<input\b[^>]*\btype\s*=\s*["\']?password\b[^>]*>', re.I)
-_SIGN_IN_FORM = re.compile(r'autocomplete\s*=\s*["\']?(?:current|new)-password|התחבר|כניסה\s+ל|הרשמה|تسجيل\s+(?:ال)?دخول|'
+_SIGN_IN_FORM = re.compile(r'autocomplete\s*=\s*["\']?current-password|התחבר|כניסה\s+ל(?:מערכת|חשבון|אזור)|הרשמה|تسجيل\s+(?:ال)?دخول|'
                            r'\blog[- ]?in\b|\bsign[- ]?(?:in|up)\b', re.I)
+_OTHER_SECRET = re.compile(r'wi-?fi|(?<![א-ת])[הלב]?רשת(?![א-ת])|הצפנ|\bnetwork\b|\bencrypt|\bdecrypt', re.I)      # a password that is not of this product
 _FORM = re.compile(r'<form\b.*?</form\s*>', re.I | re.S)
 _SIGN_IN_ROUTE = re.compile(r'/(?:api/)?(?:auth/)?(?:login|log-in|signin|sign-in|logout)/?')
 
@@ -586,9 +654,9 @@ def _require_no_sign_in(context: dict) -> None:
         raise NotJudged('the request does not exclude sign-in')
     if _collects_visitor_contact_data(text):
         raise NotJudged('the request collects visitor details: the owner may need a sign-in to read them')
-    if re.search(r'(?m)^Sign-in: NONE\b', _brief_block(text)):
-        return                                            # the approved record itself
-    if _SIGN_IN_WORDS.search(_NO_LOGIN.sub(' ', text)):
+    # the platform's own line ("Sign-in: NONE. Do not add login, sessions, or accounts.") is not a mention of sign-in
+    said = _NO_LOGIN.sub(' ', re.sub(r'(?m)^Sign-in: NONE\b.*$', ' ', text))
+    if _SIGN_IN_WORDS.search(said):
         raise NotJudged('the request excludes sign-in in one place and mentions it in another')
 
 
@@ -608,7 +676,8 @@ def _excluded_sign_in_page(repository: dict, context: dict) -> list:
         # a password field alone is not a sign-in (a Wi-Fi code, a key the visitor types): it, or its form, has to say so
         forms = [f.span() for f in _FORM.finditer(page)]
         m = next((field for field in _PASSWORD_FIELD.finditer(page) if _SIGN_IN_FORM.search(field.group(0)) or any(
-            a < field.start() < b and _SIGN_IN_FORM.search(page, a, b) for a, b in forms)), None)
+            a < field.start() < b and _SIGN_IN_FORM.search(page, a, b) for a, b in forms)
+                  if not any(a < field.start() < b and _OTHER_SECRET.search(page, a, b) for a, b in forms)), None)
         if m:
             where = path if path.startswith('(') else f"{path}:{page.count(chr(10), 0, m.start()) + 1}"
             out.append(_finding('skill.request_fidelity', where,
@@ -617,16 +686,39 @@ def _excluded_sign_in_page(repository: dict, context: dict) -> list:
     return out
 
 
+_ANSWERS_NO = {301, 302, 303, 307, 308, 403, 404, 410}
+_SIGNS_IN = re.compile(r'passw|session|cookie|token|credential|sign_?in|log_?in(?![\'"/])', re.I)
+
+
+def _sign_in_routes(tree) -> list[tuple[int, str]]:
+    def literals(node):
+        return [(n.lineno, n.value) for n in ast.walk(node)
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and _SIGN_IN_ROUTE.fullmatch(n.value)]
+
+    def refused(body) -> bool:
+        said = ' '.join(ast.unparse(b) for b in body)
+        return bool({n.value for b in body for n in ast.walk(b) if isinstance(n, ast.Constant) and type(n.value) is int} & _ANSWERS_NO
+                    ) and not _SIGNS_IN.search(said)
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.If) and any(isinstance(c, ast.Compare) and re.search(r'path|route|url', ast.unparse(c), re.I) for c in ast.walk(n.test)):
+            out += [] if refused(n.body) else literals(n.test)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            named = [x for d in n.decorator_list if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) for x in literals(d)]
+            out += [] if refused(n.body) else named
+    return out
+
+
 def _excluded_sign_in_route(repository: dict, context: dict) -> list:
-    """The same exclusion in the server: a route literal ("/login") in a Python file. The served page cannot show a route."""
+    """The same exclusion in the server: "/login" compared with the path of the request, or named by a route decorator, and
+    answered. A call to another service's /login, and an old address sent home or refused, are not a sign-in."""
     _require_no_sign_in(context)
     trees = _Server(_product(repository)).trees
     if not trees:
         raise NotJudged('no Python server file')
     out = []
     for path, tree in trees.items():
-        lines = sorted((n.lineno, n.value) for n in ast.walk(tree)
-                       if isinstance(n, ast.Constant) and isinstance(n.value, str) and _SIGN_IN_ROUTE.fullmatch(n.value))
+        lines = sorted(_sign_in_routes(tree))
         if lines:
             line, route = lines[0]
             out.append(_finding('skill.request_fidelity', f'{path}:{line}',
@@ -638,13 +730,15 @@ _SCRIPTS = {'Hebrew': re.compile(r'[\u05D0-\u05EA]'), 'Arabic': re.compile(r'[\u
 _LETTER = re.compile(r'[^\W\d_]')
 _OTHER_LANGUAGE = re.compile(
     r'דו[- ]?לשוני|רב[- ]?לשוני|תרגום|מתורגם|שפות|שפה|עברית\s+ו|(?:אנגל|רוס|ערב|צרפת|ספרד|גרמנ|איטלק|אמהר|פורטוגז|פורטוגל|סינ|יפנ|יידיש|'
-    r'אוקראינ|רומנ|הונגר|פולנ|טורק|פרס|תאילנד|קוריא|הולנד|יוונ)ית|יידיש|'
+    r'אוקראינ|רומנ|הונגר|פולנ|טורק|פרס|תאילנד|קוריא|הולנד|יוונ)ית?(?![א-ת])|יידיש|לועזי|'
+    r'אמריקא[יו]|אירופ|בינלאומי|חו["״]ל|תייר|(?-i:\b(?:EN|HE|AR|RU|FR)\b)|'
     r'لغ[اةت]|[إا]نجليزي|عبري|فرنسي|روسي|[أا]لماني|[إا]سباني|ترجم|'
     r'\b(?:english|hebrew|arabic|russian|french|german|spanish|bilingual|languages?|translat\w*)\b', re.I)
 _BRIEF_LANGUAGE = re.compile(r'(?m)^Language: (?P<said>[^;\n]+)')
 _CODE = re.compile(r'<(code|pre|kbd|samp)\b.*?</\1\s*>', re.I | re.S)
 MIN_PAGE_LETTERS = 200          # fewer letters than this say nothing about the language of a page
 MIN_SHARE = 0.3                 # a Hebrew page with Latin brand names, code or units stays well above it
+WRITTEN_LETTERS = 40            # this many letters of the language are its headings and buttons: the rest may be names of records or whiskies
 
 
 def _language_of(text: str) -> str | None:
@@ -676,8 +770,9 @@ def _page_in_another_language(repository: dict, context: dict) -> list:
         if letters < MIN_PAGE_LETTERS:
             continue
         judged += 1
-        share = len(_SCRIPTS[language].findall(text)) / letters
-        if share < MIN_SHARE:
+        written = len(_SCRIPTS[language].findall(text))
+        share = written / letters
+        if share < MIN_SHARE and written < WRITTEN_LETTERS:
             out.append(_finding('skill.request_fidelity', path,
                                 f'the request is in {language} and only {share:.0%} of the page\'s letters are: "{text[:80]}"',
                                 f'write every text the visitor sees in {language}; keep only brand names as they are', text[:200]))
@@ -687,7 +782,7 @@ def _page_in_another_language(repository: dict, context: dict) -> list:
 
 
 _INTEGRATION_ON_PAGE = {
-    'integration.payment': ('payments', re.compile(r'(?:src|href|action)\s*=\s*["\']https?://(?:[\w-]+\.)*(?:stripe\.com|paypal\.com|paypalobjects\.com|payplus\.co\.il|tranzila\.com|'
+    'integration.payment': ('payments', re.compile(r'(?:src|action)\s*=\s*["\']https?://(?:[\w-]+\.)*(?:stripe\.com|paypal\.com|paypalobjects\.com|payplus\.co\.il|tranzila\.com|'
                                                    r'cardcom\.solutions|meshulam\.co\.il)[/"\']', re.I)),
     'integration.maps': ('an embedded map', re.compile(r'<iframe\b[^>]*\bsrc\s*=\s*["\']https?://(?:www\.)?(?:google\.[a-z.]+/maps|maps\.google\.|openstreetmap\.org)|'
                                                        r'<script\b[^>]*\bsrc\s*=\s*["\']https?://maps\.googleapis\.com', re.I)),
@@ -696,7 +791,7 @@ _INTEGRATION_ON_PAGE = {
 
 def _excluded_integration_on_page(repository: dict, context: dict) -> list:
     """skill.request_fidelity: a payment form or a map on the page after the customer chose, in the approved brief, to build
-    without it (product_architect.read_customer_exclusions). A plain link to a map or a phone is not an integration."""
+    without it (product_architect.read_customer_exclusions). A link to a map, a phone or a payment page is not an integration."""
     from .product_architect import read_customer_exclusions
     from .skills_runtime import _pages
     keys = [e['key'] for e in read_customer_exclusions(_approved(context)) if e['key'] in _INTEGRATION_ON_PAGE]
