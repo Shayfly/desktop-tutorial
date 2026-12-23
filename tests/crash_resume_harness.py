@@ -263,7 +263,7 @@ def worker(args) -> int:
         architect=ArchitectAgent(TaskTaggedGateway(gateway, 'architecture')),
         generator=GeneratorAgent(TaskTaggedGateway(gateway, 'codegen')),
         repairer=RepairAgent(TaskTaggedGateway(gateway, 'repair')),
-        executor=RecordingExecutor(checks, gateway.recorder), max_repair_rounds=args.rounds, repair_ceiling=6)
+        executor=RecordingExecutor(checks, gateway.recorder), max_repair_rounds=getattr(args, 'rounds', 6), repair_ceiling=6)
     engine.no_progress_retries = 1                       # as _live_components
     jobs = PostgresBuildRepository(pool)
     platform = V28Platform(token_secret='crash-resume-harness-' + 'x' * 32,

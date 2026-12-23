@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": "omni_prod/worker_tasks.py",
- "deleted_sha256": "389c3972c5fb2f25c9c04004594593e3d343a706ff50e608596fe180d07ea52f",
+ "deleted_sha256": "478aa43cd0856d17d1ba0d97f6d958ad9145497223911522b7b63ebb5fd19495",
  "reason": "Lines rewritten: a continued build reads, keeps and caps its pictures under the first build's id, and its own lost worker's spend is carried. The cap values are the same, but they now cover the whole chain of builds instead of starting again in each one, and a request of unknown outcome may be sent once more in a build the customer continues.",
  "pr": "continue-save-point-1-stage-1",
  "author": "claude",
