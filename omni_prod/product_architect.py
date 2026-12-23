@@ -223,8 +223,9 @@ def no_login_requested(prompt: str) -> bool:
     text = (prompt or '').replace("\u2019", "'")
     if re.search(r"sign-in:\s*none", text, re.I):
         return True
-    found = list(_NO_LOGIN.finditer(text))
-    return bool(found) and not any(_asks_for_sign_in(text, m) for m in found)
+    if any(_asks_for_sign_in(text, m) for m in _NO_LOGIN.finditer(text)):
+        return False
+    return bool(_NO_LOGIN.search(prompt or ''))
 
 
 def _collects_visitor_contact_data(prompt: str) -> bool:
