@@ -40,6 +40,7 @@ M3 Revision 2 / M1 blocker resolution changes, each verified against real code:
   a real replacement for that path rather than a weaker shadow of it.
 """
 
+import dataclasses
 import json
 import logging
 import os
@@ -1652,6 +1653,11 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                                unzip=getattr(workspace, '_unzip_repo', None),
                                                build_id=claim.get('checkpoint_build_id') or build_id,
                                                contract_fingerprint=request.get('build_contract_fingerprint'))
+                # what its checks said is believed only by the code that ran them; a deploy in between verifies the version again
+                same_code = build_checkpoint.same_code(recorded)
+                # the loop had ended on a version that passed: only the gates and the commit are left, also after the build's stop time (the
+                # janitor needs 15 minutes to find a lost worker). A model call or a round of checks, a version verified again included, puts the stop time back (BuildControl.new_work)
+                control.delivering = bool(recorded['stage'] == 'finished' and recorded.get('report_passed'))
                 # the same budgets: what the earlier workers recorded (their metered cost and the authorized amount of
                 # their unanswered call, which the settlement adds) comes off the build's reserved budget and call limit,
                 # read in ONE snapshot that also becomes the settlement's prior_metered (re-review of 73ed4b7, S1)
@@ -1790,15 +1796,18 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             build_checkpoint.check_prompt(recorded, build_prompt)
             not_restored = build_checkpoint.restore_executors(engine, loaded.executors)
             round_snapshots[:0] = loaded.round_snapshots
-            evidence_restored = build_checkpoint.restore_round_evidence(engine, loaded.round_evidence)
+            evidence_restored = build_checkpoint.restore_round_evidence(engine, loaded.round_evidence if same_code else {})
             recovery_evidence = {**(recovery_evidence or {}), 'resumed_from': loaded.resumed_from(
                 carried_budget=carried_budget, history_not_restored=not_restored)}
             recovery_evidence['resumed_from']['check_evidence_restored'] = evidence_restored      # the stored versions whose checks need no second run
             resume = loaded.resume
+            recovery_evidence['resumed_from']['stored_checks_believed'] = same_code
             # the code builder's crew (site_content/crew_stage.py): the brief the stored spec carries is applied again and
             # the gate re-locked to its contract; the art director is asked nothing
             site_content.resume_crew(engine, resume.spec, prompt=prompt)
             logging.getLogger(__name__).info('BUILD_RESUMED build=%s from %s', build_id, build_checkpoint.label(recorded))
+            if not same_code:
+                resume = dataclasses.replace(resume, verify_again=True)
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)
         else:
@@ -1808,7 +1817,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         result = site_content.review_crew(engine, result, resumed_stage=resume.stage if resume is not None else None)
         # the free game's picture reviewer (game_free/picture_returns.py, OMNI_GAME_PLAYTEST_RETURNS): the same object back when it is not installed
         from .game_free.picture_returns import evidence as picture_returns_evidence, run as run_picture_returns
-        result = run_picture_returns(engine, result, resumed_stage=(resume.stage if resume is not None else None))
+        result = run_picture_returns(engine, result, resumed_stage=(resume.stage if resume is not None else None),
+                                     recovered=bool((claim or {}).get('epoch')))
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')

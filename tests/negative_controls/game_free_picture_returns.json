@@ -214,8 +214,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "return '' if entry['fixed'] else",
-     "new": "return '' if True else"
+     "old": "        if not entry['fixed']:\n",
+     "new": "        if False:\n"
     }
    ],
    "targets": [
@@ -231,8 +231,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "        added = [f for f in noted(look) if (f['certainty']",
-     "new": "        added = [f for f in [] if (f['certainty']"
+     "old": "        added = [f for f in fresh if",
+     "new": "        added = [f for f in [] if"
     }
    ],
    "targets": [
@@ -622,7 +622,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "            self._open(first) ",
+     "old": "            self._open(look) ",
      "new": "            pass "
     }
    ],
@@ -673,8 +673,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "(f['certainty'] == 'sure' or f['kind'] in UNSEEN)",
-     "new": "(f['certainty'] == 'sure')"
+     "old": "if f['certainty'] == 'sure' or f['kind'] in UNSEEN]",
+     "new": "if f['certainty'] == 'sure']"
     }
    ],
    "targets": [
@@ -792,7 +792,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            evidence_restored = build_checkpoint.restore_round_evidence(engine, loaded.round_evidence)\n",
+     "old": "            evidence_restored = build_checkpoint.restore_round_evidence(engine, loaded.round_evidence if same_code else {})\n",
      "new": "            evidence_restored = []\n"
     }
    ],
@@ -860,8 +860,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "result = run_picture_returns(engine, result, resumed_stage=(resume.stage if resume is not None else None))",
-     "new": "result = run_picture_returns(engine, result, resumed_stage=None)"
+     "old": "run_picture_returns(engine, result, resumed_stage=(resume.stage if resume is not None else None),",
+     "new": "run_picture_returns(engine, result, resumed_stage=None,"
     }
    ],
    "targets": [
@@ -911,8 +911,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "        added = [f for f in noted(look) if (f['certainty']",
-     "new": "        added = [f for f in look['findings'] if (f['certainty']"
+     "old": "        fresh = [f for f in noted(look) if",
+     "new": "        fresh = [f for f in look['findings'] if"
     }
    ],
    "targets": [
@@ -975,23 +975,6 @@
   },
   {
    "id": "NCPR58",
-   "what": "what a taken revision left open is not said",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/picture_returns.py",
-     "old": "        if rows:\n",
-     "new": "        if findings:\n"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_picture_returns.py::AFindingIsRepaired::test_a_revision_that_repaired_one_of_two_says_what_is_still_open"
-   ],
-   "expect_failed": [
-    "test_a_revision_that_repaired_one_of_two_says_what_is_still_open"
-   ]
-  },
-  {
-   "id": "NCPR59",
    "what": "the words of the reviewer reach the developer unmarked",
    "mutations": [
     {
@@ -1008,7 +991,7 @@
    ]
   },
   {
-   "id": "NCPR60",
+   "id": "NCPR59",
    "what": "the words of the reviewer close their own quotation",
    "mutations": [
     {
@@ -1025,7 +1008,7 @@
    ]
   },
   {
-   "id": "NCPR61",
+   "id": "NCPR60",
    "what": "the live log says that something failed",
    "mutations": [
     {
@@ -1042,7 +1025,7 @@
    ]
   },
   {
-   "id": "NCPR62",
+   "id": "NCPR61",
    "what": "the line of a return stays after it",
    "mutations": [
     {
@@ -1059,7 +1042,7 @@
    ]
   },
   {
-   "id": "NCPR63",
+   "id": "NCPR62",
    "what": "the worker does not hand the stage the live log",
    "mutations": [
     {
@@ -1076,7 +1059,7 @@
    ]
   },
   {
-   "id": "NCPR64",
+   "id": "NCPR63",
    "what": "the screen shows the line only in Hebrew",
    "mutations": [
     {
@@ -1093,7 +1076,7 @@
    ]
   },
   {
-   "id": "NCPR65",
+   "id": "NCPR64",
    "what": "a play with no pictures leaves the pictures of the version before it",
    "mutations": [
     {
@@ -1107,6 +1090,227 @@
    ],
    "expect_failed": [
     "test_a_revision_whose_play_gave_no_pictures_is_not_judged_on_the_pictures_before_it"
+   ]
+  },
+  {
+   "id": "NCPR65",
+   "what": "a finished game is stopped because its worker was found late",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "            if self.delivering:  ",
+     "new": "            if False:  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_game_that_passed_is_delivered_also_when_its_worker_was_found_lost_after_the_stop_time"
+   ],
+   "expect_failed": [
+    "test_a_game_that_passed_is_delivered_also_when_its_worker_was_found_lost_after_the_stop_time"
+   ]
+  },
+  {
+   "id": "NCPR66",
+   "what": "a model call after the stop time",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "    def before_model_call(self, task: str) -> None:\n        self.new_work()\n",
+     "new": "    def before_model_call(self, task: str) -> None:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_the_stop_time_holds_for_every_model_call_and_every_round"
+   ],
+   "expect_failed": [
+    "test_the_stop_time_holds_for_every_model_call_and_every_round"
+   ]
+  },
+  {
+   "id": "NCPR67",
+   "what": "a round of checks after the stop time",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        self._control.new_work()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_the_stop_time_holds_for_every_model_call_and_every_round"
+   ],
+   "expect_failed": [
+    "test_the_stop_time_holds_for_every_model_call_and_every_round"
+   ]
+  },
+  {
+   "id": "NCPR68",
+   "what": "a build that was still at work passes the stop time",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "recorded['stage'] == 'finished' and recorded",
+     "new": "recorded"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_the_stop_time_holds_for_every_model_call_and_every_round"
+   ],
+   "expect_failed": [
+    "test_the_stop_time_holds_for_every_model_call_and_every_round"
+   ]
+  },
+  {
+   "id": "NCPR69",
+   "what": "code that is not known is the same code",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "    return now is not None and record",
+     "new": "    return record"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_other_code_verifies_the_version_again"
+   ],
+   "expect_failed": [
+    "test_other_code_verifies_the_version_again"
+   ]
+  },
+  {
+   "id": "NCPR70",
+   "what": "the results of other code are believed",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "loaded.round_evidence if same_code else {})",
+     "new": "loaded.round_evidence)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_other_code_verifies_the_version_again"
+   ],
+   "expect_failed": [
+    "test_other_code_verifies_the_version_again"
+   ]
+  },
+  {
+   "id": "NCPR71",
+   "what": "a version of other code is not verified again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            if resume.verify_again and report.passed:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_other_code_verifies_the_version_again"
+   ],
+   "expect_failed": [
+    "test_other_code_verifies_the_version_again"
+   ]
+  },
+  {
+   "id": "NCPR72",
+   "what": "a version the new code refuses is not repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "dataclasses.replace(resume, stage='round')",
+     "new": "resume"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_version_the_new_code_refuses_goes_back_to_the_repair_loop"
+   ],
+   "expect_failed": [
+    "test_a_version_the_new_code_refuses_goes_back_to_the_repair_loop"
+   ]
+  },
+  {
+   "id": "NCPR73",
+   "what": "the checkpoint does not say which code wrote it",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "                  'source_commit': source_commit(),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_other_code_verifies_the_version_again"
+   ],
+   "expect_failed": [
+    "test_other_code_verifies_the_version_again"
+   ]
+  },
+  {
+   "id": "NCPR74",
+   "what": "a build with no recovery left starts a return",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "        if recovered:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheLimits::test_a_build_that_used_its_one_recovery_starts_no_return"
+   ],
+   "expect_failed": [
+    "test_a_build_that_used_its_one_recovery_starts_no_return"
+   ]
+  },
+  {
+   "id": "NCPR75",
+   "what": "the worker does not say that a recovery was used",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "recovered=bool((claim or {}).get('epoch')))",
+     "new": "recovered=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_the_worker_tells_the_stage_that_a_recovery_was_used"
+   ],
+   "expect_failed": [
+    "test_the_worker_tells_the_stage_that_a_recovery_was_used"
+   ]
+  },
+  {
+   "id": "NCPR76",
+   "what": "a revision that brings more than it repaired is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "        if len(maybe) > len(entry['fixed']):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheEarlierVersionShips::test_a_revision_that_brings_more_than_it_repaired_is_refused_also_when_the_reviewer_was_not_sure"
+   ],
+   "expect_failed": [
+    "test_a_revision_that_brings_more_than_it_repaired_is_refused_also_when_the_reviewer_was_not_sure"
+   ]
+  },
+  {
+   "id": "NCPR77",
+   "what": "the best version loses its evidence when it is not the current one",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "for r in (payload['repository'], payload.get('best_repository')) if r",
+     "new": "for r in (payload['repository'],) if r"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_the_best_version_keeps_its_evidence_when_it_is_not_the_current_one"
+   ],
+   "expect_failed": [
+    "test_the_best_version_keeps_its_evidence_when_it_is_not_the_current_one"
    ]
   }
  ]

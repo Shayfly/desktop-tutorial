@@ -76,6 +76,7 @@ class BuildControl:
         self._last_progress = self._started
         from .queueing import OWNER_BUILD_HEARTBEAT_SECONDS
         self._last_heartbeat, self._heartbeat_every = self._started, OWNER_BUILD_HEARTBEAT_SECONDS
+        self.delivering = False            # a finished build whose worker died: what is left is the gates and the commit (checkpoint)
         self.checks = 0
         self.model_calls = 0
         self.labels: dict[str, str] = {}    # task -> the live log's line instead of TASK_LABELS, while a stage says so (core.log_labels)
@@ -168,6 +169,12 @@ class BuildControl:
         self.log('info', f'הבנייה הגיעה למגבלת הזמן שלה ({minutes} דקות) בזמן שהמודל עוד ענה, ונעצרה. '
                          'נחויב רק מה שכבר נוצל. אפשר לנסות שוב מנקודת השמירה.')
 
+    def new_work(self) -> None:
+        """A model call or a round of checks is about to start: past the build's stop time a build that only had to be delivered is stopped like
+        every other. The owner's 90 minutes hold for all of it."""
+        if self.delivering and self.elapsed() >= self.stop_at_seconds:
+            self.delivering = False
+
     def checkpoint(self) -> None:
         if self.progress_window_seconds is not None and self.since_progress() >= self.progress_window_seconds:
             idle = int(self.since_progress())
@@ -177,10 +184,15 @@ class BuildControl:
             raise BuildDeadline(f'build {self.build_id} stopped: no progress for {idle} s (the owner\'s progress window, '
                                 f'{int(self.progress_window_seconds)} s), after {int(self.elapsed())} s')
         if self.elapsed() >= self.stop_at_seconds:
+            if self.delivering:                       # nothing is started any more: only the owner's own stop ends it
+                return self._stopped_by_its_owner()
             minutes = int(self.stop_at_seconds // 60)
             self.log('info', f'הבנייה נמשכה יותר מ-{minutes} דקות ונעצרה. נחויב רק מה שכבר נוצל. אפשר לנסות שוב.')
             raise BuildDeadline(f'build {self.build_id} stopped after {int(self.elapsed())} s '
                                 f'(limit {int(self.stop_at_seconds)} s)')
+        self._stopped_by_its_owner()
+
+    def _stopped_by_its_owner(self) -> None:
         asked = getattr(self._jobs, 'checkpoint', None) or getattr(self._jobs, 'cancel_requested', None)
         if asked is None:
             return
@@ -195,6 +207,7 @@ class BuildControl:
 
     # Installed on RoutedModelGateway.before_call.
     def before_model_call(self, task: str) -> None:
+        self.new_work()
         self.checkpoint()
         self.flush_attempts()
         self.model_calls += 1
@@ -256,6 +269,7 @@ class ControlledExecutor:
         return getattr(self._inner, item)
 
     def execute(self, *, repository, spec):
+        self._control.new_work()
         self._control.checkpoint()
         self._control.checks += 1
         n = self._control.checks

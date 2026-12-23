@@ -95,7 +95,7 @@ class Threshold(_FilesTestThreshold):
 
 
 class Case(unittest.TestCase):
-    def build(self, model, play=None, *, env=ON, owner=True, nightly=False, left=5000, art=None, resumed=None, over=False, journal=None, stops=None, wrap=None):
+    def build(self, model, play=None, *, env=ON, owner=True, nightly=False, left=5000, art=None, resumed=None, recovered=False, over=False, journal=None, stops=None, wrap=None):
         play = play or Play()
         threshold = Threshold(stops)
         with mock.patch.dict(os.environ, env):
@@ -113,7 +113,7 @@ class Case(unittest.TestCase):
             passed = engine.build(REQUEST)
             self.passed_all_gates = passed
             self.passed_behavior = self.stage.last_behavior
-            result = X.run(engine, passed, resumed_stage=resumed)
+            result = X.run(engine, passed, resumed_stage=resumed, recovered=recovered)
         self.ev = X.evidence(engine).get('game_picture_returns')
         return result
 
@@ -378,6 +378,19 @@ class TheEarlierVersionShips(Case):
         self.ships(self.build(Model([look(FACING, maybe), look(FACING, maybe), look(BALLS)], [V2])), 1, 'revision_rejected')
         self.ships(self.build(Model([look(FACING, maybe), look(FACING, maybe), look(maybe)], [V2])), 2, 'repaired')
 
+    def test_a_revision_that_brings_more_than_it_repaired_is_refused_also_when_the_reviewer_was_not_sure(self):
+        def maybe(*kinds):
+            return [finding(k, certainty='likely') for k in kinds], [{'kind': k, 'picture': 'open', 'note': 'x'} for k in kinds]
+        likely, notes = maybe('impossible_place', 'duplicated_object', 'cut_off_character')
+        for rest in (look(*likely), look(not_sure=notes), look(likely[0], not_sure=notes[1:2])):
+            self.rejected('repaired 1 finding(s)', looks=[rest])
+        # the same three on the version before it: none of them is new
+        self.ships(self.build(Model([look(FACING, *likely), look(FACING), look(*likely)], [V2])), 2, 'repaired')
+        # no more than it repaired: taken, and what is new is said
+        self.ships(self.build(Model([*self.TWICE, look(likely[0], not_sure=notes[:1])], [V2])), 2, 'repaired')
+        self.assertEqual({(f['kind'], f['certainty']) for f in self.ev['open_findings']}, {('impossible_place', 'likely'), ('impossible_place', 'not_sure')})
+        self.assertEqual([f['kind'] for f in self.ev['returns'][0]['new_and_not_sure']], ['impossible_place'])
+
     def test_a_finding_the_earlier_version_had_as_well_is_not_new(self):
         ui = finding('ui_covers_game')
         self.ships(self.build(Model([look(FACING, ui), look(FACING), look(ui)], [V2])), 2, 'repaired')
@@ -538,6 +551,15 @@ class TheLimits(Case):
         model = Model()
         self.build(model, resumed='finished')
         self.assertEqual((self.ev['status'], model.reviews), ('not_run', []))
+
+    def test_a_build_that_used_its_one_recovery_starts_no_return(self):
+        from omni_prod.maintenance import MAX_RECOVERY
+        self.assertEqual(MAX_RECOVERY, 1)
+        for resumed in (None, 'spec', 'round'):           # None: the janitor's restart from the beginning
+            model = Model([look(FACING)])
+            self.ships(self.build(model, resumed=resumed, recovered=True), 1, 'not_run')
+            self.assertEqual((len(model.reviews), model.repair_calls, self.ev['looks'][0]['purpose']), (1, [], 'report_only'))
+            self.assertIn('no recovery left', self.ev['reason'])
 
     def test_a_build_that_failed_keeps_the_one_look_its_owner_reads_today_and_starts_no_return(self):
         for looks, status in (([look(FACING)], 'not_run'), ([BuildDeadline('late')], 'failed')):
@@ -705,7 +727,7 @@ class TheWorkerDied(unittest.TestCase):
     """A worker that dies after the game passed everything (here: inside a return). The build continues from its `finished` checkpoint, written by the REAL CheckpointWriter and read back by the
     worker's own claim path, under the release policy that production enforces."""
 
-    def job(self, model, env, *, record_at=None, resume=None):
+    def job(self, model, env, *, record_at=None, resume=None, commit='c' * 40, used=0.0, epoch=0, play=None):
         from omni_prod import build_checkpoint as C, worker_tasks as W
         from omni_prod.build_control import BuildControl
         from omni_prod.consistency_gate import ConsistencyGateExecutor
@@ -723,11 +745,12 @@ class TheWorkerDied(unittest.TestCase):
             def execute(self, *, repository, spec):
                 self.last_smoke = {'status': 'PASS'}
                 return self._inner.execute(repository=repository, spec=spec)
-        h, threshold, self.play, self.saved = BuildHarness(), _FilesTestThreshold(), Play(), None
+        h, threshold, self.play, self.saved = BuildHarness(), _FilesTestThreshold(), play or Play(), None
+        self.h = h
         h.workspace.storage, h.workspace._zip_repo, h.workspace._unzip_repo = store, _, _ = (resume[0] if resume else Store()), _zip, _unzip
-        with mock.patch.dict(os.environ, {**env, 'OMNI_RELEASE_POLICY': 'enforce'}), mock.patch.object(W, '_persist_build_attempts', lambda *a, **k: None), \
+        with mock.patch.dict(os.environ, {**env, 'OMNI_RELEASE_POLICY': 'enforce', 'OMNI_SOURCE_COMMIT': commit}), mock.patch.object(W, '_persist_build_attempts', lambda *a, **k: None), \
                 mock.patch.object(C, 'completed_paid_calls', return_value={'count': 1, 'calls': []}), \
-                mock.patch.object(W, 'build_control_for', lambda jobs, build_id, binding, **kw: BuildControl.owner_staged(jobs, build_id)):
+                mock.patch.object(W, 'build_control_for', lambda jobs, build_id, binding, **kw: BuildControl.owner_staged(jobs, build_id, used_seconds=used)):
             h.engine = engine = B.free_game_engine(model, build_id='bld_1', probe=self.play, max_repair_rounds=1, owner=True, nightly=False,
                                                    verification=lambda attach: Preview(Consistency(VerificationGroup(threshold, [attach(threshold)]))))
             engine.executor._inner._inner._stages[0].review_journal = FakeJournal()
@@ -743,8 +766,11 @@ class TheWorkerDied(unittest.TestCase):
                     writer = C.CheckpointWriter(pool=None, build_id='bld_src', epoch=0, store=store, zip_repo=_zip, contract_fingerprint=None, prompt=self.prompt, engine=engine, round_snapshots=[])
                     self.saved = store, writer.record(stage, payload)
             engine.build, engine._checkpoint = build, checkpoint
+            pool = ClaimPool(resume[1] if resume else None) if resume or epoch else None
+            if epoch:                                            # the janitor's own claim, not the owner's retry
+                pool.row = (epoch, resume[1] if resume else None, {'decision': 'resume' if resume else 'restart', 'recovery_attempt': epoch}, None)
             self.outcome = W._run_live_build_job('bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace, components_factory=h.factory, quality_fn=lambda **kw: h.quality,
-                                                 security_fn=lambda repo: h.security, attempt_pool=ClaimPool(resume[1]) if resume else None)
+                                                 security_fn=lambda repo: h.security, attempt_pool=pool)
         return h
 
     def test_a_worker_killed_inside_a_return_still_delivers_the_game_that_passed(self):
@@ -785,6 +811,118 @@ class TheWorkerDied(unittest.TestCase):
         with mock.patch.object(C, 'load', of_other_bytes):
             h = self.job(Model(), ON, resume=self.saved)
         self.assertEqual((self.outcome, h.final['error_code']), ('failed', 'release_policy_failed'))
+
+    def finished(self):
+        self.job(Model([CLEAN]), OFF, record_at='finished')
+        self.assertEqual(self.outcome, 'ready')
+        return self.saved
+
+    def test_a_game_that_passed_is_delivered_also_when_its_worker_was_found_lost_after_the_stop_time(self):
+        saved = self.finished()
+        for used in (5399, 5401, 9000):
+            with self.subTest(used=used):
+                again = Model()
+                h = self.job(again, OFF, resume=saved, used=used)
+                self.assertEqual((self.outcome, again.reviews, again.repair_calls, self.play.played), ('ready', [], [], []), h.final.get('error_message'))
+                self.assertIn('// version 1', h.workspace.commit.call_args.kwargs['repository']['game.js'])
+
+    def test_the_stop_time_holds_for_every_model_call_and_every_round(self):
+        from omni_prod.build_control import BuildControl, ControlledExecutor
+        for start in (lambda c: c.before_model_call('repair'), lambda c: ControlledExecutor(SimpleNamespace(), c).execute(repository={}, spec=None)):
+            control = BuildControl.owner_staged(SimpleNamespace(), 'bld_1', used_seconds=5401)
+            control.delivering = True
+            control.checkpoint()                                         # the gates and the commit: nothing is started
+            asked = BuildControl.owner_staged(SimpleNamespace(cancel_requested=lambda build: True), 'bld_1', used_seconds=5401)
+            asked.delivering = True
+            with self.assertRaises(BuildCancelled):                       # the owner's own stop is heard
+                asked.checkpoint()
+            with self.assertRaises(BuildDeadline):
+                start(control)
+            with self.assertRaises(BuildDeadline):
+                control.checkpoint()
+        # a build that was still at work, or one that must be verified again, is stopped as before
+        self.job(Model([CLEAN]), OFF, record_at='round')
+        for saved, commit in ((self.saved, 'c' * 40), (self.finished(), 'd' * 40)):
+            with self.assertRaises(BuildDeadline):
+                self.job(Model(), OFF, resume=saved, used=5401, commit=commit)
+            self.assertEqual(self.play.played, [])
+
+    def test_other_code_verifies_the_version_again(self):
+        saved = self.finished()
+        self.assertEqual(saved[1]['source_commit'], 'c' * 40)
+        for commit in ('d' * 40, 'unknown', ''):
+            with self.subTest(commit=commit):
+                again = Model()
+                h = self.job(again, OFF, resume=saved, commit=commit, play=Play())
+                self.assertEqual((self.outcome, self.play.played, again.repair_calls), ('ready', [1], []), h.final.get('error_message'))
+                row = h.final['evidence_json']['recovery']['resumed_from']
+                self.assertEqual((row['stored_checks_believed'], row['check_evidence_restored'], row['source_commit'], row['resumed_on_commit']),
+                                 (False, [], 'c' * 40, commit if len(commit) == 40 else None))
+        # a checkpoint of before this field: its code is not known
+        old = saved[0], {k: v for k, v in saved[1].items() if k != 'source_commit'}
+        for commit in ('c' * 40, ''):                  # '': neither side is known, and that is not the same code
+            self.job(Model(), OFF, resume=old, commit=commit)
+            self.assertEqual((self.outcome, self.play.played), ('ready', [1]))
+
+    def test_a_version_the_new_code_refuses_is_never_shipped_on_the_stored_results(self):
+        # a free game cannot be repaired after a resume (its code and its pictures are in the lost worker's memory: main is the same), so the build ends failed
+        saved = self.finished()
+        with self.assertRaisesRegex(ValueError, 'nothing to repair'):
+            self.job(Model([], [V2]), OFF, resume=saved, commit='d' * 40, play=Play(fails=(1,)))
+        self.assertEqual((self.play.played, self.h.workspace.commit.called), ([1], False))
+
+    def test_a_version_the_new_code_refuses_goes_back_to_the_repair_loop(self):
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+        from tests import test_crash_resume as T
+
+        class Needs:
+            def __init__(self, version):
+                self.version, self.seen = version, []
+
+            def execute(self, *, repository, spec):
+                n = -1 if 'broken' in repository['app.py'] else int(repository['app.py'].split('=')[1])
+                self.seen.append(n)
+                said = 'build failed: app.py does not run' if n < 0 else f'VERSION is {n}'
+                return ExecutionReport(True, (), 'ok', 1) if n >= self.version else ExecutionReport(False, (AcceptanceFailure('A1', said, ''),), 'no', 1)
+        saved = []
+        T.engine(T.Model(), hook=lambda stage, payload: saved.append((stage, payload)), checks=Needs(1))[0].build('a reading list')
+        for stage, payload in saved[-1:]:
+            self.assertEqual((stage, payload['loop']['report']['passed']), ('finished', True))
+            for believed, version, seen, status in ((True, 9, [], 'ready'), (False, 1, [1], 'ready'), (False, 2, [1, -1, 2], 'ready'), (False, 9, None, 'failed')):
+                with self.subTest(believed=believed, needs=version):
+                    checks = Needs(version)
+                    engine, _ = T.engine(T.Model(), checks=checks)
+                    result = engine.build('a reading list', resume=dataclasses.replace(T.stored(stage, payload), verify_again=not believed))
+                    self.assertEqual((result.status, checks.seen[:1]), (status, [] if believed else [1]))
+                    if seen is not None:
+                        self.assertEqual(checks.seen, seen)
+                    self.assertLessEqual(result.repair_rounds, 6, 'the rounds are the build\'s, not new ones')
+
+    def test_the_worker_tells_the_stage_that_a_recovery_was_used(self):
+        model = Model([look(FACING)])
+        h = self.job(model, ON, epoch=1)
+        ev = h.final['evidence_json']['game_picture_returns']
+        self.assertEqual((self.outcome, ev['status'], model.repair_calls), ('ready', 'not_run', []), h.final.get('error_message'))
+        self.assertIn('no recovery left', ev['reason'])
+
+    def test_the_best_version_keeps_its_evidence_when_it_is_not_the_current_one(self):
+        from omni_prod import build_checkpoint as C
+        from omni_prod.workspace import _checksum
+        from tests import test_crash_resume as T
+        kept = []
+
+        def hook(stage, payload):
+            if payload.get('best_repository') is not None:
+                engine.round_evidence = SimpleNamespace(rounds={_checksum(payload[k]): {'round': n, 'evidence': {'of': k}} for n, k in enumerate(('repository', 'best_repository'))})
+                store = T.MemoryStore()
+                record = T.Writer(store, engine).record(stage, payload)
+                kept.append((payload, C.load(record, store=store, unzip=T.unzip, contract_fingerprint='cfp', build_id='bld_unit').round_evidence))
+        engine, _ = T.engine(T.Model(), hook=hook, checks=T.WobblingChecks())
+        with mock.patch.object(C, 'completed_paid_calls', return_value={'count': 0, 'calls': []}):
+            engine.build('a reading list')
+        self.assertTrue(kept)
+        for payload, evidence in kept:
+            self.assertEqual({k: v['evidence']['of'] for k, v in evidence.items()}, {_checksum(payload[k]): k for k in ('repository', 'best_repository')})
 
     def test_evidence_that_cannot_be_stored_does_not_cost_the_checkpoint(self):
         from omni_prod import build_checkpoint as C

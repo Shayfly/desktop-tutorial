@@ -28,12 +28,14 @@ The record (version 1):
   resumable        False with `why_not` when the build cannot continue from it (later content-route rounds keep the
                    document in memory); a spec checkpoint is resumable because generation can be rerun from it
   epoch, worker, written_at (the database's clock)
+  source_commit    the code that wrote it (None = not known): what its checks said is believed only by the same code (same_code)
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
+import os
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -52,6 +54,19 @@ class CheckpointUnusable(RuntimeError):
     """A recovered build that was requeued to continue cannot: its checkpoint is missing, of another version, does not
     belong to this build's approval or prompt, or its stored bytes do not match the sha256 it recorded. The build fails
     by name (checkpoint_unusable) -- it never starts over in silence, and never continues from bytes it cannot trust."""
+
+
+def source_commit() -> str | None:
+    """The commit this worker runs (OMNI_SOURCE_COMMIT, written by the deploy). None when it is not known."""
+    value = (os.getenv('OMNI_SOURCE_COMMIT') or '').strip()
+    return value if value and value != 'unknown' else None
+
+
+def same_code(record: dict) -> bool:
+    """The checkpoint was written by the very code that reads it. A deploy between the two may have changed a check, so the stored
+    results are then not believed and the version is verified again. A commit that is not known, on either side, is not the same."""
+    now = source_commit()
+    return now is not None and record.get('source_commit') == now
 
 
 def sha256_hex(data: bytes) -> str:
@@ -455,6 +470,7 @@ class CheckpointWriter:
         record = {'version': CHECKPOINT_VERSION, 'stage': stage, 'round': None if loop is None else int(loop['rounds']),
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
+                  'source_commit': source_commit(),
                   'resumable': resumable, 'why_not': None if resumable else self.why_not}
         verdicts = getattr(getattr(self.engine, 'core', self.engine), 'image_match', None)
         if isinstance(verdicts, list):      # the image check ran before the architect; a resume replays it (ReplayVision)
@@ -515,6 +531,7 @@ class Loaded:
                 'state_sha256': (r.get('state') or {}).get('sha256'),
                 'spec_sha256': r['spec']['sha256'], 'spec_fingerprint': r['spec']['fingerprint'],
                 'written_at': r.get('written_at'), 'written_by_worker': r.get('worker'), 'written_in_epoch': r.get('epoch'),
+                'source_commit': r.get('source_commit'), 'resumed_on_commit': source_commit(),
                 'paid_calls_at_checkpoint': (r.get('paid_calls') or {}).get('count'), **extra}
 
 

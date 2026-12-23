@@ -10,11 +10,12 @@ verification chain, the game probe included.
     found letter for letter in the request and not negated there. Everything else stays information.
   * AT MOST two returns. A revision replaces the version before it only when the whole chain passed, the art files are the same bytes, the probe measured nothing new and nothing more
     against it, no other check of the chain says less than it said before (a check that only warns included, chain_worse), and a look at it shows a returned finding gone and no
-    sure finding added. Otherwise the version before it is delivered.
+    sure finding added, nor more new ones that are only likely or not sure than it repaired. Otherwise the version before it is delivered.
   * NOTHING here fails a game that passed: a reviewer, a repair, a budget, a deadline or a defect of this stage ends the stage and the last good version is delivered.
     Only the owner's stop, the queue's own time limit and a lost claim go up.
   * NO picture is bought: a repair that names a new picture is refused (refuse_new_pictures). Something the customer asked for that is still missing after its one return stays in the
     evidence as `not_handled`; it is not returned a second time.
+  * A build that already used its one recovery starts no return: a second lost worker would fail a game that passed.
   * A build whose loop ended WITHOUT passing gets the one look #900 gives (information only), so what the owner reads about a failed build is not lost.
   * LIMIT: the two looks are the same model on the same pictures, so they can be wrong in the same way, and
     two findings of one kind in one picture count as the same finding even when they name two characters. Agreement lowers the false alarms; it proves nothing."""
@@ -306,13 +307,15 @@ class PictureReturns(CR.ReviewStage):
             return f'the build has {left if left is None else int(left)} s left after the repair, under the {MIN_SECONDS_FOR_CHAIN} s its checks need: the revision is not verified'
         return ''
 
-    def run(self, core, result, *, resumed_stage: str | None):
+    def run(self, core, result, *, resumed_stage: str | None, recovered: bool = False):
         record, report = self.record, getattr(result, 'report', None)
         if resumed_stage == 'finished':
             record.update(status='not_run', reason='the build resumed from a checkpoint written after its loop had ended: there are no pictures of this version to look at')
             return result
         if getattr(result, 'status', None) != 'ready' or not getattr(report, 'passed', False):
             return self._report_only(result, f"the build did not pass its gates (status {getattr(result, 'status', None)!r})")
+        if recovered:
+            return self._report_only(result, 'a worker of this build was lost once and the build has no recovery left (maintenance.MAX_RECOVERY): a return would risk a game that passed')
         from ..agent_os.recorder import PlanAdmittedExecutor
         from ..behavior_acceptance import find_in_chain
         if find_in_chain(getattr(core, 'executor', None), PlanAdmittedExecutor) is not None:
@@ -352,9 +355,9 @@ class PictureReturns(CR.ReviewStage):
                 self._failed(exc)
         return result
 
-    def _open(self, findings: list) -> None:
-        """Findings that were good enough to return and are still in the game that ships, those a taken revision did not repair included."""
-        rows = [*findings, *(f for f in self.left if not any(_same(f, g) for g in findings))]
+    def _open(self, look: dict) -> None:
+        """Everything the last look saw in the version that ships, each with its certainty: what a taken revision did not repair included."""
+        rows = noted(look)
         if rows:
             self.record['open_findings'] = rows
         else:
@@ -374,12 +377,12 @@ class PictureReturns(CR.ReviewStage):
             if look['status'] != 'REVIEWED':
                 record.update(status='stopped', reason=f"the look did not complete ({look['status']}): {look.get('reason', '')}"[:400])
                 return
+            self._open(look)                         # until a revision replaces this version
             measures = self._measures()
             first = [f for f in returnable(look, measures) if not any(_same(f, g) for g in record.get('not_handled', []))]
             if not first:
                 record['status'] = 'passed' if not record['returns'] else 'partly_repaired' if self.left else 'repaired'
                 return
-            self._open(first)                        # until a revision that repaired them is adopted
             if len(record['returns']) >= MAX_RETURNS:
                 record.update(status='returns_exhausted')
                 return
@@ -406,7 +409,6 @@ class PictureReturns(CR.ReviewStage):
                 return
             repo, report, look = adopted
             self.left = [f for f in [*agreed, *(x for x in self.left if not any(_same(x, a) for a in agreed))] if still_seen(f, look)]
-            self._open([])
             self._not_handled(agreed, look)
             yield repo, report
 
@@ -469,11 +471,22 @@ class PictureReturns(CR.ReviewStage):
         entry['fixed'] = [f for f in agreed if not still_seen(f, look)]
         # every sure finding counts here, also one that may not be returned; it is not new only when a look at the version before it was as sure of it. A game that
         # maybe cannot be seen (UNSEEN) is enough to refuse, also when the reviewer only wrote it under not_sure.
-        added = [f for f in noted(look) if (f['certainty'] == 'sure' or f['kind'] in UNSEEN)
-                 and not any(_same(f, g) and _RANK[g['certainty']] >= _RANK[f['certainty']] for g in known)]
+        fresh = [f for f in noted(look) if not any(_same(f, g) and _RANK[g['certainty']] >= _RANK[f['certainty']] for g in known)]
+        added = [f for f in fresh if f['certainty'] == 'sure' or f['kind'] in UNSEEN]
         if added:
             return 'a look at the revision found something new: ' + '; '.join(f"{f['kind']} ({f['picture']}): {f['problem'][:120]}" for f in added[:4])
-        return '' if entry['fixed'] else 'a look at the revision still shows every finding that was returned'
+        if not entry['fixed']:
+            return 'a look at the revision still shows every finding that was returned'
+        # what is new and only likely, or not sure, does not refuse a revision by itself; more of it than was repaired does
+        maybe = []
+        for f in fresh:
+            if not any(_same(f, g) for g in maybe):
+                maybe.append(f)
+        if len(maybe) > len(entry['fixed']):
+            return (f"the revision repaired {len(entry['fixed'])} finding(s) and a look at it found {len(maybe)} new one(s): "
+                    + '; '.join(f"{f['kind']} ({f['picture']}, {f['certainty']})" for f in maybe[:4]))
+        entry['new_and_not_sure'] = maybe
+        return ''
 
 
 def install(engine, *, gateway, stage) -> None:
@@ -482,11 +495,11 @@ def install(engine, *, gateway, stage) -> None:
     core.game_picture_returns = stage.picture_returns = PictureReturns(gateway, stage)
 
 
-def run(engine, result, *, resumed_stage: str | None = None):
+def run(engine, result, *, resumed_stage: str | None = None, recovered: bool = False):
     """The worker's call after engine.build. The same object back when the stage is not installed on this build."""
     core = getattr(engine, 'core', engine)
     stage = getattr(core, 'game_picture_returns', None)
-    return stage.run(core, result, resumed_stage=resumed_stage) if isinstance(stage, PictureReturns) else result
+    return stage.run(core, result, resumed_stage=resumed_stage, recovered=recovered) if isinstance(stage, PictureReturns) else result
 
 
 def evidence(engine) -> dict:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
+import dataclasses
 import hashlib
 import json
 import re
@@ -85,6 +86,7 @@ class ResumePoint:
     repository: dict | None = None
     loop: dict | None = None
     best_repository: dict | None = None     # #541: the best version, when it is not the current one
+    verify_again: bool = False              # other code wrote the checkpoint: a report that passed is not believed, the checks run again
 
     def __post_init__(self):
         if self.stage not in RESUME_STAGES:
@@ -656,6 +658,17 @@ class AutonomousProductEngine:
                                     for pairs, n in loop['discarded_signatures']}
             # the same budgets: never more rounds than the build had when it started
             self.max_repair_rounds = min(self.max_repair_rounds, int(loop['max_repair_rounds']))
+            if resume.verify_again and report.passed:
+                # the whole chain, on the stored bytes, by the code that will ship them. A version it no longer passes is a failed round
+                # like any other: the loop goes on repairing it, within the same rounds and the same time
+                report = self.executor.execute(repository=repo, spec=spec)
+                observed = self._observed_failures(report)
+                self._taxonomy_rounds.append((rounds, observed))
+                self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)
+                best_repo, best_report, best_failures = repo, report, observed
+                discarded_signatures = {}
+                if not report.passed:
+                    stop_reason, resume = 'max_repair_rounds', dataclasses.replace(resume, stage='round')
         notes = (loop or {}).get('notes') or {}
         discarded_note = notes.get('discarded')
         # The plan verified in round 0 is a floor for every repair round (plan_floor, founder 2026-11-02).
