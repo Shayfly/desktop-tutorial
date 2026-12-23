@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/playtest_review.py",
+ "deleted_sha256": "9cd59ac2c30a93395bcd481408ab7189feee2d22d67ed77cd942ed984948c118",
+ "reason": "lines rewritten, none removed: the reviewer's prompt, correction and accepted kinds become attributes with the same default values, so the returns stage can ask for more kinds; the reviewer of #900 asks and accepts what it did",
+ "pr": "claude/game-review-repair-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed and not reviewed under this name; the owner signs, Claude Code does not (CLAUDE.md section 8)"
+}

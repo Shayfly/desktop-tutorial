@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "a8e493792f526ebb8eacd317b1f2cd889714b062e58173a9794bfdad61ae1b4a",
+ "reason": "one return line of _aborted_review_evidence rewritten: the same keys as before, plus game_picture_returns only on a build that has the picture returns stage",
+ "pr": "claude/game-review-repair-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed and not reviewed under this name; the owner signs, Claude Code does not (CLAUDE.md section 8)"
+}
