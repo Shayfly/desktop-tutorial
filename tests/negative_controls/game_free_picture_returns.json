@@ -1586,6 +1586,40 @@
    ]
   },
   {
+   "id": "NCPR95",
+   "what": "the return holds the owner's game to the 8 million characters of every other build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "apply_patch(repo, patch, max_total_chars=core.max_repo_chars)",
+     "new": "apply_patch(repo, patch)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::NoPictureIsBought::test_a_game_over_eight_million_characters_is_repaired_like_a_small_one"
+   ],
+   "expect_failed": [
+    "test_a_game_over_eight_million_characters_is_repaired_like_a_small_one"
+   ]
+  },
+  {
+   "id": "NCPR96",
+   "what": "a repair refused for its size leaves no cost in the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "in the return's report\n            entry.update(spent=self._ledger_since(mark))\n",
+     "new": "in the return's report\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::NoPictureIsBought::test_a_repair_over_the_builds_ceiling_keeps_the_version_that_passed_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_repair_over_the_builds_ceiling_keeps_the_version_that_passed_and_says_so"
+   ]
+  },
+  {
    "id": "NCPR94",
    "what": "the second verification is not in the taxonomy",
    "mutations": [

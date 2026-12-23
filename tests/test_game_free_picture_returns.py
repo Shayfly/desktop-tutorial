@@ -610,6 +610,34 @@ class NoPictureIsBought(Case):
                            decided={'striker'}, report={'roles': [{'role': 'striker', 'kind': 'hero', 'source': 'google'}], 'images': []})
         return GA.ArtPlan(provider=mock.Mock(model='m'), translate=None), art
 
+    def big(self, looks, wrap=None):
+        """The game of run_it with three more pictures, 8.4 million characters as base64: legal on the owner's account (flag.repo_chars, #905)."""
+        plan, art = self.art()
+        for n in range(3):
+            art.files[f'assets/148ai-stage-{n}.png'] = (b'\x89PNG\r\n\x1a\n' + bytes(2_100_000), 'image/png')
+        with mock.patch.object(GA, 'run_sprites'), mock.patch.object(GA, 'counted', return_value=1):
+            result = self.build(Model(looks, [self.answer(V2, self.HERO)], first=self.answer(V1, self.HERO)), art=(plan, art), wrap=wrap)
+        self.assertGreater(sum(map(len, result.repository.values())), 8_000_000)
+        return result
+
+    def test_a_game_over_eight_million_characters_is_repaired_like_a_small_one(self):
+        """The return's own copy of the repair round kept the ceiling of 8 million, so the paid repair of a larger game was thrown away."""
+        self.ships(self.big([look(FACING), look(FACING), CLEAN]), 2, 'repaired')
+
+    def test_a_repair_over_the_builds_ceiling_keeps_the_version_that_passed_and_says_so(self):
+        def wrap(executor):                              # the build passes under the owner's ceiling; its return meets a lower one
+            engine = self.engine
+            real = engine.repairer.repair
+
+            def repair(**kw):
+                engine.max_repo_chars = 8_000_000
+                return real(**kw)
+            engine.repairer.repair = repair
+            return executor
+        self.ships(self.big([look(FACING), look(FACING)], wrap), 1, 'failed')
+        self.assertIn('repository size limit exceeded', json.dumps(self.ev))
+        self.assertIn('spent', self.ev['returns'][0])
+
     def answer(self, code, sprites):
         return {'title': 't', 'lang': 'en', 'design_notes': 'n', 'code': code, 'sprites': sprites}
 
