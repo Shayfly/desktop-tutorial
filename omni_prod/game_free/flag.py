@@ -73,3 +73,18 @@ def playtest_review_enabled(is_owner: bool, env=None) -> bool:
     if playtest_review_mode(env) == 'off':
         return False
     return playtest_enabled(is_owner, env)
+
+
+# OMNI_GAME_REPO_CHARS (the owner 2026-12-23): the most characters of one free game's files together. 40 pictures as base64 text are about 10 million characters (6 of up to 360,000
+# bytes and 34 of up to 160,000), over the 8 million every build is held to, so a full game was refused after its pictures were paid. `owner` (default) = 20 million on the
+# owner's own account only; `off` = 8 million for him too. Any other value raises. The sandbox takes 25 million bytes a version and 26 million a request (sandbox_request_policy).
+OWNER_REPO_CHARS = 20_000_000
+
+
+def repo_chars(is_owner: bool, env=None) -> int:
+    """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
+    from ..autonomous_core import AutonomousProductEngine
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_REPO_CHARS') or 'owner').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_REPO_CHARS must be one of {list(MODES)}, not {raw!r}')
+    return OWNER_REPO_CHARS if raw == 'owner' and is_owner else AutonomousProductEngine.max_repo_chars

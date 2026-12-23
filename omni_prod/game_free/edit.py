@@ -150,6 +150,7 @@ class FreeGameEditEngine:
         if not is_free_game(repository):
             raise ValueError('this version is not a free-form game: nothing to change through the game road')
         from ..attempt_ledger import TaskTaggedGateway
+        from .flag import repo_chars
         notes = json.loads(repository[B.NOTES_FILE])
         state = B.FreeState(build_id=self.modification_id, owner=self.owner, rejected_rounds=min(B.REJECTED_ROUNDS, max(1, self.max_repair_rounds)))
         state.code, state.title, state.lang, state.notes = repository[B.CODE_FILE], str(notes.get('title') or 'game'), str(notes.get('lang') or 'he'), str(notes.get('design_notes') or '')
@@ -164,6 +165,7 @@ class FreeGameEditEngine:
             repairer=FreeEditRepairer(TaskTaggedGateway(self.gateway, 'repair'), state, repository, followup),
             executor=executor, max_repair_rounds=self.max_repair_rounds, repair_ceiling=max(3, self.max_repair_rounds))
         engine.no_progress_retries = 1
+        engine.max_repo_chars = repo_chars(state.owner)
         engine.game_state = state
         probe.core = engine
         self.executor, self.state = executor, state

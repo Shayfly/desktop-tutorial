@@ -768,6 +768,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     RAISES: that is the road on which stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
     from ..intelligence.task_policy import GAME_PLAYTEST_TASK
+    from .flag import repo_chars
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))))
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
@@ -783,6 +784,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
         executor=executor_wrapper(chain) if executor_wrapper else chain,
         max_repair_rounds=max_repair_rounds, repair_ceiling=max(3, max_repair_rounds))
     engine.no_progress_retries = 1
+    engine.max_repo_chars = repo_chars(state.owner)
     engine.game_state = state
     engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
