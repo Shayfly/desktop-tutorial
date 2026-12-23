@@ -4,6 +4,7 @@ Browser-only: listed in the 'Free game tests' step of browser-python's `game-fre
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 from omni_prod import game_studio_art as GA
 from omni_prod.game_free import probe as P
@@ -97,3 +98,29 @@ class TheRoleWithoutAPicture(unittest.TestCase):
     def test_a_role_with_a_kind_is_not_listed_as_unknown(self):
         r = probe(asks_for('goalie'), {'goalie': 'prop'})
         self.assertEqual(r['measures']['computer']['art_unknown_roles'], [])
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheBackgroundOfAWalkingGame(unittest.TestCase):
+    """The owner's game of 2026-12-23: the level was wider than the phone, g.draw draws inside the camera, and past the first screen the picture had stayed behind: an empty colour."""
+
+    def test_the_picture_covers_the_screen_wherever_the_camera_is(self):
+        from playwright.sync_api import sync_playwright
+        code = declared(game("g.cam.x = window.__walk || 0; var im = document.createElement('canvas'); im.width = 320; im.height = 180; var k = im.getContext('2d'); "
+                             "k.fillStyle = '#00ff00'; k.fillRect(0, 0, 320, 180); Studio.art.backdrop(c, g, im, { parallax: 1 });")).replace('input.dx || 0', 'input.pointer.dx')
+        look = """() => { var cv = document.getElementById('game'), c = cv.getContext('2d'), out = []; for (var i = 1; i < 20; i++) {
+          var d = c.getImageData(Math.floor(cv.width * i / 20), Math.floor(cv.height * 0.45), 1, 1).data; out.push(d[1] > 200 && d[0] < 60 && d[2] < 60); } return out; }"""
+        with sync_playwright() as p:
+            b = P._launch(p)
+            try:
+                page = b.new_page(viewport={'width': 390, 'height': 760})
+                with mock.patch.object(assemble, 'check_code', lambda code: []):         # the test's own game reads the page: its picture and how far the camera walked
+                    html = assemble.build_page(code, title='t', lang='en', art=None)
+                page.set_content(html)
+                page.wait_for_function('() => window.__studio !== undefined', timeout=10000)
+                for walked in (0, 150, 700, 2300):
+                    page.evaluate('(x) => { window.__walk = x; }', walked)
+                    page.wait_for_timeout(250)
+                    self.assertEqual(page.evaluate(look), [True] * 19, f'the camera walked {walked}')
+            finally:
+                b.close()

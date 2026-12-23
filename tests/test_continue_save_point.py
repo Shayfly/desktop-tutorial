@@ -573,6 +573,25 @@ class TheWholeRoadOfAContinuedGame(unittest.TestCase):
         self.assertIn('// version 3', h.workspace.commit.call_args.kwargs['repository']['game.js'])
         self.assertIs(h.final['evidence_json']['recovery']['resumed_from'].get('stored_checks_believed'), True)
 
+    def continued_by_a_newer_kit(self, stage):
+        """The game's page was written with the kit of before; the code that continues it carries another one, and the game now passes."""
+        from omni_prod.game_free import assemble
+        from tests import test_game_free_picture_returns as P
+        w = P.TheWorkerDied()
+        w.job(P.Model([P.CLEAN], [P.V2]), P.OFF, record_at=stage, play=P.Play(fails=(1, 2)))
+        self.assertFalse(w.saved[1]['report_passed'])
+        model = P.Model()                                                          # any model call at all fails: it has no answers
+        with mock.patch.object(assemble, 'STUDIO', assemble.STUDIO + '\n// the kit of today'):
+            h = w.job(model, P.OFF, resume=w.saved, commit='d' * 40)
+        self.assertEqual((w.outcome, model.repair_calls, len(w.play.played)), ('ready', [], 1), h.final.get('error_message'))
+        self.assertIn('// the kit of today', h.workspace.commit.call_args.kwargs['repository']['index.html'])
+
+    def test_a_failed_game_that_newer_code_continues_gets_the_new_kit_and_pays_for_no_repair(self):
+        self.continued_by_a_newer_kit('finished')
+
+    def test_a_stopped_game_that_newer_code_continues_gets_the_new_kit_and_pays_for_no_repair(self):
+        self.continued_by_a_newer_kit('round')
+
     def test_a_worker_lost_between_rounds_goes_on_repairing(self):
         from tests import test_game_free_picture_returns as P
         w = P.TheWorkerDied()

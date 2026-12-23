@@ -1411,9 +1411,10 @@
     "omni_prod/worker_tasks.py"
    ],
    "data_changed": [
+    "omni_prod/game_free/art.js",
     "omni_prod/game_free/studio.js"
    ],
-   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) lists every file under assets/ instead of the first 50. The owner's finished game of 2026-12-23 was refused in every round because its fourth background came after the 50th name. The check looks at more files and accepts nothing it refused for a real fault: a missing, broken or wrongly served picture still fails. That script is the only thing that moves the flag-off digest, from 59ea6134 (main e59ee273) to 8dbd7594; measured with python -m omni_prod.pipeline_identity on main and on the branch. The other paths are this pull request's changes (passing picture faults, late paid clips, and in autonomous_core.py one check, with no model call, of a build that was stopped between repairs and is continued by other code), which leave the digest as it was; the path sets are those of scripts/identity_declared.diff of the two source manifests.",
+   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) lists every file under assets/ instead of the first 50. The owner's finished game of 2026-12-23 was refused in every round because its fourth background came after the 50th name. The check looks at more files and accepts nothing it refused for a real fault: a missing, broken or wrongly served picture still fails. That script is the only thing that moves the flag-off digest, from 59ea6134 (main e59ee273) to 8dbd7594; measured with python -m omni_prod.pipeline_identity on main and on the branch. The other paths are this pull request's changes (passing picture faults, late paid clips, and in autonomous_core.py one check, with no model call, of a build that was stopped between repairs and is continued by other code, and a background that covers the screen wherever the camera is), which leave the digest as it was; the path sets are those of scripts/identity_declared.diff of the two source manifests.",
    "author": "claude",
    "reviewer": "pending",
    "reviewed_at": "2026-12-23",

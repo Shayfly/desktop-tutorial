@@ -158,7 +158,10 @@
     if (!img) return;      // g.stage(i) is null until it loads
     o = o || {}; var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, s = Math.max(g.H / ih, g.W / iw), w = iw * s, h = ih * s;
     var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), x0 = -(((pan % w) + w) % w), y0 = g.H - h;
-    c.drawImage(img, x0, y0, w, h); if (x0 + w < g.W) c.drawImage(img, x0 + w, y0, w, h); }
+    // It covers the SCREEN, wherever it is called: g.draw runs inside the camera's transform, and there the picture was carried away with the world, so a player who walked on saw the
+    // empty colour behind it (the owner's game of 2026-12-23). g.toScreen(c) puts the canvas back on the screen, before the camera.
+    c.save(); if (g.toScreen) g.toScreen(c);
+    c.drawImage(img, x0, y0, w, h); if (x0 + w < g.W) c.drawImage(img, x0 + w, y0, w, h); c.restore(); }
   window.StudioArt = {
     sprite: sprite, backdrop: backdrop, INK: INK, shade: shade, mix: mix, lin: lin, shadow: shadow, ball: ball, character: character, tree: tree, cloud: cloud, coin: coin, star: star, block: block, flag: flag, blob: blob,
                        sky: sky, hills: hills, vignette: vignette, lightRay: lightRay, limb: limb, body: body };

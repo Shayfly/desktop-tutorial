@@ -714,6 +714,16 @@ class AutonomousProductEngine:
             restore = getattr(self.repairer, 'restore', None)
             if callable(restore) and (resume.verify_again or not report.passed):
                 restore(repo)
+            # a game's page holds the kit of the code that wrote it: other code makes the page again (no model call) before it checks it
+            reassemble = getattr(self.repairer, 'reassemble', None)
+            if resume.verify_again and callable(reassemble):
+                newer = reassemble(repo)
+                if newer != repo:
+                    if getattr(self, 'repository_transform', None):
+                        newer = self.repository_transform(newer)
+                    if best_repo == repo:
+                        best_repo = newer
+                    repo = newer
             # a stored failure is not repaired before it is checked again when other code found it, or when its check did not run
             recheck = fresh and (resume.verify_again or any(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in best_failures))
             if (resume.verify_again and report.passed) or recheck:

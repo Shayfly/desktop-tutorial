@@ -654,6 +654,21 @@ class FreeRepairer:
         except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError) as exc:
             logging.getLogger(__name__).warning('GAME_STATE_NOT_RESTORED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
 
+    def reassemble(self, repository: dict) -> dict:
+        """A build that other code continues: the page made again from the game's own code and pictures, with the kit of today. The page holds the kit it was built with, and the
+        check refuses a page whose kit is not today's ("edited by hand"): a finished game would then pay for a repair of nothing. A page the checker refused, or
+        a version that cannot be read, is returned as it is: the check says what is wrong with it."""
+        code = repository.get(CODE_FILE) or ''
+        try:
+            if not code or repository.get(PAGE_FILE) == unchecked_page(code):
+                return repository
+            notes = json.loads(repository[NOTES_FILE])
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0])
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            logging.getLogger(__name__).warning('GAME_PAGE_NOT_REASSEMBLED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
+            return repository
+        return {**repository, PAGE_FILE: page}
+
     def can_repair(self) -> bool:
         """False when there is no code to repair: a build that continues, from a version that could not be read back (restore)."""
         return bool(self.state.code)
