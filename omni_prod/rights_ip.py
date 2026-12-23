@@ -366,6 +366,10 @@ _OWN_PICTURE = re.compile(
     r'|(?:in )?(?:the|my) (?:attached |uploaded )?(?:photo|photos|picture|pictures)(?: i (?:attached|uploaded|sent))?(?![\w\'"\u2019-])', re.I)
 
 
+_STYLE_OF = re.compile(r'בסגנון של|in the style of', re.I)
+_NAMES_NEXT = re.compile(r'[\s.]*(?:של|מתוך|מאת|מבית|of|by|from)(?![\w\'"])', re.I)
+
+
 def _own_picture_end(clean: str, match, breaks: tuple = ()) -> int | None:
     """Where "like in the (attached) picture" ends in `clean`, or None when the reference is anything else. The phrase must close its sentence or
     its line; after a comma only what _follows_benignly allows."""
@@ -373,11 +377,15 @@ def _own_picture_end(clean: str, match, breaks: tuple = ()) -> int | None:
     own = _OWN_PICTURE.match(clean, start)
     if own is None:
         return None
+    if _STYLE_OF.match(clean, match.start()):
+        return None                                      # "in the style of the picture": the picture may be somebody's work
     nxt = bisect.bisect_right(breaks, start)
     line_end = breaks[nxt] - 1 if nxt < len(breaks) else len(clean)
     end = own.end()
     if end > line_end:
         return None
+    if _NAMES_NEXT.match(clean, end):
+        return None                                      # "...in the picture" and then "of X", on the next line or after a full stop
     after = clean[end:min(line_end, end + _AFTER)]
     if after and after[0] != '.' and not _follows_benignly(after, bool(_HEB.search(own.group())), end + _AFTER < line_end):
         return None

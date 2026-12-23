@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    if own is None:\n        return None\n    nxt = ",
-     "new": "    if own is None or True:\n        return None\n    nxt = "
+     "old": "    own = _OWN_PICTURE.match(clean, start)\n",
+     "new": "    own = None\n"
     }
    ],
    "targets": [
@@ -46,6 +46,40 @@
      "file": "omni_prod/rights_ip.py",
      "old": "                    at = own  ",
      "new": "                    pass  "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_the_phrase_or_after_it_is_still_found"
+   ]
+  },
+  {
+   "id": "ROP4",
+   "what": "a picture whose style is copied is the customer's own",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if _STYLE_OF.match(clean, match.start()):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_the_phrase_or_after_it_is_still_found"
+   ]
+  },
+  {
+   "id": "ROP5",
+   "what": "a name that starts on the next line is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if _NAMES_NEXT.match(clean, end):",
+     "new": "    if False:"
     }
    ],
    "targets": [
