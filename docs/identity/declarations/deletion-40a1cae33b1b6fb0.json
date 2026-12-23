@@ -5,7 +5,7 @@
  "reason": "Lines rewritten: the round cap stays for a recovery of the same build and moves under an else; a failed finished loop that another build continues starts new rounds; the conditions gain that case.",
  "pr": "continue-save-point-1-stage-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: signed only after a separate reviewer has checked it"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e1f039a1 (2026-12-23)."
 }
