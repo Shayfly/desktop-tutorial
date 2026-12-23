@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_review.py",
+ "deleted_sha256": "deb9c1fdaf7eb16670e9f3809a2bfb8bd5101511b1a0b9d6bce0af0eba3efd53",
+ "reason": "one line rewritten: the return road calls self.failures_for, which is the same module function for the site crew and the game's wording for the picture returns",
+ "pr": "claude/game-review-repair-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed and not reviewed under this name; the owner signs, Claude Code does not (CLAUDE.md section 8)"
+}

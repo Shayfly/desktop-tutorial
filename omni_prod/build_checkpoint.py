@@ -28,14 +28,18 @@ The record (version 1):
   resumable        False with `why_not` when the build cannot continue from it (later content-route rounds keep the
                    document in memory); a spec checkpoint is resumable because generation can be rerun from it
   epoch, worker, written_at (the database's clock)
+  source_commit, code_sha256   the code that wrote it, by name (None = not known) and by its bytes: what its checks said is believed only by the same code (same_code)
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
+import os
 import re
-from dataclasses import dataclass
+from pathlib import Path
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from .evidence_json import dumps_evidence
@@ -52,6 +56,30 @@ class CheckpointUnusable(RuntimeError):
     """A recovered build that was requeued to continue cannot: its checkpoint is missing, of another version, does not
     belong to this build's approval or prompt, or its stored bytes do not match the sha256 it recorded. The build fails
     by name (checkpoint_unusable) -- it never starts over in silence, and never continues from bytes it cannot trust."""
+
+
+def source_commit() -> str | None:
+    """The commit this worker runs (OMNI_SOURCE_COMMIT, written by the deploy). None when it is not known."""
+    value = (os.getenv('OMNI_SOURCE_COMMIT') or '').strip()
+    return value if value and value != 'unknown' else None
+
+
+@functools.lru_cache(maxsize=1)
+def code_sha256() -> str:
+    """The files this process really runs (every file of the package, by path and bytes). After a deploy that failed and was rolled back,
+    OMNI_SOURCE_COMMIT can name the new commit while the old code is running: the bytes cannot."""
+    root, out = Path(__file__).resolve().parent, hashlib.sha256()
+    for p in sorted(p for p in root.rglob('*') if p.is_file() and '__pycache__' not in p.parts):
+        out.update(p.relative_to(root).as_posix().encode('utf-8') + b'\0' + hashlib.sha256(p.read_bytes()).digest())
+    return out.hexdigest()
+
+
+def same_code(record: dict) -> bool:
+    """The checkpoint was written by the very code that reads it. A deploy between the two may have changed a check, so the stored
+    results are then not believed and the version is verified again. A commit that is not known, on either side, is not the same,
+    and neither is a commit whose files are not the ones that wrote it (code_sha256)."""
+    now = source_commit()
+    return now is not None and record.get('source_commit') == now and record.get('code_sha256') == code_sha256()
 
 
 def sha256_hex(data: bytes) -> str:
@@ -368,6 +396,31 @@ def capture_executors(engine) -> dict:
     return out
 
 
+def capture_round_evidence(engine, checksums) -> dict:
+    """What the checks said about the versions this checkpoint holds (worker_tasks.RoundEvidence, by the version's own sha256). A build
+    that continues after its loop ended runs no check again, and without this the release policy reads every required check of a
+    version that passed them all as NOT_RUN: the worker died after the last check and the good product ended FAILED. Evidence that
+    cannot be stored never costs the checkpoint itself: it is logged, and the resumed build says NOT_RUN as before."""
+    rounds = getattr(getattr(engine, 'round_evidence', None), 'rounds', None)
+    if not isinstance(rounds, dict):
+        return {}
+    try:
+        return {sha: json.loads(dumps_evidence(rounds[sha])) for sha in checksums if sha in rounds}
+    except Exception as exc:
+        _LOG.warning('CHECKPOINT_ROUND_EVIDENCE_NOT_STORED %s: %s', type(exc).__name__, exc)
+        return {}
+
+
+def restore_round_evidence(engine, saved: dict) -> list[str]:
+    """Put it back on the new worker's tracker, under the sha256 it was recorded for: a version with other bytes never reads it."""
+    rounds = getattr(getattr(engine, 'round_evidence', None), 'rounds', None)
+    if not isinstance(rounds, dict):
+        return []
+    for sha, kept in (saved or {}).items():
+        rounds.setdefault(sha, kept)
+    return sorted(saved or {})
+
+
 def restore_executors(engine, saved: dict) -> list[str]:
     """Put the carried history back on the new worker's chain. Returns what could not be restored (named in the
     evidence and logged: a chain without that executor), never a silent drop."""
@@ -439,6 +492,7 @@ class CheckpointWriter:
         record = {'version': CHECKPOINT_VERSION, 'stage': stage, 'round': None if loop is None else int(loop['rounds']),
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
+                  'source_commit': source_commit(), 'code_sha256': code_sha256(),
                   'resumable': resumable, 'why_not': None if resumable else self.why_not}
         from .codegen_tools import evidence_of
         record.update(evidence_of(self.engine))      # OMNI_CODEGEN_TOOLS: what its stage used; no key when the flag is off
@@ -448,7 +502,10 @@ class CheckpointWriter:
             record['image_questions'] = [dict(q) for q in getattr(getattr(self.engine, 'core', self.engine),
                                                                   'image_questions', None) or ()]
         if stage != 'spec':
+            from .workspace import _checksum
+            versions = [_checksum(r) for r in (payload['repository'], payload.get('best_repository')) if r is not None]
             state = {'loop': loop, 'executors': capture_executors(self.engine),
+                     'round_evidence': capture_round_evidence(self.engine, versions),
                      'round_snapshots': [dict(e) for e in self.round_snapshots]}
             data = canonical(state)
             digest = sha256_hex(data)
@@ -487,6 +544,7 @@ class Loaded:
     record: dict
     executors: dict
     round_snapshots: list
+    round_evidence: dict = field(default_factory=dict)      # sha256 of a stored version -> what its checks said
 
     def resumed_from(self, **extra) -> dict:
         r = self.record
@@ -497,6 +555,7 @@ class Loaded:
                 'state_sha256': (r.get('state') or {}).get('sha256'),
                 'spec_sha256': r['spec']['sha256'], 'spec_fingerprint': r['spec']['fingerprint'],
                 'written_at': r.get('written_at'), 'written_by_worker': r.get('worker'), 'written_in_epoch': r.get('epoch'),
+                'source_commit': r.get('source_commit'), 'resumed_on_commit': source_commit(),
                 'paid_calls_at_checkpoint': (r.get('paid_calls') or {}).get('count'), **extra}
 
 
@@ -577,7 +636,8 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
         raise CheckpointUnusable(f'the stored loop state does not load: {exc}') from exc
     if int(state['loop']['rounds']) != int(record['round']):
         raise CheckpointUnusable(f"the loop state is of round {state['loop']['rounds']}, the record of {record['round']}")
-    return Loaded(resume, record, dict(state.get('executors') or {}), list(state.get('round_snapshots') or ()))
+    return Loaded(resume, record, dict(state.get('executors') or {}), list(state.get('round_snapshots') or ()),
+                  dict(state.get('round_evidence') or {}))
 
 
 class FencedBilling:

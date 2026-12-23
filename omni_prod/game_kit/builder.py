@@ -306,9 +306,21 @@ class GameGenerator:
         return _patch(self.state, defn, theme)
 
 
+def resume_request(engine, prompt: str) -> None:
+    """A game that continues from its checkpoint skips the architect, which is where the request is kept for the checks that read it (a joystick,
+    a save) and for the picture reviewer. The same words again; anything that is not a game is left alone."""
+    state = vars(getattr(engine, 'core', engine)).get('game_state')
+    if state is not None:
+        state.request = prompt.strip()
+
+
 class GameRepairer:
     def __init__(self, gateway, state: GameState):
         self.gateway, self.state = gateway, state
+
+    def can_repair(self) -> bool:
+        """False in a build that continues after its worker died: the game's definition was in that worker's memory."""
+        return self.state.definition is not None
 
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         if self.state.definition is None:

@@ -784,6 +784,7 @@ NOT_A_FINDING = {
     'TEST_EDIT_REVERTED': 'a note that a repair edit to a test was undone',
     'REPAIR_REGRESSION': 'a note that a repair made things worse',
     'REPAIR_PLAN_WEAKENED': 'a note that a repair plan dropped a requirement',
+    'GAME-PICTURE': 'what the picture reviewer saw in a game that passed every check, sent to its repairer (game_free/picture_returns.py): never a failed check',
     'TOOLS_SECURITY_SCAN': 'told to the code writer inside its own loop (codegen_tools); the job reports its scan itself',
 }
 PREFIXES = ('accept-', 'APPROVED-', 'window-')
@@ -848,6 +849,8 @@ def key_of(acceptance_id, message='') -> str | None:
         return key
     if aid in WORDS:
         return aid
+    if aid == 'RESUME_UNVERIFIED':         # the chain could not be run again on a continued build (autonomous_core): no stage of its own, the same words
+        return 'LAYER_UNVERIFIED'
     for suffix in LAYER_SUFFIXES:
         if aid.endswith(suffix) and aid[:-len(suffix)] in WORDS:
             return 'LAYER' + suffix

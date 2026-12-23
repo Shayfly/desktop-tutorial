@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_checkpoint.py",
+ "deleted_sha256": "cac7035502f63aefaebd51c40fdfcdb4f021a28a5b511d638528320d838272f3",
+ "reason": "two lines rewritten, none removed: the import adds field, and the loaded checkpoint also carries the stored evidence of the checks",
+ "pr": "claude/game-review-repair-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed and not reviewed under this name; the owner signs, Claude Code does not (CLAUDE.md section 8)"
+}

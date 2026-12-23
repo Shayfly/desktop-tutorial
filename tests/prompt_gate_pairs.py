@@ -981,6 +981,7 @@ EXEMPT = {
     'omni_prod.autonomous_agents': 'five code-generation prompts judged by the sandbox, not by a validator of the answer: no gate to pair yet',
     'omni_prod.design_review': 'a vision review whose answer is read by its own parser; no pair registered yet (follow-up)',
     'omni_prod.g_apple.reviewers': 'reviewer prompts whose answers are read by g_apple.static; no pair registered yet (follow-up)',
+    'omni_prod.game_free.picture_returns': 'the picture reviewer asked for the kinds a developer can fix (owner account, own flag, off by default): its answer is read by its own parser (ReturnsReviewer._read) and never fails a build; no pair registered yet (follow-up)',
     'omni_prod.game_free.playtest_review': 'the playtest picture review (information only, owner account, own flag): its answer is read by its own parser and never gates a build, a finding or a repair round, so there is no gate to pair',
     'omni_prod.image_match': 'a vision prompt whose answer is a yes/no read by its own parser; no pair registered yet (follow-up)',
     'omni_prod.intake.free_conversation': 'free conversation text: no validator judges its content; the numeric contract is audited in limits',

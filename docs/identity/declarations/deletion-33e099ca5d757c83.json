@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_control.py",
+ "deleted_sha256": "69c243785f9be12e87cd1cc8a010964e5a60d56739de99e95f134938fba4a2d2",
+ "reason": "one line indented under an else: the live log line of a model call is what it was unless a stage set its own",
+ "pr": "claude/game-review-repair-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed and not reviewed under this name; the owner signs, Claude Code does not (CLAUDE.md section 8)"
+}

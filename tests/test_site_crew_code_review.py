@@ -627,6 +627,11 @@ class NothingWithoutTheFlag(unittest.TestCase):
 class TheResumedBuild(unittest.TestCase):
     """Acceptance 7: the worker's real resume path (its claim, the real CheckpointWriter record and loader)."""
 
+    def setUp(self):       # the deploy names its commit: both workers run the same code, so what the checks said is believed (build_checkpoint.same_code)
+        patcher = mock.patch.dict(os.environ, {'OMNI_SOURCE_COMMIT': 'c' * 40})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_a_build_resumed_after_its_loop_ended_makes_no_reviewer_call(self):
         _, first, _, _ = run_worker(reviews=(review('fix', [FINDING]), review()), repairs=(PAGE_V2,))
         resume_from = checkpoint(first, 'finished')

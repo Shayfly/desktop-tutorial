@@ -639,6 +639,7 @@ class Needs:
     icon: bytes | None = None          # the logo icon the capability plan already made: the symbol, so no second mark is asked
     panel: str = '#ffffff'             # the panel colour behind the mark: the kit's light background
     skipped: list = field(default_factory=list)
+    no_new: str | None = None          # why no NEW picture may be asked for (install); the pictures already made are still read
 
 
 def _story_taken(core, prompt: str) -> bool:
@@ -746,6 +747,8 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             symbol_png = None
             rep['fallbacks'].append({'role': 'symbol', 'kept': FALLBACK['symbol'], 'reason': f'the plan icon could not be used: {type(exc).__name__}'})
     stop = unavailable
+    if stop is None and needs.no_new:            # a finished build that is only being delivered: the pictures it has are read, none is asked for
+        stop = needs.no_new
     if stop is None and (wanted or needs.items):                  # a business of a generic subject too: its item pictures cost money under the same caps (review of #910)
         # The cap is per BUILD, not per attempt: every role this build may pay for counts, the ones earlier attempts paid (or may have paid:
         # a stored picture or a journal row) included. Checked once, before anything is asked: roles x price over the cap asks nothing new.
@@ -1313,6 +1316,8 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
                          'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': 'what the site lacks could not be read: ' + reason} for r in ROLES]}
         _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, reason)
         return prompt
+    if getattr(core, 'only_delivering', None) is True:
+        needs.no_new = 'the build had finished and is only being delivered: no picture is asked for'
     provider, unavailable = None, None
     if any((needs.hero, needs.symbol, needs.share, needs.story, needs.items)):
         try:
