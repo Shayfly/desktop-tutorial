@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/preview_smoke.py",
+ "deleted_sha256": "6800f6ca34fca40ddd32c25de620db61610cf36bed8e275f795a9c536de89558",
+ "reason": "The one deleted line listed the first 50 files under assets/. It is replaced by the whole listing: the check now looks at more files, none is left out. The owner's game of 2026-12-23 was refused because its fourth background came after the 50th name.",
+ "pr": "940",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 6f98e7c3 (2026-12-23)."
+}

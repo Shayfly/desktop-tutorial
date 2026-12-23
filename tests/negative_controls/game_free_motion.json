@@ -537,8 +537,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "c0 = _clean_start(decoded, label)",
-     "new": "c0 = 0"
+     "old": "c0, c1 = _clean_start(decoded, label)",
+     "new": "c0, c1 = 0, len(decoded)"
     }
    ],
    "targets": [
@@ -554,8 +554,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "        if marks[i][0] or marks[i][1]:",
-     "new": "        if False:"
+     "old": "    if all(clean[first:]):\n",
+     "new": "    if True:\n"
     }
    ],
    "targets": [

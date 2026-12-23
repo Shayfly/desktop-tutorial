@@ -398,7 +398,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "gateway_translator(gateway, game_look_choice.translator_rule(wins))",
+     "old": "gateway_translator(gateway, game_look_choice.translator_rule(wins), max_tokens=game_look_choice.GAME_TRANSLATION_TOKENS, policy_goes_up=True)",
      "new": "gateway_translator(gateway)"
     }
    ],
@@ -432,7 +432,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "gateway_translator(_routed_gateway(), GLC.translator_rule(wins))",
+     "old": "gateway_translator(_routed_gateway(), GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS)",
      "new": "gateway_translator(_routed_gateway())"
     }
    ],

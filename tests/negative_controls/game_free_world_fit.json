@@ -449,6 +449,66 @@
    ]
   },
   {
+   "id": "WF40",
+   "what": "a stage background is carried away by the camera and leaves an empty colour behind it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": " if (g.toScreen) g.toScreen(c);",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit_browser.py::TheBackdropFit::test_the_picture_covers_the_screen_wherever_the_camera_is"
+   ],
+   "expect_failed": [
+    "test_the_picture_covers_the_screen_wherever_the_camera_is"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "WF41",
+   "what": "a stage background repeats itself after one picture instead of two",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "      if (k % 2 === 0) c.drawImage(",
+     "new": "      if (true) c.drawImage("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit_browser.py::TheBackdropFit::test_the_same_view_comes_back_only_after_twice_the_picture_and_the_edges_meet"
+   ],
+   "expect_failed": [
+    "test_the_same_view_comes_back_only_after_twice_the_picture_and_the_edges_meet"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "WF42",
+   "what": "a floating score is isolated as a whole, so the word after the number is read before it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "replace(/^[+\\-\\u2212]\\d+([.,]\\d+)?/, '\\u2066$&\\u2069')",
+     "new": "replace(/^[+\\-\\u2212].*/, '\\u2066$&\\u2069')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit_browser.py::TheBackdropFit::test_a_floating_score_keeps_its_sign_and_the_word_after_it_stays_after_it"
+   ],
+   "expect_failed": [
+    "test_a_floating_score_keeps_its_sign_and_the_word_after_it_stays_after_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
    "id": "WF32",
    "what": "the controls of the world fit are not run by the game-free job",
    "mutations": [

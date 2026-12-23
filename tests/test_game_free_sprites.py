@@ -522,7 +522,7 @@ def test_s7_a_round_past_its_budget_falls_back_in_code_and_the_build_goes_on():
     p = Slow(1.5)
     art = GA.ArtResult(english='a game')
     began = time.monotonic()
-    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(6), budget_s=0.3)
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(6), budget_s=0.3, drain_s=0)
     took = time.monotonic() - began
     assert took < 1.2, took
     rows = {r['role']: r for r in art.report['roles']}
@@ -539,7 +539,7 @@ def test_s7_a_picture_that_landed_after_the_budget_is_reused_by_the_next_round_f
     t = Late()
     p = provider(t)
     art = GA.ArtResult(english='a game')
-    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(2), budget_s=0.2)
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(2), budget_s=0.2, drain_s=0)
     assert not art.sprites
     time.sleep(1.2)                                               # the two requests finish in the background and store their pictures
     n = len(t.calls)
@@ -640,8 +640,8 @@ def test_nit_a_role_whose_late_request_is_still_in_flight_is_not_asked_again():
         return inner(req, idempotency_key)
     p.submit = counting
     art = GA.ArtResult(english='a game')
-    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(1), budget_s=0.2)
-    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(1), budget_s=0.2)       # the next round, while the first request still runs
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(1), budget_s=0.2, drain_s=0)
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(1), budget_s=0.2, drain_s=0)       # the next round, while the first request still runs
     assert p.submits == 1
     assert 'still in flight' in art.report['roles'][0]['reason'] and 'thing-0' not in art.decided
     time.sleep(1.0)

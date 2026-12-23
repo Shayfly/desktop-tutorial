@@ -1355,6 +1355,376 @@
    "envs": [
     "pg"
    ]
+  },
+  {
+   "id": "COLLECT-VIDEO-NEVER",
+   "what": "a continued build that delivers a finished game leaves the paid clips at Google",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "if not continues or resumed_stage != 'finished' or ",
+     "new": "if True or "
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_the_paid_clips_are_received_and_the_checked_version_with_them_is_delivered"
+   ],
+   "expect_failed": [
+    "test_the_paid_clips_are_received_and_the_checked_version_with_them_is_delivered"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-BUYS",
+   "what": "the collection may buy a clip",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            return 'only clips that are already paid for are collected: no new clip is bought'\n",
+     "new": "            return ''\n"
+    },
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    return bool(row is not None and row.provider_task_id)\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_clip_that_was_never_bought_is_not_bought_now"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_was_never_bought_is_not_bought_now"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-UNCHECKED",
+   "what": "the version with the clips is delivered although its checks failed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    if not report.passed:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_failed_check_brings_back_the_version_that_was_checked"
+   ],
+   "expect_failed": [
+    "test_a_failed_check_brings_back_the_version_that_was_checked"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-EVIDENCE",
+   "what": "after a refused version the evidence and the game are those of the refused one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "        if out is result:\n            CR._restore(chain)",
+     "new": "        if False:\n            CR._restore(chain)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_failed_check_brings_back_the_version_that_was_checked"
+   ],
+   "expect_failed": [
+    "test_a_failed_check_brings_back_the_version_that_was_checked"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-LIMIT",
+   "what": "the collection has no limit of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "collect_only=started + COLLECT_SECONDS",
+     "new": "collect_only=started + COLLECT_SECONDS + 8"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_clips_that_are_still_not_ready_end_the_collection_at_its_limit"
+   ],
+   "expect_failed": [
+    "test_clips_that_are_still_not_ready_end_the_collection_at_its_limit"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-SECONDS",
+   "what": "the collection may take ten minutes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "COLLECT_SECONDS = 120.0",
+     "new": "COLLECT_SECONDS = 600.0"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_the_limit_is_two_minutes"
+   ],
+   "expect_failed": [
+    "test_the_limit_is_two_minutes"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-ERROR",
+   "what": "a defect of the check takes the finished game with it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    except Exception as exc:        # noqa: BLE001 -- a version that passed",
+     "new": "    except ZeroDivisionError as exc:        # noqa: BLE001 -- a version that passed"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_defect_of_the_check_or_its_deadline_does_not_take_the_finished_game"
+   ],
+   "expect_failed": [
+    "test_a_defect_of_the_check_or_its_deadline_does_not_take_the_finished_game"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-STOP",
+   "what": "the owner's stop is swallowed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "            reraise_control(exc)      # the owner's stop",
+     "new": "            pass      # the owner's stop"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_the_owners_stop_is_not_swallowed"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_is_not_swallowed"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-OTHER-CODE",
+   "what": "a stored version of other code is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    if through({**repo, **before}) != repo:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_stored_version_the_builder_does_not_write_is_delivered_as_it_is"
+   ],
+   "expect_failed": [
+    "test_a_stored_version_the_builder_does_not_write_is_delivered_as_it_is"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-TIME",
+   "what": "it starts without the time for its check",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    return _no_time(core, COLLECT_SECONDS + MIN_SECONDS_FOR_CHAIN)",
+     "new": "    return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_it_does_not_start_without_the_time_for_its_check"
+   ],
+   "expect_failed": [
+    "test_it_does_not_start_without_the_time_for_its_check"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-RECOVERED",
+   "what": "a build that lost its worker once starts it again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    if recovered:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_recovered_or_plan_governed_build_delivers_what_it_has"
+   ],
+   "expect_failed": [
+    "test_a_recovered_or_plan_governed_build_delivers_what_it_has"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-PLAN",
+   "what": "a plan-governed build checks a version its plan does not have",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    if find_in_chain(core.executor, PlanAdmittedExecutor) is not None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_recovered_or_plan_governed_build_delivers_what_it_has"
+   ],
+   "expect_failed": [
+    "test_a_recovered_or_plan_governed_build_delivers_what_it_has"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-PAID-LOOK",
+   "what": "the check asks the paid picture reviewer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    kept, probe.review_gateway = probe.review_gateway, None",
+     "new": "    kept = probe.review_gateway"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_the_paid_picture_review_does_not_run_on_this_check"
+   ],
+   "expect_failed": [
+    "test_the_paid_picture_review_does_not_run_on_this_check"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-WORKER",
+   "what": "the worker does not say that the build continues another one",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "continues=bool(source_build), recovered",
+     "new": "continues=False, recovered"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_only_a_build_that_continues_another_one_is_asked_for_the_clips_that_build_paid_for"
+   ],
+   "expect_failed": [
+    "test_only_a_build_that_continues_another_one_is_asked_for_the_clips_that_build_paid_for"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-SAID",
+   "what": "the live log tells the customer that the refused version is being repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    said.failure_unsaid = True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
+   ],
+   "expect_failed": [
+    "test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
+   ]
+  },
+  {
+   "id": "CONTINUE-STOPPED-REPAIRED-UNCHECKED",
+   "what": "a build stopped between repairs pays for a repair before other code checks it",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            elif resume.stage == 'round' and resume.verify_again and not report.passed:\n",
+     "new": "            elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_a_stopped_build_that_other_code_continues_is_checked_before_a_repair_is_paid_for"
+   ],
+   "expect_failed": [
+    "test_a_stopped_build_that_other_code_continues_is_checked_before_a_repair_is_paid_for"
+   ]
+  },
+  {
+   "id": "CONTINUE-STOPPED-UNRUN-BELIEVED",
+   "what": "a check that did not run replaces the stored failure of a stopped build",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                if now.passed or (changed and not all(",
+     "new": "                if True or (changed and not all("
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_a_check_that_did_not_run_leaves_the_stored_failure_to_repair"
+   ],
+   "expect_failed": [
+    "test_a_check_that_did_not_run_leaves_the_stored_failure_to_repair"
+   ]
+  },
+  {
+   "id": "CONTINUE-OLD-KIT-KEPT",
+   "what": "a game that newer code continues keeps the page of the old kit: it is refused as edited by hand and a repair is paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            if resume.verify_again and callable(reassemble):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::TheWholeRoadOfAContinuedGame::test_a_failed_game_that_newer_code_continues_gets_the_new_kit_and_pays_for_no_repair",
+    "tests/test_continue_save_point.py::TheWholeRoadOfAContinuedGame::test_a_stopped_game_that_newer_code_continues_gets_the_new_kit_and_pays_for_no_repair"
+   ],
+   "expect_failed": [
+    "test_a_failed_game_that_newer_code_continues_gets_the_new_kit_and_pays_for_no_repair",
+    "test_a_stopped_game_that_newer_code_continues_gets_the_new_kit_and_pays_for_no_repair"
+   ]
+  },
+  {
+   "id": "COLLECT-VIDEO-UNSAID-LATER",
+   "what": "the checks after the collection no longer say what failed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/collect_videos.py",
+     "old": "    return lambda: setattr(said, 'failure_unsaid', False)\n",
+     "new": "    return lambda: None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py::test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
+   ],
+   "expect_failed": [
+    "test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log"
+   ]
+  },
+  {
+   "id": "CONTINUE-SAME-FAILURE-RECORDED",
+   "what": "a check that fails the same way again is recorded as a new round",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "if now.passed or (changed and not all(",
+     "new": "if now.passed or (not all("
+    }
+   ],
+   "targets": [
+    "tests/test_crash_resume_pg.py"
+   ],
+   "expect_failed": [
+    "test_each_continued_build_ends_as_the_uninterrupted_one"
+   ]
+  },
+  {
+   "id": "CONTINUE-NEW-FAULT-SAME-ID-DROPPED",
+   "what": "a new fault under the same id is taken for the stored one and the old words are repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "changed = sorted((f.acceptance_id, f.message) for f in observed) != sorted((f.acceptance_id, f.message) for f in stored)",
+     "new": "changed = sorted(f.acceptance_id for f in observed) != sorted(f.acceptance_id for f in stored)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_a_new_fault_under_the_same_id_is_the_one_repaired"
+   ],
+   "expect_failed": [
+    "test_a_new_fault_under_the_same_id_is_the_one_repaired"
+   ]
   }
  ]
 }

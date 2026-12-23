@@ -4,6 +4,7 @@ Browser-only: listed in the 'Free game tests' step of browser-python's `game-fre
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 from omni_prod import game_studio_art as GA
 from omni_prod.game_free import probe as P
@@ -37,6 +38,68 @@ class TheBackdropFit(unittest.TestCase):
             top, bottom = r['y'] + GA.WALK_TOP * r['h'], r['y'] + GA.WALK_BOTTOM * r['h']
             self.assertGreaterEqual(top, 0, r)
             self.assertLessEqual(bottom, r['H'], r)                                 # the whole band is on the screen: the ultrawide case cut it before
+
+    def test_the_picture_covers_the_screen_wherever_the_camera_is(self):
+        from playwright.sync_api import sync_playwright
+        code = declared(game("g.cam.x = window.__walk || 0; var im = document.createElement('canvas'); im.width = 320; im.height = 180; var k = im.getContext('2d'); "
+                             "k.fillStyle = '#00ff00'; k.fillRect(0, 0, 320, 180); Studio.art.backdrop(c, g, im, { parallax: 1 });")).replace('input.dx || 0', 'input.pointer.dx')
+        look = """() => { var cv = document.getElementById('game'), c = cv.getContext('2d'), out = []; for (var i = 1; i < 20; i++) {
+          var d = c.getImageData(Math.floor(cv.width * i / 20), Math.floor(cv.height * 0.45), 1, 1).data; out.push(d[1] > 200 && d[0] < 60 && d[2] < 60); } return out; }"""
+        with sync_playwright() as p:
+            b = P._launch(p)
+            try:
+                page = b.new_page(viewport={'width': 390, 'height': 760})
+                with mock.patch.object(assemble, 'check_code', lambda code: []):         # the test's own game reads the page: its picture and how far the camera walked
+                    html = assemble.build_page(code, title='t', lang='en', art=None)
+                page.set_content(html)
+                page.wait_for_function('() => window.__studio !== undefined', timeout=10000)
+                for walked in (0, 150, 700, 2300):
+                    page.evaluate('(x) => { window.__walk = x; }', walked)
+                    page.wait_for_timeout(250)
+                    self.assertEqual(page.evaluate(look), [True] * 19, f'the camera walked {walked}')
+            finally:
+                b.close()
+
+    def test_the_same_view_comes_back_only_after_twice_the_picture_and_the_edges_meet(self):
+        from playwright.sync_api import sync_playwright
+        calls = """(walked) => { var out = [], m = [1, 0], st = [], c = { save() { st.push(m.slice()); }, restore() { m = st.pop(); }, translate(x) { m[1] += m[0] * x; }, scale(x) { m[0] *= x; },
+            drawImage(im, x, y, w) { var a = m[1] + m[0] * x, b = m[1] + m[0] * (x + w); out.push([a, b]); } };       // where the picture's left and right edge land
+          window.StudioArt.backdrop(c, { W: 400, H: 900, cam: { x: walked } }, { naturalWidth: 1600, naturalHeight: 900 }, { parallax: 1 }); return out; }"""
+        with sync_playwright() as p:
+            b = P._launch(p)
+            try:
+                page = b.new_page()
+                page.set_content('<html><body></body></html>')
+                page.add_script_tag(content=ART_JS)
+                at = {x: page.evaluate(calls, x) for x in (100, 1400, 1700, 3000, 3300, -100)}
+            finally:
+                b.close()
+        self.assertEqual(at[100], [[-100, 1500]])
+        self.assertEqual(at[1400], [[-1400, 200], [1800, 200]])                # the right edge meets the mirror's right edge
+        self.assertEqual(at[1700], [[1500, -100]])                             # one picture on: the mirror, not the same view
+        self.assertEqual(at[3000], [[200, -1400], [200, 1800]])                # and its left edge meets the picture's left edge
+        self.assertEqual(at[3300], at[100])
+        self.assertEqual(at[-100], [[100, -1500], [100, 1700]])                # walking back past the start
+
+    def test_a_floating_score_keeps_its_sign_and_the_word_after_it_stays_after_it(self):
+        from playwright.sync_api import sync_playwright
+        code = declared(game("if (!g.state.said) { g.state.said = 1; ['+10', '+1 \u05d7\u05d9\u05d9\u05dd', '-5', 'ok'].forEach(function (t) { g.floatText(100, 100, t, { life: 999 }); }); }")).replace('input.dx || 0', 'input.pointer.dx')
+        with sync_playwright() as p:
+            b = P._launch(p)
+            try:
+                page = b.new_page()
+                with mock.patch.object(assemble, 'check_code', lambda code: []):
+                    html = assemble.build_page(code, title='t', lang='he', art=None)
+                page.set_content(html)
+                page.wait_for_function('() => window.__studio !== undefined', timeout=10000)
+                page.evaluate("() => { window.__said = {}; var c = document.getElementById('game').getContext('2d'), f = c.fillText; c.fillText = function (t) { window.__said[t] = 1; return f.apply(this, arguments); }; }")
+                page.evaluate('() => window.__studio.start()')
+                page.wait_for_timeout(400)
+                said = page.evaluate('() => Object.keys(window.__said)')
+            finally:
+                b.close()
+        for want in ('\u2066+10\u2069', '\u2066+1\u2069 \u05d7\u05d9\u05d9\u05dd', '\u2066-5\u2069', 'ok'):
+            self.assertIn(want, said)
 
 
 # ---- the role without a picture: nothing is drawn for it while generated art is on, and the probe says which kinds are a gameplay bug

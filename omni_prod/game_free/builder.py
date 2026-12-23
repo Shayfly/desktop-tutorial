@@ -102,6 +102,7 @@ class FreeState(GameState):
         self.fight_denied = False            # the last answer was refused and said that this is NOT a fighting game with a roster (_read_fight)
         self.backgrounds_asked = []          # state.backgrounds as the last video step had it: what the game was to have moving (game_lines.videos)
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
+        self.progress = self.time_left = None          # set from the gateway before the sprite step (_watched)
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
         self.picture_return = False          # True only while a finding of the picture reviewer is being repaired (picture_returns.py): the repair may not name a new picture
         self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
@@ -129,7 +130,7 @@ def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None =
     if sprites_known is not None:
         # only for a build with an art plan (the review of #842, S5): without one the answer is judged exactly as on main. `sprites_known` are the roles
         # this build already decided (S6): a repair answer may draw them without naming them again
-        sprites, sprite_problems = GA.parse_sprites(data.get('sprites'), heroes)
+        sprites, sprite_problems = GA.parse_sprites(data.get('sprites'), heroes, plan=True)          # a plan over the cap is cut by prioritise (_take_sprites), not sent back
         problems += sprite_problems
         undeclared = sorted(GA.sprite_roles_in(code) - {x['role'] for x in sprites} - set(sprites_known))
         if undeclared:
@@ -168,7 +169,14 @@ def _known(state: FreeState):
     """None without an art plan (the answer is parsed as on main); else the sprite roles this build already decided."""
     if state.art_plan is None:
         return None
-    return set(state.art.decided) if state.art else set()
+    if state.art is None:
+        return set()
+    return set(state.art.decided) | ({'hero'} if state.art.hero else set())          # the cartoon of the customer's photo is drawn as the role 'hero' too (studio.js drawSprite)
+
+
+def _fitted(data, state: FreeState):
+    """The answer with its faults of form repaired (game_studio_art.fit_answer), before anything reads it."""
+    return GA.fit_answer(data, art=state.art_plan is not None, heroes=_known_heroes(state), known=_known(state) or set(), photo_hero=bool(state.art and state.art.hero))
 
 
 def _known_heroes(state: FreeState) -> tuple:
@@ -238,7 +246,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     and the engine's repair round calls this again; GameCodeRejected after REJECTED_ROUNDS refused answers in a row."""
     limit, tokens = limits_for(state.owner)
     state.model_calls += 1
-    data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens)
+    data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens), state)
     try:
         got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
         state.rejections, state.rejection = 0, None
@@ -250,7 +258,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
-        data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens)
+        data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
         try:
             got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
             state.rejections, state.rejection = 0, None
@@ -363,6 +371,8 @@ def _ensure_art(state: 'FreeState'):
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)                  # the owner's stop and the build's time limit end the build as what they are
         logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
 
@@ -370,8 +380,12 @@ def _ensure_art(state: 'FreeState'):
 def _name_the_game(state: 'FreeState') -> None:
     """The game's English line, which starts every request for a picture or a clip. It is not stored, so a game read back from its files makes it again."""
     if not state.art.english:
-        from ..image_prompt import english_for
-        state.art.english = english_for({'subject': GA.art_description(_req(state, state.request))}, translate=state.art_plan.translate, store=None, key='')
+        state.art.english = GA.game_english(GA.art_description(_req(state, state.request)), translate=state.art_plan.translate)
+
+
+def _watched(state: 'FreeState', gateway) -> None:
+    """The build's progress call and the time it has for optional work (build_control.install), for the sprite step."""
+    state.progress, state.time_left = _progress_of(gateway), getattr(gateway, 'optional_time_left', None)
 
 
 def _ensure_sprites(state: 'FreeState'):
@@ -389,13 +403,15 @@ def _ensure_sprites(state: 'FreeState'):
         if _fight(state) is not None:
             state.art.roster = True
             sprites = [dict(x, look=R.picture_look(x['look'])) if R.is_fighter(x['role']) else x for x in sprites]
-        GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=sprites)
+        GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=sprites, progress=state.progress, time_left=state.time_left)
         if state.fight_choice is not None:
             state.art.report['roster_choice'] = {k: v for k, v in state.fight_choice.items() if k != 'quote'}      # this report is served with the game: the customer's words stay in the build's evidence (check)
         waiting = [x for x in sprites if state.art.roster and R.is_fighter(x['role']) and x['role'] not in state.art.decided]
         if waiting:                              # the time of the pictures ended before these fighters had theirs: once more, for them alone (one that landed meanwhile is read from the journal, not bought)
-            GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=waiting)
+            GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=waiting, progress=state.progress, time_left=state.time_left)
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: every role not drawn is a fallback with this reason
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)
         logging.getLogger(__name__).warning('GAME_FREE_SPRITES_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         for x in state.sprites:
             if x['role'] not in state.art.decided:
@@ -424,7 +440,7 @@ def _video_limits(gateway) -> dict:
     return {'time_left': getattr(gateway, 'optional_time_left', None), 'stop': getattr(gateway, 'stop_check', None)}
 
 
-def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None):
+def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None, collect_only=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
@@ -436,6 +452,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None)
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), backgrounds=list(getattr(state, 'backgrounds', None) or []),
                        shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero'), consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
                        before_asking=lambda: _name_the_game(state),
+                       collect_only=collect_only,
                        chars_limit=_repo_chars(state))
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         from ..verification_verdict import reraise_control
@@ -538,7 +555,6 @@ def art_file(state: FreeState) -> dict:
     return out
 
 
-_NOT_DECIDED = ('not done within the art budget', 'its request of an earlier round is still in flight')      # draw_sprites, draw_sheets: a later round reuses the picture if it lands
 
 
 def restore_state(state: FreeState, repository: dict) -> None:
@@ -558,7 +574,7 @@ def restore_state(state: FreeState, repository: dict) -> None:
         at = art_paths(repository)
         paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(at)]
         rows = [r for r in report.get('roles', []) if r.get('kind') != 'background' and not (at['hero'] and r.get('path') == at['hero'])]
-        pending = lambda r: str(r.get('reason') or '').startswith(_NOT_DECIDED)
+        pending = lambda r: str(r.get('reason') or '').startswith(GA.ART_NOT_DONE)
         art = GA.ArtResult(files={p: (decode(p, repository[p]), EXT_MIME['.' + p.rsplit('.', 1)[1]]) for p in paths}, hero=at['hero'], stages=list(at['stages']), report=report,
                            sprites=dict(at['sprites']), sheets={r: {a: by[a] for a in GA.SHEET_ACTIONS if a in by} for r, by in at['sheets'].items()}, look=(report.get('look') or {}).get('look'),
                            extra=sum(1 for i in report.get('images', []) if i.get('source') == 'approved-preview'))
@@ -687,6 +703,7 @@ class FreeGenerator:
         _progress_of(self.gateway)()          # the pictures are drawn: something moved (the progress window of the owner's build is 900 s)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
+        _watched(self.state, self.gateway)
         _ensure_sprites(self.state)
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
@@ -706,6 +723,21 @@ class FreeRepairer:
             restore_state(self.state, repository)
         except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError) as exc:
             logging.getLogger(__name__).warning('GAME_STATE_NOT_RESTORED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
+
+    def reassemble(self, repository: dict) -> dict:
+        """A build that other code continues: the page made again from the game's own code and pictures, with the kit of today. The page holds the kit it was built with, and the
+        check refuses a page whose kit is not today's ("edited by hand"): a finished game would then pay for a repair of nothing. A page the checker refused, or
+        a version that cannot be read, is returned as it is: the check says what is wrong with it."""
+        code = repository.get(CODE_FILE) or ''
+        try:
+            if not code or repository.get(PAGE_FILE) == unchecked_page(code):
+                return repository
+            notes = json.loads(repository[NOTES_FILE])
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0])
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            logging.getLogger(__name__).warning('GAME_PAGE_NOT_REASSEMBLED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
+            return repository
+        return {**repository, PAGE_FILE: page}
 
     def can_repair(self) -> bool:
         """False when there is no code to repair: a build that continues, from a version that could not be read back (restore)."""
@@ -728,6 +760,7 @@ class FreeRepairer:
             from .picture_returns import refuse_new_pictures
             refuse_new_pictures(self.state, dropped_before)
             return _patch(self.state, got)
+        _watched(self.state, self.gateway)
         _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
