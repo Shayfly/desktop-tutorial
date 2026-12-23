@@ -557,7 +557,8 @@
     "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling"
    ],
    "expect_failed": [
-    "test_after_either_ceiling_the_screen_and_the_conversation_offer_the_same_retry"
+    "test_after_either_ceiling_the_screen_and_the_conversation_offer_the_same_retry",
+    "test_the_words_of_both_ceilings_are_the_ones_the_owner_approved"
    ]
   },
   {
@@ -574,7 +575,8 @@
     "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling"
    ],
    "expect_failed": [
-    "test_a_build_stopped_by_the_call_ceiling_says_steps_and_not_that_the_request_is_too_big"
+    "test_a_build_stopped_by_the_call_ceiling_says_steps_and_not_that_the_request_is_too_big",
+    "test_the_words_of_both_ceilings_are_the_ones_the_owner_approved"
    ]
   },
   {
@@ -592,6 +594,23 @@
    ],
    "expect_failed": [
     "test_after_either_ceiling_the_screen_and_the_conversation_offer_the_same_retry"
+   ]
+  },
+  {
+   "id": "N33",
+   "what": "The approved sentence of the call ceiling is cut in the middle.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "עיצוב העמודים השתמש בכל הצעדים שמותרים לו בבנייה אחת, ולכן הבנייה נעצרה לפני שהסתיימה.",
+     "new": "עיצוב העמודים השתמש בכל הצעדים."
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling"
+   ],
+   "expect_failed": [
+    "test_the_words_of_both_ceilings_are_the_ones_the_owner_approved"
    ]
   }
  ]

@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/site_content/crew_review.py",
  "deleted_sha256": "d15b48e8bce6e738a78107ca21d77e47d4755ea0a6a43d0a2fc74188f900ecd5",
- "reason": "A comment spoke of a restart that this path does not have; the call on the line is unchanged",
+ "reason": "A comment said the round number is there to survive a restart; it is there so that the router counts the round the evidence records. The call on the line is unchanged",
  "pr": "claude/page-ceiling-words",
  "author": "claude-code",
  "reviewer": "pending",
