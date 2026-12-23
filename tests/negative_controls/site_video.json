@@ -16,7 +16,8 @@
   "tests/test_site_video_range.py",
   "infra/worker-host/write-env.sh",
   "tests/test_game_worker_host.py",
-  "omni_prod/preview_router.py"
+  "omni_prod/preview_router.py",
+  "tests/test_site_video_real_provider.py"
  ],
  "controls": [
   {
@@ -1211,6 +1212,61 @@
    ],
    "expect_failed": [
     "test_a_clip_that_may_have_been_charged_stays_counted_and_one_that_was_never_sent_is_taken_back"
+   ]
+  },
+  {
+   "id": "SV69",
+   "what": "on the real provider the clips wait the fixed 240 s whatever the build has left",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    return max(0.0, min(float(TOTAL_WAIT_SECONDS), float(left()) - BUILD_RESERVE_SECONDS))",
+     "new": "    return float(TOTAL_WAIT_SECONDS)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_real_provider.py::test_a_clip_that_never_comes_back_ends_inside_what_the_build_has_left"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_never_comes_back_ends_inside_what_the_build_has_left"
+   ]
+  },
+  {
+   "id": "SV70",
+   "what": "the stop of the build does not reach the provider wait",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "aspect_ratio=ratio, shows_person=False, wait_seconds=wait_seconds, tick=tick)",
+     "new": "aspect_ratio=ratio, shows_person=False, wait_seconds=wait_seconds)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_real_provider.py::test_a_stop_during_the_wait_ends_it_and_buys_nothing_more",
+    "tests/test_site_video_real_provider.py::test_a_stop_before_anything_is_sent_asks_google_for_nothing"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_the_wait_ends_it_and_buys_nothing_more",
+    "test_a_stop_before_anything_is_sent_asks_google_for_nothing"
+   ]
+  },
+  {
+   "id": "SV71",
+   "what": "a stuck clip is waited for 900 s as the game does, not by the one shared deadline",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "aspect_ratio=ratio, shows_person=False, wait_seconds=wait_seconds, tick=tick)",
+     "new": "aspect_ratio=ratio, shows_person=False, wait_seconds=None, tick=tick)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_real_provider.py::test_a_clip_that_never_comes_back_ends_inside_what_the_build_has_left",
+    "tests/test_site_video_real_provider.py::test_the_fixed_wait_is_the_limit_when_the_build_has_plenty_of_time"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_never_comes_back_ends_inside_what_the_build_has_left",
+    "test_the_fixed_wait_is_the_limit_when_the_build_has_plenty_of_time"
    ]
   }
  ]

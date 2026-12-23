@@ -319,8 +319,12 @@ def room_needed(hero_bytes, n_clips: int) -> int:
     return SITE_TEXT_RESERVE_CHARS + site_art.MAX_SITE_IMAGES * carried_chars(picture) + n_clips * carried_chars(SITE_CLIP_MAX_BYTES)
 
 
-def _repo_limit(env) -> int:
-    return _motion().repository_limit(env)
+def _repo_limit(env=None) -> int:
+    """The characters one site's files may total: the number repository_patch.apply_patch holds every patch to (a site over it dies after the money is spent). Read from that
+    function's own default, so there is one number. The game's own ceiling (OMNI_GAME_REPO_CHARS) is for games and does not apply to a site."""
+    import inspect
+    from . import repository_patch
+    return int(inspect.signature(repository_patch.apply_patch).parameters['max_total_chars'].default)
 
 
 def room_fits(hero_bytes, n_clips: int, env) -> bool:

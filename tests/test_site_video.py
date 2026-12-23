@@ -858,17 +858,19 @@ def test_the_site_clip_limit_is_the_sites_own_and_the_game_keeps_its_limit():
 
 
 def test_the_repository_room_is_checked_before_any_clip_is_bought():
-    M = SV._motion()
     hero = hero_png()
     two, one = SV.room_needed(hero, 2), SV.room_needed(hero, 1)
     assert one < two and two - one == SV.carried_chars(SV.SITE_CLIP_MAX_BYTES)
-    make = Make(make_mp4(bar_scene(0)))
-    core, files = run_install(make, env={'OMNI_GAME_REPO_MAX_CHARS': str(two - 1)})
-    assert [k['aspect_ratio'] for k in make.calls] == ['16:9'] and any('no room for 2 clips' in f['reason'] for f in core.site_video['failed'])
-    make = Make(b'')
-    core, files = run_install(make, env={'OMNI_GAME_REPO_MAX_CHARS': str(one - 1)})
-    assert make.calls == [] and files == {} and 'no room' in core.site_video['failed'][-1]['reason']
-    make = Make(make_mp4(bar_scene(0)))
-    core, files = run_install(make, env={'OMNI_GAME_REPO_MAX_CHARS': str(two)})
-    assert len(make.calls) == 2, 'with room for both, both are made'
-    assert M.REPOSITORY_MAX_CHARS == 8_000_000 and SV._repo_limit({}) == 8_000_000
+    with mock.patch.object(SV, '_repo_limit', lambda env=None: two - 1):
+        make = Make(make_mp4(bar_scene(0)))
+        core, files = run_install(make)
+        assert [k['aspect_ratio'] for k in make.calls] == ['16:9'] and any('no room for 2 clips' in f['reason'] for f in core.site_video['failed'])
+    with mock.patch.object(SV, '_repo_limit', lambda env=None: one - 1):
+        make = Make(b'')
+        core, files = run_install(make)
+        assert make.calls == [] and files == {} and 'no room' in core.site_video['failed'][-1]['reason']
+    with mock.patch.object(SV, '_repo_limit', lambda env=None: two):
+        make = Make(make_mp4(bar_scene(0)))
+        core, files = run_install(make)
+        assert len(make.calls) == 2, 'with room for both, both are made'
+    assert SV._repo_limit() == 8_000_000, 'the one number repository_patch.apply_patch holds a site to'
