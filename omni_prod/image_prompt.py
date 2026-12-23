@@ -182,15 +182,29 @@ def without_foreign_text(text: str) -> tuple[str, list[str]]:
     return ' '.join(kept.split()), spans
 
 
-def validate_english(text: str) -> str:
+def validate_english(text: str, *, limit: int = MAX_CHARS) -> str:
     line = ' '.join((text or '').split()).strip(' "\'')
     if not line:
         raise ImagePromptError('the translation came back empty')
     if _NON_LATIN.search(line):
         raise ImagePromptError('the translation is not English')
-    if len(line) > MAX_CHARS:
-        raise ImagePromptError(f'the translation is longer than {MAX_CHARS} characters')
+    if len(line) > limit:
+        raise ImagePromptError(f'the translation is longer than {limit} characters')
     return line
+
+
+def shortened(text: str, limit: int = MAX_CHARS) -> str:
+    """`text` as one line of at most `limit` characters, cut where a sentence ends, else at a comma, else at a word; the cut keeps at least
+    half of the room, so one early full stop does not leave a prompt of three words."""
+    line = ' '.join((text or '').split()).strip(' "\'')
+    if len(line) <= limit:
+        return line
+    head = line[:limit + 1]
+    for marks in ('.!?;', ','):
+        at = max(head.rfind(m + ' ') for m in marks)
+        if at >= limit // 2:
+            return head[:at].rstrip(' ,;')
+    return head.rsplit(' ', 1)[0].rstrip(' ,;')[:limit]
 
 
 # A picture that is drawn, not photographed: the English line (which carries the style) or the stated style says so. For
@@ -220,17 +234,24 @@ def _cached(store, key):
         return None
 
 
-def english_for(constraints, *, translate, store, key, stripped: list | None = None) -> str:
+def english_for(constraints, *, translate, store, key, stripped: list | None = None, room: int | None = None) -> str:
     """The saved translation when there is one; otherwise translate once and save it. A quoted name the translation kept
     in Hebrew or Arabic is taken out (without_foreign_text), logged, and appended to `stripped` (the build's evidence).
-    The result is validated BEFORE it is saved, so a stub is never cached."""
+    The result is validated BEFORE it is saved, so a stub is never cached.
+    `room`: the characters the line may have, and a longer one is cut at a sentence and logged, not refused (None: MAX_CHARS, refused). A game's description is its whole request
+    (production 2026-12-23, "IRON FIGHTERS": the gateway continues an answer that reached its output limit, the line passed 400 characters
+    and the build stopped before the first picture)."""
     saved = _cached(store, key)
     if saved is not None:
         return validate_english(saved)
     source = source_text(constraints)
     translated = source if not _NON_LATIN.search(source) else translate(source)
     english, spans = without_foreign_text(translated)
-    english = validate_english(english)
+    if room is not None and len(whole := ' '.join(english.split())) > room:
+        import logging
+        english = shortened(whole, room)
+        logging.getLogger(__name__).warning('IMAGE_PROMPT_SHORTENED from=%d to=%d characters', len(whole), len(english))
+    english = validate_english(english, limit=room or MAX_CHARS)
     if spans and len(_LATIN_WORD.findall(english)) < MIN_ENGLISH_WORDS:
         # 'Translation: "כוס קפה"' less its quotation is 'Translation:': no picture is described (review of 81476d27, S2)
         raise ImagePromptError(f'with the quoted non-English text taken out, fewer than {MIN_ENGLISH_WORDS} English '
