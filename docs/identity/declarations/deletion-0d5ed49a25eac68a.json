@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/site_content/crew_review.py",
  "deleted_sha256": "fc264d5c33db8a81ba365a8704b2e374c1fbf6f267be6c8f9094cfa91c46e675",
- "reason": "The one line that applied a return's repair with the default ceiling of 8,000,000 characters is replaced by the same call with the build's own ceiling (core.max_repo_chars: 20,000,000 for a free game on the owner's account, 8,000,000 for every other build), inside a try that records the cost of a refused repair. Tests in tests/test_game_free_picture_returns.py; controls NCPR95 and NCPR96.",
+ "reason": "The one line that applied a return's repair with the default ceiling of 8,000,000 characters is replaced by the same call with the build's own ceiling (core.max_repo_chars: 20,000,000 for a free game on the owner's account, 8,000,000 for every other build), inside a try that records the cost of a refused repair. Tests in tests/test_game_free_picture_returns.py; controls NCPR95 to NCPR97.",
  "pr": "935",
  "author": "claude",
  "reviewer": "pending",

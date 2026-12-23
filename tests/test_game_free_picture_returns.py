@@ -638,6 +638,10 @@ class NoPictureIsBought(Case):
         self.assertIn('repository size limit exceeded', json.dumps(self.ev))
         self.assertIn('spent', self.ev['returns'][0])
 
+    def test_a_stop_while_the_repair_is_applied_is_a_stop(self):
+        with mock.patch('omni_prod.repository_patch.apply_patch', side_effect=BuildCancelled('stop')), self.assertRaises(BuildCancelled):      # the engine holds its own name: only the return meets it
+            self.big([look(FACING), look(FACING)])
+
     def answer(self, code, sprites):
         return {'title': 't', 'lang': 'en', 'design_notes': 'n', 'code': code, 'sprites': sprites}
 

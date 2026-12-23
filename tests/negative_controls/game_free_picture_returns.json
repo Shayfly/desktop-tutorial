@@ -1608,8 +1608,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_review.py",
-     "old": "in the return's report\n            entry.update(spent=self._ledger_since(mark))\n",
-     "new": "in the return's report\n"
+     "old": "            reraise_control(exc)\n            entry.update(spent=self._ledger_since(mark))\n            raise ReturnFailed('developer_error', f'{type(exc).__name__}: {exc}'[:300]) from exc\n        if transform",
+     "new": "            reraise_control(exc)\n            raise ReturnFailed('developer_error', f'{type(exc).__name__}: {exc}'[:300]) from exc\n        if transform"
     }
    ],
    "targets": [
@@ -1617,6 +1617,23 @@
    ],
    "expect_failed": [
     "test_a_repair_over_the_builds_ceiling_keeps_the_version_that_passed_and_says_so"
+   ]
+  },
+  {
+   "id": "NCPR97",
+   "what": "a stop that arrives while a repair is applied is read as a developer error",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "in the return's report\n            reraise_control(exc)\n",
+     "new": "in the return's report\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::NoPictureIsBought::test_a_stop_while_the_repair_is_applied_is_a_stop"
+   ],
+   "expect_failed": [
+    "test_a_stop_while_the_repair_is_applied_is_a_stop"
    ]
   },
   {
