@@ -1,0 +1,112 @@
+{
+ "pr": "game-video-animation",
+ "sha256": [
+  "tests/test_game_serve_range.py"
+ ],
+ "controls": [
+  {
+   "id": "GR1",
+   "what": "a byte range is answered with the whole file (a phone plays nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "if not m or not (m.group(1) or m.group(2)) or not os.path.isfile(path):",
+     "new": "if True or not m or not (m.group(1) or m.group(2)) or not os.path.isfile(path):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_range.py::RangeTests::test_a_byte_range_is_a_206_with_its_content_range",
+    "tests/test_game_serve_range.py::RangeTests::test_the_router_carries_the_range_in_and_the_206_out"
+   ],
+   "expect_failed": [
+    "test_a_byte_range_is_a_206_with_its_content_range",
+    "test_the_router_carries_the_range_in_and_the_206_out"
+   ]
+  },
+  {
+   "id": "GR2",
+   "what": "a range outside the file is answered 200 instead of 416",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "self.send_response(416)",
+     "new": "self.send_response(200)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_range.py::RangeTests::test_a_range_outside_the_file_is_a_416_with_the_size"
+   ],
+   "expect_failed": [
+    "test_a_range_outside_the_file_is_a_416_with_the_size"
+   ]
+  },
+  {
+   "id": "GR3",
+   "what": "the slice is one byte too long",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "return _Part(f, end - start + 1)",
+     "new": "return _Part(f, end - start + 2)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_range.py::RangeTests::test_a_range_sends_exactly_its_bytes_and_not_one_more"
+   ],
+   "expect_failed": [
+    "test_a_range_sends_exactly_its_bytes_and_not_one_more"
+   ]
+  },
+  {
+   "id": "GR4",
+   "what": "a malformed range is taken for a range",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "re.fullmatch(r'bytes=(\\\\d*)-(\\\\d*)'",
+     "new": "re.match(r'bytes=(\\\\d*)-(\\\\d*)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_range.py::RangeTests::test_a_range_that_is_not_one_single_bytes_range_is_ignored_as_before"
+   ],
+   "expect_failed": [
+    "test_a_range_that_is_not_one_single_bytes_range_is_ignored_as_before"
+   ]
+  },
+  {
+   "id": "GR5",
+   "what": "the router drops the Range header",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_router.py",
+     "old": "if k.lower() not in _HOP_BY_HOP and k.lower() not in (HEADER.lower(), 'cookie')}",
+     "new": "if k.lower() not in _HOP_BY_HOP and k.lower() not in (HEADER.lower(), 'cookie', 'range')}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_range.py::RangeTests::test_the_router_carries_the_range_in_and_the_206_out"
+   ],
+   "expect_failed": [
+    "test_the_router_carries_the_range_in_and_the_206_out"
+   ]
+  },
+  {
+   "id": "GR6",
+   "what": "a range number of thousands of digits raises and drops the connection",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "min(int(t[:19]) if len(t) < 19 else 10 ** 18, 10 ** 18)",
+     "new": "int(t)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_range.py::RangeTests::test_a_range_number_of_thousands_of_digits_does_not_drop_the_connection"
+   ],
+   "expect_failed": [
+    "test_a_range_number_of_thousands_of_digits_does_not_drop_the_connection"
+   ]
+  }
+ ]
+}
