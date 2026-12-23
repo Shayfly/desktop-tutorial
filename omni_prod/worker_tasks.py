@@ -1663,7 +1663,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             agent_recorder.start(from_brief='Approved project brief' in (prompt or ''),
                                  **({'resume': {'checkpoint': build_checkpoint.label(recorded), 'stage': recorded['stage'],
                                                 'round': recorded.get('round'), 'written_at': recorded.get('written_at'),
-                                                'report_passed': recorded.get('report_passed')}}
+                                                'report_passed': recorded.get('report_passed'),
+                                                'repository_sha256': (recorded.get('snapshot') or {}).get('sha256')}}
                                     if recorded is not None else {}))
         plan_drives = bool(getattr(agent_recorder, 'enforce', False))
         if plan_drives:
@@ -1695,7 +1696,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             if not plan_drives:
                 start_agent_recorder()
             if hasattr(agent_recorder, 'bind'):     # plan-governed builds: plan limits + per-task charging
-                agent_recorder.bind(engine, gateway)
+                # the chain itself is wrapped after the last gate is installed (guard, below)
+                agent_recorder.bind(engine, gateway, guard=False)
             if getattr(agent_recorder, 'enforce', False):   # ...and the approved criteria are the test basis (G3)
                 install_approved_criteria(engine, {'acceptance_criteria': getattr(agent_recorder, 'acceptance_criteria', None)})
         round_snapshots: list[dict] = []
@@ -1780,6 +1782,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
             lambda messages: needs_customer_input(messages, build_prompt))
         install_build_rescue(engine, request)
+        if getattr(agent_recorder, 'enforce', False):
+            agent_recorder.guard(engine)           # outside every gate: the plan's verdict is the whole chain's
         install_repair_strategy(engine, request)    # V10 task 1: the owner's account by default (OMNI_REPAIR_STRATEGY)
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
@@ -2338,12 +2342,13 @@ def execute_live_build_job(build_id: str) -> None:
         return engine, gateway
 
     recorder = None
-    # a plan cannot drive a build that is not recorded: OMNI_PLAN_DRIVEN, when set, needs the recorder
-    if os.getenv('OMNI_AGENT_RECORDER', '1') != '0' or (os.getenv('OMNI_PLAN_DRIVEN') or 'off').strip().lower() != 'off':
+    plan_arguments = plan_recorder_arguments(_v28_pool, jobs, build_id)
+    # a plan cannot drive a build that is not recorded: the owner's plan-driven build has a recorder whatever this says
+    if os.getenv('OMNI_AGENT_RECORDER', '1') != '0' or plan_arguments.get('enforce'):
         # Wave A: a build approved with an execution plan records that plan's
         # DAG (pre-created tasks with real dependencies); others stay reactive.
         from .agent_os.recorder import recorder_for
-        recorder = recorder_for(_v28_pool, build_id, **plan_recorder_arguments(_v28_pool, jobs, build_id))
+        recorder = recorder_for(_v28_pool, build_id, **plan_arguments)
     from .job_repository import StaleWorker
     stale = False
     try:

@@ -618,8 +618,10 @@ class AutonomousProductEngine:
             self._checkpoint('spec', {'spec': spec})
         else:
             spec = resume.spec
+            if self.task_hook is not None:
+                self.task_hook.on_resumed(spec)
             self.resumed_from = {'stage': resume.stage, 'round': None if resume.stage in ('spec', 'code') else resume.round}
-        loop = resume.loop if resume is not None and resume.stage not in ('spec', 'code') else None
+        loop = resume.loop if resume is not None and resume.stage != 'spec' else None
         if loop is None:
             if resume is not None and resume.stage == 'code':
                 repo = dict(resume.repository)          # generated and paid for by the lost worker, not verified yet
@@ -959,6 +961,8 @@ class AutonomousProductEngine:
                 stop_reason = 'max_repair_rounds'
         if not report.passed:
             repo, report = best_repo, best_report
+        if self.task_hook is not None:
+            self.task_hook.on_kept(repo)
         # S4.2: the loop's result -- a worker that dies after this (gates, version, settlement) repeats no model call
         self._checkpoint('finished', payload())
         return AutonomousResult(                     # build()'s finally refreshes the taxonomy with this result

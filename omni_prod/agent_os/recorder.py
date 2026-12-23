@@ -226,7 +226,7 @@ class PlanAdmittedExecutor:
             report = ExecutionReport(False, self._recorder.code_failures, '')
         else:
             report = self._inner.execute(repository=repository, spec=spec)
-        self._recorder.on_report(report)
+        self._recorder.on_report(report)               # the whole chain's answer decides, every gate included
         return report
 
     def _gate_in_chain(self) -> bool:
@@ -269,6 +269,9 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.prepared = False
         self.artifacts: dict[str, str] = {}      # artifact name -> its sha256, fingerprint or id, as produced
         self.code_failures: tuple = ()           # what the code task's own check last failed on
+        self.guarded = False                     # the whole chain is wrapped: its report is the verdict, not a link's
+        self.finishing = False
+        self.accepted_version: str | None = None  # the last version the whole chain passed
         self.preflight_calls = 0
         self.engine_started = False              # materials (pictures and their check) are prepared before it
         self.rounds: list[dict] = []
@@ -297,13 +300,13 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.model_task_stage = {t['model_task']: t['stage'] for t in tasks.values() if t.get('model_task')}
 
     # -------------------------------------------------- plan-governed execution
-    def bind(self, engine, gateway) -> None:
+    def bind(self, engine, gateway, *, guard: bool = True) -> None:
         """Make the approved plan the source of the engine's limits and charge
         every model call to the plan task that made it."""
         if not self.enforce:
             return
-        if getattr(engine, 'executor', None) is not None and not isinstance(engine.executor, PlanAdmittedExecutor):
-            engine.executor = PlanAdmittedExecutor(engine.executor, self)
+        if guard:
+            self.guard(engine)
         getattr(engine, 'core', engine).task_hook = self
         if self.owner_limits:
             self.max_repair_rounds = int(getattr(getattr(engine, 'core', engine), 'max_repair_rounds', 0) or 0)
@@ -334,6 +337,14 @@ class PlanBoundRecorder(BuildAgentRecorder):
         any exception into 'reviewer unavailable') still fails the build."""
         if self.enforce and self.violation is not None:
             raise PlanViolation(self.violation)
+
+    def guard(self, engine) -> None:
+        """Admission and verdict around the engine's WHOLE verification chain. The worker calls this after its last gate is
+        installed: a gate added later would sit outside, and a version it refuses would be recorded as passed."""
+        core = getattr(engine, 'core', engine)
+        if self.enforce and getattr(core, 'executor', None) is not None and not isinstance(core.executor, PlanAdmittedExecutor):
+            core.executor = PlanAdmittedExecutor(core.executor, self)
+            self.guarded = True
 
     def _charge(self) -> None:
         """Charge new spend (metered, or the authorized worst case while unknown) to its plan task."""
@@ -386,6 +397,8 @@ class PlanBoundRecorder(BuildAgentRecorder):
 
     def stand_down(self, reason: str) -> None:
         """This build's route is not driven by the plan: it is recorded as on every build, and the evidence says why."""
+        if self.plan_error:                 # a bad flag value or an unreadable plan is an error on every route
+            self._violation(self.plan_error)
         _log.warning('plan does not drive %s: %s', self.subject_id, reason)
         self.enforce, self.not_driven = False, reason
 
@@ -397,7 +410,8 @@ class PlanBoundRecorder(BuildAgentRecorder):
             self.artifacts[c.produces] = output
         return {'inputs': {a: self.artifacts.get(a) for a in c.needs},
                 'output': {'artifact': c.produces, 'ref': self.artifacts.get(c.produces), **extra},
-                'verification': {'check': c.check, 'by': c.verifier, 'result': 'PASS' if passed else 'FAIL',
+                'verification': {'check': c.check, 'decided_by': 'platform code, not the agent that did the work',
+                                 'answers_for_it': c.verifier, 'result': 'PASS' if passed else 'FAIL',
                                  'detail': str(detail)[:300]}}
 
     def _note(self, tid: str | None, evidence: dict) -> None:
@@ -473,11 +487,28 @@ class PlanBoundRecorder(BuildAgentRecorder):
         if not self.enforce:
             return
         from ..failure_taxonomy import layer_of
-        failures = [str(getattr(f, 'acceptance_id', '') or '') for f in getattr(report, 'failures', None) or ()]
+        found = list(getattr(report, 'failures', None) or ())
+        failures = [str(getattr(f, 'acceptance_id', '') or '') for f in found]
+        passed = bool(getattr(report, 'passed', False))
         self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
-                            'passed': bool(getattr(report, 'passed', False)), 'failed_checks': sorted(set(failures))[:20],
+                            'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
+                            'passed': passed, 'failed_checks': sorted(set(failures))[:20],
                             'layers': sorted({layer_of(a) for a in failures})})
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
+        self._verdict(passed, (getattr(found[0], 'message', '') if found else '') or
+                      ('all checks passed' if passed else 'the chain failed and named no failure'))
+
+    def on_resumed(self, spec) -> None:
+        """A build that continues: the stored spec is held to the approved criteria again before anything more is paid for."""
+        from ..planning.contracts import spec_problems
+        problems = spec_problems(spec, self.acceptance_criteria)
+        if problems:
+            self._violation('the stored spec fails the architecture check: ' + '; '.join(problems))
+
+    def on_kept(self, repository: dict) -> None:
+        """The version the engine kept: what the release checks of this build were about (a failed build keeps its best)."""
+        from ..workspace import _checksum
+        self.artifacts['verified_repository'] = _checksum(repository)
 
     # A return after the product passed (the crew's design review): the plan's repair and verification tasks are already done,
     # so the work is two more durable tasks of the same agents, linked to them. The caller bounds how many there are.
@@ -502,6 +533,10 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 contract = 'unit_tests' if stage == 'check' else 'repair'
                 self._step(tid, 'SUCCEEDED' if passed else 'FAILED', self._checked(contract, passed, note))
         self.after = None
+        if passed:
+            self.accepted_version = self.artifacts.get('verified_repository')
+        elif self.accepted_version:
+            self.artifacts['verified_repository'] = self.accepted_version       # the refused revision is not what ships
 
     def _admit(self, stage: str) -> str:
         """The task of `stage` must be RUNNING, or move to RUNNING now (the runtime
@@ -612,24 +647,31 @@ class PlanBoundRecorder(BuildAgentRecorder):
         round left them -- REPAIRING after a failed round, SUCCEEDED after a passed one -- with the plan's repair count,
         so the plan admits the next repair round exactly as it would have."""
         old = self._safe(self.rt.last_superseded_run, self.subject_kind, self.subject_id)
-        old_tasks = {}
+        old_tasks, again = {}, {}
         for t in (self._safe(self.rt.tasks_until, old) or []) if old else []:
-            old_tasks[(t.get('evidence') or {}).get('plan_task')] = t
+            name = (t.get('evidence') or {}).get('plan_task')
+            if 'again_after' in (t.get('evidence') or {}):       # a return after the product passed: its cost, not its state
+                again[name] = again.get(name, Decimal('0')) + Decimal(str(t.get('cost_usd') or 0))
+            else:
+                old_tasks[name] = t
+        code_accepted = self._until_checkpoint(old_tasks, resume) if self.enforce else True
 
         def carried_from(tid):
             task = old_tasks.get(self.plan_task_of.get(tid))
             kept = {k: v for k, v in ((task or {}).get('evidence') or {}).items()
-                    if self.enforce and k in ('inputs', 'output', 'verification', 'rounds', 'returns')}
+                    if self.enforce and k in ('inputs', 'output', 'verification', 'preflight_repair_calls')}
             if (kept.get('output') or {}).get('ref'):
                 self.artifacts[kept['output']['artifact']] = kept['output']['ref']
-            self.rounds, self.returns = kept.get('rounds') or self.rounds, kept.get('returns') or self.returns
+            for k, held in (('rounds', self.rounds), ('returns', self.returns)):
+                if held and self.plan_task_of.get(tid) == self.plan_task_of.get(self.by_stage['unit_tests' if k == 'rounds' else 'repair']):
+                    kept[k] = held
             return task, {'carried_from': {'run': old, 'task': task['id'] if task else None},
                           'checkpoint': resume.get('checkpoint'), **kept}
 
         def carry_cost(tid, task):
-            if task and task.get('cost_usd'):
-                self._safe(self.rt.charge, tid, Decimal(str(task['cost_usd'])),
-                           evidence={'carried_cost_from_task': task['id']})
+            cost = Decimal(str((task or {}).get('cost_usd') or 0)) + again.get(self.plan_task_of.get(tid), Decimal('0'))
+            if task and cost:
+                self._safe(self.rt.charge, tid, cost, evidence={'carried_cost_from_task': task['id']})
 
         for stage in COVERED_STAGES.get(resume.get('stage'), ()):
             tid = self.by_stage.get(stage)
@@ -640,6 +682,10 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 carry_cost(tid, task)
                 if self.enforce and resume.get('stage') == 'code' and stage == 'codegen':
                     self._note(tid, evidence)        # paid for and kept; its free check runs again on the stored bytes
+                    continue
+                if stage == 'codegen' and not code_accepted:
+                    # the checkpoint holds a version the code task's own check refused: the task is still open
+                    self._move(tid, 'REPAIRING', {**evidence, 'last_failure': 'the stored version failed the consistency gate'})
                     continue
                 if self._move(tid, 'SUCCEEDED', evidence):
                     self.done[self.agent_of[tid]] = tid
@@ -654,7 +700,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 carry_cost(tid, carried_from(tid)[0])
         for stage, reached in (('unit_tests', True), ('repair', rounds >= 1)):
             tid = self.by_stage.get(stage)
-            if tid is None or not reached or not self._move(tid, 'RUNNING'):
+            if tid is None or not reached or not code_accepted or not self._move(tid, 'RUNNING'):
                 continue
             task, evidence = carried_from(tid)
             if passed:
@@ -663,6 +709,23 @@ class PlanBoundRecorder(BuildAgentRecorder):
             else:
                 self._move(tid, 'REPAIRING', {**evidence, 'round': rounds,
                                               'last_failure': f"round {rounds} failed ({resume.get('checkpoint')})"})
+
+    def _until_checkpoint(self, old_tasks: dict, resume: dict) -> bool:
+        """The lost worker may have gone past its last checkpoint. Its verification runs and returns are kept up to the
+        checkpoint's version only; answers whether the code task had passed its own check by then."""
+        def evidence(stage):
+            return (old_tasks.get(self.plan_task_of.get(self.by_stage[stage])) or {}).get('evidence') or {}
+        rounds, returns = evidence('unit_tests').get('rounds') or [], evidence('repair').get('returns') or []
+        at = max((i for i, r in enumerate(rounds) if r.get('repository') == resume.get('repository_sha256')), default=None)
+        self.returns = [r for r in returns if r.get('round', 0) <= int(resume.get('round') or 0)]
+        self.rounds = rounds if at is None else rounds[:at + 1]
+        if resume.get('stage') in ('round', 'finished') and resume.get('repository_sha256'):
+            self.artifacts['verified_repository'] = resume['repository_sha256']
+            if resume.get('report_passed'):
+                self.accepted_version = resume['repository_sha256']
+        if at is not None:
+            return bool(rounds[at].get('code_accepted'))
+        return (evidence('codegen').get('verification') or {}).get('result') != 'FAIL'
 
     def _stage_state(self, stage):
         tid = self.by_stage.get(stage)
@@ -747,32 +810,39 @@ class PlanBoundRecorder(BuildAgentRecorder):
                 self._violation(f'repair round {self.repair_rounds} exceeds the plan limit {self.max_repair_rounds}')
         self._admit(stage)
 
+    def _verdict(self, passed: bool, summary: str) -> None:
+        self.raise_if_violated()
+        self._charge()
+        if not self.in_verification:           # the code task's own check failed: no verification run was admitted
+            if passed:
+                self._violation('the chain passed a version its own code check refused')
+            return
+        self.in_verification = False
+        if self.after is not None:
+            self._close_after(passed, summary)
+            return
+        tid = self.by_stage.get('unit_tests')
+        if passed:
+            self.accepted_version = version = self.artifacts.get('verified_repository')
+            self._finish_stage('unit_tests', {'summary': summary[:300], 'tests_written_by': 'coding_agent',
+                                              **self._checked('unit_tests', True, summary, output=version)})
+            if self.repair_rounds and self._last_state(self.by_stage['repair']) == 'READY':
+                self._admit('repair')           # its patch made the code task pass its check
+            self._finish_stage('repair', {'note': 'checks pass after repair',
+                                          **self._checked('repair', True, summary, output=version)})
+        else:
+            self._move(tid, 'REPAIRING', {'last_failure': summary[:300]})
+            tid_r = self.by_stage.get('repair')
+            if self._last_state(tid_r) == 'RUNNING':     # next repair round re-admits explicitly
+                self._move(tid_r, 'REPAIRING', {'round': self.repair_rounds, 'last_failure': summary[:300]})
+
     def on_check(self, passed: bool, summary: str) -> None:
         if self.enforce:
-            self.raise_if_violated()
-            self._charge()
-            if not self.in_verification:           # the code task's own check failed: no verification run was admitted
-                if passed:
-                    self._violation('the chain passed a version its own code check refused')
-                return
-            self.in_verification = False
-            if self.after is not None:
-                self._close_after(passed, summary)
-                return
-            tid = self.by_stage.get('unit_tests')
-            if passed:
-                version = self.artifacts.get('verified_repository')
-                self._finish_stage('unit_tests', {'summary': summary[:300], 'tests_written_by': 'coding_agent',
-                                                  **self._checked('unit_tests', True, summary, output=version)})
-                if self.repair_rounds and self._last_state(self.by_stage['repair']) == 'READY':
-                    self._admit('repair')           # its patch made the code task pass its check
-                self._finish_stage('repair', {'note': 'checks pass after repair',
-                                              **self._checked('repair', True, summary, output=version)})
+            if self.guarded:                   # one link of the chain; gates installed after it have not answered yet
+                self.raise_if_violated()
+                self._charge()
             else:
-                self._move(tid, 'REPAIRING', {'last_failure': summary[:300]})
-                tid_r = self.by_stage.get('repair')
-                if self._last_state(tid_r) == 'RUNNING':     # next repair round re-admits explicitly
-                    self._move(tid_r, 'REPAIRING', {'round': self.repair_rounds, 'last_failure': summary[:300]})
+                self._verdict(passed, summary)
             return
         self._close('codegen', True, {'note': 'files produced and handed to verification'})
         tid = self._open('unit_tests')
@@ -793,6 +863,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         qr = ev.get('quality_report') or {}
         checks = {c.get('check'): c.get('status') for c in qr.get('checks') or []}
         ready = status == 'ready'
+        self.finishing = True
         if self.enforce:
             self._safe(self._charge)
             self._safe(self._close_after, False, 'the return changed nothing that was verified')
@@ -857,8 +928,13 @@ class PlanBoundRecorder(BuildAgentRecorder):
     def _last_state(self, tid):
         try:
             st = self.rt.get(tid)['state']
-        except Exception:
-            return None
+        except Exception as exc:
+            if not self.enforce or self.finishing or tid is None:
+                return None
+            try:
+                st = self.rt.get(tid)['state']             # one lost connection does not end a build
+            except Exception:
+                self._violation(f'the state of {self.plan_task_of.get(tid)} could not be read: {type(exc).__name__}')
         self.state[tid] = st
         return st
 

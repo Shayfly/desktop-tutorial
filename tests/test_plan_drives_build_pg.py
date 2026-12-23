@@ -74,12 +74,16 @@ class Live(unittest.TestCase):
         build_id = H.create_build(self.db.pool, account=account, execution_plan=plan)
         self.model.reset()
         worker_env = {**H.worker_env(), **env, **({'OMNI_PLAN_DRIVEN': flag} if flag is not None else {})}
+        return self.read(build_id, self.work(build_id, worker_env, capability_stage))
+
+    def work(self, build_id: str, env: dict | None = None, capability_stage=None) -> str:
         args = SimpleNamespace(database_url=self.db.url, build_id=build_id, model_url=self.model.url, store=self.store,
                                kill_on_version=None, marker=None, capability_stage=capability_stage)
         said = io.StringIO()
-        with mock.patch.dict(os.environ, worker_env, clear=True), contextlib.redirect_stdout(said):
+        with mock.patch.dict(os.environ, env or {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner'}, clear=True), \
+                contextlib.redirect_stdout(said):
             H.worker(args)
-        return self.read(build_id, said.getvalue())
+        return said.getvalue()
 
     def read(self, build_id: str, said: str = '') -> dict:
         row = self.db.one('SELECT status, error_code, error_message, repair_rounds, evidence_json FROM build_jobs WHERE id=%s',
@@ -107,7 +111,7 @@ class ThePlanDrives(Live):
         for name in ('T01', 'T02', 'T03', 'T04', 'T05', 'T06'):
             check = t[name]['evidence']['verification']
             self.assertEqual(check['result'], 'PASS', name)
-            self.assertNotEqual(check['by'], t[name]['agent'], name)          # the author is never the verifier
+            self.assertNotEqual(check['answers_for_it'], t[name]['agent'], name)     # the author is never the verifier
             self.assertTrue(t[name]['evidence']['output']['ref'], name)
         # an input is the very output of the task before it
         self.assertEqual(t['T04']['evidence']['inputs']['product_spec'], t['T03']['evidence']['output']['ref'])
@@ -157,6 +161,36 @@ class ThePlanDrives(Live):
         self.assertEqual(run['tasks']['T04']['evidence']['preflight_repair_calls'], 1)
         self.assertNotIn('returns', run['tasks']['T06']['evidence'])
 
+    def with_a_marker(self, refused: int):
+        """The sandbox passes every version; the asset-marker gate, installed outside it, refuses the first `refused`."""
+        real, written = H.answer, []
+
+        def answer(role, user):
+            if role not in ('generator', 'repair'):
+                return real(role, user)
+            written.append(role)
+            n = len(written)
+            mark = '<img src="148ai-asset://generated-image-9" alt="x">' if n <= refused else ''
+            return {'files': [{'path': 'app.py', 'content': f'VERSION = 3\n# {n}\n'},
+                              {'path': 'static/index.html', 'content': f'<html><body><h1>Shop</h1>{mark}{n}</body></html>'}]}
+        with mock.patch.object(H, 'answer', answer):
+            return self.build()
+
+    def test_a_version_an_outer_gate_refuses_is_not_a_passed_verification(self):
+        run = self.with_a_marker(1)
+        self.assertEqual((run['status'], run['rounds']), ('ready', 1), run['error'] or run['said'])
+        t = run['tasks']
+        self.assertEqual([r['passed'] for r in t['T05']['evidence']['rounds']], [False, True])
+        self.assertEqual((t['T05']['state'], t['T06']['state']), ('SUCCEEDED', 'SUCCEEDED'))
+        self.assertGreater(t['T06']['cost'], 0)
+        self.assertNotIn('returned_by', t['T06']['evidence'])
+        never = self.with_a_marker(99)
+        self.assertEqual(never['status'], 'failed')
+        t = never['tasks']
+        self.assertEqual((t['T05']['state'], t['T06']['state']), ('FAILED', 'FAILED'))
+        self.assertNotIn('verification', t['T05']['evidence'])
+        self.assertEqual([t[k]['verified_by'] for k in ('T03', 'T04', 'T05', 'T06')], [None] * 4)    # the gate never decided
+
     def test_a_spec_that_loses_an_approved_criterion_stops_before_code_is_paid_for(self):
         from omni_prod import worker_tasks as W
         with mock.patch.object(W, 'merge_approved_criteria', lambda spec, criteria: spec):
@@ -194,6 +228,13 @@ class ThePlanDrives(Live):
                 self.assertEqual((run['status'], run['error_code'], run['calls']), ('failed', 'plan_violation', {}))
                 self.assertIn(f"OMNI_PLAN_DRIVEN must be 'off' or 'owner', not {value!r}", run['error'])
 
+    def test_a_bad_value_is_an_error_on_a_route_the_plan_does_not_drive_too(self):
+        from omni_prod import site_content
+        with mock.patch.object(site_content, 'on_route', return_value=True):
+            for account in (OWNER_ACCOUNT_ID, f'usr_{uuid.uuid4().hex[:12]}'):
+                run = self.build(flag='ownr', account=account)
+                self.assertEqual((run['status'], run['error_code'], run['calls']), ('failed', 'plan_violation', {}))
+
     def test_a_route_the_plan_does_not_drive_is_built_as_before_and_says_so(self):
         from omni_prod import site_content
         with mock.patch.object(site_content, 'on_route', return_value=True):
@@ -208,7 +249,7 @@ class ThePlanDrives(Live):
 
 class OffIsMain(Live):
     def test_off_unset_and_another_account_leave_the_build_as_it_was(self):
-        """Nothing of the plan runs: no hook on the engine, no code checkpoint, no new evidence, the same model requests."""
+        """Nothing of the plan runs: no hook on the engine, no code checkpoint, no new evidence, as many model calls."""
         from omni_prod.autonomous_core import AutonomousProductEngine
         from omni_prod.build_checkpoint import CheckpointWriter
         hooks, stages = [], []
@@ -287,6 +328,42 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
         self.assertEqual([r['passed'] for r in run['tasks']['T05']['evidence']['rounds']][-1], True)
 
 
+    def test_a_worker_lost_while_refused_code_was_being_repaired_leaves_the_code_task_open(self):
+        """The checkpoint holds code its own check refused. The task stays open, and what passes at the end is the patch."""
+        real = H.answer
+
+        class Lost(BaseException):
+            pass
+
+        def first(role, user):
+            if role == 'generator':
+                return {'files': [{'path': 'app.py', 'content': MISSING}, {'path': 'helpers.py', 'content': 'other = 1\n'}]}
+            return real(role, user)
+        from omni_prod.autonomous_core import AutonomousProductEngine
+
+        def die(engine, repo, failures):
+            raise Lost()
+        plan = {**binding(), 'acceptance_criteria': APPROVED}
+        build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=plan)
+        from omni_prod.agent_os.recorder import PlanBoundRecorder
+        with mock.patch.object(H, 'answer', first), mock.patch.object(AutonomousProductEngine, '_repair_summary', die), \
+                mock.patch.object(PlanBoundRecorder, 'finish', lambda *a, **k: None), self.assertRaises(Lost):
+            self.work(build_id)
+        self.assertEqual(self.db.one("SELECT evidence_json->'checkpoint'->>'stage' FROM build_jobs WHERE id=%s", build_id)[0], 'round')
+        self.assertEqual(janitor(self.db.pool)[0]['resumed'], [build_id])
+
+        def patch(role, user):
+            return {'files': [{'path': 'app.py', 'content': 'VERSION = 3\n'}]} if role == 'repair' else real(role, user)
+        self.model.reset()
+        with mock.patch.object(H, 'answer', patch):
+            self.work(build_id)
+        run = self.read(build_id)
+        self.assertEqual((run['status'], run['calls']), ('ready', {'repair': 1}), run['error'])
+        code = run['tasks']['T04']
+        self.assertEqual((code['state'], code['evidence']['verification']['result']), ('SUCCEEDED', 'PASS'))
+        self.assertIn('carried_from', code['evidence'])
+
+
 @unittest.skipUnless(DATABASE_URL, 'BLOCKED: M4D2_DATABASE_URL (real PostgreSQL) not configured')
 class TheRecorder(unittest.TestCase):
     def setUp(self):
@@ -321,7 +398,7 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual(len(done), 14)                                # all but the repair nobody needed
         for r in done:
             with self.subTest(r['task']):
-                self.assertEqual(r['verified_by_agent'], r['verification']['by'])
+                self.assertEqual(r['verified_by_agent'], r['verification']['answers_for_it'])
                 self.assertNotEqual(r['verified_by_agent'], r['agent'])
 
     def test_the_design_review_after_the_product_passed_may_return_it_and_both_returns_are_tasks(self):
@@ -336,6 +413,51 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual(again, [('repair', 'repair_agent', 'SUCCEEDED', 'T15'), ('unit_tests', 'qa_agent', 'SUCCEEDED', 'T15'),
                                  ('repair', 'repair_agent', 'FAILED', 'T15'), ('unit_tests', 'qa_agent', 'FAILED', 'T15')])
         self.assertIsNone(rec.violation)
+
+    def test_a_refused_revision_is_not_the_version_the_evidence_is_about(self):
+        from omni_prod.workspace import _checksum
+        rec = self.passed()
+        rec.on_model('review')
+        rec.on_model('repair')
+        rec.on_check_start({'app.py': 'VERSION = 99\n'})
+        rec.on_check(False, 'the revision failed')
+        refs = {r['stage']: r['output']['ref'] for r in self.finished(rec) if r['state'] == 'SUCCEEDED' and 'again_after' not in r}
+        self.assertEqual({refs[s] for s in ('unit_tests', 'preview', 'behavior', 'browser', 'quality_gate', 'release')},
+                         {_checksum(CODE)})
+
+    def test_a_restart_keeps_the_cost_of_a_return_after_the_product_passed(self):
+        rec = self.passed()
+        rec.on_model('review')
+        rec.on_model('repair')
+        rec.rt.charge(rec.after['repair'], Decimal('0.004'))
+        rec.on_check_start(CODE)
+        rec.on_check(True, 'ok')
+        from omni_prod.agent_os.recorder import recorder_for
+        from omni_prod.workspace import _checksum
+        again = recorder_for(self.pool, rec.subject_id, binding(), enforce=True)
+        again.reservation = BOUND
+        again.start(from_brief=True, resume={'stage': 'finished', 'round': 0, 'report_passed': True, 'checkpoint': 'x',
+                                             'repository_sha256': _checksum(CODE)})
+        rows = {(r['evidence'] or {}).get('plan_task'): r for r in again.rt.tasks(again.run_id)}
+        self.assertEqual(Decimal(str(rows['T05']['cost_usd'])) + Decimal(str(rows['T06']['cost_usd'])), Decimal('0.004'))
+        self.assertEqual((rows['T04']['state'], rows['T05']['state']), ('SUCCEEDED', 'SUCCEEDED'))
+
+    def test_one_lost_connection_does_not_end_the_build_and_a_dead_one_is_named(self):
+        from omni_prod.agent_os.recorder import PlanViolation
+        rec = self.recorder()
+        write_code(rec)
+        real, left = rec.rt.get, [1]
+
+        def get(tid):
+            if left[0]:
+                left[0] -= 1
+                raise OSError('connection reset')
+            return real(tid)
+        with mock.patch.object(rec.rt, 'get', get):
+            self.assertIs(rec.on_check_start(CODE), True)
+            left[0] = 99
+            with self.assertRaisesRegex(PlanViolation, 'could not be read: OSError'):
+                rec.on_check_start(CODE)
 
     def test_pictures_may_be_looked_at_before_the_engine_starts_and_code_nobody_verified_may_not(self):
         from omni_prod.agent_os.recorder import PlanViolation

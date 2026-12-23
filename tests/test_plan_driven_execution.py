@@ -358,8 +358,8 @@ class WiringTests(unittest.TestCase):
         src = inspect.getsource(W)
         self.assertIn('plan_recorder_arguments(_v28_pool, jobs, build_id)', src)
         body = inspect.getsource(W._run_live_build_job)
-        self.assertLess(body.index('start_agent_recorder()'), body.index('agent_recorder.bind(engine, gateway)'))
-        self.assertLess(body.index('agent_recorder.bind(engine, gateway)'), body.index('engine.build(build_prompt)'))
+        self.assertLess(body.index('start_agent_recorder()'), body.index('agent_recorder.bind(engine, gateway, guard=False)'))
+        self.assertLess(body.index('agent_recorder.bind(engine, gateway, guard=False)'), body.index('engine.build(build_prompt)'))
         self.assertLess(body.index('engine.build(build_prompt)'), body.index('agent_recorder.raise_if_violated()'))
 
 

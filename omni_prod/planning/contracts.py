@@ -22,7 +22,7 @@ class StageContract:
     needs: tuple[str, ...]      # artifacts an earlier task (a dependency, direct or not) must produce
     produces: str
     check: str                  # what decides that the task is done
-    verifier: str               # the agent that answers for the check
+    verifier: str               # the agent that answers for the check (platform code decides it); linked only once it ran
     model_task: str | None = None
 
 
