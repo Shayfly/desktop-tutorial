@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import sys
+import time
 
 import pytest
 
@@ -21,9 +22,13 @@ WORKER_ENV = {'OMNI_MODEL_CATALOG_JSON': CATALOG, 'OMNI_ZERO_COST_MODE': '0', 'O
 
 class Job:
     def __init__(self, status, value):
-        self.status, self.value, self.deleted = status, value, False
+        self.status, self.value, self.deleted, self.reads, self.id = status, value, False, 0, 'job-1'
 
     def get_status(self):
+        self.reads += 1
+        if self.status == 'expired':
+            from rq.exceptions import InvalidJobOperation
+            raise InvalidJobOperation('no status')
         return self.status
 
     def return_value(self, refresh=False):
@@ -35,8 +40,10 @@ class Job:
 
 class Queue:
     """Stands for the RQ queue: the job runs at enqueue, under the worker's environment, which is taken away again after it."""
-    def __init__(self, monkeypatch, *, env=WORKER_ENV, runs=True, broken=False):
+    def __init__(self, monkeypatch, *, env=WORKER_ENV, runs=True, broken=False, unrun='queued'):
         self.mp, self.env, self.runs, self.broken, self.sent, self.jobs, self.names = monkeypatch, env, runs, broken, [], [], []
+        self.unrun, self.results_deleted = unrun, []
+        monkeypatch.setattr('rq.results.Result.delete_all', lambda job: self.results_deleted.append(job.id))
 
     def __call__(self, redis_url, queue_name):
         self.names.append(queue_name)
@@ -46,7 +53,7 @@ class Queue:
         if self.broken:
             raise ConnectionError('redis is down')
         self.sent.append((func, args, options))
-        job = Job('queued', None)
+        job = Job(self.unrun, None)
         if self.runs:
             import importlib
             module, name = func.rsplit('.', 1)
@@ -82,12 +89,13 @@ def test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_go
     assert 'a smiling child holding a red kite' in json.dumps(t.bodies[0])
     (func, args, options), = queue.sent
     assert func == 'omni_prod.hero_translation.rq_translate' and queue.names == ['omni-intake']
-    assert [type(a) for a in args] == [str, str, int] and PHOTO[0] not in [str(a).encode() for a in args]
+    assert [type(a) for a in args] == [str, str, int, float] and PHOTO[0] not in [str(a).encode() for a in args]
     import base64
     assert all(base64.b64encode(PHOTO[0]).decode() not in str(a) for a in args)
     assert options['description'] == 'hero preview translation'         # RQ logs the description, and by default it holds the arguments
-    assert options['ttl'] == 30 and options['result_ttl'] == 120 and options['failure_ttl'] == 120
-    assert queue.jobs[0].deleted
+    assert options['ttl'] == 40 and options['result_ttl'] == 120 and options['failure_ttl'] == 120
+    assert queue.jobs[0].deleted and queue.results_deleted == ['job-1'] and queue.jobs[0].reads == 1
+    assert 0 < args[3] - time.time() <= 28                             # the worker stops before the site does
 
 
 def test_a_request_in_english_and_a_kept_hero_ask_the_worker_for_nothing(monkeypatch):
@@ -97,11 +105,12 @@ def test_a_request_in_english_and_a_kept_hero_ask_the_worker_for_nothing(monkeyp
 
 
 @pytest.mark.parametrize('case,said', [('late', 'no answer from the worker within 30 s'), ('down', 'the worker queue failed: ConnectionError'),
-                                       ('off', 'intake model disabled on the worker'), ('refused', 'model refused')],
-                         ids=['late', 'down', 'off', 'refused'])
+                                       ('off', 'intake model disabled on the worker'), ('refused', 'model refused'), ('expired', 'no answer from the worker within 30 s')],
+                         ids=['late', 'down', 'off', 'refused', 'expired'])
 def test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_asked(monkeypatch, caplog, case, said):
     from omni_prod import hero_translation as HT
-    options = {'late': {'runs': False}, 'down': {'broken': True}, 'off': {'env': {**WORKER_ENV, 'OMNI_INTAKE_MODEL': '0'}}, 'refused': {}}[case]
+    options = {'late': {'runs': False}, 'down': {'broken': True}, 'off': {'env': {**WORKER_ENV, 'OMNI_INTAKE_MODEL': '0'}}, 'refused': {},
+               'expired': {'runs': False, 'unrun': 'expired'}}[case]
     client, store, t, queue, calls = _site(monkeypatch, mode='refusal' if case == 'refused' else 'ok', **options)
     now = [0.0]
     real = HT.worker_translator
@@ -114,3 +123,38 @@ def test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_
     assert all(HEBREW['description'] not in rec.getMessage() for rec in caplog.records)
     if case == 'late':
         assert queue.jobs[0].deleted and now[0] < 31            # the wait ended, and the job does not stay in the queue
+
+
+def _job(monkeypatch, transport, *, deadline):
+    """The job alone, on the worker's environment, with the real router over `transport`."""
+    from omni_prod import hero_translation as HT
+    from omni_prod import investor_app as IA
+    monkeypatch.setattr(IA, '_routed_gateway', _REAL)
+    for k, v in WORKER_ENV.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr('urllib.request.urlopen', transport)
+    return HT.rq_translate(HEBREW['description'], '', 500, deadline)
+
+
+def test_a_slow_provider_is_not_followed_by_a_second_paid_route_after_the_site_stopped_waiting(monkeypatch):
+    now, asked = [1000.0], []
+    monkeypatch.setattr('omni_prod.hero_translation.time.time', lambda: now[0])
+
+    def hangs(req, timeout=None):
+        asked.append(timeout)
+        now[0] += timeout                                                # the socket gives up exactly at its timeout
+        raise TimeoutError('timed out')
+    out = _job(monkeypatch, hangs, deadline=1028.0)
+    assert out['ok'] is False and asked == [28.0]
+
+
+def test_an_answer_that_comes_too_late_is_not_stored(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr('omni_prod.hero_translation.time.time', lambda: now[0])
+    good = _transport('ok', [])
+
+    def slow(req, timeout=None):
+        now[0] += 100
+        return good(req, timeout)
+    out = _job(monkeypatch, slow, deadline=1028.0)
+    assert out == {'ok': False, 'details': ['the translation came after the site stopped waiting']}

@@ -43,4 +43,4 @@ def test_the_translation_crosses_a_real_queue_and_leaves_nothing_in_redis(monkey
     r = client.post(URL, json=HEBREW)
     assert r.status_code == 200, r.text
     assert len(ran) == 1 and len(calls) == 1 and len(t.bodies) == 1
-    assert not conn.exists(f'rq:job:{ran[0]}')                          # the customer's words do not stay in Redis
+    assert conn.keys(f'rq:*{ran[0]}*') == []                            # neither the job nor its result: the customer's words do not stay in Redis

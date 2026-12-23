@@ -44,8 +44,8 @@
    "mutations": [
     {
      "file": "omni_prod/hero_translation.py",
-     "old": "            job.delete()\n",
-     "new": "            pass\n"
+     "old": "                job.delete()\n",
+     "new": "                pass\n"
     }
    ],
    "targets": [
@@ -70,6 +70,74 @@
    ],
    "expect_failed": [
     "test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_asked[off]"
+   ]
+  },
+  {
+   "id": "HW5",
+   "what": "the stored result, with the text in English, stays in Redis",
+   "mutations": [
+    {
+     "file": "omni_prod/hero_translation.py",
+     "old": "Result.delete_all(job)                                   #",
+     "new": "None                                                     #"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_goes_to_the_worker"
+   ],
+   "expect_failed": [
+    "test_the_hero_is_made_on_a_host_without_a_model_catalog_and_only_the_text_goes_to_the_worker"
+   ]
+  },
+  {
+   "id": "HW6",
+   "what": "a route is asked after the site stopped waiting, with its full timeout",
+   "mutations": [
+    {
+     "file": "omni_prod/hero_translation.py",
+     "old": "gateway_translator(_bounded(_routed_gateway(), deadline),",
+     "new": "gateway_translator(_routed_gateway(),"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_a_slow_provider_is_not_followed_by_a_second_paid_route_after_the_site_stopped_waiting"
+   ],
+   "expect_failed": [
+    "test_a_slow_provider_is_not_followed_by_a_second_paid_route_after_the_site_stopped_waiting"
+   ]
+  },
+  {
+   "id": "HW7",
+   "what": "an answer nobody reads is stored with the text in it",
+   "mutations": [
+    {
+     "file": "omni_prod/hero_translation.py",
+     "old": "if time.time() >= deadline:",
+     "new": "if time.time() < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_an_answer_that_comes_too_late_is_not_stored"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_comes_too_late_is_not_stored"
+   ]
+  },
+  {
+   "id": "HW8",
+   "what": "a job that expired unrun is logged as a broken queue",
+   "mutations": [
+    {
+     "file": "omni_prod/hero_translation.py",
+     "old": "except (InvalidJobOperation, NoSuchJobError):",
+     "new": "except NoSuchJobError:"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_worker.py::test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_asked"
+   ],
+   "expect_failed": [
+    "test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_asked[expired]"
    ]
   }
  ]
