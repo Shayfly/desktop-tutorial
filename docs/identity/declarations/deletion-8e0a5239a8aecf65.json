@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "ea80f534b9e71c8553807abd3a1b751c1334898bf82dbb5702c7514861272719",
+ "reason": "two lines of the hero preview endpoint are rewritten: the translator it passes to the preview is now chosen by _hero_translator (the worker, which has the model catalog; this host has none), so the import of gateway_translator moves into that function. Nothing is removed from the behaviour: with no worker route the same gateway_translator call runs",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waiting for the owner"
+}
