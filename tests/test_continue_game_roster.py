@@ -9,6 +9,8 @@ import pytest
 from omni_prod import game_motion as GM
 from omni_prod import game_roster as R
 from omni_prod.game_free import builder as B
+from omni_prod.game_kit.builder import resume_request
+from tests import test_continue_collects_paid_videos as TC
 from tests.test_continue_game_video import Game, videos
 from tests.test_game_free_sprites import Gateway
 from tests.test_game_roster import FIGHT_GAME, FIGHT_SPRITES, OK, REQUEST, ROLES, SPRITES, fight_answer, late, lines_of, png, refuse, worst_cut
@@ -160,3 +162,18 @@ def test_a_first_answer_that_was_refused_leaves_the_question_open(game):
     assert first.rejection and first.fight_choice is None
     fixed = game.go_on(second, files)
     assert on_page(fixed)[0] == ROLES and second.fight_choice['roster'] is True
+
+
+def test_a_finished_fight_that_continues_gets_the_paid_strike_and_the_line_to_the_customer_goes(game, monkeypatch):
+    """#939: a build that continues a finished game collects what was paid for and was not back. No round of the roster is bought, and what the customer reads is counted again."""
+    monkeypatch.setattr(TC, 'REQUEST', REQUEST)
+    monkeypatch.setattr(TC, 'answer', fight_answer)
+    monkeypatch.setattr(TC, 'STAGES', fight_answer()['backgrounds'])
+    chain = TC.Chain(game, late=(':fighter-3-strike-a',))
+    assert on_page(chain.first.repository)[1]['fighter-3'] == set(R.CORE) - {'strike-a'} and chain.paid == CLIPS
+    before = game.state('look')
+    B.restore_state(before, chain.first.repository)
+    assert lines_of(before) == ['One movement of a character is missing from the game.']
+    result = chain.second(before=lambda engine, _play: resume_request(engine, REQUEST))          # as the worker does before the engine runs: without the words the game is not known as a fight
+    assert chain.said['status'] == 'collected' and len(chain.said['received']) == 1, chain.said
+    assert on_page(result.repository) == (ROLES, {r: set(R.CORE) for r in ROLES}) and 'customer_lines' not in chain.now.executor._stages[0].last_behavior

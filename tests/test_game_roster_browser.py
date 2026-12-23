@@ -225,6 +225,17 @@ class TheChoosingScreen(unittest.TestCase):
             self.assertEqual((sorted(now['held']), now['strips'], now['screen']['match']['number']), (['fighter-2', 'fighter-8'], 14, 2))         # the beaten one gave his strips back
             self.assertEqual(errors, [])
 
+    def test_a_name_that_is_too_long_is_cut_on_its_card_and_the_game_runs(self):
+        rows = [{'role': r, 'name': n} for r, n in zip(ROLES, ['The Iron Monk of the North', 'fourteen chars'] + NAMES[2:])]
+        with opened(page_of(code(rows, easy=True))) as (pg, errors, asked):
+            pg.click('#screen-btn')
+            until(pg, 'choose')
+            press(pg, 'ArrowRight')
+            press(pg, 'Space')
+            until(pg, 'fight')
+            m = state(pg)['screen']['match']
+            self.assertEqual((m['playerName'], m['rivalName'], errors), ('fourteen chars', 'The Iron Monk\u2026', []))
+
     def test_a_finger_on_a_phone_picks_a_card_and_the_button_starts(self):
         with opened(page_of(code(easy=True)), size=(390, 844), phone=True) as (pg, errors, asked):
             pg.tap('#screen-btn')

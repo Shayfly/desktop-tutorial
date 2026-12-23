@@ -12,14 +12,16 @@
     en: { choose: 'Choose your fighter', fight: 'Fight!', versus: 'VS', match: 'Fight', champion: 'The champion', loading: 'Loading' } };
   var VERSUS_SECONDS = 2, LOAD_WAIT_SECONDS = 8, NAME_MAX = 14;
 
+  function short(name) { var c = Array.from(name); return c.length <= NAME_MAX ? name : c.slice(0, NAME_MAX - 1).join('').trim() + '\u2026'; }          // a long name is cut on its card; it does not stop the game
+
   // k: what the kit lends (studio.js): { all: the roles of the art's roster, gone: the fighters whose picture did not come, fail, want(role, motions or null), ready(role), frozen(), picture(role), stages, quiet(fn) }
   function make(g, k, list, o) {
     if (!Array.isArray(list) || list.length < 2) k.fail('g.roster(list, {onFight}): list is every fighter of the game, [{role, name}, ...]');
     var seen = {};
     var men = list.map(function (f) {
-      if (!f || typeof f.role !== 'string' || typeof f.name !== 'string' || !f.name.trim() || f.name.trim().length > NAME_MAX) k.fail('g.roster: a fighter is {role, name}, the name 1 to ' + NAME_MAX + ' characters');
+      if (!f || typeof f.role !== 'string' || typeof f.name !== 'string' || !f.name.trim()) k.fail('g.roster: a fighter is {role, name}, the name 1 to ' + NAME_MAX + ' characters');
       if (seen[f.role]) k.fail('g.roster names the fighter ' + f.role + ' twice');
-      seen[f.role] = 1; return { role: f.role, name: f.name.trim() }; });
+      seen[f.role] = 1; return { role: f.role, name: short(f.name.trim()) }; });
     var missing = k.all.filter(function (r) { return !seen[r]; }), strange = men.filter(function (f) { return k.all.indexOf(f.role) < 0 && k.gone.indexOf(f.role) < 0; }).map(function (f) { return f.role; });
     if (missing.length) k.fail('g.roster: every fighter of the game is on the choosing screen; missing: ' + missing.join(', '));
     if (strange.length) k.fail('g.roster: no such fighter: ' + strange.join(', '));

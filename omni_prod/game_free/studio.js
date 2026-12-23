@@ -343,7 +343,6 @@
         walkFrame(pm[0], x, y, o, 'still'); var pb = poseBody(pm[0], role);
         if (pb) { im.bbox = pb.box; try { return window.StudioArt.sprite(c, im, x, y, h * pb.k, o); } finally { delete im.bbox; } } }
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
-      if (ROSTER && role === 'hero' && g.hero()) return window.StudioArt.sprite(c, g.hero(), x, y, h, o);      // the cartoon of the customer's photo is a fighter: its picture is g.hero()
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
       if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
     // the hero's pose series (game_studio_art kind 'pose'): the role to draw for a state. idle is the base role itself; walk alternates <base>-walk-a / -walk-b by t (8 steps a second);

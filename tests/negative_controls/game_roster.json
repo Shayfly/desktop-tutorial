@@ -552,8 +552,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      if (ROSTER && role === 'hero' && g.hero())",
-     "new": "      if (false && role === 'hero' && g.hero())"
+     "old": "if (!im && role === 'hero' && !spriteImgs.hero && heroImg) {",
+     "new": "if (false && role === 'hero' && !spriteImgs.hero && heroImg) {"
     }
    ],
    "targets": [
@@ -1805,8 +1805,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=sprites)",
-     "new": "GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=sprites)"
+     "old": "GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=sprites, progress=state.progress, time_left=state.time_left)",
+     "new": "GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=sprites, progress=state.progress, time_left=state.time_left)"
     }
    ],
    "targets": [
@@ -1822,8 +1822,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=waiting)",
-     "new": "GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=waiting)"
+     "old": "GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=waiting, progress=state.progress, time_left=state.time_left)",
+     "new": "GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=waiting, progress=state.progress, time_left=state.time_left)"
     }
    ],
    "targets": [
@@ -1831,6 +1831,43 @@
    ],
    "expect_failed": [
     "test_a_late_fighter_that_was_paid_for_is_read_back_by_the_second_try"
+   ]
+  },
+  {
+   "id": "GR104",
+   "what": "a long brief stops the build of a fighting game before its first picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "store=None, key='', room=GAME_ENGLISH_CHARS)",
+     "new": "store=None, key='')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_long_hebrew_brief_is_a_whole_fighting_game_and_every_request_opens_with_its_shortened_line"
+   ],
+   "expect_failed": [
+    "test_a_long_hebrew_brief_is_a_whole_fighting_game_and_every_request_opens_with_its_shortened_line"
+   ]
+  },
+  {
+   "id": "GR105",
+   "what": "a name that is too long stops the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "name: short(f.name.trim()) }; });",
+     "new": "name: f.name.trim().length > NAME_MAX ? k.fail('g.roster: the name') : f.name.trim() }; });"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheChoosingScreen::test_a_name_that_is_too_long_is_cut_on_its_card_and_the_game_runs"
+   ],
+   "expect_failed": [
+    "test_a_name_that_is_too_long_is_cut_on_its_card_and_the_game_runs"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

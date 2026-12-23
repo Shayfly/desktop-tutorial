@@ -274,6 +274,7 @@ def png(kind='PNG'):
     return out.getvalue()
 
 
+ENGLISH, provider_of = 'a fighting game', provider          # what the translation of a Hebrew request answers
 FIGHT_GAME = GAME.replace('pilot', 'fighter-1').replace('init: function (g) {', "init: function (g) { g.state.roster = g.roster([" + ', '.join(f"{{role: '{r}', name: 'F{n}'}}" for n, r in enumerate(ROLES)) + "], {onFight: function (m) {}});", 1)
 FIGHT_SPRITES = [{'role': r, 'kind': 'hero', 'look': look} for r, look in LOOKS.items()]
 
@@ -288,7 +289,7 @@ def build(monkeypatch, answers, request=REQUEST, video='studio', fake=None):
     fake = FakeVideo() if fake is None else fake
     monkeypatch.setattr(GM, 'make_clip', fake)
     worst_cut(monkeypatch, strip=png('WEBP'), loop_mp4=OK)
-    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(Transport()), lambda x: x if x.isascii() else 'a fighting game', video=video), owner=True)
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(Transport()), lambda x: x if x.isascii() else ENGLISH, video=video), owner=True)
     s.request = request
     gw = Gateway(answers)
     return s, gw, {f.path: f.content for f in B.FreeGenerator(gw, s).generate(None)}, fake
@@ -501,6 +502,26 @@ def test_a_trivia_game_about_a_fighting_game_is_built_after_one_call(monkeypatch
     assert len(gw.calls) == 1 and assemble.ROSTER_BLOCK not in files['index.html']
 
 
+LONG_BRIEF = 'משחק מכות דו ממדי ברחובות העיר, כמו מורטל קומבט, עם 8 לוחמים ובחירה של איזה לוחם אני רוצה. ' + ' '.join(f'זירה מספר {n} היא שוק בשקיעה, עם דוכנים, אורות ואנשים שמביטים בקרב מהצד.' for n in range(20))
+LONG_ENGLISH = 'A 2D street fighting game with eight fighters. ' + 'It goes through a neon street, a market at sunset and a roof above the city. ' * 30
+
+
+def test_a_long_hebrew_brief_is_a_whole_fighting_game_and_every_request_opens_with_its_shortened_line(monkeypatch):
+    """Production 2026-12-23: two real builds of the owner stopped before the first picture, because the English line of a long brief passed 400 characters. The whole road of a roster, on such a brief."""
+    assert len(LONG_BRIEF) > 1200 and len(LONG_ENGLISH) > GA.GAME_ENGLISH_CHARS == 1500 and R.is_fight(LONG_BRIEF) and R.fighters_asked(LONG_BRIEF) == 8
+    looks = [dict(x, look='A tall fighter in a red coat. ' + 'He has a scar, a wide belt and heavy boots. ' * 12) for x in FIGHT_SPRITES]
+    asked = Transport()
+    monkeypatch.setitem(globals(), 'provider', lambda _transport: provider_of(asked))
+    monkeypatch.setitem(globals(), 'ENGLISH', LONG_ENGLISH)
+    s, gw, files, fake = build(monkeypatch, [fight_answer(sprites=looks + OTHERS)], request=LONG_BRIEF)
+    line = s.art.english
+    assert 750 <= len(line) <= 1500 and LONG_ENGLISH.startswith(line) and LONG_ENGLISH[len(line)] == '.'
+    assert len(gw.calls) == 1 and len(fake.calls) == 61 and json.loads(files['index.html'].split('window.__art = ')[1].split(';</script>')[0])['roster'] == ROLES and lines_of(s) == []
+    assert all(line in c['prompt'] and len(c['prompt'].encode()) < 16_000 for c in fake.calls)
+    assert all(3 <= len(x['look']) <= GA.MAX_LOOK_CHARS and x['look'].startswith('A tall fighter in a red coat. He has a scar') for x in s.sprites if R.is_fighter(x['role']))
+    assert len(asked.calls) >= 13 and all(line in json.dumps(c) for c in map(str, asked.calls))
+
+
 @pytest.mark.parametrize('request_,quote', [('משחק הרפתקאות עם דמויות ממורטל קומבט', 'משחק הרפתקאות'), ('משחק מסע עם 8 דמויות, באמצע יש משחק מכות קטן', 'משחק מסע עם 8 דמויות'),
                                              ('חידון על סטריט פייטר', 'חידון על סטריט פייטר'), ('an RPG with 8 characters, combat like Tekken', 'an RPG with 8 characters'),
                                              ('שחמט עם דמויות של מורטל קומבט', 'שחמט עם דמויות'), ('משחק הרפתקאות עם דמויות ממורטל קומבט', 'words nobody wrote')],
@@ -604,7 +625,7 @@ def late(monkeypatch, rounds, role='fighter-8'):
     """The picture of one fighter is not back when the time of the pictures ends, `rounds` times."""
     real, seen = GA.run_sprites, []
 
-    def run(plan, art, *, build_id, sprites):
+    def run(plan, art, *, build_id, sprites, **limits):
         now = [x for x in sprites if x['role'] != role or len(seen) >= rounds]
         if len(now) < len(sprites):
             seen.append(role)
