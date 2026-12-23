@@ -435,7 +435,7 @@ jobs:
 
   game-free-tests-b:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -461,7 +461,7 @@ jobs:
       # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and keeps the old step's limit of 22 minutes.
       - name: Free game tests
         timeout-minutes: 22
-        run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py
+        run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_motion_browser.py tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -478,6 +478,16 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
+      # 2026-12-23 (the game's video animation, PR #905): its browser file runs in the step above (15 tests, 67 s where it was measured) and its ten browser controls here (GV11-GV14, GV41,
+      # GV50, GV58, GV66-GV68: 81 s where they were measured). This part is the lighter one of the four.
+      - name: Negative controls (browser, game video)
+        if: always()
+        timeout-minutes: 6
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_free_motion
 
   game-free-controls-a:
     runs-on: ubuntu-latest
