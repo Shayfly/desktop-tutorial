@@ -1234,8 +1234,8 @@
    "mutations": [
     {
      "file": "omni_prod/build_checkpoint.py",
-     "old": "                  'source_commit': source_commit(),\n",
-     "new": ""
+     "old": "                  'source_commit': source_commit(), 'code_sha256'",
+     "new": "                  'code_sha256'"
     }
    ],
    "targets": [
@@ -1311,6 +1311,261 @@
    ],
    "expect_failed": [
     "test_the_best_version_keeps_its_evidence_when_it_is_not_the_current_one"
+   ]
+  },
+  {
+   "id": "NCPR78",
+   "what": "a check that did not run is a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "    if not report.passed and all(f.acceptance_id",
+     "new": "    if False and all(f.acceptance_id"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_check_that_did_not_run_is_not_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_check_that_did_not_run_is_not_a_refusal"
+   ]
+  },
+  {
+   "id": "NCPR79",
+   "what": "a check that raised after a resume ends the worker",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                    report = unverified('RESUME', f'{type(exc).__name__}: {exc}')",
+     "new": "                    raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_check_that_did_not_run_starts_no_repair_and_a_control_stop_is_a_stop"
+   ],
+   "expect_failed": [
+    "test_a_check_that_did_not_run_starts_no_repair_and_a_control_stop_is_a_stop"
+   ]
+  },
+  {
+   "id": "NCPR80",
+   "what": "the owner's stop reads as a check that did not run",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                    reraise_control(exc)               # the owner",
+     "new": "                    pass               # the owner"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_check_that_did_not_run_starts_no_repair_and_a_control_stop_is_a_stop"
+   ],
+   "expect_failed": [
+    "test_a_check_that_did_not_run_starts_no_repair_and_a_control_stop_is_a_stop"
+   ]
+  },
+  {
+   "id": "NCPR81",
+   "what": "a game with no code is sent to repair",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "callable(can_repair) and not can_repair()",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_game_the_new_code_refuses_ends_failed_with_its_draft"
+   ],
+   "expect_failed": [
+    "test_a_game_the_new_code_refuses_ends_failed_with_its_draft"
+   ]
+  },
+  {
+   "id": "NCPR82",
+   "what": "a free game with no code says it can be repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        return bool(self.state.code)",
+     "new": "        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_game_the_new_code_refuses_ends_failed_with_its_draft"
+   ],
+   "expect_failed": [
+    "test_a_game_the_new_code_refuses_ends_failed_with_its_draft"
+   ]
+  },
+  {
+   "id": "NCPR83",
+   "what": "a kit game with no definition says it can be repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        return self.state.definition is not None",
+     "new": "        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_kit_game_says_when_it_cannot_be_repaired_and_a_site_keeps_its_state"
+   ],
+   "expect_failed": [
+    "test_a_kit_game_says_when_it_cannot_be_repaired_and_a_site_keeps_its_state"
+   ]
+  },
+  {
+   "id": "NCPR84",
+   "what": "the request is not read again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            resume_request(engine, build_prompt) ",
+     "new": "            pass "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_the_words_of_the_request_are_read_again_after_a_resume"
+   ],
+   "expect_failed": [
+    "test_the_words_of_the_request_are_read_again_after_a_resume"
+   ]
+  },
+  {
+   "id": "NCPR85",
+   "what": "a delivery is not told that it buys nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": ").only_delivering = True      #",
+     "new": ").only_delivering = False      #"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_delivery_buys_no_picture_and_only_a_delivery_is_told_so"
+   ],
+   "expect_failed": [
+    "test_a_delivery_buys_no_picture_and_only_a_delivery_is_told_so"
+   ]
+  },
+  {
+   "id": "NCPR86",
+   "what": "a version of other code counts as only delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "control.delivering = bool(same_code and ",
+     "new": "control.delivering = bool("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_delivery_buys_no_picture_and_only_a_delivery_is_told_so"
+   ],
+   "expect_failed": [
+    "test_a_delivery_buys_no_picture_and_only_a_delivery_is_told_so"
+   ]
+  },
+  {
+   "id": "NCPR87",
+   "what": "a finished build that failed passes the stop time",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": " and recorded.get('report_passed'))\n                if control",
+     "new": ")\n                if control"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_finished_build_that_failed_is_stopped_at_its_stop_time"
+   ],
+   "expect_failed": [
+    "test_a_finished_build_that_failed_is_stopped_at_its_stop_time"
+   ]
+  },
+  {
+   "id": "NCPR88",
+   "what": "a delivered site asks for a new picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if stop is None and needs.no_new: ",
+     "new": "    if False: "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_site_that_is_only_delivered_reads_its_pictures_and_asks_for_none"
+   ],
+   "expect_failed": [
+    "test_a_site_that_is_only_delivered_reads_its_pictures_and_asks_for_none"
+   ]
+  },
+  {
+   "id": "NCPR89",
+   "what": "a delivery makes a picture again",
+   "mutations": [
+    {
+     "file": "omni_prod/image_retry.py",
+     "old": "getattr(self.stage, 'only_delivering', None) is True:",
+     "new": "False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_delivery_uses_the_picture_that_was_made_again_and_makes_no_other"
+   ],
+   "expect_failed": [
+    "test_a_delivery_uses_the_picture_that_was_made_again_and_makes_no_other"
+   ]
+  },
+  {
+   "id": "NCPR90",
+   "what": "the commit's name is enough",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": " and record.get('code_sha256') == code_sha256()",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_the_commit_name_alone_does_not_make_it_the_same_code"
+   ],
+   "expect_failed": [
+    "test_the_commit_name_alone_does_not_make_it_the_same_code"
+   ]
+  },
+  {
+   "id": "NCPR91",
+   "what": "the second verification leaves no snapshot",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                self._taxonomy_rounds.append((rounds, observed))\n                self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)\n",
+     "new": "                self._taxonomy_rounds.append((rounds, observed))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_version_the_new_code_refuses_goes_back_to_the_repair_loop"
+   ],
+   "expect_failed": [
+    "test_a_version_the_new_code_refuses_goes_back_to_the_repair_loop"
+   ]
+  },
+  {
+   "id": "NCPR92",
+   "what": "the second verification is not in the taxonomy",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                self._taxonomy_rounds.append((rounds, observed))\n                self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)\n",
+     "new": "                self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_version_the_new_code_refuses_goes_back_to_the_repair_loop"
+   ],
+   "expect_failed": [
+    "test_a_version_the_new_code_refuses_goes_back_to_the_repair_loop"
    ]
   }
  ]

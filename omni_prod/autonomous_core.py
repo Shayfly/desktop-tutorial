@@ -660,14 +660,26 @@ class AutonomousProductEngine:
             self.max_repair_rounds = min(self.max_repair_rounds, int(loop['max_repair_rounds']))
             if resume.verify_again and report.passed:
                 # the whole chain, on the stored bytes, by the code that will ship them. A version it no longer passes is a failed round
-                # like any other: the loop goes on repairing it, within the same rounds and the same time
-                report = self.executor.execute(repository=repo, spec=spec)
+                # like any other: the loop goes on repairing it, within the same rounds and the same time. Two cases end here, failed, with the
+                # stored version in the result: a check that did not run (it refused nothing, so nothing is repaired) and an engine that lost
+                # what a repair needs with the worker that died (a game's code and pictures)
+                try:
+                    report = self.executor.execute(repository=repo, spec=spec)
+                except Exception as exc:
+                    from .verification_verdict import reraise_control, unverified
+                    reraise_control(exc)               # the owner's stop, the build's time, the budget
+                    report = unverified('RESUME', f'{type(exc).__name__}: {exc}')
                 observed = self._observed_failures(report)
                 self._taxonomy_rounds.append((rounds, observed))
                 self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)
                 best_repo, best_report, best_failures = repo, report, observed
                 discarded_signatures = {}
-                if not report.passed:
+                can_repair = getattr(self.repairer, 'can_repair', None)
+                if not report.passed and all(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in observed or report.failures):
+                    stop_reason = 'resumed_check_not_run'
+                elif not report.passed and callable(can_repair) and not can_repair():
+                    stop_reason = 'resumed_not_repairable'
+                elif not report.passed:
                     stop_reason, resume = 'max_repair_rounds', dataclasses.replace(resume, stage='round')
         notes = (loop or {}).get('notes') or {}
         discarded_note = notes.get('discarded')

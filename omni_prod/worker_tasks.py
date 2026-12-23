@@ -1662,8 +1662,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 # what its checks said is believed only by the code that ran them; a deploy in between verifies the version again
                 same_code = build_checkpoint.same_code(recorded)
                 # the loop had ended on a version that passed: only the gates and the commit are left, also after the build's stop time (the
-                # janitor needs 15 minutes to find a lost worker). A model call or a round of checks, a version verified again included, puts the stop time back (BuildControl.new_work)
-                control.delivering = bool(recorded['stage'] == 'finished' and recorded.get('report_passed'))
+                # janitor needs 15 minutes to find a lost worker). A model call or a round of checks puts the stop time back (BuildControl.new_work)
+                control.delivering = bool(same_code and recorded['stage'] == 'finished' and recorded.get('report_passed'))
+                if control.delivering:            # the installs below read the pictures the build has and pay for no new one (site_art, image_retry): the provider's
+                    getattr(engine, 'core', engine).only_delivering = True      # requests do not pass through before_model_call
+                    if capability_stage is not None:
+                        capability_stage.only_delivering = True
                 # the same budgets: what the earlier workers recorded (their metered cost and the authorized amount of
                 # their unanswered call, which the settlement adds) comes off the build's reserved budget and call limit,
                 # read in ONE snapshot that also becomes the settlement's prior_metered (re-review of 73ed4b7, S1)
@@ -1811,6 +1815,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # the code builder's crew (site_content/crew_stage.py): the brief the stored spec carries is applied again and
             # the gate re-locked to its contract; the art director is asked nothing
             site_content.resume_crew(engine, resume.spec, prompt=prompt)
+            from .game_kit.builder import resume_request
+            resume_request(engine, build_prompt)      # a game's checks read the customer's words, which only the architect keeps
             logging.getLogger(__name__).info('BUILD_RESUMED build=%s from %s', build_id, build_checkpoint.label(recorded))
             if not same_code:
                 resume = dataclasses.replace(resume, verify_again=True)

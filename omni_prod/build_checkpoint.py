@@ -28,15 +28,17 @@ The record (version 1):
   resumable        False with `why_not` when the build cannot continue from it (later content-route rounds keep the
                    document in memory); a spec checkpoint is resumable because generation can be rerun from it
   epoch, worker, written_at (the database's clock)
-  source_commit    the code that wrote it (None = not known): what its checks said is believed only by the same code (same_code)
+  source_commit, code_sha256   the code that wrote it, by name (None = not known) and by its bytes: what its checks said is believed only by the same code (same_code)
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
 import os
 import re
+from pathlib import Path
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -62,11 +64,22 @@ def source_commit() -> str | None:
     return value if value and value != 'unknown' else None
 
 
+@functools.lru_cache(maxsize=1)
+def code_sha256() -> str:
+    """The files this process really runs (every file of the package, by path and bytes). After a deploy that failed and was rolled back,
+    OMNI_SOURCE_COMMIT can name the new commit while the old code is running: the bytes cannot."""
+    root, out = Path(__file__).resolve().parent, hashlib.sha256()
+    for p in sorted(p for p in root.rglob('*') if p.is_file() and '__pycache__' not in p.parts):
+        out.update(p.relative_to(root).as_posix().encode('utf-8') + b'\0' + hashlib.sha256(p.read_bytes()).digest())
+    return out.hexdigest()
+
+
 def same_code(record: dict) -> bool:
     """The checkpoint was written by the very code that reads it. A deploy between the two may have changed a check, so the stored
-    results are then not believed and the version is verified again. A commit that is not known, on either side, is not the same."""
+    results are then not believed and the version is verified again. A commit that is not known, on either side, is not the same,
+    and neither is a commit whose files are not the ones that wrote it (code_sha256)."""
     now = source_commit()
-    return now is not None and record.get('source_commit') == now
+    return now is not None and record.get('source_commit') == now and record.get('code_sha256') == code_sha256()
 
 
 def sha256_hex(data: bytes) -> str:
@@ -470,7 +483,7 @@ class CheckpointWriter:
         record = {'version': CHECKPOINT_VERSION, 'stage': stage, 'round': None if loop is None else int(loop['rounds']),
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
-                  'source_commit': source_commit(),
+                  'source_commit': source_commit(), 'code_sha256': code_sha256(),
                   'resumable': resumable, 'why_not': None if resumable else self.why_not}
         verdicts = getattr(getattr(self.engine, 'core', self.engine), 'image_match', None)
         if isinstance(verdicts, list):      # the image check ran before the architect; a resume replays it (ReplayVision)

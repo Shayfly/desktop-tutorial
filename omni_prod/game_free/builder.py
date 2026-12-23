@@ -503,6 +503,10 @@ class FreeRepairer:
     def __init__(self, gateway, state: FreeState):
         self.gateway, self.state = gateway, state
 
+    def can_repair(self) -> bool:
+        """False in a build that continues after its worker died: the game's code was in that worker's memory."""
+        return bool(self.state.code)
+
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         if not self.state.code:
             raise ValueError('nothing to repair: no game was written in this build')
