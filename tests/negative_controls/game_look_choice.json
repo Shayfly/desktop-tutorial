@@ -432,7 +432,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "_hero_translator(GLC.translator_rule(wins), GLC.GAME_TRANSLATION_TOKENS)",
+     "old": "_hero_translator(GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS)",
      "new": "_hero_translator('', 200)"
     }
    ],
