@@ -289,11 +289,11 @@ def prepare_image_prompts(plan: CapabilityPlan, *, translate, store, build_id: s
     return replace(plan, requirements=tuple(changed), notes=tuple(plan.notes) + tuple(dropped))
 
 
-def gateway_translator(gateway):
-    """One call through the build gateway (budget, kill switches, ledger)."""
+def gateway_translator(gateway, rule: str = ''):
+    """One call through the build gateway (budget, kill switches, ledger). `rule`: one more instruction of the caller (game_look_choice.TRANSLATOR_RULE); none: SYSTEM as it is."""
     def translate(text: str) -> str:
         try:
-            return gateway.complete(system=SYSTEM, user=text, temperature=0.0, max_tokens=200, task='general')
+            return gateway.complete(system=SYSTEM + rule, user=text, temperature=0.0, max_tokens=200, task='general')
         except Exception as exc:
             import logging
             log = logging.getLogger(__name__)

@@ -464,6 +464,7 @@ class Turn:
     venice: dict | None = None                     # agent.venice: mode, the visible stage, the cost range
     blocked: list = field(default_factory=list)    # feasibility blockers said in this turn (no plan before gate 1)
     unsupported: str | None = None                 # A0 (warehouse 69): the family refused in this turn (no output profile)
+    look_changed: bool = False                     # the customer changed the look of the game's pictures in this turn (game_look_choice)
 
     def to_dict(self, lang: str, founder: bool = False) -> dict:
         return {'intent': self.intent, 'language': self.language, 'reply': self.reply,
@@ -1300,12 +1301,14 @@ class ConversationSupervisor:
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one
         # paragraph; the message below stays the record (spec_card.py)
         from .spec_card import card as spec_card
+        from .. import game_look_choice as GLC
+        look_row = [GLC.row(row.brief, lang)] if d.is_game(row.brief) and GLC.on(_TURN_ACCOUNT.get()) else []
         card = spec_card(
             stage=t['stage1'], lang=lang, excluded=excluded, canon_lines=list(canon['lines']),
             price=AF.range_line(lang, lo, hi), next_step=t['gate1'],
             rows=[_PRIVACY_ROW[lang if lang in _PRIVACY_ROW else 'en'] if k == 'content_only' else
                   (_short(k, lang), d._label(d.BY_ID[k], v['value'], lang) if k in d.BY_ID else str(v['value']),
-                   v.get('confidence') == SAFE_CONFIDENCE) for k, v in items if 'value' in v])
+                   v.get('confidence') == SAFE_CONFIDENCE) for k, v in items if 'value' in v] + look_row)
         turn.actions[-1]['card'] = card
         # the message says each detail once too: its summary is the card's rows, where a segment that repeats a
         # business detail word for word was already dropped (the detail stays in the canon line below)
@@ -2044,6 +2047,8 @@ class ConversationSupervisor:
 
     def _requirements(self, project_id, account_id, row, message, answers, request_key, lang, T, attachments=()) -> Turn:
         from ..intake import lanes
+        from .. import game_look_choice as GLC
+        typed_message = message                     # what the customer typed, also when it is read below as the answer to a question
         led_typed = self._led_typed(project_id, message, answers, attachments)      # the model leads this turn (owner_led, typed text only)
         led_prev_fp = row.fingerprint if row is not None else None
         led_messages = self._messages(project_id) if led_typed else []
@@ -2357,6 +2362,14 @@ class ConversationSupervisor:
             f for c in res.conflicts for f in d.COVERS.get(c['field'], ())}
         res.conflicts = [c for i, c in enumerate(res.conflicts) if c['field'] not in covered
                          and c['field'] not in {x['field'] for x in res.conflicts[:i]}]
+        look_changed = False
+        if typed_message and d.is_game(new_brief) and GLC.on(account_id):
+            # a brief whose summary was shown (or approved) before this field existed gets it only when the customer changes the look: its approval is not taken back by our own field
+            settled = GLC.held(new_brief) is None and row is not None and row.complete
+            look_changed = GLC.settle(new_brief, typed_message, getattr(interp, 'game_look', None),
+                                      model_read=str(getattr(interp, 'interpreter', '')).startswith('model'))
+            if settled and not look_changed:
+                new_brief.assets.pop(GLC.KEY, None)
         expected = row.revision if row else 0
         # C6: a revision when the requirements change (fingerprint), when completeness changes, or when the detector
         # moves to another open field -- so the stored brief never names a stale open field. While the brief is
@@ -2366,6 +2379,7 @@ class ConversationSupervisor:
             row = self.briefs.save(project_id=project_id, account_id=account_id, brief=new_brief,
                                    expected_revision=expected, request_key=request_key)
         turn = Turn('answer' if answers and not message else 'requirements', lang, '', row, res.asked)
+        turn.look_changed = look_changed
         turn.interpretation = interp.to_dict() if interp else None
         if turn.interpretation is not None:
             turn.interpretation.update(complexity=cls.to_dict() if cls else None, lane=lane,
@@ -2936,7 +2950,7 @@ class ConversationSupervisor:
         #     and never the opposite (review of #788, B-1: a typed "כן" was thrown away and the platform wrote personal_data=no)
         last_reply = next((str(m.get('content') or '') for m in reversed(messages) if m.get('role') == 'assistant'), '')
         row, typed_answered = self._led_typed_answer(project_id, account_id, row, previous, message, last_reply)
-        answered = answered or typed_answered
+        answered = answered or typed_answered or turn.look_changed      # the look of the pictures the customer changed: the summary is said again
         fp_changed = row.fingerprint != prev_fp
         # progress is what the CUSTOMER's words changed (a fact read from them, a quoted change, a typed answer), never the brief's own
         # bookkeeping (the detector marking a fact as asked changes the fingerprint too): the bounds below count this, not the fingerprint

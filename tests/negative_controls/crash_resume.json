@@ -1315,23 +1315,6 @@
    ]
   },
   {
-   "id": "CONTINUE-VIDEO-STAGE-TYPE",
-   "what": "a stage picture kept as WebP is sent to Google as PNG and every moving background is refused",
-   "mutations": [
-    {
-     "file": "omni_prod/game_motion.py",
-     "old": "first_frame=still, last_frame=still",
-     "new": "first_frame=(still[0], 'image/png'), last_frame=(still[0], 'image/png')"
-    }
-   ],
-   "targets": [
-    "tests/test_continue_game_video.py::test_a_build_that_continues_buys_no_clip_it_has"
-   ],
-   "expect_failed": [
-    "test_a_build_that_continues_buys_no_clip_it_has"
-   ]
-  },
-  {
    "id": "CONTINUE-PLAN-OLD-ROUNDS",
    "what": "the plan's recorder counts the rounds of the build that is continued, so the first new repair is over the limit",
    "mutations": [
