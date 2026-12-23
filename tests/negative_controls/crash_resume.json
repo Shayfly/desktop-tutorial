@@ -1708,6 +1708,23 @@
    "expect_failed": [
     "test_each_continued_build_ends_as_the_uninterrupted_one"
    ]
+  },
+  {
+   "id": "CONTINUE-NEW-FAULT-SAME-ID-DROPPED",
+   "what": "a new fault under the same id is taken for the stored one and the old words are repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "changed = sorted((f.acceptance_id, f.message) for f in observed) != sorted((f.acceptance_id, f.message) for f in stored)",
+     "new": "changed = sorted(f.acceptance_id for f in observed) != sorted(f.acceptance_id for f in stored)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ContinuingAFailedBuildRepairsIt::test_a_new_fault_under_the_same_id_is_the_one_repaired"
+   ],
+   "expect_failed": [
+    "test_a_new_fault_under_the_same_id_is_the_one_repaired"
+   ]
   }
  ]
 }

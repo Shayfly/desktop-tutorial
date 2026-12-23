@@ -102,6 +102,32 @@ class ContinuingAFailedBuildRepairsIt(unittest.TestCase):
         result, model, _ = self.stopped_between_repairs(T.Checks())
         self.assertEqual((result.status, set(model.calls)), ('ready', {'repair'}))
 
+    def test_a_new_fault_under_the_same_id_is_the_one_repaired(self):
+        class OtherWords(T.Checks):
+            ran = 0
+
+            def execute(self, *, repository, spec):
+                report = super().execute(repository=repository, spec=spec)
+                OtherWords.ran += 1
+                if OtherWords.ran == 1 and not report.passed:
+                    return ExecutionReport(False, tuple(AcceptanceFailure(f.acceptance_id, 'THE FAULT OF TODAY', '') for f in report.failures), '', 1)
+                return report
+
+        saved, told = [], []
+        e, _ = T.engine(T.Model(), hook=lambda *a: saved.append(a))
+        e.build('a reading list')
+        point = [s for s in saved if s[0] == 'round' and not s[1]['loop']['report']['passed']][0]
+        e, _ = T.engine(T.Model(), checks=OtherWords())
+        real = e.repairer.repair
+
+        def heard(*a, **kw):
+            told.append(repr((a, kw)))
+            return real(*a, **kw)
+
+        e.repairer.repair = heard
+        e.build('a reading list', resume=dataclasses.replace(T.stored(*point), verify_again=True))
+        self.assertIn('THE FAULT OF TODAY', told[0])
+
     def test_a_check_that_did_not_run_leaves_the_stored_failure_to_repair(self):
         class FirstBroken(T.Checks):
             ran = 0

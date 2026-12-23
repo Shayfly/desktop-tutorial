@@ -772,7 +772,9 @@ class AutonomousProductEngine:
                     now = unverified('RESUME', f'{type(exc).__name__}: {exc}')
                 observed = self._observed_failures(now)
                 # the same failures as the stored ones: nothing is recorded and the stored failure is repaired, as an uninterrupted build does
-                changed = sorted(f.acceptance_id for f in observed) != sorted(f.acceptance_id for f in self._observed_failures(report))
+                # compared by id and words (every probe finding shares one id), against the stored full list of the version that is checked
+                stored = best_failures if loop['best']['same_as_current'] or not self._taxonomy_rounds else self._taxonomy_rounds[-1][1]
+                changed = sorted((f.acceptance_id, f.message) for f in observed) != sorted((f.acceptance_id, f.message) for f in stored)
                 if now.passed or (changed and not all(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in observed or now.failures)):
                     report = now
                     self._taxonomy_rounds.append((rounds, observed))
