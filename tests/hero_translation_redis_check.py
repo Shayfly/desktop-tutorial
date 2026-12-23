@@ -14,8 +14,10 @@ def test_the_translation_crosses_a_real_queue_and_leaves_nothing_in_redis(monkey
     from rq.timeouts import TimerDeathPenalty
     from omni_prod import queueing
     url = os.environ['OMNI_TEST_REDIS_URL']
-    real_queue = queueing.queue
+    from rq.results import Result
+    real_queue, real_delete_all = queueing.queue, Result.__dict__['delete_all']
     client, store, t, _, calls = _site(monkeypatch)
+    monkeypatch.setattr(Result, 'delete_all', real_delete_all)           # _site's fake queue replaces it
     monkeypatch.setenv('OMNI_REDIS_URL', url)
     conn = Redis.from_url(url)
     ran = []
