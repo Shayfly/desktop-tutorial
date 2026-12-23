@@ -555,23 +555,30 @@ def _for_a_person(look, is_person: bool, *texts: str) -> tuple:
     return for_a_person(look, *texts)
 
 
+def _keep_the_look(look, cartoon_only: bool) -> str:
+    """The sentence of game_look.LOOKS[look]['keep'] (the same one scripts/google_video_sample.py ends its clips with): the clip keeps the look the customer asked for (#907). Without a look, or for a request
+    that shows a person and is held to a cartoon, nothing: the text is then the one before."""
+    from .game_look import LOOKS
+    return '' if cartoon_only or look not in LOOKS else LOOKS[look]['keep']
+
+
 def _cartoon_line(cartoon_only: bool) -> str:
     """The line that ends a picture request about a person (game_look.CARTOON_ONLY), the same as the pictures of #907."""
     from .game_look import CARTOON_ONLY
     return '\n' + CARTOON_ONLY if cartoon_only else ''
 
 
-def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False) -> str:
+def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '') -> str:
     what = (SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
             f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
-            'from any edge. The whole character, hands and feet included, stays inside the picture with a wide empty green margin on both sides at every moment.' + _cartoon_line(cartoon_only))
+            'from any edge. The whole character, hands and feet included, stays inside the picture with a wide empty green margin on both sides at every moment.' + (' ' + keep if keep else '') + _cartoon_line(cartoon_only))
 
 
-def background_prompt(moving: str, english: str, *, cartoon_only: bool = False) -> str:
+def background_prompt(moving: str, english: str, *, cartoon_only: bool = False, keep: str = '') -> str:
     return (f'A seamless loop for the 2D game "{english}": the first frame is the background of one stage and it is also the last frame. A fixed camera that does not move or zoom. Only this moves: '
-            f'{moving}. The ground and the walking line stay exactly where they are in the picture. Nothing new enters the picture and nothing leaves it; at the end everything is back where it began.' + _cartoon_line(cartoon_only))
+            f'{moving}. The ground and the walking line stay exactly where they are in the picture. Nothing new enters the picture and nothing leaves it; at the end everything is back where it began.' + (' ' + keep if keep else '') + _cartoon_line(cartoon_only))
 
 
 def _on_green(png: bytes, ratio=(16, 9)) -> bytes:
@@ -613,7 +620,7 @@ def worst_case_chars(motions: int, loops: int) -> int:
 
 
 def repository_limit(env=None) -> int:
-    """The characters of one version the guard counts against: OMNI_GAME_REPO_MAX_CHARS or REPOSITORY_MAX_CHARS (8,000,000, what repository_patch.apply_patch enforces). A larger value only moves THIS guard: apply_patch has its own limit, which is the owner's decision and is not touched here."""
+    """The characters of one version the guard counts against: OMNI_GAME_REPO_MAX_CHARS or REPOSITORY_MAX_CHARS (8,000,000, what repository_patch.apply_patch enforces). A value is at most 8,000,000 (a larger one would be bought and then refused by apply_patch, review of #905); the owner's decision and is not touched here."""
     raw = (os.environ if env is None else env).get('OMNI_GAME_REPO_MAX_CHARS')
     if raw in (None, ''):
         return REPOSITORY_MAX_CHARS
@@ -621,8 +628,8 @@ def repository_limit(env=None) -> int:
         value = int(raw)
     except ValueError:
         raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be a whole number, not {raw!r}') from None
-    if not REPOSITORY_MAX_CHARS <= value <= 14_000_000:
-        raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be between {REPOSITORY_MAX_CHARS} and 14000000, not {value}')
+    if not 0 < value <= REPOSITORY_MAX_CHARS:
+        raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be between 1 and {REPOSITORY_MAX_CHARS} (what repository_patch.apply_patch enforces), not {value}: a game over it would be bought and then refused')
     return value
 
 
@@ -677,6 +684,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
+    if before.get('build_spent_usd') is not None:
+        rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
     try:
         exe = _ffmpeg()
         rep['video']['ffmpeg'] = {'path': exe, 'version': _ffmpeg_version(exe)}
@@ -716,7 +725,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                                             f'{len(left_out)} clip(s) were not asked')
         logging.getLogger('omni.game_motion').warning('game video: %s', rep['video']['not_asked_reason'])
     if not jobs:
-        rep['video']['blocked'] = rep['video'].get('not_asked_reason') or 'no clip to ask'
+        if rep['video'].get('not_asked_reason'):
+            rep['video']['blocked'] = rep['video']['not_asked_reason']
+        else:
+            rep['video']['nothing_to_ask'] = True          # every clip of the plan is already made or refused: a round with nothing left to ask is not a warning to the customer (review of #905, S2)
         return
     stop = {'cap': None}
     lock = threading.Lock()
@@ -743,7 +755,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 cartoon_only, (about, described) = _for_a_person(art.look, p, english, looks.get(role) or role)
                 looping = motion in LOOPING
                 clip = ask(role=_role_name(role, motion), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
-                           description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
+                           description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
                            shows_person=p, consent=consent if p else None)
                 with _CUT_LOCK:
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE)
@@ -752,7 +764,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             still = art.files[art.stages[n]][0]
             p = person('stage', 'stage')
             cartoon_only, (about,) = _for_a_person(art.look, p, english)
-            clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, about, cartoon_only=cartoon_only),
+            clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)),
                        seconds=seconds_background, aspect_ratio='16:9', shows_person=p, consent=consent if p else None)
             with _CUT_LOCK:
                 return job, 'ok', make_live_background(clip.data, stage=n), clip

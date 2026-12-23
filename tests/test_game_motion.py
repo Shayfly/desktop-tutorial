@@ -504,17 +504,14 @@ def test_only_one_clip_is_cut_at_a_time_while_the_waits_for_google_stay_parallel
     assert state['most'] == 1 and len(art.motions['pilot']) == 7          # three loops cut together held 978 MB: one at a time
 
 
-def test_the_limit_the_guard_counts_against_is_one_parameter_with_the_repositorys_default(monkeypatch):
+def test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes(monkeypatch):
     assert GM.repository_limit({}) == 8_000_000 == GM.REPOSITORY_MAX_CHARS
-    assert GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': '14000000'}) == 14_000_000
-    for bad in ('lots', '7999999', '14000001'):
+    assert GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': '6000000'}) == 6_000_000
+    for bad in ('lots', '0', '-5', '8000001', '14000000'):          # a limit above apply_patch's would buy the clips and then fail the build (review of #905)
         with pytest.raises(ValueError, match='OMNI_GAME_REPO_MAX_CHARS'):
             GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': bad})
-    art, p = art_of(*FULL, stages=2), use(monkeypatch, FakeVideo())
-    art.files['assets/148ai-big.webp'] = (b'x' * 5_600_000, 'image/webp')
-    monkeypatch.setenv('OMNI_GAME_REPO_MAX_CHARS', '14000000')
-    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
-    assert len(p.calls) == 17 and 'blocked' not in art.report['video']          # the same game that was refused at 8 M is asked at 14 M
+    art = art_of(*FULL, stages=2)
+    assert GM.room_chars(art, GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': '6000000'})) == GM.room_chars(art) - 2_000_000
 
 
 def test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads():

@@ -332,7 +332,13 @@ def _photo_chars(state: 'FreeState') -> int:
     return total
 
 
-def _ensure_videos(state: 'FreeState'):
+def _progress_of(gateway):
+    """The build's progress call (BuildControl.progress, set on the gateway by build_control.install), or a no-op: the art and video steps are long, and the progress window of the owner's build is 900 s."""
+    call = getattr(gateway, 'on_progress', None)
+    return call if callable(call) else (lambda: None)
+
+
+def _ensure_videos(state: 'FreeState', progress=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
@@ -341,7 +347,7 @@ def _ensure_videos(state: 'FreeState'):
     plan = state.art_plan
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state))
+                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero', consent=plan.consent, held_chars=_photo_chars(state), progress=progress)
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         import logging
         logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
@@ -528,11 +534,13 @@ class FreeGenerator:
     def generate(self, spec: ProductSpec) -> tuple:
         _check_flags(self.state)
         _ensure_art(self.state)
+        _progress_of(self.gateway)()          # the pictures are drawn: something moved (the progress window of the owner's build is 900 s)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
         _ensure_sprites(self.state)
+        _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
-        _ensure_videos(self.state)
+        _ensure_videos(self.state, _progress_of(self.gateway))
         return _patch(self.state, got)
 
 
@@ -554,7 +562,7 @@ class FreeRepairer:
             'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])}))
         _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
         _stop_on_art_failure(self.state)
-        _ensure_videos(self.state)
+        _ensure_videos(self.state, _progress_of(self.gateway))
         return _patch(self.state, got)
 
 
