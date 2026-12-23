@@ -545,6 +545,8 @@ class FreeProbeExecutor(GameProbeExecutor):
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
         def failed(message):
             return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
+        if self.picture_returns is not None:
+            self._in_play = repository
         code, page_in_repo = repository.get(CODE_FILE) or '', repository.get(PAGE_FILE) or ''
         try:
             notes = json.loads(repository[NOTES_FILE])
@@ -669,6 +671,9 @@ class FreeProbeExecutor(GameProbeExecutor):
     picture_returns = None         # OMNI_GAME_PLAYTEST_RETURNS (picture_returns.PictureReturns, set by free_game_engine): the look is then made once, by that stage, on the version that passed every gate
     last_playtest_shots = None     # {name: JPEG bytes} of the last play, kept for that stage only (a `last_*` name: put back with the chain's evidence when a revision is not adopted)
 
+    last_played_sha = None         # the version those pictures are of: on a build that failed it is not always the version that is kept
+    _in_play = None
+
     review_journal = None          # the durable journal of the call slots (playtest_review): None means the worker's own pool, taken when the review runs
     review_gateway = None          # a gateway tagged game_playtest: set by free_game_engine for the owner's build ONLY (None: no picture is ever sent to a model)
     _reviewer = None
@@ -679,7 +684,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         if self.review_gateway is None or not self._playtest_on():
             return
         if self.picture_returns is not None:
-            self.last_playtest_shots = dict(shots)
+            self.last_playtest_shots, self.last_played_sha = dict(shots), self.picture_returns.sha_of(self._in_play)
             pt['review'] = {'status': 'DEFERRED', 'reason': 'OMNI_GAME_PLAYTEST_RETURNS is on: the pictures are looked at after the build passed every gate (game_picture_returns in the evidence)', 'information_only': True}
             return
         try:

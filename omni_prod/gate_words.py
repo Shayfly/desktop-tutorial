@@ -784,6 +784,7 @@ NOT_A_FINDING = {
     'TEST_EDIT_REVERTED': 'a note that a repair edit to a test was undone',
     'REPAIR_REGRESSION': 'a note that a repair made things worse',
     'REPAIR_PLAN_WEAKENED': 'a note that a repair plan dropped a requirement',
+    'GAME-PICTURE': 'what the picture reviewer saw in a game that passed every check, sent to its repairer (game_free/picture_returns.py): never a failed check',
 }
 PREFIXES = ('accept-', 'APPROVED-', 'window-')
 LAYER_SUFFIXES = ('_EXCEPTION', '_unspecified', '_contradictory', '_NO_CHECKS', '_UNVERIFIED')

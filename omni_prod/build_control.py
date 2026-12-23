@@ -43,6 +43,15 @@ TASK_LABELS = {
 }
 
 
+# game_free/picture_returns.py: a repair call AFTER the game passed every check. "Fixing what failed" would be false there, and a stop costs a
+# finished game. The screen shows the line in the customer's language (assets/app.js logGameReturn; the texts are equal by test).
+GAME_RETURN_LINES = {
+    'he': 'המשחק כבר עבר את כל הבדיקות. עכשיו משפרים משהו שנראה לא נכון בתמונות שלו. עצירה עכשיו מוותרת על המשחק שכבר מוכן.',
+    'en': 'The game already passed every check. We are now improving something that looks wrong in its pictures. Stopping now gives up the finished game.',
+    'ar': 'اجتازت اللعبة كل الفحوصات بالفعل. نحسّن الآن شيئًا يبدو غير صحيح في صورها. الإيقاف الآن يعني التخلي عن اللعبة الجاهزة.',
+}
+
+
 class BuildControl:
     def __init__(self, jobs, build_id: str, *, repair_until_seconds: int | None = None,
                  stop_at_seconds: int | None = None, progress_window_seconds: int | None = None, clock=time.monotonic):
@@ -69,6 +78,7 @@ class BuildControl:
         self._last_heartbeat, self._heartbeat_every = self._started, OWNER_BUILD_HEARTBEAT_SECONDS
         self.checks = 0
         self.model_calls = 0
+        self.labels: dict[str, str] = {}    # task -> the live log's line instead of TASK_LABELS, while a stage says so (core.log_labels)
         self.recorder = None  # agent_os BuildAgentRecorder (durable agent task graph), optional
         # Writes the attempt ledger so far (idempotent). Called at every model
         # call and check round so a killed worker's metered calls survive it.
@@ -188,7 +198,10 @@ class BuildControl:
         self.checkpoint()
         self.flush_attempts()
         self.model_calls += 1
-        self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))
+        if task in self.labels:
+            self.log('model', self.labels[task])
+        else:
+            self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))
         if self.recorder is not None:
             self.recorder.on_model(task)
 
@@ -282,6 +295,7 @@ def install(engine, gateway, control: BuildControl):
     # judged on its best version, instead of starting a round the queue would kill
     getattr(engine, 'core', engine).out_of_time = control.out_of_repair_time
     getattr(engine, 'core', engine).time_left = control.time_left
+    getattr(engine, 'core', engine).log_labels = control.labels
     return engine
 
 

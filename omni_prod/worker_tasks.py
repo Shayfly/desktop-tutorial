@@ -1790,8 +1790,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             build_checkpoint.check_prompt(recorded, build_prompt)
             not_restored = build_checkpoint.restore_executors(engine, loaded.executors)
             round_snapshots[:0] = loaded.round_snapshots
+            evidence_restored = build_checkpoint.restore_round_evidence(engine, loaded.round_evidence)
             recovery_evidence = {**(recovery_evidence or {}), 'resumed_from': loaded.resumed_from(
                 carried_budget=carried_budget, history_not_restored=not_restored)}
+            recovery_evidence['resumed_from']['check_evidence_restored'] = evidence_restored      # the stored versions whose checks need no second run
             resume = loaded.resume
             # the code builder's crew (site_content/crew_stage.py): the brief the stored spec carries is applied again and
             # the gate re-locked to its contract; the art director is asked nothing

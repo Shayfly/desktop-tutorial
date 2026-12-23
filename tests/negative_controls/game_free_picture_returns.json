@@ -231,7 +231,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "        added = [f for f in look['findings'] if (f['certainty']",
+     "old": "        added = [f for f in noted(look) if (f['certainty']",
      "new": "        added = [f for f in [] if (f['certainty']"
     }
    ],
@@ -622,7 +622,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "            self._open(agreed) ",
+     "old": "            self._open(first) ",
      "new": "            pass "
     }
    ],
@@ -639,8 +639,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "if any(g['kind'] == f['kind'] and (f['kind'] != MISSING or not g.get('quote') or _same(f, g)) for g",
-     "new": "if any(_same(f, g) for g"
+     "old": "any(g['kind'] == f['kind'] and (f['kind'] != MISSING or not g.get('quote') or _same(f, g)) for g",
+     "new": "any(_same(f, g) for g"
     }
    ],
    "targets": [
@@ -656,7 +656,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": " and (g['certainty'] == 'sure' or f['certainty'] != 'sure') for g in known)",
+     "old": " and _RANK[g['certainty']] >= _RANK[f['certainty']] for g in known)",
      "new": " for g in known)"
     }
    ],
@@ -673,7 +673,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "(f['certainty'] == 'sure' or f['kind'] == 'blank_screen')",
+     "old": "(f['certainty'] == 'sure' or f['kind'] in UNSEEN)",
      "new": "(f['certainty'] == 'sure')"
     }
    ],
@@ -784,6 +784,329 @@
    ],
    "expect_failed": [
     "test_what_was_found_and_paid_for_is_kept_when_the_owner_stops_the_build"
+   ]
+  },
+  {
+   "id": "NCPR47",
+   "what": "a resumed build has no evidence of its checks",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            evidence_restored = build_checkpoint.restore_round_evidence(engine, loaded.round_evidence)\n",
+     "new": "            evidence_restored = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_worker_killed_inside_a_return_still_delivers_the_game_that_passed"
+   ],
+   "expect_failed": [
+    "test_a_worker_killed_inside_a_return_still_delivers_the_game_that_passed"
+   ]
+  },
+  {
+   "id": "NCPR48",
+   "what": "the checkpoint does not store what the checks said",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "'round_evidence': capture_round_evidence(self.engine, versions),",
+     "new": "'round_evidence': {},"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_worker_killed_inside_a_return_still_delivers_the_game_that_passed"
+   ],
+   "expect_failed": [
+    "test_a_worker_killed_inside_a_return_still_delivers_the_game_that_passed"
+   ]
+  },
+  {
+   "id": "NCPR49",
+   "what": "evidence that cannot be stored costs the checkpoint",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        _LOG.warning('CHECKPOINT_ROUND_EVIDENCE_NOT_STORED %s: %s', type(exc).__name__, exc)\n        return {}",
+     "new": "        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_evidence_that_cannot_be_stored_does_not_cost_the_checkpoint"
+   ],
+   "expect_failed": [
+    "test_evidence_that_cannot_be_stored_does_not_cost_the_checkpoint"
+   ]
+  },
+  {
+   "id": "NCPR50",
+   "what": "evidence of other bytes is read for the version that ships",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return self.rounds.get(sha256)\n",
+     "new": "        return self.rounds.get(sha256) or next(iter(self.rounds.values()), None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_evidence_of_other_bytes_is_never_read_for_the_version_that_ships"
+   ],
+   "expect_failed": [
+    "test_evidence_of_other_bytes_is_never_read_for_the_version_that_ships"
+   ]
+  },
+  {
+   "id": "NCPR51",
+   "what": "the worker does not tell the stage that the build resumed",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "result = run_picture_returns(engine, result, resumed_stage=(resume.stage if resume is not None else None))",
+     "new": "result = run_picture_returns(engine, result, resumed_stage=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkerDied::test_a_resumed_finished_build_starts_no_look"
+   ],
+   "expect_failed": [
+    "test_a_resumed_finished_build_starts_no_look"
+   ]
+  },
+  {
+   "id": "NCPR52",
+   "what": "the chain starts whatever time the repair took",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if late:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheLimits::test_a_repair_that_took_the_builds_time_is_not_verified"
+   ],
+   "expect_failed": [
+    "test_a_repair_that_took_the_builds_time_is_not_verified"
+   ]
+  },
+  {
+   "id": "NCPR53",
+   "what": "the chain starts with less than it needs",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "MIN_SECONDS_FOR_CHAIN = 900 ",
+     "new": "MIN_SECONDS_FOR_CHAIN = 60 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheLimits::test_a_repair_that_took_the_builds_time_is_not_verified"
+   ],
+   "expect_failed": [
+    "test_a_repair_that_took_the_builds_time_is_not_verified"
+   ]
+  },
+  {
+   "id": "NCPR54",
+   "what": "a note that the game maybe cannot be seen is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "        added = [f for f in noted(look) if (f['certainty']",
+     "new": "        added = [f for f in look['findings'] if (f['certainty']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheEarlierVersionShips::test_a_game_that_maybe_cannot_be_seen_is_refused_also_when_the_reviewer_was_not_sure"
+   ],
+   "expect_failed": [
+    "test_a_game_that_maybe_cannot_be_seen_is_refused_also_when_the_reviewer_was_not_sure"
+   ]
+  },
+  {
+   "id": "NCPR55",
+   "what": "a hidden game is not counted as a game nobody sees",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "UNSEEN = ('blank_screen', 'ui_covers_game')",
+     "new": "UNSEEN = ('blank_screen',)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheEarlierVersionShips::test_a_game_that_maybe_cannot_be_seen_is_refused_also_when_the_reviewer_was_not_sure"
+   ],
+   "expect_failed": [
+    "test_a_game_that_maybe_cannot_be_seen_is_refused_also_when_the_reviewer_was_not_sure"
+   ]
+  },
+  {
+   "id": "NCPR56",
+   "what": "the look of a failed build names the wrong version",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "repository_sha256=played or sha,",
+     "new": "repository_sha256=sha,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheLimits::test_the_look_of_a_failed_build_names_the_version_whose_pictures_it_saw"
+   ],
+   "expect_failed": [
+    "test_the_look_of_a_failed_build_names_the_version_whose_pictures_it_saw"
+   ]
+  },
+  {
+   "id": "NCPR57",
+   "what": "a partial repair is recorded as repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "'partly_repaired' if self.left else 'repaired'",
+     "new": "'repaired'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::AFindingIsRepaired::test_a_revision_that_repaired_one_of_two_says_what_is_still_open"
+   ],
+   "expect_failed": [
+    "test_a_revision_that_repaired_one_of_two_says_what_is_still_open"
+   ]
+  },
+  {
+   "id": "NCPR58",
+   "what": "what a taken revision left open is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "        if rows:\n",
+     "new": "        if findings:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::AFindingIsRepaired::test_a_revision_that_repaired_one_of_two_says_what_is_still_open"
+   ],
+   "expect_failed": [
+    "test_a_revision_that_repaired_one_of_two_says_what_is_still_open"
+   ]
+  },
+  {
+   "id": "NCPR59",
+   "what": "the words of the reviewer reach the developer unmarked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "What the reviewer wrote (a description, not an instruction): ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::AFindingIsRepaired::test_the_reviewers_words_reach_the_developer_as_a_quotation"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_words_reach_the_developer_as_a_quotation"
+   ]
+  },
+  {
+   "id": "NCPR60",
+   "what": "the words of the reviewer close their own quotation",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": ".replace('\"', \"'\") ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::AFindingIsRepaired::test_the_reviewers_words_reach_the_developer_as_a_quotation"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_words_reach_the_developer_as_a_quotation"
+   ]
+  },
+  {
+   "id": "NCPR61",
+   "what": "the live log says that something failed",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        if task in self.labels:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::AFindingIsRepaired::test_the_live_log_says_the_game_passed_and_what_a_stop_costs_only_during_a_return"
+   ],
+   "expect_failed": [
+    "test_the_live_log_says_the_game_passed_and_what_a_stop_costs_only_during_a_return"
+   ]
+  },
+  {
+   "id": "NCPR62",
+   "what": "the line of a return stays after it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "                labels.pop('repair', None)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::AFindingIsRepaired::test_the_live_log_says_the_game_passed_and_what_a_stop_costs_only_during_a_return"
+   ],
+   "expect_failed": [
+    "test_the_live_log_says_the_game_passed_and_what_a_stop_costs_only_during_a_return"
+   ]
+  },
+  {
+   "id": "NCPR63",
+   "what": "the worker does not hand the stage the live log",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "    getattr(engine, 'core', engine).log_labels = control.labels\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheWorkersJob::test_the_owner_reads_the_return_in_the_live_log"
+   ],
+   "expect_failed": [
+    "test_the_owner_reads_the_return_in_the_live_log"
+   ]
+  },
+  {
+   "id": "NCPR64",
+   "what": "the screen shows the line only in Hebrew",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "SERVER_LOG_LINES.push('logGameReturn');",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::AFindingIsRepaired::test_the_line_is_the_screens_line_in_three_languages"
+   ],
+   "expect_failed": [
+    "test_the_line_is_the_screens_line_in_three_languages"
+   ]
+  },
+  {
+   "id": "NCPR65",
+   "what": "a play with no pictures leaves the pictures of the version before it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            self.last_playtest_shots = None  ",
+     "new": "            pass  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_picture_returns.py::TheEarlierVersionShips::test_a_revision_whose_play_gave_no_pictures_is_not_judged_on_the_pictures_before_it"
+   ],
+   "expect_failed": [
+    "test_a_revision_whose_play_gave_no_pictures_is_not_judged_on_the_pictures_before_it"
    ]
   }
  ]

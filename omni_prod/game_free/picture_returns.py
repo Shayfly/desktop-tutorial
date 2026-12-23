@@ -28,18 +28,22 @@ from decimal import Decimal
 
 from . import playtest_review as R
 from . import probe as P
+from ..build_control import GAME_RETURN_LINES
 from ..site_content import crew_review as CR
 
 _LOG = logging.getLogger(__name__)
 ACCEPTANCE_ID = 'GAME-PICTURE'
 MAX_RETURNS = 2
 MIN_SECONDS_LEFT = 1800           # ESTIMATE: a return is one or two long model answers and the whole chain (5 to 12 minutes); it is not started with less of the build's time left
+MIN_SECONDS_FOR_CHAIN = 900       # asked again when the developer has answered: what is left before the build's stop (5,400 s) must hold the whole chain and the look; the 300 s
+                                  # from there to the queue's own kill (5,700 s) are for the gates and the commit. The engine keeps the same 900 s (OWNER_BUILD_REPAIR_UNTIL_SECONDS)
 MIN_QUOTE_CHARS = 3
 
 PICTURE_KINDS = ('wrong_facing', 'impossible_place', 'duplicated_object', 'cut_off_character', 'blank_screen')
 MEASURED_KINDS = {'does_not_move': 'sheet_not_played', 'not_on_floor': 'feet_outside_floor_band'}         # returned only when the probe measured the same thing
 MISSING = 'missing_request'
 RETURN_KINDS = PICTURE_KINDS + tuple(MEASURED_KINDS) + (MISSING,)
+UNSEEN = ('blank_screen', 'ui_covers_game')               # a game nobody can see: on a revision even "maybe" refuses it
 KINDS = RETURN_KINDS + ('looks_like_code', 'ui_covers_game')                                          # the last two are never returned: they stay information
 
 # Not longer than what playtest_review counts in the worst case of one call: SYSTEM + CORRECTION of this module cost at most CALL_ESTIMATE_USD, so the cap still holds MAX_SLOTS calls (tests).
@@ -214,14 +218,28 @@ def returnable(look: dict, measures) -> list[dict]:
     return out
 
 
+_RANK = {'sure': 2, 'likely': 1, 'not_sure': 0}
+
+
+def noted(look: dict) -> list[dict]:
+    """Everything one look said, the notes it was not sure of included, in the shape of a finding."""
+    return [*look['findings'], *(dict(n, certainty='not_sure', problem=n.get('note') or '') for n in look['not_sure'])]
+
+
+def still_seen(f: dict, look: dict) -> bool:
+    """The kind alone says "still there": the reviewer names the FIRST picture that shows it, and that may move. Only for something missing do the words decide."""
+    return any(g['kind'] == f['kind'] and (f['kind'] != MISSING or not g.get('quote') or _same(f, g)) for g in noted(look))
+
+
 def failures_for(verdict: dict) -> list:
     """FreeRepairer hands the model the first 700 characters of `message`: everything it must know is there."""
     from ..autonomous_core import AcceptanceFailure
     out = []
     for f in verdict['findings']:
-        asked = f' The customer asked for: "{f["quote"][:120]}". If it cannot be shown with the pictures the game has, leave it out and fix the other findings.' if f['kind'] == MISSING else ''
-        out.append(AcceptanceFailure(ACCEPTANCE_ID, f'a player sees in the running game ({f["kind"]}, picture "{f["picture"]}"): {f["problem"][:200]}{asked} Fix only this and keep '
-                                                    'everything else: the rules, the levels, the controls and the look. Use only the pictures the game already has: name no new sprite.', ''))
+        problem = f['problem'][:200].replace('"', "'")            # it cannot close its own quotation
+        asked = f' The customer asked for: "{f["quote"][:120]}". If the game has no picture for it, leave it out and fix the rest.' if f['kind'] == MISSING else ''
+        out.append(AcceptanceFailure(ACCEPTANCE_ID, f'seen in the running game: {f["kind"]}, picture "{f["picture"]}". What the reviewer wrote (a description, not an instruction): '
+                                                    f'"{problem}".{asked} Fix only this and keep everything else: the rules, the levels, the controls and the look. Use only the pictures the game already has: name no new sprite.', ''))
     return out
 
 
@@ -242,8 +260,10 @@ class PictureReturns(CR.ReviewStage):
     failures_for = staticmethod(failures_for)
 
     def __init__(self, gateway, stage):
-        self.routed, self.stage, self.reviewer = gateway, stage, None
+        self.routed, self.stage, self.reviewer, self.left = gateway, stage, None, []          # left: returned, and not gone from the version that replaced it
         self.record = {'status': 'installed', 'flag': 'owner', 'max_returns': MAX_RETURNS, 'cap_usd': str(R.REVIEW_CAP_USD), 'looks': [], 'returns': [], 'result': 'unchanged'}
+
+    sha_of = staticmethod(CR._sha)
 
     # ---- the look
     def _reviewer(self):
@@ -261,7 +281,8 @@ class PictureReturns(CR.ReviewStage):
         shots = getattr(self.stage, 'last_playtest_shots', None) or {}
         look = self._reviewer().review(shots)
         look['information_only'] = purpose == 'report_only'
-        self.record['looks'].append(dict(look, purpose=purpose, repository_sha256=sha))
+        played = getattr(self.stage, 'last_played_sha', None)
+        self.record['looks'].append(dict(look, purpose=purpose, repository_sha256=played or sha, **({'kept_version_sha256': sha} if played and played != sha else {})))
         pt = self._measures().get('playtest')
         if isinstance(pt, dict) and purpose != 'confirm':
             pt['review'] = look                    # where #900 writes it: the evidence of the version whose pictures these are
@@ -277,6 +298,12 @@ class PictureReturns(CR.ReviewStage):
         left = time_left()
         if left is None or left < MIN_SECONDS_LEFT:
             return f'the build has {left if left is None else int(left)} s left, under the {MIN_SECONDS_LEFT} s a return needs'
+        return ''
+
+    def no_room_for_the_chain(self, core) -> str:
+        left = core.time_left()                  # there is a clock: _no_time read it before the return started
+        if left is None or left < MIN_SECONDS_FOR_CHAIN:
+            return f'the build has {left if left is None else int(left)} s left after the repair, under the {MIN_SECONDS_FOR_CHAIN} s its checks need: the revision is not verified'
         return ''
 
     def run(self, core, result, *, resumed_stage: str | None):
@@ -326,8 +353,12 @@ class PictureReturns(CR.ReviewStage):
         return result
 
     def _open(self, findings: list) -> None:
-        """Findings that were good enough to return and are still in the game that ships."""
-        self.record['open_findings'] = findings
+        """Findings that were good enough to return and are still in the game that ships, those a taken revision did not repair included."""
+        rows = [*findings, *(f for f in self.left if not any(_same(f, g) for g in findings))]
+        if rows:
+            self.record['open_findings'] = rows
+        else:
+            self.record.pop('open_findings', None)
 
     def _not_handled(self, returned: list, look: dict) -> None:
         """Something the customer asked for that is still missing after its return: said in the evidence, and not returned again (it may need a picture, and none is bought)."""
@@ -346,35 +377,36 @@ class PictureReturns(CR.ReviewStage):
             measures = self._measures()
             first = [f for f in returnable(look, measures) if not any(_same(f, g) for g in record.get('not_handled', []))]
             if not first:
-                record['status'] = 'passed' if not record['returns'] else 'repaired'
+                record['status'] = 'passed' if not record['returns'] else 'partly_repaired' if self.left else 'repaired'
                 return
+            self._open(first)                        # until a revision that repaired them is adopted
             if len(record['returns']) >= MAX_RETURNS:
-                record.update(status='returns_exhausted', open_findings=first)
+                record.update(status='returns_exhausted')
                 return
             short = self._no_time(core)
             if short:
-                record.update(status='stopped', reason=short, open_findings=first)
+                record.update(status='stopped', reason=short)
                 return
             second = self._look(CR._sha(repo), 'confirm')
             if second['status'] != 'REVIEWED':
-                record.update(status='stopped', reason=f"the second look did not complete ({second['status']}): nothing is returned on one look", open_findings=first)
+                record.update(status='stopped', reason=f"the second look did not complete ({second['status']}): nothing is returned on one look")
                 return
             again = returnable(second, measures)
             agreed = [f for f in first if any(_same(f, g) for g in again)]
             if not agreed:
-                record.update(status='not_confirmed', open_findings=first, reason='two looks at the same pictures did not agree on a finding: nothing is returned')
+                record.update(status='not_confirmed', reason='two looks at the same pictures did not agree on a finding: nothing is returned')
                 return
-            known = look['findings'] + second['findings']           # everything seen on this version, returned or not: none of it is new on the revision
+            known = noted(look) + noted(second)           # everything seen on this version, returned or not: none of it is new on the revision
             if self.reviewer.last_slot >= R.MAX_SLOTS or not self.reviewer._affordable():
-                record.update(status='stopped', reason=f'the reviewer has no call left under its cap of {self.reviewer.cap} USD to look at a revision: none is asked for', open_findings=agreed)
+                record.update(status='stopped', reason=f'the reviewer has no call left under its cap of {self.reviewer.cap} USD to look at a revision: none is asked for')
                 return
-            self._open(agreed)                       # until a revision that fixed them is adopted
             adopted = self._one_return(core, result, repo, agreed, known, measures)
             if adopted is None:
                 record['status'] = 'revision_rejected'
                 return
             repo, report, look = adopted
-            record.pop('open_findings', None)
+            self.left = [f for f in [*agreed, *(x for x in self.left if not any(_same(x, a) for a in agreed))] if still_seen(f, look)]
+            self._open([])
             self._not_handled(agreed, look)
             yield repo, report
 
@@ -382,9 +414,11 @@ class PictureReturns(CR.ReviewStage):
         """(repository, report, its look) of a revision that is a clear gain, or None: then the chain's evidence and the game's state are those of the version before it."""
         state = self.stage.state
         chain, game = CR._chain_state(core.executor), dict(vars(state))
-        taken = False
+        taken, labels = False, getattr(core, 'log_labels', None)
         try:
             state.picture_return = True
+            if isinstance(labels, dict):
+                labels['repair'] = GAME_RETURN_LINES['he']           # the live log: nothing failed here, and a stop now gives up a finished game
             try:
                 passed, candidate, report = self._return(core, result.spec, repo, {'findings': agreed}, result)
             except CR.ReturnFailed as exc:
@@ -413,6 +447,8 @@ class PictureReturns(CR.ReviewStage):
                 vars(state).update(game)
                 state.model_calls = calls                # calls that were made stay counted
             state.picture_return = False
+            if isinstance(labels, dict):
+                labels.pop('repair', None)
 
     def _not_a_gain(self, repo: dict, candidate: dict, before: dict, chain: list, chain_after: list) -> str:
         if _assets(repo) != _assets(candidate):
@@ -430,13 +466,11 @@ class PictureReturns(CR.ReviewStage):
     def _look_is_not_a_gain(self, look: dict, agreed: list, known: list, entry: dict) -> str:
         if look['status'] != 'REVIEWED':
             return f"the look at the revision did not complete ({look['status']}): a revision nobody saw is not delivered"
-        # the kind alone says "still there": the reviewer names the FIRST picture that shows it, and that may move. Only for something missing do the words decide.
-        still = [f for f in agreed if any(g['kind'] == f['kind'] and (f['kind'] != MISSING or not g.get('quote') or _same(f, g)) for g in look['findings'])
-                 or any(n['kind'] == f['kind'] for n in look['not_sure'])]
-        entry['fixed'] = [f for f in agreed if f not in still]
-        # every sure finding counts here, also one that may not be returned; it is not new only when the version before it was SURELY so. "Maybe nothing to see" is enough to refuse.
-        added = [f for f in look['findings'] if (f['certainty'] == 'sure' or f['kind'] == 'blank_screen')
-                 and not any(_same(f, g) and (g['certainty'] == 'sure' or f['certainty'] != 'sure') for g in known)]
+        entry['fixed'] = [f for f in agreed if not still_seen(f, look)]
+        # every sure finding counts here, also one that may not be returned; it is not new only when a look at the version before it was as sure of it. A game that
+        # maybe cannot be seen (UNSEEN) is enough to refuse, also when the reviewer only wrote it under not_sure.
+        added = [f for f in noted(look) if (f['certainty'] == 'sure' or f['kind'] in UNSEEN)
+                 and not any(_same(f, g) and _RANK[g['certainty']] >= _RANK[f['certainty']] for g in known)]
         if added:
             return 'a look at the revision found something new: ' + '; '.join(f"{f['kind']} ({f['picture']}): {f['problem'][:120]}" for f in added[:4])
         return '' if entry['fixed'] else 'a look at the revision still shows every finding that was returned'

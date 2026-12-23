@@ -80,7 +80,9 @@ RETURNS_MODES = ('off', 'owner')
 
 def playtest_returns_mode(env=None) -> str:
     """OMNI_GAME_PLAYTEST_RETURNS (2026-12-22): may a finding of the picture reviewer go back to the game's repairer before delivery (game_free/picture_returns.py)? A flag of
-    its own, off by default, so that turning the reviewer on (information only) never starts a repair with it. An unknown value raises."""
+    its own, off by default, so that turning the reviewer on (information only) never starts a repair with it. An unknown value raises.
+    WHEN it raises: where it is read, builder.free_game_engine, when a free-form game of the owner's account is about to be built (the nightly self-test and every other account
+    or product never read it), before the first paid call and whatever the other two flags say: that build fails by name. The worker's start does not read it."""
     raw = ((os.environ if env is None else env).get('OMNI_GAME_PLAYTEST_RETURNS') or 'off').strip().lower()
     if raw not in RETURNS_MODES:
         raise ValueError(f'OMNI_GAME_PLAYTEST_RETURNS must be one of {list(RETURNS_MODES)}, not {raw!r}')

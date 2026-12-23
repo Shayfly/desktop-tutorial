@@ -35,7 +35,7 @@ import hashlib
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from .evidence_json import dumps_evidence
@@ -359,6 +359,31 @@ def capture_executors(engine) -> dict:
     return out
 
 
+def capture_round_evidence(engine, checksums) -> dict:
+    """What the checks said about the versions this checkpoint holds (worker_tasks.RoundEvidence, by the version's own sha256). A build
+    that continues after its loop ended runs no check again, and without this the release policy reads every required check of a
+    version that passed them all as NOT_RUN: the worker died after the last check and the good product ended FAILED. Evidence that
+    cannot be stored never costs the checkpoint itself: it is logged, and the resumed build says NOT_RUN as before."""
+    rounds = getattr(getattr(engine, 'round_evidence', None), 'rounds', None)
+    if not isinstance(rounds, dict):
+        return {}
+    try:
+        return {sha: json.loads(dumps_evidence(rounds[sha])) for sha in checksums if sha in rounds}
+    except Exception as exc:
+        _LOG.warning('CHECKPOINT_ROUND_EVIDENCE_NOT_STORED %s: %s', type(exc).__name__, exc)
+        return {}
+
+
+def restore_round_evidence(engine, saved: dict) -> list[str]:
+    """Put it back on the new worker's tracker, under the sha256 it was recorded for: a version with other bytes never reads it."""
+    rounds = getattr(getattr(engine, 'round_evidence', None), 'rounds', None)
+    if not isinstance(rounds, dict):
+        return []
+    for sha, kept in (saved or {}).items():
+        rounds.setdefault(sha, kept)
+    return sorted(saved or {})
+
+
 def restore_executors(engine, saved: dict) -> list[str]:
     """Put the carried history back on the new worker's chain. Returns what could not be restored (named in the
     evidence and logged: a chain without that executor), never a silent drop."""
@@ -437,7 +462,10 @@ class CheckpointWriter:
             record['image_questions'] = [dict(q) for q in getattr(getattr(self.engine, 'core', self.engine),
                                                                   'image_questions', None) or ()]
         if stage != 'spec':
+            from .workspace import _checksum
+            versions = [_checksum(r) for r in (payload['repository'], payload.get('best_repository')) if r is not None]
             state = {'loop': loop, 'executors': capture_executors(self.engine),
+                     'round_evidence': capture_round_evidence(self.engine, versions),
                      'round_snapshots': [dict(e) for e in self.round_snapshots]}
             data = canonical(state)
             digest = sha256_hex(data)
@@ -476,6 +504,7 @@ class Loaded:
     record: dict
     executors: dict
     round_snapshots: list
+    round_evidence: dict = field(default_factory=dict)      # sha256 of a stored version -> what its checks said
 
     def resumed_from(self, **extra) -> dict:
         r = self.record
@@ -566,7 +595,8 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
         raise CheckpointUnusable(f'the stored loop state does not load: {exc}') from exc
     if int(state['loop']['rounds']) != int(record['round']):
         raise CheckpointUnusable(f"the loop state is of round {state['loop']['rounds']}, the record of {record['round']}")
-    return Loaded(resume, record, dict(state.get('executors') or {}), list(state.get('round_snapshots') or ()))
+    return Loaded(resume, record, dict(state.get('executors') or {}), list(state.get('round_snapshots') or ()),
+                  dict(state.get('round_evidence') or {}))
 
 
 class FencedBilling:

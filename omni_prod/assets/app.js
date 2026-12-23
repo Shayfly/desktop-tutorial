@@ -55,6 +55,7 @@ const T = {
     stopBuild:'עצירת הבנייה', stopChange:'עצירת השינוי', stopChangeConfirm:'לעצור את השינוי? נחויב רק על מה שכבר נוצל.', modCancelled:'השינוי נעצר.', stopConfirm:'לעצור את הבנייה? נחויב רק על מה שכבר נוצל, והגרסה לא תיווצר.',
     stopping:'העצירה תתבצע בסיום הצעד הנוכחי. בדרך כלל זה לוקח כמה דקות, אבל צעד ארוך של המודל יכול להימשך עד שעה.', buildCancelled:'הבנייה נעצרה. נחויב רק על מה שכבר נוצל.',
     liveLog:'מה קורה עכשיו', logEmpty:'מתכוננים לבנייה…', logNoBuild:'אין בנייה עדיין בפרויקט הזה.',
+    logGameReturn:'המשחק כבר עבר את כל הבדיקות. עכשיו משפרים משהו שנראה לא נכון בתמונות שלו. עצירה עכשיו מוותרת על המשחק שכבר מוכן.',
     logResumed:'הבנייה נקטעה באמצע. ממשיכים מהנקודה האחרונה שנשמרה, בלי להתחיל מחדש.', logRestarted:'הבנייה נתקעה אצלנו באמצע. מתחילים מחדש מהתחלה.',
     checkingApproval:'מאמתים אישור ותקציב — הבנייה עדיין לא התחילה.',
     uiEmpty:'האתר שנבנה יצא ריק', uiMissing:{form:'טופס', input:'שדות קלט', button:'כפתור', table:'טבלה', content:'תוכן'}, uiMissingLead:'חסרים בו', uiEmptyTail:'אז לא מסרנו אותו.',
@@ -249,6 +250,7 @@ const T = {
     stopBuild:'Stop the build', stopChange:'Stop the change', stopChangeConfirm:'Stop the change? Only what was already used is charged.', modCancelled:'The change was stopped.', stopConfirm:'Stop the build? Only what was already used is charged, and no version is created.',
     stopping:'The build stops when the current step ends. That is usually a few minutes, but one long model step can take up to an hour.', buildCancelled:'The build was stopped. Only what was already used is charged.',
     liveLog:'What is happening now', logEmpty:'Waiting for the build server…', logNoBuild:'No build in this project yet.',
+    logGameReturn:'The game already passed every check. We are now improving something that looks wrong in its pictures. Stopping now gives up the finished game.',
     logResumed:'The build was cut off part-way. We are continuing from the last saved point, without starting over.', logRestarted:'The build got stuck on our side. Starting again from the beginning.',
     checkingApproval:'Checking approval and budget — no build has started yet.',
     uiEmpty:'The site that was built came out empty', uiMissing:{form:'a form', input:'input fields', button:'a button', table:'a table', content:'content'}, uiMissingLead:'missing', uiEmptyTail:'so we did not hand it over.',
@@ -555,6 +557,7 @@ const T = {
     liveLog: "ما يحدث الآن",
     logEmpty: "نستعد للبناء…",
     logNoBuild: "لا يوجد بناء في هذا المشروع بعد.",
+    logGameReturn: "اجتازت اللعبة كل الفحوصات بالفعل. نحسّن الآن شيئًا يبدو غير صحيح في صورها. الإيقاف الآن يعني التخلي عن اللعبة الجاهزة.",
     logResumed: "انقطع البناء في منتصفه. نتابع من آخر نقطة محفوظة، دون البدء من جديد.",
     logRestarted: "توقف البناء لدينا في المنتصف. نبدأ من جديد من البداية.",
     checkingApproval: "نتحقق من الموافقة والميزانية — لم يبدأ البناء بعد.",
@@ -2271,6 +2274,7 @@ async function pollEvents() {
 // Lines the server writes to the build log in Hebrew that this screen has in every language (S4.2: the janitor's
 // recovery lines, omni_prod/maintenance.py RECOVERY_LINES): shown in the customer's language, any other line as written.
 const SERVER_LOG_LINES = ['logResumed', 'logRestarted'];
+SERVER_LOG_LINES.push('logGameReturn');      // a free game's return after it passed every check (omni_prod/build_control.py GAME_RETURN_LINES)
 function serverLine(message) {
   const key = SERVER_LOG_LINES.find(k => T.he[k] === message);
   return key ? t(key) : message;

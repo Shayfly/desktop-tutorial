@@ -537,6 +537,10 @@ class ReviewStage:
         out.repository, out.report = repo, report
         return out
 
+    def no_room_for_the_chain(self, core) -> str:
+        """Why the build has no time left to verify the revision the developer just wrote; '' = verify it. The site crew has no such rule."""
+        return ''
+
     def _return(self, core, spec, repo: dict, verdict: dict, result):
         """One return to the developer: (adopted, candidate, its report). The candidate passes the whole chain or is not
         adopted. Raises ReturnFailed when the developer or the chain raises (a control exception propagates).
@@ -598,6 +602,10 @@ class ReviewStage:
         if fingerprint in seen:
             entry.update(rejected='the revision is a version already verified in this build (a cycle): not verified '
                                   'again', spent=self._ledger_since(mark))
+            return False, None, None
+        late = self.no_room_for_the_chain(core)
+        if late:
+            entry.update(rejected=late[:300], spent=self._ledger_since(mark))
             return False, None, None
         seen.add(fingerprint)
         state = _chain_state(core.executor)
