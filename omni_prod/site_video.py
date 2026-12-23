@@ -51,6 +51,9 @@ FADE_FRAMES = 12             # the cross-fade into the first frame lasts this ma
 MAX_FRAMES = CLIP['seconds'] * 30 + 10        # a clip of CLIP seconds at 30 frames a second, and a few frames of margin (decode_frames refuses a longer one)
 TOTAL_WAIT_SECONDS = 240      # the clips of one site may take this long TOGETHER (measured: 27 to 43 s a clip); a clip that is late is read back when the build runs again
 MIN_WAIT_SECONDS = 20
+SITE_CLIP_MAX_BYTES = 500_000   # one carried clip: two of them are 1.33 M characters of the repository's 8 M (the game's loops are 300,000; the platform's own limit is 2,000,000)
+SITE_CRFS = (30, 34, 38, 42, 46, 51)
+SHRINK_PERCENT = (75, 50)      # the picture gets smaller only when the lowest quality still does not fit
 BUILD_RESERVE_SECONDS = 1800   # what the build keeps for writing and checking the site: the clips never wait into it (the owner's build ends at 90 minutes, queueing.OWNER_BUILD_CEILING_SECONDS)
 NOT_SENT = ('input', 'no_price', 'spend_disabled', 'consent', 'cap')       # game_video.VideoError codes of a request that was never sent: nothing was charged
 DESCRIPTION = ('The picture, brought to life: the same scene, the same composition and the same colours, with only slow natural movement in it '
@@ -225,15 +228,37 @@ def make_clip_file(studio, hero: tuple, *, ratio: str = '16:9', seconds: int | N
         raise SiteVideoError(f'a {ratio} clip was asked and the file Google returned is {clip.width}x{clip.height}: the clip is rejected', code='wrong_shape')
     looped, loop = closed_loop(clip.data, seconds=clip.seconds)
     M = _motion()
-    try:
-        mp4 = M.platform_mp4(looped, seconds=clip.seconds, label='site video')
-    except M.VideoError as exc:
-        raise SiteVideoError(str(exc)) from exc
+    mp4, shrunk = fit_file(M, looped, seconds=clip.seconds)
     carried, content = HV.carry(mp4, PATH_INDEX[ratio])
     report = {'role': role, 'ratio': ratio, 'seconds': round(clip.seconds, 2), 'bytes': len(mp4), 'sha256': hashlib.sha256(mp4).hexdigest(),
               'quoted_usd': str(clip.quoted_usd), 'price_verified': clip.price_verified, 'reused': clip.reused, 'request_id': clip.request_id,
-              'asked_against_measured': list(clip.problems), 'loop': loop, 'audio_in_clip': clip.audio, 'basis': 'estimate: third-party price, not read at Google'}
+              'asked_against_measured': list(clip.problems), 'loop': loop, 'scaled_to_percent': shrunk, 'audio_in_clip': clip.audio, 'basis': 'estimate: third-party price, not read at Google'}
     return {'mp4': mp4, 'path': carried.path, 'content': content, 'report': report}
+
+
+def _shrink(M, mp4: bytes, percent: int) -> bytes:
+    """The same clip at `percent` of its width and height (even sizes), lightly compressed, for platform_mp4 to carry. ffmpeg is the one the game video step uses."""
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, 'in.mp4'), os.path.join(d, 'out.mp4')
+        with open(src, 'wb') as f:
+            f.write(mp4)
+        M._run([M._ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-an', '-vf', f'scale=trunc(iw*{percent}/200)*2:trunc(ih*{percent}/200)*2',
+                '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', '1', dst])
+        with open(dst, 'rb') as f:
+            return f.read()
+
+
+def fit_file(M, looped: bytes, *, seconds: float) -> tuple:
+    """(file, percent): the clip in the platform's layout within SITE_CLIP_MAX_BYTES. The paid clip is never thrown away for its size: the quality goes down first
+    (SITE_CRFS), then the picture gets smaller (SHRINK_PERCENT, in order); SiteVideoError only when every step failed."""
+    last = None
+    for percent in (100, *SHRINK_PERCENT):
+        try:
+            source = looped if percent == 100 else _shrink(M, looped, percent)
+            return M.platform_mp4(source, seconds=seconds, label='site video', max_bytes=SITE_CLIP_MAX_BYTES, crfs=SITE_CRFS), percent
+        except M.VideoError as exc:
+            last = exc
+    raise SiteVideoError(f'{last} (tried at 100% and {list(SHRINK_PERCENT)}% of the size)') from last
 
 
 def paid_usd(studio, build_id: str, ratio: str):
@@ -277,6 +302,42 @@ def _ticker(core):
     return tick
 
 
+ENVELOPE_CHARS = 120                      # the head of a carried file (repository_assets: `148ai-binary:v1;mime=...;sha256=...;base64,`)
+SITE_TEXT_RESERVE_CHARS = 1_000_000       # the page, its styles and scripts: 174,894 characters measured on the production row of the content route, kept at five times that
+
+
+def carried_chars(n_bytes: int) -> int:
+    """The characters a file of `n_bytes` takes in the repository (base64 and the head)."""
+    return -(-int(n_bytes) * 4 // 3) + ENVELOPE_CHARS
+
+
+def room_needed(hero_bytes, n_clips: int) -> int:
+    """The worst case of the whole site: the page, MAX_SITE_IMAGES pictures each as big as the hero picture (the one measured picture of this build; at most MAX_IMAGE_BYTES)
+    and `n_clips` clips at SITE_CLIP_MAX_BYTES. An estimate, said so in the report."""
+    site_art = site_art_module()
+    picture = min(len(hero_bytes), site_art.MAX_IMAGE_BYTES)
+    return SITE_TEXT_RESERVE_CHARS + site_art.MAX_SITE_IMAGES * carried_chars(picture) + n_clips * carried_chars(SITE_CLIP_MAX_BYTES)
+
+
+def _repo_limit(env) -> int:
+    return _motion().repository_limit(env)
+
+
+def room_fits(hero_bytes, n_clips: int, env) -> bool:
+    return room_needed(hero_bytes, n_clips) <= _repo_limit(env)
+
+
+def room_text(hero_bytes, n_clips: int, env) -> str:
+    return f'{room_needed(hero_bytes, n_clips):,} characters needed (estimate) of {_repo_limit(env):,}'
+
+
+def commercial_use(env=None) -> str:
+    """'declared' or 'not declared': what the operator declared in OMNI_GOOGLE_VIDEO_COMMERCIAL_USE about selling Google's video. It is a record for the build's evidence and blocks
+    nothing: the owner approved the video for his own account knowing that the terms were not read (coordinator's review of #911, B1; nothing on the request path reads the variable)."""
+    env = os.environ if env is None else env
+    return 'declared' if str(env.get('OMNI_GOOGLE_VIDEO_COMMERCIAL_USE', '')).strip().lower() == 'true' else 'not declared'
+
+
 def _stopped(core):
     """A reason (string) when the build has been stopped or is out of time (the owner pressed stop, the ceiling, no progress), else None. Asked before
     every NEW purchase: a stopped build buys nothing more (a clip already paid for is still read back, for it costs nothing)."""
@@ -318,7 +379,8 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
     site_art = site_art_module()
     import time
     clock = clock or time.monotonic
-    report = {'mode': 'owner', 'clips': [], 'failed': [], 'estimate_usd': str(estimate_usd()), 'wait_seconds': TOTAL_WAIT_SECONDS}
+    report = {'mode': 'owner', 'clips': [], 'failed': [], 'estimate_usd': str(estimate_usd()), 'wait_seconds': TOTAL_WAIT_SECONDS,
+              'commercial_use': commercial_use(env)}
     core.site_video = report
     files: dict = {}
 
@@ -362,6 +424,11 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
             ratios.pop()
         if not ratios and not paid and getattr(core, 'only_delivering', None) is True:
             return refuse('no clip is asked: the build had finished and is only being delivered')
+        while ratios and not room_fits(hero[0], len(ratios) + len(paid), env):          # the repository's room: a site over it dies after the money is spent
+            ratios.pop()
+            report['failed'].append({'reason': f'the repository has no room for {len(ratios) + len(paid) + 1} clips beside the pictures and the page: {room_text(hero[0], len(ratios) + len(paid) + 1, env)}'})
+        if not ratios and not paid and report['failed']:
+            return refuse('no clip is asked: the repository has no room for it, and a video must never cost the site')
         if not ratios and not paid:
             return refuse(f'the cap of {site_art.MAX_BUILD_USD} USD of this build does not fit the clip: {earlier} spent before, {quoted} quoted now, '
                           f'{reserve} kept for the pictures still to come, {estimate_usd(ratios=CLIP["ratios"][:1])} for one clip')

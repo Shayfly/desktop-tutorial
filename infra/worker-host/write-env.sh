@@ -176,8 +176,9 @@ grep -q '^OMNI_SITE_MOTION=.' .env || echo "OMNI_SITE_MOTION=owner" >> .env
 # The owner 2026-12-23 (a live Google background video in the hero of a site, omni_prod/site_video, WAREHOUSE 137/153; "מקדימים את #911", relayed by the coordinator):
 # on for HIS account only (OMNI_SITE_VIDEO=owner: pricing.owner_account, never a list; the code default is off and an unknown value raises). Two clips of 8 seconds at
 # 720p (16:9 and 9:16) inside the build's one USD 3 cap shared with the pictures; the nightly self-test buys none. The provider is chosen by OMNI_MEDIA_PROVIDER_VIDEO.
-# This file does NOT declare OMNI_GOOGLE_VIDEO_COMMERCIAL_USE (the operator's own legal declaration that the output may be sold; the owner makes it): without it
-# the provider is not eligible and the site keeps the picture (a said reason, nothing bought). The game's own video flag stays off. A value from WORKER_ENV or a
+# This file does NOT declare OMNI_GOOGLE_VIDEO_COMMERCIAL_USE (the operator's own legal declaration that the output may be sold; the owner makes it). Nothing on the request
+# path reads that variable, so the clips ARE bought without it (the coordinator's review of #911, B1: the owner approved the video knowing the terms were not read);
+# every build's evidence records `commercial use: not declared` (core.site_video['commercial_use']). The game's own video flag stays off. A value from WORKER_ENV or a
 # secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_SITE_VIDEO=.' .env || echo "OMNI_SITE_VIDEO=owner" >> .env
 grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=google_video" >> .env

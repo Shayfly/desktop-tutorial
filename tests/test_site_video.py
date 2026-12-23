@@ -246,9 +246,12 @@ def test_a_clip_is_carried_counted_and_recorded():
 @needs_ffmpeg
 def test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said():
     ratios = ('16:9', '9:16')
-    one = SV.estimate_usd(ratios=ratios[:1])
-    both = SV.estimate_usd(ratios=ratios)
-    earlier = SA.MAX_BUILD_USD - (one + both) / 2 - Decimal('0.0336') * 40     # between one clip and two, after the pictures still to come
+    # the boundary is written in dollars (0.07 a second x 8 s + 0.05 = 0.61 a clip), not taken from estimate_usd: a test that derives its edge from the code under test moves with it
+    one, both = Decimal('0.61'), Decimal('1.22')
+    assert SV.estimate_usd(ratios=ratios[:1]) == one and SV.estimate_usd(ratios=ratios) == both
+    # between one clip and two, after the pictures still to come. The count is the module's own MAX_SITE_IMAGES (it was a hard-coded 40; when the module said 30 the
+    # margin was ten pictures too wide and this test passed under the SV19 mutation, which is why SV19 once expected only the first test to fail)
+    earlier = SA.MAX_BUILD_USD - (one + both) / 2 - Decimal('0.0336') * SA.MAX_SITE_IMAGES
     make = Make(make_mp4(bar_scene(0)))
     with mock.patch.dict(SV.CLIP, {'ratios': ratios}):
         core, files = run_install(make, spend_=spend(earlier=earlier, calls=0))
@@ -821,3 +824,51 @@ def test_a_clip_that_times_out_leaves_the_site_and_says_so():
     core, files = run_install(make)
     assert files == {} and [k['aspect_ratio'] for k in make.calls] == ['16:9'], 'the 9:16 clip is not asked after the 16:9 one failed'
     assert core.site_video['failed'][0]['reason']
+
+
+def test_the_build_evidence_says_whether_commercial_use_was_declared_and_the_clips_are_bought_either_way():
+    for env, said in (({}, 'not declared'), ({'OMNI_GOOGLE_VIDEO_COMMERCIAL_USE': 'true'}, 'declared'), ({'OMNI_GOOGLE_VIDEO_COMMERCIAL_USE': 'no'}, 'not declared')):
+        make = Make(b'')
+        core, _files = run_install(make, hero=False, env=env)
+        assert core.site_video['commercial_use'] == said, env
+    make = Make(make_mp4(bar_scene(0)))
+    core, files = run_install(make, env={})
+    assert files and core.site_video['commercial_use'] == 'not declared', 'not declared blocks nothing: the owner approved the video knowing the terms were not read'
+
+
+@needs_ffmpeg
+def test_a_paid_clip_over_the_size_is_made_smaller_and_not_thrown_away():
+    M = SV._motion()
+    src = make_mp4(bar_scene(0), audio=False)
+    with mock.patch.object(SV, 'SITE_CRFS', (30,)):
+        at_100 = len(M.platform_mp4(src, seconds=5.0, label='t', max_bytes=10 ** 9, crfs=(30,)))
+        with mock.patch.object(SV, 'SITE_CLIP_MAX_BYTES', int(at_100 * 0.7)):
+            data, percent = SV.fit_file(M, src, seconds=5.0)
+            assert percent in SV.SHRINK_PERCENT and len(data) <= int(at_100 * 0.7), (percent, len(data), at_100)
+        with mock.patch.object(SV, 'SITE_CLIP_MAX_BYTES', at_100 + 1):
+            assert SV.fit_file(M, src, seconds=5.0)[1] == 100
+        with mock.patch.object(SV, 'SITE_CLIP_MAX_BYTES', 100):
+            with pytest.raises(SV.SiteVideoError, match='tried at 100%'):
+                SV.fit_file(M, src, seconds=5.0)
+
+
+def test_the_site_clip_limit_is_the_sites_own_and_the_game_keeps_its_limit():
+    M = SV._motion()
+    assert SV.SITE_CLIP_MAX_BYTES == 500_000 and M.BG_MAX_BYTES == 300_000 and SV.SITE_CRFS[-1] > M.BG_CRFS[-1]
+
+
+def test_the_repository_room_is_checked_before_any_clip_is_bought():
+    M = SV._motion()
+    hero = hero_png()
+    two, one = SV.room_needed(hero, 2), SV.room_needed(hero, 1)
+    assert one < two and two - one == SV.carried_chars(SV.SITE_CLIP_MAX_BYTES)
+    make = Make(make_mp4(bar_scene(0)))
+    core, files = run_install(make, env={'OMNI_GAME_REPO_MAX_CHARS': str(two - 1)})
+    assert [k['aspect_ratio'] for k in make.calls] == ['16:9'] and any('no room for 2 clips' in f['reason'] for f in core.site_video['failed'])
+    make = Make(b'')
+    core, files = run_install(make, env={'OMNI_GAME_REPO_MAX_CHARS': str(one - 1)})
+    assert make.calls == [] and files == {} and 'no room' in core.site_video['failed'][-1]['reason']
+    make = Make(make_mp4(bar_scene(0)))
+    core, files = run_install(make, env={'OMNI_GAME_REPO_MAX_CHARS': str(two)})
+    assert len(make.calls) == 2, 'with room for both, both are made'
+    assert M.REPOSITORY_MAX_CHARS == 8_000_000 and SV._repo_limit({}) == 8_000_000

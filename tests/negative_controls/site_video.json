@@ -10,7 +10,12 @@
   "omni_prod/game_video.py",
   "omni_prod/build_control.py",
   "omni_prod/site_content/agents.py",
-  "omni_prod/worker_tasks.py"
+  "omni_prod/worker_tasks.py",
+  "omni_prod/site_publish/serve.py",
+  "omni_prod/sites_app.py",
+  "tests/test_site_video_range.py",
+  "infra/worker-host/write-env.sh",
+  "tests/test_game_worker_host.py"
  ],
  "controls": [
   {
@@ -354,7 +359,8 @@
     "tests/test_site_video.py::test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
    ],
    "expect_failed": [
-    "test_the_estimate_is_seconds_times_the_price_plus_the_overhead_for_each_ratio"
+    "test_the_estimate_is_seconds_times_the_price_plus_the_overhead_for_each_ratio",
+    "test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
    ]
   },
   {
@@ -431,8 +437,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "            ratios.pop()",
-     "new": "            break"
+     "old": "estimate_usd(ratios=ratios)):\n            ratios.pop()",
+     "new": "estimate_usd(ratios=ratios)):\n            break"
     }
    ],
    "targets": [
@@ -998,6 +1004,144 @@
    ],
    "expect_failed": [
     "test_a_build_that_is_only_being_delivered_buys_no_new_clip"
+   ]
+  },
+  {
+   "id": "SV57",
+   "what": "the published site answers a byte range with the whole file (an iPhone plays nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "    if wanted_range is not None:\n        start, end = wanted_range",
+     "new": "    if False:\n        start, end = wanted_range"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_range.py::TheSiteAnswersAByteRange::test_the_first_bytes_are_a_206_with_a_content_range",
+    "tests/test_site_video_range.py::TheSiteAnswersAByteRange::test_an_open_range_and_a_suffix_range"
+   ],
+   "expect_failed": [
+    "test_the_first_bytes_are_a_206_with_a_content_range",
+    "test_an_open_range_and_a_suffix_range"
+   ]
+  },
+  {
+   "id": "SV58",
+   "what": "a range outside the file is answered with the file, not a 416",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "    if wanted_range == 'unsatisfiable':",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_range.py::TheSiteAnswersAByteRange::test_a_range_outside_the_file_is_a_416_and_a_range_that_is_not_one_is_the_whole_file"
+   ],
+   "expect_failed": [
+    "test_a_range_outside_the_file_is_a_416_and_a_range_that_is_not_one_is_the_whole_file"
+   ]
+  },
+  {
+   "id": "SV59",
+   "what": "the sites app does not hand the Range header to serve()",
+   "mutations": [
+    {
+     "file": "omni_prod/sites_app.py",
+     "old": ", range_header=request.headers.get('range'))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_range.py::TheSiteAnswersAByteRange::test_the_first_bytes_are_a_206_with_a_content_range"
+   ],
+   "expect_failed": [
+    "test_the_first_bytes_are_a_206_with_a_content_range"
+   ]
+  },
+  {
+   "id": "SV60",
+   "what": "the file does not say that it accepts ranges",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "'Content-Security-Policy': PAGE_CSP, 'Accept-Ranges': 'bytes'}",
+     "new": "'Content-Security-Policy': PAGE_CSP}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video_range.py::TheSiteAnswersAByteRange::test_without_a_range_the_whole_file_is_sent_and_ranges_are_offered"
+   ],
+   "expect_failed": [
+    "test_without_a_range_the_whole_file_is_sent_and_ranges_are_offered"
+   ]
+  },
+  {
+   "id": "SV61",
+   "what": "the evidence says nothing about commercial use",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "              'commercial_use': commercial_use(env)}",
+     "new": "              'commercial_use': 'declared'}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_build_evidence_says_whether_commercial_use_was_declared_and_the_clips_are_bought_either_way"
+   ],
+   "expect_failed": [
+    "test_the_build_evidence_says_whether_commercial_use_was_declared_and_the_clips_are_bought_either_way"
+   ]
+  },
+  {
+   "id": "SV62",
+   "what": "a clip over the size is refused after it was paid for (no smaller step)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "SHRINK_PERCENT = (75, 50)",
+     "new": "SHRINK_PERCENT = ()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_a_paid_clip_over_the_size_is_made_smaller_and_not_thrown_away"
+   ],
+   "expect_failed": [
+    "test_a_paid_clip_over_the_size_is_made_smaller_and_not_thrown_away"
+   ]
+  },
+  {
+   "id": "SV63",
+   "what": "the site clip goes back to the game's 300 KB limit",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "SITE_CLIP_MAX_BYTES = 500_000",
+     "new": "SITE_CLIP_MAX_BYTES = 300_000"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_site_clip_limit_is_the_sites_own_and_the_game_keeps_its_limit"
+   ],
+   "expect_failed": [
+    "test_the_site_clip_limit_is_the_sites_own_and_the_game_keeps_its_limit"
+   ]
+  },
+  {
+   "id": "SV64",
+   "what": "no check of the repository room before a clip is bought",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "    return room_needed(hero_bytes, n_clips) <= _repo_limit(env)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_the_repository_room_is_checked_before_any_clip_is_bought"
+   ],
+   "expect_failed": [
+    "test_the_repository_room_is_checked_before_any_clip_is_bought"
    ]
   }
  ]

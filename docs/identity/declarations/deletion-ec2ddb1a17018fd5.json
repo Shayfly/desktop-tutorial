@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/site_art.py",
  "deleted_sha256": "840bd7219f3cde71708ead34b8095d8f66466f2f8cdadf7b2d862b29e23a0554",
- "reason": "install() gains one keyword parameter (video_open=None); the signature line is rewritten in place, every caller that does not pass it behaves as before (tests/test_site_art.py, tests/test_site_video.py)",
+ "reason": "install() gains two keyword parameters (video_open=None and no_video=None); the signature line is rewritten in place, every caller that passes neither behaves as before (tests/test_site_art.py, tests/test_site_video.py)",
  "pr": "site-google-video-1",
  "author": "claude",
  "reviewer": "pending",
