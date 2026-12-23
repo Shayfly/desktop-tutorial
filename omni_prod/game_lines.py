@@ -12,18 +12,21 @@ LINES = {
     'he': {'most': 'ביקשתם {asked} לוחמים. במשחק אחד יש מקום ל-{most} לכל היותר, ולכן יש במשחק {have} לוחמים.',
            'one_gone': 'לוחם אחד לא נכנס למשחק, כי לא התקבלה לו תמונה. אפשר לבחור מבין {have} לוחמים.',
            'gone': '{gone} לוחמים לא נכנסו למשחק, כי לא התקבלו להם תמונות. אפשר לבחור מבין {have} לוחמים.',
+           'no_choosing': 'במשחק הזה אין מסך לבחירת לוחם.',
            'no_videos': 'הדמויות והרקעים במשחק הם תמונות בלי תנועה.',
            'one_motion': 'תנועה אחת של דמות חסרה במשחק.', 'motions': '{n} תנועות של דמויות חסרות במשחק.',
            'one_still': 'רקע אחד נשאר תמונה בלי תנועה.', 'stills': '{n} רקעים נשארו תמונות בלי תנועה.'},
     'en': {'most': 'You asked for {asked} fighters. One game has room for {most} at most, so this game has {have} fighters.',
            'one_gone': 'One fighter is not in the game because no picture of it was received. There are {have} fighters to choose from.',
            'gone': '{gone} fighters are not in the game because no pictures of them were received. There are {have} fighters to choose from.',
+           'no_choosing': 'This game has no screen to choose a fighter.',
            'no_videos': 'The characters and the backgrounds of the game are pictures without movement.',
            'one_motion': 'One movement of a character is missing from the game.', 'motions': '{n} movements of characters are missing from the game.',
            'one_still': 'One background stayed a picture without movement.', 'stills': '{n} backgrounds stayed pictures without movement.'},
     'ar': {'most': 'طلبتم {asked} مقاتلًا. تتسع اللعبة الواحدة لـ {most} على الأكثر، ولذلك عدد المقاتلين في اللعبة {have}.',
            'one_gone': 'مقاتل واحد غير موجود في اللعبة لأننا لم نحصل على صورة له. عدد المقاتلين المتاحين للاختيار {have}.',
            'gone': 'عدد المقاتلين غير الموجودين في اللعبة {gone}، لأننا لم نحصل على صور لهم. عدد المقاتلين المتاحين للاختيار {have}.',
+           'no_choosing': 'لا توجد في هذه اللعبة شاشة لاختيار مقاتل.',
            'no_videos': 'الشخصيات والخلفيات في اللعبة صور بلا حركة.',
            'one_motion': 'حركة واحدة لإحدى الشخصيات ناقصة في اللعبة.', 'motions': 'عدد حركات الشخصيات الناقصة في اللعبة: {n}.',
            'one_still': 'خلفية واحدة بقيت صورة بلا حركة.', 'stills': 'عدد الخلفيات التي بقيت صورًا بلا حركة: {n}.'},
@@ -36,6 +39,12 @@ def fighters(art, lang: str) -> list:
     asked, gone, have = (art.report.get('roster_choice') or {}).get('fighters'), len(seen.get('roster_gone', [])), len(seen['roster'])
     out = [words['most'].format(asked=asked, most=R.ROSTER_MAX, have=have)] if asked is not None and asked > R.ROSTER_MAX else []
     return out + ([words['one_gone' if gone == 1 else 'gone'].format(gone=gone, have=have)] if gone else [])
+
+
+def choosing(art, lang: str) -> list:
+    """When the request speaks of a fighting game and the model said that it is another one: said every time, so a wrong reading is seen by the customer and is never silent."""
+    choice = art.report.get('roster_choice') or {}
+    return [LINES[lang]['no_choosing']] if choice.get('roster') is False and str(choice.get('basis')).startswith('model') else []
 
 
 def videos(art, lang: str, backgrounds) -> list:
@@ -55,4 +64,4 @@ def videos(art, lang: str, backgrounds) -> list:
 
 def customer_lines(art, *, lang: str, backgrounds=()) -> list:
     """The lines of this game, in its language; [] when nothing is missing. `backgrounds`: what the game was to have moving in each stage (FreeState.backgrounds_asked)."""
-    return (fighters(art, lang) if art.roster else []) + videos(art, lang, backgrounds)
+    return (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds)

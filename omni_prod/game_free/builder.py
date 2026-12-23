@@ -98,6 +98,7 @@ class FreeState(GameState):
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.fight_said = False              # a refused answer of the model said that this is a fighting game with a roster (_read_fight)
+        self.fight_denied = False            # the last answer was refused and said that this is NOT a fighting game with a roster (_read_fight)
         self.backgrounds_asked = []          # state.backgrounds as the last video step had it: what the game was to have moving (game_lines.videos)
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
@@ -174,16 +175,29 @@ def _known_heroes(state: FreeState) -> tuple:
     return tuple(r['role'] for r in (state.art.report.get('roles', []) if state.art else []) if r.get('kind') == 'hero')
 
 
-def _said_roster(data) -> bool:
+def _said_roster(data) -> bool | None:
+    """What an answer of the model says of the roster: True, False, or None when it does not say."""
     said = data.get('fighting_game') if isinstance(data, dict) else None
-    return isinstance(said, dict) and said.get('roster') is True
+    return said['roster'] if isinstance(said, dict) and isinstance(said.get('roster'), bool) else None
+
+
+def _refused_fight(state: FreeState, data) -> None:
+    """Remember what a refused answer said of the roster, for the answer that comes after it (_read_fight)."""
+    state.fight_said = state.fight_said or _said_roster(data) is True
+    state.fight_denied = _said_roster(data) is False
 
 
 def _read_fight(state: FreeState, data) -> dict:
-    """R.choice of this answer. An answer that was refused said that this is a fighting game with a roster (state.fight_said): the corrected one cannot call it another game to get through."""
+    """R.choice of this answer, with two rules for the answer after a refused one. When a refused answer said that this is a fighting game with a roster (state.fight_said), the corrected one cannot call
+    it another game to get through. When no answer ever said so and two in a row say "no roster" (state.fight_denied), it is another game also when the quote does not show it: the words know only some
+    kinds of games, and a paid build must not end on that. The customer reads that the game has no choosing screen (game_lines)."""
     text = _req(state, state.request)
     got = R.choice(text, data.get('fighting_game') if isinstance(data, dict) else None)
-    return R.choice(text) if state.fight_said and not got['roster'] else got
+    if state.fight_said:
+        return got if got['roster'] else R.choice(text)
+    if got['roster'] and state.fight_denied and _said_roster(data) is False:
+        return {'roster': False, 'fighters': None, 'basis': 'model-twice', 'quote': str(data['fighting_game'].get('quote') or '')[:200] or None}
+    return got
 
 
 def _fight(state: FreeState, data=None) -> dict | None:
@@ -231,7 +245,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         return got
     except InvalidFreeGame as first:
         state.model_calls += 1
-        state.fight_said = state.fight_said or _said_roster(data)
+        _refused_fight(state, data)
         note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
@@ -242,7 +256,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
             _take_sprites(state, data)
             return got
         except InvalidFreeGame as second:
-            state.fight_said = state.fight_said or _said_roster(data)
+            _refused_fight(state, data)
             message = f'the model returned game code the checker refused twice: {second} (first: {first})'
             lenient = _lenient(data, state)
             if state.rejected_rounds <= 0:

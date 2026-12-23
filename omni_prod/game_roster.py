@@ -97,9 +97,14 @@ _ASKED = re.compile(r'משחק (?:ה)?(?:מכות|קרב|קרבות|לחימה|�
 _WANT = re.compile(r"(?<!\w)ו?(?:אני|אנחנו) (?:רוצ|צריכ?|מבקש|מחפש)|\b(?:want|need|would like|make|build)\b|(?<!\w)(?:أريد|بدي)(?!\w)")
 
 
+# "Instead of a race make a fighting game": what stands after the verb is asked for.
+_INSTEAD = re.compile(r'((?:(?<!\w)במקום|\binstead of) [^.,!?;:\n]{1,60}?)(?= (?:תבנה|תבנו|תעשה|תעשו|תכין|תיצור|(?:אני|אנחנו) רוצ|build|make|create|i want)(?:\w*)(?!\w))')
+
+
 def _plain(text: str | None) -> str:
     """Small letters and single spaces; a line break stays a line break, because it ends a sentence."""
     t = re.sub(r'[^\S\n]+', ' ', (text or '').replace('’', "'").lower())
+    t = _INSTEAD.sub(r'\1,', t)
     return re.sub(r' ?\n[ \n]*', '\n', t).strip()
 
 

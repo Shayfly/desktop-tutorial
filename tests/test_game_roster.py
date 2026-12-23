@@ -78,6 +78,7 @@ def levels(art):
                                   pytest.param('משחק קרבות עם 8 דמויות לבחירה', id='battle-choice'), 'משחק לחימה עם 8 דמויות לבחירה', pytest.param('משחק קרבות עם בחירת שחקן', id='battle-player'), 'משחק קרבות 8 לוחמים', 'משחק קרבות שמונה לוחמים', 'משחק קרבות רחוב עם 8 לוחמים',
                                   pytest.param('בלי פרסומות\nמשחק מכות עם 8 לוחמים לבחירה', id='line-break'), pytest.param('אין לי ניסיון ואני רוצה משחק מכות עם 10 לוחמים', id='no-experience'), 'I have no experience and I want a fighting game',
                                   pytest.param('משחק מכות עם 8 לוחמים בלי לבחור רמת קושי', id='no-level'), 'משחק קרב עם 8 לוחמים',
+                                  pytest.param('במקום משחק מרוצים תבנה משחק מכות עם 8 לוחמים', id='instead'), 'instead of a racing game make a fighting game with 8 fighters',
                                   '2D fighter with 8 characters', 'versus fighter with 8 characters', 'משחק מלא של קרבות עם 8 לוחמים', 'משחק לחימה בסגנון טקן', 'why not make a fighting game with 8 fighters',
                                   'משחק קרבות - 8 לוחמים', 'משחק קרבות (8 לוחמים)', 'משחק קרבות ריאליסטי עם 8 לוחמים לבחירה', 'משחק קרבות שאפשר לבחור בו דמות', 'משחק קרבות ברחוב עם 8 לוחמים'])
 def test_a_request_for_a_fighting_game_is_one(text):
@@ -498,6 +499,33 @@ def test_the_number_the_model_proved_is_enforced(monkeypatch):
 def test_a_trivia_game_about_a_fighting_game_is_built_after_one_call(monkeypatch):
     s, gw, files, fake = build(monkeypatch, [dict(answer(), fighting_game={'roster': False, 'fighters': None, 'quote': 'a trivia game about Street Fighter'})], request='a trivia game about Street Fighter characters')
     assert len(gw.calls) == 1 and assemble.ROSTER_BLOCK not in files['index.html']
+
+
+@pytest.mark.parametrize('request_,quote', [('משחק הרפתקאות עם דמויות ממורטל קומבט', 'משחק הרפתקאות'), ('משחק מסע עם 8 דמויות, באמצע יש משחק מכות קטן', 'משחק מסע עם 8 דמויות'),
+                                             ('חידון על סטריט פייטר', 'חידון על סטריט פייטר'), ('an RPG with 8 characters, combat like Tekken', 'an RPG with 8 characters'),
+                                             ('שחמט עם דמויות של מורטל קומבט', 'שחמט עם דמויות'), ('משחק הרפתקאות עם דמויות ממורטל קומבט', 'words nobody wrote')],
+                         ids=['adventure', 'journey', 'quiz', 'rpg', 'chess', 'no-quote'])
+def test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it(monkeypatch, request_, quote):
+    """The fourth review of #933: the words know only some kinds of games, and a right answer was refused until the build failed, after calls that were paid for."""
+    assert R.is_fight(request_)
+    s, gw, files, fake = build(monkeypatch, [dict(answer(), fighting_game={'roster': False, 'fighters': None, 'quote': quote})] * 2, request=request_)
+    assert len(gw.calls) == 2 and assemble.ROSTER_BLOCK not in files['index.html'] and s.fight_choice['basis'] == 'model-twice'
+    assert lines_of(s) == ['This game has no screen to choose a fighter.'] and not [p for p in files if p.startswith('.omni/') and quote in files[p]]
+
+
+def test_one_answer_between_two_that_says_nothing_starts_the_count_again():
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(None, lambda x: x, video='studio'), owner=True)
+    s.request, no = 'משחק הרפתקאות עם דמויות ממורטל קומבט', {'fighting_game': {'roster': False, 'fighters': None, 'quote': None}}
+    assert B._read_fight(s, no)['roster'] is True
+    for refused, roster in ((no, False), ({}, True), (no, False), ({'fighting_game': {'roster': True}}, True), (no, True)):          # after one that said there is a roster, never again
+        B._refused_fight(s, refused)
+        assert B._read_fight(s, no)['roster'] is roster
+
+
+@pytest.mark.parametrize('request_,quote', [('כבר בנית לי משחק מרוצים. עכשיו אני רוצה משחק מכות עם 8 לוחמים', 'כבר בנית לי משחק מרוצים'), ('a trivia game about Street Fighter characters', 'a trivia game')], ids=['wrong', 'right'])
+def test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it(monkeypatch, request_, quote):
+    s, gw, files, fake = build(monkeypatch, [dict(answer(), fighting_game={'roster': False, 'fighters': None, 'quote': quote})], request=request_)
+    assert len(gw.calls) == 1 and lines_of(s) == ['This game has no screen to choose a fighter.']
 
 
 @pytest.mark.parametrize('words', ['choose a level ', '8 fighters in each ', 'no blood ', 'בלי לבחור רמה ', 'משחק קרבות חלל ', 'fighting game '], ids=['choose', 'count', 'not', 'choose-he', 'battles', 'fight'])

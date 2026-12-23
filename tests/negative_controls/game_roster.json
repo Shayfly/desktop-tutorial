@@ -1079,7 +1079,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_lines.py",
-     "old": "[]) + videos(art, lang, backgrounds)",
+     "old": "choosing(art, lang)) + videos(art, lang, backgrounds)",
      "new": "[])"
     }
    ],
@@ -1422,8 +1422,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "    return R.choice(text) if state.fight_said and not got['roster'] else got",
-     "new": "    return got"
+     "old": "        return got if got['roster'] else R.choice(text)\n",
+     "new": "        return got\n"
     }
    ],
    "targets": [
@@ -1603,6 +1603,95 @@
    ],
    "expect_failed": [
     "test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[fighting game with no blood with 4 fighters-4]"
+   ]
+  },
+  {
+   "id": "GR91",
+   "what": "a second answer that says another game is refused like the first, and the build fails",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if got['roster'] and state.fight_denied and _said_roster(data) is False:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it[adventure]",
+    "tests/test_game_roster.py::test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it[rpg]"
+   ],
+   "expect_failed": [
+    "test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it[adventure]",
+    "test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it[rpg]"
+   ]
+  },
+  {
+   "id": "GR92",
+   "what": "one answer that says another game is enough without any proof",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if got['roster'] and state.fight_denied and _said_roster(data) is False:",
+     "new": "    if got['roster'] and _said_roster(data) is False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_one_answer_between_two_that_says_nothing_starts_the_count_again"
+   ],
+   "expect_failed": [
+    "test_one_answer_between_two_that_says_nothing_starts_the_count_again"
+   ]
+  },
+  {
+   "id": "GR93",
+   "what": "two answers that say another game drop a roster an earlier answer confirmed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if state.fight_said:\n        return got if got['roster'] else R.choice(text)\n",
+     "new": "    if state.fight_said and not state.fight_denied:\n        return got if got['roster'] else R.choice(text)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_one_answer_between_two_that_says_nothing_starts_the_count_again"
+   ],
+   "expect_failed": [
+    "test_one_answer_between_two_that_says_nothing_starts_the_count_again"
+   ]
+  },
+  {
+   "id": "GR94",
+   "what": "the customer is not told that the model turned the choosing screen off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "if art.roster else choosing(art, lang)) +",
+     "new": "if art.roster else []) +"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it[wrong]",
+    "tests/test_game_roster.py::test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it[right]"
+   ],
+   "expect_failed": [
+    "test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it[right]",
+    "test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it[wrong]"
+   ]
+  },
+  {
+   "id": "GR95",
+   "what": "what is asked instead of another game is refused with it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    t = _INSTEAD.sub(r'\\1,', t)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_for_a_fighting_game_is_one[instead]"
+   ],
+   "expect_failed": [
+    "test_a_request_for_a_fighting_game_is_one[instead]"
    ]
   }
  ]
