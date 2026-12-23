@@ -465,7 +465,7 @@
       for (var i = 0; i < n; i++) { var a = a0 + (g.fx() - 0.5) * spread, v = sp * (0.35 + g.fx() * 0.65);
         parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: o.gravity === undefined ? 600 : o.gravity, t: life * (0.6 + g.fx() * 0.4), life: life,
                      s: (o.size || 5) * (0.6 + g.fx() * 0.8), c: Array.isArray(o.color) ? o.color[Math.floor(g.fx() * o.color.length)] : (o.color || theme.accent), shape: o.shape || 'circle', glow: !!o.glow }); } };
-    g.floatText = function (x, y, text, o) { o = o || {}; floats.push({ x: x, y: y, text: /^[+\-\u2212]\d/.test(String(text)) ? '\u2066' + text + '\u2069' : String(text), t: o.life || 0.9, life: o.life || 0.9, c: o.color || theme.accent, size: o.size || 26 }); };
+    g.floatText = function (x, y, text, o) { o = o || {}; floats.push({ x: x, y: y, text: String(text).replace(/^[+\-\u2212]\d+([.,]\d+)?/, '\u2066$&\u2069'), t: o.life || 0.9, life: o.life || 0.9, c: o.color || theme.accent, size: o.size || 26 }); };
     g.shake = function (amount) { shakeT = Math.min(1, shakeT + (amount === undefined ? 0.4 : amount)); };
     g.hitstop = function (ms) { hitstop = Math.max(hitstop, (ms || 60) / 1000); };
     g.flash = function (color, alpha) { flashes.push({ c: color || '#fff', a: alpha === undefined ? 0.35 : alpha }); };

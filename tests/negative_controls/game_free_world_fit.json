@@ -28,8 +28,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/art.js",
-     "old": "y0 = g.H - h;",
-     "new": "y0 = (g.H - h) / 2;"
+     "old": "y0 = g.H - h, k",
+     "new": "y0 = (g.H - h) / 2, k"
     }
    ],
    "targets": [
@@ -459,7 +459,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_world_fit_browser.py::TheBackgroundOfAWalkingGame::test_the_picture_covers_the_screen_wherever_the_camera_is"
+    "tests/test_game_free_world_fit_browser.py::TheBackdropFit::test_the_picture_covers_the_screen_wherever_the_camera_is"
    ],
    "expect_failed": [
     "test_the_picture_covers_the_screen_wherever_the_camera_is"
@@ -476,10 +476,27 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_world_fit_browser.py::TheBackgroundOfAWalkingGame::test_the_same_view_comes_back_only_after_twice_the_picture_and_the_edges_meet"
+    "tests/test_game_free_world_fit_browser.py::TheBackdropFit::test_the_same_view_comes_back_only_after_twice_the_picture_and_the_edges_meet"
    ],
    "expect_failed": [
     "test_the_same_view_comes_back_only_after_twice_the_picture_and_the_edges_meet"
+   ]
+  },
+  {
+   "id": "WF42",
+   "what": "a floating score is isolated as a whole, so the word after the number is read before it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "replace(/^[+\\-\\u2212]\\d+([.,]\\d+)?/, '\\u2066$&\\u2069')",
+     "new": "replace(/^[+\\-\\u2212].*/, '\\u2066$&\\u2069')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit_browser.py::TheBackdropFit::test_a_floating_score_keeps_its_sign_and_the_word_after_it_stays_after_it"
+   ],
+   "expect_failed": [
+    "test_a_floating_score_keeps_its_sign_and_the_word_after_it_stays_after_it"
    ]
   },
   {
