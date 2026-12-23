@@ -209,6 +209,23 @@
    ]
   },
   {
+   "id": "NC13",
+   "what": "the smoke lists only the first 50 files under assets/ again (the owner's game of 2026-12-23: its fourth background was said to be missing)",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "sorted(os.listdir(\"assets\")) if",
+     "new": "sorted(os.listdir(\"assets\"))[:50] if"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_a_game_with_more_than_fifty_pictures_keeps_every_background"
+   ]
+  },
+  {
    "id": "NC12",
    "what": "the in-process probe test forgets to restore mimetypes._db (the leak found in review of #873)",
    "mutations": [
