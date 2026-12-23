@@ -112,18 +112,20 @@ MAPPING_DECISIONS = (
     ('skill_effect: FINDING_CLEARED -> CONNECTED; NOT_RUN, GUIDANCE_ONLY, CHECKS_RAN_CLEAN, FINDING_OPEN -> IMPLEMENTED',
      'law 4: only a probe finding that a later round cleared shows an effect on the delivered result; ran-and-clean, '
      'guidance only and an open finding show none. These words describe ONE build: a registry status needs the '
-     'threshold of N builds and the code status as a precondition (design section 4.2), applied by a later step'),
+     'threshold of N builds and the code status as a precondition (design section 4.2), applied by a later step. With no code, any of these words -> NOT_IMPLEMENTED'),
 )
 # What the review of #532 added after the owner approved the mapping (OWNERS.md rule 7): the last rules above and
 # these words. They rest on his standing approval (OWNERS.md rule 1), and the documentation says so.
 RULES_ADDED_AFTER_APPROVAL = 2
 WORDS_ADDED_AFTER_APPROVAL = ('INSUFFICIENT_CREDIT', 'CREDIT_EXHAUSTED')
 # V10 step 1 (2026-12-20): the MASTER and skill_effect words and their two rules, the last two of MAPPING_DECISIONS.
-# The owner's order of 2026-12-20 ("תתחיל עם האיחוד של הסוכנים והכישורים"), the design of #827 as accepted by the
-# coordinator, and his standing approval (OWNERS.md rule 1). They are not part of the mapping he approved on 2026-11-25.
+# The owner's order of 2026-12-20 ("תתחיל עם האיחוד של הסוכנים והכישורים") as relayed by the coordinator, the design
+# of #827 as accepted by the coordinator, and his standing approval (OWNERS.md rule 1). They are not part of the mapping he approved on 2026-11-25.
 RULES_ADDED_V10 = 2
 WORDS_ADDED_V10 = ('PARTIAL', 'NOT_CONFIGURED', 'NOT_RUN', 'GUIDANCE_ONLY', 'CHECKS_RAN_CLEAN', 'FINDING_OPEN',
                    'FINDING_CLEARED')
+# skill_effect's words describe a run of the skill's code; with no code there was no run (the review of #835).
+EFFECT_WORDS = ('NOT_RUN', 'GUIDANCE_ONLY', 'CHECKS_RAN_CLEAN', 'FINDING_OPEN', 'FINDING_CLEARED')
 LIVE_RULE = ('LIVE is never derived here: it needs evidence younger than 7 days on the SHA that is deployed, and that '
              'evidence is in GitHub Actions runs and Vercel deployments, not in the repository.')
 # How the reader below finds a variable's name. ENV_METHOD is built from these, so docs/SYSTEM_MAP.md names every
@@ -144,7 +146,7 @@ def plan_state(word: str, *, gaps: bool = False, has_code: bool = True) -> str:
     if word not in PLAN_STATE:
         raise ValueError(f'system_map: no plan state for the status {word!r}; add it to PLAN_STATE with its reason')
     state = PLAN_STATE[word]
-    if word in BLOCKED_WORDS and not has_code:
+    if (word in BLOCKED_WORDS or word in EFFECT_WORDS) and not has_code:
         return 'NOT_IMPLEMENTED'
     if gaps and state in ('IMPLEMENTED', 'CONNECTED'):
         return 'PARTIAL'
@@ -818,8 +820,8 @@ def render_mapping() -> str:
             + ', '.join(WORDS_ADDED_AFTER_APPROVAL) + ' were added after that by the review of #532; they rest on '
             'his standing approval (OWNERS.md rule 1). The rules marked "added V10" and the words '
             + ', '.join(WORDS_ADDED_V10) + ' were added on 2026-12-20 for the unification of agents and skills '
-            '(docs/design/agents-skills-single-source.md, step 1), on the owner\'s order of that day and his standing '
-            'approval:', '']
+            '(docs/design/agents-skills-single-source.md, step 1), on the owner\'s order of that day as relayed by the '
+            'coordinator, and his standing approval:', '']
     out += [f'- {d[0]}: {d[1]}.' + (' (added V10)' if i >= v10 else ' (added later)' if i >= added else '')
             for i, d in enumerate(MAPPING_DECISIONS)]
     out += ['', '## How the inventory is read', '',

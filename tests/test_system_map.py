@@ -150,6 +150,15 @@ class TheStates(unittest.TestCase):
         docs = S.render_mapping()
         self.assertEqual(docs.count('(added V10)'), S.RULES_ADDED_V10)
 
+    def test_an_effect_word_without_code_is_not_implemented(self):
+        # V10 step 2, the review of #835: a skill_effect word describes a run of the skill's code; no code, no run
+        from omni_prod import skill_effect
+        for word in (skill_effect.NOT_RUN, skill_effect.GUIDANCE_ONLY, skill_effect.CHECKS_RAN_CLEAN,
+                     skill_effect.FINDING_OPEN, skill_effect.FINDING_CLEARED):
+            self.assertEqual(S.plan_state(word, has_code=False), 'NOT_IMPLEMENTED', word)
+            self.assertEqual(S.plan_state(word, has_code=False, gaps=True), 'NOT_IMPLEMENTED', word)
+        self.assertEqual(S.plan_state(skill_effect.FINDING_CLEARED, has_code=True), 'CONNECTED')
+
     def test_live_is_never_derived_here(self):
         self.assertNotIn('LIVE', set(S.PLAN_STATE.values()))
         for section in ('agents', 'roles', 'skills', 'models'):
