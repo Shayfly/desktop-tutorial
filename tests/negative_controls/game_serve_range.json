@@ -51,10 +51,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_serve_range.py::RangeTests::test_a_byte_range_is_a_206_with_its_content_range"
+    "tests/test_game_serve_range.py::RangeTests::test_a_range_sends_exactly_its_bytes_and_not_one_more"
    ],
    "expect_failed": [
-    "test_a_byte_range_is_a_206_with_its_content_range"
+    "test_a_range_sends_exactly_its_bytes_and_not_one_more"
    ]
   },
   {

@@ -97,6 +97,21 @@ class RangeTests(unittest.TestCase):
         self.assertEqual((status, h['content-range']), (416, 'bytes */10240'))
         self.assertEqual(self.get(via_router=True)[0::2], (200, DATA))
 
+    def test_a_range_sends_exactly_its_bytes_and_not_one_more(self):
+        # read to the end of the connection: a byte past Content-Length would corrupt the next request on a kept-alive connection
+        s = socket.create_connection(('127.0.0.1', self.port), timeout=5)
+        s.sendall(b'GET /loop.mp4 HTTP/1.1\r\nHost: x\r\nRange: bytes=100-199\r\nConnection: close\r\n\r\n')
+        raw = b''
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            raw += chunk
+        s.close()
+        head, _, body = raw.partition(b'\r\n\r\n')
+        self.assertIn(b'206', head.split(b'\r\n')[0])
+        self.assertEqual(body, DATA[100:200])
+
     def test_the_page_itself_is_still_served(self):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
         c.request('GET', '/')
