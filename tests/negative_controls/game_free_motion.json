@@ -1482,6 +1482,23 @@
    ]
   },
   {
+   "id": "GV100",
+   "what": "a stage picture kept as WebP is only called PNG when it is sent to Google, and every moving background is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "still = _as_png(art.files[art.stages[n]][0])",
+     "new": "still = art.files[art.stages[n]][0]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion.py::test_every_picture_sent_to_google_is_named_by_its_real_type"
+   ],
+   "expect_failed": [
+    "test_every_picture_sent_to_google_is_named_by_its_real_type"
+   ]
+  },
+  {
    "id": "GV99",
    "what": "an edit of a game over the ceiling is refused after the paid model call",
    "mutations": [

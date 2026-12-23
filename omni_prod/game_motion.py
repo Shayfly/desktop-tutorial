@@ -583,6 +583,17 @@ def background_prompt(moving: str, english: str, *, cartoon_only: bool = False, 
             f'{moving}. The ground and the walking line stay exactly where they are in the picture. Nothing new enters the picture and nothing leaves it; at the end everything is back where it began.' + (' ' + keep if keep else '') + _cartoon_line(cartoon_only))
 
 
+def _as_png(data: bytes) -> bytes:
+    """The same picture as PNG (a stage is stored as WebP); the stored file is not touched."""
+    from PIL import Image
+    if data.startswith(b'\x89PNG'):
+        return data
+    out = io.BytesIO()
+    with Image.open(io.BytesIO(data)) as im:
+        im.convert('RGB').save(out, format='PNG')
+    return out.getvalue()
+
+
 def _on_green(png: bytes, ratio=(16, 9)) -> bytes:
     """The first picture of a motion: the character's transparent sprite on the flat green the video is asked on, in the shape of the clip (16:9 for a character, as #904 asks its clips), as large as 34% of
     the width and 70% of the height with the feet at 88% of the height: a wide empty margin on every side (the real clips cut a punch at the edge of a picture the figure filled), and no
@@ -795,7 +806,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE)
                 return job, 'ok', made, clip
             n = key
-            still = art.files[art.stages[n]][0]
+            still = _as_png(art.files[art.stages[n]][0])          # the art step keeps a stage as WebP; its real type must be named, and Google's video is only known to take PNG and JPEG
             p = person('stage', 'stage')
             cartoon_only, (about,) = _for_a_person(art.look, p, english)
             clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)),
