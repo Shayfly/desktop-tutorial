@@ -89,11 +89,11 @@
     }
    ],
    "targets": [
-    "tests/test_stage_routing.py::TheRouting::test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none",
+    "tests/test_stage_routing.py::TheRouting::test_the_owners_codegen_and_first_repair_carry_their_effort_and_the_other_stages_none",
     "tests/test_stage_routing.py::TheRouting::test_the_evidence_names_the_stage_effort_and_a_normal_build_sends_none"
    ],
    "expect_failed": [
-    "test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none",
+    "test_the_owners_codegen_and_first_repair_carry_their_effort_and_the_other_stages_none",
     "test_the_evidence_names_the_stage_effort_and_a_normal_build_sends_none"
    ]
   },
@@ -108,10 +108,10 @@
     }
    ],
    "targets": [
-    "tests/test_stage_routing.py::TheRouting::test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none"
+    "tests/test_stage_routing.py::TheRouting::test_the_owners_codegen_and_first_repair_carry_their_effort_and_the_other_stages_none"
    ],
    "expect_failed": [
-    "test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none"
+    "test_the_owners_codegen_and_first_repair_carry_their_effort_and_the_other_stages_none"
    ]
   },
   {
@@ -120,7 +120,7 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "                    validate_effort(stage.effort, api_style=ep.api_style, model=ep.model)",
+     "old": "                    validate_effort(effort, api_style=ep.api_style, model=ep.model)",
      "new": "                    pass"
     }
    ],

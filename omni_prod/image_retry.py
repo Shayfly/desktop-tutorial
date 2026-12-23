@@ -173,6 +173,8 @@ class ImageRetrier:
                                  if e.get('requirement_id') != retry_req.id), Decimal('0'))
             cost = Decimal(str(assignment.quote.maximum_cost_usd))
             before = {rid: r['status'] for rid, r in stored.items()}
+            if before.get(retry_req.id) != 'VERIFIED' and getattr(self.stage, 'only_delivering', None) is True:     # a retry already made is used
+                return refused('a finished build is being delivered: no new picture is paid for')
             if before.get(retry_req.id) != 'VERIFIED' and spent_maximum + cost > self.authorized:
                 return refused(f'the retry (at most {cost} USD) does not fit the capability ceiling '
                                f'({spent_maximum} of {self.authorized} USD already authorised)')

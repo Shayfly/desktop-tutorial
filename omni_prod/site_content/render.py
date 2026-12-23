@@ -246,14 +246,15 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if 'pricelist' in sec:
         s = sec['pricelist']
         groups = []
-        for g in s['groups']:
+        for gi, g in enumerate(s['groups']):
             items = []
-            for i in g['items']:
+            for ii, i in enumerate(g['items']):
                 price = sheet.price(i['price'])
                 if price is None:
                     raise SiteRenderDefect(f"{i['price']} reached the renderer without a price in the sheet")
+                dish = sheet.images.get(f'dish{gi + 1}_{ii + 1}')     # the dish's picture (site_art's second pass, OMNI_SITE_ART=owner); none: the row is as before
                 items.append({'name': _sub(i['name'], sheet), 'price': price['span'],
-                              **({'desc': _sub(i['desc'], sheet)} if i.get('desc') else {})})
+                              **({'desc': _sub(i['desc'], sheet)} if i.get('desc') else {}), **({'image': dict(dish)} if dish else {})})
             groups.append({'title': _sub(g['title'], sheet), 'items': items})
         c['pricelist'] = {**_head(s, 'pricelist', sheet, outline_titles), 'groups': groups}
     if 'contact' in sec:

@@ -152,6 +152,16 @@ class TheFlag(unittest.TestCase):
         # not asked any more; the meter still counts every showing, and none is shown more than the limit
         self.assertLessEqual(replies[-1]['interpretation']['lead']['shown'].get('access_scope', 0), lead.SHOW_LIMIT)
 
+    def test_p0_what_is_shown_again_is_counted_again(self):
+        """A reply that answers nothing: the open question is shown once more (since #753 the restaurant's own conversation shows nothing twice)."""
+        with _env('owner'):
+            run = R.converse([H.brief_text('restaurant')], DeterministicInterpreter(), project_id='prj_again', account_id=OWNER_ACCOUNT_ID,
+                             typed=H.BRIEFS['restaurant']['typed'], max_turns=1)
+            for _ in range(2):
+                run['supervisor'].turn(project_id='prj_again', account_id=OWNER_ACCOUNT_ID, message='רגע, לא הבנתי', lang='he')
+        metas = [m['interpretation'] for m in run['supervisor'].store.messages_for('prj_again', limit=500) if m['role'] == 'assistant']
+        self.assertEqual([m['lead']['shown'].get('unavailable') for m in metas], [1, 2, 3])
+
     def test_the_meter_says_when_its_read_was_cut(self):
         previous = [{'role': 'assistant', 'interpretation': {'asked': ['style']}}] * 3
         with self.assertLogs('omni_prod.intake.lead', 'WARNING'):

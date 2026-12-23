@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "77cde556c0d105503daee87ad4173bb4056064477ef37d0584c7d09c0ef0a828",
+ "reason": "the page developer is constructed with its cost ceiling (8 USD on the owner's account, 4 USD on every other); the import and the construction lines are rewritten",
+ "pr": "claude/models-5-6-2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 77cf3183 (2026-12-23)."
+}

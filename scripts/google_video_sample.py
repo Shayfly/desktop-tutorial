@@ -29,6 +29,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from omni_prod import game_video as GV  # noqa: E402
 from omni_prod.capabilities import CapabilityRequirement  # noqa: E402
+from omni_prod.game_look import LOOKS as LOOK_TEXTS  # noqa: E402
 from omni_prod.game_studio_art import art_prefix  # noqa: E402
 from omni_prod.memory_adapters import MemoryArtifactStore  # noqa: E402
 from omni_prod.provider_contracts import unpriced  # noqa: E402
@@ -47,17 +48,13 @@ FREE_PAUSE_SECONDS = 20         # times the number of the try
 FREE_UNTIL_SECONDS = 45 * 60    # no new try after this long: the other clips and the upload need the rest of the job
 # No name of a game, a character or a company goes to Google: the look is described. What the first sample taught is in the texts: the line under
 # the feet of the drawing stayed in every clip, a fist left the picture, another person's hand and blood were added, the blows were slow.
-LOOKS = {         # `style` and `keep` go to every drawing and clip; `person` to the drawings of the fighters, `action` to the two violent clips: never to the street
+LOOKS = {         # `title`, `style` and `keep` are game_look's (one source with the pictures of a game) and go to every drawing and clip; `person` to the drawings of the fighters, `action` to the two violent clips: never to the street
     'realistic-3d': {
-        'title': 'תלת-ממד ריאליסטי',
-        'style': 'Photorealistic 3D render of the highest production quality, as in a modern video game: physically based materials, fine surface detail, cinematic light.',
-        'keep': 'Keep the photorealistic 3D look of the first image in every frame.',
+        **LOOK_TEXTS['realistic-3d'],
         'person': 'A fighter of a fighting game: realistic skin with pores and sweat, real cloth with folds and seams, defined muscles, individual strands of hair.',
         'action': ''},
     'arcade-90s': {
-        'title': 'ארקייד שנות ה-90',
-        'style': 'Professional hand-drawn 2D art of a top 1990s arcade game: rich hand painting, sharp dark outlines, cel shading in several clear steps, saturated colors.',
-        'keep': 'Keep the hand-drawn 2D arcade look of the first image in every frame: sharp outlines, stepped shading, saturated colors, never a 3D render.',
+        **LOOK_TEXTS['arcade-90s'],
         'person': 'A fighter of a fighting game: a strong readable silhouette and a dramatic pose.',
         'action': 'Crisp animation from one strong dramatic pose to the next.'},
 }
@@ -96,7 +93,7 @@ VIOLENT = ('hero-combo', 'rival-fall')
 ENDS_ELSEWHERE = ('rival-fall',)         # no last frame: every other clip ends on the picture it began with
 
 
-def earlier_runs(env, urlopen=request.urlopen) -> int:
+def earlier_runs(env, urlopen=request.urlopen, *, workflow=WORKFLOW, paid_step=PAID_STEP) -> int:
     """How many other runs of this workflow reached the paid step. A run that was refused before it (a typing mistake) is not one: GitHub
     says its paid step was skipped. A run GitHub does not describe that clearly counts, and an answer that cannot be read stops the run:
     the owner approved one sample, so "unknown" is not "none"."""
@@ -110,9 +107,9 @@ def earlier_runs(env, urlopen=request.urlopen) -> int:
     def refused_before_paying(run):
         jobs = ask(f'runs/{int(run["id"])}/jobs?filter=all&per_page=100')['jobs']
         return run.get('status') == 'completed' and bool(jobs) and all(
-            job.get('conclusion') == 'skipped' or [s.get('conclusion') for s in job.get('steps') or [] if s.get('name') == PAID_STEP] == ['skipped'] for job in jobs)
+            job.get('conclusion') == 'skipped' or [s.get('conclusion') for s in job.get('steps') or [] if s.get('name') == paid_step] == ['skipped'] for job in jobs)
     try:
-        runs = ask(f'workflows/{WORKFLOW}/runs?per_page=100')['workflow_runs']
+        runs = ask(f'workflows/{workflow}/runs?per_page=100')['workflow_runs']
         return sum(1 for r in runs if str(r['id']) != env['GITHUB_RUN_ID'] and not refused_before_paying(r))
     except Exception as exc:        # noqa: BLE001 -- every way of not knowing ends here
         raise SystemExit(f'REFUSED: the earlier runs could not be read ({type(exc).__name__}); no call was made') from None

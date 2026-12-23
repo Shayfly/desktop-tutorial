@@ -4741,6 +4741,20 @@ _HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח.
                           'ar': 'لم تنجح خطوة ترجمة الوصف. لم يتم خصم أي مبلغ. يمكنكم المحاولة مرة أخرى، وإذا تكرر ذلك سنفحص الأمر.'}
 
 
+def _hero_look(project_id: str, description: str) -> tuple:
+    """(look, note) of the hero preview: read from the whole request of the conversation, like the build's pictures (worker_tasks), so the hero and the rest are one set.
+    The card sends only the message the photo came with. A request that cannot be read is logged and said, and that message is read alone."""
+    from . import game_look
+    try:
+        row = _brief_repo().latest(project_id)
+    except Exception as exc:  # noqa: BLE001 -- said below, never silent
+        logging.getLogger(__name__).error('HERO_LOOK_BRIEF_UNREAD project=%s: %s', project_id, type(exc).__name__)
+        asked = game_look.read(description)
+        return asked.look, '; '.join(n for n in (asked.note, 'the look was read from this message only: the saved request could not be read') if n)
+    asked = game_look.asked(description + '\n' + (row.brief.prompt or '') if row is not None else description)       # the later changes are at the end of the request: they win
+    return asked.look, asked.note
+
+
 @app.post('/api/v28/projects/{project_id}/game-hero-preview')
 def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
     """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
@@ -4763,9 +4777,11 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=store)
     if provider is None:
         raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
+    look, look_note = _hero_look(project_id, req.description)
     try:
         out = HP.preview(provider, store=store, translate=gateway_translator(_routed_gateway()), account_id=account.id, project_id=project_id,
-                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
+                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
+                         look=look, look_note=look_note)
     except (GA.ArtError, ImagePromptError) as exc:
         detail = {'error': 'hero_preview_failed', 'message': str(exc)[:400]}
         if getattr(exc, 'translation_failed', False):      # the model call failed (its cause is logged once, at the translation point): the owner gets a sentence

@@ -43,6 +43,15 @@ TASK_LABELS = {
 }
 
 
+# game_free/picture_returns.py: a repair call AFTER the game passed every check. "Fixing what failed" would be false there, and a stop costs a
+# finished game. The screen shows the line in the customer's language (assets/app.js logGameReturn; the texts are equal by test).
+GAME_RETURN_LINES = {
+    'he': 'המשחק כבר עבר את כל הבדיקות. עכשיו משפרים משהו שנראה לא נכון בתמונות שלו. עצירה עכשיו מוותרת על המשחק שכבר מוכן.',
+    'en': 'The game already passed every check. We are now improving something that looks wrong in its pictures. Stopping now gives up the finished game.',
+    'ar': 'اجتازت اللعبة كل الفحوصات بالفعل. نحسّن الآن شيئًا يبدو غير صحيح في صورها. الإيقاف الآن يعني التخلي عن اللعبة الجاهزة.',
+}
+
+
 class BuildControl:
     def __init__(self, jobs, build_id: str, *, repair_until_seconds: int | None = None,
                  stop_at_seconds: int | None = None, progress_window_seconds: int | None = None, clock=time.monotonic):
@@ -67,8 +76,10 @@ class BuildControl:
         self._last_progress = self._started
         from .queueing import OWNER_BUILD_HEARTBEAT_SECONDS
         self._last_heartbeat, self._heartbeat_every = self._started, OWNER_BUILD_HEARTBEAT_SECONDS
+        self.delivering = False            # a finished build whose worker died: what is left is the gates and the commit (checkpoint)
         self.checks = 0
         self.model_calls = 0
+        self.labels: dict[str, str] = {}    # task -> the live log's line instead of TASK_LABELS, while a stage says so (core.log_labels)
         self.recorder = None  # agent_os BuildAgentRecorder (durable agent task graph), optional
         # Writes the attempt ledger so far (idempotent). Called at every model
         # call and check round so a killed worker's metered calls survive it.
@@ -158,6 +169,12 @@ class BuildControl:
         self.log('info', f'הבנייה הגיעה למגבלת הזמן שלה ({minutes} דקות) בזמן שהמודל עוד ענה, ונעצרה. '
                          'נחויב רק מה שכבר נוצל. אפשר לנסות שוב מנקודת השמירה.')
 
+    def new_work(self) -> None:
+        """A model call or a round of checks is about to start: past the build's stop time a build that only had to be delivered is stopped like
+        every other. The owner's 90 minutes hold for all of it."""
+        if self.delivering and self.elapsed() >= self.stop_at_seconds:
+            self.delivering = False
+
     def checkpoint(self) -> None:
         if self.progress_window_seconds is not None and self.since_progress() >= self.progress_window_seconds:
             idle = int(self.since_progress())
@@ -167,10 +184,15 @@ class BuildControl:
             raise BuildDeadline(f'build {self.build_id} stopped: no progress for {idle} s (the owner\'s progress window, '
                                 f'{int(self.progress_window_seconds)} s), after {int(self.elapsed())} s')
         if self.elapsed() >= self.stop_at_seconds:
+            if self.delivering:                       # nothing is started any more: only the owner's own stop ends it
+                return self._stopped_by_its_owner()
             minutes = int(self.stop_at_seconds // 60)
             self.log('info', f'הבנייה נמשכה יותר מ-{minutes} דקות ונעצרה. נחויב רק מה שכבר נוצל. אפשר לנסות שוב.')
             raise BuildDeadline(f'build {self.build_id} stopped after {int(self.elapsed())} s '
                                 f'(limit {int(self.stop_at_seconds)} s)')
+        self._stopped_by_its_owner()
+
+    def _stopped_by_its_owner(self) -> None:
         asked = getattr(self._jobs, 'checkpoint', None) or getattr(self._jobs, 'cancel_requested', None)
         if asked is None:
             return
@@ -185,10 +207,14 @@ class BuildControl:
 
     # Installed on RoutedModelGateway.before_call.
     def before_model_call(self, task: str) -> None:
+        self.new_work()
         self.checkpoint()
         self.flush_attempts()
         self.model_calls += 1
-        self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))
+        if task in self.labels:
+            self.log('model', self.labels[task])
+        else:
+            self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))
         if self.recorder is not None:
             self.recorder.on_model(task)
 
@@ -243,6 +269,7 @@ class ControlledExecutor:
         return getattr(self._inner, item)
 
     def execute(self, *, repository, spec):
+        self._control.new_work()
         self._control.checkpoint()
         self._control.checks += 1
         n = self._control.checks
@@ -285,6 +312,7 @@ def install(engine, gateway, control: BuildControl):
     # a step that waits on a slow provider (the site's video clips, site_video.py) reports that the build is alive and honours a stop between its polls
     getattr(engine, 'core', engine).build_progress = control.progress
     getattr(engine, 'core', engine).build_checkpoint = control.checkpoint
+    getattr(engine, 'core', engine).log_labels = control.labels
     return engine
 
 

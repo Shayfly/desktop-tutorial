@@ -1,0 +1,617 @@
+{
+ "pr": "models-5-6",
+ "sha256": [
+  "tests/test_models_5_6.py",
+  "tests/test_stage_catalog_check.py",
+  "tests/test_site_crew_design.py"
+ ],
+ "controls": [
+  {
+   "id": "N1",
+   "what": "Any account, not only the owner's, gets the 5.6 models.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "if owner_account(account_id) else None",
+     "new": "if True else None"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_another_account_sends_exactly_what_it_sent_before"
+   ],
+   "expect_failed": [
+    "test_another_account_sends_exactly_what_it_sent_before"
+   ]
+  },
+  {
+   "id": "N2",
+   "what": "between_tools (a 400 on 5.6) is sent to Sonnet 5.6.",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "ANTHROPIC_NO_UPFRONT_THINKING = frozenset({'claude-sonnet-5-5'})",
+     "new": "ANTHROPIC_NO_UPFRONT_THINKING = frozenset({'claude-sonnet-5-5', 'claude-sonnet-5-6'})"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_the_first_repair_goes_to_sonnet_5_6_at_low_with_the_schema_and_no_between_tools",
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_the_second_repair_the_review_and_the_architecture_are_as_they_were",
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_the_owners_code_goes_to_opus_5_6_at_medium_with_no_thinking_field"
+   ],
+   "expect_failed": [
+    "test_the_first_repair_goes_to_sonnet_5_6_at_low_with_the_schema_and_no_between_tools",
+    "test_the_second_repair_the_review_and_the_architecture_are_as_they_were"
+   ]
+  },
+  {
+   "id": "N3",
+   "what": "The effort is never sent: both 5.6 models would run at the provider's default.",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "        if self.endpoint.effort is not None:\n            # merged into output_config",
+     "new": "        if False:\n            # merged into output_config"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_the_owners_code_goes_to_opus_5_6_at_medium_with_no_thinking_field",
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_the_first_repair_goes_to_sonnet_5_6_at_low_with_the_schema_and_no_between_tools"
+   ],
+   "expect_failed": [
+    "test_the_owners_code_goes_to_opus_5_6_at_medium_with_no_thinking_field",
+    "test_the_first_repair_goes_to_sonnet_5_6_at_low_with_the_schema_and_no_between_tools"
+   ]
+  },
+  {
+   "id": "N4",
+   "what": "The two codegen fallbacks take the new model's medium instead of their own low.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "max_tokens_floor=32000, effort='low'),",
+     "new": "max_tokens_floor=32000, effort='medium'),"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::test_opus_5_6_failing_is_served_by_opus_5_5_at_low",
+    "tests/test_models_5_6.py::test_when_both_opus_models_fail_fable_writes_the_code_at_low"
+   ],
+   "expect_failed": [
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[400]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[404]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[503]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[529]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[refusal]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[schema_enforcement_failed]",
+    "test_when_both_opus_models_fail_fable_writes_the_code_at_low"
+   ]
+  },
+  {
+   "id": "N5",
+   "what": "stop_reason schema_enforcement_failed is not recognised: the cut answer is continued and used.",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "if payload.get('stop_reason') == 'schema_enforcement_failed':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::test_a_schema_failure_is_never_continued_and_ends_after_one_try_per_model",
+    "tests/test_models_5_6.py::test_opus_5_6_failing_is_served_by_opus_5_5_at_low",
+    "tests/test_models_5_6.py::test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters"
+   ],
+   "expect_failed": [
+    "test_a_schema_failure_is_never_continued_and_ends_after_one_try_per_model",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[schema_enforcement_failed]",
+    "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[schema_enforcement_failed]"
+   ]
+  },
+  {
+   "id": "N6",
+   "what": "Opus 5.5 is no longer the first fallback of the code writer.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "first=(OPUS_5_6, OPUS, FABLE)",
+     "new": "first=(OPUS_5_6, FABLE)"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::test_opus_5_6_failing_is_served_by_opus_5_5_at_low",
+    "tests/test_models_5_6.py::test_when_both_opus_models_fail_fable_writes_the_code_at_low"
+   ],
+   "expect_failed": [
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[400]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[404]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[503]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[529]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[refusal]",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[schema_enforcement_failed]",
+    "test_when_both_opus_models_fail_fable_writes_the_code_at_low"
+   ]
+  },
+  {
+   "id": "N7",
+   "what": "Sonnet 5.5 is no longer the first fallback of the first repair.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "first=(SONNET_5_6, SONNET, OPUS)",
+     "new": "first=(SONNET_5_6, OPUS)"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters"
+   ],
+   "expect_failed": [
+    "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[400]",
+    "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[404]",
+    "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[503]",
+    "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[529]",
+    "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[refusal]",
+    "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[schema_enforcement_failed]"
+   ]
+  },
+  {
+   "id": "N8",
+   "what": "The code writer goes back to effort low without anybody noticing.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "CODEGEN_EFFORT = 'medium'",
+     "new": "CODEGEN_EFFORT = 'low'"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_the_owners_code_goes_to_opus_5_6_at_medium_with_no_thinking_field"
+   ],
+   "expect_failed": [
+    "test_the_owners_code_goes_to_opus_5_6_at_medium_with_no_thinking_field"
+   ]
+  },
+  {
+   "id": "N9",
+   "what": "Opus 5.6 has no output floor of its own: a 6,000-token stylesheet call leaves no room to think.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"max_output_tokens\": 128000,\n    \"min_output_tokens\": 12000,",
+     "new": "\"max_output_tokens\": 128000,"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_a_small_exact_cap_leaves_room_to_think_on_5_6_and_stays_as_it_was_on_the_fallback"
+   ],
+   "expect_failed": [
+    "test_a_small_exact_cap_leaves_room_to_think_on_5_6_and_stays_as_it_was_on_the_fallback"
+   ]
+  },
+  {
+   "id": "N10",
+   "what": "The second repair moves to Opus 5.6 too (the owner was not asked).",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "LATER_REPAIR_MODEL = OPUS\n",
+     "new": "LATER_REPAIR_MODEL = OPUS_5_6\n"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_the_second_repair_the_review_and_the_architecture_are_as_they_were",
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_the_evidence_states_who_repairs_and_the_one_constant_moves_the_later_repairs"
+   ],
+   "expect_failed": [
+    "test_the_second_repair_the_review_and_the_architecture_are_as_they_were",
+    "test_the_evidence_states_who_repairs_and_the_one_constant_moves_the_later_repairs"
+   ]
+  },
+  {
+   "id": "N11",
+   "what": "A discarded schema_enforcement_failed answer (paid) loses its usage: its tokens are not metered.",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "                raise ModelSchemaEnforcementFailed('the answer did not match",
+     "new": "                self.last_usage = None\n                raise ModelSchemaEnforcementFailed('the answer did not match"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::test_a_schema_failure_is_never_continued_and_ends_after_one_try_per_model",
+    "tests/test_models_5_6.py::test_opus_5_6_failing_is_served_by_opus_5_5_at_low",
+    "tests/test_models_5_6.py::test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters"
+   ],
+   "expect_failed": [
+    "test_a_schema_failure_is_never_continued_and_ends_after_one_try_per_model",
+    "test_opus_5_6_failing_is_served_by_opus_5_5_at_low[schema_enforcement_failed]",
+    "test_sonnet_5_6_failing_is_served_by_sonnet_5_5_with_its_own_parameters[schema_enforcement_failed]"
+   ]
+  },
+  {
+   "id": "N12",
+   "what": "Repair escalates by calls inside a round again: Opus 5.5 writes the first repair.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "if task == 'repair' and self.repair_round is not None:\n            return",
+     "new": "if False:\n            return"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5",
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_a_failed_call_inside_round_one_falls_back_and_the_next_call_is_sonnet_5_6_again",
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two"
+   ],
+   "expect_failed": [
+    "test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5",
+    "test_a_failed_call_inside_round_one_falls_back_and_the_next_call_is_sonnet_5_6_again",
+    "test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two"
+   ]
+  },
+  {
+   "id": "N13",
+   "what": "The engine does not say which repair round starts.",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            begin_repair_round(self.repairer, rounds)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5"
+   ],
+   "expect_failed": [
+    "test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5"
+   ]
+  },
+  {
+   "id": "N14",
+   "what": "A pre-flight fix uses up the first round.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "return max(0, self.repair_round - 1)",
+     "new": "return self.repair_round"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5",
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two"
+   ],
+   "expect_failed": [
+    "test_every_call_of_round_one_is_sonnet_5_6_and_round_two_is_opus_5_5",
+    "test_a_preflight_fix_uses_up_no_round_and_a_resumed_round_two_stays_round_two"
+   ]
+  },
+  {
+   "id": "N15",
+   "what": "Sonnet 5.6 has no output floor of its own: a small repair call leaves no room to think.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/model-catalog.json",
+     "old": "\"min_output_tokens\": 16000,",
+     "new": "\"min_output_tokens\": 0,"
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheRequestThatIsSent::test_a_small_repair_call_leaves_sonnet_5_6_room_to_think_and_the_fallback_keeps_the_stage_floor"
+   ],
+   "expect_failed": [
+    "test_a_small_repair_call_leaves_sonnet_5_6_room_to_think_and_the_fallback_keeps_the_stage_floor"
+   ]
+  },
+  {
+   "id": "N16",
+   "what": "A catalog without the plan's models lets the deploy go on to the drain.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_catalog_check.py",
+     "old": "{_remedy(plan)}')\n        return 1",
+     "new": "{_remedy(plan)}')\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_an_older_catalog_kept_in_the_secret_fails_and_names_the_missing_models_only",
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_a_model_without_its_key_fails"
+   ],
+   "expect_failed": [
+    "test_an_older_catalog_kept_in_the_secret_fails_and_names_the_missing_models_only",
+    "test_a_model_without_its_key_fails"
+   ]
+  },
+  {
+   "id": "N17",
+   "what": "The check requires the plan's models even when stage routing is off.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_catalog_check.py",
+     "old": "if stage_routing_mode() != 'owner':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_an_older_catalog_passes_when_stage_routing_is_off"
+   ],
+   "expect_failed": [
+    "test_an_older_catalog_passes_when_stage_routing_is_off"
+   ]
+  },
+  {
+   "id": "N18",
+   "what": "A failed catalog check does not stop the deploy.",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        id: stage_catalog\n",
+     "new": "        id: stage_catalog\n        continue-on-error: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_the_deploy_runs_it_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ],
+   "expect_failed": [
+    "test_the_deploy_runs_it_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ]
+  },
+  {
+   "id": "N19",
+   "what": "The pre-flight fix does not say it is before the first round: its second call goes to Opus 5.5.",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                    begin_repair_round(self.repairer, round_index)      # a pre-flight fix uses up no round\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_models_5_6.py::TheFirstRepairRound::test_the_engines_preflight_fix_is_sonnet_5_6_and_round_one_is_still_sonnet_5_6"
+   ],
+   "expect_failed": [
+    "test_the_engines_preflight_fix_is_sonnet_5_6_and_round_one_is_still_sonnet_5_6"
+   ]
+  },
+  {
+   "id": "N20",
+   "what": "A reviewer's return is not counted as a repair round.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        begin_repair_round(core.repairer, index)",
+     "new": "        begin_repair_round(None)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain::test_at_most_two_returns"
+   ],
+   "expect_failed": [
+    "test_at_most_two_returns"
+   ]
+  },
+  {
+   "id": "N21",
+   "what": "A return gives no round number, so the router and the evidence can count different rounds.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "begin_repair_round(core.repairer, index)",
+     "new": "begin_repair_round(core.repairer)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards::test_a_return_tells_the_router_the_round_its_evidence_records"
+   ],
+   "expect_failed": [
+    "test_a_return_tells_the_router_the_round_its_evidence_records"
+   ]
+  },
+  {
+   "id": "N22",
+   "what": "A missing key is answered with the advice to remove the catalog.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_catalog_check.py",
+     "old": "    if any(n not in entries for n in needed):",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_catalog_check.py::TheStageCatalogCheck::test_a_model_without_its_key_fails"
+   ],
+   "expect_failed": [
+    "test_a_model_without_its_key_fails"
+   ]
+  },
+  {
+   "id": "N23",
+   "what": "The owner's page writing is back at 4 USD a build.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "OWNER_MAX_COST_USD = Decimal('8.00')",
+     "new": "OWNER_MAX_COST_USD = Decimal('4.00')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight"
+   ]
+  },
+  {
+   "id": "N24",
+   "what": "Every account gets the 8 USD ceiling.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "return value == 'owner' and pricing.owner_account(account_id)",
+     "new": "return value == 'owner'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_another_account_stays_at_four_dollars",
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_an_operator_list_of_founders_does_not_widen_it"
+   ],
+   "expect_failed": [
+    "test_another_account_stays_at_four_dollars",
+    "test_an_operator_list_of_founders_does_not_widen_it"
+   ]
+  },
+  {
+   "id": "N25",
+   "what": "The install does not hand the owner's ceiling to the page developer.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "PD.OWNER_MAX_COST_USD if owner_ceiling else PD.MAX_COST_USD",
+     "new": "PD.MAX_COST_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight"
+   ]
+  },
+  {
+   "id": "N26",
+   "what": "An unknown value of the ceiling flag is read as off.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in PAGE_WRITER_CEILING_MODES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_off_puts_the_owner_back_on_four_dollars_and_an_unknown_value_raises_for_every_account"
+   ],
+   "expect_failed": [
+    "test_off_puts_the_owner_back_on_four_dollars_and_an_unknown_value_raises_for_every_account"
+   ]
+  },
+  {
+   "id": "N27",
+   "what": "A build stopped by the money ceiling is reported as invalid content.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if isinstance(exc, DesignCeiling): ",
+     "new": "    if False: "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money"
+   ],
+   "expect_failed": [
+    "test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money"
+   ]
+  },
+  {
+   "id": "N28",
+   "what": "A repair stopped by the money ceiling is recorded as refused content.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "ceiling = getattr(exc, 'stop_reason', None) ",
+     "new": "ceiling = None "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_a_repair_stopped_by_the_ceiling_says_so_too"
+   ],
+   "expect_failed": [
+    "test_a_repair_stopped_by_the_ceiling_says_so_too"
+   ]
+  },
+  {
+   "id": "N29",
+   "what": "The customer is told the request is too big, not that the page design reached its spending limit.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "/page developer reached its ceiling of \\$/",
+     "new": "/never written/"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling::test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money"
+   ],
+   "expect_failed": [
+    "test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money"
+   ]
+  },
+  {
+   "id": "N30",
+   "what": "After a page ceiling the screen asks to change the request.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "const action = !pageCeiling && Object",
+     "new": "const action = Object"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling"
+   ],
+   "expect_failed": [
+    "test_after_either_ceiling_the_screen_and_the_conversation_offer_the_same_retry",
+    "test_the_words_of_both_ceilings_are_the_ones_the_owner_approved"
+   ]
+  },
+  {
+   "id": "N31",
+   "what": "A stop at the call ceiling says the request is too big.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "reached its ceiling of \\d+ calls/",
+     "new": "never written/"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling"
+   ],
+   "expect_failed": [
+    "test_a_build_stopped_by_the_call_ceiling_says_steps_and_not_that_the_request_is_too_big",
+    "test_the_words_of_both_ceilings_are_the_ones_the_owner_approved"
+   ]
+  },
+  {
+   "id": "N32",
+   "what": "Every exhausted budget is answered with a retry, the whole build's too.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "&& /page developer reached its ceiling of/.test",
+     "new": "&& /./.test"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling"
+   ],
+   "expect_failed": [
+    "test_after_either_ceiling_the_screen_and_the_conversation_offer_the_same_retry"
+   ]
+  },
+  {
+   "id": "N33",
+   "what": "The approved sentence of the call ceiling is cut in the middle.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "עיצוב העמודים השתמש בכל הצעדים שמותרים לו בבנייה אחת, ולכן הבנייה נעצרה לפני שהסתיימה.",
+     "new": "עיצוב העמודים השתמש בכל הצעדים."
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheOwnersPageWriterCeiling"
+   ],
+   "expect_failed": [
+    "test_the_words_of_both_ceilings_are_the_ones_the_owner_approved"
+   ]
+  }
+ ]
+}

@@ -12,7 +12,7 @@ What is promised:
   every difference is in `clip.problems`, never silent;
 - a role of a build is paid for ONCE. Asking for the same role again, in a repair round or in a new attempt of the build, returns the
   clip that was paid for, even when the description changed. Another picture of the same movement needs another role name;
-- nothing is sent without a price, with the spend switches off, or past the one cap of the build, pictures and video together
+- nothing is sent without a price, with the spend switches off, or past the one cap of the build, pictures, video and music together
   (`MAX_BUILD_USD`, kept in the durable journal: providers/image_provider.BuildBudgetJournal);
 - a failure is a VideoError. Nothing stands in for a clip that was not made.
 """
@@ -28,7 +28,7 @@ from decimal import Decimal
 from .providers.google_video import DEFAULT_RESOLUTION, PRICES, RESOLUTIONS
 
 MODES = ('off', 'owner')
-MAX_BUILD_USD = Decimal('20')          # the owner 2026-12-22: at most 20 USD of pictures and video together in one game
+MAX_BUILD_USD = Decimal('20')          # the owner 2026-12-22: at most 20 USD of pictures, video and music together in one game
 WAIT_SECONDS, POLL_SECONDS, STATUS_FAILURES = 900, 10.0, 5
 
 
@@ -98,8 +98,12 @@ def video_prefix(build_id: str) -> str:
     return f'{build_id}:game-video:'
 
 
+def music_prefix(build_id: str) -> str:
+    return f'{build_id}:game-music:'         # game_music.py; its pieces count under the same one cap
+
+
 def budget_journal(inner, *, build_id: str, env, picture_cap: int, pictures_before: int = 0, cap_usd: Decimal = MAX_BUILD_USD):
-    """The journal of one game build, holding the one cap of its pictures and its video. A picture counts at the highest configured Google
+    """The journal of one game build, holding the one cap of its pictures, its video and its music. A picture counts at the highest configured Google
     picture price, or at the most one picture may cost (game_studio_art.MAX_IMAGE_USD) when no price is configured."""
     from .game_studio_art import MAX_IMAGE_USD, art_prefix
     from .providers.google_image import price, transparent_price
@@ -107,7 +111,7 @@ def budget_journal(inner, *, build_id: str, env, picture_cap: int, pictures_befo
     known = [p for p in (price(env), transparent_price(env)) if p is not None]
     return BuildBudgetJournal(inner, build_prefix=f'{build_id}:', picture_prefix=art_prefix(build_id), picture_cap=picture_cap,
                               picture_usd=max(known) if known else MAX_IMAGE_USD, video_prefix=video_prefix(build_id), cap_usd=cap_usd,
-                              pictures_before=pictures_before)
+                              pictures_before=pictures_before, music_prefix=music_prefix(build_id))
 
 
 def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sleep=time.sleep) -> Studio:
@@ -164,10 +168,32 @@ def _wait(studio: Studio, handle, wait_seconds=None, tick=None):
         if state is not None and state.status == 'SUCCEEDED':
             return
         if state is not None and state.terminal:
-            raise VideoError('failed', f'Google ended the clip as {state.error_code}: {state.error_message}')
+            raise VideoError('failed', f'Google ended the {studio.provider.kind} as {state.error_code}: {state.error_message}')
         if studio.clock() >= end:
-            raise VideoError('timeout', f'the clip was not ready after {limit:.0f} seconds; ask for the same role again to receive it (nothing is paid again)')
+            raise VideoError('timeout', f'the {studio.provider.kind} was not ready after {limit:.0f} seconds; ask for the same role again to receive it (nothing is paid again)')
         studio.sleep(POLL_SECONDS)
+
+
+def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None):
+    """(result, handle, quoted, reused) of the one paid request of `key`: sent now, or found in the journal and only received. Every failure is a VideoError."""
+    provider = studio.provider
+    try:
+        handle = provider.stored(key)
+        reused = handle is not None
+        if not reused:
+            try:
+                quoted = provider.quote(requirement).maximum_cost_usd
+            except RuntimeError as exc:         # GoogleVideoRefused: the price is unknown
+                raise VideoError('no_price', str(exc)) from None
+            handle = provider.submit(requirement, idempotency_key=key)
+        else:
+            quoted = provider.journal.priced_at(key)
+        _wait(studio, handle, wait_seconds, tick)
+        return provider.collect(handle), handle, quoted, reused
+    except VideoError:
+        raise
+    except Exception as exc:        # noqa: BLE001 -- every failure of the provider leaves here under a name, never as a missing file
+        raise _named(exc) from exc
 
 
 def make_clip(studio: Studio, *, role: str, first_frame, description: str, seconds: int, last_frame=None, references=(),
@@ -192,24 +218,8 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     if last_frame is not None:
         constraints['last_frame'] = _picture(last_frame, 'the last frame')
     requirement = CapabilityRequirement(id=f'game-video-{role}', key=CAPABILITY, purpose='a moving picture of the game', required=False, constraints=constraints)
-    provider, key = studio.provider, video_prefix(studio.build_id) + role
-    try:
-        handle = provider.stored(key)
-        reused = handle is not None
-        if not reused:
-            try:
-                quoted = provider.quote(requirement).maximum_cost_usd
-            except RuntimeError as exc:         # GoogleVideoRefused: the price is unknown
-                raise VideoError('no_price', str(exc)) from None
-            handle = provider.submit(requirement, idempotency_key=key)
-        else:
-            quoted = provider.journal.priced_at(key)
-        _wait(studio, handle, wait_seconds, tick)
-        artifact = (result := provider.collect(handle)).artifacts[0]
-    except VideoError:
-        raise
-    except Exception as exc:        # noqa: BLE001 -- every failure of the provider leaves here under a name, never as a missing clip
-        raise _named(exc) from exc
+    result, handle, quoted, reused = bought(studio, requirement, video_prefix(studio.build_id) + role, wait_seconds, tick)
+    artifact = result.artifacts[0]
     facts, problems = artifact.metadata, []
     w, h, asked = facts['width'], facts['height'], RESOLUTIONS.get(resolution)
     if type(seconds) is int and abs(facts['seconds'] - seconds) > 0.5:

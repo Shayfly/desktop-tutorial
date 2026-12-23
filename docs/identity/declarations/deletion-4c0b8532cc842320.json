@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "258f2e44862c5aa303fa520655bdbb58fe1945bb655dd64d0d4804172b373f0d",
+ "reason": "four long word-table lines rewritten in place: two stop reasons added to each language's repair table and one failure text to the Arabic table; no existing text removed",
+ "pr": "claude/models-5-6-2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 77cf3183 (2026-12-23)."
+}

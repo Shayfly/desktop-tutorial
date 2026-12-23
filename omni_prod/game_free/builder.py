@@ -97,6 +97,7 @@ class FreeState(GameState):
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
+        self.picture_return = False          # True only while a finding of the picture reviewer is being repaired (picture_returns.py): the repair may not name a new picture
         self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
         self.code = ''
         self.title = ''
@@ -501,6 +502,10 @@ def _sprite_note(state: FreeState) -> dict:
     if state.dropped:
         note['dropped'] = [{'role': d['role'], 'kind': d['kind']} for d in state.dropped]
         note['dropped_rule'] = 'These roles were cut by the planner: do not draw them in any way (no g.drawSprite, no code drawing of them).'
+    if state.art and state.art.look is not None:          # only a build whose customer asked for a look is told this: with none the note is the one main writes, letter for letter
+        from ..game_look import LOOKS
+        note['look_rule'] = (f'The customer asked for this look: {LOOKS[state.art.look]["style"]} The studio adds it to every picture by itself, so "look" says only WHAT the thing is (its shape, clothes and colours): '
+                             'no style word in it (cartoon, cute, realistic, 3D, pixel art), and what you write on the screen never calls the pictures by another style.')
     if made:
         note['already_decided'] = made
         note['keep'] = ('Keep these role names: their pictures are made once per build, and the code may draw them without naming them again in "sprites". '
@@ -527,6 +532,10 @@ class FreeRepairer:
     def __init__(self, gateway, state: FreeState):
         self.gateway, self.state = gateway, state
 
+    def can_repair(self) -> bool:
+        """False in a build that continues after its worker died: the game's code was in that worker's memory."""
+        return bool(self.state.code)
+
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         if not self.state.code:
             raise ValueError('nothing to repair: no game was written in this build')
@@ -536,9 +545,14 @@ class FreeRepairer:
             # the checker's own words first, whichever stage of the chain failed (the production chain's threshold fails on the files test before the stage that
             # says why, and its failure is the same every round): the size, the handle, the line (review of #793, S-1)
             findings.insert(0, {'id': 'GAME_CODE_REFUSED', 'message': ('the checker refused your game code: ' + '; '.join(self.state.rejection))[:1400]})
+        dropped_before = list(self.state.dropped)
         got = _model(self.gateway, self.state, _user(self.state, {
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
             'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])}))
+        if self.state.picture_return:         # a return of the picture reviewer (picture_returns.py): no picture is bought
+            from .picture_returns import refuse_new_pictures
+            refuse_new_pictures(self.state, dropped_before)
+            return _patch(self.state, got)
         _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state)
@@ -565,6 +579,8 @@ class FreeProbeExecutor(GameProbeExecutor):
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
         def failed(message):
             return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
+        if self.picture_returns is not None:
+            self._in_play = repository
         code, page_in_repo = repository.get(CODE_FILE) or '', repository.get(PAGE_FILE) or ''
         try:
             notes = json.loads(repository[NOTES_FILE])
@@ -686,6 +702,12 @@ class FreeProbeExecutor(GameProbeExecutor):
             pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
         self._review_shots(pt, shots)
 
+    picture_returns = None         # OMNI_GAME_PLAYTEST_RETURNS (picture_returns.PictureReturns, set by free_game_engine): the look is then made once, by that stage, on the version that passed every gate
+    last_playtest_shots = None     # {name: JPEG bytes} of the last play, kept for that stage only (a `last_*` name: put back with the chain's evidence when a revision is not adopted)
+
+    last_played_sha = None         # the version those pictures are of: on a build that failed it is not always the version that is kept
+    _in_play = None
+
     review_journal = None          # the durable journal of the call slots (playtest_review): None means the worker's own pool, taken when the review runs
     review_gateway = None          # a gateway tagged game_playtest: set by free_game_engine for the owner's build ONLY (None: no picture is ever sent to a model)
     _reviewer = None
@@ -694,6 +716,10 @@ class FreeProbeExecutor(GameProbeExecutor):
         """The owner, 2026-12-21: one vision look at the three pictures, information only (playtest_review). It runs only with the flag on AND a gateway that
         free_game_engine gave the owner's build; whatever happens is written in pt['review'] and never reaches a finding, a failure or a repair round."""
         if self.review_gateway is None or not self._playtest_on():
+            return
+        if self.picture_returns is not None:
+            self.last_playtest_shots, self.last_played_sha = dict(shots), self.picture_returns.sha_of(self._in_play)
+            pt['review'] = {'status': 'DEFERRED', 'reason': 'OMNI_GAME_PLAYTEST_RETURNS is on: the pictures are looked at after the build passed every gate (game_picture_returns in the evidence)', 'information_only': True}
             return
         try:
             from .flag import playtest_review_enabled
@@ -715,6 +741,8 @@ class FreeProbeExecutor(GameProbeExecutor):
             pt['review'] = {'status': 'NOT_RUN', 'reason': redact(f'{type(exc).__name__}: {str(exc)[:200]}'), 'information_only': True}
 
     def _report(self, result: dict) -> ExecutionReport:
+        if self.picture_returns is not None:
+            self.last_playtest_shots = None               # a play that gave no pictures never leaves the pictures of an earlier version
         self._keep_shots(result)
         extra = P.missing_move_control(getattr(getattr(self, 'state', None), 'request', '') or '', result)      # the brief's own words against what a phone shows
         extra = extra + P.missing_save(getattr(getattr(self, 'state', None), 'request', '') or '', result)       # and against what the game saves
@@ -812,4 +840,11 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     engine.game_state = state
     engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
+    if executor.review_gateway is not None:
+        from .flag import playtest_returns_enabled, playtest_returns_mode
+        if playtest_returns_enabled(owner):             # an unknown value raises here, before anything is paid for
+            from .picture_returns import install
+            install(engine, gateway=gateway, stage=executor)
+        elif playtest_returns_mode() != 'off':
+            logging.getLogger(__name__).warning('GAME_PICTURE_RETURNS_NOT_INSTALLED build=%s: it needs OMNI_GAME_PLAYTEST=owner and OMNI_GAME_PLAYTEST_REVIEW=owner', build_id)
     return engine
