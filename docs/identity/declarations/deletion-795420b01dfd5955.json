@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/browser_not_yet_run.txt",
+ "deleted_sha256": "1d40d26cee2c3a5ecbf4efce86288186bde243915c2f0853a7a175e0f3adbf06",
+ "reason": "the list is empty (all its entries are wired into browser-python jobs, or were never gaps); the deleted lines are the seven entries and the old header, which said where the gaps were found",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}

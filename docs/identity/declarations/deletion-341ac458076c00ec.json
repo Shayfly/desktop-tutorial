@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "146b6ff9c5c635d999e8d41901ec364b616569e7cb01b18477ff3904c2518cad",
+ "reason": "pr 929 changes these lines of browser-python.yml: the change-screen pytest line gains tests/test_window_approval.py; the rider job's test step gains test_game_runtime.py, test_browser_probe.py and test_g_apple_render.py and its step limit and the job caps of rider, probe-crash, rtl-verify and game-build change to hold the new steps (limits, not run times)",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}

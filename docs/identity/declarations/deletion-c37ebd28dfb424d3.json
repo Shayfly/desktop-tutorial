@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/ci_browser_coverage.json",
+ "deleted_sha256": "0d1e650d95f3a56fcf27b3b4cf082d100c98bb68b3f51acadc4de0c605ae81b5",
+ "reason": "the controls follow the YAML reader and its hardening (echo, NC_ENV, if false at step and job level, step env, comment in a block, no Chromium install, shell keyword, --ignore, widened markers); the mutations of the text-based functions are replaced; expect_failed recomputed on the final code",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_rtl_verify_in_ci.py",
+ "deleted_sha256": "4d57ab9094d1a4d98492a6d3e5dda0a0f542527dae301bd9e46563286af8a46f",
+ "reason": "the rtl-verify job cap goes from 20 to 23 because the latin-token controls step (3 minutes, measured 50 s) is added; the assertion that the job is small now allows 23. The steps still must fit inside the job",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}
