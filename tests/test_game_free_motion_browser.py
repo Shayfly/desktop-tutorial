@@ -164,6 +164,22 @@ def box(html, files):
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ACharacterThatStandsPlaysItsStandingVideo(unittest.TestCase):
+    """The rival, the boss and a non-player character have a video for standing still (the owner 2026-12-23): it plays when the game says "idle" and when the game says nothing and the character
+    does not move; a state with no video of its own plays it too, never the still picture."""
+
+    def test_the_standing_video_plays_and_the_still_picture_is_not_shown(self):
+        for kind in ('enemy', 'boss', 'npc'):
+            art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': kind}, 'video_on': True, 'motions': {'hero': {'idle': entry('idle', 4, True)}}}
+            files = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip(WALK)}
+            for code in (game('idle'), game('idle').replace("g.poseRole('hero', 'idle', g.time)", "'hero'"), game('jump')):
+                seen, stats, errors = run(page(code, art=art), files, [IDLE] + WALK)
+                self.assertEqual(errors, [], (kind, errors))
+                self.assertGreaterEqual(len([k for k in seen if k >= 1]), 3, (kind, seen))
+                self.assertEqual(seen.get(0, 0), 0, (kind, seen))
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.TestCase):
     """The model is told the states strike-a, hit, win...: with Google's video on, a role none of whose motions came back (all refused, or the cap ended before it) is drawn standing, never an error (review of #905, B2)."""
     ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {}}
