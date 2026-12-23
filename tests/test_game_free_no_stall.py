@@ -1,5 +1,6 @@
 """The owner 2026-12-23: no limit that gets a paid game stuck. Ordinary faults on the real free-game road (the real Google connector, its journal, the caps and the
 builder; only urlopen is a stand-in) are asked again, bounded, or repaired in code, instead of stopping the build."""
+import inspect
 import io
 import json
 import time
@@ -11,6 +12,7 @@ from PIL import Image
 
 from omni_prod import game_studio_art as GA
 from omni_prod import image_prompt as IP
+from omni_prod.attempt_ledger import AttemptLedgerUnavailable
 from omni_prod.build_control import BuildCancelled, BuildDeadline
 from omni_prod.game_free import builder as B
 from omni_prod.model_policy import ModelPolicyViolation
@@ -315,7 +317,39 @@ def test_a_games_translator_asks_for_room_for_its_line_and_other_pictures_do_not
     IP.gateway_translator(game_says, max_tokens=GLC.GAME_TRANSLATION_TOKENS)('x')
     IP.gateway_translator(other)('x')
     assert game_says.tokens == [500] and other.tokens == [200]
-    import inspect
     from omni_prod import investor_app, worker_tasks
     for module in (investor_app, worker_tasks):          # both roads of a game's translation
         assert 'max_tokens=game_look_choice.GAME_TRANSLATION_TOKENS' in inspect.getsource(module) or 'max_tokens=GLC.GAME_TRANSLATION_TOKENS' in inspect.getsource(module)
+
+
+def site_plan():
+    from omni_prod.a4 import GALLERY_PURPOSE
+    from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
+    req = CapabilityRequirement(id='g1', key=IP.IMAGE_CAPABILITY, purpose=GALLERY_PURPOSE, required=True, constraints={'subject': 'כוס קפה'})
+    return CapabilityPlan(requirements=(req,), target_keys=(IP.IMAGE_CAPABILITY,))
+
+
+class Store(dict):
+    def get_bytes(self, key):
+        return self[key]
+
+    def put_bytes(self, key, data, **kw):
+        self[key] = data
+
+
+def test_a_refused_model_policy_drops_a_sites_picture_and_the_site_goes_on():
+    out = IP.prepare_image_prompts(site_plan(), translate=IP.gateway_translator(Says(ModelPolicyViolation('budget'))), store=Store(), build_id='b1', project_id='p1')
+    assert out.requirements == () and out.notes
+
+
+@pytest.mark.parametrize('stop', [BuildCancelled('stop'), BuildDeadline('late'), AttemptLedgerUnavailable('ledger')], ids=['cancelled', 'deadline', 'ledger'])
+def test_a_stop_goes_up_from_the_sites_translator(stop):
+    with pytest.raises(type(stop)):
+        IP.prepare_image_prompts(site_plan(), translate=IP.gateway_translator(Says(stop)), store=Store(), build_id='b1', project_id='p1')
+
+
+def test_a_refused_model_policy_goes_up_from_a_games_build_translator():
+    with pytest.raises(ModelPolicyViolation):
+        GA.game_english('משחק חלל', translate=IP.gateway_translator(Says(ModelPolicyViolation('budget')), policy_goes_up=True))
+    from omni_prod import worker_tasks
+    assert 'GAME_TRANSLATION_TOKENS, policy_goes_up=True)' in inspect.getsource(worker_tasks)          # the worker's road of a game

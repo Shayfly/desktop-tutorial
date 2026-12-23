@@ -309,8 +309,8 @@
    "mutations": [
     {
      "file": "omni_prod/image_prompt.py",
-     "old": "            reraise_control(exc)          # the owner's stop",
-     "new": "            pass          # the owner's stop"
+     "old": "                reraise_control(exc)          # the owner's stop",
+     "new": "                pass          # the owner's stop"
     }
    ],
    "targets": [
@@ -388,6 +388,40 @@
    ],
    "expect_failed": [
     "test_a_long_round_tells_the_build_it_moves"
+   ]
+  },
+  {
+   "id": "NS23",
+   "what": "a refused model policy stops a site's build over one gallery picture",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "if policy_goes_up or not isinstance(exc, ModelPolicyViolation):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_refused_model_policy_drops_a_sites_picture_and_the_site_goes_on"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_policy_drops_a_sites_picture_and_the_site_goes_on"
+   ]
+  },
+  {
+   "id": "NS24",
+   "what": "a game's refused budget is recorded as failed art",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "if policy_goes_up or not isinstance(exc, ModelPolicyViolation):",
+     "new": "if not isinstance(exc, ModelPolicyViolation):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_refused_model_policy_goes_up_from_a_games_build_translator"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_policy_goes_up_from_a_games_build_translator"
    ]
   }
  ]
