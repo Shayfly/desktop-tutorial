@@ -8,7 +8,24 @@ Prints model names only, never a value.
 """
 from __future__ import annotations
 
+import json
+import os
 import sys
+
+
+def _remedy(plan) -> str:
+    """What to do, by cause: an entry the catalog lacks, or an entry whose key is not set (the secret's NAME, no value)."""
+    # the parsed catalog keeps no name for an entry without a key; this text has already passed that parser
+    entries = {str(e.get('name')): str(e.get('api_key_env')) for e in json.loads(os.environ.get('OMNI_MODEL_CATALOG_JSON') or '[]')}
+    needed = plan.required_models()
+    keys = sorted({entries[n] for n in needed if n in entries and not (os.environ.get(entries[n]) or '').strip()})
+    steps = []
+    if any(n not in entries for n in needed):
+        steps.append('Not in the catalog: remove OMNI_MODEL_CATALOG_JSON from WORKER_ENV and WORKER_ENV_OVERRIDES (the '
+                     'repository catalog is then used)')
+    if keys:
+        steps.append('In the catalog without a key: set the secret ' + ', '.join(keys))
+    return '; '.join(steps or ['Every entry and key is present: check the entry is not retired or blocked']) + '. Then deploy again'
 
 
 def main() -> int:
@@ -24,8 +41,7 @@ def main() -> int:
         plan = StagePlan(dict(MEASUREMENT_PLAN))
         RoutedModelGateway(ranked=load_model_catalog(), policy=ModelUsePolicy()).bind_stage_routing(plan)
     except ModelGatewayError as exc:              # its text is the missing models' names
-        print(f'::error title=stage catalog::{exc}. If OMNI_MODEL_CATALOG_JSON is set in WORKER_ENV or '
-              'WORKER_ENV_OVERRIDES, remove it (the repository catalog is then used) and deploy again')
+        print(f'::error title=stage catalog::{exc}. {_remedy(plan)}')
         return 1
     except Exception as exc:                      # the text of a parse error may quote the environment: the type only
         print(f'::error title=stage catalog::the catalog or OMNI_STAGE_ROUTING is not usable: {type(exc).__name__}')
