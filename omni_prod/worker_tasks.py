@@ -1558,8 +1558,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         checkpoint_build_id = (build_id if checkpoints is not None and checkpoints.last is not None
                                else (claim or {}).get('checkpoint_build_id') or build_id)
         return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
-                'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None,
-                'codegen_tools': build_checkpoint.codegen_tools_of(claim)}
+                'codegen_tools': build_checkpoint.codegen_tools_of(claim),
+                'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)
 
     try:
