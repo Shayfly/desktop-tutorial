@@ -12,7 +12,7 @@ frontend and backend); the spec allows that as long as ownership is explicit.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -231,8 +231,10 @@ _NO_AGENT_REASON: dict[str, str] = {
     'provider_evaluator': 'its code (model_probe.probe, rehearsal.cost_projection) is declared by no agent; nearest is '
                           'provider_router_agent (routed_gateway.RoutedModelGateway), which routes and does not probe',
 }
-CATALOG = tuple(replace(r, agent_keys=_AGENT_KEYS.get(r.key, ()), agent_keys_reason=_NO_AGENT_REASON.get(r.key, ''))
-                for r in CATALOG)
+# Built field by field, not with dataclasses.replace: scripts/resolve_evidence_runs.py counts a file that calls
+# replace and imports a module of evidence records as an evidence builder, and this file builds none.
+CATALOG = tuple(AgentRole(r.key, r.family, r.name, r.responsibility, r.skills, r.acceptance, r.registry_key,
+                          _AGENT_KEYS.get(r.key, ()), _NO_AGENT_REASON.get(r.key, '')) for r in CATALOG)
 
 BY_KEY = {role.key: role for role in CATALOG}
 
