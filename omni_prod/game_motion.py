@@ -72,10 +72,9 @@ MOTION_MIME = 'image/webp'           # a strip is a lossy WebP with a clean alph
 STRIP_WEBP_QUALITIES = (80, 70, 60, 50)
 PROGRESS_EVERY_S = 30                # a long step tells the build it is alive at least this often (the window is 900 s: BuildControl.progress)
 STRIP_SEARCH_METHOD = 4             # libwebp effort of the search for a size and a quality (0 fastest, 6 slowest): on the real clips method 4 takes 0.1 s a strip and method 6 4 to 9 s
-STRIP_SLOW_MARGIN = 1.06             # a searched strip at most this far over STRIP_MAX_BYTES is encoded at method 6 before it is refused: on 60 strips of 4 real clips method 6 was 1.2 to 3.1% smaller than method 4 (review of #905, N1)
+STRIP_SLOW_MARGIN = 1.06             # a searched strip at most this far over STRIP_MAX_BYTES is encoded at method 6 before it is refused: on 48 strips of 4 real clips method 6 was 1.2 to 3.1% smaller than method 4 (review of #905, N1)
 STRIP_SIDES = (256, 224, 192)        # the tallest side of a frame, tried in order until the strip fits STRIP_MAX_BYTES at one of the qualities above
 RESERVE_CHARS = 900_000              # the page, the server, the manifest, the tests and the report of a game: ESTIMATE (not measured on a real build), kept out of the video's room
-REPOSITORY_MAX_CHARS = 8_000_000     # repository_patch.apply_patch(max_total_chars=): a build that exceeds it dies after the money is spent (test: tests/test_game_motion.py)
 CHARACTER_RATIO = '16:9'             # the clips of characters: wide, with a wide empty margin at each side (the punch of a 9:16 clip was cut at the edge; #904 moved to 16:9 for that reason)
 SECOND_BODY_SHARE = 0.2              # a detached component at least this share of the figure's is a second body
 ACTIVE_EPSILON = 0.004               # a frame differs from the first (or the last) by more than this share of the picture: the motion has begun (or has not ended)
@@ -459,12 +458,12 @@ def _annexb_nals(raw: bytes) -> list:
     return [raw[a + 3:(marks[i + 1] if i + 1 < len(marks) else len(raw))].rstrip(b'\x00') for i, a in enumerate(marks)]
 
 
-def platform_mp4(mp4: bytes, *, seconds: float, label: str = 'video') -> bytes:
+def platform_mp4(mp4: bytes, *, seconds: float, label: str = 'video', max_bytes: int = BG_MAX_BYTES, crfs: tuple = BG_CRFS) -> bytes:
     """The MP4 in the layout the platform carries (section_library.hero_video: ONE layout, H.264 baseline/main, no B-frames, no sound, at most 2 MB, 10 s and 720p; a file in another layout is
     refused by repository_assets). ffmpeg re-encodes to an Annex B stream (main profile, one slice a frame, no B-frames, even frame times, at most 1280x720, the first crf that fits the size),
     its NAL units are cut apart here and written by hero_video.write; hero_video.check must then accept the file. VideoError with the reason otherwise."""
     from .section_library import hero_video as HV
-    for crf in BG_CRFS:
+    for crf in crfs:
         with tempfile.TemporaryDirectory() as d:
             src, dst = os.path.join(d, 'in.mp4'), os.path.join(d, 'out.h264')
             with open(src, 'wb') as f:
@@ -493,13 +492,13 @@ def platform_mp4(mp4: bytes, *, seconds: float, label: str = 'video') -> bytes:
             raise VideoError(f'{label}: the re-encoded video has no picture, parameter set or first key frame')
         payload = [b''.join(x) for x in samples]
         data = HV.write({'timescale': BG_FPS * 1000, 'runs': [(len(payload), 1000)], 'sync': sync, 'sizes': [len(x) for x in payload], 'sps': sps, 'pps': pps, 'payload': b''.join(payload)})
-        if len(data) <= BG_MAX_BYTES:
+        if len(data) <= max_bytes:
             try:
                 HV.check(data)
             except HV.VideoRefused as exc:
                 raise VideoError(f'{label}: the platform does not carry this video: {exc.reason}') from exc
             return data
-    raise VideoError(f'{label}: the video does not fit {BG_MAX_BYTES} bytes even at the lowest quality tried (crf {BG_CRFS[-1]}); {seconds:.1f} s long')
+    raise VideoError(f'{label}: the video does not fit {max_bytes} bytes even at the lowest quality tried (crf {crfs[-1]}); {seconds:.1f} s long')
 
 
 def make_live_background(mp4: bytes, *, stage: int) -> LiveBackground:
@@ -632,20 +631,6 @@ def worst_case_chars(motions: int, loops: int) -> int:
     return motions * -(-STRIP_MAX_BYTES * 4 // 3) + loops * -(-BG_MAX_BYTES * 4 // 3)
 
 
-def repository_limit(env=None) -> int:
-    """The characters of one version the guard counts against: OMNI_GAME_REPO_MAX_CHARS or REPOSITORY_MAX_CHARS (8,000,000, what repository_patch.apply_patch enforces). A value is at most 8,000,000 (a larger one would be bought and then refused by apply_patch, review of #905); the owner's decision and is not touched here."""
-    raw = (os.environ if env is None else env).get('OMNI_GAME_REPO_MAX_CHARS')
-    if raw in (None, ''):
-        return REPOSITORY_MAX_CHARS
-    try:
-        value = int(raw)
-    except ValueError:
-        raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be a whole number, not {raw!r}') from None
-    if not 0 < value <= REPOSITORY_MAX_CHARS:
-        raise ValueError(f'OMNI_GAME_REPO_MAX_CHARS must be between 1 and {REPOSITORY_MAX_CHARS} (what repository_patch.apply_patch enforces), not {value}: a game over it would be bought and then refused')
-    return value
-
-
 KIND_RANK = {'hero': 0, 'enemy': 1, 'boss': 2}
 MOTION_RANK = {m: i for i, m in enumerate(('walk', 'idle', 'strike-a', 'hit', 'strike-b', 'jump', 'win', 'attack', 'special', 'fall'))}
 REPAIR_PICTURES = 5                  # pictures a repair round may still add (measured by the review of #905: 5 new drawings take 8,389,669 characters of a game with 23 clips): their room is kept
@@ -665,12 +650,20 @@ def _fit_in_room(jobs: list, room: int) -> tuple[list, list, int]:
 
 
 def room_chars(art, limit: int | None = None) -> int:
-    """What is left of the repository's 8,000,000 characters (repository_patch.apply_patch) for video: the limit, minus the reserve for the page and the server, minus every file the art already holds."""
+    """What is left of the game's files for video: the ceiling of this build (`limit`, game_free.flag.repo_chars; None: the one every account is held to), minus the
+    reserve for the page and the server, minus every file the art already holds."""
+    if limit is None:
+        from .game_free.flag import repo_chars
+        limit = repo_chars(False)
     held = sum(-(-len(data) * 4 // 3) + 120 for data, _mime in art.files.values())
-    return (REPOSITORY_MAX_CHARS if limit is None else limit) - RESERVE_CHARS - held
+    return limit - RESERVE_CHARS - held
 
 
 _CUT_LOCK = threading.Lock()          # one clip is cut at a time: three loops decoded together held 978 MB; the waits for Google stay parallel
+
+
+CLIP_START_S = 120.0    # no new clip is bought with less video time left: a clip bought then would mostly not be back in time (an estimate; the ordinary simulated build takes some 74 s a clip)
+COLLECT_S = 180.0       # a round with no video time left takes the clips already bought that are ready (one status read each, no waiting) and cuts them, for at most this long (an estimate)
 
 
 def _journal_spent(studio):
@@ -682,14 +675,19 @@ def _journal_spent(studio):
 
 
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
-                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None) -> None:
+                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
+                chars_limit: int | None = None) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
     within `budget_s` is REPORTED (art.report['motions_failed'] / ['live_failed']) with its reason and is NEVER replaced by a drawing or by code; what the character does then is the owner's
     decision (one place: `_after_refusal`). What came back in time is kept. The money is the provider's: the cap error stops every later clip. Without a video tool nothing is asked
     (art.report['video']['blocked']): a clip paid for and then unreadable is the worst case. `shows_person`: a callable (role, kind) -> bool for a picture that shows a real person
-    (or was drawn from a photo of one), with `consent`."""
+    (or was drawn from a photo of one), with `consent`.
+    TIME: `budget_s` is the video time of the WHOLE build, over all its rounds (art.video_seconds). `time_left`: a callable, the seconds the build can give this step now
+    (BuildControl.room_for_optional_work). With less than CLIP_START_S of either, nothing new is bought: the clips already bought that are ready are collected.
+    `stop`: BuildControl.checkpoint. It is asked before each new paid request and at every tick; when it raises, nothing more is bought, what came back is kept
+    and reported, and its exception leaves this call."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     english = art.english or 'a 2D game'
     rep = art.report
@@ -728,7 +726,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
-    limit = repository_limit()
+    if chars_limit is None:
+        from .game_free.flag import repo_chars
+        chars_limit = repo_chars(False)
+    limit = chars_limit
     room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
     reasons = {}
     if genre == 'fight':                                       # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
@@ -755,23 +756,53 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         else:
             rep['video']['nothing_to_ask'] = True          # every clip of the plan is already made or refused: a round with nothing left to ask is not a warning to the customer (review of #905, S2)
         return
-    stop = {'cap': None}
+    capped = {'cap': None}
     lock = threading.Lock()
+    floor = min(CLIP_START_S, budget_s / 10)
+    allowed = budget_s - art.video_seconds
+    if callable(time_left):
+        allowed = min(allowed, time_left())
+    collect = allowed < floor
+    started = time.monotonic()
+    until = started + (COLLECT_S if collect else allowed)
+    halted: list = []
+
+    def stopped() -> bool:
+        with lock:                      # one thread asks at a time, and after the first refusal no one asks again (the live log says "stopped" once)
+            if not halted and callable(stop):
+                try:
+                    stop()
+                except BaseException as exc:        # noqa: BLE001 -- re-raised below, on the calling thread
+                    halted.append(exc)
+            return bool(halted)
+
+    def may_buy() -> str:
+        if stopped():
+            return 'the build was stopped: no new clip is bought'
+        if collect or until - time.monotonic() < floor:
+            return f'the video time of this build is used up (under {floor:.0f} s are left): no new clip is bought'
+        return ''
+
+    if stopped():
+        raise halted[0]
+
+    def tick_of_a_clip():
+        return 'the build was stopped' if stopped() else None
 
     def ask(**kw):
         for attempt in range(RETRIES + 1):
             try:
-                return make_clip(studio, **kw)
+                return make_clip(studio, may_buy=may_buy, wait=not collect, wait_seconds=max(0.0, until - time.monotonic()), tick=tick_of_a_clip, **kw)
             except ProviderError as exc:
-                if exc.code in RETRY_CODES and attempt < RETRIES:
+                if exc.code in RETRY_CODES and attempt < RETRIES and not collect:
                     continue
                 raise
 
     def one(job):
         what, key, kind, extra = job
         clip = None
-        if stop['cap']:
-            return job, 'skipped', stop['cap'], None
+        if capped['cap']:
+            return job, 'skipped', capped['cap'], None
         try:
             if what == 'motion':
                 role, motion = key, extra
@@ -796,8 +827,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         except ProviderError as exc:
             if exc.code == 'cap':
                 with lock:
-                    stop['cap'] = f'{exc.code}: {exc.reason}'
-            return job, 'cap' if exc.code == 'cap' else 'failed', f'{exc.code}: {exc.reason}'[:300], clip
+                    capped['cap'] = f'{exc.code}: {exc.reason}'
+            return job, {'cap': 'cap', 'held': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
@@ -815,6 +846,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             rep['video']['clips'] += 1
         if outcome not in ('skipped', 'timeout'):
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
+        bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # one entry per clip, this round's; one that came back is no longer a failure
         if outcome != 'ok':
             bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
             if _after_refusal(art, what, key, extra, paid=clip is not None and outcome == 'failed') == 'again' and (key, extra) not in again:
@@ -823,7 +855,6 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 futures[f], order[f] = job, len(order)
                 pending.add(f)
             return
-        bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # a clip that came back is no longer a failure of an earlier round
         facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
@@ -838,27 +869,35 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 
 
     tick = progress if callable(progress) else (lambda: None)
-    pending, until = set(futures), time.monotonic() + budget_s
+    pending = set(futures)
     order = {f: i for i, f in enumerate(futures)}
     try:
         tick()
-        while pending and time.monotonic() < until:
+        while pending and not stopped() and time.monotonic() < until:
             got, pending = wait(pending, timeout=min(PROGRESS_EVERY_S, max(0.0, until - time.monotonic())), return_when=FIRST_COMPLETED)
             for f in sorted(got, key=order.__getitem__):          # in the order the clips were planned, whatever the order they came back in
                 absorb(*f.result())          # each clip that came back is kept in the game at once: a stop or a retry later does not cut it again
             tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
+        late = 'the build was stopped' if halted else f'not back within {until - started:.0f} s'
         if genre == 'fight':                                   # what is still in the queue is taken out of it: nothing was sent for it, and the report of the fighters says so
             for f in [f for f in sorted(pending, key=order.__getitem__) if f.cancel()]:
                 pending.discard(f)
-                absorb(futures[f], 'skipped', f'the {budget_s:.0f} s of the video step ended before it was asked: nothing was sent', None)
+                absorb(futures[f], 'skipped', ('the build was stopped' if halted else f'the {until - started:.0f} s of the video step ended') + ' before it was asked: nothing was sent', None)
         for f in sorted(pending, key=order.__getitem__):
-            absorb(futures[f], 'timeout', f'not back within {budget_s:.0f} s: what the provider may still have charged is in the build journal', None)
+            if f.done():
+                absorb(*f.result())
+            else:
+                absorb(futures[f], 'timeout', f'{late}: what the provider may still have charged is in the build journal', None)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+        if not collect:
+            art.video_seconds += time.monotonic() - started
     rep['video']['quoted_usd'] = str(spent['total'])
     spent = _journal_spent(studio)
     if spent is not None:
         rep['video']['build_spent_usd'] = str(spent)            # the journal's own sum (pictures and video): the report above is what this process saw, this is what was charged
+    if halted:
+        raise halted[0]
 
 
 # What a fighter does when his strike came back and was refused by the check. ONE value; the owner is asked (2026-12-23), until he answers it is as before:

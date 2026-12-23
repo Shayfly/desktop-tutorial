@@ -162,7 +162,7 @@ class FakeVideo:
         self.calls, self.bad, self.price, self.timeouts = [], bad or {}, Decimal(price), {}
         self._walk, self._loop = mp4_of(walking()), mp4_of([scene(i, 24) for i in range(24)] + [scene(0, 24)])
 
-    def __call__(self, studio, *, role, first_frame, description, seconds, last_frame=None, references=(), resolution=None, aspect_ratio='16:9', shows_person, consent=None):
+    def __call__(self, studio, *, role, first_frame, description, seconds, last_frame=None, references=(), resolution=None, aspect_ratio='16:9', shows_person, consent=None, may_buy=None, wait=True, wait_seconds=None, tick=None):
         from types import SimpleNamespace
         self.calls.append({'role': role, 'prompt': description, 'seconds': seconds, 'ratio': aspect_ratio, 'last': last_frame is not None, 'refs': len(references), 'person': shows_person, 'consent': consent,
                            'first': first_frame})
@@ -341,11 +341,13 @@ def test_a_missing_video_tool_stops_loudly_before_anything_is_asked_and_the_imag
     assert 'requirements-video.txt' in read('Dockerfile') and 'imageio-ffmpeg' not in read('requirements-production.txt')
 
 
-def test_the_repository_limit_this_module_counts_against_is_the_one_apply_patch_enforces():
+def test_the_ceiling_this_module_counts_against_is_the_one_the_engine_holds_every_patch_to():
     import inspect
+    from omni_prod.game_free.flag import repo_chars
     from omni_prod.repository_patch import apply_patch
-    assert inspect.signature(apply_patch).parameters['max_total_chars'].default == GM.REPOSITORY_MAX_CHARS
-
+    art = art_of(*FULL, stages=2)
+    assert inspect.signature(apply_patch).parameters['max_total_chars'].default == repo_chars(False, {}) == 8_000_000
+    assert GM.room_chars(art) == GM.room_chars(art, repo_chars(False, {})) == GM.room_chars(art, repo_chars(True, {})) - 12_000_000
 
 
 def test_a_refused_motion_leaves_a_log_line_and_the_build_goes_on(monkeypatch, caplog):
@@ -431,7 +433,7 @@ def test_a_step_that_raises_leaves_the_build_going_and_what_came_back(monkeypatc
     from types import SimpleNamespace
     art = art_of(('pilot', 'hero'), stages=0)
     art.motions['pilot'] = {'walk': {'path': 'x'}}
-    state = SimpleNamespace(art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=())
+    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=())
     monkeypatch.setattr(B.GM, 'draw_videos', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('pool broke')))
     B._ensure_videos(state)
     assert 'RuntimeError: pool broke' in art.report['video']['error'] and art.motions['pilot'] == {'walk': {'path': 'x'}}
@@ -511,16 +513,6 @@ def test_only_one_clip_is_cut_at_a_time_while_the_waits_for_google_stay_parallel
     monkeypatch.setattr(GM, 'make_motion', counted)
     GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=3)
     assert state['most'] == 1 and len(art.motions['pilot']) == 7          # three loops cut together held 978 MB: one at a time
-
-
-def test_the_limit_the_guard_counts_against_is_one_parameter_never_above_what_the_repository_takes(monkeypatch):
-    assert GM.repository_limit({}) == 8_000_000 == GM.REPOSITORY_MAX_CHARS
-    assert GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': '6000000'}) == 6_000_000
-    for bad in ('lots', '0', '-5', '8000001', '14000000'):          # a limit above apply_patch's would buy the clips and then fail the build (review of #905)
-        with pytest.raises(ValueError, match='OMNI_GAME_REPO_MAX_CHARS'):
-            GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': bad})
-    art = art_of(*FULL, stages=2)
-    assert GM.room_chars(art, GM.repository_limit({'OMNI_GAME_REPO_MAX_CHARS': '6000000'})) == GM.room_chars(art) - 2_000_000
 
 
 def test_a_refused_video_step_is_a_line_in_the_summary_the_customer_reads():
@@ -746,7 +738,7 @@ def test_the_builders_video_step_counts_the_customers_pictures_and_hands_over_th
     art = art_of(('pilot', 'hero'), stages=0)
     photo = io.BytesIO()
     Image.new('RGB', (900, 900), (120, 90, 60)).save(photo, format='JPEG')
-    state = SimpleNamespace(art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=((photo.getvalue(), 'image/jpeg', 'me'),))
+    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=((photo.getvalue(), 'image/jpeg', 'me'),))
     ticks = []
     B._ensure_videos(state, lambda: ticks.append(1))
     assert seen['held_chars'] == B._photo_chars(state) > 1_000 and seen['progress'] is not None
@@ -791,3 +783,11 @@ def test_a_strip_that_only_the_slowest_encode_fits_is_kept_not_refused(monkeypat
     monkeypatch.setattr(GM, 'STRIP_MAX_BYTES', len(slow))
     m = GM.make_motion(mp4, role='pilot', motion='walk')
     assert m.report['webp_quality'] == lowest and m.strip == slow
+
+
+def test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceiling():
+    noisy = [Image.effect_noise((320, 240), 40).convert('RGB') for _ in range(48)]
+    mp4 = mp4_of(noisy)
+    assert len(GM.platform_mp4(mp4, seconds=4.0)) <= 300_000 < len(GM.platform_mp4(mp4, seconds=4.0, max_bytes=2_000_000))
+    with pytest.raises(GM.VideoError, match=r'does not fit 1000 bytes .*crf 30'):
+        GM.platform_mp4(mp4, seconds=4.0, max_bytes=1000, crfs=(30,))

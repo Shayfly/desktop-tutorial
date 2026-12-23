@@ -370,9 +370,19 @@ jobs:
   # Free-form games (2026-12-12): the Studio kit and its probe in real Chromium -- three reference games written against the kit, every planted fault
   # the probe exists to catch, and the customer's picture on a hero (tests/test_game_free_browser.py) -- and the browser-only controls
   # (tests/negative_controls/game_free.json, the NCB controls; tests/negative_controls/game_free_art.json, AB1-AB5). A job of its own, shaped like game-rider, so no other job's cap moves. A skip fails here.
-  game-free:
+  # 2026-12-22 (the coordinator, "why does everything take so long"): `game-free` was ONE job whose steps ran one after the other on one machine: on main run 51154060206 the
+  # installation 40 s, 'Free game tests' 1163 s, the browser controls of game_free.json 940 s, the art controls 336 s, the real controls 330 s and the HUD-layer controls 387 s: 52 minutes,
+  # which set the time of every pull request (the other 93 jobs ended within about 35 minutes). It is now four jobs that run side by side and one job of the old name that fails unless all four succeeded:
+  #   game-free-tests-a      the studio's own browser file (99 tests with the hero preview), and the generated-art controls          (about 494 s + 336 s of the old measurements)
+  #   game-free-tests-b      the other nine browser files (139 tests)                                                               (about 679 s)
+  #   game-free-controls-a   the browser controls of game_free.json                                                                 (940 s)
+  #   game-free-controls-b   the real controls and the HUD-layer controls                                                           (330 s + 387 s)
+  # The split of the tests is by the number of tests (99 / 139; the per-file seconds are not in any log), so the two test parts are an estimate, not a measurement: the CI run of the pull request that made this split is the measurement.
+  # Each job installs Chromium itself (about 40 s). Every test file and every control spec runs in exactly one part (tests/test_game_free_in_ci.py counts them against the lists of the old job); a part that runs tests has its own
+  # junit file and its own 'No test may be skipped' step, so a skip fails that part; the job `game-free` below is red when any part is red, cancelled or skipped.
+  game-free-tests-a:
     runs-on: ubuntu-latest
-    timeout-minutes: 85
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -396,14 +406,14 @@ jobs:
           echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
           exit 1
       - name: Free game tests
-        timeout-minutes: 22
-        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py
+        timeout-minutes: 16
+        run: python -m pytest -q -rs -s --junitxml=free-a.xml tests/test_game_free_browser.py tests/test_game_hero_preview_browser.py
       - name: No test may be skipped
         if: always()
         run: |
           python - <<'PY'
           import sys, xml.etree.ElementTree as ET
-          cases = list(ET.parse('free.xml').getroot().iter('testcase'))
+          cases = list(ET.parse('free-a.xml').getroot().iter('testcase'))
           skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
           failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
                     if c.find('failure') is not None or c.find('error') is not None]
@@ -414,19 +424,6 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
-      # Why two steps (measured on #765, run 49687879308): the one step with 13 browser controls took 5 min 13 s, about 24 s a control, and the studio spec now has 26 browser controls
-      # (NCB1-NCB26) and the art specs 5: 31 in one step is about 12 minutes, so the free-studio spec has a step of its own (`game_free.json` is exactly that file) and the art specs another.
-      # The budgets: the studio step took 8:55 of 15 on #773 and the worst ratio of a run to its plan on record is 1.645 (14:40), so it has 20; 'Free game tests' took 3:14-3:36 and has 8
-      # (5:19 at that ratio); the art step has 10. The job limit is the sum of the step limits: 9 + 8 + 20 + 10 + 1 = 48, rounded up to 50 (the sum rule tests/test_ci_browser_python.py:66
-      # applies to the library job).
-      - name: Negative controls (browser)
-        if: always()
-        timeout-minutes: 20
-        env:
-          NC_ENV: browser
-          NC_SCOPE: declared
-          NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free.json
       - name: Negative controls (browser, generated art)
         if: always()
         timeout-minutes: 10
@@ -435,10 +432,125 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_art game_free_rights game_free_sprites game_free_world_fit game_free_sheets
-      # 2026-12-20 (the real-controls probe, PR #817): the real finger, the declared pitch and the drawn controls add 30 browser tests (a probe of a phone pass now plays the game with
-      # a real touch on every control, three times) and 28 browser controls (tests/negative_controls/game_free_real_controls.json: the 18 of #817, three of #823 for the stick and a button together, two for the warning that is never a finding and for the reason it was skipped, five of #832 for the direction button held with a button (and the one that moved, not the first), the d-pad laid out as a cross, the safe line measured from the controls and two buttons stacked on a narrow phone; each runs only the tests it must break, about 20 s).
-      # Measured locally on a 4-core machine: the three test files 9:01 (3:14-3:36 for the free-game files and 5:08 for the whole step before, run 50573356570), at the worst ratio of
-      # a run to its plan on record (1.645) 14:50, so 'Free game tests' has 16; the controls, measured on the same machine for #832: 25 of them 9:20 one at a time, so 28 about 10:30 one at a time and about 5:15 with NC_JOBS=2 (an estimate), so the step has 10. Job limit: 9 + 16 + 20 + 10 + 10 + 1 = 66, rounded up to 70.
+
+  game-free-tests-b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
+          exit 1
+      # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and keeps the old step's limit of 22 minutes.
+      - name: Free game tests
+        timeout-minutes: 22
+        run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_motion_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('free-b.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=game-free::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      # 2026-12-23 (the game's video animation, PR #905): its browser file runs in the step above (15 tests, 67 s where it was measured) and its ten browser controls here (GV11-GV14, GV41,
+      # GV50, GV58, GV66-GV68: 81 s where they were measured). This part is the lighter one of the four.
+      - name: Negative controls (browser, game video)
+        if: always()
+        timeout-minutes: 6
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_free_motion
+
+  game-free-controls-a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
+          exit 1
+      # Why the studio spec has a step of its own (measured on #765, run 49687879308): 13 browser controls took 5 min 13 s, about 24 s a control, and it now has 47 (NCB1-NCB47); `game_free.json` is exactly that file.
+      # 940 s on main run 51154060206; the budget is the old 20 minutes (the worst ratio of a run to its plan on record is 1.645).
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 20
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_free.json
+
+  game-free-controls-b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
+          exit 1
+      # 2026-12-20 (the real-controls probe, PR #817): 28 browser controls (tests/negative_controls/game_free_real_controls.json), each runs only the tests it must break, about 20 s; 330 s on main run 51154060206 with two workers.
       - name: Negative controls (browser, real controls)
         if: always()
         timeout-minutes: 10
@@ -447,9 +559,7 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_real_controls
-      # 2026-12-20 (the kit's HUD layer, the owner's "שליח הכוכבים"): tests/test_game_free_hud_browser.py, 22 tests in 118 s locally (20 at the time of the measurement) (4 cores, Chromium 1243), is in 'Free game tests'
-      # (the whole step measured on main with #832 merged in, 4 cores: 124 tests in 12:47 (768 s); at the worst ratio of a run to its plan on record, 1.645, 21:03, so 22); its 39 browser controls (tests/negative_controls/game_free_hud.json, NCH1-NCH41 without NCH24 and without NCH29, which runs in v24-ci) run here,
-      # with NC_JOBS=2 as below; measured on #855 (39 controls, 4 cores): about 200 s with two workers (the coordinator's reviewer), about 340 s serially (the author); at the 2-vCPU factor 1.97 about 390 s with two workers, so 12 keeps its margin. Job limit: 9 + 22 + 20 + 10 + 10 + 12 + 1 = 84, under 85.
+      # 2026-12-20 (the kit's HUD layer, the owner's "שליח הכוכבים"): its browser controls run here: 39 of game_free_hud.json (NCH1-NCH41 without NCH24 and without NCH29, which runs in v24-ci), 13 of controls_look, 25 of hud_line, 42 of rotate_zoom and 4 of poses, 123 in all, with two workers; 387 s on main run 51154060206.
       - name: Negative controls (browser, HUD layer)
         if: always()
         timeout-minutes: 12
@@ -457,8 +567,26 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom      # 2026-12-21: + the 13 controls of the pad's look (tests/negative_controls/game_free_controls_look.json), each one test file of 8 tests, 3-12 s each
-        # 2026-12-21 (the HUD line): + the 25 controls of tests/negative_controls/game_free_hud_line.json, measured with two workers on the three specs together: see the pull request
+        run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom game_free_poses
+
+  # The old job's name, kept: it is red unless the four parts above all succeeded (a failed, a cancelled and a skipped part each fail it). It runs even when a part failed (`if: always()`).
+  game-free:
+    if: always()
+    needs: [game-free-tests-a, game-free-tests-b, game-free-controls-a, game-free-controls-b]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part of game-free must have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "::notice title=game-free::parts: $RESULTS"
+          n=0
+          for r in $RESULTS; do
+            n=$((n + 1))
+            if [ "$r" != "success" ]; then echo "::error title=game-free::a part ended '$r', not 'success'"; exit 1; fi
+          done
+          if [ "$n" -ne 4 ]; then echo "::error title=game-free::expected the results of 4 parts, got $n"; exit 1; fi
 
   # The free game's playtest pass (2026-12-21, OMNI_GAME_PLAYTEST, the owner's account; new task to upgrade what the customer sees): the game turned sideways mid-play,
   # tapped fast and pinched, in real Chromium (tests/test_game_free_playtest_browser.py) and its browser controls (tests/negative_controls/game_free_playtest.json). A job of its own, so

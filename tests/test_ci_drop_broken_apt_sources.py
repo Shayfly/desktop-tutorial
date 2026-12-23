@@ -127,7 +127,7 @@ class Workflows(unittest.TestCase):
                 for step in job.get('steps', []):
                     run_text = str(step.get('run', ''))
                     # a backslash continuation is one command line; echo lines and comments only MENTION an install
-                    lines = [ln.strip() for ln in run_text.replace('\\\n', ' ').splitlines()]
+                    lines = [re.sub(r'\s+', ' ', ln).strip() for ln in run_text.replace('\\\n', ' ').splitlines()]   # the indentation of the next line is no part of the command
                     hit_at = next((i for i, ln in enumerate(lines)
                                    if not ln.startswith(('#', 'echo ')) and re.search(r'playwright install|apt-get update', ln)),
                                   None)
@@ -139,7 +139,7 @@ class Workflows(unittest.TestCase):
                         calls = [i for i, ln in enumerate(lines) if ln == CALL]
                         self.assertEqual(len(calls), 1, lines)
                         self.assertLess(calls[0], hit_at, 'the call must come first')
-        self.assertGreaterEqual(seen, 25, 'the 22 playwright install steps (the free-game playtest job is the 22nd), the neon bootstrap apt-get update and the ffmpeg installs of google-video-sample and google-music-sample')
+        self.assertGreaterEqual(seen, 28, 'the 22 playwright install steps (the free-game playtest job is the 22nd), the 3 more of the game-free split (its 4 parts install Chromium each, instead of its one job), the neon bootstrap apt-get update and the ffmpeg installs of google-video-sample and google-music-sample')
 
     def test_the_frozen_files_are_not_touched(self):
         for name in ('148ai-rebuild-safe-rollback-images.yml', 'deploy-worker.yml'):

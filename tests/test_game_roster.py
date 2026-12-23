@@ -19,6 +19,7 @@ from omni_prod import game_studio_art as GA
 from omni_prod import game_video as GV
 from omni_prod.game_free import builder as B
 from omni_prod.game_free import assemble, guard
+from omni_prod.game_free.flag import repo_chars
 from tests.test_game_free_sprites import GAME, SPRITES, Gateway, Transport, answer, provider
 from tests.test_game_motion import FakeVideo, art_of
 from tests.test_google_video import OK, Durable, desk, google  # noqa: F401  -- `google` is a fixture
@@ -28,7 +29,8 @@ ROLES = [f'fighter-{n}' for n in range(1, 9)]
 FIGHTERS = tuple((r, 'hero') for r in ROLES)
 LOOKS = {r: f'a fighter number {n}' for n, r in enumerate(ROLES)}
 WAVES = ['a flag waves', 'smoke rises', 'a crowd cheers', 'rain falls', 'lamps swing']
-TWENTY_MILLION = 20_000_000              # the repository limit of the owner's account that #905 brings; REPOSITORY_MAX_CHARS is still 8M on this branch
+TWENTY_MILLION = repo_chars(True, {})              # the ceiling of the owner's account (OMNI_GAME_REPO_CHARS), read from the flag
+EIGHT_MILLION = repo_chars(False, {})
 
 
 def worst_cut(monkeypatch, seconds=0.0, strip=None, loop_mp4=None):
@@ -47,9 +49,8 @@ def worst_cut(monkeypatch, seconds=0.0, strip=None, loop_mp4=None):
 
 
 def fight(monkeypatch, studio, *, art=None, limit=TWENTY_MILLION, stages=5, **kw):
-    monkeypatch.setattr(GM, 'repository_limit', lambda: limit)
     art = art_of(*FIGHTERS, stages=stages) if art is None else art
-    GM.draw_videos(studio, art, looks=LOOKS, genre='fight', backgrounds=WAVES[:stages], **kw)
+    GM.draw_videos(studio, art, looks=LOOKS, genre='fight', backgrounds=WAVES[:stages], chars_limit=limit, **kw)
     return art
 
 
@@ -104,7 +105,7 @@ def test_eight_fighters_and_five_arenas_are_61_clips_inside_20_usd_and_20_millio
     spent = studio.provider.journal.spent_usd()
     assert spent == 13 * Decimal('0.0336') + 56 * Decimal('0.26') + 5 * Decimal('0.61') == Decimal('18.0468') and spent < GV.MAX_BUILD_USD == 20
     chars = sum(-(-len(data) * 4 // 3) for data, _mime in art.files.values())
-    assert chars + PICTURES_WORST + GM.RESERVE_CHARS < TWENTY_MILLION and chars > GM.REPOSITORY_MAX_CHARS - GM.RESERVE_CHARS       # and it does not fit the 8 million of this branch: it waits for #905's 20 million
+    assert chars + PICTURES_WORST + GM.RESERVE_CHARS < TWENTY_MILLION and chars > EIGHT_MILLION - GM.RESERVE_CHARS       # and it does not fit the 8 million of this branch: it waits for #905's 20 million
     assert R.sentence(art) == ''
 
 
@@ -193,7 +194,6 @@ def test_when_the_time_ends_the_fighters_are_at_most_one_motion_apart_and_what_w
 
 def test_a_refused_strike_leaves_one_fighter_without_it_with_the_reason_and_nothing_in_its_place(monkeypatch):
     """What the fighter does instead is the owner's decision (asked 2026-12-23): today its standing motion plays, and the report and the summary the customer reads name the fighter and the motion."""
-    monkeypatch.setattr(GM, 'repository_limit', lambda: TWENTY_MILLION)
     real = GM.make_motion
     worst_cut(monkeypatch)
     made = GM.make_motion
@@ -258,9 +258,8 @@ def fight_answer(**kw):
 def build(monkeypatch, answers, request=REQUEST, video='studio', fake=None):
     fake = FakeVideo() if fake is None else fake
     monkeypatch.setattr(GM, 'make_clip', fake)
-    monkeypatch.setattr(GM, 'repository_limit', lambda: TWENTY_MILLION)
     worst_cut(monkeypatch, strip=png('WEBP'), loop_mp4=OK)
-    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(Transport()), lambda x: x if x.isascii() else 'a fighting game', video=video))
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(Transport()), lambda x: x if x.isascii() else 'a fighting game', video=video), owner=True)
     s.request = request
     gw = Gateway(answers)
     return s, gw, {f.path: f.content for f in B.FreeGenerator(gw, s).generate(None)}, fake
@@ -367,11 +366,11 @@ def test_an_account_without_video_is_not_a_roster_build():
     assert B._fight(s) == {'hero_given': False, 'count': 8}
 
 
-def test_today_with_8_million_characters_the_worst_case_is_two_motions_for_everybody(monkeypatch):
-    """What a fighting game gets before #905 brings the 20 million: fewer rounds, still the same for all."""
+def test_the_8_million_characters_of_the_flag_off_the_worst_case_is_two_motions_for_everybody(monkeypatch):
+    """What a fighting game gets with OMNI_GAME_REPO_CHARS=off (8 million characters): fewer rounds, still the same for all."""
     worst_cut(monkeypatch)
     monkeypatch.setattr(GM, 'make_clip', FakeVideo())
-    art = fight(monkeypatch, 'studio', limit=GM.REPOSITORY_MAX_CHARS, held_chars=PICTURES_WORST)
+    art = fight(monkeypatch, 'studio', limit=EIGHT_MILLION, held_chars=PICTURES_WORST)
     assert levels(art) == [2] * 8, (levels(art), len(art.live), art.report['video'].get('room_chars'))
 
 
@@ -455,3 +454,57 @@ def test_an_unknown_value_is_an_error():
 
 def test_the_motions_of_a_genre_are_a_row_of_one_table(monkeypatch):
     assert set(R.GENRES) == {'fight'} and all(set(s) <= set(R.GENRES['fight']['describe']) for s in R.GENRES['fight']['sets'].values())
+
+
+# ---- the owner's stop, and the one time budget of the build ----------------------------------------------------------------------------------------------------
+class Stopped(BaseException):
+    """What BuildControl.checkpoint raises here."""
+
+
+class Asking(FakeVideo):
+    """FakeVideo that asks `may_buy` before it sells, as game_video.make_clip does."""
+
+    def __call__(self, studio, *, may_buy, **kw):
+        if why := may_buy():
+            raise GM.ProviderError('held', why)
+        return super().__call__(studio, **kw)
+
+
+def test_a_stop_in_the_middle_leaves_the_fighters_equal_and_the_next_round_buys_only_what_is_missing(monkeypatch):
+    fake = Asking()
+    worst_cut(monkeypatch)
+    monkeypatch.setattr(GM, 'make_clip', fake)
+    art = art_of(*FIGHTERS, stages=5)
+
+    def stop():
+        if len(fake.calls) >= 20:
+            raise Stopped()
+    with pytest.raises(Stopped):
+        fight(monkeypatch, 'studio', art=art, stop=stop)
+    got, bought = levels(art), len(fake.calls)
+    assert 20 <= bought <= 23 and max(got) - min(got) <= 1, (bought, got)
+    failed = art.report['motions_failed']
+    assert len(failed) == 56 - sum(got) and all('stopped' in x['reason'] for x in failed) and sum(x['asked'] is False for x in failed) >= 30, failed
+    fight(monkeypatch, 'studio', art=art)
+    asked = Counter(c['role'] for c in fake.calls)
+    assert levels(art) == [7] * 8 and not art.report['motions_failed'] and len(asked) == 61 and sum(asked.values()) <= 61 + 3          # at most the three in flight at the stop are asked again (the provider's journal gives them back)
+
+
+def test_the_video_time_is_one_for_all_the_rounds_of_a_build(monkeypatch):
+    fake = Asking()
+    worst_cut(monkeypatch)
+    monkeypatch.setattr(GM, 'make_clip', fake)
+    monkeypatch.setattr(GM, 'COLLECT_S', 5.0)
+    art = art_of(*FIGHTERS, stages=5)
+    art.video_seconds = 1800.0
+    fight(monkeypatch, 'studio', art=art)
+    assert fake.calls == [] and levels(art) == [0] * 8 and len(art.report['motions_failed']) == 56
+    assert all(x['asked'] is False and 'used up' in x['reason'] for x in art.report['motions_failed'])
+
+
+def test_the_ceiling_a_build_counts_on_is_the_owners(monkeypatch):
+    seen = {}
+    real = GM.draw_videos
+    monkeypatch.setattr(GM, 'draw_videos', lambda *a, **kw: (seen.update(kw), real(*a, **kw))[1])
+    build(monkeypatch, [fight_answer()])
+    assert seen['chars_limit'] == TWENTY_MILLION == 20_000_000

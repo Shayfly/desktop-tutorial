@@ -723,6 +723,40 @@
    "expect_failed": [
     "test_with_other_strike_the_page_plays_the_strike_he_has_and_the_report_still_says_what_is_missing"
    ]
+  },
+  {
+   "id": "GR41",
+   "what": "a build of a fighting game counts on another ceiling than the owner's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "chars_limit=_repo_chars(state))",
+     "new": "chars_limit=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_ceiling_a_build_counts_on_is_the_owners"
+   ],
+   "expect_failed": [
+    "test_the_ceiling_a_build_counts_on_is_the_owners"
+   ]
+  },
+  {
+   "id": "GR42",
+   "what": "after a stop the clips still in the queue are said to have been asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if genre == 'fight':                                   # what is still",
+     "new": "        if genre == 'fight' and not halted:                    # what is still"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_stop_in_the_middle_leaves_the_fighters_equal_and_the_next_round_buys_only_what_is_missing"
+   ],
+   "expect_failed": [
+    "test_a_stop_in_the_middle_leaves_the_fighters_equal_and_the_next_round_buys_only_what_is_missing"
+   ]
   }
  ]
 }

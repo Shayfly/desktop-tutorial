@@ -5,7 +5,7 @@
  "reason": "game video, assemble.py: the validation of a motion entry in art.json accepts the optional keys hit, ax, ref_h and pp (ranges checked), so the lines that listed the allowed keys are rewritten. A game with no motions has the same art.json. Whole change: studio.js is inlined in every game and is 8,015 bytes larger (100,776 vs 92,761 measured); app.py, the file server every game and game_kit game gets, now also answers byte-range requests (omni_prod/game_serve.py).",
  "pr": "claude/game-video-animation-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f603db16 (2026-12-23)."
 }
