@@ -913,3 +913,16 @@ def test_one_more_vegan_or_vegetarian_dish_never_makes_the_whole_kitchen_vegan_b
     """Review of #910, round 3: the narrower one-dish pattern is for the kosher rule only; every other diet keeps "מנות" and a bare "גם"."""
     for text in ('מבחר מנות טבעוניות', 'מסעדת דגים עם מנות טבעוניות', 'מנות צמחוניות', 'יש גם טבעוני', 'סטייקיה עם מנות טבעוניות'):
         assert SA.dietary_exclusions(text) == (), text
+
+def test_a_dish_named_by_its_form_but_made_of_fish_or_plants_is_still_forbidden_meat_and_a_form_alone_is_not():
+    """Review of #910 (the owner's fish restaurant): "קבב דגים על מקל קינמון" lifted the ban on meat because "קבב" names meat. A form word (kebab, patty,
+    burger, roast, schnitzel, shawarma) does not name the material: when the title says the dish is fish, vegan, soy and so on, the ban stays."""
+    general = ('cheese', 'meat', 'octopus', 'poultry', 'seafood', 'shrimp')
+    for title in ('קבב דגים על מקל קינמון', 'קציצות דגים בעגבניות', 'המבורגר טבעוני', 'קבב חומוס', 'צלי פטריות', 'שווארמה סייטן'):
+        assert 'meat' in SA.item_exclusions(general, title), title
+    assert 'poultry' in SA.item_exclusions(general, 'שניצל סויה') and 'meat' in SA.item_exclusions(general, 'שניצל סויה')
+    assert 'meat' in SA.item_exclusions(general, 'Fish kebab', 'Fish kebab') and 'meat' in SA.item_exclusions(general, 'Veggie burger', 'Veggie burger')
+    for title in ('קבב', 'קבב כבש', 'קציצות בשר', 'המבורגר', 'צלי בקר', 'קבב כבש ועגל'):                  # a form alone, or a form with its own meat: the dish IS meat
+        assert 'meat' not in SA.item_exclusions(general, title), title
+    assert 'poultry' not in SA.item_exclusions(general, 'שווארמה עוף') and 'poultry' not in SA.item_exclusions(general, 'שניצל')
+

@@ -148,12 +148,17 @@
   },
   {
    "id": "R9",
-   "what": "the list of things a kosher kitchen never shows has no shrimp",
+   "what": "the list of things a kosher kitchen never shows has no shrimp, or the kebab of the fish menu lifts the ban on meat",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
      "old": "KOSHER_NOT = ('shellfish', 'shrimp', ",
      "new": "KOSHER_NOT = ('shellfish', "
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "(hebrew and re.search(hebrew, title or '') and not _made_of_another_material(thing, title or ''))",
+     "new": "(hebrew and re.search(hebrew, title or ''))"
     }
    ],
    "targets": [

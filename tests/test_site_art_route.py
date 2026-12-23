@@ -250,9 +250,14 @@ class TheFishRestaurantAcceptance(unittest.TestCase):
                 self.assertEqual(r.rep['items_summary']['not_drawn'], [])
                 item_bodies = [b for b in r.t.bodies if 'must not show any of' in json.dumps(b, ensure_ascii=False)]
                 self.assertEqual(len(item_bodies), 11 + 3)                                                      # 11 different titles and 3 steps, never a title twice
-                said = json.dumps(item_bodies[0], ensure_ascii=False)
-                for word in ('shrimp', 'octopus', 'seafood', 'cheese', 'meat'):
-                    self.assertIn(word, said)
+                # the requests go out in parallel, so their order is no order of dishes: each one is picked by ITS dish (the stand-in translation is a line of its own)
+                titles = [r.sheet.images[p]['alt'] for p in dishes] + [t for t in ('דג טרי על הקרח', 'גחלים לוהטות', 'שולחן מול הסירות')]
+                self.assertEqual(len(set(titles)), 14)
+                for title in titles:
+                    said = [json.dumps(b, ensure_ascii=False) for b in item_bodies if english(title) in json.dumps(b, ensure_ascii=False)]
+                    self.assertEqual(len(said), 1, title)
+                    for word in ('shrimp', 'octopus', 'seafood', 'cheese', 'meat'):                                 # every dish, the kebab included
+                        self.assertIn(word, said[0], f'{title}: {word}')
 
 
 if __name__ == '__main__':

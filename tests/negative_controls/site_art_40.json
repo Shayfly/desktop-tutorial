@@ -257,19 +257,26 @@
   },
   {
    "id": "F14",
-   "what": "a dish named after a forbidden thing is forbidden it",
+   "what": "a dish named after a forbidden thing is forbidden it, but a dish named by its form only (a fish kebab, a vegan burger) is not made of the thing the form names",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
      "old": "            out.discard(thing)",
      "new": "            pass"
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "(hebrew and re.search(hebrew, title or '') and not _made_of_another_material(thing, title or ''))",
+     "new": "(hebrew and re.search(hebrew, title or ''))"
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so"
+    "tests/test_site_art_items.py::test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so",
+    "tests/test_site_art_items.py::test_a_dish_named_by_its_form_but_made_of_fish_or_plants_is_still_forbidden_meat_and_a_form_alone_is_not"
    ],
    "expect_failed": [
-    "test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so"
+    "test_a_dish_named_after_a_forbidden_thing_is_not_forbidden_it_and_the_requests_say_so",
+    "test_a_dish_named_by_its_form_but_made_of_fish_or_plants_is_still_forbidden_meat_and_a_form_alone_is_not"
    ]
   },
   {

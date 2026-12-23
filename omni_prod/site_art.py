@@ -926,6 +926,22 @@ NAMED_THING = {
     'seafood other than fish': r'פירות ים|שרימפס|חסילון|סרטן|לובסטר|קלמרי|תמנון'}
 
 
+# A dish named by its FORM (a kebab, a patty, a burger, a roast, a schnitzel, a shawarma) is made of whatever its own title says it is made of: "קבב דגים",
+# "המבורגר טבעוני", "קציצות דגים", "שניצל סויה" hold no meat. Only a title that names no other material ("קבב", "קציצות בשר", "קבב כבש") still lifts the ban.
+_FORM_WORDS = {'meat': r'קציצ|המבורגר|בורגר|שווארמה|קבב|צלי', 'poultry': r'שניצל'}
+_OTHER_MATERIAL = re.compile(r'דג|סלמון|טונה|בורי|דניס|לברק|פילה|טבעוני|צמחוני|סויה|סוייה|טופו|סייטן|חומוס|פלאפל|עדש|ירק|פטרי|חציל|תפוח אדמה|קינוא|גרגרי|vegan|veggie|vegetarian|plant|fish|soy|tofu', re.I)
+
+
+def _made_of_another_material(thing: str, title: str) -> bool:
+    """True when the only word of `title` that names `thing` is a form word ("קבב") and the title also names another material ("דגים", "טבעוני"): the dish is
+    not made of `thing`, so its being named by a form must not lift the ban."""
+    form = _FORM_WORDS.get(thing)
+    if not form or not re.search(form, title) or not _OTHER_MATERIAL.search(title):
+        return False
+    material = [w for w in NAMED_THING[thing].split('|') if w not in form.split('|')]
+    return not (material and re.search('|'.join(material), title))
+
+
 def item_exclusions(general: tuple, title: str, english: str = '') -> tuple:
     """What one dish's picture must not show: the site's general list, plus what the dish's own name says it is ("פסטה טבעונית"), less every thing the
     dish's name itself holds (an item named after a forbidden thing is not forbidden it: the customer's own menu says what the kitchen serves)."""
@@ -936,7 +952,7 @@ def item_exclusions(general: tuple, title: str, english: str = '') -> tuple:
     low = f'{title or ""} {english or ""}'.lower()
     for thing in list(out):
         hebrew = NAMED_THING.get(thing)
-        if (hebrew and re.search(hebrew, title or '')) or re.search(r'(?<![a-z])' + re.escape(thing.split(' ')[0]) + r'(?:s|es)?(?![a-z])', low):
+        if (hebrew and re.search(hebrew, title or '') and not _made_of_another_material(thing, title or '')) or re.search(r'(?<![a-z])' + re.escape(thing.split(' ')[0]) + r'(?:s|es)?(?![a-z])', low):
             out.discard(thing)
     return tuple(sorted(out))
 
