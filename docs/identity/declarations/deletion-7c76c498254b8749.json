@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_publish/serve.py",
+ "deleted_sha256": "42d4daa9a631f59a4e19f98b24d9e1c0a42945af60862986dd8bc87586a24847",
+ "reason": "the published site answers a byte range (S4 of the review of #911, iPhone Safari needs 206 for video): the lines of serve() that returned every file as a 200 are rewritten in place to add Accept-Ranges, 206 with Content-Range, 416 and a body-less HEAD, and a 200 as before without a Range header (tests/test_site_video_range.py through the real sites_app; tests/test_site_publish.py)",
+ "pr": "site-google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}
