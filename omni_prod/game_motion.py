@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -68,6 +69,8 @@ MOTION_FRAMES = MOTION_MIN_FRAMES    # kept for callers that ask for a fixed num
 MOTION_FPS = 10                      # the default of make_motion(fps=): draw_videos plays a motion at the clip's real speed (frames / seconds of its active part)
 MOTION_MIME = 'image/webp'           # a strip is a lossy WebP with a clean alpha (PNG was 4 times as large: the repository's 8,000,000 characters, repository_patch.apply_patch, hold it all)
 STRIP_WEBP_QUALITIES = (80, 70, 60, 50)
+PROGRESS_EVERY_S = 30                # a long step tells the build it is alive at least this often (the window is 900 s: BuildControl.progress)
+STRIP_SEARCH_METHOD = 2             # libwebp effort of the search for a size and a quality (0 fastest, 6 slowest): about 11 encodes of a strip at method 6 took 44.7 of 47 s of a clip's cut (review of #905, B1)
 STRIP_SIDES = (256, 224, 192)        # the tallest side of a frame, tried in order until the strip fits STRIP_MAX_BYTES at one of the qualities above
 RESERVE_CHARS = 900_000              # the page, the server, the manifest, the tests and the report of a game: ESTIMATE (not measured on a real build), kept out of the video's room
 REPOSITORY_MAX_CHARS = 8_000_000     # repository_patch.apply_patch(max_total_chars=): a build that exceeds it dies after the money is spent (test: tests/test_game_motion.py)
@@ -390,12 +393,16 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
             strip.paste(c.resize((fw, fh), Image.LANCZOS) if k < 1 else c, (i * fw, 0))
         for quality in STRIP_WEBP_QUALITIES:
             buf = io.BytesIO()
-            strip.save(buf, format='WEBP', quality=quality, alpha_quality=100, method=6)
+            strip.save(buf, format='WEBP', quality=quality, alpha_quality=100, method=STRIP_SEARCH_METHOD)          # a fast encode finds the size and the quality that fit ...
             data = buf.getvalue()
             if len(data) <= STRIP_MAX_BYTES:
                 break
         if len(data) <= STRIP_MAX_BYTES:
             break
+    if len(data) <= STRIP_MAX_BYTES:                 # ... and only the one that fits is encoded at the slowest, smallest setting (a method 6 strip is never larger than the fast one, so it fits too)
+        buf = io.BytesIO()
+        strip.save(buf, format='WEBP', quality=quality, alpha_quality=100, method=6)
+        data = min((data, buf.getvalue()), key=len)
     if len(data) > STRIP_MAX_BYTES:
         raise VideoError(f'{label}: the strip is {len(data)} bytes at the smallest size ({STRIP_SIDES[-1]} px) and the lowest quality ({STRIP_WEBP_QUALITIES[-1]}) tried, at most {STRIP_MAX_BYTES}')
     src_h = union[3] - union[1]
@@ -655,7 +662,7 @@ def _journal_spent(studio):
 
 
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
-                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0) -> None:
+                budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
@@ -663,7 +670,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     decision (one place: `_after_refusal`). What came back in time is kept. The money is the provider's: the cap error stops every later clip. Without a video tool nothing is asked
     (art.report['video']['blocked']): a clip paid for and then unreadable is the worst case. `shows_person`: a callable (role, kind) -> bool for a picture that shows a real person
     (or was drawn from a photo of one), with `consent`."""
-    from concurrent.futures import ThreadPoolExecutor, wait
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     english = art.english or 'a 2D game'
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
@@ -759,25 +766,22 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 
     pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-video')
     futures = {pool.submit(one, j): j for j in jobs}
-    try:
-        done, late = wait(list(futures), timeout=budget_s)
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-    results = [f.result() if f in done else (futures[f], 'timeout', f'not back within {budget_s:.0f} s: what the provider may still have charged is in the build journal', None) for f in futures]
-    total = Decimal(str(rep['video']['quoted_usd']))
-    for (what, key, kind, extra), outcome, value, clip in results:
+    spent = {'total': Decimal(str(rep['video']['quoted_usd']))}
+
+    def absorb(job, outcome, value, clip):
+        what, key, kind, extra = job
         label = {'role': key, 'motion': extra} if what == 'motion' else {'stage': key}
         bucket_fail = rep['motions_failed'] if what == 'motion' else rep['live_failed']
         if clip is not None:
             if not getattr(clip, 'reused', False):
-                total += Decimal(str(clip.quoted_usd))
+                spent['total'] += Decimal(str(clip.quoted_usd))
             rep['video']['clips'] += 1
         if outcome not in ('skipped', 'timeout'):
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
         if outcome != 'ok':
             bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
             _after_refusal(art, what, key, extra)
-            continue
+            return
         bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # a clip that came back is no longer a failure of an earlier round
         facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
         if what == 'motion':
@@ -790,7 +794,22 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             art.files[path] = (value.mp4, 'video/mp4')
             art.live[key] = path
             rep['live'].append({**value.report, 'path': path, **facts})
-    rep['video']['quoted_usd'] = str(total)
+
+
+    tick = progress if callable(progress) else (lambda: None)
+    pending, until = set(futures), time.monotonic() + budget_s
+    try:
+        while pending and time.monotonic() < until:
+            tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
+            got, pending = wait(pending, timeout=min(PROGRESS_EVERY_S, max(0.0, until - time.monotonic())), return_when=FIRST_COMPLETED)
+            for f in got:
+                absorb(futures[f], *f.result())          # each clip that came back is kept in the game at once: a stop or a retry later does not cut it again
+            tick()
+        for f in pending:
+            absorb(futures[f], 'timeout', f'not back within {budget_s:.0f} s: what the provider may still have charged is in the build journal', None)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    rep['video']['quoted_usd'] = str(spent['total'])
     spent = _journal_spent(studio)
     if spent is not None:
         rep['video']['build_spent_usd'] = str(spent)            # the journal's own sum (pictures and video): the report above is what this process saw, this is what was charged
