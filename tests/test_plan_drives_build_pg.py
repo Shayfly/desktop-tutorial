@@ -516,7 +516,8 @@ class ThePlanAndTheWritersTools(Live):
     BOTH = {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner', 'OMNI_CODEGEN_TOOLS': 'owner'}
 
     def test_a_storage_that_fails_does_not_renew_the_limits(self):
-        """The code could not be stored, so the build continues from its spec. What the tools used is known all the same."""
+        """The code could not be stored, so the build continues from its spec. What the tools used is known all the same.
+        Only the keys of a repository fail here: the spec was stored before the tools began, as in a storage that goes down."""
         build_id, stored = self.lost(writes(3, 0), RUN, writes(1, 3), RUN, lost_at=3, storage=False)
         used = stored['codegen_tools']['used']
         self.assertEqual((stored['stage'], stored['codegen_tools']['status'], used['steps']), ('spec', 'RUNNING', 4))
