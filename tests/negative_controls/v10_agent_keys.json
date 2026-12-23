@@ -236,6 +236,23 @@
    "expect_failed": [
     "test_the_auditor_refuses_a_skill_verified_by_its_own_primary_agent"
    ]
+  },
+  {
+   "id": "NC14",
+   "what": "V10 step 3, review of a84b5b1: the sharer check skips a role whose agent_keys is empty",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "        if r.key in bound:   # also when agent_keys is empty: a reason for none does not hide a sharer\n",
+     "new": "        if r.key in bound and r.agent_keys:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_a_role_with_no_agents_does_not_hide_a_sharer"
+   ]
   }
  ]
 }
