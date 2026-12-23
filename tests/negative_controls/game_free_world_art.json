@@ -367,10 +367,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_world_art.py::test_an_unknown_outcome_and_a_picture_that_is_not_transparent_are_never_sent_twice_on_the_real_connector_errors"
+    "tests/test_game_free_world_art.py::test_an_unknown_outcome_and_a_picture_that_is_not_transparent_are_asked_once_more_and_never_a_third_time"
    ],
    "expect_failed": [
-    "test_an_unknown_outcome_and_a_picture_that_is_not_transparent_are_never_sent_twice_on_the_real_connector_errors"
+    "test_an_unknown_outcome_and_a_picture_that_is_not_transparent_are_asked_once_more_and_never_a_third_time"
    ]
   },
   {
