@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intelligence/inventory.py",
+ "deleted_sha256": "8a4bc271c4e781e4e1da6cd9c2a9d910b490befa9864f3f8f115bc75a92d3bec",
+ "reason": "One joint record for the game video release and the changes it now carries (bundle 746904121, claude/owner-game-size): the digest is over all deleted lines of the file against main. game video release: the two sentences that said Google video was never called live and no clip was ever generated are rewritten. Clips were generated in the owner's sample runs on 2026-12-22, none yet in a build; the worker's write-env.sh now writes OMNI_GAME_VIDEO=owner. The states (NOT_CONNECTED, UNVERIFIED) and the unverified price are unchanged.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

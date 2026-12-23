@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "b7081d2d0d2b076f73b8f543de3a44822580946424effc0f6a5d55b56a5b9a06",
+ "reason": "One joint record for the game video release and the changes it now carries (bundle 746904121, claude/owner-game-size): the digest is over all deleted lines of the file against main. game video, builder.py: the video step wiring (_ensure_videos with held_chars and the build's progress call, _photo_chars, the customer's VIDEO WARNING in _art_warning) rewrites lines of the art and sprite steps around it. With the flag off or another account the video step returns at once and the game's pictures, art.json and model note are unchanged. Whole change: studio.js is inlined in every game and is 8,015 bytes larger (100,776 vs 92,761 measured); app.py, the file server of every game and game_kit game, now also answers byte-range requests (omni_prod/game_serve.py). This change also: the video step reads the ceiling of the build (chars_limit), the room of new pictures is counted (_picture_room), run_plan is given it, and the engine holds its patches to the same ceiling.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

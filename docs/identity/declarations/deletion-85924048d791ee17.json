@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_video.py",
+ "deleted_sha256": "ebf843c7938760f7d16523db10ba002b15fb3bdeb450e565a6d6a5903d67ce64",
+ "reason": "One joint record for the game video release and the changes it now carries (bundle 746904121, claude/owner-game-size): the digest is over all deleted lines of the file against main. game video release, review V2/V3: make_clip's signature line takes may_buy (asked before a new paid request) and wait, and its one call of _wait chooses between waiting and a single status read. Both default to main's behaviour: the sample script and every other caller are unchanged. | the pay, wait and receive part of make_clip moved unchanged into bought(), which game_music.py uses too; the texts name the kind of file; the budget journal also gets the music prefix. Video requests are the same bytes (tests/test_google_video.py) This change also: may_buy and wait on the moved signature and its one call of _wait.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
