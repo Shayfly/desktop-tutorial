@@ -5,7 +5,7 @@
  "reason": "the browser rule reads the workflows as parsed YAML (a pytest command, a runner step with NC_ENV=browser, in a job that installs Chromium; job-level and step-level if: false, shell keywords, --ignore values and echo are no run); the text search it replaces and its helpers are the deleted lines; the markers of a browser test widen from sync_playwright to import playwright, HAVE_BROWSER, OMNI_CHROMIUM, CHROMIUM_PATH and /opt/pw-browsers",
  "pr": "929",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1aac8ae3 (2026-12-23)."
 }

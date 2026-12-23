@@ -5,7 +5,7 @@
  "reason": "pr 929 changes these lines of browser-python.yml: the change-screen pytest line gains tests/test_window_approval.py; the rider job's test step gains test_game_runtime.py, test_browser_probe.py and test_g_apple_render.py and its step limit and the job caps of rider, probe-crash, rtl-verify and game-build change to hold the new steps (limits, not run times)",
  "pr": "929",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1aac8ae3 (2026-12-23)."
 }

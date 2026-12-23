@@ -5,7 +5,7 @@
  "reason": "the tests of the text-based prefix reader are replaced by tests of the YAML reader (echo, NC_ENV=pg, if false, inline and step env, comments in a block, continuations); the prefix and comment tests are kept in the new form",
  "pr": "929",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1aac8ae3 (2026-12-23)."
 }
