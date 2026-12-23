@@ -54,6 +54,9 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              the game's brief first, on the `game` profile, and the game's definition must hold
                                              its colours, sound and art style (site_content/crew_game.py). 'owner' also needs
                                              crew_on(); there is no 'all'.
+  OMNI_SITE_PAGE_WRITER_CEILING = owner | off (default owner; any other value raises) -- the page developer's cost ceiling per
+                                             build: 8 USD on the owner's account (the owner, 2026-12-22), 4 USD on every other
+                                             account and, with 'off', on his (page_developer.OWNER_MAX_COST_USD, MAX_COST_USD).
 
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
@@ -132,6 +135,22 @@ def site_pages_mode() -> str:
     if value not in SITE_PAGES_MODES:
         raise ValueError(f'{SITE_PAGES_FLAG} must be one of {SITE_PAGES_MODES}, not {value!r}')
     return value
+
+
+PAGE_WRITER_CEILING_FLAG = 'OMNI_SITE_PAGE_WRITER_CEILING'
+PAGE_WRITER_CEILING_MODES = ('off', 'owner')
+
+
+def page_writer_owner_ceiling(account_id) -> bool:
+    """OMNI_SITE_PAGE_WRITER_CEILING: owner (default) | off. Whether this account's page developer has the owner's cost ceiling
+    (page_developer.OWNER_MAX_COST_USD) in place of MAX_COST_USD: the flag is 'owner' AND the account is the owner's
+    (pricing.owner_account, the hard-coded id). The owner approved it for his account on 2026-12-22, so it is the default;
+    'off' puts his account back on everyone's ceiling. Any other value raises, whatever the account."""
+    value = os.environ.get(PAGE_WRITER_CEILING_FLAG, 'owner').strip().lower()
+    if value not in PAGE_WRITER_CEILING_MODES:
+        raise ValueError(f'{PAGE_WRITER_CEILING_FLAG} must be one of {PAGE_WRITER_CEILING_MODES}, not {value!r}')
+    from .. import pricing
+    return value == 'owner' and pricing.owner_account(account_id)
 
 
 def crew_mode() -> str:
@@ -493,6 +512,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
     crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
     crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
+    owner_ceiling = page_writer_owner_ceiling(_account(request))     # ... and a bad OMNI_SITE_PAGE_WRITER_CEILING value
     from ..site_motion import site_motion_enabled
     motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
@@ -526,11 +546,13 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     architect = A.ContentSpecArchitect(core, route)
     if crew:
         from .art_director import ArtDirector
-        from .page_developer import PageDeveloper
+        from . import page_developer as PD
         from .page_reviewer import PageReviewer
         generator = A.ContentSiteGenerator(core, writer, rewriter,
                                            art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')),
-                                           developer=PageDeveloper(TaskTaggedGateway(gateway, 'codegen')),
+                                           developer=PD.PageDeveloper(
+                                               TaskTaggedGateway(gateway, 'codegen'),
+                                               max_cost_usd=PD.OWNER_MAX_COST_USD if owner_ceiling else PD.MAX_COST_USD),
                                            reviewer=PageReviewer(TaskTaggedGateway(gateway, 'review')))
     else:
         generator = A.ContentSiteGenerator(core, writer, rewriter)
