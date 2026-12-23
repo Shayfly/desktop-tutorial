@@ -16,7 +16,7 @@ from omni_prod.attempt_ledger import AttemptLedgerUnavailable
 from omni_prod.build_control import BuildCancelled, BuildDeadline
 from omni_prod.game_free import builder as B
 from omni_prod.model_policy import ModelPolicyViolation
-from test_game_free_sprites import CONSENT, PHOTO, Durable, Gateway, MemoryArtifactStore, Transport, answer, opaque, provider, sprites
+from tests.test_game_free_sprites import CONSENT, PHOTO, Durable, Gateway, MemoryArtifactStore, Transport, answer, opaque, provider, sprites
 
 
 @pytest.fixture(autouse=True)
