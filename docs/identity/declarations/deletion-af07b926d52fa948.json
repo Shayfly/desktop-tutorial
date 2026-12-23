@@ -5,7 +5,7 @@
  "reason": "3 lines replaced in the price list block of to_library, none dropped: the two loops now enumerate (gi, ii) so each row reads its dish picture sheet.images['dish<g>_<i>'], and the item dict line that held desc now also carries the image when the dish has one; a dish without a picture builds the same dict as before.",
  "pr": "910",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5dee5428 (2026-12-23)."
 }

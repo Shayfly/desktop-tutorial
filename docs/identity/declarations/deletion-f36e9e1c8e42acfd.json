@@ -5,7 +5,7 @@
  "reason": "1 line replaced, no control removed and no test dropped from any control: in the expect_failed list of control NC5 only, the line of the test test_the_largest_page_fits_every_width_and_stays_readable is rewritten with a trailing comma because the new test test_the_largest_price_list_with_a_picture_on_every_dish_fits_every_width is listed after it (the mutation of NC5 breaks that test too). NC3 gains the same test in its expect_failed_browser list (an addition only).",
  "pr": "910",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5dee5428 (2026-12-23)."
 }

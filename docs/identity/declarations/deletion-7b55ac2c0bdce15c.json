@@ -5,7 +5,7 @@
  "reason": "83 lines replaced, none dropped without a replacement: MAX_SITE_IMAGES 30 to 40 and FEATURE_ROLES 4 to 36 (comment and fallback text updated); the reservation steps of ask() (count, quote, picture and build caps, price record, counting, refund) moved under SPEND_LOCK with the same checks and the same order, and the count now includes the roles an earlier attempt paid (used_images: 40 per build, not per attempt); item_prompt gains the exclusions argument; item_list and the ItemArt run are rewritten (grouped by title digest, a service and a dish of one title share a picture, requests in ITEM_WORKERS at a time, the budget of the pass grows with its work: item_budget, one picture of an unknown outcome no longer stops the rest but ITEM_UNKNOWN_STOP of them in a row do); a business no type could name keeps its item pictures AND now reads the price, the planner spend and the earlier spend like any other (the line 'and kind != generic' of the price block is dropped: the caps apply to it), its hero, share and symbol are still not asked (the generic check moves before the stop check, same lines); ITEM_PLACES becomes PLACE_RX; the ItemArt constructor and install pass exclusions, budget and workers.",
  "pr": "910",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5dee5428 (2026-12-23)."
 }

@@ -5,7 +5,7 @@
  "reason": "24 lines replaced by assertions that state the new rule of the owner's order of 2026-12-22 (a picture for every service up to 24 and for every dish; services first, then steps; a rewritten title gets a picture of its own), none dropped without a replacement and none loosened: the fifth-service line leaves DOC because every service is drawn now; SEVEN lists services then steps; the item_list test is renamed and returns (kind, place, title); the old unknown-outcome test is replaced by three tests (one unknown outcome does not stop the rest, three in a row stop what has not begun, a picture that came back resets the count); the old no-item-pictures-for-an-unnamed-business test is replaced by the test that such a business still gets them and says its subject is generic, and by three tests that it is under the money caps; the rewritten-title, refused-then-rewritten and lost-record tests assert the new picture each title gets.",
  "pr": "910",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5dee5428 (2026-12-23)."
 }
