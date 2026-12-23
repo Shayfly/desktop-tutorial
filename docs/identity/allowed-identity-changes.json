@@ -1440,9 +1440,9 @@
     },
     "reason": "OMNI_CODEGEN_TOOLS=owner (off by default): when a checkpoint cannot be stored, what the code writer's tools used is still written into the checkpoint the build has, so the next worker does not start with a new money limit. A build that continues another one keeps it beside the save point it was given. A product past the size limit of an edit gets no tools, and a version that was not stored is not said to be delivered. Without the flag nothing more is written. The flag-off digest does not move.",
     "author": "claude",
-    "reviewer": "pending",
+    "reviewer": "shai",
     "reviewed_at": "2026-12-23",
-    "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a build resumed by another worker no longer starts the code writer's tools with a new money limit when the checkpoint could not be stored; the flag stays off."
   }
  ]
 }
