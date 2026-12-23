@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "c177a0c62a3aa2d9052d6afbf114cd0158342e03cfba95729e8d06ce661293ef",
+ "reason": "The one deleted line held the sha256 of the old omni_prod/preview_smoke.py. The probe (tools/redteam_verification_boundaries.py) was run again on the new file: 26 original and 16 added cases meet their expected verdict, 0 false successes. Only that hash is replaced.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed"
+}
