@@ -179,6 +179,64 @@ def markdown(result: dict) -> str:
     return '\n'.join(lines) + '\n'
 
 
+# V10 step 4, the design's explicit rule (CapabilityStatus has no IMPLEMENTED): an Agent OS status -> a MASTER word.
+# REAL_SERVER_VERIFIED is PARTIAL: MASTER LIVE stays for production evidence only.
+MASTER_RULE = {NOT_IMPLEMENTED: 'NOT_IMPLEMENTED', BLOCKED: 'BLOCKED', IMPLEMENTED: 'PARTIAL', UNIT_TESTED: 'PARTIAL',
+               INTEGRATION_TESTED: 'PARTIAL', REAL_SERVER_VERIFIED: 'PARTIAL', LIVE: 'LIVE'}
+MASTER_RANK = {'NOT_IMPLEMENTED': 0, 'BLOCKED': 1, 'NOT_CONFIGURED': 1, 'PARTIAL': 2, 'LIVE': 3}
+
+
+def master_word(statuses) -> str:
+    """The MASTER word for a set of aliased Agent OS statuses: the weakest of them, by MASTER_RULE."""
+    return min((MASTER_RULE[s] for s in statuses), key=MASTER_RANK.__getitem__)
+
+
+def master_findings(result: dict, masters=None) -> dict:
+    """Every MASTER status word against the rule on its aliases. `inflated` (a word above the rule) and `problems`
+    (a broken alias) are failures; `held` lists words below the rule: a raise is never applied without run evidence."""
+    from .agents import MASTER_AGENT_ALIASES, MASTER_AGENT_NO_ALIAS
+    from .skills import MASTER_SKILL_ALIASES, MASTER_SKILL_NO_ALIAS
+    if masters is None:
+        from ..agents_registry import build_canonical_agents_registry
+        from ..capability_registry import CapabilityRegistry
+        from ..skills_registry import build_canonical_skills_registry
+        skills = build_canonical_skills_registry(CapabilityRegistry())
+        masters = {'agents': {a.key: a.status.value for a in build_canonical_agents_registry(skills).all()},
+                   'skills': {k.key: k.status.value for k in skills.all()}}
+    agent = {r['agent_key']: r for r in result['agents']}
+    skill = {r['skill_key']: r['status'] for r in result['skills']}
+    out = {'inflated': [], 'held': [], 'problems': []}
+    sides = (('agents', {k: v[0] for k, v in MASTER_AGENT_ALIASES.items()}, MASTER_AGENT_NO_ALIAS,
+              {k: a['status'] for k, a in agent.items()}),
+             ('skills', MASTER_SKILL_ALIASES, MASTER_SKILL_NO_ALIAS, skill))
+    for side, aliases, reasons, statuses in sides:
+        words = masters[side]
+        out['problems'] += [f'{k}: aliased but not a MASTER {side[:-1]}' for k in sorted(set(aliases) | set(reasons))
+                            if k not in words]
+        out['problems'] += [f'{k}: an alias and a reason for none' for k in sorted(set(aliases) & set(reasons))]
+        for key, word in words.items():
+            keys = aliases.get(key, ())
+            unknown = [k for k in keys if k not in statuses]
+            if unknown:
+                out['problems'].append(f'{key}: alias to unknown {", ".join(unknown)}')
+                continue
+            if not keys:
+                if word != 'NOT_IMPLEMENTED' and not reasons.get(key, '').strip():
+                    out['problems'].append(f'{key}: {word} with no alias and no reason')
+                continue
+            rule = master_word(statuses[k] for k in keys)
+            if MASTER_RANK[word] > MASTER_RANK[rule]:
+                out['inflated'].append(f'{key}: {word} above the rule ({rule} from {", ".join(keys)})')
+            elif MASTER_RANK[word] < MASTER_RANK[rule]:
+                out['held'].append(f'{key}: {word}, the rule gives {rule} from {", ".join(keys)} (raise held)')
+    for key, (keys, symbol) in MASTER_AGENT_ALIASES.items():
+        if symbol and not any(symbol in agent[k]['implementation_location'] for k in keys if k in agent):
+            out['problems'].append(f'{key}: {symbol} is no implementation of {", ".join(keys)}')
+        if not symbol and any(agent[k]['implementation_location'] for k in keys if k in agent):
+            out['problems'].append(f'{key}: no symbol, but {", ".join(keys)} has code')
+    return out
+
+
 def runtime_skill_symbols() -> list[str]:
     """Every runtime prompt skill (a `Skill` of skills_runtime) and every gate unit (omni_prod/skill_units/*), as the
     implementation symbol an Agent OS skill would cite."""
@@ -237,6 +295,8 @@ def main(argv=None) -> int:
     else:
         result = audit()
     problems = inflation_findings(result)
+    master = master_findings(result)                  # V10 step 4: a MASTER word above the rule is inflation too
+    problems += [f'MASTER {p}' for p in master['inflated'] + master['problems']]
     print(json.dumps(result['summary']))
     if '--skill-permissions' in argv:
         print(json.dumps(skill_permission_report(result), indent=1))

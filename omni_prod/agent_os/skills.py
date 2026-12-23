@@ -334,6 +334,66 @@ UNLINKED: dict[str, str] = {
 }
 
 
+# V10 step 4: each MASTER skill (skills_registry.py, 104) -> the Agent OS skills that are it. Checked like the MASTER
+# agents (audit.master_findings): a MASTER word above the rule on these skills' statuses fails; one below is a held
+# raise. A MASTER skill with no honest alias keeps its word: listed in MASTER_SKILL_NO_ALIAS when its word is PARTIAL
+# (the only word that needs code), and otherwise left NOT_IMPLEMENTED with no Agent OS counterpart.
+MASTER_SKILL_ALIASES: dict[str, tuple[str, ...]] = {
+    'skill.software.plan': ('build_plan_generation',),
+    'skill.software.architecture': ('stack_selection',),
+    'skill.software.code.generate': ('file_create',),
+    'skill.software.code.modify': ('file_modify',),
+    'skill.software.dependencies.install': ('dependency_add',),
+    'skill.software.test': ('unit_test_execution',),
+    'skill.software.repair': ('repair_execution',),
+    'skill.software.preview': ('preview_deploy',),
+    'skill.software.deploy.web': ('production_deploy',),
+    'skill.target.web': ('page_generation',),
+    'skill.target.saas': ('page_generation', 'api_endpoint_generation', 'schema_generation'),
+    'skill.target.backend': ('api_endpoint_generation',),
+    'skill.target.database': ('schema_generation',),
+    'skill.target.game.2d': ('game_loop_design',),
+    'skill.target.automation': ('trigger_definition',),
+    'skill.media.image.generate': ('text_to_image',),
+    'skill.media.image.edit': ('image_edit',),
+    'skill.media.image.remove_background': ('background_remove',),
+    'skill.media.image.upscale': ('image_upscale',),
+    'skill.media.audio.sfx': ('sound_effect_generation',),
+    'skill.media.audio.music': ('music_generation',),
+    'skill.media.audio.tts': ('text_to_speech',),
+    'skill.media.audio.stt': ('speech_to_text',),
+    'skill.media.video.generate': ('text_to_video',),
+    'skill.media.video.lipsync': ('lip_sync',),
+    'skill.media.video.captions': ('caption_generation',),
+    'skill.media.film.storyboard': ('storyboard_generation',),
+    'skill.media.film.shot_plan': ('shot_list_generation',),
+    'skill.media.film.render': ('video_render',),
+    'skill.integration.oauth': ('oauth_connector',),
+    'skill.integration.webhook': ('webhook_connector',),
+    'skill.integration.analytics': ('event_tracking',),
+    'skill.publish.web': ('release_publish',),
+    'skill.internal.requirements.clarify': ('smart_question_generation',),
+    'skill.internal.capability.plan': ('dependency_analysis',),
+    'skill.internal.cost.plan': ('cost_estimation',),
+    'skill.internal.design.direct': ('design_system_generation',),
+    'skill.internal.infrastructure.plan': ('deployment_architecture',),
+    'skill.internal.integration.bind': ('api_connector_generation',),
+    'skill.internal.game.design': ('game_concept',),
+    'skill.internal.playtest': ('gameplay_test',),
+    'skill.internal.visual_qa': ('desktop_view_test',),
+    'skill.internal.performance_qa': ('frontend_performance_test',),
+    'skill.internal.security_review': ('secret_detection', 'xss_check'),
+    'skill.internal.compliance_review': ('copyright_risk_detection',),
+    'skill.internal.cost_audit': ('reconciliation',),
+    'skill.internal.release.gate': ('release_gate',),
+}
+MASTER_SKILL_NO_ALIAS: dict[str, str] = {
+    'skill.software.build': 'the sandbox build has no Agent OS skill of its own (unit_test_execution runs the tests, '
+                            'not the build); keeps its word',
+    'skill.software.export': 'the ZIP export of a version has no Agent OS skill; keeps its word',
+}
+
+
 def _name(key: str) -> str:
     return key.replace('_', ' ').capitalize()
 
