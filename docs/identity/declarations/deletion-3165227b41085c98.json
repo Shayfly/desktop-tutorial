@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/site_art.py",
  "deleted_sha256": "9cde9f4745f75737bce9fc8af9a845c740597b46ac520baff452ced235285161",
- "reason": "the condition of the discard in item_exclusions gains 'and not _made_of_another_material(...)': a form word lifts the ban unless the head of the title says fish or plants",
+ "reason": "the condition of the discard in item_exclusions gains 'and not _made_of_another_material(...)': a form word lifts the ban unless the word right after it is a whole word of a closed list of materials (fish, vegan, vegetarian, soy, tofu, seitan, cauliflower, lentils)",
  "pr": "920",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent found the digest right and the reason text out of date at head b2128548 (2026-12-23) and gave this wording, which matches the code of that head."
 }
