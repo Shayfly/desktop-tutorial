@@ -660,6 +660,18 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
         with self.assertRaises(ContinuationRefused):
             ledger.begin(2, **asked)
 
+    def test_a_request_that_does_not_fit_the_limit_is_cut_to_what_fits_it(self):
+        """The build has 25 USD, the stage has room for 14,000 tokens of an answer: the same model is asked for fewer."""
+        from omni_prod.routed_gateway import estimated_cost
+        gw = gateway()
+        route, kwargs, option = gw.ranked_routes({'system': '', 'user': 'x', 'max_tokens': 16_000, 'exact_cap': True}, 'codegen')[0]
+        option = dataclasses.replace(option, quality=gw.task_quality_floor('codegen'))      # as the production catalog ranks it
+        self.assertIsNone(gw.fit_to_budget(route, kwargs, option, 'codegen', requested=16_000))
+        gw.stage_ceiling_usd = gw.state.external_spend_usd + estimated_cost(option, input_tokens=65, output_tokens=14_000)
+        _, cut = gw.fit_to_budget(route, kwargs, option, 'codegen', requested=16_000)
+        self.assertGreaterEqual(cut['max_tokens'], gw.MIN_FITTED_OUTPUT['codegen'])
+        self.assertLessEqual(cut['max_tokens'], 14_000)
+
     def test_a_stage_limit_never_raises_the_builds_budget(self):
         gw = gateway()
         for ceiling, expected in ((None, '25'), (Decimal('99'), '25'), (Decimal('3'), '3'), (Decimal('-1'), '0')):
@@ -800,6 +812,29 @@ class AWorkerThatDiesDoesNotRenewTheLimits(Case):
         finally:
             self.patched.stop()
         return records
+
+    def test_a_use_that_cannot_be_written_either_is_listed_and_the_build_goes_on(self):
+        from omni_prod import build_checkpoint as C
+
+        def writer(engine):
+            return C.CheckpointWriter(pool=None, build_id='bld_1', epoch=0, store=None, zip_repo=None, contract_fingerprint='c',
+                                      prompt='p', engine=engine, round_snapshots=[])
+        for told, wrote in (('ConnectionError: gone', mock.Mock(side_effect=ConnectionError('gone'))),
+                            ('no checkpoint', mock.Mock(return_value=False)), ('', mock.Mock(return_value=True))):
+            with self.subTest(told), mock.patch.object(C.CheckpointWriter, 'record', side_effect=OSError('storage')), \
+                    mock.patch.object(C, 'write_used', wrote), self.assertLogs('omni_prod.build_checkpoint', 'WARNING'):
+                w = writer(SimpleNamespace(codegen_tools={'status': 'RUNNING', '_writer': 1}))
+                w.last = {'stage': 'spec'}
+                w('code', {})
+                wrote.assert_called_once_with(None, 'bld_1', 0, {'status': 'RUNNING'})
+                self.assertEqual([e['error'] for e in w.errors][:1], ['OSError: storage'])
+                self.assertEqual(len(w.errors), 2 if told else 1)
+                self.assertIn(told, w.errors[-1]['error'])
+                self.assertEqual('codegen_tools' in w.last, not told)
+        off = mock.Mock()
+        with mock.patch.object(C.CheckpointWriter, 'record', side_effect=OSError('storage')), mock.patch.object(C, 'write_used', off):
+            writer(SimpleNamespace())('code', {})
+        off.assert_not_called()                                                 # the flag is off: as before
 
     def test_the_next_worker_goes_on_with_what_is_left(self):
         records = self.die_at_step(3)

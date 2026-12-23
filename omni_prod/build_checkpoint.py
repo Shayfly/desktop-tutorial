@@ -272,6 +272,20 @@ def write_record(pool, build_id: str, epoch: int, record: dict) -> dict | None:
     return row[0] if row else None
 
 
+def write_used(pool, build_id: str, epoch: int, used: dict) -> bool:
+    """The writer's tool stage inside the checkpoint the build ALREADY has, when a new checkpoint could not be written: its
+    limits belong to the build, so the next worker must read what was used even when it goes on from an older version. The
+    same fence as write_record. False when nothing was written: no checkpoint yet (a build that paid a provider and has none
+    ends, maintenance.recover_lost_running, and starts no new stage), or the build is no longer this worker's."""
+    with pool.connection() as conn:
+        with conn.transaction():
+            return conn.execute(
+                "UPDATE build_jobs SET evidence_json = jsonb_set(evidence_json, '{checkpoint,codegen_tools}', %s::jsonb, true) "
+                "WHERE jsonb_typeof(evidence_json->'checkpoint') = 'object' AND id = %s AND status = 'running' "
+                "AND recovery_attempts = %s",
+                (dumps_evidence(used), build_id, int(epoch))).rowcount == 1
+
+
 def completed_paid_calls(pool, build_id: str) -> dict:
     """The provider calls of the build that completed with a cost so far, every worker's, as the ledger records them:
     a refused call (cost 0) is not paid, and the call that is in flight (outcome 'unknown') has not completed."""
@@ -534,6 +548,7 @@ class CheckpointWriter:
         except Exception as exc:
             self.errors.append({'stage': stage, 'round': rounds, 'error': f'{type(exc).__name__}: {exc}'[:300]})
             _LOG.warning('CHECKPOINT_NOT_WRITTEN build=%s stage=%s round=%s: %s', self.build_id, stage, rounds, exc)
+            self._keep_used(stage, rounds)
             return
         if stored is None:
             self.errors.append({'stage': stage, 'round': rounds,
@@ -542,6 +557,23 @@ class CheckpointWriter:
             _LOG.warning('CHECKPOINT_FENCED build=%s stage=%s epoch=%s', self.build_id, stage, self.epoch)
             return
         self.last = stored
+
+    def _keep_used(self, stage: str, rounds) -> None:
+        """The checkpoint was not written (the object storage failed): what the writer's tools used is still written, into the
+        checkpoint that stays. Nothing without OMNI_CODEGEN_TOOLS. A second failure is listed too and never raised."""
+        from .codegen_tools import evidence_of
+        used = evidence_of(self.engine).get('codegen_tools')
+        if not used:
+            return
+        try:
+            if write_used(self.pool, self.build_id, self.epoch, used):
+                self.last = self.last and {**self.last, 'codegen_tools': used}
+                return
+            why = 'there is no checkpoint to write it into, or the build is no longer running under this worker'
+        except Exception as exc:
+            why = f'{type(exc).__name__}: {exc}'[:300]
+        self.errors.append({'stage': stage, 'round': rounds, 'error': f'the use of the writer\'s tools was not written: {why}'})
+        _LOG.error('CODEGEN_TOOLS_USE_NOT_WRITTEN build=%s stage=%s: %s', self.build_id, stage, why)
 
 
 # ------------------------------------------------------------------------------------------------------- the loader

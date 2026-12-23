@@ -487,6 +487,80 @@ class ThePlanAndTheWritersTools(Live):
         self.assertIn('best version', tools['stop'])
         self.assertEqual((run['tasks']['T04']['state'], run['tasks']['T05']['state']), ('SUCCEEDED', 'SUCCEEDED'))
 
+    def lost(self, *steps, lost_at=None, storage=True) -> tuple[str, dict]:
+        """A build whose worker is lost in the tools (at its `lost_at`-th run, or right after them) and that will continue."""
+        from omni_prod import codegen_tools as CT
+        from omni_prod.agent_os.recorder import PlanBoundRecorder
+        from omni_prod.build_checkpoint import CheckpointWriter
+        put, generate = CheckpointWriter._put, CT.ToolUsingGenerator.generate
+
+        def broken(writer, key, data):
+            if not storage and '/repo-' in key:
+                raise OSError('the object storage is down')
+            return put(writer, key, data)
+
+        def then_lost(generator, spec):
+            generate(generator, spec)
+            raise self.Lost
+        build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan={**binding(), 'acceptance_criteria': APPROVED})
+        self.model.reset()
+        with self.tools(*steps, lost_at=lost_at), mock.patch.object(CheckpointWriter, '_put', broken), \
+                mock.patch.object(CT.ToolUsingGenerator, 'generate', then_lost), \
+                mock.patch.object(PlanBoundRecorder, 'finish', lambda *a, **k: None), self.assertRaises(self.Lost):
+            self.work(build_id, self.BOTH)
+        stored = self.db.one("SELECT evidence_json->'checkpoint' FROM build_jobs WHERE id=%s", build_id)[0]
+        self.assertEqual(janitor(self.db.pool)[0]['resumed'], [build_id])
+        self.model.reset()
+        return build_id, stored
+
+    BOTH = {**H.worker_env(), 'OMNI_PLAN_DRIVEN': 'owner', 'OMNI_CODEGEN_TOOLS': 'owner'}
+
+    def test_a_storage_that_fails_does_not_renew_the_limits(self):
+        """The code could not be stored, so the build continues from its spec. What the tools used is known all the same."""
+        build_id, stored = self.lost(writes(3, 0), RUN, writes(1, 3), RUN, lost_at=3, storage=False)
+        used = stored['codegen_tools']['used']
+        self.assertEqual((stored['stage'], stored['codegen_tools']['status'], used['steps']), ('spec', 'RUNNING', 4))
+        self.assertGreater(Decimal(used['cost_usd']), 0)
+        with self.tools(writes(3, 0), RUN, SUBMIT):
+            run = self.read(build_id, self.work(build_id, self.BOTH))
+        tools = run['evidence']['codegen_tools']
+        self.assertEqual((run['status'], run['calls']), ('ready', {'generator': 1, 'step': 3}), run['error'] or run['said'])
+        self.assertEqual((tools['used']['steps'], [w['status'] for w in tools['earlier_workers']]), (4 + 3, ['RUNNING']))
+        self.assertGreater(Decimal(tools['used']['cost_usd']), Decimal(used['cost_usd']))
+
+    def test_a_worker_lost_after_the_tools_leaves_their_result_as_it_was(self):
+        build_id, stored = self.lost(writes(3, 0), RUN, SUBMIT)
+        self.assertEqual((stored['stage'], stored['codegen_tools']['status']), ('code', 'IMPROVED'))
+        with self.tools():
+            run = self.read(build_id, self.work(build_id, self.BOTH))
+        self.assertEqual((run['status'], run['calls']), ('ready', {}), run['error'] or run['said'])
+        self.assertEqual(run['evidence']['codegen_tools']['status'], 'IMPROVED')
+
+    def test_what_the_tools_used_is_written_only_by_the_worker_that_owns_the_build(self):
+        from omni_prod.build_checkpoint import write_used
+        build_id = H.create_build(self.db.pool, account=OWNER_ACCOUNT_ID, execution_plan=binding())
+
+        def row(checkpoint):
+            with self.db.pool.connection() as conn:
+                conn.execute("UPDATE build_jobs SET status='running', evidence_json=%s::jsonb WHERE id=%s",
+                             (json.dumps({'checkpoint': checkpoint} if checkpoint else {}), build_id))
+
+        def kept():
+            return self.db.one("SELECT evidence_json->'checkpoint' FROM build_jobs WHERE id=%s", build_id)[0]
+        self.addCleanup(self.finish_build, build_id)
+        row(None)
+        self.assertFalse(write_used(self.db.pool, build_id, 0, {'steps': 1}))
+        self.assertIsNone(kept())
+        row({'stage': 'spec'})
+        self.assertFalse(write_used(self.db.pool, build_id, 1, {'steps': 1}))            # another worker's epoch
+        self.assertEqual(kept(), {'stage': 'spec'})
+        self.assertTrue(write_used(self.db.pool, build_id, 0, {'steps': 1}))
+        self.assertEqual(kept(), {'stage': 'spec', 'codegen_tools': {'steps': 1}})
+
+    def finish_build(self, build_id: str) -> None:
+        with self.db.pool.connection() as conn:
+            conn.execute("UPDATE build_jobs SET status='failed' WHERE id=%s", (build_id,))
+
     def test_without_a_plan_the_tools_keep_no_code(self):
         from omni_prod.build_checkpoint import CheckpointWriter
         kept, write = [], CheckpointWriter.__call__
@@ -865,6 +939,16 @@ class ARestartRepeatsNoFinishedPaidWork(Live):
         PlanBoundRecorder._until_checkpoint(rec, {'T05': {'evidence': {'rounds': rows}}},
                                             {'stage': 'round', 'round': 1, 'repository_sha256': 'b'})
         self.assertEqual(rec.rounds, rows)
+
+    def test_an_error_outside_a_verification_run_is_no_round(self):
+        from omni_prod.agent_os.recorder import PlanBoundRecorder
+        noted = []
+        for inside in (False, True):
+            rec = SimpleNamespace(enforce=True, in_verification=inside, rounds=[], artifacts={}, check_again=False,
+                                  by_stage={'codegen': 'c', 'unit_tests': 'u'}, _last_state=lambda tid: 'RUNNING',
+                                  _note=lambda tid, evidence: noted.append(tid))
+            PlanBoundRecorder.on_run_ended(rec, RuntimeError('the code writer broke'))
+            self.assertEqual((len(rec.rounds), noted), ((1, ['u']) if inside else (0, [])))
 
     def test_a_passed_version_of_the_same_code_is_not_checked_again(self):
         run = self.lost_after_it_passed(commit='c' * 40)

@@ -1743,6 +1743,86 @@
    "expect_failed": [
     "test_a_draft_is_held_to_the_builds_own_size_and_not_to_the_default"
    ]
+  },
+  {
+   "id": "NC86",
+   "what": "a storage that fails renews the limits of the writer's tools",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "            self._keep_used(stage, rounds)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_storage_that_fails_does_not_renew_the_limits"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_storage_that_fails_does_not_renew_the_limits"
+   ]
+  },
+  {
+   "id": "NC87",
+   "what": "a worker that lost the build writes its use over the next one's",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "                \"AND recovery_attempts = %s\",\n                (dumps_evidence(used)",
+     "new": "                \"AND %s >= 0\",\n                (dumps_evidence(used)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_what_the_tools_used_is_written_only_by_the_worker_that_owns_the_build"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_what_the_tools_used_is_written_only_by_the_worker_that_owns_the_build"
+   ]
+  },
+  {
+   "id": "NC88",
+   "what": "a tool stage that ended is called interrupted",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "    if report and report.get('status') == 'RUNNING':",
+     "new": "    if report:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_worker_lost_after_the_tools_leaves_their_result_as_it_was"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_after_the_tools_leaves_their_result_as_it_was"
+   ]
+  },
+  {
+   "id": "NC89",
+   "what": "an error outside a verification run is written as a round",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if not self.enforce or not self.in_verification:",
+     "new": "        if not self.enforce:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_an_error_outside_a_verification_run_is_no_round"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_an_error_outside_a_verification_run_is_no_round"
+   ]
   }
  ]
 }

@@ -716,7 +716,6 @@ class Session:
     # ------------------------------------------------------------------ the stage
     def refine(self, spec, initial):
         """The patch to deliver: `initial` itself, or every file of the best version that was run."""
-        self.spec = spec
         work = self.open(initial)
         first = self.run(work, 'platform')
         writer = ToolWriter(self)
@@ -808,6 +807,7 @@ class ToolUsingGenerator:
             report.clear()
             report.update(_new_report(), earlier_workers=_earlier_workers(earlier))
         session = Session(**self._session)
+        session.spec = spec
         why = session.cannot_begin()
         if why:
             report['used'] = session.used()  # a third worker does not start afresh
@@ -828,7 +828,6 @@ class ToolUsingGenerator:
             return kept
         finally:
             report.update(session.evidence())
-            session.spec = spec
             session._keep()                                      # what was used, with no call in flight
 
 
