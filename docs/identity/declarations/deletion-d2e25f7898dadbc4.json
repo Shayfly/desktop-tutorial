@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_icons_are_not_images.py",
+ "deleted_sha256": "22fc565fc046d591c3a5c9422a685754d2e11b0f854c9c38f15cba24fa826b55",
+ "reason": "The expected sentences say a new build instead of a change request",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waiting for the owner"
+}

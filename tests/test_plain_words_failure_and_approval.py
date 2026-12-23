@@ -94,7 +94,7 @@ def run_js(expression: str, *, lang: str = 'he', me=None):
     """Evaluate `expression` against app.js's own tables and functions. `me` is what /api/v28/me returned."""
     source = _source()
     tables = source[source.index('const T ='):source.index('const S =')]
-    assigns = '\n'.join(re.findall(r'^Object\.assign\(T\.(?:he|en), \{.*?\}\);$', source, re.S | re.M))
+    assigns = '\n'.join(re.findall(r'^Object\.assign\(T\.(?:he|en|ar), \{.*?\}\);$', source, re.S | re.M))
     parts = [tables, f'const S = {{lang: {json.dumps(lang)}, me: {json.dumps(me)}, signedIn: true}};', assigns,
              'function t(k) { return T[S.lang][k]; }',
              re.search(r'^class ApiError extends Error \{.*?\n\}', source, re.S | re.M).group(),

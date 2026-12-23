@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_plain_words_failure_and_approval.py",
+ "deleted_sha256": "e9ab09ff52fb0a3ca5bc0f27bf65670521d55f13d5aa3aecfecc9b270a0369f1",
+ "reason": "The helper that runs app.js also loads the Arabic tables added with Object.assign, as the page does",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waiting for the owner"
+}

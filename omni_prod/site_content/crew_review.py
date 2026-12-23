@@ -562,7 +562,7 @@ class ReviewStage:
         entry = {'return': n, 'round_index': index, 'findings_sent': len(failures), 'from_sha256': _sha(repo)}
         self.record['returns'].append(entry)
         mark = self._ledger_mark()
-        begin_repair_round(core.repairer, index)    # a round of its own after the engine's; `index` survives a restart
+        begin_repair_round(core.repairer, index)    # a round of its own after the engine's: the router counts the round the evidence records
         try:
             patch = core.repairer.repair(spec=spec, repo_summary=core._repair_summary(repo, failures), failures=failures)
         except Exception as exc:
