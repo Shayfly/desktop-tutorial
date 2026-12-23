@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "d45eb6eeaca1e92ac529eb15336d4d75e6f767a1d98c53d23ebd6e1a93c23f58",
+ "reason": "Four false capability readings of the owner's game brief: the replaced lines are rewritten to read builder instructions, machine memory, game-screen maps and browser words as such (map_intent replaces the bare 'map' substring row); real requests for an agent, a map, an Android or desktop app are still read (tests/test_brief_false_capabilities.py).",
+ "pr": "brief-false-capabilities",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed; awaiting the owner's signature"
+}
