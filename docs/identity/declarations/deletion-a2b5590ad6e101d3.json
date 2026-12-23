@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/stage_routing.json",
+ "deleted_sha256": "7e361b7e6081607158a7187c778b5678acc07c99967e65b312330233014d7a6d",
+ "reason": "control texts follow the changed lines; the output-maximum mutation now hits the catalog entry of the newer codegen model, not the previous model's entry; the previous model's own maximum has no mutation in this file any more",
+ "pr": "claude/models-5-6-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 55f9a695 (2026-12-22)."
+}
