@@ -5,7 +5,7 @@
  "reason": "The old/new anchors and the descriptions of the controls on the shard matrix follow the new matrix (1 to 40) and the new divisor (40). No control is removed and every control keeps what it breaks and what must fail.",
  "pr": "921",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author; signed after a separate reviewer agent confirms the exact head"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 753b2598 (2026-12-23)."
 }
