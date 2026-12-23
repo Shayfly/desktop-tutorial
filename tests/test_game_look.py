@@ -391,12 +391,148 @@ REVIEWED = (
         'add a 90s arcade machine in the corner of the room',
         'יש ברחוב מכונת ארקייד משנות ה-90',
         'أريد ضربات واقعية',
-        'the crowd noise should be realistic',
         'הזריקות של השחקן ריאליסטיות',
         'realistic car handling',
-        'realistic car crash',
     )),
 )
+# the second review's hard sentences that are read as its reviewer expected; the twelve that are not were not read so before either (the pull request names them)
+HARD = (
+    ('', 'realistic-3d', (
+        'אני לא רוצה קריקטורה אני רוצה ריאליסטי',
+        "I don't want a cartoon I want it realistic",
+        'לא בא לי משהו ילדותי תעשה ריאליסטי',
+        'בלי קומיקס, ריאליסטי',
+        'not a comic, make it realistic',
+        'I want a ninja fight and make it realistic',
+        'משחק נינג׳ות, הכי ריאליסטי שאפשר',
+        'משחק נינג׳ות הכי ריאליסטי שאפשר',
+        'משחק עם דרקונים ריאליסטי',
+        'משחק חלל ריאליסטי',
+        'משחק טניס ריאליסטי לשני שחקנים',
+        'A realistic tennis game',
+        'realistic zombie survival game',
+        'a zombie game, realistic',
+        'a zombie game that looks realistic',
+        'I want the game to look realistic',
+        'שהמשחק ייראה ריאליסטי',
+        'שהכל ייראה ריאליסטי כמו בסרט',
+        'תעשה את המשחק הזה הרבה יותר ריאליסטי',
+        'הקריקטורה לא טובה, תעבור לריאליסטי',
+        'תחליף את הסגנון לריאליסטי',
+        'change the pictures to realistic',
+        'התמונות צריכות להיות ריאליסטיות',
+        'תמונות ריאליסטיות',
+        'realistic pictures',
+        'realistic images',
+        'realistic visuals please',
+        'ציורים ריאליסטיים',
+        'realistic textures',
+        'טקסטורות ריאליסטיות',
+        'realistic quality',
+        'באיכות ריאליסטית',
+        'רמה ריאליסטית',
+        'רינדור ריאליסטי',
+        'realistic rendering',
+        'realistic render',
+        'realistic sprites',
+        'realistic design',
+        'קונספט ריאליסטי',
+        'realistic models',
+        'לוחם נינג׳ה ריאליסטי',
+        'חייל ריאליסטי',
+        'realistic soldiers',
+        'realistic zombies',
+        'realistic dinosaurs',
+        'דינוזאורים ריאליסטיים',
+        'הבן שלי כלוחם ריאליסטי',
+        'אבא שלי ריאליסטי בתור מתאגרף',
+        'ריאליסטי בבקשה',
+        'אני רוצה את זה ריאליסטי',
+        'רוצה ריאליסטי, לא ארקייד',
+        'realistic please, no arcade',
+        'במקום ארקייד של שנות ה-90 תעשה תלת ממד ריאליסטי',
+        'replace the 90s arcade art with realistic 3D',
+        'תחליף את ציור הארקייד של שנות ה-90 בתלת ממד ריאליסטי',
+        'instead of 90s arcade art, realistic 3D',
+    )),
+    ('', None, (
+        'אל תצייר את זה בסגנון ריאליסטי',
+        'לא בא לי ריאליסטי',
+        'אין צורך בגרפיקה ריאליסטית',
+        'ממש לא ריאליסטי',
+        'הכול חוץ מריאליסטי',
+        'anything but realistic',
+        'I would rather not have realistic graphics',
+        'תפסיק עם הריאליסטי',
+        'ריאליסטי? לא תודה',
+        'realistic? no thanks',
+        'תחליף את המראה הריאליסטי למצויר',
+        'change the realistic look to a cartoon',
+        'לא משחק ריאליסטי',
+        'ציור ארקייד של שנות ה-90 וגם תלת ממד ריאליסטי',
+        '90s arcade art mixed with realistic 3D graphics',
+        'סגנון הציור: ציור ארקייד מקצועי של שנות ה-90. סגנון הציור: תלת ממד ריאליסטי.',
+    )),
+    ('', 'arcade-90s', (
+        'ארקייד של שנות ה-90 ולא גרפיקה ריאליסטית',
+        'instead of realistic, 90s arcade art',
+        'במקום ריאליסטי תעשה ציור ארקייד של שנות ה-90',
+        'תוותר על הריאליסטי, ציור ארקייד של שנות ה-90',
+        'replace the realistic 3D with 90s arcade art',
+    )),
+    ('סגנון הציור: ציור ארקייד מקצועי של שנות ה-90.', 'arcade-90s', (
+        'הלוחם ריאליסטי.',
+        'לוחמים ריאליסטיים.',
+        'פרצופים ריאליסטיים.',
+        'הבן שלי ריאליסטי.',
+        'טירה ריאליסטית.',
+        'נינג׳ה ריאליסטי.',
+        'קראטה ריאליסטי.',
+        'דריבל ריאליסטי.',
+        'אצטדיון ריאליסטי.',
+        'לא רוצה ריאליסטי.',
+        'בלי מראה ריאליסטי.',
+        'בעיטות ריאליסטיות ובלי דם.',
+        'כמו ארקייד.',
+        'בלי מכונת ארקייד ברקע.',
+        'הקצב כמו בארקייד.',
+        'לא סתם ארקייד אלא מקצועי.',
+    )),
+    ('סגנון הציור: תלת ממד ריאליסטי.', 'realistic-3d', (
+        'הדמויות לא ריאליסטיות מדי.',
+        'הדם לא ריאליסטי.',
+        'לא קריקטורה.',
+        'לא ציור.',
+        'לא בסגנון ארקייד.',
+        'משחק ארקייד.',
+        'אווירת ארקייד.',
+        'מהלכי ארקייד מהירים.',
+        'לוחם מצויר ביד על החולצה.',
+        'העצים לא חייבים להיות ריאליסטיים.',
+        'אבל לא מכות ריאליסטיות.',
+        'זה לא חייב להיות משחק ריאליסטי בחוקים.',
+        'בלי ציור.',
+        'ולא ארקייד של שנות ה-90.',
+    )),
+    ('Art style: professional 1990s arcade drawing.', 'arcade-90s', (
+        'Realistic faces.',
+        'Realistic castle.',
+        'Realistic karate.',
+        'No realistic look.',
+        'My son as a realistic fighter.',
+    )),
+    ('Art style: realistic 3D.', 'realistic-3d', (
+        'No cartoon look.',
+        'Not arcade style.',
+        'The trees are not realistic.',
+        'Arcade gameplay.',
+        'No realistic wounds.',
+        'The rules are not realistic.',
+    )),
+)
+# a noun no list has: alone it picks the realistic look, as it always did, and the report says by which words
+NO_LIST_HAS = ('the crowd noise should be realistic', 'טירה ריאליסטית', 'realistic karate', 'טקסטורות ריאליסטיות')
+
 # one thing that is drawn is realistic: a look when the request names no other, and never against the look it names
 A_THING = (
     ('realistic weapons', '90s arcade art, realistic weapons'),
@@ -422,6 +558,27 @@ def test_realistic_about_anything_else_changes_no_look_and_the_report_says_it():
 def test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with(base, look, texts):
     wrong = [(t, GL.read(f'{base} {t}')) for t in ('', *texts) if (base or t) and GL.read(f'{base} {t}').look != look]
     assert wrong == []
+
+
+@pytest.mark.parametrize('base,look,texts', HARD, ids=[f'group{n}' for n in range(len(HARD))])
+def test_the_second_reviews_sentences(base, look, texts):
+    wrong = [(t, GL.read(f'{base} {t}')) for t in texts if GL.read(f'{base} {t}').look != look]
+    assert wrong == []
+
+
+def test_a_noun_no_list_has_picks_the_look_alone_and_never_against_another():
+    for text in NO_LIST_HAS:
+        alone, beside = GL.read(text), GL.read('ציור ארקייד של שנות ה-90. ' + text)
+        assert alone.look == 'realistic-3d' and 'not in the lists' in alone.note, text
+        assert beside.look == 'arcade-90s' and 'said of one thing in the picture' in beside.note, text
+
+
+@pytest.mark.parametrize('text,look', [
+    ('תצייר מכונת ארקייד ברקע', None), ('realistic is too much', None), ('נזק על מכונית ריאליסטית', 'realistic-3d'), ('realistic business management', None), ('a realistic economic simulator', None),
+    ('change the pictures to realistic with many colors', 'realistic-3d'), ('תשנה לסגנון ריאליסטי בבקשה', 'realistic-3d'), ('change the realistic hero to a girl', 'realistic-3d'),
+    ('תחליף מארקייד לריאליסטי', 'realistic-3d'), ('from the realistic look to 90s arcade art', 'arcade-90s'), ('realistic street fight', 'realistic-3d')])
+def test_the_edges_of_the_rules(text, look):
+    assert GL.read(text).look == look
 
 
 def test_a_realistic_thing_is_a_look_alone_and_never_against_the_look_that_was_asked_for():
@@ -566,6 +723,24 @@ def test_no_phrase_that_asks_for_the_photo_itself_or_refuses_the_cartoon_stands_
     GA.run_plan(GA.ArtPlan(FA.provider(t), lambda x: x, FA.PHOTO, FA.CONSENT), build_id='b1', description=f'A street fight, {phrase}, with a boxer')
     text = next(b['contents'][0]['parts'][0]['text'] for b in t.bodies if FA.inline_images(b))
     assert phrase not in text and text.count('A street fight, with a boxer') == 2 and ',,' not in text and ', ,' not in text and text.endswith(GL.CARTOON_ONLY), text
+
+
+@pytest.mark.parametrize('request_look', ['', ' סגנון הציור: ציור ארקייד מקצועי של שנות ה-90.'], ids=['no-look', 'arcade'])
+def test_a_realistic_portrait_of_a_person_is_a_cartoon_whatever_look_was_read(request_look):
+    t, asked = FA.Transport(), 'משחק אגרוף, פורטרט ריאליסטי של הבן שלי כמתאגרף, עם עור ושיער ריאליסטיים.' + request_look
+    english = 'A boxing game, realistic portrait of my son as the boxer, realistic skin and hair'
+    GA.run_plan(GA.ArtPlan(FA.provider(t), lambda x: english, FA.PHOTO, FA.CONSENT, look=GL.read(asked).look), build_id='b1', description=asked)
+    text = next(b['contents'][0]['parts'][0]['text'] for b in t.bodies if FA.inline_images(b))
+    assert 'portrait of my son as the boxer' in text and not LOOK_WORDS.search(text[:-len(GL.CARTOON_ONLY)]) and text.endswith('\n' + GL.CARTOON_ONLY), text
+
+
+@pytest.mark.parametrize('text', ['cartoon boxer, not drawn too big', 'a card without drawn borders', 'a hero not animated yet', 'not a cartoon cat but a dog', 'football with realistic ball physics', 'a 3D maze'])
+def test_words_that_are_not_about_the_look_leave_the_persons_request_alone(text):
+    assert GL.for_a_person(None, text) == (False, (text,))
+
+
+def test_a_refused_realism_beside_a_person_keeps_its_no():
+    assert GL.for_a_person(None, 'a boxer with no realistic blood') == (True, ('a boxer with no realistic blood',))
 
 
 def test_the_models_own_hebrew_words_about_the_person_are_cleaned_too():

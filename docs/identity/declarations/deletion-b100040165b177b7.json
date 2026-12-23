@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/game_look.json",
  "deleted_sha256": "0f26e82ce7d5a2f9cd8b4acc166e881bd9d01c4e3de3034c345783f2a9f63715",
- "reason": "The anchors and expected failures of the controls follow the new text of game_look.py; no control was removed (44 before, 59 now).",
+ "reason": "The anchors and expected failures of the controls follow the new text of game_look.py; no control was removed (44 before, 71 now).",
  "pr": "game-look-2",
  "author": "claude",
  "reviewer": "pending",

@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_look.py",
  "deleted_sha256": "28207e31dc2000358ce26c0a3cc17f2bd62fe0eda056d83231ea9b15b866f610",
- "reason": "The reader of the look now has two levels (the pictures and the game are strong, one drawn thing is weak, an action is none) in place of one list; the texts of the two looks are unchanged.",
+ "reason": "The reader of the look weighs what 'realistic' describes, and the guard of a person's picture no longer depends on that weight; the texts of the two looks are unchanged.",
  "pr": "game-look-2",
  "author": "claude",
  "reviewer": "pending",
