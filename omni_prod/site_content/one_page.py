@@ -185,6 +185,10 @@ def _asks_a_picture_for_each(clause: str) -> bool:
     return bool(_picture_per_item(clause) or _item_nouns(clause))
 
 
+_OTHER_JOINED = re.compile(r'(?:כל|של|או|/)\s*[ובשלמהכ]{0,3}\s*(?:' + _alt(tuple(w for w in ONE_ITEM_HE + ITEMS_HE if w not in _ALLOWED_HE)) + r')' + _E
+                          + r'|\b(?:each|every|or|and|of|for)\s+(?:(?:each|every|the|our|my|all)\s+)?' + _OTHER_ITEM_EN.pattern[2:] + r'|/\s*(?:' + _alt(tuple(w for w in ONE_ITEM_HE + ITEMS_HE if w not in _ALLOWED_HE)) + r')' + _E, re.I)
+
+
 def picture_per_item_in_a_gallery(text: str) -> bool:
     """True when the text may NOT take the owner's per-item exemption (an ALLOW list, review of #910): a sentence asks a picture for each of something
     and the thing it names ("כל חדר", "כל כתבה", "each project") is not a dish, a product, a service or an item, or the brief speaks of a gallery,
@@ -200,6 +204,8 @@ def picture_per_item_in_a_gallery(text: str) -> bool:
         nouns = _item_nouns(c)
         if nouns:
             if not all(_ALLOWED_NOUN.match(n) for n in nouns):
+                return True
+            if _OTHER_JOINED.search(c):          # a thing joined to the first one: "כל מנה ולכל חדר", "של המנות ושל החדרים", "מנה או חדר", "each dish and each room"
                 return True
         elif not _ALLOWED_ITEM.search(c) or _OTHER_ITEM_HE.search(c) or _OTHER_ITEM_EN.search(c):
             return True

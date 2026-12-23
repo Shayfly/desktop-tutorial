@@ -86,12 +86,16 @@ class TheRouteOfAPicturePerItem(unittest.TestCase):
         portfolio keeps the old route (where the planner draws it), also when it comes with a dish; the full fish brief with the ask stays on this route."""
         with on():
             for ask in ('תמונה לכל חדר.', 'תמונה לכל פרויקט.', 'תמונה לכל סוג.', 'תמונה לכל תחום.', 'תמונה לכל קורס.', 'תמונה לכל נכס.',
-                        'תמונה לכל מנה ותמונה לכל חדר.', 'תמונה לכל מנה ולכל חדר.', 'תמונה לכל מנה וחדר.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה. כאן יהיה תיק עבודות.', 'a picture for each project.'):
+                        'תמונה לכל מנה ותמונה לכל חדר.', 'תמונה לכל מנה ולכל חדר.', 'תמונה לכל מנה וחדר.', 'תמונה לכל מנה בתפריט ולכל חדר.',
+                        'תמונה לכל מנה וגם לכל חדר.', 'תמונה לכל מנה, וגם לכל חדר.', 'תמונה ליד כל מנה וליד כל חדר.', 'תמונה עבור כל מנה ועבור כל חדר.',
+                        'לכל חדר תמונה ולכל מנה תמונה.', 'ליד כל חדר תמונה וליד כל מנה תמונה.', 'תמונות של המנות ושל החדרים.',
+                        'תמונה לכל שירות שלנו ולכל פרויקט.', 'תמונה לכל מנה או חדר.', 'תמונה לכל מנה/חדר.', 'a photo for each dish and each room.',
+                        'a photo for each dish and for every room.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה. כאן יהיה תיק עבודות.', 'a picture for each project.'):
                 with self.subTest(ask):
                     self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'legacy')
             for ask in ('תמונה לכל מנה בתפריט.', 'תמונה לכל שירות ותמונה לכל מוצר.', 'תמונה לכל אחת מהמנות.', 'תמונה לכל מנה, אנחנו פתוחים כל יום.',
                         'תמונה יפה לכל מנה בכל המסכים.', 'תמונה לכל מנה. בלי גלריה.', 'תמונה לכל מנה ללא גלריה.', 'תמונה לכל פריט בתפריט.',
-                        'תמונות של כל המנות.', 'תמונה לכל מנה ובכל המסכים.'):
+                        'תמונות של כל המנות.', 'תמונה לכל מנה ובכל המסכים.', 'תמונה לכל מנה ולכל מוצר.', 'a photo for each dish and each product.'):
                 with self.subTest(ask):
                     self.assertEqual(decide(REQUEST + ask + '\n' + BRIEF).route, 'section_library')
             self.assertEqual(decide(FISH_ASKED).route, 'section_library')
@@ -176,7 +180,8 @@ class ThePlannerDoesNotPayTheDishesAgain(unittest.TestCase):
         """Review of #910: an area, an article, a collection (words the one-page exit does not know) or a gallery: site_art draws nothing for them, so the plan is
         given back as it is, never emptied; the fish brief with its ask is emptied as before."""
         with on():
-            for ask in ('תמונה לכל אזור.', 'תמונה לכל כתבה.', 'תמונה לכל קולקציה.', 'תמונה לכל מנה ותמונה לכל כתבה.', 'תמונה לכל מנה. יש גם גלריה.'):
+            for ask in ('תמונה לכל אזור.', 'תמונה לכל כתבה.', 'תמונה לכל קולקציה.', 'תמונה לכל מנה ותמונה לכל כתבה.', 'תמונה לכל מנה. יש גם גלריה.', 'תמונה לכל מנה ולכל חדר.',
+                        'תמונות של המנות ושל החדרים.', 'a photo for each dish and each room.'):
                 with self.subTest(ask):
                     self.assertIs(G.without_site_art_item_pictures(self.plan, engine=owner_engine(), request=OWNER, prompt=REQUEST + ask + '\n' + BRIEF), self.plan)
             got = G.without_site_art_item_pictures(self.plan, engine=owner_engine(), request=OWNER, prompt=FISH_ASKED)

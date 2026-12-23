@@ -42,7 +42,7 @@
   },
   {
    "id": "R3",
-   "what": "every account loses the picture-per-item exit, not only the owner",
+   "what": "every account loses the picture-per-item exit, not only the owner (also: for the owner, a gallery, a category, a room or anything else than a dish, a product or a service)",
    "mutations": [
     {
      "file": "omni_prod/site_content/__init__.py",
@@ -51,10 +51,14 @@
     }
    ],
    "targets": [
-    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_every_other_account_and_the_flag_off_keep_the_old_exits_by_name"
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_every_other_account_and_the_flag_off_keep_the_old_exits_by_name",
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too",
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route"
    ],
    "expect_failed": [
-    "test_every_other_account_and_the_flag_off_keep_the_old_exits_by_name"
+    "test_every_other_account_and_the_flag_off_keep_the_old_exits_by_name",
+    "test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too",
+    "test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route"
    ]
   },
   {
@@ -174,25 +178,6 @@
    ],
    "expect_failed": [
     "test_a_requirement_that_depends_on_an_item_picture_the_filter_takes_out_is_refused_not_guessed"
-   ]
-  },
-  {
-   "id": "R11",
-   "what": "the exemption of the owner covers a gallery, a category, a room or any other thing than a dish, a product or a service",
-   "mutations": [
-    {
-     "file": "omni_prod/site_content/__init__.py",
-     "old": "    if art and not picture_per_item_in_a_gallery(Fx.customer_text(prompt)):",
-     "new": "    if art:"
-    }
-   ],
-   "targets": [
-    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too",
-    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route"
-   ],
-   "expect_failed": [
-    "test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too",
-    "test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route"
    ]
   },
   {
