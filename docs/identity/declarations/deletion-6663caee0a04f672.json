@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "c4b941d3230fa656bd10e53fdcf7d0fb1469de58fb802de1e15ab70f536103f6",
+ "reason": "Lines extended, none dropped: the kit check also reads roster.js, the motion paths accept block, the page's video keys accept roster, and in a fighting game a strike may name the fighter's other strike; a page with no roster is unchanged",
+ "pr": "fighting-roster-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code, awaits the owner's signature (the coordinator, 2026-12-23: declarations stay pending)"
+}
