@@ -2386,7 +2386,7 @@ function renderTrack() {
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
-  else if (status === 'cancelled') { msg.textContent = t('buildCancelled'); }
+  else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
   else if (status === 'failed') {
     // Plain words (owner 2026-11-21): what happened, what happened to the money, and the one action -- as a button.
     const fv = failureView(b);
@@ -2606,7 +2606,7 @@ function failureView(b) {
   const action = !pageCeiling && Object.prototype.hasOwnProperty.call(FAIL_ACTION, b.error_code) ? FAIL_ACTION[b.error_code] : 'retry';
   const label = action === 'retry' ? t('actRetryBuild') : t('editAll');
   const text = [what, notCharged ? t('failNotCharged') : '', t('failNext')[action](label)].filter(Boolean).join(' ');
-  return { what, notCharged, action, label, text };
+  return { what, notCharged, action, label, text, resumeFrom: action === 'retry' ? (b.resume_from_build_id || null) : null };
 }
 // Warehouse 70 (and the review of #574): a change request that failed (modification_requests) ends with the engine's gate
 // name -- verification, quality, security, rights -- or a build code, or no_change_produced, and its message is the
@@ -2651,9 +2651,24 @@ function modOutcomeView(m) {
   if (m.status === 'CONFLICT') return { text: t('modConflict')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
   return { text: m.error_message || t('modFailUnknown'), raw: '' };
 }
+// "Try building again", wherever it is shown (the build screen, the preview, the chat): back to the approval, carrying the saved step
+// when there is one. The build screen's button used to drop it, so the same words started the build from the beginning.
+async function retryBuild(resumeFrom) {
+  S.resumeFromBuildId = resumeFrom || null;
+  S.resumeForProjectId = S.resumeFromBuildId ? pid() : null;
+  if (!S.plan) await requestBriefPlan();
+  openTab('plan'); const c = $('confirmBtn'); if (c) c.focus();
+}
+function retryBuildButton(resumeFrom) {
+  return h('button', { class: 'btn primary', type: 'button', onclick: () => retryBuild(resumeFrom) }, t('actRetryBuild'));
+}
+// A build its owner stopped: what happened, and, when it had saved a step, the same button a failed build has.
+function cancelledView(b) {
+  return [t('buildCancelled'), ...(b.resume_from_build_id ? [h('div', {}, retryBuildButton(b.resume_from_build_id))] : [])];
+}
 function failureButton(fv) {
   const go = fv.action === 'retry'
-    ? async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const c = $('confirmBtn'); if (c) c.focus(); }
+    ? () => retryBuild(fv.resumeFrom)
     : () => { if (S.disc) beginBriefEdit(); else { const i = $('chatInput'); if (i) i.focus(); } };
   return h('button', { class: 'btn primary', type: 'button', onclick: go }, fv.label);
 }
@@ -3162,12 +3177,7 @@ function actionButtons(actions) {
       i.scrollIntoView({ block: 'center' }); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
     } }, t('actDescribeInstead')));
     // warehouse 77c: the failed build's action returns to approval and carries a trusted saved checkpoint when available
-    if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: async () => {
-      S.resumeFromBuildId = a.resume_from_build_id || null;
-      S.resumeForProjectId = S.resumeFromBuildId ? pid() : null;
-      if (!S.plan) await requestBriefPlan();
-      openTab('plan'); const b = $('confirmBtn'); if (b) b.focus();
-    } }, t('actRetryBuild')));
+    if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: () => retryBuild(a.resume_from_build_id) }, t('actRetryBuild')));
     if (a.type === 'approve_build') out.push(h('button', { type: 'button', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actApprove')));
     // warehouse 124: the fix a screenshot round found; the edits are the server's own record, applied only after this click,
     // through the same change pipeline and its checks

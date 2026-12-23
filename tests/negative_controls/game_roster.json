@@ -2,7 +2,8 @@
  "pr": "fighting-roster",
  "sha256": [
   "tests/test_game_roster.py",
-  "tests/test_game_roster_browser.py"
+  "tests/test_game_roster_browser.py",
+  "tests/test_continue_game_roster.py"
  ],
  "controls": [
   {
@@ -1692,6 +1693,144 @@
    ],
    "expect_failed": [
     "test_a_request_for_a_fighting_game_is_one[instead]"
+   ]
+  },
+  {
+   "id": "GR96",
+   "what": "CONTINUE: the model may call a game that continues another game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    state.fight_choice = {**choice, 'quote': None} if choice and R.is_fight(state.request) else None ",
+     "new": "    state.fight_choice = None "
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_another_game_the_model_told_apart_stays_another_game",
+    "tests/test_continue_game_roster.py::test_a_game_made_before_there_was_a_roster_gets_none_when_it_continues"
+   ],
+   "expect_failed": [
+    "test_a_game_made_before_there_was_a_roster_gets_none_when_it_continues",
+    "test_another_game_the_model_told_apart_stays_another_game"
+   ]
+  },
+  {
+   "id": "GR97",
+   "what": "CONTINUE: a game made before there was a roster is asked for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": " or ({'roster': False, 'fighters': None, 'basis': 'continued'} if 'video' in report and (rows or not refused) else None)",
+     "new": " or None"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_game_made_before_there_was_a_roster_gets_none_when_it_continues"
+   ],
+   "expect_failed": [
+    "test_a_game_made_before_there_was_a_roster_gets_none_when_it_continues"
+   ]
+  },
+  {
+   "id": "GR98",
+   "what": "CONTINUE: a refused first answer closes the question",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": " and (rows or not refused) else None)",
+     "new": " else None)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_first_answer_that_was_refused_leaves_the_question_open"
+   ],
+   "expect_failed": [
+    "test_a_first_answer_that_was_refused_leaves_the_question_open"
+   ]
+  },
+  {
+   "id": "GR99",
+   "what": "CONTINUE: the game read back is not a game with a roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        art.roster = bool(choice and choice['roster'])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_fighting_game_read_back_is_the_same_game"
+   ],
+   "expect_failed": [
+    "test_a_fighting_game_read_back_is_the_same_game"
+   ]
+  },
+  {
+   "id": "GR100",
+   "what": "CONTINUE: a background that is missing is not said when no round runs",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "else None          # the quote is only in the evidence of the first build\n    state.backgrounds_asked = list(state.backgrounds)\n",
+     "new": "else None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_the_lines_the_customer_reads_are_the_same_when_no_round_runs"
+   ],
+   "expect_failed": [
+    "test_the_lines_the_customer_reads_are_the_same_when_no_round_runs"
+   ]
+  },
+  {
+   "id": "GR101",
+   "what": "CONTINUE: the strike played in the place of a refused one is taken for a clip of the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": " if x['path'] == MOTION_PATH.format(role=role, motion=m)}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_strike_that_was_refused_for_good_is_not_asked_again_and_its_stand_in_is_not_a_clip"
+   ],
+   "expect_failed": [
+    "test_a_strike_that_was_refused_for_good_is_not_asked_again_and_its_stand_in_is_not_a_clip"
+   ]
+  },
+  {
+   "id": "GR102",
+   "what": "CONTINUE: the pictures of the fighters are asked under the new build and paid twice",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=sprites)",
+     "new": "GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=sprites)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_from_the_plan_the_model_writes_again_and_the_same_fighters_cost_nothing"
+   ],
+   "expect_failed": [
+    "test_from_the_plan_the_model_writes_again_and_the_same_fighters_cost_nothing"
+   ]
+  },
+  {
+   "id": "GR103",
+   "what": "CONTINUE: a fighter whose picture is asked once more is asked under the new build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=waiting)",
+     "new": "GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=waiting)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_late_fighter_that_was_paid_for_is_read_back_by_the_second_try"
+   ],
+   "expect_failed": [
+    "test_a_late_fighter_that_was_paid_for_is_read_back_by_the_second_try"
    ]
   }
  ]

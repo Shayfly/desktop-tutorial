@@ -402,8 +402,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            journal = CappedJournal(PostgresSubmissionJournal(pool), prefix=GA.art_prefix(build_id), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))",
-     "new": "            journal = PostgresSubmissionJournal(pool)"
+     "old": "            journal = CappedJournal(rows, prefix=GA.art_prefix(pictures), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))",
+     "new": "            journal = rows"
     }
    ],
    "targets": [

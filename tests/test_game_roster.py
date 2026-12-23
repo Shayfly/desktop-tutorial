@@ -43,7 +43,7 @@ def worst_cut(monkeypatch, seconds=0.0, strip=None, loop_mp4=None):
     def motion(data, *, role, motion, loop, in_place, **kw):
         time.sleep(seconds)
         return SimpleNamespace(strip=strip or b'x' * GM.STRIP_MAX_BYTES, frames=8, fw=200, fh=256, fps=10, loop=loop, src_h=100, ax=0.5, ref_h=100, pp=False, hit=3 if 'strike' in motion else None,
-                               report={'role': role, 'motion': motion, 'frames': 8, 'fw': 200, 'fh': 256, 'fps': 10, 'loop': loop, 'src_h': 100})
+                               report={'role': role, 'motion': motion, 'frames': 8, 'fw': 200, 'fh': 256, 'fps': 10, 'loop': loop, 'src_h': 100, 'ax': 0.5, 'ref_h': 100, **({'hit_frame': 3} if 'strike' in motion else {})})
 
     def live(data, *, stage, **kw):
         time.sleep(seconds)

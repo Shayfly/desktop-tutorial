@@ -384,6 +384,76 @@ class PostgresSubmissionJournal:
                     )
 
 
+class ContinuedJournal:
+    """The journal of a build that continues ANOTHER build (build_checkpoint.picture_build): its pictures are asked under the first build's keys, so
+    a picture that build paid for is read from storage and never sent. A row of the first build with no picture behind it (its request ended
+    with an unknown outcome and may have been charged) would refuse that key for ever, and with it every build that continues it. The owner's
+    coordinator, 2026-12-23: within one build such a request is never sent again; the build the customer chose to continue with sends it
+    ONCE more and says so in its evidence (asked_again). So a new request of this build has a row of its own, `<key>|build=<this build>`. The caps
+    are the whole chain's and count requests, not pictures: a game's read the rows (CappedJournal, BuildBudgetJournal), a site's read them
+    through `askers` (site_art.earlier_requests), and a request sent once more is counted and priced like any new one. Only keys under
+    `prefixes` are changed."""
+
+    MARK = '|build='
+
+    def __init__(self, inner, *, build_id: str, prefixes) -> None:
+        if not build_id or not prefixes or not all(prefixes):
+            raise ValueError('a continued journal needs a build id and the prefixes of its pictures')
+        self.inner, self.suffix, self.prefixes = inner, self.MARK + build_id, tuple(prefixes)
+        self.asker = build_id
+        self.durable = getattr(inner, 'durable', False)
+
+    def _own(self, key: str) -> str:
+        """A row that carries its price (a clip or a piece of music, BuildBudgetJournal) is never marked: the price is read from the end of its key, and
+        what was paid for is collected under the one key it has, never sent once more."""
+        return key + self.suffix if key.startswith(self.prefixes) and self.MARK not in key and BuildBudgetJournal.MARK not in key else key
+
+    def _seen(self, keys) -> set:
+        """The rows as a cap reads them, as many as there are: a key counts as begun only when THIS build began it, so a request that is
+        sent once more passes the cap like any new one."""
+        keys = set(keys)
+        begun = {k[:-len(self.suffix)] for k in keys if k.endswith(self.suffix)}
+        rest = {k for k in keys if not k.endswith(self.suffix)}
+        return begun | {k + '|before' if self._own(k) != k else k for k in rest}
+
+    def begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
+        return self.inner.begin(self._own(idempotency_key), provider=provider)
+
+    def begin_capped(self, idempotency_key: str, *, provider: str, prefix: str, cap: int) -> SubmissionRecord:
+        return self.inner.begin_capped(self._own(idempotency_key), provider=provider, prefix=prefix, cap=cap)
+
+    def begin_admitted(self, prefix: str, admit, *, provider: str) -> SubmissionRecord:
+        return self.inner.begin_admitted(prefix, lambda keys: self._own(admit(self._seen(keys))), provider=provider)
+
+    def keys_with_prefix(self, prefix: str) -> set:
+        return self.inner.keys_with_prefix(prefix)
+
+    def find(self, key):
+        return self.inner.find(self._own(key)) or self.inner.find(key)       # asked by this build, or by one it continues: both count as spent
+
+    def askers(self, key: str) -> list[str]:
+        """The builds that have a request for this key in the journal: '' for the build that owns the pictures, else the build that continued it."""
+        return sorted(k[len(key):].removeprefix(self.MARK) for k in self.inner.keys_with_prefix(key) if k == key or k.startswith(key + self.MARK))
+
+    def record_task(self, idempotency_key: str, provider_task_id: str) -> None:
+        self.inner.record_task(self._own(idempotency_key), provider_task_id)
+
+    def clear(self, idempotency_key: str) -> None:
+        self.inner.clear(self._own(idempotency_key))
+
+
+def continued_journal(inner, *, build_id: str, picture_build_id: str, prefixes):
+    """`inner` as it is for a build that continues no other."""
+    return inner if picture_build_id == build_id else ContinuedJournal(inner, build_id=build_id, prefixes=prefixes)
+
+
+def asked_again(journal, *, build_id: str, picture_build_id: str) -> list[str]:
+    """The pictures this build asked once more although a build before it had asked for them and never had them. Read from the durable rows."""
+    suffix = ContinuedJournal.MARK + build_id
+    keys = journal.keys_with_prefix(f'{picture_build_id}:')
+    return sorted(k[:-len(suffix)] for k in keys if k.endswith(suffix) and any(o != k and o.split(ContinuedJournal.MARK)[0] == k[:-len(suffix)] for o in keys))
+
+
 class CappedJournal:
     """A journal whose begin() for a key under `prefix` is capped at `cap` keys of that prefix (begin_capped of the inner journal):
     the owner's pictures of one game build (game_studio_art.MAX_IMAGES, 40 since 2026-12-21), counted in the durable journal across attempts and workers. Every other key, and
