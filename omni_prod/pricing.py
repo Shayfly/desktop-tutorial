@@ -391,6 +391,16 @@ def build_rescue(account_id) -> bool:
     return raw == 'owner' and owner_account(account_id)
 
 
+def codegen_tools(account_id) -> bool:
+    """OMNI_CODEGEN_TOOLS: 'off' (the default) or 'owner'. 'owner' lets the agent that writes the code run its first version,
+    read the errors, look at its screenshots and edit it before the gates (codegen_tools.py), on the owner's account only
+    (owner_account). Any other value raises: no silent default."""
+    value = os.getenv('OMNI_CODEGEN_TOOLS', 'off').strip()
+    if value not in ('off', 'owner'):
+        raise ValueError(f"OMNI_CODEGEN_TOOLS must be 'off' or 'owner', not {value!r}")
+    return value == 'owner' and owner_account(account_id)
+
+
 def repair_strategy(account_id) -> bool:
     """OMNI_REPAIR_STRATEGY (V10 repair-quality map, task 1, 2026-12-20): 'owner' (the default), 'all' or 'off'. Whether the
     repair loop changes target when one failure resists two rounds (the other failures first, images first) and stops

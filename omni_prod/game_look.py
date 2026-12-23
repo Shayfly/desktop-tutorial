@@ -222,12 +222,17 @@ def read(text: str) -> Asked:
 CARTOON_ONLY = '2D cartoon only, never photorealistic.'
 _REALISTIC_WORDS = re.compile(r"(?i)\b(?:(?:in\s+)?(?:an?\s+)?)?(?:(?:photo|hyper|ultra|semi|super)[\s-]*)?realis(?:tic(?:ally)?|m)\b|\b(?:like\s+)?(?:an?\s+)?real\s+photo(?:graph)?s?\b|\bphotographic\b|\blife[\s-]?like\b|\btrue[\s-]to[\s-]life\b|\b(?:3|three)[\s-]*d(?:imension(?:al|s)?)?\b|\b(?:cg|cgi|unreal\s+engine)\b|\brender(?:ed|ing|s)?\b")
 
+# Words of realism or of a photograph beside a person's picture. They only ADD the closing line and never cut a text, so a word too many here costs nothing. The game's physics is not one.
+_NEAR_REALISM = re.compile(r"(?i)realis(?!\w*\s+(?:\w+\s+)?physics)|ריאליס|ריאלסט|ראליס|واقعي|photo|\blife[\s-]?like|\btrue[\s-]to[\s-]life|\breal[\s-]life|\blive[\s-]action|\b(?:film|movie)\s+still|\bdslr\b|\blikeness|\bcgi?\b|\bunreal\s+engine|"
+                           r"\b(?:no|not|never|without|isn'?t|instead\s+of)\s+(?:\w+\s+){0,3}?(?:cartoon|comic|anime|drawn|illustrat)|(?:לא|בלי)\s+(?:\S+\s+)?(?:מצויר|קריקטורה|קומיקס)")
+
 
 def for_a_person(look: str | None, *texts: str) -> tuple:
     """(is this request to be a cartoon in so many words, the texts for it). A request that carries a customer's photo, or a drawing made from it, may not bring a realistic look in through the
-    description of the game: when the look was refused for the photo (of_a_photo), or the texts themselves ask for a realistic one, the words of that look are taken out of them."""
+    description of the game: when the look was refused for the photo (of_a_photo), or the texts themselves ask for a realistic one, the words of that look are taken out of them.
+    Any other word of realism beside the person leaves the texts whole and only adds the line."""
     if of_a_photo(look)[1] is None and not any('realistic-3d' in read(t).wanted for t in texts):
-        return False, texts
+        return any(_NEAR_REALISM.search(t) for t in texts), texts          # the texts as they are; the line alone says what the picture is
     return True, tuple(re.sub(r'\s+([,.;])', r'\1', re.sub(r'\s{2,}', ' ', _REALISTIC_WORDS.sub(' ', t))).strip(' ,;') or 'a game' for t in texts)
 
 
