@@ -110,7 +110,7 @@ class TheSizeOfTheHero(unittest.TestCase):
     def test_it_never_uses_the_last_rounds_of_a_build(self):
         for rounds, want in ((1, 'ready'), (2, 'ready'), (6, 'ready')):
             with self.subTest(rounds=rounds), environ('owner'):
-                seen = iter([['page_error']] * (rounds - 1) + [['hero_too_small']] * 3)
+                seen = iter([['page_error'], ['controls_dead']][:rounds] + [['hero_too_small']] * 3)      # the size is first seen on the last play of the build
 
                 def probe(page, **k):
                     kinds = next(seen)
