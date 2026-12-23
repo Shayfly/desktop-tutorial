@@ -887,8 +887,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_roster.py",
-     "old": "    if any(not _negated(t, x) for x in said):\n        return False",
-     "new": "    if any(not _negated(t, x) for x in said):\n        return True"
+     "old": "        return all(_negated(t, x) for x in said)",
+     "new": "        return True"
     }
    ],
    "targets": [
@@ -1189,8 +1189,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_roster.py",
-     "old": "([] if strict else [m for rx",
-     "new": "([] if False else [m for rx"
+     "old": "    return not strict and any(",
+     "new": "    return any("
     }
    ],
    "targets": [
@@ -1206,8 +1206,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_roster.py",
-     "old": "([] if strict else [m for rx",
-     "new": "([] if True else [m for rx"
+     "old": "    return not strict and any(",
+     "new": "    return False and any("
     }
    ],
    "targets": [
@@ -1223,19 +1223,184 @@
    "mutations": [
     {
      "file": "omni_prod/game_roster.py",
-     "old": "    return any(not _negated(t, m.start()) for m in asked)",
-     "new": "    return bool(asked)"
+     "old": "    if any(m.start() <= _first_asked(t) and not _negated(t, m.start()) for",
+     "new": "    if any(m.start() <= _first_asked(t) for"
     }
    ],
    "targets": [
-    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[no-puzzle]"
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[race-no-puzzle]"
    ],
    "expect_failed": [
-    "test_the_models_reading_counts_only_with_the_customers_own_words[no-puzzle]"
+    "test_the_models_reading_counts_only_with_the_customers_own_words[race-no-puzzle]"
    ]
   },
   {
    "id": "GR70",
+   "what": "another game named after the fighting game takes the roster away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if any(m.start() <= _first_asked(t) and not _negated(t, m.start()) for",
+     "new": "    if any(not _negated(t, m.start()) for"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[bonus-game]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[race-too]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[name-and-count]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[like-a-name]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[bonus-game]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[like-a-name]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[name-and-count]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[race-too]"
+   ]
+  },
+  {
+   "id": "GR71",
+   "what": "to like fighting games is to ask for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "|\\bfighting game\\b|",
+     "new": "|\\bfighting games?\\b|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[likes-fighting-games]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[likes-fighting-games]"
+   ]
+  },
+  {
+   "id": "GR72",
+   "what": "a fighting game named with its fighters is not a request for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "if _COUNT.search(t, _start(t, m.start()), _end(t, m.end())))",
+     "new": "if False)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[name-and-count]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[name-and-count]"
+   ]
+  },
+  {
+   "id": "GR73",
+   "what": "the name of a fighting game alone is a request for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "if _COUNT.search(t, _start(t, m.start()), _end(t, m.end())))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[loved-as-a-kid]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[loved-as-a-kid]"
+   ]
+  },
+  {
+   "id": "GR74",
+   "what": "a word of another game that is not said of the game takes the roster away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "_OTHER_GAME = re.compile(",
+     "new": "_OTHER_GAME = re.compile(_KIND[1] + '|' + "
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[space-fighting]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[space-fighting]"
+   ]
+  },
+  {
+   "id": "GR75",
+   "what": "a fighting game in space is a space game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "(?:(?!fight)\\w+ )?games?",
+     "new": "(?:\\w+ )?games?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[space-fighting]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[space-fighting]"
+   ]
+  },
+  {
+   "id": "GR76",
+   "what": "the name of a fighting game hides that another game is asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "        return True                                               # \"a trivia",
+     "new": "        return not any(rx.search(t, a, b) for rx in (_FIGHT, _WEAK))   # \"a trivia"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[trivia]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[trivia-en]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[memory]",
+    "tests/test_game_roster.py::test_a_trivia_game_about_a_fighting_game_is_built_after_one_call"
+   ],
+   "expect_failed": [
+    "test_a_trivia_game_about_a_fighting_game_is_built_after_one_call",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[memory]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[trivia-en]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[trivia]"
+   ]
+  },
+  {
+   "id": "GR77",
+   "what": "a \"not\" anywhere before refuses the fighting game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return start if at - start <= REACH else",
+     "new": "    return start if True else"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_not_that_stands_far_away_says_nothing_about_the_fighting_game"
+   ],
+   "expect_failed": [
+    "test_a_not_that_stands_far_away_says_nothing_about_the_fighting_game"
+   ]
+  },
+  {
+   "id": "GR78",
+   "what": "a long request is read again and again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "@lru_cache(maxsize=8)\ndef _ends",
+     "new": "def _ends"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_long_request_is_read_in_a_moment[choose]"
+   ],
+   "expect_failed": [
+    "test_a_long_request_is_read_in_a_moment[choose]"
+   ]
+  },
+  {
+   "id": "GR79",
    "what": "a quote is read without the rest of its sentence",
    "mutations": [
     {
@@ -1252,7 +1417,7 @@
    ]
   },
   {
-   "id": "GR71",
+   "id": "GR80",
    "what": "the corrected answer drops the roster to get through",
    "mutations": [
     {
@@ -1269,7 +1434,7 @@
    ]
   },
   {
-   "id": "GR72",
+   "id": "GR81",
    "what": "a line break no longer ends a sentence",
    "mutations": [
     {
@@ -1286,7 +1451,7 @@
    ]
   },
   {
-   "id": "GR73",
+   "id": "GR82",
    "what": "no experience is no fighting game",
    "mutations": [
     {
@@ -1303,7 +1468,7 @@
    ]
   },
   {
-   "id": "GR74",
+   "id": "GR83",
    "what": "no experience is no fighting game, in Hebrew",
    "mutations": [
     {
@@ -1320,7 +1485,7 @@
    ]
   },
   {
-   "id": "GR75",
+   "id": "GR84",
    "what": "a level that is not chosen is taken for a fighter that is not chosen",
    "mutations": [
     {
@@ -1337,7 +1502,7 @@
    ]
   },
   {
-   "id": "GR76",
+   "id": "GR85",
    "what": "a battle game with characters to choose from is not a fighting game",
    "mutations": [
     {
@@ -1356,7 +1521,7 @@
    ]
   },
   {
-   "id": "GR77",
+   "id": "GR86",
    "what": "a battle game without any fighter is a fighting game",
    "mutations": [
     {
@@ -1373,7 +1538,7 @@
    ]
   },
   {
-   "id": "GR78",
+   "id": "GR87",
    "what": "a battle of tanks is a fighting game",
    "mutations": [
     {
@@ -1390,7 +1555,7 @@
    ]
   },
   {
-   "id": "GR79",
+   "id": "GR88",
    "what": "the words of the customer are written in a file served with the game",
    "mutations": [
     {
@@ -1407,7 +1572,7 @@
    ]
   },
   {
-   "id": "GR80",
+   "id": "GR89",
    "what": "a background nobody was asked for is said to be missing",
    "mutations": [
     {
@@ -1424,7 +1589,7 @@
    ]
   },
   {
-   "id": "GR81",
+   "id": "GR90",
    "what": "a \"without\" swallows the number that follows a \"with\"",
    "mutations": [
     {

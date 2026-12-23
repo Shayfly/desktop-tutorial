@@ -78,6 +78,7 @@ def levels(art):
                                   pytest.param('משחק קרבות עם 8 דמויות לבחירה', id='battle-choice'), 'משחק לחימה עם 8 דמויות לבחירה', pytest.param('משחק קרבות עם בחירת שחקן', id='battle-player'), 'משחק קרבות 8 לוחמים', 'משחק קרבות שמונה לוחמים', 'משחק קרבות רחוב עם 8 לוחמים',
                                   pytest.param('בלי פרסומות\nמשחק מכות עם 8 לוחמים לבחירה', id='line-break'), pytest.param('אין לי ניסיון ואני רוצה משחק מכות עם 10 לוחמים', id='no-experience'), 'I have no experience and I want a fighting game',
                                   pytest.param('משחק מכות עם 8 לוחמים בלי לבחור רמת קושי', id='no-level'), 'משחק קרב עם 8 לוחמים',
+                                  '2D fighter with 8 characters', 'versus fighter with 8 characters', 'משחק מלא של קרבות עם 8 לוחמים', 'משחק לחימה בסגנון טקן', 'why not make a fighting game with 8 fighters',
                                   'משחק קרבות - 8 לוחמים', 'משחק קרבות (8 לוחמים)', 'משחק קרבות ריאליסטי עם 8 לוחמים לבחירה', 'משחק קרבות שאפשר לבחור בו דמות', 'משחק קרבות ברחוב עם 8 לוחמים'])
 def test_a_request_for_a_fighting_game_is_one(text):
     assert R.is_fight(text) and GM.genre_of(text) == 'fight'
@@ -92,7 +93,7 @@ def test_another_request_is_not(text):
 NOT_ASKED = ['אני לא רוצה משחק מכות אלא משחק מרוצים', 'אל תעשה משחק מכות, תעשה משחק פלטפורמה', "I don't want a fighting game", 'I don’t want a fighting game', 'משחק קרבות חלל', 'משחק קרבות טנקים',
              'choose a fighter jet and fly', 'משחק מכות בלי בחירת דמות', 'fighting game without character selection', 'משחק לחימה בטנקים', 'משחק קרבות בין חלליות',
              pytest.param('משחק קרבות עם טנקים ו-8 דמויות לבחירה', id='battle-tanks'), 'משחק קרבות חלל עם 8 דמויות לבחירה', 'משחק קרב', 'משחק מכות בלי לבחור', 'משחק מכות בלי דמויות לבחירה', 'אל תעשה לי משחק מכות',
-             'משחק קרבות אוויריים עם לוחמים', 'משחק קרבות ימיים עם 8 לוחמים לבחירה', 'משחק קרבות קלפים עם 8 דמויות לבחירה', pytest.param('משחק קרבות בלי דמויות', id='battle-nobody')]
+             'משחק קרב כדורי שלג עם 8 דמויות', 'משחק קרב מגדלים עם 8 דמויות', 'a 2D fighter jet game', 'משחק קרבות ריקוד עם 8 דמויות לבחירה', 'משחק קרבות אוויריים עם לוחמים', 'משחק קרבות ימיים עם 8 לוחמים לבחירה', 'משחק קרבות קלפים עם 8 דמויות לבחירה', pytest.param('משחק קרבות בלי דמויות', id='battle-nobody')]
 
 
 @pytest.mark.parametrize('text', NOT_ASKED)
@@ -412,7 +413,7 @@ def test_the_number_of_fighters_is_the_customers_when_they_wrote_one(text, count
                                         ('אחד על אחד בין שני לוחמים', None), ('שנים עשר לוחמים', 12), ('שניים עשר לוחמים', 12), ('אחד עשר לוחמים', 11), ('שתים עשרה דמויות', 12), ('ארבעה שחקנים לבחירה', 4),
                                         ('4 unique characters', 4), ('8 fighters to choose from and 2 fighters in each fight', 8), ('2 לוחמים לבחירה', 2), ('a team of 3 fighters', None),
                                         ('4 fighters and then 6 fighters', None), ('עשרים לוחמים', 20), ('2 fighters to choose from', 2), ('twenty-four fighters', 24), ('שמונה-עשר לוחמים', 18), ('עשרים וארבעה לוחמים', 24), ('thirty fighters', 30),
-                                        ('5 fighters in a row', None), ('2-4 fighters', None), ('8 לוחמים ו-10 שלבים', 8), ('2 players, 8 fighters', 8), ('משחק מכות ללא אלימות עם 4 לוחמים', 4), ('fighting game with no blood with 4 fighters', 4),
+                                        ('5 fighters in a row', None), ('4-6 fighters', 6), ('8-10 לוחמים', 10), ('8 לוחמים ו-10 שלבים', 8), ('2 players, 8 fighters', 8), ('משחק מכות ללא אלימות עם 4 לוחמים', 4), ('fighting game with no blood with 4 fighters', 4),
                                         ('אני לא רוצה משחק עם 3 לוחמים, אני רוצה 10 לוחמים', 10)])
 def test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from(text, count):
     """The review of #933 (B2): the two of a duel, a number in each match and half of a Hebrew teen were taken for the roster."""
@@ -448,10 +449,30 @@ GARDEN = 'My son loves fighting games but I want something about gardens'
     ('אני רוצה משחק מכות', {'roster': False, 'fighters': None, 'quote': 'אני רוצה משחק'}, True, None, 'words'),
     ('משחק מכות עם 8 לוחמים. אני רוצה גרפיקה יפה', {'roster': False, 'fighters': None, 'quote': 'אני רוצה גרפיקה יפה'}, True, 8, 'words'),
     (SON + ' עם 8 דמויות לבחירה', {'roster': False, 'fighters': None, 'quote': 'אני רוצה משחק מרוצים'}, False, None, 'model'),
-    ('משחק מכות עם 8 לוחמים, בלי פאזל', {'roster': False, 'fighters': None, 'quote': 'בלי פאזל'}, True, 8, 'words'),
-    (GARDEN, {'roster': False, 'fighters': None, 'quote': 'I want something about gardens'}, False, None, 'model')],
+    ('משחק מכות עם 8 לוחמים, בלי משחק פאזל', {'roster': False, 'fighters': None, 'quote': 'בלי משחק פאזל'}, True, 8, 'words'),
+    (GARDEN, {'roster': False, 'fighters': None, 'quote': 'I want something about gardens'}, False, None, 'model'),
+    # the third review (S1): a word of another game that describes an arena, a boss or a bonus stage took the roster away
+    (OWNERS + '. אחת הזירות בחלל', {'roster': False, 'fighters': None, 'quote': 'אחת הזירות בחלל'}, True, 8, 'words'),
+    (OWNERS + '. הבוס האחרון יורה כדורי אש', {'roster': False, 'fighters': None, 'quote': 'הבוס האחרון יורה כדורי אש'}, True, 8, 'words'),
+    ('Build me a fighting game with 8 fighters. One arena is on a space station', {'roster': False, 'fighters': None, 'quote': 'One arena is on a space station'}, True, 8, 'words'),
+    ('משחק מכות עם 8 לוחמים. שלב בונוס של נהיגה כמו במרוצים', {'roster': False, 'fighters': None, 'quote': 'שלב בונוס של נהיגה כמו במרוצים'}, True, 8, 'words'),
+    ('fighting game with 8 fighters. The bonus stage is a racing game', {'roster': False, 'fighters': None, 'quote': 'The bonus stage is a racing game'}, True, 8, 'words'),
+    ('a space fighting game with 8 fighters', {'roster': False, 'fighters': None, 'quote': 'a space fighting game'}, True, 8, 'words'),
+    ('משחק מכות עם 8 לוחמים. ויש גם משחק מרוצים קטן', {'roster': False, 'fighters': None, 'quote': 'ויש גם משחק מרוצים קטן'}, True, 8, 'words'),
+    ('Mortal Kombat with 8 fighters. One is from a card game', {'roster': False, 'fighters': None, 'quote': 'One is from a card game'}, True, 8, 'words'),
+    ('משחק כמו מורטל קומבט. בסוף יש משחק זיכרון', {'roster': False, 'fighters': None, 'quote': 'בסוף יש משחק זיכרון'}, True, None, 'words'),
+    ('I loved Mortal Kombat as a kid. Make me a trivia game about it, 8 characters to choose from', {'roster': False, 'fighters': None, 'quote': 'Make me a trivia game about it'}, False, None, 'model'),
+    ('I like fighting games. Make a trivia game with 8 characters', {'roster': False, 'fighters': None, 'quote': 'Make a trivia game'}, False, None, 'model'),
+    ('fun game, not a racing game, with 8 fighters: a fighting game', {'roster': False, 'fighters': None, 'quote': 'not a racing game'}, True, 8, 'words'),
+    # (S2): a right "this is another game" was refused twice, and the build failed after two paid calls
+    ('משחק טריוויה על מורטל קומבט', {'roster': False, 'fighters': None, 'quote': 'משחק טריוויה'}, False, None, 'model'),
+    ('a trivia game about Street Fighter characters', {'roster': False, 'fighters': None, 'quote': 'a trivia game about Street Fighter'}, False, None, 'model'),
+    ('משחק זיכרון עם דמויות של סטריט פייטר', {'roster': False, 'fighters': None, 'quote': 'משחק זיכרון עם דמויות'}, False, None, 'model'),
+    ('משחק קרבות ריקוד עם 8 דמויות לבחירה', {'roster': False, 'fighters': None, 'quote': 'משחק קרבות ריקוד'}, False, None, 'model'),
+    ('a trivia game about Street Fighter, 8 characters to choose from', {'roster': False, 'fighters': None, 'quote': 'trivia game'}, False, None, 'model')],
     ids=['another-game', 'invented-words', 'no-quote', 'declined-against-the-words', 'other-number-against-the-words', 'five', 'number-not-in-the-quote', 'invented-number', 'null', 'bad-answer', 'no-answer',
-         'twenty-and-null', 'stages', 'players', 'players-alone', 'part-of-a-number', 'owner-declined', 'owner-choice-declined', 'cut-quote', 'only-a-wish', 'racing-with-characters', 'no-puzzle', 'gardens'])
+         'twenty-and-null', 'stages', 'players', 'players-alone', 'part-of-a-number', 'owner-declined', 'owner-choice-declined', 'cut-quote', 'only-a-wish', 'racing-with-characters', 'no-puzzle-game', 'gardens',
+         'arena-in-space', 'fire-balls', 'space-station', 'bonus-stage', 'bonus-game', 'space-fighting', 'race-too', 'name-and-count', 'like-a-name', 'loved-as-a-kid', 'likes-fighting-games', 'race-no-puzzle', 'trivia', 'trivia-en', 'memory', 'dance', 'trivia-and-a-number'])
 def test_the_models_reading_counts_only_with_the_customers_own_words(text, said, roster, count, basis):
     got = R.choice(text, said)
     assert (got['roster'], got['fighters'], got['basis']) == (roster, count, basis)
@@ -472,6 +493,24 @@ def test_the_number_the_model_proved_is_enforced(monkeypatch):
     five = {'fighting_game': {'roster': True, 'fighters': 5, 'quote': '5 לוחמים בטורניר'}}
     s, gw, files, fake = build(monkeypatch, [dict(fight_answer(), **five), dict(fight_answer(sprites=FIGHT_SPRITES[:5] + OTHERS), **five)], request=PAIRS)
     assert len(gw.calls) == 2 and json.loads(files['index.html'].split('window.__art = ')[1].split(';</script>')[0])['roster'] == ROLES[:5]
+
+
+def test_a_trivia_game_about_a_fighting_game_is_built_after_one_call(monkeypatch):
+    s, gw, files, fake = build(monkeypatch, [dict(answer(), fighting_game={'roster': False, 'fighters': None, 'quote': 'a trivia game about Street Fighter'})], request='a trivia game about Street Fighter characters')
+    assert len(gw.calls) == 1 and assemble.ROSTER_BLOCK not in files['index.html']
+
+
+@pytest.mark.parametrize('words', ['choose a level ', '8 fighters in each ', 'no blood ', 'בלי לבחור רמה ', 'משחק קרבות חלל ', 'fighting game '], ids=['choose', 'count', 'not', 'choose-he', 'battles', 'fight'])
+def test_a_long_request_is_read_in_a_moment(words):
+    """45,000 characters with no punctuation took up to 109 seconds: every word was read against the whole text before it."""
+    began = time.process_time()
+    text = 'fighting game ' + words * (45_000 // len(words))
+    R.is_fight(text), R.choice(text, {'roster': False, 'fighters': None, 'quote': 'fighting game'})
+    assert time.process_time() - began < 2                         # 0.1 on a 4 core container
+
+
+def test_a_not_that_stands_far_away_says_nothing_about_the_fighting_game():
+    assert not R.is_fight('no ' + 'very ' * 10 + 'fighting game with 8 fighters') and R.is_fight('no ' + 'very ' * 100 + 'fighting game with 8 fighters')
 
 
 def test_a_corrected_answer_cannot_drop_the_roster_to_get_through(monkeypatch):

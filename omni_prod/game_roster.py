@@ -11,6 +11,9 @@ The choosing screen itself is the kit's (game_free/roster.js). Tests: tests/test
 from __future__ import annotations
 
 import re
+from bisect import bisect_left, bisect_right
+from functools import lru_cache
+from itertools import islice
 from decimal import Decimal
 
 ROSTER_MIN, ROSTER_MAX = 8, 12
@@ -45,16 +48,16 @@ GENRES = {'fight': {'kinds': FIGHTER_KINDS, 'sets': SETS, 'describe': DESCRIBE}}
 # Two readers. The words below are the narrow gate: only a request that plainly asks for a fighting game passes (what follows costs many clips), and every other request never hears of a roster.
 # For one that passes, the model that writes the game reads the request too and answers "fighting_game" with the customer's own words as proof (`choice`). It can add what the words could not tell
 # (which of two numbers is the roster, that this is another game after all); it can never take away in silence what the customer wrote.
-_PLAIN_FIGHT = r"\bfighting[ -]?games?\b|\bstreet ?fighter\b|\bmortal ?[kc]ombat\b|\btekken\b|משחקי? (?:ה)?מכות|מורטל קומב[אט]|סטריט ?פייטר|لعبة قتال"
+_PLAIN_FIGHT = r"\bfighting[ -]?games?\b|\bstreet ?fighter\b|\bmortal ?[kc]ombat\b|\btekken\b|\b(?:2d|3d|versus|vs|arcade) fighters?\b(?! (?:jet|plane|pilot|aircraft|ship))|(?<!\w)טקן(?!\w)|משחקי? (?:ה)?מכות|מורטל קומב[אט]|סטריט ?פייטר|لعبة قتال"
 _BATTLES = r'משחקי? (?:ה)?(?:לחימה|קרבות|קרב)(?: (?:רחוב|מלא|אמיתי|אגדי))?(?!\w)'
 _FIGHT = re.compile(_PLAIN_FIGHT)
 _FIGHT_ALONE = re.compile(_BATTLES.replace('|קרב)', ')') + r'(?=\s*(?:$|[.,!?:;\n]))')
-_FIGHT_WITH = re.compile(_BATTLES)                  # "battle game": a fighting game only where fighters or a choice of a character are written too, and nothing else that battles stands between the two
+_FIGHT_WITH = re.compile(_BATTLES + r'|משחק(?: \w+)? של (?:קרבות|לחימה)(?!\w)')                  # "battle game": a fighting game only where fighters or a choice of a character are written too, and nothing else that battles stands between the two
 _PEOPLE = re.compile(r'לוחמ|דמו(?:ת|יות)|שחק[ןנ]|בחיר|לבחור|אחד על אחד')
-_ELSE = re.compile(r'טנק|חלל|חייז|מטוס|אוויר|ספינ|צולל|(?<!\w)ימי|מכונ|רכב|כלי טיס|קלפים|כלב|חתול|פוקימון|מפלצ|צבא|אסטרטג|רובוט|דינוזאור|חרקים')
+_ELSE = re.compile(r'טנק|חלל|חייז|מטוס|אוויר|ספינ|צולל|(?<!\w)ימי|מכונ|רכב|כלי טיס|קלפים|כלב|חתול|פוקימון|מפלצ|צבא|אסטרטג|רובוט|דינוזאור|חרקים|כדורי|שלג|מגדל|ריקוד')
 _WEAK = re.compile(r'קרב|מכות|לחימה')
 _DUEL = re.compile(r'אחד על אחד|אחד נגד אחד')
-_NOT = re.compile(r"(?<!\w)[ושכ]?(?:לא|אל|בלי|ללא|אין|אי אפשר|במקום)(?!\w)(?! רק(?!\w))|\b(?:no|not|never|without|instead of|don'?t|doesn'?t|cannot|can'?t)\b(?! (?:only|just)\b)|(?<!\w)(?:لا|ليس|بدون)(?!\w)")
+_NOT = re.compile(r"(?<!\w)(?<!למה )[ושכ]?(?:לא|אל|בלי|ללא|אין|אי אפשר|במקום)(?!\w)(?! רק(?!\w))|(?<!why )\b(?:no|not|never|without|instead of|don'?t|doesn'?t|cannot|can'?t)\b(?! (?:only|just)\b)|(?<!\w)(?:لا|ليس|بدون)(?!\w)")
 _WITHOUT_WITH = re.compile(r'(?:(?<!\w)(?:בלי|ללא)|\b(?:without|no))\s[^.,\n]*?(?:(?<!\w)ו?עם|\bwith)(?!\w)')
 _CLAUSE = re.compile(r"[.,!?;:\n]|(?<!\w)(?:אלא|אבל)(?!\w)|\bbut\b|(?<!\w)(?=ו?(?:אני|אנחנו) (?:רוצ|צריכ?|מבקש|מחפש))|\b(?=(?:and|so) (?:i|we) (?:want|need|would)\b)")          # "I have no experience and I want ..."
 _ONE = re.compile(r'(?:גיבור|גיבורה|לוחם|לוחמת) (?:אחד|אחת)(?! (?:על|נגד) )|\b(?:one|a single|only one) (?:hero|fighter)\b|(?:مقاتل|بطل) واحد')
@@ -62,6 +65,8 @@ _CHOOSE = re.compile(r'בחיר\w*|לבחור|בוחר\w*|\b(?:choos|choice|pick
 _SOMEBODY = r'(?:לוחמ|לוחם|דמות|דמוי|שחקן|שחקנ|גיבור|fighter|character|warrior|hero|player|مقاتل|شخصي|بطل)\w*'
 _CHOSEN_AFTER = re.compile(r'\s*$|\s+(?!(?:מספר|כמות|number|how many)\b)(?:(?!ו|and\b)\S+\s+){0,3}?[בהלמש]?' + _SOMEBODY)
 _CHOSEN_BEFORE = re.compile(_SOMEBODY + r'\s+(?:(?:שונים|שונות|different|to|that|you|i|we|can|שאפשר|שאני|יכול|שיהיה|אפשר)\s+){0,4}[למ]?$')
+
+REACH = 300                                          # characters: how far a "not", a choice or a "for each" may stand from the word it speaks of
 
 _UNITS = {'אחד': 1, 'אחת': 1, 'שני': 2, 'שתי': 2, 'שנים': 2, 'שניים': 2, 'שתים': 2, 'שתיים': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4, 'חמישה': 5, 'חמש': 5, 'שישה': 6, 'שש': 6,
           'שבעה': 7, 'שבע': 7, 'שמונה': 8, 'תשעה': 9, 'תשע': 9}
@@ -73,7 +78,7 @@ _NUMBERS = {**{w: n for w, n in _UNITS.items() if n > 1}, **{f'{w} {ten}': n + 1
             **{w: n for w, n in _EN_UNITS.items() if n > 1}, **{w: n for n, w in enumerate('ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(), 10)},
             **_EN_TENS, **{f'{t} {w}': n + m for t, n in _EN_TENS.items() for w, m in _EN_UNITS.items()}, 'dozen': 12, 'a hundred': 100, 'one hundred': 100}
 _WORDS = '|'.join(w.replace(' ', '[ -]') for w in sorted(_NUMBERS, key=len, reverse=True))
-_N = r'(?<![\w.])(?<!\d-)(\d{1,3}|' + _WORDS + r')(?![\w.]*\d)'
+_N = r'(?<![\w.])(\d{1,3}|' + _WORDS + r')(?![\w.]*\d)'
 _WHO = r'(?:fighters|characters|warriors|לוחמים|לוחמות|דמויות|مقاتلين)'
 _WHO_CHOSEN = r'(?:fighters|characters|warriors|heroes|players|לוחמים|לוחמות|דמויות|שחקנים|גיבורים|مقاتلين)'          # beside "to choose from" a player is a fighter; alone, "2 players" are people
 _COUNT = re.compile(_N + r'\s+(?:[a-z]+(?<!s)\s+)?' + _WHO + r'(?!\w)')
@@ -83,8 +88,12 @@ _TO_CHOOSE = (re.compile(_N + r'\s+(?:[a-z]+(?<!s)\s+)?' + _WHO_CHOSEN + r'\s+(?
               re.compile(r'(?:בחיר\w*|לבחור|בוחר\w*)\s+(?:\w+\s+){0,3}?(?:מתוך|מבין|בין|מ-?)\s*' + _N + r'(?:\s+' + _WHO_CHOSEN + r'(?!\w)|\s*(?:$|[.,!?;\n]))'))
 _AT_ONCE = re.compile(r'\b(?:each|every|per|team|at once|at a time|in a row|on (?:the )?screen|in the ring)\b|(?<!\w)(?:בכל|ברצף|בזירה|על המסך|בזה אחר זה)(?!\w)|קבוצ|בו[ -]זמנית')
 # What shows that another game is asked for, in the words the model quotes.
-_OTHER = re.compile(r'מרוצ|מירוצ|כדור|פאזל|חידו|יריות|יורים|פלטפורמ|אסטרטגי|קלפים|שחמט|טנק|חלל|מטוס|ספינ|דיג|חווה|בישול|טריוויה|מבוך'
-                    r'|\b(?:rac(?:e|es|ing)|puzzles?|football|soccer|basketball|tennis|golf|shoot\w*|platform\w*|strategy|cards?|chess|tanks?|space|planes?|jets?|ships?|farm\w*|cook\w*|quiz|trivia|maze)\b|سباق|كرة|ألغاز')
+_KIND = (r'(?:מרוצ|מירוצ|כדור|פאזל|חידו|יריות|יורים|פלטפורמ|אסטרטגי|קלפים|שחמט|טנק|חלל|מטוס|ספינ|דיג|חווה|בישול|טריוויה|מבוך|זיכרון|ריקוד)', r'(?:rac(?:e|ing)|puzzle|football|soccer|basketball|tennis|golf|'
+         r'shoot\w*|platform\w*|strategy|card|chess|tank|space|plane|jet|ship|farm\w*|cook\w*|quiz|trivia|maze|memory|danc(?:e|ing)|rhythm)', r'(?:سباق|كرة|ألغاز)')
+# The kind must be said of the GAME ("משחק מרוצים", "a trivia game"): an arena in space or a boss that throws fire balls is a part of a fighting game.
+_OTHER_GAME = re.compile(r'משחקי? (?:ה)?(?:(?:קרבות|קרב|לחימה|של) )?' + _KIND[0] + r'|\b' + _KIND[1] + r' (?:(?!fight)\w+ )?games?\b|(?<!fighting )\bgames? of ' + _KIND[1] + r'\b|لعبة ' + _KIND[2])
+# The words that ASK for a fighting game, and not only name one ("I like fighting games", "about Street Fighter").
+_ASKED = re.compile(r'משחק (?:ה)?(?:מכות|קרב|קרבות|לחימה|אגרוף)(?!\w)|\bfighting game\b|\b(?:2d|3d|versus|vs|arcade) fighter\b|(?:(?<!\w)(?:כמו|בסגנון)|\b(?:like|style of)) (?:ה)?(?:מורטל|סטריט|טקן|mortal|street|tekken)')
 _WANT = re.compile(r"(?<!\w)ו?(?:אני|אנחנו) (?:רוצ|צריכ?|מבקש|מחפש)|\b(?:want|need|would like|make|build)\b|(?<!\w)(?:أريد|بدي)(?!\w)")
 
 
@@ -94,13 +103,25 @@ def _plain(text: str | None) -> str:
     return re.sub(r' ?\n[ \n]*', '\n', t).strip()
 
 
+@lru_cache(maxsize=8)
+def _ends(t: str) -> tuple:
+    """Where the clauses of a request end and begin, found once for the whole text."""
+    found = [(m.start(), m.end()) for m in _CLAUSE.finditer(t)]
+    return [a for a, _b in found], [b for _a, b in found]
+
+
 def _start(t: str, at: int) -> int:
-    return max((m.end() for m in _CLAUSE.finditer(t, 0, at + 1) if m.end() <= at), default=0)
+    """Where the clause of this place begins, at most REACH characters back: a request can be a long text with no punctuation, and a word that far away says nothing about this one."""
+    begins = _ends(t)[1]
+    n = bisect_right(begins, at)
+    start = begins[n - 1] if n else 0
+    return start if at - start <= REACH else t.find(' ', at - REACH, at) + 1 or at
 
 
 def _end(t: str, at: int) -> int:
-    end = _CLAUSE.search(t, at)
-    return end.start() if end else len(t)
+    ends = _ends(t)[0]
+    n = bisect_left(ends, at)
+    return min(ends[n] if n < len(ends) else len(t), at + REACH)
 
 
 def _negated(t: str, at: int) -> bool:
@@ -121,14 +142,16 @@ def _value(word: str) -> int:
     return int(word) if word.isdigit() else _NUMBERS[word.replace('-', ' ')]
 
 
+@lru_cache(maxsize=8)
 def _chosen(t: str) -> list:
     """The places where the request speaks of choosing WHO to play: a choice of a level, of a difficulty or of how many players is about something else."""
     return [m for m in _CHOOSE.finditer(t) if _CHOSEN_AFTER.match(t[m.end():_end(t, m.end())]) or _CHOSEN_BEFORE.search(t[_start(t, m.start()):m.start()])]
 
 
+@lru_cache(maxsize=8)
 def _counts(t: str) -> list:
-    """The numbers written right beside fighters, without the ones of one match or one team: [(match, number)]."""
-    return [(m, _value(m[1])) for m in _COUNT.finditer(t) if not _refused(t, m.start()) and not _AT_ONCE.search(_clause(t, m.start()))]
+    """The numbers written right beside fighters, without the ones of one match or one team: [(match, number)]. The first 200 of a request: no request a person writes has more."""
+    return [(m, _value(m[1])) for m in islice(_COUNT.finditer(t), 200) if not _refused(t, m.start()) and not _AT_ONCE.search(_clause(t, m.start()))]
 
 
 def to_choose_from(text: str | None) -> int | None:
@@ -151,7 +174,7 @@ def fighters_asked(text: str | None) -> int | None:
 
 def _between_people(t: str, at: int) -> bool:
     """Whether the battles named just before `at` are between people: "battles with 8 fighters", not "tank battles with 8 characters". The words up to the first person decide."""
-    people = _PEOPLE.search(t, at)
+    people = _PEOPLE.search(t, at, at + 4 * REACH)
     return bool(people) and not _ELSE.search(t, at, people.start())
 
 
@@ -173,20 +196,26 @@ def is_fight(text: str | None) -> bool:
 def _quoted(t: str, quote: str) -> list:
     """Where the quote stands in the request, word for word: [(from, to)]; [] for words the customer never wrote, and for a few letters that prove nothing."""
     quote = quote.replace('\n', ' ')
-    return [(m.start(), m.end()) for m in re.finditer(re.escape(quote), t.replace('\n', ' '))] if len(quote) >= 5 else []
+    return [(m.start(), m.end()) for m in islice(re.finditer(re.escape(quote), t.replace('\n', ' ')), 50)] if len(quote) >= 5 else []
+
+
+@lru_cache(maxsize=8)
+def _first_asked(t: str) -> int:
+    """Where the request first asks for a fighting game: another game named after it (a bonus race, an arena from a card game) is a part of it, not what is asked for."""
+    named = (m.start() for m in islice(_FIGHT.finditer(t), 200) if _COUNT.search(t, _start(t, m.start()), _end(t, m.end())))      # "Mortal Kombat with 8 fighters"
+    return min([next((m.start() for m in _ASKED.finditer(t) if not _negated(t, m.start())), len(t)), next((x for x in named if not _negated(t, x)), len(t))])
 
 
 def _another_game(t: str, at: int, to: int, *, strict: bool) -> bool:
-    """Whether the quoted words, read with the whole of their clauses, show that no fighter is to be chosen: a "not" before the fighting game, or another kind of game asked for. Words of the
-    fighting game itself show nothing. `strict`: the customer wrote a number of fighters or a choice of one; then only a kind of game that is known here counts, and not merely "I want ..."."""
+    """Whether the quoted words, read with the whole of their clauses, show that no fighter is to be chosen: another kind of game is asked for, or a "not" stands before the fighting game. Other
+    words of the fighting game show nothing. `strict`: the customer wrote a number of fighters or a choice of one; then "I want ..." with no kind of game in it is not enough."""
     a, b = _start(t, at), _end(t, to)
-    said = [m.start() for m in _FIGHT.finditer(t, a, b)] + [m.start() for m in _WEAK.finditer(t, a, b)]
-    if any(not _negated(t, x) for x in said):
-        return False
+    if any(m.start() <= _first_asked(t) and not _negated(t, m.start()) for m in _OTHER_GAME.finditer(t, a, b)):
+        return True                                               # "a trivia game about Street Fighter": the name of a fighting game stands beside it
+    said = [m.start() for rx in (_FIGHT, _WEAK) for m in rx.finditer(t, a, b)]
     if said:
-        return True                                               # every mention of a fight in these words is a "not"
-    asked = list(_OTHER.finditer(t, a, b)) + ([] if strict else [m for rx in (_WANT, _ONE) for m in rx.finditer(t, a, b)])
-    return any(not _negated(t, m.start()) for m in asked)
+        return all(_negated(t, x) for x in said)                  # every mention of a fight in these words is a "not"
+    return not strict and any(not _negated(t, m.start()) for rx in (_WANT, _ONE) for m in rx.finditer(t, a, b))
 
 
 def choice(text: str | None, answer=None) -> dict:
