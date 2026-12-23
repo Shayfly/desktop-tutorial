@@ -5,7 +5,7 @@
  "reason": "one line indented under an else: the live log line of a model call is what it was unless a stage set its own",
  "pr": "claude/game-review-repair-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed and not reviewed under this name; the owner signs, Claude Code does not (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 014767d4 (2026-12-23)."
 }
