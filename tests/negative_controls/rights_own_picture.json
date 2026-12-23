@@ -1,0 +1,59 @@
+{
+ "pr": "rights-own-picture",
+ "sha256": [
+  "tests/test_rights_own_picture.py"
+ ],
+ "controls": [
+  {
+   "id": "ROP1",
+   "what": "the attached picture is a named work again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if own is None:\n        return None\n    nxt = ",
+     "new": "    if own is None or True:\n        return None\n    nxt = "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_picture_is_not_a_work"
+   ]
+  },
+  {
+   "id": "ROP2",
+   "what": "what follows the phrase is not judged and a name there passes",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if after and after[0] != '.' and not _follows_benignly(",
+     "new": "    if False and not _follows_benignly("
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_the_phrase_or_after_it_is_still_found"
+   ]
+  },
+  {
+   "id": "ROP3",
+   "what": "the text after the phrase is skipped with it",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "                    at = own  ",
+     "new": "                    pass  "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_the_phrase_or_after_it_is_still_found"
+   ]
+  }
+ ]
+}
