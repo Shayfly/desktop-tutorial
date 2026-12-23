@@ -1038,6 +1038,125 @@
    "expect_failed": [
     "test_a_person_in_a_clip_is_asked_as_a_cartoon_whatever_look_the_description_brings"
    ]
+  },
+  {
+   "id": "GV72",
+   "what": "the step never tells the build it is alive while a clip is awaited",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            tick()          # the build's progress window",
+     "new": "            pass          # the build's progress window"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_step_tells_the_build_it_is_alive_while_a_clip_is_awaited_and_with_every_clip_that_came_back"
+   ],
+   "expect_failed": [
+    "test_the_step_tells_the_build_it_is_alive_while_a_clip_is_awaited_and_with_every_clip_that_came_back"
+   ]
+  },
+  {
+   "id": "GV73",
+   "what": "the look the customer asked for is not in the clip request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    return '' if cartoon_only or look not in LOOKS else LOOKS[look]['keep']",
+     "new": "    return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_look_the_customer_asked_for_is_in_every_clip_request_and_without_one_the_text_is_as_before"
+   ],
+   "expect_failed": [
+    "test_the_look_the_customer_asked_for_is_in_every_clip_request_and_without_one_the_text_is_as_before"
+   ]
+  },
+  {
+   "id": "GV74",
+   "what": "a round with nothing left to ask is a VIDEO WARNING",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            rep['video']['nothing_to_ask'] = True",
+     "new": "            rep['video']['blocked'] = 'no clip to ask'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_second_round_with_nothing_left_to_ask_is_no_warning_and_keeps_what_the_build_has_spent"
+   ],
+   "expect_failed": [
+    "test_a_second_round_with_nothing_left_to_ask_is_no_warning_and_keeps_what_the_build_has_spent"
+   ]
+  },
+  {
+   "id": "GV75",
+   "what": "what the build has spent is dropped from the report of the next round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        rep['video']['build_spent_usd'] = before['build_spent_usd']",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_second_round_with_nothing_left_to_ask_is_no_warning_and_keeps_what_the_build_has_spent"
+   ],
+   "expect_failed": [
+    "test_a_second_round_with_nothing_left_to_ask_is_no_warning_and_keeps_what_the_build_has_spent"
+   ]
+  },
+  {
+   "id": "GV76",
+   "what": "the clips are kept only when all are back: a stop loses the ones already cut",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            for f in sorted(got, key=order.__getitem__):",
+     "new": "            for f in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_stop_in_the_middle_keeps_the_clips_already_cut_and_a_retry_asks_only_the_rest"
+   ],
+   "expect_failed": [
+    "test_a_stop_in_the_middle_keeps_the_clips_already_cut_and_a_retry_asks_only_the_rest"
+   ]
+  },
+  {
+   "id": "GV77",
+   "what": "the strip is searched at the slowest effort again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "STRIP_SEARCH_METHOD = 2 ",
+     "new": "STRIP_SEARCH_METHOD = 6 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_strip_is_searched_with_a_fast_encode_and_only_the_one_that_fits_is_encoded_slowly"
+   ],
+   "expect_failed": [
+    "test_the_strip_is_searched_with_a_fast_encode_and_only_the_one_that_fits_is_encoded_slowly"
+   ]
+  },
+  {
+   "id": "GV78",
+   "what": "the builder does not give the video step the build progress",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "held_chars=_photo_chars(state), progress=progress)",
+     "new": "held_chars=_photo_chars(state))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_the_builders_video_step_counts_the_customers_pictures_and_hands_over_the_build_progress"
+   ],
+   "expect_failed": [
+    "test_the_builders_video_step_counts_the_customers_pictures_and_hands_over_the_build_progress"
+   ]
   }
  ]
 }

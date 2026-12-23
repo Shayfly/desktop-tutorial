@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 import pytest
 from PIL import Image, ImageDraw
@@ -659,3 +660,112 @@ def test_the_ffmpeg_that_cut_the_clips_is_on_the_report_with_its_version(monkeyp
     GM.draw_videos('studio', art, looks={}, backgrounds=[])
     f = art.report['video']['ffmpeg']
     assert f['path'] and f['version'].startswith('ffmpeg version')
+
+
+# ---- the review of #905 at b297417e: B1, S1, S2, S3 -----------------------------------------------------------------------------------------
+class _Stop(BaseException):
+    """The owner's stop or a stale worker: a BaseException out of the progress call, as build_control raises it."""
+
+
+def test_the_step_tells_the_build_it_is_alive_while_a_clip_is_awaited_and_with_every_clip_that_came_back(monkeypatch):
+    from omni_prod.queueing import OWNER_BUILD_PROGRESS_WINDOW_SECONDS
+    assert GM.PROGRESS_EVERY_S * 2 < OWNER_BUILD_PROGRESS_WINDOW_SECONDS < GM.draw_videos.__kwdefaults__['budget_s']          # the budget (1,800 s) is longer than the window (900 s): the step must tick inside it
+    ticks = []
+    slow = FakeVideo()
+    real = slow.__call__
+
+    def waits(*a, **k):
+        time.sleep(0.25)
+        return real(*a, **k)
+    monkeypatch.setattr(GM, 'PROGRESS_EVERY_S', 0.05)
+    monkeypatch.setattr(GM, 'make_clip', waits)
+    art = art_of(*FULL, stages=2)
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'], parallel=1, progress=lambda: ticks.append(time.monotonic()))
+    clips = art.report['video']['clips']
+    assert clips >= 15 and len(ticks) > clips + 15, (clips, len(ticks))          # one per clip that came back, and more while a clip was awaited
+    assert max(b - a for a, b in zip(ticks, ticks[1:])) < 0.6
+
+
+def test_a_stop_in_the_middle_keeps_the_clips_already_cut_and_a_retry_asks_only_the_rest(monkeypatch):
+    art, p = art_of(*FULL, stages=0), use(monkeypatch, FakeVideo())
+    calls = {'n': 0}
+
+    def progress():
+        calls['n'] += 1
+        if len(art.motions.get('pilot', {})) >= 3:          # the owner's stop arrives once three strips are in the game
+            raise _Stop()
+    with pytest.raises(_Stop):
+        GM.draw_videos('studio', art, looks=LOOKS, backgrounds=[], parallel=1, progress=progress)
+    kept = {(r, m) for r, ms in art.motions.items() for m in ms}
+    assert len(kept) >= 3 and all(art.files[v['path']][0] for ms in art.motions.values() for v in ms.values())          # cut and kept, not lost with the step
+    asked = len(p.calls)
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=[], parallel=1)
+    again = [c['role'] for c in p.calls[asked:]]
+    assert not any(c.split('-')[0] + '|' + c.split('-', 1)[1] in {r + '|' + m for r, m in kept} for c in again if '-' in c)          # what was cut is not asked again
+
+
+def test_the_look_the_customer_asked_for_is_in_every_clip_request_and_without_one_the_text_is_as_before(monkeypatch):
+    from omni_prod.game_look import LOOKS as LOOK_TEXTS
+    art, p = art_of(('pilot', 'hero'), ('bat', 'enemy'), stages=1), use(monkeypatch, FakeVideo())
+    art.look = 'arcade-90s'
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves'])
+    assert p.calls and all(LOOK_TEXTS['arcade-90s']['keep'] in c['prompt'] for c in p.calls)          # characters and the background
+    art2, p2 = art_of(('pilot', 'hero'), ('bat', 'enemy'), stages=1), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art2, looks=LOOKS, backgrounds=['a flag waves'])
+    assert p2.calls and not any(t['keep'] in c['prompt'] for t in LOOK_TEXTS.values() for c in p2.calls)
+    assert sorted(c['prompt'] for c in p2.calls) == sorted(c['prompt'].replace(' ' + LOOK_TEXTS['arcade-90s']['keep'], '') for c in p.calls)          # with no look: exactly the text of today
+
+
+def test_a_second_round_with_nothing_left_to_ask_is_no_warning_and_keeps_what_the_build_has_spent(monkeypatch):
+    from omni_prod.game_free import builder as B
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=[])
+    assert p.calls
+    art.report['video']['build_spent_usd'] = '10.92'
+    asked = len(p.calls)
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=[])                # a repair round: every clip of the plan is decided
+    video = art.report['video']
+    assert len(p.calls) == asked and 'blocked' not in video and video['nothing_to_ask'] is True
+    assert video['build_spent_usd'] == '10.92' and Decimal(video['quoted_usd']) > 0 and video['clips'] == asked
+    assert 'VIDEO WARNING' not in (B._art_warning(art) or '')
+
+
+def test_the_builders_video_step_counts_the_customers_pictures_and_hands_over_the_build_progress(monkeypatch):
+    from omni_prod.game_free import builder as B
+    from types import SimpleNamespace
+    seen = {}
+    monkeypatch.setattr(B.GM, 'draw_videos', lambda *a, **k: seen.update(k))
+    art = art_of(('pilot', 'hero'), stages=0)
+    photo = io.BytesIO()
+    Image.new('RGB', (900, 900), (120, 90, 60)).save(photo, format='JPEG')
+    state = SimpleNamespace(art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], request='a game', backgrounds=[], photos=((photo.getvalue(), 'image/jpeg', 'me'),))
+    ticks = []
+    B._ensure_videos(state, lambda: ticks.append(1))
+    assert seen['held_chars'] == B._photo_chars(state) > 1_000 and seen['progress'] is not None
+    seen['progress']()
+    assert ticks == [1]
+    assert B._progress_of(SimpleNamespace(on_progress=lambda: ticks.append(2))) is not None and B._progress_of(SimpleNamespace())() is None
+
+
+def test_the_room_kept_for_a_repair_round_is_taken_from_what_the_clips_may_use(monkeypatch):
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
+    held = GM.room_chars(art) - GM.REPAIR_PICTURES * -(-GM.MAX_SPRITE_CHARS_BYTES * 4 // 3) - GM.worst_case_chars(1, 0) + 1          # one character short of a walk strip plus the repair pictures
+    GM.draw_videos('studio', art, looks=LOOKS, backgrounds=[], held_chars=held)
+    assert not any('walk' in c['role'] for c in p.calls) and art.report['video']['not_asked']
+    art2, p2 = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art2, looks=LOOKS, backgrounds=[], held_chars=held - 2)
+    assert any('walk' in c['role'] for c in p2.calls)
+
+
+def test_the_strip_is_searched_with_a_fast_encode_and_only_the_one_that_fits_is_encoded_slowly(monkeypatch):
+    methods = []
+    real = Image.Image.save
+
+    def save(self, fp, format=None, **kw):
+        if format == 'WEBP':
+            methods.append(kw.get('method'))
+        return real(self, fp, format=format, **kw)
+    monkeypatch.setattr(Image.Image, 'save', save)
+    m = GM.make_motion(mp4_of(walking()), role='pilot', motion='walk', loop=True)
+    assert methods.count(6) == 1 and methods[-1] == 6 and set(methods[:-1]) == {GM.STRIP_SEARCH_METHOD} and m.frames > 1          # one slow encode (was one at every size and quality tried)
+    assert len(m.strip) <= GM.STRIP_MAX_BYTES
