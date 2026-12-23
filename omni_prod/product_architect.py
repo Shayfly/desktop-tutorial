@@ -250,7 +250,47 @@ def content_only_approved(prompt: str) -> bool:
     return all(t in block for t in _CONTENT_ONLY_PROMPT)
 
 
-def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None) -> tuple[InfrastructureRequirement, ...]:
+# What the customer said to build WITHOUT ("build without it" on sending mail, #753): their request still says "send a confirmation by mail", and read
+# again it brought the sending service back as a need nobody can remove. Only that channel's words go (a newsletter is mail); another channel stays.
+_DECLINED_CHANNEL = {'integration.email': re.compile(r"(?:newsletters?|ניוזלטרים|ניוזלטר|e-?mails?|אימיילים|אימייל|מיילים|מייל|דוא[\"\u05f4]ל|דואל|דואר אלקטרוני)", re.I),
+                     'integration.messaging': re.compile(r"(?:sms|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס)", re.I)}
+
+
+def _without_declined_channels(text: str | None, declined) -> str | None:
+    for key in declined:
+        if text and key in _DECLINED_CHANNEL:
+            text = _DECLINED_CHANNEL[key].sub(' ', text)
+    return text
+
+
+_MESSAGE_CHANNEL = re.compile(r"\bsms\b|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס|הודע(?:ת|ות)\s+טקסט|\btext messages?\b", re.I)
+# the product sends: a verb or a noun of sending, something that makes it happen by itself, or the customer as the one who gets it
+_SENDS = re.compile(r"(?<![\u05d0-\u05ea\w])[ושהלב]{0,2}(?:שליחת|שליחה|לשלוח|ישלח|תשלח|ישלחו|שולח|שולחת|שולחים|נשלח|נשלחת|נשלחות|יישלח|תישלח|יקבל|תקבל|יקבלו|מקבל|מקבלת|מקבלים|לקבל|קבלת|תזכורת|תזכורות|"
+                    r"התראה|התראות|אישור|לעדכן|יעדכן|עדכון|עדכונים|להודיע|להתריע|להזכיר|הודעה|הודעת|לקוח|לקוחות|להעביר|תעביר|תעבירו|יועבר|יועברו|יגיע|יגיעו|תודיע|תודיעו|לי|אליי|אלי|מעביר|מעבירה|מעבירים)(?![\u05d0-\u05ea\w])|"
+                    r"(?<![\u05d0-\u05ea\w])(?:על\s+כל|אחרי|לפני|לאחר|בכל(?!\s+(?:ה?עמוד|ה?דף|ה?מסך|ה?דפים))|כל\s+פעם|כאשר|אוטומטי|אוטומטית|אוטומטיות)(?![\u05d0-\u05ea\w])|"
+                    r"\b(?:send|sends|sending|sent|receive|receives|get|gets|notify|notifies|reminders?|notifications?|confirmations?|alerts?|messages?|every|each|when|whenever|after|before|automatic|automatically|"
+                    r"customers?|clients?|orders|details|forward(?:s|ed)?|arrives?|me)\b", re.I)
+# the visitor writes to the business: these words go before the reading above
+_VISITOR_WRITES = re.compile(r"(?<![\u05d0-\u05ea\w])(?:שלחו|כתבו|שלח|כתוב|תשלחו|תכתבו|דברו|פנו)\s+(?:לנו|אלינו|איתנו|לי|אליי)(?:\s+(?:הודעה|הודעת))?|\b(?:send|text|message|contact|write\s+to|reach|talk\s+to|chat\s+with)\s+us\b(?:\s+a\s+message)?|"
+                             r"\bget\s+in\s+touch\b|(?<![\u05d0-\u05ea\w])(?:צור|צרו|יצירת|ליצור)\s+קשר", re.I)
+# a way to reach the business. Nothing is sent by the product
+# ("דרך", "via" or a phone somewhere in the sentence is not enough: "the leads reach me through WhatsApp" and "booking confirmed by SMS" are sent)
+_A_CONTACT = re.compile(r"\d{2,4}[-\s]?\d{6,7}|(?<![\u05d0-\u05ea\w])[ובה]{0,2}(?:שיתוף|שתפו|לשתף|אייקון|אייקונים|לחצן|כפתור|סמל|צף|פוטר|לפנות|זמינים|אינסטגרם|פייסבוק)(?![\u05d0-\u05ea\w])|"
+                        r"^\s*(?:טלפון|phone)\s*[,:]|^\s*(?:הזמנה|הזמנות|הזמנת\s+(?:תור|תורים|מקום|שולחן)|קביעת\s+(?:תור|תורים)|order|booking|book)\s+(?:דרך\s+|via\s+|on\s+|ב)(?:וואטסאפ|ווטסאפ|whatsapp)|(?<![\u05d0-\u05ea\w])וטלפון(?![\u05d0-\u05ea\w])|"
+                        r"\b(?:icon|button|footer|share|sharing|chat|instagram|facebook)\b", re.I)
+
+
+def still_sends_messages(text: str | None, declined) -> bool:
+    """They gave up mail, and the request also speaks of WhatsApp or text messages: without the mail words nothing else says "send", so it would be built
+    without that too and never said (the third review of #753). Any mention of the channel is asked about, except a sentence that is only a way to reach
+    the business: one more question is better than a message that silently disappears."""
+    if 'integration.email' not in declined or 'integration.messaging' in declined or not text:
+        return False
+    return any(_MESSAGE_CHANNEL.search(s) and (_SENDS.search(_VISITOR_WRITES.sub(' ', s)) or not (_VISITOR_WRITES.search(s) or _A_CONTACT.search(s)))
+               for s in re.split(r'[.;!?\n]', strip_whatsapp_links(text)))
+
+
+def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None, declined=()) -> tuple[InfrastructureRequirement, ...]:
     """Infrastructure the product needs, in the canonical managed-profile order.
 
     Persistence and sessions are always needed (every contract has data and the
@@ -268,7 +308,8 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
         "scheduled_http": wants(_SCHEDULE_TERMS),
-        "outbound": _requires_outbound_delivery(prompt, lined) or bool({"email", "webhook"} & integration_keys),
+        "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
+                     or still_sends_messages(prompt, declined) or bool({"email", "webhook"} & integration_keys)),
     }
     embedded = {r.kind: r for r in SELF_CONTAINED_WEB_V1.requirements}
     out = []
@@ -452,8 +493,9 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
-        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, clean)
-        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined)
+        pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
+        declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
+        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined, declined=declined)
         # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
         # canvas_game_v1 is one page and its progress stays on the device). Its words "נשמרת במכשיר" are no storing cue: read as one they made
         # that platform decision STALE, the contract asked "האם האתר שומר מידע?" -- a question for which a game has no card, no field
@@ -475,10 +517,10 @@ class ProductArchitect:
         # Fully content-only sites need neither user nor admin sessions.
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
-                                               semantic_decisions, clean)
+                                               semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
-            no_login=(no_login_early and not operator_login_required), lined=lined)
+            no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
