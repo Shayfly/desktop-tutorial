@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_art_40.json",
+ "deleted_sha256": "a4f5f8bc5ebe7ae492b6de5515ceb7ccd46633007f4c991123a38341a3d055c5",
+ "reason": "F14 gains a second mutation and target (the form-word case): the lines of its entry are rewritten, no test lost",
+ "pr": "920",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

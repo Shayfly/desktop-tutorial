@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "9cde9f4745f75737bce9fc8af9a845c740597b46ac520baff452ced235285161",
+ "reason": "the condition of the discard in item_exclusions gains 'and not _made_of_another_material(...)' (a form word like kebab no longer lifts the ban when the title says fish or plants)",
+ "pr": "920",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
