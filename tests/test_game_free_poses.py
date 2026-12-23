@@ -163,8 +163,8 @@ def test_poses_never_push_out_the_enemies_and_items_the_floor_is_kept():
 def test_the_cap_of_forty_still_stops_the_forty_first_picture_with_poses_inside_it():
     others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(FILL + 1)]
     t, art, asked = drawn(sprites=[HERO] + poses(*GA.POSE_SUFFIXES) + others)
-    assert len(t.calls) == GA.MAX_IMAGES and f'thing-{FILL}' not in art.sprites
-    assert any('over the cap' in r['reason'] for r in art.report['failed'])
+    assert len(t.calls) == GA.MAX_IMAGES and f'thing-{FILL}' in art.sprites          # the characters are asked first (PLAN_ORDER): what does not fit is a pose
+    assert any('over the cap' in r['reason'] and r['role'].startswith('pilot-') for r in art.report['failed'])
 
 
 # ---- the model is told about the series only when this build draws art ------------------------------------------------------------------------------
@@ -234,7 +234,7 @@ def test_when_one_picture_of_the_walk_fails_the_whole_walk_is_drawn_in_code_and_
     assert not any(i['role'] == 'pilot-walk-a' for i in art.report['images']) and not any('walk-a' in p for p in art.files)
     rows = {r['role']: r for r in art.report['roles']}
     assert rows['pilot-walk-a']['source'] == 'fallback'
-    assert len([c for c in t.calls if 'pose walk' in text(c)]) == 2                                   # both were paid for; they still count against the cap
+    assert len([c for c in t.calls if 'pose walk' in text(c)]) == 3                                   # walk-a, walk-b and walk-b once more: all three were paid for and count against the cap
 
 
 # ---- the reviewer's fixes (2026-12-21) ----------------------------------------------------------------------------------------------------------------
@@ -300,7 +300,7 @@ def test_a_pose_refused_before_any_request_holds_no_slot():
 
 def test_a_hero_added_after_the_poses_were_paid_is_under_the_ordinary_cap_with_no_floor():
     """The reviewer's case D, locked as it is: round 1 draws pilot and its poses (walk-b fails after it left, so walk-a goes with it); round 2 adds a second hero and ten enemies.
-    The poses stay paid and no pose is asked again; the hero and the enemies are under the cap of 40: 29 of the 30 enemies fit, not 30 (round 1 spent 10: 5 backgrounds, the hero and 4 poses). The promise of the floor is for a game with one hero."""
+    The poses stay paid and no pose is asked again; the hero and the enemies are under the cap of 40: 28 of the 30 enemies fit, not 30 (round 1 spent 11: 5 backgrounds, the hero, 4 poses and walk-b asked once more). The promise of the floor is for a game with one hero."""
     t = PoseTransport(fail_pose='pose walk-b')
     p = provider(t)
     art = art_for(p)
@@ -308,7 +308,7 @@ def test_a_hero_added_after_the_poses_were_paid_is_under_the_ordinary_cap_with_n
     others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(FILL)]
     GA.draw_sprites(p, art, build_id='b1', sprites=[HERO, {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}] + others, reference='off')
     assert len(t.calls) == GA.MAX_IMAGES and 'copilot' in art.sprites
-    assert sum(1 for i in range(FILL) if f'thing-{i}' in art.sprites) == FILL - 1
+    assert sum(1 for i in range(FILL) if f'thing-{i}' in art.sprites) == FILL - 2
     assert any('over the cap of 40' in r['reason'] for r in art.report['failed'])
 
 
@@ -422,7 +422,7 @@ def test_the_builder_knows_the_heroes_a_build_already_decided_for_the_poses_of_a
 
 def test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_next_round():
     """Round 1 asks walk-a, walk-b (its request fails after it left, so walk-a is dropped with it) and action: three slots of the 40 are spent, one picture is left. Round 2 names
-    two more poses: only one fits (the fourth of four), the other is refused before any request: four pose requests in all, never five."""
+    two more poses: only one fits (the fourth of four), the other is refused before any request: four poses in all (five requests: walk-b is asked once more), never a fifth pose."""
     t = PoseTransport(fail_pose='pose walk-b')
     p = provider(t)
     art = art_for(p)
@@ -430,7 +430,7 @@ def test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_n
     assert 'pilot-walk-a' not in art.sprites and 'pilot-action' in art.sprites               # walk-a landed, then went with its walk
     GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses('jump') + poses('jump', base='other'), reference='off')
     assert 'pilot-jump' in art.sprites and 'other-jump' not in art.sprites and 'room for' in reasons(art)['other-jump']
-    assert len([c for c in t.calls if 'only the pose changes' in text(c)]) == 4
+    assert len([c for c in t.calls if 'only the pose changes' in text(c)]) == 5
 
 
 def test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing():

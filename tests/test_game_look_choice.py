@@ -240,7 +240,7 @@ def drawn(monkeypatch, request, photos=()):
     from omni_prod import image_prompt as IP
     transport, gateway, real = FA.Transport(), Gateway(), IP.gateway_translator
     with contextlib.ExitStack() as stack:
-        stack.enter_context(mock.patch.object(IP, 'gateway_translator', lambda _g, *a: real(gateway, *a)))
+        stack.enter_context(mock.patch.object(IP, 'gateway_translator', lambda _g, *a, **k: real(gateway, *a, **k)))
         plan = FA.worker_engine(monkeypatch, dict(FA.GAME, prompt=request, user_id=FA.OWNER), {**ON}, image_provider=FA.provider(transport), photos=photos)[1]['art_plan']
     art = GA.run_plan(plan, build_id='b1', description=GA.art_description(request))
     GA.draw_sprites(plan.provider, art, build_id='b1', sprites=[{'role': 'enemy1', 'kind': 'enemy', 'look': 'a masked fighter'}])

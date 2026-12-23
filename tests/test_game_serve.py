@@ -134,6 +134,22 @@ class TheServedGameKeepsItsPictureTypes(unittest.TestCase):
         report, _ = self.smoke(files)
         self.assertTrue(report.passed, [f.message for f in report.failures])
 
+    def test_a_game_with_more_than_fifty_pictures_keeps_every_background(self):
+        """The owner's game of 2026-12-23: 'references assets/148ai-stage-4.webp but assets/148ai-stage-4.webp is not in the work directory'. The file was there; the smoke
+        listed only the first 50 names. A background that really is missing is still refused, and so is a bad file whose name comes after the 50th."""
+        stages = [f'assets/148ai-stage-{n}.webp' for n in range(1, 6)]
+        many = {f'assets/148ai-motion-role{n:02d}-walk.webp': WEBP for n in range(60)}
+        full = _page_with(_free_repo({**many, **{s: WEBP for s in stages}}), *stages)
+        report, _ = self.smoke(full)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        missing = {k: v for k, v in full.items() if k != stages[3]}
+        report, _ = self.smoke(missing)
+        self.assertFalse(report.passed)
+        self.assertIn('assets/148ai-stage-4.webp is not in the work directory', report.failures[0].message)
+        report, _ = self.smoke({**full, stages[4]: 'not a picture'})
+        self.assertFalse(report.passed)
+        self.assertIn('assets/148ai-stage-5.webp is not a image/webp file', report.failures[0].message)
+
     def test_the_smoke_still_refuses_a_wrong_content_type(self):
         # The gate is right and stays as it is: an app that serves the picture as octet-stream is a real defect, not a fixture to wave through.
         files = _page_with(_free_repo({STAGE: WEBP}), STAGE)
