@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "702d02230c9fb903b19366ae5d5e6741b2c437a5c3c2cbca50d7a790a7037ddf",
+ "reason": "the requests, the continuation and the output fit read the budget through _call_policy, which can only lower it while a tool stage calls; without a stage it is the same budget",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author"
+}

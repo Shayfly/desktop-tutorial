@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_core.py",
+ "deleted_sha256": "8bedf3209bc2dad63cb6b20a166ca2e07478fd6963375d5ec9b32e32d1bba2c3",
+ "reason": "keep_draft also takes a finished repository and says whether something was kept; the patch path is the same code, moved under a condition",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author"
+}

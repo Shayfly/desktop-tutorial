@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/codegen_tools.json",
+ "deleted_sha256": "80c8117026a42299aa0bdd1e66a2c13926be57d568919bfd3f4d530f2ebaca40",
+ "reason": "CT40 names the line as it is now written; the list continues after the last control",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/design/codegen-tools.md",
+ "deleted_sha256": "29f05756b906ced6d8a1448b270d4c91dc06f3b0ba9c5c9901874a9bdeebbeb9",
+ "reason": "the text said a plan-driven build gets no tools and that one step could pass the 3 USD limit; neither is true after this change, so both passages are rewritten",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author"
+}

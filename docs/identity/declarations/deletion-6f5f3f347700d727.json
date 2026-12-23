@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_codegen_tools.py",
+ "deleted_sha256": "e9c7919993a238813f5c834cc8559af7448541217409d9cce067098f86c34789",
+ "reason": "the test that a plan-driven build gets no tools is removed with the rule it tested, and its argument in the helper; the opposite is now tested on the real worker in tests/test_plan_drives_build_pg.py",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author"
+}

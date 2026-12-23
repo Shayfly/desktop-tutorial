@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/recorder.py",
+ "deleted_sha256": "2dc30c616f485a71e01af3f9c2b7fde7dbcbabe8055c9f2ccdf4ff850ab6dad0",
+ "reason": "the run is wrapped, so that a check that ends in an exception is written down and raised again; and such a row is not counted as a repair round after a restart",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: not signed by the author"
+}

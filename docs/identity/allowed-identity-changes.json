@@ -1360,6 +1360,34 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-19",
     "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. The upgrade: the prompts now state what the gates check. A separate reviewer agent recomputed both digests and the ten changed paths."
+  },
+  {
+    "id": "plan-and-writer-tools-source-only",
+    "kind": "source_only",
+    "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/agent_os/recorder.py",
+      "omni_prod/autonomous_core.py",
+      "omni_prod/codegen_tools.py",
+      "omni_prod/routed_gateway.py",
+      "omni_prod/worker_tasks.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/agent_os/recorder.py": "e4cdab7e58446f4e469d0ca04738c79c7c308b29527d39ded2728f5f51025d15",
+      "omni_prod/autonomous_core.py": "c4073201cdc2762c0fef21737ba0243c13d4fafe15b2767268abe97ea91f46f1",
+      "omni_prod/codegen_tools.py": "8f5bd72fe87702fbce0cb31715554b5b5e2af7d5628c512116ea1860ccb114b4",
+      "omni_prod/routed_gateway.py": "749284e685b4aefdf589fa6bf1f20eabf361cb48056421a8d44a28821e40bd9d",
+      "omni_prod/worker_tasks.py": "bb3f310e5bfa228d060d9accc07ca23d146c3fa2701dd86920d29ee70627c7e0"
+    },
+    "reason": "OMNI_PLAN_DRIVEN=owner with OMNI_CODEGEN_TOOLS=owner (both off by default): a build the plan drives may use the code writer's tools. The router holds every request of the tool stage to the stage's money limit, the checkpoint keeps the best version that was run, and a check that ended without an answer is recorded. The flag-off digest does not move.",
+    "author": "claude",
+    "reviewer": "pending",
+    "reviewed_at": "2026-12-23",
+    "signature_note": "not signed: prepared by Claude Code for the owner's signature"
   }
  ]
 }
