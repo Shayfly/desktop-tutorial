@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_picture_returns.py",
+ "deleted_sha256": "0c91cc77012f28938d58364bbf87a547f57790f526a5187adabe4c808b0a2248",
+ "reason": "The owner approved turning the reviewer's returns on for his account (2026-12-23), so the test that write-env.sh does not name OMNI_GAME_PLAYTEST_RETURNS no longer holds. The check that deploy-worker.yml does not set it stays, under the name test_only_the_worker_host_turns_it_on; the value in write-env.sh is held by a new test and controls NC31 to NC33 in tests/test_game_worker_host.py.",
+ "pr": "935",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waits for a separate review"
+}
