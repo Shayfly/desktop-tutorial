@@ -214,12 +214,19 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
         # ADWv1 G3: the customer-approved criteria are the test basis of a
         # plan-governed build. Each must be in the spec AND covered by a
         # passing behavioural step; not run is not a pass.
-        ids = list(approved.get('ids') or [])
-        spec_ids = {getattr(a, 'id', None) for a in acceptance}
-        covered = set(beh.get('covered_acceptance_ids') or [])
-        not_in_spec = [i for i in ids if i not in spec_ids]
+        from .planning.contracts import judged_outside_http
+        outside = {f"APPROVED-{a.get('id')}": (judged_outside_http(a)[1], f"APPROVED-{a.get('covers')}")
+                   for a in approved.get('criteria') or [] if judged_outside_http(a)[0]}      # judged after the visual rows, below
+        bound = list(approved.get('ids') or [])
+        ids = [i for i in bound if i not in outside]
+        held = {getattr(a, 'id', None) for a in (*acceptance, *(getattr(spec, 'requirements', ()) or ()))}
+        # the build's own evidence keeps the steps, not the runner's list of covered ids (behavior_acceptance.last_report)
+        covered = set(beh.get('covered_acceptance_ids') or []) | {
+            str(i) for c in beh.get('checks') or [] if isinstance(c, dict) and c.get('passed') is True
+            for i in c.get('acceptance_ids') or []}
+        not_in_spec = [i for i in bound if outside.get(i, (None, i))[1] not in held]
         missing = [i for i in ids if i not in covered]
-        if not ids:
+        if not bound:
             ap_status, ap_detail = FAIL, 'no approved acceptance criteria were bound'
         elif not_in_spec:
             ap_status, ap_detail = FAIL, 'approved criteria missing from the spec: ' + ','.join(not_in_spec)
@@ -281,6 +288,17 @@ def build_report(*, build_id: str, artifact_sha256: str, result, evidence: dict,
         found = [f"{f.get('kind')}" for f in (last.get('findings') or [])]
         add(Check('visual', 'rtl_verification', rstat, rtl['mode'] == 'block', 'platform:rtl_verify', True, 'medium',
                   (', '.join(sorted(set(found))) or str(last.get('reason') or last.get('status') or 'did not run'))[:300]))
+
+    if approved is not None and outside:
+        # Never required: a row that blocks blocks by itself, and a criterion nothing measures is said, not failed.
+        rows = {c.check: c.status for c in r.checks}
+        judged = {i: (rows.get(row, NOT_RUN) if row else NOT_RUN, row) for i, (row, _) in outside.items()}
+        judged = {i: (NOT_RUN if st == NA else st, row) for i, (st, row) in judged.items()}
+        found = {st for st, _ in judged.values()}
+        add(Check('acceptance', 'approved_criteria_outside_http', FAIL if FAIL in found else PASS if found == {PASS} else NOT_RUN,
+                  False, 'platform:release_policy', True, 'medium', '; '.join(
+                      f'{i}: {row} {st}' if row else f'{i}: not checked, no check of the platform measures it'
+                      for i, (st, row) in judged.items())[:300]))
 
     add(Check('quality', 'quality_score', PASS if quality.passed else FAIL, True, 'platform:quality_gate', True,
               'medium', f'score {getattr(quality, "score", "?")}/{getattr(quality, "minimum_score", "?")}'))

@@ -3487,20 +3487,29 @@ def v28_build_plan(project_id: str, build_id: str, request: Request) -> dict:
                            (build_id, key)).fetchone()
         if job is None:
             raise HTTPException(404, detail={'error': 'build_not_found'})
-        rows = conn.execute("SELECT t.evidence ->> 'plan_task', t.agent_key, t.state, t.started_at, t.finished_at "
+        rows = conn.execute("SELECT t.evidence ->> 'plan_task', t.agent_key, t.state, t.started_at, t.finished_at, t.evidence, "
+                            "t.id, t.verified_by_task, t.cost_usd "
                             "FROM agent_tasks t JOIN agent_runs r ON r.id = t.run_id WHERE r.subject_kind = 'build' "
                             "AND r.subject_id = %s AND r.outcome IS DISTINCT FROM 'superseded' ORDER BY t.created_at",
                             (build_id,)).fetchall()
     binding = job[0] if isinstance(job[0], dict) else None
     states = {r[0]: {'agent': r[1], 'state': r[2], 'started_at': r[3].isoformat() if r[3] else None,
-                     'finished_at': r[4].isoformat() if r[4] else None} for r in rows if r[0]}
+                     'finished_at': r[4].isoformat() if r[4] else None} for r in rows if r[0] and 'again_after' not in r[5]}
+    # a build its plan drove (OMNI_PLAN_DRIVEN=owner): per task what it was given and made and what verified it; else nothing
+    from .agent_os.recorder import task_report
+    proof: dict[str, list] = {}
+    if any('verification' in r[5] for r in rows):
+        for line in task_report([dict(zip(('agent_key', 'state', 'evidence', 'id', 'verified_by_task', 'cost_usd'),
+                                          (r[1], r[2], *r[5:]))) for r in rows]):
+            proof.setdefault(line['task'], []).append(line)
     tasks = []
     for t in (binding or {}).get('graph', {}).get('tasks', []):
         live = states.get(t['task_id'], {})
         tasks.append({'task_id': t['task_id'], 'task_type': t['task_type'], 'department': t['department'],
                       'agent': t['responsible_agent'], 'dependencies': t['dependencies'], 'stage': t['stage'],
                       'state': live.get('state', 'NOT_RECORDED'), 'started_at': live.get('started_at'),
-                      'finished_at': live.get('finished_at')})
+                      'finished_at': live.get('finished_at'),
+                      **({'evidence': proof[t['task_id']]} if t['task_id'] in proof else {})})
     return {'build_id': build_id, 'build_status': job[1], 'plan_id': (binding or {}).get('plan_id'),
             'bound': binding is not None, 'tasks': tasks}
 
