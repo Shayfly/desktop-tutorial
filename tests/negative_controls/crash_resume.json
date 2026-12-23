@@ -1642,8 +1642,8 @@
    "mutations": [
     {
      "file": "omni_prod/autonomous_core.py",
-     "old": "                if now.passed or not all(",
-     "new": "                if True or not all("
+     "old": "                if now.passed or (changed and not all(",
+     "new": "                if True or (changed and not all("
     }
    ],
    "targets": [
