@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/art.py",
+ "deleted_sha256": "57c2dbcd1a47cec8425bd5ea9b8aa735de55369a141bc1dce11f752846834000",
+ "reason": "Lines rewritten: ProviderImageSource gains reuse_stored, off unless a game continues.",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: signed only after a separate reviewer has checked it"
+}

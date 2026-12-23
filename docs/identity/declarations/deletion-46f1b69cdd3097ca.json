@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/builder.py",
+ "deleted_sha256": "ec6a75eb4ef8a9c23bba10c93cea5e24a61f601972b5aba807faee2940e4fd56",
+ "reason": "Lines rewritten: a repair keeps the stored theme when there is one and else the theme it was given; restore() is added.",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: signed only after a separate reviewer has checked it"
+}

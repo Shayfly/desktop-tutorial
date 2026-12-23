@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_crash_resume_pg.py",
+ "deleted_sha256": "1dcd4280299e034848039ed2c99f0a17211c9601e6e59b05ffa5562ab9255e9c",
+ "reason": "Lines rewritten to pass the harness's new optional arguments; no assertion is removed.",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: signed only after a separate reviewer has checked it"
+}

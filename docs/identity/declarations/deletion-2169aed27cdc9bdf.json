@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "94ce83ef13cdba916978b58a366d041db133fd210f48f7a487b3e251a74ae270",
+ "reason": "The mutated text follows the product lines this change rewrites. The same control ids, targets and expected failures; every one was run again and is caught.",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: signed only after a separate reviewer has checked it"
+}
