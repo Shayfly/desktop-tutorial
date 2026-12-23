@@ -788,8 +788,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         label = {'role': key, 'motion': extra} if what == 'motion' else {'stage': key}
         bucket_fail = rep['motions_failed'] if what == 'motion' else rep['live_failed']
         if clip is not None:
-            if not getattr(clip, 'reused', False):
-                spent['total'] += Decimal(str(clip.quoted_usd))
+            spent['total'] += Decimal(str(clip.quoted_usd))          # a job comes back with its clip once (art.video_done): one that is `reused` was bought by a round that timed out and counted nothing
             rep['video']['clips'] += 1
         if outcome not in ('skipped', 'timeout'):
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))

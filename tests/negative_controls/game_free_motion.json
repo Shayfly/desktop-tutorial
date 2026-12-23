@@ -1208,6 +1208,23 @@
    "expect_failed": [
     "test_the_generate_and_repair_rounds_hand_the_video_step_the_builds_progress"
    ]
+  },
+  {
+   "id": "GV82",
+   "what": "a clip bought by a round that timed out is left out of the money of the report",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            spent['total'] += Decimal(str(clip.quoted_usd))",
+     "new": "            if not getattr(clip, 'reused', False):\n                spent['total'] += Decimal(str(clip.quoted_usd))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_clip_that_never_comes_back_does_not_take_the_build_with_it"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_never_comes_back_does_not_take_the_build_with_it"
+   ]
   }
  ]
 }

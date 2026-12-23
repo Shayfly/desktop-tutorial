@@ -417,6 +417,14 @@ def test_a_clip_that_never_comes_back_does_not_take_the_build_with_it(monkeypatc
     late = [f for f in art.report['motions_failed'] if f['motion'] == 'hit']
     assert len(late) == 1 and 'not back within' in late[0]['reason'] and late[0]['asked'] is True
 
+    def landed(studio, **kw):          # the next round: the provider hands back the clip the first round paid for
+        got = original(studio, **kw)
+        got.reused = True
+        return got
+    use(monkeypatch, landed)
+    GM.draw_videos('studio', art, looks={}, backgrounds=[])
+    assert 'hit' in art.motions['pilot'] and art.report['video']['clips'] == 7 and Decimal(art.report['video']['quoted_usd']) == Decimal('0.4') * 7          # counted in the money, once
+
 
 def test_a_step_that_raises_leaves_the_build_going_and_what_came_back(monkeypatch):
     from omni_prod.game_free import builder as B
