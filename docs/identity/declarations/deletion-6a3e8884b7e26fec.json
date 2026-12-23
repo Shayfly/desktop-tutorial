@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "479a76a262cb2fdec1108235912dab02683eb617f117a082837c1ec1d62b1856",
+ "reason": "Joint with PR #938. A clip is judged by its longest clean run of at least the minimum frames instead of being rejected for one bad frame after the first clean one; draw_videos gains the optional argument collect_only, None for every other caller, with which only clips already paid for are waited for and none is bought.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: awaiting review"
+}

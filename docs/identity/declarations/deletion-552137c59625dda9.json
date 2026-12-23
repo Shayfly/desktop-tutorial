@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/game_free_poses.json",
  "deleted_sha256": "737db166c79ae98e44bbe5ad43e03bf3774f7b3696068842d56a72e863dfeb20",
- "reason": "The last control line gained a comma when the browser control of the photo hero's missing pose was added after it; no control was removed.",
+ "reason": "The last control line gained a comma when the browser control of the photo hero was added after it; no control was removed.",
  "pr": "939",
  "author": "claude",
  "reviewer": "pending",

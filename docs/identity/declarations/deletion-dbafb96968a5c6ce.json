@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/worker_tasks.py",
  "deleted_sha256": "f346de1dfdd5490d51e6bfad9e47fb811e3e7457621673716c07e0724845b54e",
- "reason": "The build's translator now asks for the game's token room.",
+ "reason": "The build's translator now asks for the game's token room and takes a refused model policy up.",
  "pr": "939",
  "author": "claude",
  "reviewer": "pending",
