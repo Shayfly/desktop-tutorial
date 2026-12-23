@@ -37,6 +37,35 @@ PROBES: dict[str, dict] = {
                                  'reads_source': 'a hard-coded key is in source files, never in the served page'},
 }
 
+# ---- the owner's checks of skills that were guidance only (omni_prod/skill_checks.py; OMNI_SKILL_CHECKS, off by default) ----
+# A table of its own: PROBES is what every build is judged by, and with the flag off nothing below runs.
+#   same_as_gate  the gate that runs the same scan: a finding it reports or repairs is not reported a second time here.
+#   repairs  True: in mode `repair` a finding blocks the round and goes to the repair. False: report-only, and `why` says why.
+_SCREEN_SCAN = 'the scan of the scripts and the server (app_states) reads source: a state that is not on the screen now is only in code'
+SKILL_CHECK_PROBES: dict[str, dict] = {
+    '_message_never_returns': {'skill': 'skill.ui_states', 'critical': False, 'repairs': True,
+                               'reads_source': 'a timer that hides a message is a script; the served DOM shows only the first moment'},
+    '_second_send_open': {'skill': 'skill.ui_states', 'critical': False, 'repairs': False,
+                          'reads_source': 'whether a button is disabled during a request is decided in the script',
+                          'why': 'the review policy says rapid repeated clicks are advisory (product_review._REVIEW_SYSTEM)'},
+    '_data_states_missing': {'skill': 'skill.ui_states', 'critical': False, 'repairs': False, 'reads_source': _SCREEN_SCAN, 'same_as_gate': 'APP_STATES',
+                             'why': 'it asks for the data-state marker: a page that shows the state without the marker is a false alarm'},
+    '_server_error_exposed': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': False, 'reads_source': _SCREEN_SCAN, 'same_as_gate': 'APP_STATES',
+                             'why': 'measured false alarms of the scan: a traceback written to a local log file, and a send_error the product overrides to answer JSON'},
+    '_failed_request_silent': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': False, 'reads_source': _SCREEN_SCAN, 'same_as_gate': 'APP_STATES',
+                             'why': 'measured false alarms of the scan: a failure caught in another script, a Promise.all, a wrapper or a service worker is read as not caught'},
+    '_failed_answer_shown': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': False, 'reads_source': _SCREEN_SCAN, 'same_as_gate': 'APP_STATES',
+                             'why': 'measured false alarms on 148AI\'s own console: an error turned into a sentence by a function (explain(e)) is '
+                                    'read as the raw error, and a service worker that passes an answer on is asked for a status check'},
+    '_request_can_drop': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': True,
+                          'reads_source': 'an exception nobody catches is server code: the page shows it only when it happens'},
+    '_excluded_sign_in_page': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True, 'reads_source': None},
+    '_excluded_sign_in_route': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True,
+                                'reads_source': 'a route is server code: no page has to link to it'},
+    '_page_in_another_language': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True, 'reads_source': None},
+    '_excluded_integration_on_page': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': True, 'reads_source': None},
+}
+
 _FLAG_ONLY = {'site_auth_v2': ()}
 from .feature_flags import SITE_AUTH_V2 as _SITE_AUTH_V2  # noqa: E402
 if _SITE_AUTH_V2:
