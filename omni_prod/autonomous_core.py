@@ -380,7 +380,7 @@ class AutonomousProductEngine:
         and neither it nor the work on it is paid for again. Only when a plan drives the build."""
         if self.task_hook is None:
             return
-        repo = apply_patch({}, initial, max_total_chars=self.max_repo_chars)
+        repo = apply_patch({}, initial)
         if getattr(self, 'repository_transform', None):
             repo = self.repository_transform(repo)
         self._checkpoint('code', {'spec': spec, 'repository': repo, 'draft': True})
