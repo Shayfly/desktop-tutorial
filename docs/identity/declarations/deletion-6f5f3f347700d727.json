@@ -5,7 +5,7 @@
  "reason": "the test that a plan-driven build gets no tools is removed with the rule it tested, and its argument in the helper; the opposite is now tested on the real worker in tests/test_plan_drives_build_pg.py",
  "pr": "claude/plan-runs-build-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head fbdec5ce (2026-12-23)."
 }

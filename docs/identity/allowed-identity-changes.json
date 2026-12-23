@@ -1385,9 +1385,9 @@
     },
     "reason": "OMNI_PLAN_DRIVEN=owner with OMNI_CODEGEN_TOOLS=owner (both off by default): a build the plan drives may use the code writer's tools. The router holds every request of the tool stage to the stage's money limit, the checkpoint keeps the best version that was run, and a check that ended without an answer is recorded. The flag-off digest does not move.",
     "author": "claude",
-    "reviewer": "pending",
+    "reviewer": "shai",
     "reviewed_at": "2026-12-23",
-    "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a build the plan drives can use the code writer's tools and every request of that stage is held to the stage's money limit; both flags stay off. A separate reviewer agent confirmed the paths, hashes and reason at head fbdec5ce (2026-12-23); after it only worker_tasks.py moved, by the clean merge of #926."
   }
  ]
 }

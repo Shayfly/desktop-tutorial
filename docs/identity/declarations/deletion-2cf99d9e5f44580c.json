@@ -5,7 +5,7 @@
  "reason": "the run is wrapped, so that a check that ends in an exception is written down and raised again; and such a row is not counted as a repair round after a restart",
  "pr": "claude/plan-runs-build-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: not signed by the author"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head fbdec5ce (2026-12-23)."
 }
