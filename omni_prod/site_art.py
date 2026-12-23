@@ -926,41 +926,32 @@ NAMED_THING = {
     'seafood other than fish': r'פירות ים|שרימפס|חסילון|סרטן|לובסטר|קלמרי|תמנון'}
 
 
-# A dish named by its FORM (a kebab, a patty, a burger, a roast, a steak, a sausage, a schnitzel, a shawarma) is made of what the HEAD of its title says it is made of
-# ("קבב דגים", "המבורגר טבעוני", "קציצות דגים", "סטייק כרובית", "שניצל סויה"): the words from the form word to the first "עם", "על", a word with a
-# preposition or "and" in front of it, a number or a punctuation mark. A side, a sauce or a topping ("המבורגר עם פטריות", "צלי בקר בחומוס", "שווארמה בפיתה
-# עם חומוס") is no material of the dish. A title that names an animal or a cut ("קבב טלה", "בורגר אנגוס", "שניצל פרגית") is meat or poultry whatever else it names.
+# A dish named by its FORM (a kebab, a patty, a burger, a roast, a steak, a sausage, a schnitzel, a shawarma) is as the customer's menu says: the ban on meat is lifted
+# (main's rule, kept). It stays ONLY when the word right after the form word (a leading "ה" allowed) is a WHOLE word of a closed list of unambiguous materials:
+# fish and fish names, vegan, vegetarian, soy, tofu, seitan, cauliflower, lentils, chickpeas ("קבב דגים", "קציצת דג", "ההמבורגר הטבעוני", "סטייק טונה"). A dish named
+# after anything else ("המבורגר הדגל", "שווארמה צלחת חומוס", "קבב תבשיל עדשים", "סטייק רוטב פטריות") behaves exactly as on main, and a title that names an animal or a cut
+# ("קבב דגים וכבש") is meat whatever else it says.
 _FORM_WORDS = {'meat': r'קציצ|המבורגר|בורגר|שווארמה|קבב|צלי|סטייק|נקניק', 'poultry': r'שניצל'}
-_ANIMAL_OR_CUT = re.compile(r'בקר|טלה|כבש|עגל|אנגוס|אסאדו|אנטריקוט|פרגית|כתף|עוף|הודו|בשר|כבד|צלע|אווז|ברווז|עגלה|חזיר', re.I)
-_OTHER_MATERIAL = re.compile(r'דג|סלמון|טונה|בורי|דניס|לברק|לוקוס|אמנון|מוסר|טבעוני|צמחוני|סויה|סוייה|טופו|סייטן|חומוס|פלאפל|עדש|ירק|פטרי|חציל|כרובית|'
-                             r'תפוח אדמה|קינוא|גרגרי|vegan|veggie|vegetarian|plant|fish|soy|tofu', re.I)
-_HEAD_STOP = re.compile(r'^(?:עם|על|את|או|ללא|בלי|\d.*|[ובלמש][א-ת]{2,}|[^\w]*)$')
-
-
-def _title_head(form: str, title: str) -> str:
-    """The words of `title` that say what the dish is made of: from the first form word to the first stop (see above)."""
-    words = title.replace(',', ' , ').replace('(', ' ( ').split()
-    at = next((n for n, w in enumerate(words) if re.search(form, w)), None)
-    if at is None:
-        return ''
-    head = [words[at]]
-    for w in words[at + 1:]:
-        if w in (',', '(') or _HEAD_STOP.match(w) and not re.match(r'לוקוס|לברק|מוסר', w) or re.search(form, w):
-            break
-        head.append(w)
-    return ' '.join(head)
+_ANIMAL_OR_CUT = re.compile(r'בקר|טלה|כבש|עגל|אנגוס|אסאדו|אנטריקוט|פרגית|כתף|עוף|הודו|בשר|כבד|צלע|אווז|ברווז|חזיר')
+_CLOSED_MATERIAL = re.compile(r'דג|דגים|דגי|טונה|סלמון|לוקוס|לברק|דניס|אמנון|מושט|מוסר|בורי|בקלה|פורל|קרפיון|סרדין|הרינג|טבעוני|טבעונית|טבעוניים|טבעוניות|'
+                              r'צמחוני|צמחונית|צמחוניים|צמחוניות|סויה|סוייה|טופו|סייטן|כרובית|עדשים|חומוס')
 
 
 def _made_of_another_material(thing: str, title: str) -> bool:
-    """True when `title` names `thing` only by a form word ("קבב") and the HEAD of the title says the dish is another material ("דגים", "טבעוני"): the dish
-    is not made of `thing`, so being named by a form must not lift the ban. Never when the title names an animal or a cut of it, or the thing itself."""
+    """True when `title` names `thing` only by a form word ("קבב") and the very next word is a whole word of the closed list above: the dish is not made of
+    `thing`, so being named by a form must not lift the ban. Never when the title names an animal or a cut of it, or the thing itself."""
     form = _FORM_WORDS.get(thing)
-    if not form or not re.search(form, title) or _ANIMAL_OR_CUT.search(title):
+    if not form or _ANIMAL_OR_CUT.search(title):
         return False
     material = [w for w in NAMED_THING[thing].split('|') if w not in form.split('|')]
     if material and re.search('|'.join(material), title):
         return False
-    return bool(_OTHER_MATERIAL.search(_title_head(form, title)))
+    words = title.replace(',', ' ').split()
+    at = next((n for n, w in enumerate(words) if re.search(form, w)), None)
+    if at is None or at + 1 >= len(words):
+        return False
+    after = words[at + 1]
+    return bool(_CLOSED_MATERIAL.fullmatch(after) or _CLOSED_MATERIAL.fullmatch(after[1:] if after.startswith('ה') else after))
 
 
 def item_exclusions(general: tuple, title: str, english: str = '') -> tuple:

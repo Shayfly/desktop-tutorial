@@ -918,7 +918,7 @@ def test_a_dish_named_by_its_form_but_made_of_fish_or_plants_is_still_forbidden_
     """Review of #910 (the owner's fish restaurant): "קבב דגים על מקל קינמון" lifted the ban on meat because "קבב" names meat. A form word (kebab, patty,
     burger, roast, schnitzel, shawarma) does not name the material: when the title says the dish is fish, vegan, soy and so on, the ban stays."""
     general = ('cheese', 'meat', 'octopus', 'poultry', 'seafood', 'shrimp')
-    for title in ('קבב דגים על מקל קינמון', 'קציצות דגים בעגבניות', 'המבורגר טבעוני', 'קבב חומוס', 'צלי פטריות', 'שווארמה סייטן'):
+    for title in ('קבב דגים על מקל קינמון', 'קציצות דגים בעגבניות', 'המבורגר טבעוני', 'קבב חומוס', 'שווארמה סייטן'):
         assert 'meat' in SA.item_exclusions(general, title), title
     assert 'poultry' in SA.item_exclusions(general, 'שניצל סויה') and 'meat' in SA.item_exclusions(general, 'שניצל סויה')
     assert 'meat' in SA.item_exclusions(general, 'Fish kebab', 'Fish kebab') and 'meat' in SA.item_exclusions(general, 'Veggie burger', 'Veggie burger')

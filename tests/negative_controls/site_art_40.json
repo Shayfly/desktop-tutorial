@@ -305,7 +305,7 @@
     },
     {
      "file": "omni_prod/site_art.py",
-     "old": "    return bool(_OTHER_MATERIAL.search(_title_head(form, title)))",
+     "old": "    return bool(_CLOSED_MATERIAL.fullmatch(after) or _CLOSED_MATERIAL.fullmatch(after[1:] if after.startswith('ה') else after))",
      "new": "    return True"
     }
    ],

@@ -158,11 +158,11 @@
    ],
    "targets": [
     "tests/test_site_art_route.py::TheFishRestaurantAcceptance::test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
-    "tests/test_site_art_route.py::TheForwardAndBackwardOfAFormWord::test_the_head_of_the_title_says_what_a_form_word_is_made_of_in_both_directions"
+    "tests/test_site_art_route.py::TheForwardAndBackwardOfAFormWord::test_the_word_right_after_a_form_word_decides_only_when_it_is_a_whole_word_of_the_closed_list_and_every_other_title_is_as_on_main"
    ],
    "expect_failed": [
     "test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
-    "test_the_head_of_the_title_says_what_a_form_word_is_made_of_in_both_directions"
+    "test_the_word_right_after_a_form_word_decides_only_when_it_is_a_whole_word_of_the_closed_list_and_every_other_title_is_as_on_main"
    ]
   },
   {

@@ -278,19 +278,29 @@ class TheForwardAndBackwardOfAFormWord(unittest.TestCase):
             self.assertNotIn('meat', ban, body[:300])                                                       # a meat dish is not forbidden meat
             self.assertIn('cheese', ban)                                                                    # the rest of the kitchen's rules stay
 
-    def test_the_head_of_the_title_says_what_a_form_word_is_made_of_in_both_directions(self):
+    def test_the_word_right_after_a_form_word_decides_only_when_it_is_a_whole_word_of_the_closed_list_and_every_other_title_is_as_on_main(self):
         from omni_prod import site_art as SA
         general = ('cheese', 'meat', 'octopus', 'poultry', 'seafood', 'shrimp')
         forbidden = ('קבב דגים על מקל קינמון', 'קבבי דגים', 'קציצת דג', 'ההמבורגר הטבעוני', 'המבורגר טבעוני', 'קציצות דגים בעגבניות', 'סטייק טונה',
-                     'סטייק סלמון', 'סטייק כרובית', 'נקניקיות טבעוניות', 'קבב חומוס', 'צלי פטריות', 'שווארמה סייטן', 'קבב לוקוס', 'קציצות מוסר ים', 'קבב אמנון')
+                     'סטייק סלמון', 'סטייק כרובית', 'נקניקיות טבעוניות', 'קבב חומוס', 'שווארמה סייטן', 'קבב לוקוס', 'קציצות מוסר ים', 'קבב אמנון',
+                     'קציצות עדשים')
         free = ('קבב', 'קבב כבש', 'קציצות בשר', 'המבורגר', 'צלי בקר', 'קבב עם חומוס', 'קבב טלה עם חציל', 'קבב בקר עם סלט ירקות', 'קציצות בקר ועדשים',
                 'שווארמה בפיתה עם חומוס', 'צלי אסאדו עם ירקות שורש', 'בורגר אנגוס עם פטריות', 'המבורגר 200 גרם עם סלט ירקות', 'המבורגר עם פטריות',
-                'צלי בקר בחומוס', 'המבורגר בחומוס', 'סטייק', 'סטייק אנטריקוט', 'נקניק', 'שניצל', 'שניצל פילה', 'שניצל עם ירקות', 'שניצל פרגית עם ירקות')
+                'צלי בקר בחומוס', 'המבורגר בחומוס', 'סטייק', 'סטייק אנטריקוט', 'נקניק', 'המבורגר הדגל', 'סטייק הדגל', 'המבורגר דגנים',
+                'שווארמה צלחת חומוס', 'שווארמה פיתה חומוס', 'קבב פיתה חומוס', 'סטייק רוטב פטריות', 'קבב תבשיל עדשים', 'מיקס גריל קבב סלט ירקות',
+                'קבב דגים וכבש', 'צלי פטריות', 'קבב חציל')
+        poultry_free = ('שניצל', 'שניצל פילה', 'שניצל עם ירקות', 'שניצל פרגית עם ירקות', 'שניצל פיתה חומוס')
         for title in forbidden:
             self.assertIn('meat', SA.item_exclusions(general, title), title)
         for title in free:
-            self.assertNotIn('poultry' if 'שניצל' in title else 'meat', SA.item_exclusions(general, title), title)
+            self.assertNotIn('meat', SA.item_exclusions(general, title), title)
+        for title in poultry_free:
+            self.assertNotIn('poultry', SA.item_exclusions(general, title), title)
         self.assertIn('poultry', SA.item_exclusions(general, 'שניצל סויה'))
+        with mock.patch.object(SA, '_made_of_another_material', lambda thing, title: False):                    # main's rule: a form word always lifts the ban
+            on_main = {t: SA.item_exclusions(general, t) for t in free + poultry_free + forbidden}
+        for title in free + poultry_free:                                                                     # outside the closed list: exactly as on main
+            self.assertEqual(SA.item_exclusions(general, title), on_main[title], title)
 
 
 if __name__ == '__main__':
