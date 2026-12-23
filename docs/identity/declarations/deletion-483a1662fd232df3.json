@@ -5,7 +5,7 @@
  "reason": "the reviews of a84b5b1 and 851115e4: the sharer check also runs for a role with no agents (stricter); the cost_controller reason is corrected; a comment moves above CATALOG =; the inner shares() becomes the module's one shares_code, used by both catalogs. Nothing is removed",
  "pr": "claude/v10-step4-master-rule-1797987312",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: left unsigned for the coordinator (V10 steps 3-4, PR #927); the owner or the coordinator signs"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1efc19c6 (2026-12-23)."
 }
