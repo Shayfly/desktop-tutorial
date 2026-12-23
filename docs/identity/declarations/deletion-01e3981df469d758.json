@@ -5,7 +5,7 @@
  "reason": "Two lines rewritten: the rows of the summary gain the look of the pictures, and a changed look counts as an answer. Nothing else is removed.",
  "pr": "pending",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "not signed: waits for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head cc9653c5 (2026-12-23)."
 }
