@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skill_checks.py",
+ "deleted_sha256": "3c964cd498a9897b351eaac2484973c4ba90a0e7f02e60884d7a7dd165f07756",
+ "reason": "lines replaced by longer ones: two report-only checks also read what clears a finding (states shown by another file, a traceback written only to a local log), and the texts name the added checks",
+ "pr": "skills-with-checks-2",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "UNSIGNED and not reviewed: prepared by the author on this date for the owner's signature"
+}

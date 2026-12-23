@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_skill_checks.py",
+ "deleted_sha256": "ea4ec71bf9ddcde5718319962c6a69552ffbb3f3aa1b05300daef432ba137766",
+ "reason": "lines replaced by longer ones for the added checks; no test is removed",
+ "pr": "skills-with-checks-2",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "UNSIGNED and not reviewed: prepared by the author on this date for the owner's signature"
+}
