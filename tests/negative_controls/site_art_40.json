@@ -99,7 +99,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "        if negatable and _NEGATOR.search(before):\n            continue\n",
+     "old": "        if negatable and (_NEGATOR.search(before) or _NEGATED_AFTER.match(text, m.end())):\n            continue\n",
      "new": ""
     }
    ],
@@ -346,7 +346,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    cut = max(seg.rfind(c) for c in _CLAUSE_END)\n",
+     "old": "    cut = max([seg.rfind(c) for c in _CLAUSE_END] + [seg.rfind(' - '), seg.rfind('–'), seg.rfind('—')])      # a spaced dash ends a clause too\n",
      "new": "    cut = -1\n"
     }
    ],

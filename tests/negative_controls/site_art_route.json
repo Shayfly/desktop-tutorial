@@ -131,7 +131,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            capability_plan = without_site_art_item_pictures(capability_plan, engine=engine, request=request)\n",
+     "old": "            capability_plan = without_site_art_item_pictures(capability_plan, engine=engine, request=request, prompt=prompt)\n",
      "new": "            pass\n"
     }
    ],
