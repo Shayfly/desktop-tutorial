@@ -158,6 +158,9 @@ jobs:
                   msg = (bad.get('message') or '').replace('\n', ' ')[:300]
                   print(f"::error title={name}::{msg}")
           PY
+      - name: Seconds per test file of this shard (log lines, for the next refresh of scripts/ci_shard_costs.json)
+        if: success()
+        run: python scripts/ci_shard_costs_refresh.py --log pytest-report.xml
   test:
     # The REQUIRED check (with `validate`): its name must not change. It runs when the shards are done, even if one
     # failed (`always()`), and fails unless every shard succeeded: a skipped required check reads as passing.
@@ -227,7 +230,9 @@ jobs:
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
   # still runs on every push; nothing is skipped.
   negative-controls:
+    # 2026-12-21 (the owner, "כן כן", relayed by the orchestrator): THIRTY-TWO shards. The merged tree of main c469849 with PR #840 plans 282.5 s at 31, 1.5 s under the 284 s cap (the mutant of NC10 of nc_shards plans 283.5 s there, 0.5 s of room); the reason for the 32nd is the owner's decision and the small room that the next controls would leave, not a failure of NC10; 32 plan 273.56 s. Cap and timeout unchanged. No shard 33.
     # 2026-12-21 (PR #843, the orchestrator's own decision, reported to the owner the same day: his words of 2026-12-20 covered the 30th shard): THIRTY-ONE shards. The merged tree of PR #843 (main 6a5c20dd plus the new spec site_google_art, 52 controls) plans 283.64 s at 30, 0.36 s under the 284 s cap, which leaves nc_shards NC10's mutant over it; 31 plan 274.59 s with it (272.08 s without). Cap and timeout unchanged.
+    # 2026-12-21: the runner measured TODAY is 4 vCPU, 15,983 MB and 86 GB free (the `runner size` notice of the changes job, run 50719978467); the NC step halved between 2026-12-02 (14 shards, p50 535 s) and 2026-12-04 (15 shards, p50 268 s). The 2-vCPU statements below are history; the 284 s cap and scripts/nc_spec_costs.json are already in 4-vCPU units.
     # 2026-12-20 (PR #821, the orchestrator relaying the owner's standing approval of the same day: "אל תשאל אותי, מאשר לך כבר עכשיו" a 30th shard if the 29-shard plan has no room): THIRTY shards. Main 21cb3af plans 282.00 s at 29 and the new spec crew_design_skills (14 controls) 282.93 s, which leaves nc_shards NC10's mutant over the 284 s cap; 30 plan 273.40 s with it (272.77 s without). Cap and timeout unchanged.
     # 2026-12-17 (PR #790, the model-led conversation's cut-answer fix and the owner's led bounds; the owner approved a 29th shard in chat the same day: "לגבי המקטע תעשה 1." = the choice of 29 shards): TWENTY-NINE shards. The controls of #790 (led_output_cut.json 18, led_owner_no_caps.json 7 and the later ones) leave 28 shards over the 284 s cap with NC10's mutant: main alone has 0.42 s of headroom (282.72 s; its mutant adds 0.86 s), so NC10 of nc_shards trips. 29 plan 274.0 s (275.29 s with the mutant). Cap and timeout unchanged.
     # 2026-12-16 (owner-approved the same day: he answered "1" to the orchestrator's choice between a 28th shard and trimming controls): TWENTY-EIGHT shards. PR #776 (lead readers, 40 controls) merged with main 690f04b9 (#775, 54 controls) plans 283.94 s at 27, 0.06 s under the 284 s cap and without the ~1.6 s headroom NC10 of nc_shards needs. Cap and timeout unchanged.
@@ -257,6 +262,9 @@ jobs:
     # minutes at 2.2 times; ten shards of 317 s are 11.6. Not one spec of #617 dominated (repair-test-deadend is not among
     # the slowest); evidence-runs alone, 527 s whole, cannot fit one shard, so the runner cuts it (units() in
     # scripts/run_negative_controls.py). Every control still runs exactly once.
+    # 2026-12-21: THIRTY-SIX shards (PR #885). The cost table (scripts/nc_spec_costs.json) was rebuilt from main run 50907741411; with it 32 shards plan 300.42 s,
+    # 34 plan 282.73 s and 36 plan 267.00 s against the 284 s cap (tests/test_negative_controls_parallel.py keeps the history of every step).
+    # 2026-12-23: FORTY shards (the owner's approval of 2026-12-23). main d69926dc plans 282.63 s at 36, 1.37 s under the 284 s cap and 283.99 s with NC10's mutant, so no pull request could add a control; 40 plan 254.55 s, and 266.01 s with the controls of the nine pull requests waiting that day.
     # 2026-11-30: FIVE shards. With four, shard 1 or 2 hit the step's 18 minutes on #615 (jobs 141621338316, 141652109574, and
     # again on b0b623b) while main's own shards ran 7 to 18 minutes: the work in the repository (about 3,400 s measured, 278
     # specs) is 14 minutes per shard plus the set-up, with no room for the runners' spread. Five shards are 11 minutes of work each.
@@ -275,7 +283,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -293,7 +301,7 @@ jobs:
         timeout-minutes: 18
         env:
           NC_JOBS: "4"    # 2026-11-17: the 4 cores of the runner; output is the same as a serial run, in the same order
-          NC_SHARD: "${{ matrix.shard }}/31"
+          NC_SHARD: "${{ matrix.shard }}/40"
         run: python scripts/run_negative_controls.py
   publish-report:
     # smoke/ci-last-run.md (the latest main CI result, readable without job logs) is published where it cannot rot
@@ -419,7 +427,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 20          # 2026-12-22: 16 -> 20 for tests/site_motion_browser.cjs (about 2.5 minutes measured, step limit 6)
     steps:
       # Audited registry snapshots refer to the PR HEAD, not GitHub's
       # synthetic merge SHA, which can include unrelated base-branch changes.
@@ -462,9 +470,11 @@ jobs:
           node --check tests/workspace_guards_browser.cjs
           node --check tests/welcome_on_signin_browser.cjs
           node --check tests/feasibility_words_browser.cjs
+          node --check tests/capability_dismissal_browser.cjs
           node --check tests/shot_fix_browser.cjs
           node --check tests/workspace_sidebar_local.cjs
           node --check tests/profile_name_local.cjs
+          node --check tests/site_motion_browser.cjs
       # axe-core: the WCAG engine of the platform accessibility check (the owner, 2026-11-22: accessible to everyone)
       - run: npm install --no-save --package-lock=false playwright@1.62.1 axe-core@4.10.3
       # 2026-10-27: `playwright install --with-deps` hung for the whole 5-minute step on 2 of the last ~15 runs
@@ -484,6 +494,7 @@ jobs:
           # lock /var/lib/dpkg/lock-frontend". apt now WAITS for the lock (bounded, inside one attempt) instead of
           # failing, so a retry picks up after the stalled install instead of dying on its lock.
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 npx playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -547,6 +558,10 @@ jobs:
       # project), each scenario also run with its guard taken out, where it must fail (review item T2)
       - run: node tests/workspace_guards_browser.cjs
         timeout-minutes: 4
+      # the owner's motion pack (OMNI_SITE_MOTION=owner, new task to upgrade what the customer sees): a menu of 120 dishes on two phones, the counters, the
+      # first-screen and first-scroll arming, a browser with no frames, visual_qa's audit and LCP; eight faults planted in the page's script must each make it fail
+      - run: node tests/site_motion_browser.cjs
+        timeout-minutes: 6
       # the owner, 2026-11-29: signing in lands on the welcome with the customer's first name, not on the last project; an
       # explicit link and the sidebar still open a project; each of four changes put back must make it fail
       - run: node tests/welcome_on_signin_browser.cjs
@@ -554,6 +569,11 @@ jobs:
       # warehouse 132: the findings of the feasibility gate on the plan screen, in Hebrew, Arabic and English, each as its
       # words with the next action and none of the platform's names; six mutations of app.js must each make it fail
       - run: node tests/feasibility_words_browser.cjs
+        timeout-minutes: 3
+      # the owner, 2026-12-21: the plan screen's "I did not ask for this" button, on the real plan bodies of a blocked hotel-lobby game:
+      # the tap removes the capability and its dependency, the price appears, the screen says what happened, a reload keeps it, "bring back"
+      # returns it; nine mutations of app.js and a stale-tab scenario must each make it fail
+      - run: node tests/capability_dismissal_browser.cjs
         timeout-minutes: 3
       # Codex's sidebar test against the real development API (review item T1): a disposable server with in-memory
       # accounts, the test, then the test once per mutation -- each must fail, and a mutation whose anchor is gone

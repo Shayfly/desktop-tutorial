@@ -1,7 +1,9 @@
 {
  "pr": "site-google-art",
  "sha256": [
-  "tests/test_site_art.py"
+  "tests/test_site_art.py",
+  "tests/test_site_art_items.py",
+  "tests/test_site_art_planner_items.py"
  ],
  "controls": [
   {
@@ -10,15 +12,15 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    if spend['calls'] >= MAX_SITE_IMAGES:\n",
+     "old": "    if used_images(spend) >= MAX_SITE_IMAGES:\n",
      "new": "    if False:\n"
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_the_per_build_cap_refuses_the_fourth_picture_before_any_request"
+    "tests/test_site_art.py::test_the_per_build_cap_refuses_the_fifth_picture_before_any_request"
    ],
    "expect_failed": [
-    "test_the_per_build_cap_refuses_the_fourth_picture_before_any_request"
+    "test_the_per_build_cap_refuses_the_fifth_picture_before_any_request"
    ]
   },
   {
@@ -27,7 +29,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    if fresh and spend['earlier'] + spend['quoted'] + price > MAX_BUILD_USD:",
+     "old": "    if fresh and not build_cap_allows(spend['earlier'], spend['quoted'], price):",
      "new": "    if False:"
     }
    ],
@@ -310,8 +312,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            if isinstance(exc, CapabilityOutcomeUnknown):",
-     "new": "            if False:"
+     "old": "if isinstance(exc, CapabilityOutcomeUnknown):\n                stop =",
+     "new": "if False:\n                stop ="
     }
    ],
    "targets": [
@@ -412,7 +414,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "not in (GALLERY_PURPOSE, ITEM_PURPOSE) for i in generated)",
+     "old": "not in (GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE, STEP_PURPOSE, SERVICE_PURPOSE) for i in generated)",
      "new": "!= GALLERY_PURPOSE for i in generated)"
     }
    ],
@@ -670,10 +672,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+    "tests/test_site_art.py::test_a_store_that_cannot_be_read_is_a_named_fallback_and_the_owner_build_stops"
    ],
    "expect_failed": [
-    "test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+    "test_a_store_that_cannot_be_read_is_a_named_fallback_and_the_owner_build_stops"
    ]
   },
   {
@@ -722,8 +724,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            if price * len(wanted) > MAX_BUILD_USD:",
-     "new": "            if False:"
+     "old": "if price * len(wanted) > MAX_BUILD_USD:",
+     "new": "if False:"
     }
    ],
    "targets": [
@@ -739,8 +741,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])",
-     "new": "            spend['earlier'] = Decimal('0')"
+     "old": "total += kept if kept is not None else MAX_IMAGE_USD",
+     "new": "total += Decimal('0')"
     }
    ],
    "targets": [
@@ -818,8 +820,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    fresh = role not in spend.get('earlier_roles', ())",
-     "new": "    fresh = True"
+     "old": "    fresh = role not in spend.get('earlier_roles', ())  # a role an earlier attempt",
+     "new": "    fresh = True  # a role an earlier attempt"
     }
    ],
    "targets": [
@@ -831,23 +833,19 @@
   },
   {
    "id": "S47",
-   "what": "the picture cap is back at 0.20: three pictures can cross the build cap across attempts (p16, p17)",
+   "what": "the build cap is raised to 30 USD (the owner's cap is 3 USD)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.16'), Decimal('0.50')",
-     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('0.50')"
+     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('3.00')",
+     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('30.00')"
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
-    "tests/test_site_art.py::test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
-    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused"
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
    ],
    "expect_failed": [
-    "test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
-    "test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
-    "test_a_picture_quoted_over_the_image_cap_is_refused"
+    "test_the_build_cap_is_a_running_total_not_a_product"
    ]
   },
   {
@@ -907,25 +905,25 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            spend['earlier_roles'] = {r for r in ROLES if already_spent(provider, idempotency_key(build_id, r))}",
-     "new": "            spend['earlier_roles'] = {r for r in wanted if already_spent(provider, idempotency_key(build_id, r))}"
+     "old": "earlier_spend(provider, store, project_id, build_id, ALL_ROLES)",
+     "new": "earlier_spend(provider, store, project_id, build_id, wanted)"
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
+    "tests/test_site_art.py::test_p16_at_the_picture_cap_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
    ],
    "expect_failed": [
-    "test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
+    "test_p16_at_the_picture_cap_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
    ]
   },
   {
    "id": "S52",
-   "what": "the earlier pictures are valued at today's price, not at the picture cap (an under-report when the price drops)",
+   "what": "a stored picture with no kept price is valued at 0, not at the picture cap (an under-report)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])",
-     "new": "            spend['earlier'] = price * len(spend['earlier_roles'])"
+     "old": "total += kept if kept is not None else MAX_IMAGE_USD",
+     "new": "total += kept if kept is not None else Decimal('0')"
     }
    ],
    "targets": [
@@ -933,6 +931,1460 @@
    ],
    "expect_failed": [
     "test_the_pictures_of_earlier_attempts_count_in_the_build_total"
+   ]
+  },
+  {
+   "id": "S53",
+   "what": "a story picture is placed in the gallery (the asset plan has no story branch)",
+   "mutations": [
+    {
+     "file": "omni_prod/a4/__init__.py",
+     "old": "        elif getattr(img, 'purpose', '') == STORY_PURPOSE:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_an_empty_story_section_gets_a_google_picture_placed_in_the_story_section_not_the_hero",
+    "tests/test_site_art.py::test_story_the_section_library_shows_the_story_picture_beside_the_about_text"
+   ],
+   "expect_failed": [
+    "test_story_an_empty_story_section_gets_a_google_picture_placed_in_the_story_section_not_the_hero",
+    "test_story_the_section_library_shows_the_story_picture_beside_the_about_text"
+   ]
+  },
+  {
+   "id": "S54",
+   "what": "a picture the customer placed in the story section does not stop a second one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    story = not no_pictures and not _story_taken(core, prompt)",
+     "new": "    story = not no_pictures"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_a_picture_the_customer_placed_in_the_story_gets_no_second_one[core0-the story section already has a picture]"
+   ],
+   "expect_failed": [
+    "test_story_a_picture_the_customer_placed_in_the_story_gets_no_second_one[core0-the story section already has a picture]"
+   ]
+  },
+  {
+   "id": "S55",
+   "what": "a generated story picture counts as the page's main picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "not in (GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE, STEP_PURPOSE, SERVICE_PURPOSE) for i in generated)",
+     "new": "not in (GALLERY_PURPOSE, ITEM_PURPOSE, STEP_PURPOSE, SERVICE_PURPOSE) for i in generated)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_a_story_picture_is_never_taken_for_the_main_picture"
+   ],
+   "expect_failed": [
+    "test_story_a_story_picture_is_never_taken_for_the_main_picture"
+   ]
+  },
+  {
+   "id": "S56",
+   "what": "the customer's \"no pictures\" does not stop the story picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    story = not no_pictures and not _story_taken(core, prompt)",
+     "new": "    story = not _story_taken(core, prompt)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_a_customer_who_asked_for_no_pictures_gets_none"
+   ],
+   "expect_failed": [
+    "test_story_a_customer_who_asked_for_no_pictures_gets_none"
+   ]
+  },
+  {
+   "id": "S57",
+   "what": "the story is no longer the last of ROLES (the constant, not the budget behaviour)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "ROLES = ('hero', 'symbol', 'share', 'story')",
+     "new": "ROLES = ('story', 'hero', 'symbol', 'share')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_the_story_is_the_last_of_the_roles"
+   ],
+   "expect_failed": [
+    "test_story_the_story_is_the_last_of_the_roles"
+   ]
+  },
+  {
+   "id": "S58",
+   "what": "no provider is built for a site that lacks only the story picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "any((needs.hero, needs.symbol, needs.share, needs.story, needs.items))",
+     "new": "any((needs.hero, needs.symbol, needs.share))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_a_site_whose_only_missing_picture_is_the_story_still_gets_a_provider"
+   ],
+   "expect_failed": [
+    "test_story_a_site_whose_only_missing_picture_is_the_story_still_gets_a_provider"
+   ]
+  },
+  {
+   "id": "S59",
+   "what": "an Unsplash photo the customer chose for the story does not stop the Google story picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return 'story' in PP.picks_from_prompt(prompt)",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_an_unsplash_photo_the_customer_chose_for_the_story_gets_no_second_one"
+   ],
+   "expect_failed": [
+    "test_story_an_unsplash_photo_the_customer_chose_for_the_story_gets_no_second_one"
+   ]
+  },
+  {
+   "id": "S60",
+   "what": "the story picture is checked for the hero place, not the story place",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "'story': (STORY_PURPOSE, story_prompt, '4:3', 'story')",
+     "new": "'story': (STORY_PURPOSE, story_prompt, '4:3', 'hero')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ],
+   "expect_failed": [
+    "test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ]
+  },
+  {
+   "id": "S61",
+   "what": "the story prompt no longer names the story section",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "for the \"our story\" section of the website of this business",
+     "new": "for the website of this business"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ],
+   "expect_failed": [
+    "test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ]
+  },
+  {
+   "id": "S62",
+   "what": "the hero is not asked a second time after a definite provider failure",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "HERO_RETRIES = 1 ",
+     "new": "HERO_RETRIES = 0 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_the_provider_definitely_failed_is_asked_once_more_with_the_same_key_and_paid_once"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_the_provider_definitely_failed_is_asked_once_more_with_the_same_key_and_paid_once"
+   ]
+  },
+  {
+   "id": "S63",
+   "what": "a hero whose outcome is unknown is asked again (a second payment for what may have been drawn)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if n + 1 < tries and exc.__class__ is CapabilityProviderFailure:",
+     "new": "if n + 1 < tries:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops"
+   ]
+  },
+  {
+   "id": "S64",
+   "what": "every role is retried, not only the hero",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "tries = 1 + (HERO_RETRIES if role == 'hero' else ITEM_RETRIES if role in ITEM_ROLES else 0)",
+     "new": "tries = 1 + HERO_RETRIES"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_only_the_hero_is_retried"
+   ],
+   "expect_failed": [
+    "test_pr2_only_the_hero_is_retried"
+   ]
+  },
+  {
+   "id": "S65",
+   "what": "a hero that could not be made no longer stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if why != NO_TYPE:  ",
+     "new": "        if False:  "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_that_could_not_be_made_stops_the_build_with_a_named_code_and_the_other_pictures_stay_stored",
+    "tests/test_site_art.py::test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_that_could_not_be_made_stops_the_build_with_a_named_code_and_the_other_pictures_stay_stored",
+    "test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops"
+   ]
+  },
+  {
+   "id": "S66",
+   "what": "a business no type could name is failed instead of left without a hero",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if why != NO_TYPE:  ",
+     "new": "        if True:  "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_hero_of_a_business_no_type_could_name_is_not_a_failure"
+   ],
+   "expect_failed": [
+    "test_pr2_the_hero_of_a_business_no_type_could_name_is_not_a_failure"
+   ]
+  },
+  {
+   "id": "S67",
+   "what": "the owner rule against code-drawn pictures is not in the build prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return prompt + '\\n\\n' + OWNER_RULE",
+     "new": "    return prompt"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_site_with_a_hero_does_not_raise_and_the_prompt_carries_the_owner_rule"
+   ],
+   "expect_failed": [
+    "test_pr2_a_site_with_a_hero_does_not_raise_and_the_prompt_carries_the_owner_rule"
+   ]
+  },
+  {
+   "id": "S68",
+   "what": "the owner's library hero keeps its line-art panel",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "return 'none' if getattr(route, 'no_line_art', False) else getattr(route, 'hero_art', None)",
+     "new": "return getattr(route, 'hero_art', None)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_owners_library_hero_has_no_line_art_and_every_other_site_keeps_its_drawing"
+   ],
+   "expect_failed": [
+    "test_pr2_the_owners_library_hero_has_no_line_art_and_every_other_site_keeps_its_drawing"
+   ]
+  },
+  {
+   "id": "S69",
+   "what": "the repairer's render still takes the brief's drawing, not the owner's none",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "                hero_art=hero_art_of(route), design_css=design_css)))",
+     "new": "                hero_art=getattr(route, 'hero_art', None), design_css=design_css)))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_renderer_asks_hero_art_of_the_route_in_all_three_places"
+   ],
+   "expect_failed": [
+    "test_pr2_the_renderer_asks_hero_art_of_the_route_in_all_three_places"
+   ]
+  },
+  {
+   "id": "S70",
+   "what": "after a failed hero the loop goes on and asks the other pictures too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                stop = 'the hero picture could not be made; no other picture is asked, the build stops with it'",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked",
+    "tests/test_site_art.py::test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked",
+    "tests/test_site_art.py::test_pr2_a_hero_with_no_picture_twice_pays_for_no_other_role"
+   ],
+   "expect_failed": [
+    "test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked",
+    "test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked",
+    "test_pr2_a_hero_with_no_picture_twice_pays_for_no_other_role"
+   ]
+  },
+  {
+   "id": "S71",
+   "what": "the hero retry has no bound",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "HERO_RETRIES = 1 ",
+     "new": "HERO_RETRIES = 5 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked"
+   ],
+   "expect_failed": [
+    "test_pr2_the_hero_is_asked_exactly_twice_and_then_the_build_stops_with_no_other_picture_asked"
+   ]
+  },
+  {
+   "id": "S72",
+   "what": "the route never turns the line art off (the owner keeps the panel)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "route.no_line_art = site_art.site_art_enabled(_account(request))",
+     "new": "route.no_line_art = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ],
+   "expect_failed": [
+    "test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ]
+  },
+  {
+   "id": "S73",
+   "what": "every account gets the line art turned off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "route.no_line_art = site_art.site_art_enabled(_account(request))",
+     "new": "route.no_line_art = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ],
+   "expect_failed": [
+    "test_pr2_the_route_decision_turns_the_line_art_off_for_the_owner_account_with_the_flag_on_and_for_nobody_else"
+   ]
+  },
+  {
+   "id": "S74",
+   "what": "a hero that was paid and refused is not said to be charged",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "charged = note.get('source') == 'provider' and note.get('sent') is not False",
+     "new": "charged = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked"
+   ],
+   "expect_failed": [
+    "test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked"
+   ]
+  },
+  {
+   "id": "S75",
+   "what": "the failed build does not record its site pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                           'site_art': _site_art_evidence(engine),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_evidence"
+   ],
+   "expect_failed": [
+    "test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_evidence"
+   ]
+  },
+  {
+   "id": "S76",
+   "what": "the retried hero's report keeps the first try's sent False (a charged picture reported as not sent)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                kw['note'].pop('sent', None)       # the first try was given back (sent False); the next one is sent and counted again: the report must not keep the old answer\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged",
+    "tests/test_site_art.py::test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged",
+    "test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent"
+   ]
+  },
+  {
+   "id": "S77",
+   "what": "the build cap refuses a request that lands exactly on it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return earlier + quoted + price <= MAX_BUILD_USD",
+     "new": "    return earlier + quoted + price < MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
+   ],
+   "expect_failed": [
+    "test_the_build_cap_is_a_running_total_not_a_product"
+   ]
+  },
+  {
+   "id": "S78",
+   "what": "the build cap forgets what earlier attempts may have paid",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return earlier + quoted + price <= MAX_BUILD_USD",
+     "new": "    return quoted + price <= MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
+   ],
+   "expect_failed": [
+    "test_the_build_cap_is_a_running_total_not_a_product"
+   ]
+  },
+  {
+   "id": "S79",
+   "what": "the build cap forgets what this attempt already quoted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return earlier + quoted + price <= MAX_BUILD_USD",
+     "new": "    return earlier + price <= MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product",
+    "tests/test_site_art.py::test_the_build_stops_at_the_request_that_would_cross_the_cap_whatever_the_picture_count"
+   ],
+   "expect_failed": [
+    "test_the_build_cap_is_a_running_total_not_a_product",
+    "test_the_build_stops_at_the_request_that_would_cross_the_cap_whatever_the_picture_count"
+   ]
+  },
+  {
+   "id": "S80",
+   "what": "the picture cap is raised to 0.70 USD (the owner's cap is 0.35)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('3.00')",
+     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.70'), Decimal('3.00')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused",
+    "tests/test_site_art.py::test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "tests/test_site_art.py::test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again",
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
+   ],
+   "expect_failed": [
+    "test_a_picture_quoted_over_the_image_cap_is_refused",
+    "test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again",
+    "test_the_build_cap_is_a_running_total_not_a_product"
+   ]
+  },
+  {
+   "id": "S81",
+   "what": "the planner spend is ignored by site_art (always 0, 0)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            planner_images, planner_usd = read_planner_spend(planner_spend, build_id)",
+     "new": "            planner_images, planner_usd = 0, Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
+    "tests/test_site_art.py::test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
+    "tests/test_site_art.py::test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
+    "tests/test_site_art.py::test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once"
+   ],
+   "expect_failed": [
+    "test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
+    "test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
+    "test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
+    "test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once"
+   ]
+  },
+  {
+   "id": "S82",
+   "what": "the planner USD is not added to what the build spent before",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            spend['earlier'] += planner_usd\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
+    "tests/test_site_art.py::test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
+    "tests/test_site_art.py::test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
+    "tests/test_site_art.py::test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once",
+    "tests/test_site_art_items.py::test_the_items_share_the_build_cap_with_the_planner_the_hero_first_and_the_total_never_passes_three_usd"
+   ],
+   "expect_failed": [
+    "test_pr4_a_spent_build_cap_refuses_the_hero_before_any_request_and_the_build_stops",
+    "test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
+    "test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit",
+    "test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once",
+    "test_the_items_share_the_build_cap_with_the_planner_the_hero_first_and_the_total_never_passes_three_usd"
+   ]
+  },
+  {
+   "id": "S83",
+   "what": "an unreadable planner spend is taken as zero (fail open)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        raise SiteArtError(f'the planner spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}') from exc",
+     "new": "        return 0, Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown"
+   ],
+   "expect_failed": [
+    "test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown"
+   ]
+  },
+  {
+   "id": "S84",
+   "what": "the planner picture count is not validated",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if isinstance(images, bool) or not isinstance(images, int) or images < 0:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer0]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer6]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer7]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer8]"
+   ],
+   "expect_failed": [
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer0]",
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer6]",
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer7]",
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer8]"
+   ]
+  },
+  {
+   "id": "S85",
+   "what": "the planner amount is not validated",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not isinstance(usd, Decimal) or not usd.is_finite() or usd < 0:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer1]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer2]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer3]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer4]",
+    "tests/test_site_art.py::test_pr4_an_unusable_planner_answer_fails_closed[answer5]"
+   ],
+   "expect_failed": [
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer1]",
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer2]",
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer3]",
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer4]",
+    "test_pr4_an_unusable_planner_answer_fails_closed[answer5]"
+   ]
+  },
+  {
+   "id": "S86",
+   "what": "the planner spend is read before the owner check",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not site_art_enabled(request.get('user_id'), env):\n        return prompt\n    core = getattr(engine, 'core', engine)",
+     "new": "    read_planner_spend(planner_spend, build_id)\n    if not site_art_enabled(request.get('user_id'), env):\n        return prompt\n    core = getattr(engine, 'core', engine)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_another_account_and_the_flag_off_never_read_the_planner_spend"
+   ],
+   "expect_failed": [
+    "test_pr4_another_account_and_the_flag_off_never_read_the_planner_spend"
+   ]
+  },
+  {
+   "id": "S87",
+   "what": "the planner picture count is subtracted from the thirty (a gallery of 50 stops the hero)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            planner_images, planner_usd = read_planner_spend(planner_spend, build_id)",
+     "new": "            planner_images, planner_usd = read_planner_spend(planner_spend, build_id)\n            if planner_images >= MAX_SITE_IMAGES:\n                stop = 'the planner already made the pictures of this build'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_the_planner_picture_count_is_reported_and_not_subtracted_from_the_thirty"
+   ],
+   "expect_failed": [
+    "test_pr4_the_planner_picture_count_is_reported_and_not_subtracted_from_the_thirty"
+   ]
+  },
+  {
+   "id": "S88",
+   "what": "the build bound says a number when the planner was not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    known = 'planner' in rep and rep['planner'].get('read', True) is not False",
+     "new": "    known = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown"
+   ],
+   "expect_failed": [
+    "test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_the_bound_is_unknown"
+   ]
+  },
+  {
+   "id": "S89",
+   "what": "the build cap is crossed at exactly 3.00 (<= becomes <)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return earlier + quoted + price <= MAX_BUILD_USD",
+     "new": "    return earlier + quoted + price < MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it"
+   ],
+   "expect_failed": [
+    "test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it"
+   ]
+  },
+  {
+   "id": "S90",
+   "what": "the up-front check needs room for every picture (the hero alone no longer decides)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if price * len(wanted) > MAX_BUILD_USD:",
+     "new": "            if planner_usd + price * len(wanted) > MAX_BUILD_USD:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
+    "tests/test_site_art.py::test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it"
+   ],
+   "expect_failed": [
+    "test_pr4_the_hero_alone_is_enough_room_the_other_pictures_that_do_not_fit_are_skipped_and_the_build_goes_on",
+    "test_pr4_the_total_may_reach_the_cap_exactly_and_never_pass_it"
+   ]
+  },
+  {
+   "id": "S91",
+   "what": "the five never-sent statuses are counted",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "IMAGE_NOT_SENT = frozenset({'PLANNED', 'QUOTED', 'BLOCKED', 'SKIPPED', 'NOT_CONFIGURED'})",
+     "new": "IMAGE_NOT_SENT = frozenset()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[PLANNED]",
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[QUOTED]",
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[BLOCKED]",
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[SKIPPED]",
+    "tests/test_site_art.py::test_pr4_a_requirement_that_was_never_sent_does_not_count[NOT_CONFIGURED]"
+   ],
+   "expect_failed": [
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[PLANNED]",
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[QUOTED]",
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[BLOCKED]",
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[SKIPPED]",
+    "test_pr4_a_requirement_that_was_never_sent_does_not_count[NOT_CONFIGURED]"
+   ]
+  },
+  {
+   "id": "S92",
+   "what": "a picture in flight (RUNNING) is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "row.get('status') in IMAGE_NOT_SENT:",
+     "new": "row.get('status') in IMAGE_NOT_SENT or row.get('status') == 'RUNNING':"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_picture_in_flight_counts"
+   ],
+   "expect_failed": [
+    "test_pr4_a_picture_in_flight_counts"
+   ]
+  },
+  {
+   "id": "S93",
+   "what": "the maximum is not the fallback when no actual cost was kept",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "            cost = row.get('maximum_cost_usd')",
+     "new": "            cost = None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept"
+   ],
+   "expect_failed": [
+    "test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept"
+   ]
+  },
+  {
+   "id": "S94",
+   "what": "the actual and the maximum cost swap places",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "None if unpriced(row.get('pricing_version')) else row.get('actual_cost_usd')",
+     "new": "None if unpriced(row.get('pricing_version')) else row.get('maximum_cost_usd')"
+    },
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "            cost = row.get('maximum_cost_usd')",
+     "new": "            cost = row.get('actual_cost_usd')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_the_actual_cost_wins_over_the_maximum"
+   ],
+   "expect_failed": [
+    "test_pr4_the_actual_cost_wins_over_the_maximum"
+   ]
+  },
+  {
+   "id": "S95",
+   "what": "a picture with no recorded cost counts as free",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "            cost = picture_cap * count",
+     "new": "            cost = Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap",
+    "tests/test_site_art.py::test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder",
+    "tests/test_site_art.py::test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count"
+   ],
+   "expect_failed": [
+    "test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap",
+    "test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder",
+    "test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count"
+   ]
+  },
+  {
+   "id": "S96",
+   "what": "the quantity of a requirement is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "        count = max(int(row.get('quantity') or 1), 1)",
+     "new": "        count = 1"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap"
+   ],
+   "expect_failed": [
+    "test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap"
+   ]
+  },
+  {
+   "id": "S97",
+   "what": "another capability is counted as a picture",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "row.get('capability_key') != IMAGE_CAPABILITY_KEY or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_another_capability_is_not_a_picture_even_when_it_was_sent"
+   ],
+   "expect_failed": [
+    "test_pr4_another_capability_is_not_a_picture_even_when_it_was_sent"
+   ]
+  },
+  {
+   "id": "S98",
+   "what": "an unusable cost is accepted (negative, NaN, infinite)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "        if not cost.is_finite() or cost < 0:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_an_unusable_cost_is_an_error_not_a_number[-0.01]",
+    "tests/test_site_art.py::test_pr4_an_unusable_cost_is_an_error_not_a_number[NaN]",
+    "tests/test_site_art.py::test_pr4_an_unusable_cost_is_an_error_not_a_number[Infinity]"
+   ],
+   "expect_failed": [
+    "test_pr4_an_unusable_cost_is_an_error_not_a_number[-0.01]",
+    "test_pr4_an_unusable_cost_is_an_error_not_a_number[NaN]",
+    "test_pr4_an_unusable_cost_is_an_error_not_a_number[Infinity]"
+   ]
+  },
+  {
+   "id": "S99",
+   "what": "an unpriced picture counts its zero placeholder",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "    from .provider_contracts import unpriced",
+     "new": "    unpriced = lambda version: False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder"
+   ],
+   "expect_failed": [
+    "test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder"
+   ]
+  },
+  {
+   "id": "S100",
+   "what": "a rate limited (never made, never paid) picture is counted",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "        if count == 1 and row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count"
+   ],
+   "expect_failed": [
+    "test_pr4_a_picture_that_the_provider_rate_limited_was_neither_made_nor_paid_and_does_not_count"
+   ]
+  },
+  {
+   "id": "S101",
+   "what": "an unknown status is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "row.get('status') in IMAGE_NOT_SENT:",
+     "new": "row.get('status') in IMAGE_NOT_SENT or row.get('status') not in ('VERIFIED', 'FAILED'):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_an_unknown_status_counts_and_a_retry_is_a_row_of_its_own"
+   ],
+   "expect_failed": [
+    "test_pr4_an_unknown_status_counts_and_a_retry_is_a_row_of_its_own"
+   ]
+  },
+  {
+   "id": "S102",
+   "what": "the worker asks for a picture cap of zero",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "picture_cap=site_art.MAX_IMAGE_USD)",
+     "new": "picture_cap=0)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap",
+    "tests/test_site_art.py::test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder"
+   ],
+   "expect_failed": [
+    "test_pr4_a_requirement_of_three_with_no_cost_counts_three_at_the_picture_cap",
+    "test_pr4_a_picture_with_no_price_configured_counts_the_picture_cap_never_its_zero_placeholder"
+   ]
+  },
+  {
+   "id": "S103",
+   "what": "the worker helper always answers 0, 0",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    return build_image_spend(repository, build_id, picture_cap=site_art.MAX_IMAGE_USD)",
+     "new": "    return 0, site_art.Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept",
+    "tests/test_site_art.py::test_pr4_the_actual_cost_wins_over_the_maximum",
+    "tests/test_site_art.py::test_pr4_the_real_worker_helper_reads_the_pool_of_the_build"
+   ],
+   "expect_failed": [
+    "test_pr4_a_saved_google_picture_counts_its_maximum_when_no_actual_cost_was_kept",
+    "test_pr4_the_actual_cost_wins_over_the_maximum",
+    "test_pr4_the_real_worker_helper_reads_the_pool_of_the_build"
+   ]
+  },
+  {
+   "id": "S104",
+   "what": "the worker no longer passes the planner spend",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),",
+     "new": "planner_spend=lambda _bid: (0, site_art.Decimal('0')),"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_the_worker_passes_the_planner_spend_after_the_owner_check_and_site_art_never_imports_the_repository"
+   ],
+   "expect_failed": [
+    "test_pr4_the_worker_passes_the_planner_spend_after_the_owner_check_and_site_art_never_imports_the_repository"
+   ]
+  },
+  {
+   "id": "S105",
+   "what": "a rate limited requirement of several pictures is not counted (the first may be paid)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_repository.py",
+     "old": "        if count == 1 and row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:",
+     "new": "        if row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr4_a_rate_limited_requirement_of_several_pictures_counts_because_the_first_may_be_paid"
+   ],
+   "expect_failed": [
+    "test_pr4_a_rate_limited_requirement_of_several_pictures_counts_because_the_first_may_be_paid"
+   ]
+  },
+  {
+   "id": "S106",
+   "what": "a paid role with no kept price counts as free (it must count at the picture cap)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "total += kept if kept is not None else MAX_IMAGE_USD",
+     "new": "total += kept if kept is not None else Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "tests/test_site_art_items.py::test_the_sum_of_earlier_spend_uses_the_kept_prices_and_the_picture_cap_for_a_role_with_no_record"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "test_the_sum_of_earlier_spend_uses_the_kept_prices_and_the_picture_cap_for_a_role_with_no_record"
+   ]
+  },
+  {
+   "id": "S107",
+   "what": "the price of a request is not kept before it is sent",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if fresh and spend.get('record') is not None:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_price_of_each_request_is_kept_before_it_is_sent",
+    "tests/test_site_art_items.py::test_a_price_that_cannot_be_kept_sends_nothing",
+    "tests/test_site_art_items.py::test_a_full_repeat_build_of_eleven_pictures_is_not_blocked_and_a_new_item_is_asked"
+   ],
+   "expect_failed": [
+    "test_the_price_of_each_request_is_kept_before_it_is_sent",
+    "test_a_price_that_cannot_be_kept_sends_nothing",
+    "test_a_full_repeat_build_of_eleven_pictures_is_not_blocked_and_a_new_item_is_asked"
+   ]
+  },
+  {
+   "id": "S108",
+   "what": "the build total values every earlier picture at the picture cap, whatever price was kept (a full repeat build is blocked)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "total += kept if kept is not None else MAX_IMAGE_USD",
+     "new": "total += MAX_IMAGE_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_full_repeat_build_of_eleven_pictures_is_not_blocked_and_a_new_item_is_asked",
+    "tests/test_site_art_items.py::test_the_sum_of_earlier_spend_uses_the_kept_prices_and_the_picture_cap_for_a_role_with_no_record"
+   ],
+   "expect_failed": [
+    "test_a_full_repeat_build_of_eleven_pictures_is_not_blocked_and_a_new_item_is_asked",
+    "test_the_sum_of_earlier_spend_uses_the_kept_prices_and_the_picture_cap_for_a_role_with_no_record"
+   ]
+  },
+  {
+   "id": "S109",
+   "what": "a kept price over the picture cap or unreadable is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if not price.is_finite() or price < 0 or price > MAX_IMAGE_USD:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_kept_price_over_the_picture_cap_or_unreadable_counts_at_the_cap"
+   ],
+   "expect_failed": [
+    "test_a_kept_price_over_the_picture_cap_or_unreadable_counts_at_the_cap"
+   ]
+  },
+  {
+   "id": "S110",
+   "what": "a service or step picture is not retried when the provider failed it before payment",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "ITEM_RETRIES if role in ITEM_ROLES else 0)",
+     "new": "0 if role in ITEM_ROLES else 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_and_the_failure_is_in_the_evidence"
+   ],
+   "expect_failed": [
+    "test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_and_the_failure_is_in_the_evidence"
+   ]
+  },
+  {
+   "id": "S111",
+   "what": "the content engine never calls the item art",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "                item_art(doc, sheet)",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::TheGenerator::test_the_generator_gives_the_item_art_the_document_and_renders_its_pictures"
+   ],
+   "expect_failed": [
+    "test_the_generator_gives_the_item_art_the_document_and_renders_its_pictures"
+   ]
+  },
+  {
+   "id": "S112",
+   "what": "a failed item is not recorded in the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "rep.setdefault('failed', []).append({'role': role, 'reason': reason, **({'quote'",
+     "new": "[].append({'role': role, 'reason': reason, **({'quote'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_and_the_failure_is_in_the_evidence"
+   ],
+   "expect_failed": [
+    "test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_and_the_failure_is_in_the_evidence"
+   ]
+  },
+  {
+   "id": "S113",
+   "what": "more than twenty-four services are drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):",
+     "new": "or {}).get('items') or ())[:99]):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title",
+    "tests/test_site_art_items.py::test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+   ],
+   "expect_failed": [
+    "test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title",
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+   ]
+  },
+  {
+   "id": "S114",
+   "what": "the home page teaser cuts the items but not their pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "if value.get('item_images'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_teaser_cuts_the_pictures_with_the_items_and_the_plan_counts_them_on_the_page_that_shows_them"
+   ],
+   "expect_failed": [
+    "test_the_teaser_cuts_the_pictures_with_the_items_and_the_plan_counts_them_on_the_page_that_shows_them"
+   ]
+  },
+  {
+   "id": "S115",
+   "what": "the site plan does not count the item pictures it placed",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/site_plan.py",
+     "old": "shown = list((content.get(key) or {}).get('item_images') or ())",
+     "new": "shown = []"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_teaser_cuts_the_pictures_with_the_items_and_the_plan_counts_them_on_the_page_that_shows_them",
+    "tests/test_site_art_items.py::test_the_page_check_names_a_planned_item_picture_that_is_not_on_the_page"
+   ],
+   "expect_failed": [
+    "test_the_teaser_cuts_the_pictures_with_the_items_and_the_plan_counts_them_on_the_page_that_shows_them",
+    "test_the_page_check_names_a_planned_item_picture_that_is_not_on_the_page"
+   ]
+  },
+  {
+   "id": "S116",
+   "what": "the renderer ignores the item pictures of the sheet",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "return {'item_images': [dict(p) if p else None for p in pics]} if any(pics) else {}",
+     "new": "return {}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::TheGenerator::test_the_generator_gives_the_item_art_the_document_and_renders_its_pictures"
+   ],
+   "expect_failed": [
+    "test_the_generator_gives_the_item_art_the_document_and_renders_its_pictures"
+   ]
+  },
+  {
+   "id": "S117",
+   "what": "the library draws no figure for an item picture",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "return f'<figure class=\"item-img\">{img(image)}</figure>' if image else ''",
+     "new": "return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_library_draws_an_item_picture_where_one_exists_and_nothing_where_none_does",
+    "tests/test_site_art_items.py::test_the_library_draws_the_item_picture_in_the_list_layout_too"
+   ],
+   "expect_failed": [
+    "test_the_library_draws_an_item_picture_where_one_exists_and_nothing_where_none_does",
+    "test_the_library_draws_the_item_picture_in_the_list_layout_too"
+   ]
+  },
+  {
+   "id": "S118",
+   "what": "the earlier pictures are valued at the picture cap, not at the price kept for them (a blocked new picture)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "total += kept if kept is not None else MAX_IMAGE_USD",
+     "new": "total += MAX_IMAGE_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_role_the_first_attempt_never_asked_is_not_blocked_by_the_roles_it_did_ask_that_are_stored"
+   ],
+   "expect_failed": [
+    "test_a_role_the_first_attempt_never_asked_is_not_blocked_by_the_roles_it_did_ask_that_are_stored"
+   ]
+  },
+  {
+   "id": "S119",
+   "what": "the second pass says a number for the build bound when the planner spend was not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        known = planner is not None and planner.get('read', True) is not False",
+     "new": "        known = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_bound_of_the_second_pass_is_unknown_when_the_planner_spend_was_never_read"
+   ],
+   "expect_failed": [
+    "test_the_bound_of_the_second_pass_is_unknown_when_the_planner_spend_was_never_read"
+   ]
+  },
+  {
+   "id": "S120",
+   "what": "the Google provider is not chosen when the worker names a Google model",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if _clean(env, 'OMNI_GOOGLE_IMAGE_MODEL'):\n        # The owner 2026-12-12",
+     "new": "    if False:\n        # The owner 2026-12-12"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_planner_items.py::TheMenuOfARestaurant::test_a_menu_with_the_ask_gets_one_google_picture_per_dish_each_placed_next_to_its_dish"
+   ],
+   "expect_failed": [
+    "test_a_menu_with_the_ask_gets_one_google_picture_per_dish_each_placed_next_to_its_dish"
+   ]
+  },
+  {
+   "id": "S121",
+   "what": "a picture goes to any free item, not the item whose title it was made for",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if r not in used and kept[r] == digest:",
+     "new": "if r not in used and kept[r] is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title"
+   ]
+  },
+  {
+   "id": "S122",
+   "what": "the sheet keeps the pictures a former run placed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            sheet.images.pop(place, None)               # nothing",
+     "new": "            pass               # nothing"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_replace_does_not_keep_the_picture_of_a_title_that_was_rewritten"
+   ],
+   "expect_failed": [
+    "test_replace_does_not_keep_the_picture_of_a_title_that_was_rewritten"
+   ]
+  },
+  {
+   "id": "S123",
+   "what": "the title a role is paid for is not kept before the request",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                    self._bind_title(role, digest)             # this role",
+     "new": "                    pass             # this role"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title",
+    "tests/test_site_art_items.py::test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_under_the_new_one"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title",
+    "test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_under_the_new_one"
+   ]
+  },
+  {
+   "id": "S124",
+   "what": "a price reference reaches the prompt and the translator",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "return _clean_title(_REF.sub(span, text)), _clean_title(_REF.sub('', text))",
+     "new": "return _clean_title(_REF.sub(span, text)), _clean_title(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_price_reference_in_a_title_is_the_span_in_the_alt_and_never_reaches_the_prompt_or_the_translator"
+   ],
+   "expect_failed": [
+    "test_a_price_reference_in_a_title_is_the_span_in_the_alt_and_never_reaches_the_prompt_or_the_translator"
+   ]
+  },
+  {
+   "id": "S125",
+   "what": "a title is not cut to its length",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return t[:MAX_ITEM_TITLE].rstrip()",
+     "new": "    return t"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_title_with_control_characters_or_too_long_reaches_the_prompt_clean_and_short"
+   ],
+   "expect_failed": [
+    "test_a_title_with_control_characters_or_too_long_reaches_the_prompt_clean_and_short"
+   ]
+  },
+  {
+   "id": "S126",
+   "what": "a title is translated before the build cap is looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if used_images(spend) + planned >= MAX_SITE_IMAGES or (fresh and price is not None",
+     "new": "if False and (fresh and price is not None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_an_item_the_build_cap_refuses_is_not_translated_first"
+   ],
+   "expect_failed": [
+    "test_an_item_the_build_cap_refuses_is_not_translated_first"
+   ]
+  },
+  {
+   "id": "S127",
+   "what": "the second pass is not stopped by an unknown outcome of the first",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "'spend': spend, 'stop': stop, 'unavailable': unavailable}",
+     "new": "'spend': spend, 'stop': None, 'unavailable': unavailable}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_an_unknown_outcome_in_the_first_pass_stops_the_second_pass_too"
+   ],
+   "expect_failed": [
+    "test_an_unknown_outcome_in_the_first_pass_stops_the_second_pass_too"
+   ]
+  },
+  {
+   "id": "S128",
+   "what": "the render reverses the item pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    pics = [sheet.images.get(f'{prefix}{n + 1}') for n in range(count)]",
+     "new": "    pics = [sheet.images.get(f'{prefix}{n + 1}') for n in range(count)][::-1]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
+   ],
+   "expect_failed": [
+    "test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
+   ]
+  },
+  {
+   "id": "S129",
+   "what": "the render drops an item without a picture and the next ones move up",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    pics = [sheet.images.get(f'{prefix}{n + 1}') for n in range(count)]",
+     "new": "    pics = [p for p in (sheet.images.get(f'{prefix}{n + 1}') for n in range(count)) if p]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
+   ],
+   "expect_failed": [
+    "test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
+   ]
+  },
+  {
+   "id": "S130",
+   "what": "a paid role whose title record is lost counts as free",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "spent[r] = already_spent(self.provider, idempotency_key(self.build_id, r))",
+     "new": "spent[r] = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_paid_picture_whose_title_record_is_lost_is_never_placed_even_when_the_order_changed"
+   ],
+   "expect_failed": [
+    "test_a_paid_picture_whose_title_record_is_lost_is_never_placed_even_when_the_order_changed"
+   ]
+  },
+  {
+   "id": "S131",
+   "what": "a repair round's item pass buys a picture that is not paid",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if not paid and not ask:\n                continue",
+     "new": "            if False:\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_replace_does_not_ask_again_for_a_title_whose_request_was_refused_before"
+   ],
+   "expect_failed": [
+    "test_replace_does_not_ask_again_for_a_title_whose_request_was_refused_before"
+   ]
+  },
+  {
+   "id": "S132",
+   "what": "the repair round renders the copy without placing the item pictures again by title",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "                item_art.replace(doc, sheet)          # the owner's item pictures",
+     "new": "                pass          # the owner's item pictures"
+    }
+   ],
+   "targets": [
+    "tests/test_site_content_engine.py::TheRouteThroughTheRealChain::test_a_repair_round_places_the_item_pictures_again_by_title_before_it_renders_and_asks_for_none"
+   ],
+   "expect_failed": [
+    "test_a_repair_round_places_the_item_pictures_again_by_title_before_it_renders_and_asks_for_none"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

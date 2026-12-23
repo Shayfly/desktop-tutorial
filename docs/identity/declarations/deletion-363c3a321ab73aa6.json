@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/render.py",
+ "deleted_sha256": "ba28abd5e320d0ead97cf892d391fd5b2ec387e68415b52a2484d81fa8767a72",
+ "reason": "Six lines gain only the parameter or argument motion_pack (default False): the signatures of to_library, render and render_site, and the three calls that pass it on (render's to_library call, render_site's render call and its to_library call). Nothing else in them changes; with motion_pack False no key is added to the content and the page is the page main builds (tests/test_site_motion.py, tests/fixtures/site_motion_main_pages.json).",
+ "pr": "#886",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 397b7283 (2026-12-22)."
+}

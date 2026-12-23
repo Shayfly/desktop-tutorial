@@ -1,0 +1,196 @@
+{
+ "pr": "redact-stripe-slack",
+ "sha256": [
+  "tests/test_redaction_single_layer.py",
+  "omni_prod/secret_redaction.py",
+  "omni_prod/secret_scan.py",
+  "omni_prod/evidence_export.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the shared redactor stops redacting Stripe keys (sk_live_, rk_live_)",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = STRIPE_KEY.sub('[REDACTED]', out)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_key_is_removed_wherever_the_log_puts_it",
+    "test_each_shape_becomes_the_marker",
+    "test_every_provider_secret_shape_is_removed",
+    "test_every_strict_scan_match_is_also_redacted",
+    "test_evidence_export_parity_with_the_layer"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the shared redactor stops redacting Slack tokens (xoxb-, xoxp-, xoxa-, xoxr-, xoxs-)",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = SLACK_TOKEN.sub('[REDACTED]', out)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_key_is_removed_wherever_the_log_puts_it",
+    "test_each_shape_becomes_the_marker",
+    "test_every_provider_secret_shape_is_removed",
+    "test_every_strict_scan_match_is_also_redacted",
+    "test_evidence_export_parity_with_the_layer"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the publish gate (scan) loses its left boundary, so words like desk_test_... and risk_live_... block a customer's site",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "(?<![A-Za-z0-9])(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{24,}",
+     "new": "(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{24,}"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_the_tree_scan_finds_a_key_and_lets_a_template_through"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the Slack pattern of the redactor accepts any letter after xox, so xoxo-hugs-... is redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "xox[abceprs]|xapp)-[A-Za-z0-9-]{10,}')",
+     "new": "xox[a-z]|xapp)-[A-Za-z0-9-]{10,}')"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_text_that_only_looks_similar_is_untouched",
+    "test_the_copies_equal_the_source_pattern_and_flags"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the tree scan (CI, loaded alone by auto_repair) loses its copy of the Stripe pattern",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "    (\"stripe_key\", re.compile(r\"(?<![A-Za-z0-9])(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{24,}(?![A-Za-z0-9])\")),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_template_does_not_hide_a_real_key_on_the_same_line",
+    "test_the_copies_equal_the_source_pattern_and_flags",
+    "test_the_tree_scan_finds_a_key_and_lets_a_template_through"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the evidence export redactor (single-file copy) no longer removes Stripe keys and Slack tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/evidence_export.py",
+     "old": "    text = _STRIPE_KEY.sub('[redacted-token]', _SLACK_TOKEN.sub('[redacted-token]', text))   # Stripe, Slack\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_key_is_removed_wherever_the_log_puts_it",
+    "test_evidence_export_parity_with_the_layer"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "six drifts, each killed alone by hand and together here: the redactor skips test keys, the redactor gets its left boundary back, the export copy drifts, the scan accepts xox[a-z], the scan copy is case-insensitive, the scan checks only the first match on a line",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{16,}')",
+     "new": "(?:(?:sk|rk)_(?:live)|whsec)_[A-Za-z0-9]{16,}')"
+    },
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "STRIPE_KEY = re.compile(r'(?:(?:sk",
+     "new": "STRIPE_KEY = re.compile(r'(?<![A-Za-z0-9])(?:(?:sk"
+    },
+    {
+     "file": "omni_prod/evidence_export.py",
+     "old": "_SLACK_TOKEN = re.compile(r'(?:xox[abceprs]|xapp)-[A-Za-z0-9-]{10,}')",
+     "new": "_SLACK_TOKEN = re.compile(r'(?:xox[abceprs]|xapp)-[A-Za-z0-9-]{30,}')"
+    },
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "(?:xox[abceprs]|xapp)-[0-9]",
+     "new": "(?:xox[a-z]|xapp)-[0-9]"
+    },
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "{24,}(?![A-Za-z0-9])\")),\n    (\"slack",
+     "new": "{24,}(?![A-Za-z0-9])\", re.I)),\n    (\"slack"
+    },
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "next((x for x in pattern.finditer(line) if not _is_filler(x.group(0))), None)",
+     "new": "(lambda x: x if x and not _is_filler(x.group(0)) else None)(pattern.search(line))"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_key_is_removed_wherever_the_log_puts_it",
+    "test_a_template_does_not_hide_a_real_key_on_the_same_line",
+    "test_each_shape_becomes_the_marker",
+    "test_every_provider_secret_shape_is_removed",
+    "test_every_strict_scan_match_is_also_redacted",
+    "test_evidence_export_parity_with_the_layer",
+    "test_the_copies_equal_the_source_pattern_and_flags",
+    "test_the_tree_scan_finds_a_key_and_lets_a_template_through"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a left boundary on the Slack pattern alone, in both log copies (the redactor and the evidence export): a Slack token after a JSON newline, ANSI code or %2520 stays visible",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "SLACK_TOKEN = re.compile(r'(?:xox",
+     "new": "SLACK_TOKEN = re.compile(r'(?<![A-Za-z0-9])(?:xox"
+    },
+    {
+     "file": "omni_prod/evidence_export.py",
+     "old": "_SLACK_TOKEN = re.compile(r'(?:xox",
+     "new": "_SLACK_TOKEN = re.compile(r'(?<![A-Za-z0-9])(?:xox"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_key_is_removed_wherever_the_log_puts_it"
+   ]
+  }
+ ]
+}

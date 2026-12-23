@@ -1,0 +1,424 @@
+{
+ "pr": "ci-shard-costs",
+ "sha256": [
+  "tests/test_shard_cost_table.py",
+  "scripts/ci_shard.py",
+  "scripts/ci_shard_plugin.py",
+  "scripts/ci_shard_costs_refresh.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the plugin ignores the cost table and shards by file size again: the slow shard of 2026-12-20 is back",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_plugin.py",
+     "old": "shard_of = assign(sizes, total, {k: costs[r] for k, r in rel.items() if r in costs})",
+     "new": "shard_of = assign(sizes, total)"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_plugin_places_each_file_where_the_table_says"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the weight of a file ignores its measured seconds: the real files are no longer balanced",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "    if costs is None:\n        return {name: float(max(size, 1)) for name, size in sizes.items()}",
+     "new": "    if True:\n        return {name: float(max(size, 1)) for name, size in sizes.items()}"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files",
+    "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped",
+    "test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a negative cost in the table is accepted: a bad table would silently unbalance the shards",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "    if any(v < 0 for v in out.values()):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_empty_negative_or_malformed_table_raises_there_is_no_silent_default"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unlisted file is dropped instead of weighed by its size: a new test file would never run",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "    return {name: max(float(costs[name]), 0.01) if name in costs else max(sizes[name], 1) * rate\n            for name in sizes}",
+     "new": "    return {name: max(float(costs[name]), 0.01) for name in sizes if name in costs}"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped",
+    "test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the tests-shard job stops logging the seconds per file: the next refresh of the cost table would need the blocked report artifact again",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - name: Seconds per test file of this shard (log lines, for the next refresh of scripts/ci_shard_costs.json)\n        if: success()\n        run: python scripts/ci_shard_costs_refresh.py --log pytest-report.xml\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_every_tests_shard_job_logs_the_seconds_per_file_for_the_next_refresh_of_the_table"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the plugin swallows a missing or malformed table and shards without it: the balance silently goes back to nothing",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_plugin.py",
+     "old": "    except ValueError as exc:\n        raise pytest.UsageError(str(exc)) from None\n    sizes = {}",
+     "new": "    except ValueError:\n        costs = {}\n    sizes = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_malformed_table_stops_pytest_with_a_usage_error_and_never_shards_by_size"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a NaN or infinite cost is accepted: one bad number breaks the whole balance",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "or not math.isfinite(v)]",
+     "new": "or False]"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_empty_negative_or_malformed_table_raises_there_is_no_silent_default",
+    "test_a_missing_or_malformed_table_stops_pytest_with_a_usage_error_and_never_shards_by_size"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a key that appears twice is accepted and the last one wins silently",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "        if len(keys) != len(set(keys)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_empty_negative_or_malformed_table_raises_there_is_no_silent_default"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a new file is weighed by the lowest rate instead of the median",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "rates[len(rates) // 2] if rates else 1.0",
+     "new": "rates[0] if rates else 1.0"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a testcase with no file makes the log step fail: a green shard goes red",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "                if unmapped is None:\n                    raise",
+     "new": "                if True:\n                    raise"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_testcase_without_a_file_raises_when_the_table_is_written_and_is_left_out_with_a_warning_in_the_log_mode"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "an unknown flag such as --wrtie is ignored and the table is not written",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "    if unknown:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_is_an_error_not_ignored"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a shard job is pointed at another cost table in the workflow: the committed table no longer decides the split",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "--ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml",
+     "new": "--ci-shard=${{ matrix.shard }}/4 --ci-shard-costs=/dev/null --junitxml=pytest-report.xml"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_jobs_always_read_the_committed_table"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a file on two shard logs is accepted and the last one wins",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "            if name in out:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_file_on_two_shards_or_logs_without_a_line_raise"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "every cost line of the logs names a file that no longer exists: an empty table is accepted instead of an error",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "    if not out:\n        raise ValueError('the logs hold no CI-SHARD-COST line')",
+     "new": "    if False:\n        raise ValueError('the logs hold no CI-SHARD-COST line')"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_file_on_two_shards_or_logs_without_a_line_raise"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "logs of only some of the shards are accepted: a table rebuilt from a part of the suite",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "    if len(totals) != 1 or ",
+     "new": "    if False and len(totals) != 1 or "
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_logs_that_do_not_cover_every_shard_exactly_once_raise"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a zero cost from a log is kept as zero: a file nobody weighs",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "out[name] = max(round(sec, 2), 0.01)",
+     "new": "out[name] = max(round(sec, 2), 0.0)"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_of_zero_is_lifted_to_one_hundredth_of_a_second_never_zero"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a zero cost from a junit report is kept as zero",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "return {k: max(round(v, 2), 0.01) for k, v in sorted(out.items())}",
+     "new": "return {k: max(round(v, 2), 0.0) for k, v in sorted(out.items())}"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_cost_of_zero_is_lifted_to_one_hundredth_of_a_second_never_zero"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the shard step is pointed at another table through PYTEST_ADDOPTS in its env",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "          OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt\n      - name: Evidence notices (readable",
+     "new": "          OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt\n          PYTEST_ADDOPTS: --ci-shard-costs=/dev/null\n      - name: Evidence notices (readable"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_jobs_always_read_the_committed_table"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a configuration file points pytest at another table",
+   "mutations": [
+    {
+     "file": "pytest.ini",
+     "old": "[pytest]\n",
+     "new": "[pytest]\naddopts = -p scripts.ci_shard_plugin --ci-shard-costs=/dev/null\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_jobs_always_read_the_committed_table",
+    "test_the_plugin_places_each_file_where_the_table_says"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the refresh accepts the log of a failed shard (a log with no CI-SHARD-COST line)",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "        if lines == 0:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_log_of_a_failed_shard_raises_and_names_the_log"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the refresh does not compare the cost lines of a log with its notice",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "        if notices != [lines]:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_log_whose_cost_lines_differ_from_its_notice_raises_with_both_numbers"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "an earlier step points the shards at another table through $GITHUB_ENV",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n",
+     "new": "      - run: echo \"PYTEST_ADDOPTS=--ci-shard-costs=/dev/null\" >> \"$GITHUB_ENV\"\n      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_jobs_always_read_the_committed_table"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a step sets PYTEST_PLUGINS in its env",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n",
+     "new": "      - run: echo plugins\n        env:\n          PYTEST_PLUGINS: scripts.other\n      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_jobs_always_read_the_committed_table"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the notice is read only in its raw `::notice title=` form: every real stored job log (`##[notice]`) is rejected",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "(?:::notice title=ci shard cost::|##\\[notice\\])",
+     "new": "(?:::notice title=ci shard cost::)"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_real_job_log_is_accepted_in_the_stored_form_and_in_the_raw_form"
+   ]
+  }
+ ]
+}

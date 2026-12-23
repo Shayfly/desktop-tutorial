@@ -141,15 +141,38 @@ grep -q '^OMNI_WEBAPP_QUALITY=.' .env || echo "OMNI_WEBAPP_QUALITY=owner" >> .en
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. Not widened until S1 and S2 of #732 are fixed.
 grep -q '^OMNI_GAME_FREE=.' .env || echo "OMNI_GAME_FREE=owner" >> .env
 # The owner 2026-12-16 ("יש אישור לא צריך מפתח כבר יש"): real generated art for the free game studio (omni_prod/game_studio_art, #765) is on
-# for HIS account only (OMNI_GAME_FREE_ART=owner: pricing.owner_account, never a list; the code default is off). Caps stay in the code:
-# $0.20 an image, $1.00 a build, checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
+# for HIS account only (OMNI_GAME_FREE_ART=owner: pricing.owner_account, never a list; the code default is off). Caps stay in the code
+# (game_studio_art: MAX_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. The image provider is the Google block below (its key is already set).
 grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
+# The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): a free-form change to a game that was already built (game_free/edit.py, stage 1: no new
+# picture) is on for HIS account only (OMNI_GAME_FREE_EDIT=owner: pricing.owner_account; the code default is off and an unknown value raises). A value from
+# WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo "OMNI_GAME_FREE_EDIT=owner" >> .env
+# The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): the playtest pass of the free game's probe (game_free/probe.py playtest, #884) is on for HIS
+# account only (OMNI_GAME_PLAYTEST=owner: pricing.owner_account; the code default is off and an unknown value raises). Information only: its findings never fail a build.
+# Since #895 the measured result is printed before the pass starts and the pass gives up after PLAYTEST_BUDGET_SECONDS, so a pass that hangs or dies costs time and
+# not the build. No model call and no picture. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo "OMNI_GAME_PLAYTEST=owner" >> .env
+# The owner 2026-12-21 ("מאשר אפשרות א": a cap of 0.30 USD a build) and 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): gemini-3.8-flash looks at the
+# playtest's pictures (game_free/playtest_review.py, #900) for HIS account only (OMNI_GAME_PLAYTEST_REVIEW=owner; it needs the playtest above; the code default is off
+# and an unknown value raises). Information only: it never fails a build. The cap is held in the submission journal, across restarts. `off` in WORKER_ENV_OVERRIDES
+# and a redeploy turns it off.
+grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo "OMNI_GAME_PLAYTEST_REVIEW=owner" >> .env
+# The owner 2026-12-21 (animation option 1: a frame sheet from Google) and 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): the hero's walk and action are
+# drawn as sheets of four frames (game_studio_art, #888, #896). The value is `on`, not `owner`: the sheets exist only where the generated art runs, and that is
+# OMNI_GAME_FREE_ART=owner above. 2 pictures more for each hero (each asked again at most once), inside the same caps of MAX_IMAGES and MAX_BUILD_USD; a sheet
+# that fails leaves the standing picture. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
 # The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
 # a missing hero, the brand symbol and icons of a site with no logo kit, the share scene) for HIS account only (OMNI_SITE_ART=owner: pricing.owner_account,
-# never a list; the code default is off and an unknown value raises). Caps stay in the code: 3 pictures, $0.16 a picture, $0.50 a build, checked before every
-# submit; any failure keeps the code-drawn result. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+# never a list; the code default is off and an unknown value raises). Caps stay in the code (site_art: MAX_SITE_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked
+# before every submit; a hero that fails stops the build (#887). A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_SITE_ART=.' .env || echo "OMNI_SITE_ART=owner" >> .env
+# The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): the motion pack of a site (omni_prod/site_motion, #886: sections and lists arrive one by one,
+# numbers count up, a slow zoom on the hero picture) is on for HIS account only (OMNI_SITE_MOTION=owner: pricing.owner_account, never a list; the code default is
+# off and an unknown value raises). No model call and no picture. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_SITE_MOTION=.' .env || echo "OMNI_SITE_MOTION=owner" >> .env
 # The owner 2026-12-19 ("no manual steps"): the reading of a picture he uploads (omni_prod/image_reading, P1+P2 #803) is on for HIS account only
 # (OMNI_IMAGE_READING=on: the code checks pricing.owner_account too; the code default is off and an unknown value raises). A value from
 # WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. It also needs the reservation service and the cap of

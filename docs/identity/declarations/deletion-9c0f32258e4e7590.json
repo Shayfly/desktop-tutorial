@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m495_capability_planner.py",
+ "deleted_sha256": "faf436ae467158354ec3440da56f8f17c99f8b5e68b47c7c6c49c415e9d71eb7",
+ "reason": "the 3D mesh/texture/audio requirement is asserted on a 3D football stadium scene instead of a 3D football game (games are 2D since 2026-12-20); the same assertions",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
+}

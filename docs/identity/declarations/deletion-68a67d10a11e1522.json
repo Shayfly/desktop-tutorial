@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_shard_cost_table.py",
+ "deleted_sha256": "1ae271477dad6a37b0a5b5e783554c98c5ec191cbf56f23f066b6370331a6e56",
+ "reason": "the balance measure uses only the files the table lists (a new file is covered by the toy tests), so NC4 no longer depends on how many files the table lacks; two tests are added",
+ "pr": "867",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1285a147 (2026-12-21)."
+}

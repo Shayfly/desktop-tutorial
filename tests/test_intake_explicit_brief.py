@@ -141,7 +141,7 @@ class N4TheBefore(unittest.TestCase):
 class P2Restaurant(unittest.TestCase):
     def test_p2_no_sensitive_question_and_the_maps_finding_is_said(self):
         run = converse(RESTAURANT, turns=2, approve=False)
-        self.assertEqual(questions(run), [])
+        self.assertEqual(set(questions(run)), {'unavailable'})             # nothing about the customer's data: only "build without the map?" (#753)
         self.assertIn('integration: maps', run['turns'][0].blocked)       # a capability we lack is said, never hidden
         self.assertIn('מפות', run['turns'][0].reply)
 

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "c9518b58dd781cd6112ea8dfa2c35cb30ba67e9992110587506ae3f49a0344d2",
+ "reason": "Sixteen lines removed (two of them blank), each replaced by the owner's caps of 2026-12-21 (3 USD a build, 0.35 USD a picture, up to 30 pictures): (1) two comment lines and the comment about the module cap, which said at most 4 pictures, are rewritten to say at most MAX_SITE_IMAGES and to name the known limit that this module counts only its own pictures; (2) MAX_SITE_IMAGES = 4 becomes 30; (3) six comment lines about the 0.125 picture cap and the 0.50 build cap, which rested on 'pictures x picture cap is within the build cap', are rewritten for a build cap that is a running total, and the constants line (0.125, 0.50) becomes (0.35, 3.00); (4) the function caps_hold and its docstring and return (five lines: the two blank lines before it, the def, the docstring and the return) are removed because the product 30 x 0.35 = 10.5 is over 3.00 by design: the cap rests on the new function build_cap_allows, added in its place, and nothing else in omni_prod reads caps_hold (grep); (5) the check in ask(), 'fresh and earlier + quoted + price > MAX_BUILD_USD', becomes 'fresh and not build_cap_allows(earlier, quoted, price)', the same comparison moved into a named function (the negated form of <=), covered by controls S2, S47 and S77 to S79.",
+ "pr": "890",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 64db608d (2026-12-22)."
+}

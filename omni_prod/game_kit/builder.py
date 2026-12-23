@@ -23,6 +23,7 @@ import os
 import re
 
 from ..autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
+from ..game_serve import SERVER_APP
 from ..output_continuation import customer_text
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
@@ -103,10 +104,7 @@ if __name__ == '__main__':
 def _files(definition: dict, images: dict, report: ART.ArtReport, design: dict | None = None) -> dict[str, str]:
     from ..repository_assets import envelope
     html = build_html(definition)
-    server = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n'
-              '    def log_message(self, *a):\n        pass\n\n\n'
-              'os.chdir(os.path.dirname(os.path.abspath(__file__)))\n'
-              "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
+    server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000,
                 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'],
@@ -308,9 +306,21 @@ class GameGenerator:
         return _patch(self.state, defn, theme)
 
 
+def resume_request(engine, prompt: str) -> None:
+    """A game that continues from its checkpoint skips the architect, which is where the request is kept for the checks that read it (a joystick,
+    a save) and for the picture reviewer. The same words again; anything that is not a game is left alone."""
+    state = vars(getattr(engine, 'core', engine)).get('game_state')
+    if state is not None:
+        state.request = prompt.strip()
+
+
 class GameRepairer:
     def __init__(self, gateway, state: GameState):
         self.gateway, self.state = gateway, state
+
+    def can_repair(self) -> bool:
+        """False in a build that continues after its worker died: the game's definition was in that worker's memory."""
+        return self.state.definition is not None
 
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         if self.state.definition is None:

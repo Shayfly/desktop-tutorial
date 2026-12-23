@@ -269,6 +269,45 @@ class TheRouteThroughTheRealChain(unittest.TestCase):
         self.assertEqual(repaired, final)                                   # only that path changed back
         self.assertEqual(json.loads(gw.calls[-1][1])['paths'], {BAD_PATH: BAD_TEXT})
 
+    def test_a_repair_round_places_the_item_pictures_again_by_title_before_it_renders_and_asks_for_none(self):
+        """The owner's item pictures (site_art.ItemArt): the repairer writes new text and renders again; it calls the item pass's replace() on the
+        NEW document before the render, so a picture never stays next to a title it was not made for (the money review of 0c3cb286, SF1)."""
+        from omni_prod.site_content import agents as A
+        from omni_prod.site_content import render as R
+        from omni_prod.skill_units.gate import SkillGateExecutor
+        content = json.loads(json.dumps(CONTENT))
+        gw = ScriptedGateway(content=content, rewrites=[{BAD_PATH: GOOD_TEXT}, {BAD_PATH: GOOD_TEXT}])
+        with mock.patch.dict(os.environ, {'OMNI_GATE_HE': 'block'}):
+            engine, prompt = build_engine(gw)
+            result = engine.build(prompt)
+        final = json.loads(result.repository[R.SITE_JSON])['document']
+        bad_doc = A.set_path(final, BAD_PATH, BAD_TEXT)
+        core, sheet, route = engine, engine.site_sheet, engine.site_route
+        html, _ = R.render(bad_doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction, year=route.year,
+                           outline_titles=route.outline_titles, order=route.order, windows=route.windows)
+        repo = dict(result.repository, **{R.PAGE: html, R.SITE_JSON: R.site_json(bad_doc, json.loads(result.repository[R.SITE_JSON])['binds'])})
+
+        class Passing:
+            def execute(self, *, repository, spec):
+                from omni_prod.autonomous_core import ExecutionReport
+                return ExecutionReport(True, (), '')
+        report = SkillGateExecutor(Passing(), 'HE', 'block').execute(repository=repo, spec=result.spec)
+
+        class Hook:
+            calls = []
+
+            def replace(self, doc, sh):
+                Hook.calls.append(doc)
+                sh.images['service1'] = {'src': '148ai-image-1', 'alt': 'placed again'}
+
+            def __call__(self, doc, sh):
+                raise AssertionError('a repair round must not ask for a picture')
+        core.site_item_art = Hook()
+        patch = core.repairer.repair(spec=result.spec, repo_summary={'_repository': repo}, failures=[f.__dict__ for f in report.failures])
+        repaired = json.loads(dict((p.path, p.content) for p in patch)[R.SITE_JSON])['document']
+        self.assertEqual(Hook.calls, [repaired])                              # once, with the rewritten document
+        self.assertIn('placed again', dict((p.path, p.content) for p in patch)[R.PAGE])    # and before the page was rendered
+
     def test_a_platform_failure_stops_the_build_with_zero_repair_calls(self):
         from omni_prod.autonomous_core import RepairDeclined
         from omni_prod.site_content import agents as A

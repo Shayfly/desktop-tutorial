@@ -132,6 +132,10 @@ def _operational(e, health, life) -> str:
         return 'RETIRED: never routed'
     if e.adapter_implementation_path == 'omni_prod/providers/google_image.py':
         return 'direct image adapter implemented; runtime configuration and generation unverified'
+    if e.adapter_implementation_path == 'omni_prod/providers/google_video.py':
+        return 'direct video adapter implemented; off by default; generation and price unverified'
+    if e.adapter_implementation_path == 'omni_prod/providers/google_music.py':
+        return 'direct music adapter implemented; off by default; generation, price and licence unverified'
     if not e.in_catalog:
         return 'candidate: not routed (not in the worker catalog)'
     if health == S.CREDIT_EXHAUSTED:
