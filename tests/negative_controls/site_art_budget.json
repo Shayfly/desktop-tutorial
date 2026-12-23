@@ -1,0 +1,112 @@
+{
+ "pr": "site-art-budget",
+ "sha256": [
+  "tests/test_site_art_items.py"
+ ],
+ "controls": [
+  {
+   "id": "B1",
+   "what": "the item step budget is the fixed 180 s again, whatever the number of pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return min(ITEM_BUDGET_CAP_SECONDS, max(STEP_BUDGET_SECONDS, 30.0 + 25.0 * rounds))",
+     "new": "    return STEP_BUDGET_SECONDS"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_budget_of_the_item_pass_grows_with_its_work_and_stays_between_180_and_300_seconds",
+    "tests/test_site_art_items.py::test_thirty_six_pictures_at_six_and_a_half_seconds_each_are_not_cut_by_a_fixed_budget_and_the_timing_is_recorded"
+   ],
+   "expect_failed": [
+    "test_the_budget_of_the_item_pass_grows_with_its_work_and_stays_between_180_and_300_seconds",
+    "test_thirty_six_pictures_at_six_and_a_half_seconds_each_are_not_cut_by_a_fixed_budget_and_the_timing_is_recorded"
+   ]
+  },
+  {
+   "id": "B2",
+   "what": "the item step budget has no cap",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return min(ITEM_BUDGET_CAP_SECONDS, max(STEP_BUDGET_SECONDS, 30.0 + 25.0 * rounds))",
+     "new": "    return max(STEP_BUDGET_SECONDS, 30.0 + 25.0 * rounds)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_budget_of_the_item_pass_grows_with_its_work_and_stays_between_180_and_300_seconds"
+   ],
+   "expect_failed": [
+    "test_the_budget_of_the_item_pass_grows_with_its_work_and_stays_between_180_and_300_seconds"
+   ]
+  },
+  {
+   "id": "B3",
+   "what": "the pass ignores the budget of its work and keeps the fixed one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        self.run_budget = self.budget if self.budget is not None else item_budget(len(groups), self.workers)",
+     "new": "        self.run_budget = STEP_BUDGET_SECONDS"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_thirty_six_pictures_at_six_and_a_half_seconds_each_are_not_cut_by_a_fixed_budget_and_the_timing_is_recorded"
+   ],
+   "expect_failed": [
+    "test_thirty_six_pictures_at_six_and_a_half_seconds_each_are_not_cut_by_a_fixed_budget_and_the_timing_is_recorded"
+   ]
+  },
+  {
+   "id": "B4",
+   "what": "the timing of the step is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        self.report['timing'] = timing ",
+     "new": "        pass "
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_thirty_six_pictures_at_six_and_a_half_seconds_each_are_not_cut_by_a_fixed_budget_and_the_timing_is_recorded"
+   ],
+   "expect_failed": [
+    "test_thirty_six_pictures_at_six_and_a_half_seconds_each_are_not_cut_by_a_fixed_budget_and_the_timing_is_recorded"
+   ]
+  },
+  {
+   "id": "B5",
+   "what": "a business no type could name loses all its item pictures again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if needs.items and provider is not None and made.get('second') is not None:\n",
+     "new": "    if needs.items and provider is not None and made.get('second') is not None and made['second']['kind'] != 'generic':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_business_no_type_could_name_still_gets_the_pictures_of_its_items_and_says_the_subject_is_generic"
+   ],
+   "expect_failed": [
+    "test_a_business_no_type_could_name_still_gets_the_pictures_of_its_items_and_says_the_subject_is_generic"
+   ]
+  },
+  {
+   "id": "B6",
+   "what": "the cap of the item step budget is raised past the idle window of the build control",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "ITEM_BUDGET_CAP_SECONDS = 300.0",
+     "new": "ITEM_BUDGET_CAP_SECONDS = 900.0"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_longest_item_pass_stays_inside_the_progress_window_and_the_build_ceiling_of_the_owners_build"
+   ],
+   "expect_failed": [
+    "test_the_longest_item_pass_stays_inside_the_progress_window_and_the_build_ceiling_of_the_owners_build"
+   ]
+  }
+ ]
+}

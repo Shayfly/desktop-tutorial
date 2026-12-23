@@ -10,15 +10,17 @@ import unittest
 from unittest.mock import patch
 
 from omni_prod import investor_app
-from tests.capability_dismissal_harness import Harness, WEB_HE, WEB_EN, blocker_codes, capability_keys
+from tests.capability_dismissal_harness import CHAT_ANSWERS, GAME_ANSWERS, Harness, WEB_HE, WEB_EN, blocker_codes, capability_keys
 
 from omni_prod import capability_dismissal as CD
 from omni_prod import discovery as d
+from omni_prod.conversation import chat_removal as CR
 from omni_prod.conversation.store import MemoryConversationStore
 
 GAME = {'game.matchmaking', 'game.multiplayer'}
 WITH_MAP = WEB_HE + ' ומפה אינטראקטיבית של הסביבה.'
 WITH_PAYMENT = WEB_HE + ' התשלום על ההזמנה באשראי.'
+WITH_NEWSLETTER = WEB_HE + ' הרשמה לניוזלטר שבועי.'      # a sending service: blocked, and no part of the plan the customer can remove
 
 
 class ChatRemoval(unittest.TestCase):
@@ -41,6 +43,11 @@ class ChatRemoval(unittest.TestCase):
 
     def dismissed(self):
         return CD.dismissed_keys(self.h.repo.latest('prj_1').brief)
+
+    def gone(self):
+        """Everything the customer gave up: by the removal, and by the answer to "it is not available yet; build without it?" (#753)."""
+        brief = self.h.repo.latest('prj_1').brief
+        return sorted(set(CD.dismissed_keys(brief)) | set(d.customer_exclusions(brief)))
 
     def test_build_without_it_removes_what_blocks_and_the_price_appears(self):
         self.start(WEB_HE)
@@ -73,20 +80,26 @@ class ChatRemoval(unittest.TestCase):
         self.assertTrue(self.h.plan()['can_build'])
 
     def test_a_named_removal_removes_only_that_capability(self):
-        self.start(WITH_MAP)
-        plan = self.h.plan()
-        self.assertTrue({'game.matchmaking', 'integration.maps'} <= set(capability_keys(plan)))
-        self.say('בלי לובי')
-        self.assertEqual(self.dismissed(), ['game.matchmaking'])
+        self.assertEqual([q.id for q in self.start(WITH_MAP).questions], ['unavailable'])
+        turn = self.say('בלי לובי')
+        self.assertEqual(self.gone(), ['game.matchmaking'])
+        self.assertEqual(d.pending_unavailable(self.h.repo.latest('prj_1').brief), ['integration.maps'])      # the map is still there, and still asked about
+        self.assertEqual([q.id for q in turn.questions], ['unavailable'])
+        self.assertIn('עדיין חסומה', turn.reply)
+        self.assertNotIn('לאשר את התוכנית שוב', turn.reply)                 # no approval is promised while the map is open
+        self.say('בלי מפה')
+        self.assertEqual(self.gone(), ['game.matchmaking', 'integration.maps'])
         self.h.complete()
         after = self.h.plan()
-        self.assertIn('integration.maps', capability_keys(after))          # the map is still there, and still asked about
-        self.assertFalse(GAME & set(capability_keys(after)))
+        self.assertFalse((GAME | {'integration.maps'}) & set(capability_keys(after)))
+        self.assertTrue(after['can_build'])
 
     def test_without_a_name_it_removes_exactly_what_blocks_now(self):
         self.start(WITH_MAP)
-        self.say('תבנו בלי')
-        self.assertEqual(sorted(self.dismissed()), ['game.matchmaking', 'integration.maps'])
+        turn = self.say('תבנו בלי')
+        self.assertEqual(self.gone(), ['game.matchmaking', 'integration.maps'])
+        self.assertEqual(turn.questions, [])
+        self.assertIn('approve_spec', [a['type'] for a in turn.actions])
         self.h.complete()
         self.assertTrue(self.h.plan()['can_build'])
 
@@ -98,18 +111,34 @@ class ChatRemoval(unittest.TestCase):
         self.assertEqual(self.dismissed(), ['game.matchmaking'])
 
     def test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so(self):
-        self.start(WITH_PAYMENT)
-        plan = self.h.plan()
-        self.assertIn('integration.payment', capability_keys(plan))
-        self.assertFalse(next(c for c in plan['capabilities'] if c['key'] == 'integration.payment')['can_dismiss'])
+        self.start(WITH_NEWSLETTER)
         turn = self.say('תבנה בלי')
-        self.assertNotIn('integration.payment', self.dismissed())
-        self.assertEqual(self.dismissed(), ['game.matchmaking'])            # what could go, went
-        self.assertIn('תשלום באתר לא הסרתי', turn.reply.replace('את ', ''))   # and the payment is named as staying
+        self.assertEqual(self.gone(), ['game.matchmaking'])                 # what could go, went
+        self.assertIn('שליחה החוצה', turn.reply)                            # and the sending is named as staying
+        self.assertIn('לא הסרתי', turn.reply)
         self.assertIn('עדיין חסומה', turn.reply)                            # the plan is still blocked, and the chat says so ...
         self.assertNotIn('לאשר את התוכנית שוב', turn.reply)                 # ... without promising an approval button (review S5)
-        turn2 = self.say('בלי תשלום')                                       # a name of something that must stay never removes it here
-        self.assertNotIn('integration.payment', self.dismissed())
+
+    def test_a_payment_is_given_up_by_the_answer_to_its_own_question_never_by_the_removal(self):
+        self.assertEqual([q.id for q in self.start(WITH_PAYMENT).questions], ['unavailable'])
+        turn = self.say('תבנה בלי')
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])            # the removal record never holds a payment
+        self.assertEqual(d.customer_exclusions(self.h.repo.latest('prj_1').brief), ['integration.payment'])
+        self.assertNotIn('חייב להישאר', turn.reply)
+        self.assertEqual(turn.questions, [])
+        self.h.complete()
+        self.assertTrue(self.h.plan()['can_build'])
+
+    def test_the_plan_never_offers_its_removal_button_for_a_payment(self):
+        investor_app.v28_discovery_start('prj_2', investor_app.V28DiscoveryStart(prompt=WITH_PAYMENT, mode='recommend'), self.h.req)      # no chat: the payment is a row of the plan
+        for _ in range(6):
+            row = self.h.repo.latest('prj_2')
+            if row.complete:
+                break
+            said = {q['id']: {**CHAT_ANSWERS, **GAME_ANSWERS}.get(q['id'], d.DELEGATE) for q in d.missing(row.brief)['pending']}
+            investor_app.v28_discovery_answer('prj_2', investor_app.V28DiscoveryAnswers(revision=row.revision, answers=said), self.h.req)
+        rows = {c['key']: c['can_dismiss'] for c in self.h.plan('prj_2')['capabilities']}
+        self.assertEqual((rows['integration.payment'], rows['game.matchmaking']), (False, True))
 
     def test_before_the_summary_exists_there_is_no_plan_so_nothing_is_removed(self):
         self.say(WEB_HE)                                # the first message only: the chat still asks its questions
@@ -143,16 +172,32 @@ class ChatRemoval(unittest.TestCase):
     def test_the_way_back_brings_back_only_what_was_named(self):
         self.start(WITH_MAP)
         self.say('תבנו בלי')
-        self.assertEqual(sorted(self.dismissed()), ['game.matchmaking', 'integration.maps'])
+        self.assertEqual(self.gone(), ['game.matchmaking', 'integration.maps'])
         self.say('תחזיר את המפה')
-        self.assertEqual(self.dismissed(), ['game.matchmaking'])      # the lobby stays removed
+        self.assertEqual(self.gone(), ['game.matchmaking'])      # the lobby stays removed
+
+    def test_the_way_back_of_one_of_two_removed_by_the_button_leaves_the_other_removed(self):
+        self.start(WEB_HE)
+        for key in ('media.image.generate', 'game.matchmaking'):
+            self.h.dismiss(key)
+        self.assertEqual(sorted(self.dismissed()), ['game.matchmaking', 'media.image.generate'])
+        self.say('תחזיר את הלובי')
+        self.assertEqual(self.dismissed(), ['media.image.generate'])
+
+    def test_a_protected_part_that_blocks_is_named_as_staying_and_never_removed(self):
+        blocked = ['game.matchmaking', 'integration.payment']
+        for text in ('תבנה בלי', 'build without it', 'בלי לובי'):
+            reading = CR.read(text, plan_keys=blocked, blocked=blocked, dismissed=[])
+            self.assertEqual((reading.action, reading.keys, reading.left), ('remove', ['game.matchmaking'], ['integration.payment']), text)
+            self.assertIn('תשלום', CR.say(reading, 'he'), text)
+            self.assertNotIn('לאשר את התוכנית שוב', CR.say(reading, 'he'), text)
 
     def test_a_question_about_the_way_back_does_not_bring_anything_back(self):
         self.start(WITH_MAP)
         self.say('תבנו בלי')
         for text in ('תחזיר את הלובי?', 'תחזיר את המפה?', 'bring back the map?'):
             self.say(text)
-            self.assertEqual(sorted(self.dismissed()), ['game.matchmaking', 'integration.maps'], text)
+            self.assertEqual(self.gone(), ['game.matchmaking', 'integration.maps'], text)
 
     def test_what_goes_with_a_removable_item_is_not_reported_as_one_that_must_stay(self):
         # the hotel with a map and a lobby: "without the map" leaves the lobby (removable); its multiplayer goes with it
@@ -162,7 +207,11 @@ class ChatRemoval(unittest.TestCase):
             turn = self.say(text)
             self.assertNotIn('חייב להישאר', turn.reply, text)
             self.assertNotIn('must stay', turn.reply, text)
-            self.assertNotIn('מרובה משתתפים', turn.reply, text)
+            self.assertEqual(self.gone(), ['integration.maps'], text)       # the lobby was not named: it stays
+            blocked = ['integration.maps', 'game.matchmaking', 'game.multiplayer']
+            reading = CR.read(text, plan_keys=blocked, blocked=blocked, dismissed=[])
+            self.assertEqual((reading.keys, reading.left, reading.still), (['integration.maps'], [], ['game.matchmaking']), text)
+            self.assertNotIn('מרובה משתתפים', CR.say(reading, 'he'), text)
 
     def test_an_ordinary_message_computes_no_plan_for_the_removal_check(self):
         self.start(WEB_HE)

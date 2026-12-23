@@ -78,6 +78,8 @@ class ProductReviewExecutor:
         self._gateway = gateway
         self._max_reviews = max_reviews
         self._request = request_text
+        self.skill_checks = None                    # OMNI_SKILL_CHECKS for this build: 'report' | 'repair' (skill_checks.install); None = not run
+        self.gate_modes = dict                      # () -> {gate: mode} of this build, set with skill_checks
         self.engine_written = None                  # content route: () -> {path: sha256} of the files it wrote (site_content.install)
         self.reviews: list[dict] = []
         # Michael 2026-11-10 §4: a static gate that repeats the same finding in three consecutive rounds is suspected
@@ -110,6 +112,10 @@ class ProductReviewExecutor:
         ctx['canon'] = self.canon
         if callable(self.engine_written):
             ctx['engine_written'] = self.engine_written()
+        if self.skill_checks:
+            ctx['skill_checks'] = self.skill_checks
+            ctx['gate_modes'] = self.gate_modes()
+            ctx['approved_request'] = self._request or text
         return ctx
 
     def _spend(self) -> tuple[Decimal, int]:

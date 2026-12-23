@@ -18,6 +18,8 @@ BROWSER_ONLY = ('test_every_variant_in_every_direction_passes_every_gate_and_nev
                 'test_the_largest_page_fits_every_width_and_stays_readable',
                 # site-art PR3b: the same page with a picture on every service and step
                 'test_the_largest_page_with_a_picture_on_every_service_and_step_fits_every_width',
+                # site-art 40: the price list with a picture on every dish
+                'test_the_largest_price_list_with_a_picture_on_every_dish_fits_every_width',
                 'test_the_production_visual_check_finds_nothing_it_enforces_on_a_phone_or_a_desktop',
                 'test_the_purged_page_is_pixel_identical_to_the_full_stylesheet',
                 'test_the_render_check_sees_every_element_settled_after_300ms',

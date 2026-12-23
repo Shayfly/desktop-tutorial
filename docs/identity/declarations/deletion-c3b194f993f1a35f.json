@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_crew_code_review.py",
+ "deleted_sha256": "984bbe14ab8f208ea81c32fa73f12193d48d550712aa736f4e0d99a268db768d",
+ "reason": "A test is renamed and its description corrected (it checks that the router and the evidence count the same round, not a restart); its assertions are unchanged",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e888a9e (2026-12-23)."
+}

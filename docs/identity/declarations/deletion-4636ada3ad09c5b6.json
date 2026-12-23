@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "69b9964af58c6ae8350e305891b6dd5805da77d1a93c7b0c69b46eea740afe16",
+ "reason": "Two lines are replaced: the shard matrix lists 1 to 40 instead of 1 to 36, and NC_SHARD divides by 40 instead of 36. No job, step or check is removed.",
+ "pr": "921",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 753b2598 (2026-12-23)."
+}
