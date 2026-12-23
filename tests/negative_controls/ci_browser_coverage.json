@@ -11,8 +11,8 @@
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "        if re.search(r'(?<![\\w/])' + re.escape(rel) + r'(?![\\w])', text):",
-     "new": "        if True:  # NEGATIVE CONTROL"
+     "old": "if rel in run_files:",
+     "new": "if True:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -22,14 +22,8 @@
     "test_a_file_that_imports_playwright_counts_too",
     "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
     "test_a_new_browser_test_file_no_workflow_runs_fails",
-    "test_a_new_postgres_file_no_job_runs_fails",
-    "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
-    "test_a_prefix_the_runner_selects_by_covers_the_spec",
-    "test_a_spec_that_does_not_parse_fails_closed",
-    "test_a_spec_without_a_browser_control_is_not_asked_for",
     "test_a_workflow_that_only_comments_the_file_does_not_run_it",
-    "test_the_general_problems_list_carries_the_browser_rule",
-    "test_the_repository_is_covered"
+    "test_the_general_problems_list_carries_the_browser_rule"
    ]
   },
   {
@@ -38,7 +32,7 @@
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "if spec_named(p.name, text):",
+     "old": "if spec_named(p.name, run_prefixes):",
      "new": "if True:  # NEGATIVE CONTROL"
     }
    ],
@@ -46,15 +40,11 @@
     "tests/test_ci_test_coverage.py"
    ],
    "expect_failed": [
-    "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
-    "test_a_new_browser_test_file_no_workflow_runs_fails",
-    "test_a_new_postgres_file_no_job_runs_fails",
     "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
     "test_a_prefix_the_runner_selects_by_covers_the_spec",
     "test_a_spec_named_only_inside_a_longer_word_does_not_count",
-    "test_a_spec_that_does_not_parse_fails_closed",
-    "test_a_spec_without_a_browser_control_is_not_asked_for",
-    "test_the_repository_is_covered"
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
+    "test_a_spec_that_does_not_parse_fails_closed"
    ]
   },
   {
@@ -93,19 +83,19 @@
   },
   {
    "id": "NC5",
-   "what": "a commented line counts as the workflow running the file",
+   "what": "a `#` comment inside a run text counts as a command",
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "if not l.lstrip().startswith('#'))",
-     "new": "if True)"
+     "old": "        line = re.sub(r'(^|\\s)#.*$', '', line)\n",
+     "new": ""
     }
    ],
    "targets": [
     "tests/test_ci_test_coverage.py"
    ],
    "expect_failed": [
-    "test_a_workflow_that_only_comments_the_file_does_not_run_it"
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
    ]
   },
   {
@@ -114,8 +104,8 @@
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "    return any(spec_file.startswith(prefix) for prefix in runner_prefixes(text))",
-     "new": "    return spec_file in {prefix + '.json' for prefix in runner_prefixes(text)}"
+     "old": "    return any(spec_file.startswith(prefix) for prefix in prefixes)",
+     "new": "    return spec_file in {prefix + '.json' for prefix in prefixes}"
     }
    ],
    "targets": [
@@ -127,6 +117,7 @@
     "test_a_new_postgres_file_no_job_runs_fails",
     "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
     "test_a_prefix_the_runner_selects_by_covers_the_spec",
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
     "test_a_spec_that_does_not_parse_fails_closed",
     "test_a_spec_without_a_browser_control_is_not_asked_for",
     "test_the_repository_is_covered"
@@ -168,19 +159,80 @@
   },
   {
    "id": "NC9",
-   "what": "a prefix written after # (a comment) or in another command counts as an argument of the runner",
+   "what": "an echo of the runner counts as a run",
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "run_negative_controls\\.py([^\\n;|&#]*)",
-     "new": "run_negative_controls\\.py([^\\n;|&]*)"
+     "old": "if words[0] in ('echo', 'printf', 'true', ':'):",
+     "new": "if False:"
     }
    ],
    "targets": [
     "tests/test_ci_test_coverage.py"
    ],
    "expect_failed": [
-    "test_only_the_arguments_of_the_runner_count_as_prefixes"
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a step whose NC_ENV is not browser (pg) counts as a browser run",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "if {**base, **inline}.get('NC_ENV') == 'browser':",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "an `if: false` step counts as a run",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "    return str(step.get('if', '')).strip().lower() in ('false', '${{ false }}', '${{false}}')",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the env of the step (NC_ENV) is ignored and only the inline one is read",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "for scope in (doc.get('env'), job.get('env'), step.get('env')):",
+     "new": "for scope in (doc.get('env'), job.get('env')):"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
+    "test_a_new_browser_test_file_no_workflow_runs_fails",
+    "test_a_new_postgres_file_no_job_runs_fails",
+    "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
+    "test_a_prefix_the_runner_selects_by_covers_the_spec",
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
+    "test_a_spec_that_does_not_parse_fails_closed",
+    "test_a_spec_without_a_browser_control_is_not_asked_for",
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes",
+    "test_the_repository_is_covered"
    ]
   }
  ]

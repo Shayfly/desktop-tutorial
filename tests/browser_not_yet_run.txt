@@ -3,10 +3,3 @@
 # browser test file (tests/<file>) and each spec with a `browser` control. A file here is a known gap, said out loud; an
 # entry without a reason, a stale one (the workflow now runs it) and a new unlisted browser file all fail the check.
 # Format: path  # reason. Found by measurement on main 0f6181a3 + #909; nobody has run these in CI since they were added.
-tests/test_window_approval.py  # imports sync_playwright and skips without it; no browser job lists it (found 2026-12-22, not yet wired)
-tests/negative_controls/game_free_world_art.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/game_hero_preview.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/game_quality.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/game_start_screen.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/probe_updated_message.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/rtl_latin_token.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
