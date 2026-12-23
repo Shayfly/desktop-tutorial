@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/codegen_tools.py",
+ "deleted_sha256": "73b0c3712aea3b4a965ed4314c05ed65178e8ff658b9a503c49cb9844956010e",
+ "reason": "interrupted() now receives the version the build goes on from, so a record cannot say that a version was delivered when it was not stored. The second assignment of the session's spec is gone: it is set once, before the stage starts. The status check of a running stage is the same.",
+ "pr": "#936",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

@@ -1398,14 +1398,16 @@
     "removed": [],
     "changed": [
       "omni_prod/build_checkpoint.py",
-      "omni_prod/codegen_tools.py"
+      "omni_prod/codegen_tools.py",
+      "omni_prod/worker_tasks.py"
     ],
     "data_changed": [],
     "content": {
-      "omni_prod/build_checkpoint.py": "1ff0112bb602e95306d3198932a0656762cad0ed9db38c7a799ac255ea47c462",
-      "omni_prod/codegen_tools.py": "ac9ccaf5f21bd559bb0c3b2379055589709360ceae21cff6d40bfa51dd1543d9"
+      "omni_prod/build_checkpoint.py": "682971ddc909029d1b7226f86fbbf610612d1ce24e4ebcd29946774ea8795546",
+      "omni_prod/codegen_tools.py": "db4e7654f52349cb01f737504525527b5e3c82f87c245a4a25a610b7024f939e",
+      "omni_prod/worker_tasks.py": "0c2e6036f85eb850b69ced6344f38cfa61bc41a7b35518c11b006ee754ad2092"
     },
-    "reason": "OMNI_CODEGEN_TOOLS=owner (off by default): when a checkpoint cannot be stored, what the code writer's tools used is still written into the checkpoint the build has, so the next worker does not start with a new money limit. Without the flag nothing more is written. The flag-off digest does not move.",
+    "reason": "OMNI_CODEGEN_TOOLS=owner (off by default): when a checkpoint cannot be stored, what the code writer's tools used is still written into the checkpoint the build has, so the next worker does not start with a new money limit. A build that continues another one keeps it beside the save point it was given. A product past the size limit of an edit gets no tools, and a version that was not stored is not said to be delivered. Without the flag nothing more is written. The flag-off digest does not move.",
     "author": "claude",
     "reviewer": "pending",
     "reviewed_at": "2026-12-23",

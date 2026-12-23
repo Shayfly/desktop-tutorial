@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/crash_resume.json",
+ "deleted_sha256": "7b975498614b08c487d8e606ae7c33abd194d191f976f764576b7d6b92abb467",
+ "reason": "The control CONTINUE-TOOLS-NOT-OURS names the line that decides whose tools record is read. That line was rewritten, so the control breaks the new one. Its tests and expected failures are the same.",
+ "pr": "#936",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
