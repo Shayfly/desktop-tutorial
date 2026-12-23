@@ -29,6 +29,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from omni_prod import game_video as GV  # noqa: E402
 from omni_prod.capabilities import CapabilityRequirement  # noqa: E402
+from omni_prod.game_look import LOOKS as LOOK_TEXTS  # noqa: E402
 from omni_prod.game_studio_art import art_prefix  # noqa: E402
 from omni_prod.memory_adapters import MemoryArtifactStore  # noqa: E402
 from omni_prod.provider_contracts import unpriced  # noqa: E402
@@ -47,17 +48,13 @@ FREE_PAUSE_SECONDS = 20         # times the number of the try
 FREE_UNTIL_SECONDS = 45 * 60    # no new try after this long: the other clips and the upload need the rest of the job
 # No name of a game, a character or a company goes to Google: the look is described. What the first sample taught is in the texts: the line under
 # the feet of the drawing stayed in every clip, a fist left the picture, another person's hand and blood were added, the blows were slow.
-LOOKS = {         # `style` and `keep` go to every drawing and clip; `person` to the drawings of the fighters, `action` to the two violent clips: never to the street
+LOOKS = {         # `title`, `style` and `keep` are game_look's (one source with the pictures of a game) and go to every drawing and clip; `person` to the drawings of the fighters, `action` to the two violent clips: never to the street
     'realistic-3d': {
-        'title': 'תלת-ממד ריאליסטי',
-        'style': 'Photorealistic 3D render of the highest production quality, as in a modern video game: physically based materials, fine surface detail, cinematic light.',
-        'keep': 'Keep the photorealistic 3D look of the first image in every frame.',
+        **LOOK_TEXTS['realistic-3d'],
         'person': 'A fighter of a fighting game: realistic skin with pores and sweat, real cloth with folds and seams, defined muscles, individual strands of hair.',
         'action': ''},
     'arcade-90s': {
-        'title': 'ארקייד שנות ה-90',
-        'style': 'Professional hand-drawn 2D art of a top 1990s arcade game: rich hand painting, sharp dark outlines, cel shading in several clear steps, saturated colors.',
-        'keep': 'Keep the hand-drawn 2D arcade look of the first image in every frame: sharp outlines, stepped shading, saturated colors, never a 3D render.',
+        **LOOK_TEXTS['arcade-90s'],
         'person': 'A fighter of a fighting game: a strong readable silhouette and a dramatic pose.',
         'action': 'Crisp animation from one strong dramatic pose to the next.'},
 }

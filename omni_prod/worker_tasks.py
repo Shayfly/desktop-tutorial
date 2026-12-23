@@ -2243,6 +2243,16 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                     photo, note, defaulted = None, 'the owner rejected the hero preview of this picture: none was sent and no hero was made', None
                 else:
                     ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
+            from . import game_look                              # the look the customer's own words ask for, for every picture of this game; none asked: the pictures of today
+            asked = game_look.asked(request.get('prompt') or '')
+            look_notes = [asked.note]
+            if ready is not None:
+                from .game_hero_preview import other_look_note
+                try:
+                    look_notes.append(other_look_note(store, project_id=_pid, photo_sha=_sha, look=asked.look))
+                except Exception:  # noqa: BLE001 -- only a line of the report: the approved hero itself was read above, and the build goes on with it
+                    logging.getLogger(__name__).exception('HERO_LOOK_UNREAD build=%s: the report cannot say in which look the approved hero was drawn', build_id)
+                    look_notes.append('the look of the approved hero could not be read')
             from .image_prompt import gateway_translator
             from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider
             # the owner's pictures of one game (MAX_IMAGES, 40 since 2026-12-21) are counted per BUILD in the durable journal (the review of #842, S1): the key past the cap of this build's art is refused
@@ -2256,6 +2266,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
             art_plan = GA.ArtPlan(provider=provider, translate=gateway_translator(gateway), photo=photo,
                                   consent=GA.consent_text(request.get('user_id')) if photo else None,
                                   video=GV.open_studio(build_id, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
+                                  look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)
         return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
