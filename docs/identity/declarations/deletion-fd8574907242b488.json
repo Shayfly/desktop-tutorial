@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_look_choice.py",
+ "deleted_sha256": "2ba462d0d21ec91519fa530d213ef4c1aee532231e00fe624282f45f87176034",
+ "reason": "translator_rule returns the new rule of every game before the rule of the approved look, which is unchanged.",
+ "pr": "937",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "8c013e84ee27ed1f6b74e54ecc213e2d60a3987aa1dba0c6f0495f05b9826765",
+ "reason": "A game read back from its files makes its English line through the same game_english; the local import of english_for went with it.",
+ "pr": "937",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending"
+}

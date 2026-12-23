@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "63028740a21b30e8981ee646841ed6356492cc324b8c4780a4a464b391718f15",
+ "reason": "generate makes the game's English line through game_english (1,500 characters, shortened) instead of english_for with the 400 of a web picture.",
+ "pr": "937",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending"
+}

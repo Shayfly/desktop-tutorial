@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_look_choice.py",
+ "deleted_sha256": "dff74605c5db850e34f9561e19b641f7d6379c39d6f31a7f1ecf1ff67cb73b35",
+ "reason": "Three assertions on the translator's instructions name the new rule of every game (GAME_RULE); each still asserts the exact whole text.",
+ "pr": "937",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending"
+}
