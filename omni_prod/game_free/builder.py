@@ -124,7 +124,7 @@ def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None =
     if sprites_known is not None:
         # only for a build with an art plan (the review of #842, S5): without one the answer is judged exactly as on main. `sprites_known` are the roles
         # this build already decided (S6): a repair answer may draw them without naming them again
-        sprites, sprite_problems = GA.parse_sprites(data.get('sprites'), heroes)
+        sprites, sprite_problems = GA.parse_sprites(data.get('sprites'), heroes, plan=True)          # a plan over the cap is cut by prioritise (_take_sprites), not sent back
         problems += sprite_problems
         undeclared = sorted(GA.sprite_roles_in(code) - {x['role'] for x in sprites} - set(sprites_known))
         if undeclared:
@@ -161,7 +161,14 @@ def _known(state: FreeState):
     """None without an art plan (the answer is parsed as on main); else the sprite roles this build already decided."""
     if state.art_plan is None:
         return None
-    return set(state.art.decided) if state.art else set()
+    if state.art is None:
+        return set()
+    return set(state.art.decided) | ({'hero'} if state.art.hero else set())          # the cartoon of the customer's photo is drawn as the role 'hero' too (studio.js drawSprite)
+
+
+def _fitted(data, state: FreeState):
+    """The answer with its faults of form repaired (game_studio_art.fit_answer), before anything reads it."""
+    return GA.fit_answer(data, art=state.art_plan is not None, heroes=_known_heroes(state), known=_known(state) or set(), photo_hero=bool(state.art and state.art.hero))
 
 
 def _known_heroes(state: FreeState) -> tuple:
@@ -195,7 +202,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     and the engine's repair round calls this again; GameCodeRejected after REJECTED_ROUNDS refused answers in a row."""
     limit, tokens = limits_for(state.owner)
     state.model_calls += 1
-    data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens)
+    data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens), state)
     try:
         got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state))
         state.rejections, state.rejection = 0, None
@@ -206,7 +213,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
-        data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens)
+        data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
         try:
             got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state))
             state.rejections, state.rejection = 0, None

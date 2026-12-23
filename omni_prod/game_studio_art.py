@@ -412,7 +412,8 @@ def prioritise(sprites: list[dict], *, stages: int = STAGES, hero_given: bool = 
 
 
 def parse_sprites(raw, heroes=(), *, plan: bool = False) -> tuple[list[dict], list[str]]:
-    """The `sprites` the game model named in its answer, as [{'role', 'kind', 'look'}], and the problems (nothing is repaired). Absent or null: no sprites.
+    """The `sprites` the game model named in its answer, as [{'role', 'kind', 'look'}], and the problems. A look over MAX_LOOK_CHARS is cut at a word; nothing else is
+    repaired here (fit_answer repairs the form of an answer before this reads it). Absent or null: no sprites.
     More than MAX_IMAGES is a problem: the game must fit the owner's cap of pictures."""
     if raw is None:
         return [], []
@@ -444,12 +445,121 @@ def parse_sprites(raw, heroes=(), *, plan: bool = False) -> tuple[list[dict], li
         if kind == 'pose' and not any(role == f'{h}-{x}' for h in hero_roles for x in POSE_SUFFIXES):
             problems.append(f'sprites[{i}] is a pose: its role must be <hero role>-<one of {list(POSE_SUFFIXES)}> with the hero role one of {sorted(hero_roles)}, not {role!r}')
             continue
-        if not isinstance(look, str) or not 3 <= len(look.strip()) <= MAX_LOOK_CHARS:
+        if isinstance(look, str):
+            look = at_word(look.strip(), MAX_LOOK_CHARS)
+        if not isinstance(look, str) or not 3 <= len(look) <= MAX_LOOK_CHARS:
             problems.append(f'sprites[{i}].look must be text of 3 to {MAX_LOOK_CHARS} characters (what the picture shows)')
             continue
         seen.add(role)
         out.append({'role': role, 'kind': kind, 'look': look.strip()})
     return out, problems
+
+
+MAX_TITLE_CHARS = 60
+
+
+def at_word(text: str, limit: int) -> str:
+    """`text` as it is when it fits `limit` characters, else its beginning up to the last whole word that does."""
+    if len(text) <= limit:
+        return text
+    head = text[:limit + 1]
+    cut = head.rsplit(None, 1)[0] if len(head.split()) > 1 else text[:limit]
+    return cut[:limit].rstrip(' ,;:-')
+
+
+def _short_role(role: str, limit: int) -> str:
+    """A role of at most `limit` characters made from `role` alone, so every round of the build makes the same one (its picture is bought once)."""
+    if len(role) <= limit:
+        return role
+    return role[:limit - 5].rstrip('-') + '-' + hashlib.sha256(role.encode()).hexdigest()[:4]
+
+
+def _quoted(names) -> re.Pattern:
+    return re.compile(r"""(['"`])(""" + '|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r""")\1""")
+
+
+def _renamed(code: str, names: dict, roles: set, *, drawn: bool) -> str | None:
+    """`code` with every whole quoted string that is a key of `names` changed to its value, or None when that is not safe: an old name is left somewhere else (part of a
+    longer string, built from parts, a comment), or `drawn` and no whole string names it at all (the code may build the name, which cannot be followed)."""
+    new, count = _quoted(names).subn(lambda m: m[1] + names[m[2]] + m[1], code)
+    rest = _quoted(set(roles) | set(names.values())).sub('', new)
+    if (drawn and not count) or any(old in rest for old in names):
+        return None
+    return new
+
+
+def fit_answer(data, *, art: bool, heroes=(), known=(), photo_hero: bool = False):
+    """The model's answer with the faults of FORM repaired where the meaning is clear, so it does not send the whole game back to the code model (the owner 2026-12-23):
+    a title over MAX_TITLE_CHARS is cut at a word; with an art plan, a pose outside the series (or past MAX_POSES) is dropped and the code draws the standing figure in
+    its place, and a role over MAX_ROLE_CHARS is shortened in the list and in the code together. What cannot be done safely is left for the parser to refuse, as before.
+    `heroes` / `known`: the hero roles and the roles this build already decided (never renamed)."""
+    if not isinstance(data, dict):
+        return data
+    out, log = dict(data), logging.getLogger(__name__)
+    title = out.get('title')
+    if isinstance(title, str) and len(title.strip()) > MAX_TITLE_CHARS:
+        out['title'] = at_word(title.strip(), MAX_TITLE_CHARS)
+        log.warning('GAME_ANSWER_FITTED title of %s characters cut to %s', len(title.strip()), len(out['title']))
+    raw, code = out.get('sprites'), out.get('code')
+    if not art or not isinstance(raw, list) or len(raw) > MAX_PLANNED or not isinstance(code, str):
+        return out
+    items = [dict(x) if isinstance(x, dict) and isinstance(x.get('role'), str) and ROLE_RE.fullmatch(x['role']) else x for x in raw]
+    valid = lambda x: isinstance(x, dict) and isinstance(x.get('role'), str) and ROLE_RE.fullmatch(x['role']) is not None
+    figures = {x['role'] for x in items if valid(x) and x.get('kind') == 'hero'} | set(heroes) | ({'hero'} if photo_hero else set())
+    roles = {x['role'] for x in items if valid(x)}
+
+    def base_of(role):          # the hero a pose role belongs to, the longest that fits
+        return max((h for h in figures if role.startswith(h + '-')), key=len, default=None)
+
+    poses, kept = 0, []
+    for x in items:
+        base = base_of(x['role']) if valid(x) and x.get('kind') == 'pose' else None
+        if base is None:
+            kept.append(x)
+            continue
+        inside = x['role'][len(base) + 1:] in POSE_SUFFIXES
+        if inside and poses < MAX_POSES:
+            poses += 1
+            kept.append(x)
+            continue
+        fixed = _renamed(code, {x['role']: base}, roles, drawn=False)
+        if fixed is None:
+            kept.append(x)
+            continue
+        code = fixed
+        log.warning('GAME_ANSWER_FITTED pose %r dropped (%s): the standing figure %r is drawn', x['role'], f'more than {MAX_POSES} poses' if inside else 'not of the pose series', base)
+    items = kept
+
+    longest = max(len(s) for s in POSE_SUFFIXES) + 1
+    taken = {x['role'] for x in items if valid(x)} | set(known)
+    groups = []
+    for x in items:
+        if not valid(x) or x.get('kind') not in SPRITE_KINDS or x['role'] in known:
+            continue
+        role = x['role']
+        if x['kind'] == 'hero':
+            mine = [y['role'] for y in items if valid(y) and y.get('kind') == 'pose' and base_of(y['role']) == role]
+            if len(role) <= MAX_ROLE_CHARS and all(len(r) <= MAX_ROLE_CHARS for r in mine):
+                continue
+            short = _short_role(role, MAX_ROLE_CHARS - longest)
+            groups.append({role: short, **{r: short + r[len(role):] for r in mine if r[len(role) + 1:] in POSE_SUFFIXES}})
+        elif x['kind'] != 'pose' and len(role) > MAX_ROLE_CHARS:
+            groups.append({role: _short_role(role, MAX_ROLE_CHARS)})
+    for names in groups:
+        names = {old: new for old, new in names.items() if old != new}
+        if not names or set(names.values()) & taken:
+            continue
+        fixed = _renamed(code, names, taken, drawn=True)
+        if fixed is None:
+            continue
+        code = fixed
+        taken |= set(names.values())
+        for y in items:
+            if valid(y) and y['role'] in names:
+                y['role'] = names[y['role']]
+        log.warning('GAME_ANSWER_FITTED roles shortened to %s characters: %s', MAX_ROLE_CHARS, names)
+    out['sprites'], out['code'] = items, code
+    return out
 
 
 SPRITE_CALL = re.compile(r"""\b(?:sprite|drawSprite)\s*\(\s*(?:[A-Za-z_$][\w$]*\s*,\s*)?['"]([^'"]*)['"]""")

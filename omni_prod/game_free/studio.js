@@ -331,6 +331,9 @@
         else role = pm[2];                                                                                                                  // exactly the role poseRole gave before the sheets
       }
       var im = g.sprite(role);
+      if (!im && role === 'hero' && !spriteImgs.hero && heroImg) {      // the cartoon of the customer's person is the role 'hero' of a pose series too: a pose with no picture stands as this figure
+        if (g.hero()) return window.StudioArt.sprite(c, g.hero(), x, y, h, o);
+        if (pending(heroImg)) { use(role).loading += 1; return false; } }
       if (im && sheetImgs[role]) { var w = walkFrame(role, x, y, o, mode); o = Object.assign({}, o || {}, { face: w.face }); if (w.frames) { use(role).animated += 1; var bd = bodyOf(role, w.action); return window.StudioArt.sprite(c, w.frames[w.index], x, y, bd ? h * bd.k : h, o); }
         if (w.stand) return drawIdle(c, role, im, x, y, h, o); }
       if (im && pm && role !== pm[0] && sheetImgs[pm[0]]) {      // a pose picture of a role with sheets: it also leaves the action track (a new action after a jump starts from its first frame), and has the standing body's size and middle
