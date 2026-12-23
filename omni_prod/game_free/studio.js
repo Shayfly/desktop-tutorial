@@ -330,8 +330,25 @@
         spriteImgs[r].__warm = true; }); }
     function drawIdle(c, role, im, x, y, h, o) {      // the standing picture, cut to its figure when the role's sheets are in (so its feet are on y), as before otherwise
       var b = bodyOf(role, 'walk') || bodyOf(role, 'action');
-      if (!b) return window.StudioArt.sprite(c, im, x, y, h, o);
+      if (!b) return drawStill(c, role, im, x, y, h, o);
       im.bbox = b.idle;
+      try { return window.StudioArt.sprite(c, im, x, y, h, o); } finally { delete im.bbox; } }
+    // Phone play: a still picture has an empty margin round its figure, and it was drawn by its frame: a character floated above the ground by the margin under its feet, and a hero stood on the empty
+    // space above a platform. A character keeps its size and comes down to y; an obstacle or a prop is drawn by its figure, so its top is where the game thinks it is. (The videos are already cut so.)
+    function figureBox(im) {      // the box of the figure as shares of the picture, measured once on a small copy (a few milliseconds); null when it cannot be measured
+      if (im.__fb !== undefined) return im.__fb;
+      var out = null, k = Math.min(1, 256 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), hh = Math.max(1, Math.round(im.naturalHeight * k));
+      try { var cv = document.createElement('canvas'); cv.width = w; cv.height = hh; var cx = cv.getContext('2d'); cx.drawImage(im, 0, 0, w, hh);
+        var d = cx.getImageData(0, 0, w, hh).data, x0 = w, y0 = hh, x1 = -1, y1 = -1;
+        for (var Y = 0; Y < hh; Y++) for (var X = 0; X < w; X++) if (d[(Y * w + X) * 4 + 3] > 40) { if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+        if (x1 >= 0) out = { x: x0 / w, y: y0 / hh, w: (x1 - x0 + 1) / w, h: (y1 - y0 + 1) / hh };
+      } catch (e) { out = null; }
+      im.__fb = out; return out; }
+    function drawStill(c, role, im, x, y, h, o) {
+      var b = PHONE && !(o && o.center) && !im.bbox ? figureBox(im) : null, kind = (ART.kinds || {})[role];
+      if (!b) return window.StudioArt.sprite(c, im, x, y, h, o);
+      if (kind !== 'obstacle' && kind !== 'prop') return window.StudioArt.sprite(c, im, x, y + h * (1 - b.y - b.h), h, o);
+      im.bbox = { x: b.x * im.naturalWidth, y: b.y * im.naturalHeight, w: b.w * im.naturalWidth, h: b.h * im.naturalHeight };
       try { return window.StudioArt.sprite(c, im, x, y, h, o); } finally { delete im.bbox; } }
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
     g.drawSprite = function (c, role, x, y, h, o, fallback) {
@@ -351,6 +368,7 @@
       if (im && pm && role !== pm[0] && sheetImgs[pm[0]]) {      // a pose picture of a role with sheets: it also leaves the action track (a new action after a jump starts from its first frame), and has the standing body's size and middle
         walkFrame(pm[0], x, y, o, 'still'); var pb = poseBody(pm[0], role);
         if (pb) { im.bbox = pb.box; try { return window.StudioArt.sprite(c, im, x, y, h * pb.k, o); } finally { delete im.bbox; } } }
+      if (im && PHONE) return drawStill(c, role, im, x, y, h, o);
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
       if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)

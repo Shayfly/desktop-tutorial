@@ -597,6 +597,66 @@
    "expect_failed": [
     "test_it_never_uses_the_last_rounds_of_a_build"
    ]
+  },
+  {
+   "id": "PP35",
+   "what": "a character floats by the empty margin under its feet",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "y + h * (1 - b.y - b.h), h, o)",
+     "new": "y, h, o)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_a_character_stands_with_its_feet_on_the_line_and_keeps_its_size"
+   ],
+   "expect_failed": [
+    "test_a_character_stands_with_its_feet_on_the_line_and_keeps_its_size"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP36",
+   "what": "a hero stands on the empty space above a platform",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "kind !== 'obstacle' && kind !== 'prop'",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_the_top_of_a_platform_is_where_the_game_thinks_it_is"
+   ],
+   "expect_failed": [
+    "test_the_top_of_a_platform_is_where_the_game_thinks_it_is"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP37",
+   "what": "sideways the buttons push the feet to the far edge of the path",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "g.safe = small && asp >= 1 ?",
+     "new": "g.safe = false ?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_on_a_phone_held_sideways_the_feet_are_on_the_path_and_not_at_its_far_edge"
+   ],
+   "expect_failed": [
+    "test_on_a_phone_held_sideways_the_feet_are_on_the_path_and_not_at_its_far_edge"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

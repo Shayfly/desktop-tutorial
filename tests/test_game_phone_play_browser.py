@@ -4,9 +4,14 @@ The owner's words of 2026-12-23 on his own fighting game: always a stick at the 
 Not tested, and not testable here: Safari on an iPhone (its toolbar, its screen lock). Mutations: tests/negative_controls/game_phone_play.json (browser)."""
 from __future__ import annotations
 
+import base64
 import contextlib
+import io
+import json
 import unittest
 from unittest import mock
+
+from PIL import Image
 
 from omni_prod.game_free import assemble
 from omni_prod.game_free import probe as P
@@ -203,6 +208,56 @@ class PlayedSideways(unittest.TestCase):
                 page.evaluate("(w) => { window.__studio.start(); window.__studio.run(240, [[0, w, true]]); }", way)
                 share = page.evaluate('() => { const s = window.__studio.stats(); return (window.__studio.declared().tracked[0].x - s.phone.camX) / s.W; }')
                 self.assertTrue(low <= share <= high, (share, way))
+
+
+def picture(size, box=None):
+    im = Image.new('RGBA', size, (0, 0, 0, 0) if box else (40, 90, 40, 255))
+    if box:
+        im.paste((255, 0, 0, 255), box)
+    out = io.BytesIO()
+    im.save(out, 'PNG')
+    return 'data:image/png;base64,' + base64.b64encode(out.getvalue()).decode()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class StandingOnTheGround(unittest.TestCase):
+    """The owner's recording of 2026-12-24: the hero stood above the path. A stage picture asks for its path from 67% to 95% of its height; a still picture of 100 x 200 has 40 empty rows under and 40 above the figure."""
+
+    @contextlib.contextmanager
+    def world(self, draw, phone=True):
+        code = ("Studio.game({ title: 't', lang: 'en', texts: { start: 's', win: 'w', lose: 'l' }, controls: { move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'hit' }] }, "
+                "init: function (g) { g.state.p = { x: 1, y: 1 }; g.track(g.state.p); window.g_ = g; }, update: function () {}, draw: function (g, c) { " + draw + " } });")
+        art = json.dumps({'stages': [picture((1600, 900))], 'walk': [{'walk_top': 0.67, 'walk_bottom': 0.95}], 'kinds': {'orc': 'enemy', 'ledge': 'obstacle'},
+                          'sprites': {'orc': picture((100, 200), (20, 40, 80, 160)), 'ledge': picture((100, 200), (20, 40, 80, 160))}})
+        html = page_of(code, phone).replace('<script', f'<script>window.__art = {art};</script><script', 1)
+        with mock.patch.dict(globals(), {'page_of': lambda c, p: html}), opened(code, phone=phone) as page:
+            yield page
+
+    def red_rows(self, page):
+        return page.evaluate("""() => { const c = document.getElementById('game'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = window.__studio.stats().scale; let a = -1, b = -1;
+          for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x += 2) { const i = (y * c.width + x) * 4; if (d[i] > 200 && d[i + 1] < 60 && d[i + 2] < 60) { if (a < 0) a = y; b = y; } } return [a / s, (b + 1) / s]; }""")
+
+    def test_a_character_stands_with_its_feet_on_the_line_and_keeps_its_size(self):
+        draw = "g.drawSprite(c, 'orc', g.W / 2, 300, 200, {});"
+        with self.world(draw) as page:
+            top, feet = self.red_rows(page)
+            self.assertAlmostEqual(feet, 300, delta=4)
+            self.assertAlmostEqual(feet - top, 120, delta=5)
+        with self.world(draw, phone=False) as page:
+            self.assertAlmostEqual(self.red_rows(page)[1], 260, delta=4, msg='as before: 40 units above the line')
+
+    def test_the_top_of_a_platform_is_where_the_game_thinks_it_is(self):
+        with self.world("g.drawSprite(c, 'ledge', g.W / 2, 300, 100, {});") as page:
+            top, bottom = self.red_rows(page)
+            self.assertAlmostEqual(top, 200, delta=4)
+            self.assertAlmostEqual(bottom, 300, delta=4)
+
+    def test_on_a_phone_held_sideways_the_feet_are_on_the_path_and_not_at_its_far_edge(self):
+        share = "() => { const g = window.g_, far = g.groundY(0, 0, 1), near = g.groundY(0, 1, 1); return (Math.max(far, Math.min(near, g.H - g.safe.bottom)) - far) / (near - far); }"
+        with self.world('') as page:
+            self.assertGreater(page.evaluate(share), 0.6)
+        with self.world('', phone=False) as page:
+            self.assertLess(page.evaluate(share), 0.05, 'as before: the band of the buttons pushed the feet up to the far edge')
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
