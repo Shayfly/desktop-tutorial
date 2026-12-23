@@ -269,17 +269,24 @@ def _clean(frame_png: bytes):
     return edge, len(sizes) > 1 and sizes[1] >= SECOND_BODY_SHARE * sizes[0] and sizes[1] >= 12
 
 
-def _clean_start(frames: list, label: str) -> int:
-    """The first frame of a motion that plays once: frames at the start where something touches the edge of the picture or a second body is in it (a blow comes in from the side) are cut;
-    the motion begins at the first clean frame. A frame like that AFTER the first clean one rejects the motion, with the reason."""
+def _clean_start(frames: list, label: str) -> tuple[int, int]:
+    """(first, end) of the frames of a motion that plays once. Frames at the start where something touches the edge of the picture or a second body is in it (a blow comes in
+    from the side) are cut; the motion begins at the first clean frame. A frame like that AFTER it no longer throws the paid clip away when a clean run of at least
+    MOTION_MIN_FRAMES frames is left: the longest such run is the motion. With none the motion is refused, with the reason."""
     marks = [_clean(f) for f in frames]
-    first = next((i for i, (edge, second) in enumerate(marks) if not edge and not second), None)
+    clean = [not (edge or second) for edge, second in marks]
+    first = next((i for i, ok in enumerate(clean) if ok), None)
     if first is None:
         raise VideoError(f'{label}: no frame of the clip is clean (something touches the edge of the picture or a second body is in it in all {len(frames)})')
-    for i in range(first, len(frames)):
-        if marks[i][0] or marks[i][1]:
-            raise VideoError(f'{label}: frame {i + 1} of {len(frames)} has {"a second body" if marks[i][1] else "something at the edge of the picture"} after the clean frame {first + 1}')
-    return first
+    if all(clean[first:]):
+        return first, len(frames)
+    runs = [(i, next((j for j in range(i, len(clean)) if not clean[j]), len(clean))) for i in range(first, len(clean)) if clean[i] and (i == first or not clean[i - 1])]
+    a, b = max(runs, key=lambda r: r[1] - r[0])
+    if b - a < MOTION_MIN_FRAMES:
+        i = next(i for i in range(first, len(frames)) if not clean[i])
+        raise VideoError(f'{label}: frame {i + 1} of {len(frames)} has {"a second body" if marks[i][1] else "something at the edge of the picture"} after the clean frame {first + 1}, '
+                         f'and no {MOTION_MIN_FRAMES} clean frames are left in a row')
+    return a, b
 
 
 def _hit_index(keyed: list):
@@ -343,8 +350,8 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
             raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%} of the picture, at most {LOOP_MAX_DIFF:.0%}; {inside:.1%} inside the box of the figure, at most {LOOP_FIGURE_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
         usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
     else:
-        c0 = _clean_start(decoded, label)              # the frames at the start where a blow comes in from the side are cut
-        a, b = _active_range(decoded[c0:])
+        c0, c1 = _clean_start(decoded, label)          # the frames at the start where a blow comes in from the side are cut, and a later bad frame with what follows or precedes it
+        a, b = _active_range(decoded[c0:c1])
         usable = decoded[c0 + a:c0 + b + 1]
     if len(usable) < MOTION_MIN_FRAMES:
         raise VideoError(f'{label}: the video has {len(usable)} usable frames, {MOTION_MIN_FRAMES} are needed')
