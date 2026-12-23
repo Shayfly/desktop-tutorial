@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_look_choice.json",
+ "deleted_sha256": "59808019954faba1ee59641a70f57837962e331c407ed190d855380be791b005",
+ "reason": "control GLC23 is retargeted to the rewritten line of the hero preview endpoint: it still removes the look rule and the token room from the preview's translation and expects the same test to fail (42/42 PASS)",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: waiting for the owner"
+}
