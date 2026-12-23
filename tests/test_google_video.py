@@ -5,6 +5,7 @@ import base64
 import http.server
 import io
 import json
+import re
 import struct
 import threading
 from decimal import Decimal
@@ -23,7 +24,9 @@ from omni_prod.providers import google_video as V
 from omni_prod.providers.image_provider import BuildBudgetJournal, CappedJournal, SubmissionCapReached
 from tests.test_game_free_art import GAME, OWNER, Durable, png, worker_engine
 from tests.test_media_provider_layer import assert_media_contract
+from tests.test_write_env_dedicated_secrets import run as write_env, values as written
 
+ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / 'fixtures' / 'hero_video'
 OK, SOUND = (FIXTURES / 'ok.mp4').read_bytes(), (FIXTURES / 'audio_first.mp4').read_bytes()       # 1280x720 4.0 s; 320x240 4.0 s with sound
 GOOGLE = 'https://generativelanguage.googleapis.com/'
@@ -425,6 +428,10 @@ def test_the_flag_has_two_values_and_only_the_owner_gets_it():
         GV.video_enabled('usr_other', {'OMNI_GAME_VIDEO': 'all'})
 
 
+GAME = dict(GAME, economics_quote={'components': {'model_usd': '1.00'}})                    # here: an ordinary build, with its admission quote
+NIGHTLY = dict(GAME, economics_quote={'components': {'model_usd': '1.00', 'nightly_selftest': True}})   # golden-rehearsal.yml's game kind
+
+
 def worker(monkeypatch, env):
     """The real game branch of the worker (worker_engine); returns what the builder got."""
     from omni_prod import investor_app
@@ -464,9 +471,66 @@ def test_a_half_configured_video_stops_the_build_loudly(monkeypatch):
         worker(monkeypatch, {'OMNI_GAME_VIDEO': 'on'})
 
 
-def test_no_environment_file_turns_it_on():
-    root = Path(__file__).resolve().parents[1]
-    assert 'OMNI_GAME_VIDEO' not in (root / 'infra/worker-host/write-env.sh').read_text(encoding='utf-8')
+def test_the_worker_host_writes_the_video_flag_and_its_provider_once_and_an_operator_value_wins():
+    """The release of 2026-12-22/23 (the owner approved it): the real write-env.sh on a copy; compose does not override either name."""
+    code, out, dotenv = write_env()
+    assert code == 0, out
+    assert written(dotenv, 'OMNI_GAME_VIDEO') == ['owner'] and written(dotenv, 'OMNI_MEDIA_PROVIDER_VIDEO') == ['google_video']
+    code, out, dotenv = write_env(overrides='OMNI_GAME_VIDEO=off')
+    assert code == 0 and written(dotenv, 'OMNI_GAME_VIDEO') == ['off'], out
+    compose = yaml.safe_load((ROOT / 'infra/worker-host/docker-compose.yml').read_text(encoding='utf-8'))['services']['worker']
+    assert compose['env_file'] == '.env' and not {'OMNI_GAME_VIDEO', 'OMNI_MEDIA_PROVIDER_VIDEO'} & set(compose['environment'])
+
+
+def host_env(monkeypatch):
+    """Every name of the .env the real write-env.sh writes (with the GEMINI_API_KEY secret), as the worker container gets it."""
+    code, out, dotenv = write_env({'GEMINI_API_KEY': KEY})
+    assert code == 0, out
+    env = dict(line.split('=', 1) for line in dotenv.splitlines() if '=' in line and not line.startswith('#'))
+    from omni_prod import investor_app
+    monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=MemoryArtifactStore()))), raising=False)
+    for name in ('OMNI_GAME_VIDEO', 'OMNI_GAME_VIDEO_RESOLUTION', 'OMNI_MEDIA_PROVIDER_VIDEO'):
+        monkeypatch.delenv(name, raising=False)
+    return env
+
+
+def test_with_what_the_host_writes_the_owners_game_gets_a_video_studio(monkeypatch):
+    env = host_env(monkeypatch)
+    plan = worker_engine(monkeypatch, GAME, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
+    assert isinstance(plan.video.provider, V.GoogleVideoProvider) and plan.video.provider.journal.cap_usd == Decimal('20')
+
+
+@pytest.mark.parametrize('request_', [NIGHTLY, dict(GAME, economics_quote=None), dict(GAME, economics_quote={'components': {}}), dict(GAME, economics_quote='unreadable')],
+                         ids=['nightly', 'no_quote', 'empty_quote', 'unreadable_quote'])
+def test_the_nightly_self_test_buys_no_clip_on_the_owners_account(monkeypatch, request_):
+    """The self-test runs a game on the owner's account every night, in the host's own environment: no studio, no video journal, no clip.
+    A quote that is missing or cannot be read counts as nightly. Everything else is main's build."""
+    env, opened, journals = host_env(monkeypatch), [], []
+    monkeypatch.setattr(GV, 'open_studio', lambda *a, **k: opened.append('studio'))
+    monkeypatch.setattr(GV, 'budget_journal', lambda *a, **k: opened.append('journal'))
+    monkeypatch.setattr('omni_prod.providers.image_provider.CappedJournal', lambda *a, **k: journals.append(CappedJournal(*a, **k)) or journals[-1])
+    assert GV.video_enabled(OWNER, env) is True                                                  # the flag IS on for this account
+    plan = worker_engine(monkeypatch, request_, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
+    assert plan.video is None and opened == []
+    assert (journals[-1].prefix, journals[-1].cap) == (GA.art_prefix('b1'), GA.MAX_IMAGES) and GA.build_cap(SimpleNamespace(journal=journals[-1])) == GA.MAX_BUILD_USD
+
+
+def test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video(monkeypatch):
+    env, opened = host_env(monkeypatch), []
+    monkeypatch.setattr(GV, 'open_studio', lambda *a, **k: opened.append('studio'))
+    monkeypatch.setattr(GV, 'budget_journal', lambda *a, **k: opened.append('journal'))
+    other = dict(GAME, user_id='usr_someone_else')
+    assert GV.video_enabled(other['user_id'], env) is False
+    monkeypatch.setattr('omni_prod.game_free.flag.free_enabled', lambda *a, **k: True)          # the worst case: another account on the free studio
+    plan = worker_engine(monkeypatch, other, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
+    assert plan is None and opened == []
+    from omni_prod import worker_tasks as W                                                    # the owner's site build: the game branch is not entered at all
+    engine, site = object(), {'user_id': OWNER, 'prompt': 'a site for a bakery', 'public_project_id': 'p1'}
+    assert W.game_engine_for(SimpleNamespace(get_request=lambda _b: site), 'b1', engine, object()) is engine and opened == []
+    # the one reader of OMNI_MEDIA_PROVIDER_VIDEO is open_studio, and the worker's game branch is its one caller: no site path (OMNI_SITE_MOTION included) reaches it
+    sources = {str(p.relative_to(ROOT)): p.read_text(encoding='utf-8') for p in (ROOT / 'omni_prod').rglob('*.py')}
+    assert sorted(n for n, t in sources.items() if re.search(r'\bopen_studio\(', t)) == ['omni_prod/game_video.py', 'omni_prod/worker_tasks.py']
+    assert sorted(n for n, t in sources.items() if re.search(r"\bresolve\('video'", t)) == ['omni_prod/game_video.py']
 
 
 # ---- the first sample -------------------------------------------------------------------------------------------------------------
