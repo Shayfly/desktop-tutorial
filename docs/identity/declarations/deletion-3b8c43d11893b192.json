@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_review.py",
+ "deleted_sha256": "e671a99b4fcc0ba4f9600ffdd5aa68b51a4781d09831a96db8df769e2cf06b6e",
+ "reason": "the condition that read only blocking findings of earlier rounds is replaced by one that also reads a finding already released, so a released finding is not blocked again",
+ "pr": "review-quarantine-holds",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "UNSIGNED and not reviewed: prepared by the author on this date for the owner's signature"
+}
