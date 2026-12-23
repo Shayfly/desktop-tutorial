@@ -76,7 +76,7 @@ class UnifiedPromptPlanner:
                 modules = ['users', 'items', 'activity']
 
         caps = set(BASE_CAPABILITIES)
-        if map_intent(clean):
+        if map_intent(prompt):
             caps.add('maps')
         if _contains(clean, 'live', 'real-time', 'realtime', 'tracking', 'מעקב חי', 'בזמן אמת'):
             caps.add('realtime')
@@ -88,9 +88,9 @@ class UnifiedPromptPlanner:
             caps.add('messaging')
 
         targets = ['web']
-        if mobile_intent(clean):
+        if mobile_intent(prompt):
             targets.append('android')
-        if _contains(without_screen_words(clean), 'ios', 'iphone', 'אייפון'):
+        if _contains(without_screen_words(prompt), 'ios', 'iphone', 'אייפון'):
             targets.append('ios')
         from .intake.families import is_3d_request, is_game_request
         if is_game_request(clean) or is_3d_request(clean):

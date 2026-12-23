@@ -857,7 +857,7 @@ class ProductArchitect:
         for key, terms in direct:
             if any(term in low for term in terms):
                 result.append(key)
-        if map_intent(low):       # a real map of real places, never a substring ("roadmap") or a game's own screen
+        if map_intent(lined or prompt):       # a real map of real places, never a substring ("roadmap") or a game's own screen
             result.append("maps")
         return tuple(dict.fromkeys(result))
 

@@ -773,10 +773,11 @@ class CapabilityPlanner:
             add("target.database", "database target")
         if self._has_any(without_screen_words(low), "desktop", "windows app", "mac app", "electron", "תוכנת מחשב"):
             add("target.desktop.source", "desktop product target")
-        if ai_agent_intent(low):
+        said = lines.lower() if lines else low     # with its lines: an instruction ends where its line ends
+        if ai_agent_intent(said):
             add("target.agent", "AI agent product target")
             add("ai.agent.tools", "agent tool execution")
-            if self._has_any(without_machine_memory(low), "memory", "persistent context", "long-term memory", "זיכרון"):
+            if self._has_any(without_machine_memory(said), "memory", "persistent context", "long-term memory", "זיכרון"):
                 add("ai.agent.memory", "agent persistent memory")
             add("ai.agent.eval", "agent evaluation", required=False)
         if self._has_any(low, "automation", "workflow", "zapier", "אוטומציה", "תהליך אוטומטי"):

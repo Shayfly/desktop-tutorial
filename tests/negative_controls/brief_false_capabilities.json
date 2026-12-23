@@ -10,7 +10,7 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "low = \" \".join(_without_builder_instructions(text).split())",
+     "old": "low = \" \".join(\" \".join(_without_builder_tools(s) for s in _SENTENCE.split(str(text).lower())).split())",
      "new": "low = \" \".join(str(text).lower().split())"
     }
    ],
@@ -18,6 +18,7 @@
     "tests/test_brief_false_capabilities.py"
    ],
    "expect_failed": [
+    "test_a_bulleted_brief",
     "test_instruction_to_use_development_agents",
     "test_the_whole_brief"
    ]
@@ -28,8 +29,8 @@
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "self._has_any(without_machine_memory(low), \"memory\"",
-     "new": "self._has_any(low, \"memory\""
+     "old": "self._has_any(without_machine_memory(said), \"memory\"",
+     "new": "self._has_any(said, \"memory\""
     }
    ],
    "targets": [
@@ -45,15 +46,17 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "return bool(_REAL_WORLD.search(rest)) or not is_game_request(low)",
-     "new": "return True"
+     "old": "if not game and has_term(_DRAWN_MAP.sub(\" \", sentence),",
+     "new": "if has_term(sentence,"
     }
    ],
    "targets": [
     "tests/test_brief_false_capabilities.py"
    ],
    "expect_failed": [
-    "test_game_screen_map"
+    "test_a_bulleted_brief",
+    "test_game_screen_map",
+    "test_the_whole_brief"
    ]
   },
   {
@@ -70,6 +73,7 @@
     "tests/test_brief_false_capabilities.py"
    ],
    "expect_failed": [
+    "test_a_bulleted_brief",
     "test_mobile_browser_is_a_screen",
     "test_the_whole_brief"
    ]
@@ -107,6 +111,75 @@
    "expect_failed": [
     "test_every_registry_key_has_customer_words",
     "test_the_message"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the planner reads the joined line again: an instruction swallows the request on the next line",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "said = lines.lower() if lines else low",
+     "new": "said = low"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_a_bulleted_brief"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an instruction that serves customers loses its agent",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "if not _TO_USE.search(sentence) or _SERVES_SOMEONE.search(sentence):",
+     "new": "if not _TO_USE.search(sentence):"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_an_instruction_that_names_who_it_serves"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a real place no longer keeps its map",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "if _REAL_WORLD.search(sentence) and has_term(",
+     "new": "if False and has_term("
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_a_map",
+    "test_maps_of_real_places"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "agent memory named with what it remembers is cut as machine memory",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "s if _REMEMBERS.search(s) else",
+     "new": "s if False else"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_agent_memory"
    ]
   }
  ]

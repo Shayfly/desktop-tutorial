@@ -90,6 +90,45 @@ class RealRequestsStillCount(unittest.TestCase):
             self.assertIn('target.android.source', compiled(prompt)[0], prompt)
 
 
+class WhenUnsureTheRequestIsKept(unittest.TestCase):
+    """The coordinating session's review of ff66e373: cuts that dropped what was asked. A visible lock is better."""
+
+    def test_a_bulleted_brief(self):
+        brief = GAME + '\n- ' + '\n- '.join(s.rstrip('.') for s in (AGENT, MEMORY, MAP, MOBILE))
+        self.assertEqual(extra(brief), (set(), set()))
+        # joined into one line, the next line's users would speak for the instruction
+        self.assertEqual(extra('Use development agents to produce high-quality assets\nUsers see a leaderboard'), (set(), set()))
+
+    def test_a_request_on_the_line_after_an_instruction(self):
+        for first in ('Use development agents to produce high-quality assets', AGENT):
+            keys, _ = compiled(first + '\nBuild an AI agent that answers customers')
+            self.assertIn('target.agent', keys, first)
+
+    def test_an_instruction_that_names_who_it_serves(self):
+        for prompt in ('Use a chatbot to build the website chat that answers customers',
+                       'השתמשו בסוכן AI כדי לייצר גרפיקה ללקוחות לפי בקשה',
+                       'Use development agents to create quality code and an AI agent for the game.'):
+            self.assertIn('target.agent', compiled(prompt)[0], prompt)
+
+    def test_agent_memory(self):
+        for prompt in ('Build an AI agent with memory management across sessions',
+                       'אני רוצה סוכן AI לעסק עם שימוש בזיכרון של שיחות קודמות'):
+            self.assertIn('ai.agent.memory', compiled(prompt)[0], prompt)
+
+    def test_maps_of_real_places(self):
+        for prompt in ('A crime heat map of the city for residents', 'משחק חיפוש מטמון בעיר עם מפה',
+                       GAME + 'Players walk around Tel Aviv on a real city map',
+                       'A site where users select maps of neighbourhoods'):
+            keys, integrations = compiled(prompt)
+            self.assertIn('integration.maps', keys, prompt)
+            self.assertIn('maps', integrations, prompt)
+
+    def test_mobile_products(self):
+        for prompt in ('A fitness tracker for mobile devices', 'An Android browser app that blocks ads',
+                       'אני רוצה דפדפן לאנדרואיד'):
+            self.assertIn('target.android.source', compiled(prompt)[0], prompt)
+
+
 class TheBlockedMessageNamesTheItem(unittest.TestCase):
     def test_every_registry_key_has_customer_words(self):
         for definition in CapabilityRegistry().all():
