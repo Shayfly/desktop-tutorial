@@ -1,5 +1,8 @@
 # V2 stage A - build chain and mechanisms
 
+> **Note, 2026-12-23:** `OMNI_PLAN_DRIVEN=1` is written below as it was on the day of the document. The value is now `owner` (the owner's
+> account only); `1` and every other value stop the deploy and fail the build by name.
+
 **Audited SHA:** origin/main `618c0b8cedefc079a2cd8c0d089f249b394621c4` (the build worker runs this SHA: deploy-worker run 49337679256). **Vercel production:** `bd0b12bc` (#737). **Audit date:** 2026-12-14. **Scope:** 148AI Enterprise Agent OS V2, stage A, session A3 - the 29 steps of directive section 10 on four routes, and the mechanisms of sections 11, 15, 16, 18, 20, 32, 36, 38, 39.
 
 **Method.** Read-only. Inventory agents wrote each part; a separate verifier agent then tried to refute a sample of claims and marked the rows it checked `[verified]` or `[corrected: reason]`. **A row without a mark was not re-checked by the verifier: it is the author's claim, unverified.** No test was run ("T yes" = a test file exists in the suite CI collects), no production query was made, no workflow was dispatched. The `WORKER_ENV` / `WORKER_ENV_OVERRIDES` secrets and the Vercel env are not readable, so every "E" that rests on a code default assumes they do not override it. "V" beyond the main-session facts about `bld_590d9bc287be47a8914332945edc0924` is "unknown - needs a read-only production query". The audit was wound down early on the coordinating session's budget notice: no second verification pass was run.

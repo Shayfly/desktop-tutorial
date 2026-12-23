@@ -528,8 +528,10 @@ class SourceIdentity(unittest.TestCase):
                                                       'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py',
                                                       'omni_prod/discovery.py',      # the approved prompt's Output type line, one line
                                                       'omni_prod/app_design.py'})    # 2026-12-12: OMNI_WEBAPP_QUALITY, read once, in install()
-        for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py', 'omni_prod/discovery.py'):
+        for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/discovery.py'):
             self.assertEqual(self.BASE['stripped'][one_line], {'blocks': 1, 'lines': 1, 'names': 0}, one_line)
+        # 2026-12-23: the worker reads a second flag of feature_flags, OMNI_PLAN_DRIVEN (plan_driven), one more import line
+        self.assertEqual(self.BASE['stripped']['omni_prod/worker_tasks.py'], {'blocks': 2, 'lines': 2, 'names': 0})
 
     def test_a_large_flag_only_rewrite_asks_for_a_human(self):
         from omni_prod import pipeline_identity as pi

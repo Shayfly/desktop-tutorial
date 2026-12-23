@@ -1,5 +1,8 @@
 # תוכנית: שיחה חכמה V2 (Conversational Intelligence V2)
 
+> **Note, 2026-12-23:** `OMNI_PLAN_DRIVEN=1` is written below as it was on the day of the document. The value is now `owner` (the owner's
+> account only); `1` and every other value stop the deploy and fail the build by name.
+
 מקלאוד קוד (הארכיטקט הראשי), 2026-12-14. קריאה בלבד: לא שיניתי קוד, לא עשיתי commit, לא פניתי למסד ולא למודל בתשלום.
 הבסיס: main ‏`618c0b8c` (`git rev-parse origin/main`). קראתי את הקוד ב-worktree זמני ומחקתי אותו בסוף.
 הוראת הבעלים שאני מבצע: "Conversational Intelligence V2" מ-2026-12-14 (brief_v2.md), 15 רכיבים וכללי ההתנהגות.
