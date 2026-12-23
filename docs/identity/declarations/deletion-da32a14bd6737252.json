@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/design/codegen-tools.md",
+ "deleted_sha256": "7de49d0a52a2d02b1adf4cc29881b75a96838008a7ccf0abb80a1f69f91406a3",
+ "reason": "The document said that the flag is off and that the owner decides before it is turned on. He approved turning it on for his account on 2026-12-23, so the two sentences now say that, and that the other limits are the author's estimates.",
+ "pr": "#936",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
