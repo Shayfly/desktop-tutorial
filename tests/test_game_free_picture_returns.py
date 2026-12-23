@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from omni_prod import game_studio_art as GA
+from omni_prod.attempt_ledger import AttemptLedgerUnavailable
 from omni_prod.build_control import BuildCancelled, BuildDeadline
 from omni_prod.game_free import builder as B, flag as F, picture_returns as X, playtest_review as R
 from omni_prod.model_policy import ModelPolicyViolation
@@ -93,7 +94,7 @@ class Threshold(_FilesTestThreshold):
 
 
 class Case(unittest.TestCase):
-    def build(self, model, play=None, *, env=ON, owner=True, nightly=False, left=5000, art=None, resumed=None, over=False, journal=None, stops=None):
+    def build(self, model, play=None, *, env=ON, owner=True, nightly=False, left=5000, art=None, resumed=None, over=False, journal=None, stops=None, wrap=None):
         play = play or Play()
         threshold = Threshold(stops)
         with mock.patch.dict(os.environ, env):
@@ -106,6 +107,8 @@ class Case(unittest.TestCase):
             if left is not None:
                 engine.time_left = lambda: left
             engine.out_of_time = lambda: over
+            if wrap is not None:
+                engine.executor = wrap(engine.executor)
             passed = engine.build(REQUEST)
             self.passed_all_gates = passed
             self.passed_behavior = self.stage.last_behavior
@@ -194,8 +197,14 @@ class AFindingIsRepaired(Case):
         self.assertNotEqual(self.ev['shipped'], self.ev['shipped_before'])
         self.assertFalse(self.ev['looks'][0]['information_only'])
         json.dumps(self.ev)                                          # it goes to build_jobs.evidence_json
+        self.assertEqual(self.stage.last_probe['measures']['playtest']['review']['status'], 'REVIEWED', 'the evidence of the version that ships has its look')
         # each look saw the pictures of its own version
         self.assertEqual([c['images'][0][-2:] for c in model.reviews], [b'v1', b'v1', b'v2'])
+
+    def test_the_developer_reads_the_whole_message(self):
+        # FreeRepairer hands on 700 characters of a message: the longest one still ends with its last rule
+        long = {'kind': 'missing_request', 'picture': 'after_taps', 'problem': 'p' * 300, 'quote': 'q' * 200}
+        self.assertLessEqual(len(X.failures_for({'findings': [long]})[0].message), 700)
 
     def test_the_second_look_is_blind(self):
         model = Model([look(FACING), look(FACING), CLEAN], [V2])
@@ -259,6 +268,7 @@ class NoFalseAlarm(Case):
         self.assertIn('The customer asked for: "a referee"', model.repair_calls[0]['findings'][0]['message'])
 
     def test_a_negated_word_in_hebrew_is_not_a_request(self):
+        self.assertFalse(X._same(finding('missing_request', quote='ball'), finding('missing_request', quote='a football game')), 'half a word')
         self.assertFalse(X.said_in('שועלים', 'משחק כדורגל בלי שועלים'))
         self.assertTrue(X.said_in('שועלים', 'משחק כדורגל עם שועלים'))
         self.assertTrue(X.said_in('foxes', 'no foxes in level one, then foxes'))
@@ -276,9 +286,10 @@ class TheEarlierVersionShips(Case):
         self.ships(result, 1, status)
         self.assertEqual(self.ev['result'], 'unchanged')
         self.assertEqual(self.ev['shipped'], self.ev['shipped_before'])
+        self.assertEqual([f['kind'] for f in self.ev['open_findings']], ['wrong_facing'], 'what was not repaired is said')
         self.assertIn(words, self.ev['returns'][0].get('rejected') or self.ev.get('detail') or '')
         self.assertEqual(len(model.repair_calls), repair_calls, 'a revision that was not a gain is not tried again')
-        self.assertTrue(self.engine.game_state.model_calls >= 1)
+        self.assertEqual(self.engine.game_state.model_calls, 1 + len(model.repair_calls), 'calls that were made stay counted')
         return model
 
     def test_a_revision_the_probe_refuses(self):
@@ -293,9 +304,21 @@ class TheEarlierVersionShips(Case):
         self.rejected('still shows every finding', looks=[look(finding(certainty='likely'))])
         self.rejected('still shows every finding', looks=[look(not_sure=[{'kind': 'wrong_facing', 'picture': 'sideways', 'note': 'x'}])])
 
+    def test_a_revision_that_shows_the_finding_in_another_picture(self):
+        self.rejected('still shows every finding', looks=[look(finding(picture='sideways', certainty='likely'))])
+
     def test_a_revision_with_a_new_finding(self):
-        for new in (BALLS, finding(picture='after_taps'), finding('ui_covers_game')):
+        # sure is enough, also for what may not be returned: not measured by the probe, or not in the customer's words
+        for new in (BALLS, finding(picture='after_taps'), finding('ui_covers_game'), finding('does_not_move'), finding('not_on_floor'), finding('missing_request', quote='a stadium')):
             self.rejected('found something new', looks=[look(new)])
+
+    def test_maybe_nothing_to_see_is_enough_to_refuse_a_revision(self):
+        self.rejected('found something new', looks=[look(finding('blank_screen', certainty='likely'))])
+
+    def test_what_was_only_likely_before_does_not_excuse_a_sure_one(self):
+        maybe = finding('duplicated_object', certainty='likely')
+        self.ships(self.build(Model([look(FACING, maybe), look(FACING, maybe), look(BALLS)], [V2])), 1, 'revision_rejected')
+        self.ships(self.build(Model([look(FACING, maybe), look(FACING, maybe), look(maybe)], [V2])), 2, 'repaired')
 
     def test_a_finding_the_earlier_version_had_as_well_is_not_new(self):
         ui = finding('ui_covers_game')
@@ -306,6 +329,40 @@ class TheEarlierVersionShips(Case):
                     {'playtest': {'info': [{'kind': 'page_error', 'message': 'z'}]}}, {'phone': {'art_unknown_roles': ['fox']}}):
             model = self.rejected('measured something new', play=Play({2: new}))
             self.assertEqual(len(model.reviews), 2, 'no look is paid for')
+
+    def test_a_revision_the_probe_measured_more_of_the_same_on(self):
+        feet = lambda n: {'playtest': {'info': [{'kind': 'feet_outside_floor_band', 'message': f'open: {n} character picture(s) have their feet above and 0 below the floor band'}]}}       # noqa: E731
+        roles = lambda r: {'phone': {'art_warnings': [f'art_role_missing: no picture for {r}; nothing is drawn for them']}}       # noqa: E731
+        for more in ({1: feet(1), 2: feet(20)}, {1: roles('fox'), 2: roles('fox, tree')}):
+            self.rejected('measured something new', play=Play(more))
+        self.ships(self.build(Model([*self.TWICE, CLEAN], [V2]), Play({1: feet(3), 2: feet(1)})), 2, 'repaired')
+
+    def test_a_check_that_only_warns_and_says_less_of_the_revision(self):
+        # what every check in warn mode does (runtime_load, rtl_verify, the brand and share checks): it records a failure and lets the round pass
+        class Warns:
+            def __init__(self, inner):
+                self._inner, self.last_load = inner, None
+
+            def __getattr__(self, name):
+                return getattr(self._inner, name)
+
+            def execute(self, *, repository, spec):
+                bad = '// version 2' in repository['game.js']
+                self.last_load = {'status': 'fail' if bad else 'pass', 'mode': 'warn', 'findings': ['slow'] if bad else []}
+                return self._inner.execute(repository=repository, spec=spec)
+
+        self.rejected('Warns.last_load passed and now says fail', wrap=Warns)
+        self.assertEqual(self.engine.executor.last_load['status'], 'pass')
+
+    def test_chain_worse_counts_problems_and_not_opinions(self):
+        node = object()
+        row = lambda **v: [(node, {'last_check': v})]       # noqa: E731
+        bad = lambda n: {'phone': {'findings': ['x'] * n}}       # noqa: E731
+        self.assertEqual(X.chain_worse(row(status='FINDINGS', viewports=bad(1)), row(status='FINDINGS', viewports=bad(1))), [])
+        self.assertIn('has 2 problem(s) and had 1', X.chain_worse(row(status='FINDINGS', viewports=bad(1)), row(status='FINDINGS', viewports=bad(2)))[0])
+        self.assertEqual(X.chain_worse(row(status='pass'), row(status='pass', design_review={'findings': ['taste']})), [])
+        self.assertEqual(len(X.chain_worse(row(passed=True), row(passed=False))), 1)
+        self.assertEqual(len(X.chain_worse(row(status='pass'), [])), 1)
 
     def test_a_revision_that_lost_the_playtest_or_the_end_of_the_game(self):
         self.rejected('the playtest did not finish', play=Play({2: {'playtest': {'status': 'NOT_RUN'}}}))
@@ -320,6 +377,7 @@ class TheEarlierVersionShips(Case):
 
     def test_the_budget_or_the_deadline_ends_the_stage_and_not_the_build(self):
         self.rejected('ModelPolicyViolation', repairs=[ModelPolicyViolation('model budget')], status='failed')
+        self.rejected('AttemptLedgerUnavailable', repairs=[AttemptLedgerUnavailable('db')], status='failed')
         self.rejected('BuildDeadline', repairs=[BuildDeadline('5400 s')], status='failed')
         self.rejected('BuildDeadline', stops={2: BuildDeadline('5400 s')}, status='failed')
 
@@ -378,11 +436,15 @@ class TheLimits(Case):
         self.assertEqual((len(model.reviews), len(journal.rows)), (1, R.MAX_SLOTS))
 
     def test_no_repair_is_asked_for_when_no_look_is_left_to_judge_it(self):
-        with mock.patch.object(R, 'MAX_SLOTS', 2):
-            model = Model([look(FACING), look(FACING)])
-            self.ships(self.build(model), 1, 'stopped')
-        self.assertEqual(model.repair_calls, [])
-        self.assertIn('no call left', self.ev['reason'])
+        crashed = FakeJournal()
+        for n in range(1, R.MAX_SLOTS - 1):                          # an earlier attempt of this build used all but two
+            crashed.rows[f'bld_p:playtest-review:{n}'] = 'x'
+        for journal, estimate in ((crashed, R.CALL_ESTIMATE_USD), (FakeJournal(), Decimal('0.29'))):          # no slot, or no money for a third call
+            with mock.patch.object(R, 'CALL_ESTIMATE_USD', estimate):
+                model = Model([look(FACING), look(FACING)])
+                self.ships(self.build(model, journal=journal), 1, 'stopped')
+            self.assertEqual((len(model.reviews), model.repair_calls), (2, []))
+            self.assertIn('no call left', self.ev['reason'])
 
     def test_no_return_without_the_time_for_it(self):
         for kw in ({'left': X.MIN_SECONDS_LEFT - 1}, {'left': None}, {'over': True}):
@@ -394,9 +456,17 @@ class TheLimits(Case):
         model = Model()
         self.build(model, resumed='finished')
         self.assertEqual((self.ev['status'], model.reviews), ('not_run', []))
-        model = Model(repairs=[V1 + ' ', V1 + '  ', V1 + '   ', V1 + '    '])
-        self.assertNotEqual(self.build(model, Play(fails=(1,))).status, 'ready')
-        self.assertEqual((self.ev['status'], model.reviews), ('not_run', []))
+
+    def test_a_build_that_failed_keeps_the_one_look_its_owner_reads_today_and_starts_no_return(self):
+        for looks, status in (([look(FACING)], 'not_run'), ([BuildDeadline('late')], 'failed')):
+            model = Model(looks, repairs=[V1 + ' ', V1 + '  ', V1 + '   ', V1 + '    '])
+            result = self.build(model, Play(fails=(1,)))
+            self.assertNotEqual(result.status, 'ready')
+            self.assertIs(result, self.passed_all_gates)
+            self.assertEqual((self.ev['status'], len(model.reviews), self.ev['returns']), (status, 1, []))
+            if status == 'not_run':
+                self.assertEqual((self.ev['looks'][0]['purpose'], self.ev['looks'][0]['information_only']), ('report_only', True))
+                self.assertEqual(self.stage.last_probe['measures']['playtest']['review']['findings'][0]['kind'], 'wrong_facing')
 
     def test_a_plan_governed_build_is_left_alone(self):
         from omni_prod.agent_os.recorder import PlanAdmittedExecutor
@@ -406,7 +476,7 @@ class TheLimits(Case):
         self.assertIs(X.run(self.engine, result), result)
         self.assertEqual(self.ev['status'], 'not_run')
         self.assertIn('plan-governed', X.evidence(self.engine)['game_picture_returns']['reason'])
-        self.assertEqual(model.reviews, [])
+        self.assertEqual((len(model.reviews), model.repair_calls), (1, []), 'the one look, for the evidence only')
 
 
 class NoPictureIsBought(Case):
@@ -441,11 +511,22 @@ class NoPictureIsBought(Case):
         self.assertIn('NewPictureRefused', self.ev['detail'])
         self.assertEqual(len(self.asked), 1)
         self.assertEqual([x['role'] for x in self.engine.game_state.sprites], ['striker'])
+        self.assertEqual(self.ev['not_handled'][0]['kind'], 'wrong_facing')
+        self.assertIn('referee', self.ev['not_handled'][0]['why'])
+
+    def test_a_request_still_missing_after_its_return_is_in_the_evidence_and_is_not_returned_again(self):
+        gone = finding('missing_request', quote='a referee')
+        with mock.patch.object(GA, 'run_sprites'), mock.patch.object(GA, 'counted', return_value=1):
+            model = Model([look(FACING, gone), look(FACING, gone), look(gone)], [self.answer(V2, self.HERO)], first=self.answer(V1, self.HERO))
+            result = self.build(model, art=self.art())
+        self.ships(result, 2, 'repaired')
+        self.assertEqual((len(model.repair_calls), [f['quote'] for f in self.ev['not_handled']]), (1, ['a referee']))
+        self.assertIn('leave it out', model.repair_calls[0]['findings'][1]['message'])
 
     def test_a_revision_whose_picture_files_differ_is_not_taken(self):
         stage = X.PictureReturns(None, SimpleNamespace(last_probe={'measures': {}}))
-        self.assertIn('picture files', stage._not_a_gain({'assets/a.png': '1'}, {'assets/a.png': '2'}, {}))
-        self.assertEqual(stage._not_a_gain({'assets/a.png': '1', 'game.js': 'x'}, {'assets/a.png': '1', 'game.js': 'y'}, {}), '')
+        self.assertIn('picture files', stage._not_a_gain({'assets/a.png': '1'}, {'assets/a.png': '2'}, {}, [], []))
+        self.assertEqual(stage._not_a_gain({'assets/a.png': '1', 'game.js': 'x'}, {'assets/a.png': '1', 'game.js': 'y'}, {}, [], []), '')
 
 
 class TheWorkersJob(unittest.TestCase):
@@ -470,6 +551,19 @@ class TheWorkersJob(unittest.TestCase):
         self.assertIn('// version 2', h.workspace.commit.call_args.kwargs['repository']['game.js'])
         ev = h.final['evidence_json']['game_picture_returns']
         self.assertEqual((ev['status'], ev['result'], len(ev['returns'])), ('repaired', 'replaced', 1))
+
+    def test_a_revision_that_was_not_taken_is_not_what_the_evidence_describes(self):
+        h = self.job(Model([look(FACING), look(FACING), look(FACING)], [V2]), ON)
+        self.assertEqual(self.outcome, 'ready', h.final)
+        self.assertIn('// version 1', h.workspace.commit.call_args.kwargs['repository']['game.js'])
+        ev = h.final['evidence_json']['game_picture_returns']
+        self.assertEqual((ev['status'], ev['result'], ev['shipped']), ('revision_rejected', 'unchanged', ev['shipped_before']))
+
+    def test_what_was_found_and_paid_for_is_kept_when_the_owner_stops_the_build(self):
+        h = self.job(Model([look(FACING), look(FACING)], [BuildCancelled('stop')]), ON)
+        self.assertNotEqual(self.outcome, 'ready')
+        ev = h.final['evidence_json']['game_picture_returns']
+        self.assertEqual((len(ev['looks']), ev['open_findings'][0]['kind'], ev['cost']['reviewer_calls']), (2, 'wrong_facing', 2))
 
     def test_the_stage_reads_the_builds_own_clock(self):
         # the clock of a build without the owner's staged plan (1,020 s) has less than a return needs: the finding stays open and the game is delivered

@@ -180,6 +180,7 @@ def _ledger_cost(gateway, call_id: str) -> tuple[Decimal, str] | None:
 class PlaytestReviewer:
     """One per build (it lives on the free executor), so `spent` is the running total of the whole build, repair rounds included."""
 
+    last_slot = 0                                    # the number of the journal slot taken last: the calls of earlier attempts of this build are in it
     system, correction = SYSTEM, CORRECTION          # what is asked: picture_returns.ReturnsReviewer asks for more kinds; the model, the cap, the slots and the journal are these
 
     def __init__(self, gateway, *, request_text: str = '', cap: Decimal = REVIEW_CAP_USD, today=None, journal=None, build_id: str = '', time_left=None):
@@ -209,6 +210,7 @@ class PlaytestReviewer:
                 except SubmissionCapReached:
                     break
                 if not getattr(row, 'preexisting', True):        # a new row: this slot is ours; an old one is a call of an earlier attempt, paid or not
+                    self.last_slot = n
                     return ''
         except Exception as exc:        # noqa: BLE001 -- an unreadable record counts as paid: nothing is sent
             reraise_control(exc)

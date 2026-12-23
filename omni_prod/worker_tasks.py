@@ -691,7 +691,8 @@ def _aborted_review_evidence(engine) -> dict:
     reviews = getattr(executor, 'reviews', None) or ()
     rounds = [{'round': review['round'], 'skill_execution': review['skill_execution']}
               for review in reviews if review.get('skill_execution')]
-    return {'product_review_skill_execution': rounds} if rounds else {}
+    from .game_free.picture_returns import evidence as picture_returns_evidence      # what was paid for before the stop; {} on every other build
+    return {**({'product_review_skill_execution': rounds} if rounds else {}), **picture_returns_evidence(engine)}
 
 
 def resolve_billing(subscriptions, *, build_id: str, ready: bool, spent: Decimal, external_calls: int) -> str:
