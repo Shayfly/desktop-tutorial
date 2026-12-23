@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "673f78fbf004caa6659d77e16dc4cf7ed28a9252a302fa7f0026bd989494cd2e",
+ "reason": "one pytest line gains tests/test_window_approval.py (the change-screen job now runs it, under the skip guard of modscreen.xml); the lines it replaces are that one line",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}

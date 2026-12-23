@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_test_coverage.py",
+ "deleted_sha256": "ad403eab15c2f03f4036ff9833c404b8a4d9506040f0e072b0a805f9ce9397ca",
+ "reason": "the browser rule reads the workflows as parsed YAML (pytest commands and NC_ENV=browser steps of run_negative_controls.py) instead of searching their text; the text-based runner_prefixes, spec_named and the comment stripping they replace are the deleted lines",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}
