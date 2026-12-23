@@ -5,10 +5,11 @@ are used only by the gates, and only the repairer works in steps (docs/design/to
 first write and before every gate, the writer works on it with the repairer's own loop (agentic_repair.AgenticRepairAgent:
 read, search, edit, submit) and two more actions:
 
-  run    the product goes through a FRESH copy of the production chain without the model review
-         (investor_app._verification_executor(None): consistency, dependencies, sandbox build and tests, preview start,
-         behavioural plan, browser click-through, visual QA). The writer reads every failure. The copy is separate, so
-         nothing it finds is ever read as gate evidence;
+  run    the product goes through a FRESH production chain without the model review (investor_app._verification_executor(None):
+         consistency, dependencies, sandbox build and tests, preview start, behavioural plan, browser click-through, visual
+         QA) and, on top of it, copies of the gates THIS build installed (BuildGates.install and the installs before it)
+         that cost no money. A gate that asks a model, and a browser gate that only warns, is not run here: the writer and
+         the evidence get its name and why. The copies are separate, so nothing a run finds is ever read as gate evidence;
   look   one vision call (task 'review': the routed gateway sends pictures only to a model of vision_models) on the desktop
          and mobile screenshots visual QA took in the last `run` of this very version; the writer gets what it saw as text.
 
@@ -16,16 +17,22 @@ It is a wrapper around engine.generator, so everything after it is unchanged: th
 pre-flight and then the WHOLE chain, from the start, to what comes back. No gate is skipped and no run here counts as one.
 The guards of a repair round hold for every edit: test_edit_guard.TestEditLedger and plan_floor.
 
-What is returned is the best version that was RUN (AutonomousProductEngine.judge, the repair loop's rule). An edit that was
-never run is dropped, by name. When the first write stays the best, its own patch is returned unchanged.
+What is returned is the best version that was RUN: a later version replaces an earlier one only when it ranks strictly
+higher (AutonomousProductEngine.judge and rank, the repair loop's rules), or when both passed everything and the later one
+has no more layout findings. An edit that was never run is dropped, by name. When the first write stays the best, its own
+patch is returned unchanged.
 
 Bounds, all in code; each stop is logged and kept in the evidence with its reason:
   MAX_STEPS model steps; MAX_RUNS runs (the first is the platform's, before the first step) and one final run; MAX_LOOKS;
   LOOP_SECONDS to start a step; MIN_SECONDS_LEFT of the build's own time, below which nothing here starts;
   KEEP_FOR_THE_BUILD_USD and KEEP_FOR_THE_BUILD_CALLS of the whole build's own budget, which no call here may touch, so the
   repair after this stage always has money (a build that starts with less gets no tools); MAX_COST_USD of
-  measured model spend, checked BEFORE each call with a reserve for that call (CALL_RESERVE_USD, or the dearest call so
-  far). A call that costs more than its reserve can end above the ceiling by the difference, and then nothing follows it.
+  measured model spend. Both are checked BEFORE each call with a reserve for that call on EVERY route the router may try
+  for it (Session.reserve, reserve_calls). A call dearer than its reserve can end above the ceiling by the difference, and
+  then nothing follows it. Time is checked with what the next action is expected to take, and leaves the gates' own run and
+  the start of one repair round.
+The limits are the BUILD's, not a worker's: what was used is written with the build's checkpoint before every action, and a
+worker that continues the build goes on from there (Session.save, install's `earlier`).
 A cancel, a deadline, a lost ledger or the build's own budget stop is never swallowed (verification_verdict).
 
 Evidence: build_jobs.evidence_json.codegen_tools (every step, tool call and cost); absent when the flag is off.
@@ -51,8 +58,10 @@ MAX_RUNS = 4
 MAX_LOOKS = 3
 LOOP_SECONDS = 900
 MIN_SECONDS_LEFT = 1500            # what the gates and at least one repair round need after this stage
+RUN_SECONDS = 300                  # what a run is expected to take before a longer one was measured (an estimate)
+CALL_SECONDS = 120                 # the same for a model call
 MAX_COST_USD = Decimal('3.00')
-CALL_RESERVE_USD = Decimal('0.40')     # 16,000 output tokens at 20 USD/M is 0.32, and the input
+RESERVE_INPUT_BYTES = 20_000       # the prompt a call is priced with before it is written: 16,000 output tokens and this cost 0.40 USD
 # What the loop leaves of the WHOLE build's budget and call limit for the repair and the reviews after it (an estimate: two
 # repair rounds of up to 10 steps, one call held at its worst case, and the reviews; docs/design/codegen-tools.md)
 KEEP_FOR_THE_BUILD_USD = Decimal('5.00')
@@ -74,8 +83,9 @@ TOOLS_SYSTEM = (
     'replacement>"}]}  -- change existing files with exact edit blocks: "old" is copied exactly and occurs exactly once '
     'in the file; all edits of one answer apply together or not at all. A NEW file is sent whole: "files": [{"path": '
     '"<file>", "content": "<the whole file>"}]; an existing file over 12000 characters is never sent whole\n'
-    '{"action": "run"}  -- build, test and start the product in the sandbox and open it in a real browser; you get every '
-    'failure and layout finding, and fresh screenshots are taken\n'
+    '{"action": "run"}  -- build, test and start the product in the sandbox and open it in a real browser, with the build\'s '
+    'own checks that cost no money; you get the failures and layout findings, "not_checked_here" (the checks this run did '
+    'not make: passing here says nothing about them), and fresh screenshots are taken\n'
     '{"action": "look", "question": "<what you want to know>"}  -- a reviewer looks at the desktop and phone screenshots '
     'of the version you last ran and tells you what is visibly wrong\n'
     '{"action": "submit", "note": "<one line: what you improved>"}  -- finish\n'
@@ -145,6 +155,70 @@ def _both_ends(text: str, head: int = 2500, tail: int = 1500) -> str:
     return text if len(text) <= head + tail else text[:head] + '\n<... cut ...>\n' + text[-tail:]
 
 
+# The gates a build installs around its chain, by class. _FREE read the files and the pages the chain already served; _BROWSER
+# open the product in the sandbox again (no money, minutes), so they run here only when they can fail the build. A class
+# that is in none of these is named as not run, never skipped in silence.
+_FREE = frozenset({'WindowGateExecutor', 'SkillGateExecutor', 'MainImageExecutor', 'LogoExecutor', 'GeneratedImagesExecutor',
+                   'BadgeTableExecutor', 'PlatformIconsExecutor', 'AppStatesExecutor', 'AppDesignExecutor', 'AssetPlanExecutor',
+                   'AssetMarkerExecutor'})
+_BROWSER = frozenset({'RtlVerifyExecutor', 'RuntimeLoadExecutor', 'ClickFlowExecutor', 'AppleGateExecutor'})
+_NO_CHECK = frozenset({'ControlledExecutor', 'PlanAdmittedExecutor'})      # the build's bookkeeping, no check of the product
+_LAST = ('last_gate', 'last_check', 'last_load', 'last_rtl', 'last_apple')
+MODEL_REVIEWS = 'the model reviews of the build (product review, design critic): they cost money and run after you submit'
+
+
+def _gate_name(wrapper) -> str:
+    gate = vars(wrapper).get('gate')
+    return type(wrapper).__name__.removesuffix('Executor') + (f' {gate}' if isinstance(gate, str) else '')
+
+
+def _on_top(build_chain, chain) -> tuple[object, list, list[str]]:
+    """`chain` (fresh) with copies of the gates the build wrapped around its own chain of the same type, inner first, as the
+    build has them. Returns (chain, the copies, what is not run and why)."""
+    from .behavior_acceptance import MAX_CHAIN, ChainTooLong
+    wrappers, at = [], build_chain
+    while at is not None and type(at) is not type(chain):
+        wrappers.append(at)
+        if len(wrappers) > MAX_CHAIN:
+            raise ChainTooLong(f'executor chain longer than {MAX_CHAIN} wrappers')
+        at = getattr(at, '__dict__', {}).get('_inner')
+    copies, not_run = [], [MODEL_REVIEWS]
+    for wrapper in reversed(wrappers):
+        kind, mode = type(wrapper).__name__, vars(wrapper).get('mode')
+        if kind in _NO_CHECK:
+            continue
+        if kind not in _FREE | _BROWSER:
+            not_run.append(f'{_gate_name(wrapper)}: not known to the tools')
+            _LOG.error('CODEGEN_TOOLS_GATE_UNKNOWN %s: not run in the tools', kind)
+            continue
+        if kind in _BROWSER and mode != 'block':
+            not_run.append(f'{_gate_name(wrapper)}: it only warns in this build and needs its own browser runs')
+            continue
+        copy = object.__new__(type(wrapper))               # not copy.copy: a wrapper's __getattr__ asks its _inner
+        vars(copy).update({**vars(wrapper), '_inner': chain})
+        if kind == 'PlatformIconsExecutor':                # its rows are the build's evidence
+            copy._state = type(wrapper._state)(wrapper._state.platforms)
+        if kind == 'AppleGateExecutor':                    # its static and render checks; the reviewers are paid calls
+            copy.gateway = None
+            not_run.append(f'{_gate_name(wrapper)}: its two model reviewers')
+        copies.append(copy)
+        chain = copy
+    return chain, copies, not_run
+
+
+def _said_not_run(copies) -> list[str]:
+    """The copies that ran and answered NOT_RUN, or that a failure before them kept from starting."""
+    out = []
+    for gate in copies:
+        said = [vars(gate)[k] for k in _LAST if k in vars(gate)]
+        if any(isinstance(v, dict) and v.get('status') == 'NOT_RUN' for v in said):
+            why = next(v.get('reason') or v.get('not_run') for v in said if isinstance(v, dict))
+            out.append(f'{_gate_name(gate)}: {why}'[:240])
+        elif type(gate).__name__ in _BROWSER and said and said[-1] is None:
+            out.append(f'{_gate_name(gate)}: it starts only on a version with no failure before it')
+    return out
+
+
 def _cost(usage: dict) -> Decimal:
     from .site_content.agents import attempt_cost
     return sum((attempt_cost(a) for a in usage.get('attempts') or ()), Decimal('0'))
@@ -181,7 +255,7 @@ class ToolWriter(AgenticRepairAgent):
 
     def __init__(self, session: 'Session'):
         super().__init__(session.steps, fallback=SimpleNamespace(repair=lambda **_: ()))
-        self.max_steps = MAX_STEPS         # the base clamps the repairer's rounds to 10
+        self.max_steps = MAX_STEPS - session.earlier['steps']         # the base clamps the repairer's rounds to 10
         self.session = session
 
     def _step_kwargs(self) -> dict:
@@ -190,7 +264,11 @@ class ToolWriter(AgenticRepairAgent):
     def _stop_before_step(self, step: int, work: dict) -> bool:
         self.session.step, self.session.work = step, work
         self.session.control.checkpoint()          # cancel, no progress and the hard stop, before a step is paid for
-        return self.session.stop_if(self.session.cannot_start())
+        if self.session.stop_if(self.session.cannot_start('step')):
+            return True
+        self.session.steps_paid += 1
+        self.session.save(self.session.reserve('step'))
+        return False
 
     def _apply(self, work: dict, data) -> dict:
         before = dict(work)
@@ -220,7 +298,8 @@ class ToolWriter(AgenticRepairAgent):
 class Session:
     """One build's tool stage: the working copy, the versions that were run, the money, the time and the evidence."""
 
-    def __init__(self, *, core, gateway, control, prompt: str, report: dict, chain_factory, clock):
+    def __init__(self, *, core, gateway, control, prompt: str, report: dict, chain_factory, clock,
+                 earlier: dict | None = None):
         from .attempt_ledger import TaskTaggedGateway
         self.core, self.control, self.prompt, self.report, self._clock = core, control, prompt, report, clock
         self.chain_factory = chain_factory
@@ -228,9 +307,13 @@ class Session:
         self.gateway = gateway
         self.steps = Metered(TaskTaggedGateway(gateway, 'codegen'), 'step', self.calls, clock)
         self.eyes = Metered(TaskTaggedGateway(gateway, 'review'), 'look', self.calls, clock)
+        used = (earlier or {}).get('used') or {}     # what the build's earlier workers used of these limits
+        self.earlier = {'cost_usd': Decimal(str(used.get('cost_usd', '0'))) + Decimal(str(used.get('in_flight_usd', '0'))),
+                        'seconds': float(used.get('seconds', 0)), 'steps': int(used.get('steps', 0))}
         self.started = clock()
         self.step, self.work = None, None
-        self.runs = self.looks = 0
+        self.runs, self.looks, self.steps_paid = int(used.get('runs', 0)), int(used.get('looks', 0)), 0
+        self.longest_run = 0.0
         self.tools: list[dict] = []                 # every run and look
         self.versions: dict[str, dict] = {}         # fingerprint -> a version that was run
         self.best: dict | None = None
@@ -240,46 +323,93 @@ class Session:
 
     # ------------------------------------------------------------------ bounds
     def spent(self) -> Decimal:
-        return sum((Decimal(c['cost_usd']) for c in self.calls), Decimal('0'))
+        """The build's model spend in this stage, an earlier worker's included."""
+        return self.earlier['cost_usd'] + sum((Decimal(c['cost_usd']) for c in self.calls), Decimal('0'))
 
-    def no_time(self) -> str:
-        """Why nothing may start for lack of the BUILD's time, or ''. A final run is bound by this one alone."""
-        left = self.control.time_left()
-        return '' if left >= MIN_SECONDS_LEFT else (f'build_time: {int(left)} s are left of the build, less than the '
-                                                    f'{MIN_SECONDS_LEFT} s kept for the gates')
+    def elapsed(self) -> float:
+        return self.earlier['seconds'] + self._clock() - self.started
 
-    def reserve(self) -> Decimal:
-        """What the next call is taken to cost: CALL_RESERVE_USD, or the dearest call so far."""
-        return max([CALL_RESERVE_USD, *(Decimal(c['cost_usd']) for c in self.calls)])
+    def expected(self, action: str) -> float:
+        """How long the next action is taken to last: the longest of its kind so far, never less than the estimate."""
+        if action == 'run':
+            return max(RUN_SECONDS, self.longest_run)
+        return max([CALL_SECONDS, *(c['seconds'] for c in self.calls)])
 
-    def no_build_budget(self) -> str:
+    def no_time(self, action: str) -> str:
+        """Why `action` may not start for lack of the BUILD's time, or ''. A final run is bound by this one alone. What is
+        kept is the gates' own run after this stage and, after it, the start of a repair round (BuildControl.out_of_repair_time)."""
+        left, needs = self.control.time_left(), self.expected(action)
+        after_repair_stop = self.control.stop_at_seconds - self.control.repair_until_seconds
+        kept = max(MIN_SECONDS_LEFT, after_repair_stop + self.expected('run'))
+        return '' if left - needs > kept else (f'build_time: {int(left)} s are left of the build; a {action} is expected to take '
+                                               f'{int(needs)} s and {int(kept)} s are kept for the gates and a repair round')
+
+    def routes(self, action: str) -> list:
+        """Every route the router may try for one such call (the ranked ones; a staged task has no others)."""
+        from .vision_models import accepts_images
+        task, cap, images = ('review', LOOK_MAX_TOKENS, {'images': (b'', b'')}) if action == 'look' else ('codegen', STEP_MAX_TOKENS, {})
+        ranked = self.gateway.ranked_routes({'system': '', 'user': 'x' * RESERVE_INPUT_BYTES, 'max_tokens': cap,
+                                             'exact_cap': True, **images}, task)
+        routes = [route for route, _, _ in ranked if not images or accepts_images(route.endpoint.model)]
+        if not self.gateway._staged(task):
+            routes += [r for r in (self.gateway.primary, *self.gateway.fallback) if r is not None]
+        return routes
+
+    def reserve(self, action: str) -> Decimal:
+        """What the next call is taken to cost when every route is tried and only the last one answers: each route at its
+        own price for its cap, never below the dearest attempt of its kind so far."""
+        role = 'look' if action == 'look' else 'step'
+        dearest = max([Decimal('0'), *(_cost({'attempts': [a]}) for c in self.calls if c['role'] == role for a in c['attempts'])])
+        return sum((max(Decimal(str(r.max_estimated_cost_usd)), dearest) for r in self.routes(action)), Decimal('0'))
+
+    def reserve_calls(self, action: str) -> int:
+        """The provider calls one such call may make: every route, with its transient retries."""
+        return len(self.routes(action)) * (1 + self.gateway.transient_retries)
+
+    def no_build_budget(self, action: str) -> str:
         """Why no further call may start for the sake of the BUILD's own budget and call limit, or ''."""
         policy, state = self.gateway.policy, self.gateway.state
         left = Decimal(str(policy.external_budget_usd)) - Decimal(str(state.external_spend_usd))
-        if left - self.reserve() < KEEP_FOR_THE_BUILD_USD:
+        if left - self.reserve(action) < KEEP_FOR_THE_BUILD_USD:
             return (f'build_budget: {left} USD are left of the build, and {KEEP_FOR_THE_BUILD_USD} USD are kept for the '
                     'repair and the reviews after this stage')
         calls = policy.max_external_calls_per_build - (state.external_calls - state.continuation_calls)
-        if calls - 1 < KEEP_FOR_THE_BUILD_CALLS:
+        if calls - self.reserve_calls(action) < KEEP_FOR_THE_BUILD_CALLS:
             return (f'build_calls: {calls} calls are left of the build, and {KEEP_FOR_THE_BUILD_CALLS} are kept for the '
                     'repair and the reviews after this stage')
         return ''
 
-    def cannot_start(self) -> str:
-        """Why no further step, run or look may start, or ''."""
-        elapsed = self._clock() - self.started
-        if elapsed >= LOOP_SECONDS:
-            return f'loop_time: {int(elapsed)} s used, the limit is {LOOP_SECONDS} s'
-        if self.no_time():
-            return self.no_time()
-        if self.no_build_budget():
-            return self.no_build_budget()
-        spent, reserve = self.spent(), self.reserve()
+    def cannot_start(self, action: str) -> str:
+        """Why no further step, run or look may start, or ''. A run has no provider cost, and it is only worth its time when
+        a step can follow it: it is held to a step's money."""
+        elapsed, needs = self.elapsed(), self.expected(action)
+        if elapsed + needs > LOOP_SECONDS:
+            return f'loop_time: {int(elapsed)} s used and {int(needs)} s expected for a {action}, the limit is {LOOP_SECONDS} s'
+        if self.no_time(action):
+            return self.no_time(action)
+        if self.no_build_budget(action):
+            return self.no_build_budget(action)
+        spent, reserve = self.spent(), self.reserve(action)
         if spent + reserve > MAX_COST_USD:
             return f'money: {spent} USD spent and {reserve} USD kept for the next call pass the limit of {MAX_COST_USD} USD'
         if self.ledger is not None and self.ledger.escalate:
             return f'test_value_fixed_twice: {self.ledger.escalate}'
         return ''
+
+    def used_up(self) -> str:
+        """Why a stage that an earlier worker began may not go on, or ''."""
+        if self.earlier['steps'] >= MAX_STEPS:
+            return f'steps: the earlier worker used all {MAX_STEPS}'
+        if self.runs >= MAX_RUNS:
+            return f'runs: the earlier worker used all {MAX_RUNS}'
+        return ''
+
+    def save(self, in_flight=Decimal('0')) -> None:
+        """Write what the stage used so far with the build's checkpoint, before the next action starts: a worker that continues
+        the build goes on with the same limits. `in_flight` is the reserve of the call that starts now; a worker that dies in
+        it is taken to have spent it. The writer logs and lists a checkpoint it cannot write; the build goes on."""
+        self.report.update(self.evidence(in_flight=in_flight))
+        self.core._checkpoint('spec', {'spec': self.spec})
 
     def stop_if(self, why: str) -> bool:
         if why:
@@ -327,7 +457,7 @@ class Session:
 
     # ------------------------------------------------------------------ run
     def _chain(self):
-        """A fresh production chain without the model review. The approved scope of the build's own behavioural check is
+        """A fresh production chain without the model review, under copies of this build's free gates. The approved scope of the build's own behavioural check is
         handed to it; the whole-site pictures (OMNI_REVIEW_FULL_PAGE) are the reviewers', not taken here."""
         from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
         from .visual_qa import VisualQAExecutor
@@ -338,7 +468,8 @@ class Session:
             behaviour.scope = scope
         visual = find_in_chain(chain, VisualQAExecutor)
         visual.full_page_review = False
-        return chain, visual
+        chain, copies, not_run = _on_top(self.core.executor, chain)
+        return chain, visual, copies, not_run
 
     def run(self, work: dict, by: str) -> dict:
         """Run one version (never the same one twice) and keep it as the best when it is. Raises what the sandbox raises."""
@@ -350,12 +481,13 @@ class Session:
         self.control.checkpoint()
         self.control.log('info', 'הסוכן שכתב את הקוד מריץ את המוצר ובודק אותו לפני ההגשה')
         self.runs += 1
+        self.save()
         row = {'tool': 'run', 'by': by, 'step': self.step, 'version': key[:12], 'cost_usd': '0',
                'cost_basis': 'the sandbox has no provider cost'}
         self.tools.append(row)
         began = self._clock()
         try:
-            chain, visual = self._chain()
+            chain, visual, copies, not_run = self._chain()
             report = chain.execute(repository=repo, spec=self.spec)
             failures = Engine._observed_failures(SimpleNamespace(executor=chain), report)
         except BaseException as exc:
@@ -363,17 +495,28 @@ class Session:
             raise
         finally:
             row['seconds'] = round(self._clock() - began, 1)
+            self.longest_run = max(self.longest_run, row['seconds'])
             self.control.progress()
         shots = {k: v for k, v in (visual.last_shots or {}).items() if v}
         row.update(status='PASS' if report.passed else 'FAIL',
                    failures=[{'acceptance_id': f.acceptance_id, 'message': f.message[:200]} for f in failures[:_SHOWN_FAILURES]],
-                   failure_count=len(failures), screenshots={k: hashlib.sha256(v).hexdigest() for k, v in shots.items()})
-        version = {'version': key, 'repository': repo, 'failures': failures, 'shots': shots, 'looked': False,
+                   failure_count=len(failures), not_run=(not_run := not_run + _said_not_run(copies)), screenshots={k: hashlib.sha256(v).hexdigest() for k, v in shots.items()})
+        version = {'version': key, 'repository': repo, 'failures': failures, 'shots': shots, 'looked': False, 'not_run': not_run,
                    'layout': self._layout(visual.last_visual)}
         self.versions[key] = version
-        if self.best is None or Engine.judge(failures, self.best['failures'])[1]:
+        if self.best is None or self._better(version, self.best):
             self.best = version
         return version
+
+    @staticmethod
+    def _better(version: dict, best: dict) -> bool:
+        """Strictly better, or both clean: an equal rank among FAILED versions keeps the earlier one, so an edit that trades
+        one failure for another never replaces the first write."""
+        from .autonomous_core import AutonomousProductEngine as Engine
+        if not version['failures'] and not best['failures']:
+            return len(version['layout']) <= len(best['layout'])
+        return (Engine.judge(version['failures'], best['failures'])[1]
+                and Engine.rank(version['failures']) > Engine.rank(best['failures']))
 
     @staticmethod
     def _layout(visual: dict | None) -> list[str]:
@@ -390,7 +533,7 @@ class Session:
     def run_for_the_writer(self, work: dict) -> dict:
         if self.runs >= MAX_RUNS:
             return {'error': f'no runs left ({MAX_RUNS} used): submit, the platform runs your last edits once more'}
-        why = self.cannot_start()
+        why = self.cannot_start('run')
         if why:
             return {'error': f'the run did not start ({why}); submit now'}
         try:
@@ -402,6 +545,7 @@ class Session:
             return {'error': f'the sandbox could not run this version ({type(exc).__name__}); nothing was checked',
                     'runs_left': MAX_RUNS - self.runs}
         return {'passed': not version['failures'], 'failures': self.told(version), 'layout_findings': version['layout'],
+                'not_checked_here': version['not_run'],
                 'screenshots': sorted(version['shots']), 'is_best_so_far': version is self.best,
                 'runs_left': MAX_RUNS - self.runs}
 
@@ -419,10 +563,11 @@ class Session:
             return {'error': 'the last run took no screenshots (the product did not reach the browser): fix its failures first'}
         if version['looked']:
             return {'error': 'these screenshots were already looked at: edit and run first'}
-        why = self.cannot_start()
+        why = self.cannot_start('look')
         if why:
             return {'error': f'the look did not start ({why}); submit now'}
         self.looks += 1
+        self.save(self.reserve('look'))
         version['looked'] = True
         pictures = sorted(version['shots'])
         user = json.dumps({'pictures': pictures, 'goal': str(getattr(self.spec, 'summary', '') or
@@ -461,7 +606,8 @@ class Session:
             'acceptance_id': 'FIRST_RUN', 'evidence': '; '.join(first['layout']),
             'message': ('Your first version was run: ' + (f'{len(first["failures"])} failure(s), listed here.' if first['failures']
                                                            else 'every check of the run passed. Look at its screenshots.')
-                        + (' Layout findings are in the evidence.' if first['layout'] else ''))}]
+                        + (' Layout findings are in the evidence.' if first['layout'] else '')
+                        + ' Not checked by a run: ' + '; '.join(first['not_run']) + '.')}]
         writer.repair(spec=spec, repo_summary={'_repository': work}, failures=notes)
         for metered in (self.steps, self.eyes):
             if metered.control_error is not None:
@@ -483,7 +629,7 @@ class Session:
         work = self.work
         if work is None or Engine._fingerprint(self.product(work)) in self.versions:
             return
-        why = self.no_time() or (self.ledger.escalate and f'test_value_fixed_twice: {self.ledger.escalate}')
+        why = self.no_time('run') or (self.ledger.escalate and f'test_value_fixed_twice: {self.ledger.escalate}')
         if not why:
             try:
                 self.run(work, 'final')
@@ -494,23 +640,28 @@ class Session:
         self.report['dropped_edits'] = {'files': sorted(p for p in work if work[p] != self.shown.get(p)), 'why': why}
         _LOG.error('CODEGEN_TOOLS_EDITS_DROPPED %s', why)
 
-    def evidence(self) -> dict:
-        """Every step with its action and cost, every tool call, and the totals."""
-        writer = self.report.pop('_writer', None)
+    def evidence(self, *, in_flight=None) -> dict:
+        """Every step with its action and cost, every tool call, and the totals. `in_flight` is given while the stage runs."""
+        running = in_flight is not None
+        writer = self.report.get('_writer') if running else self.report.pop('_writer', None)
         said = {t['step']: t for t in (writer.trace if writer else ()) if 'step' in t}
         steps = [{'step': i, 'action': (said.get(i) or {}).get('action'),
                   **{k: said[i][k] for k in ('note', 'rejected', 'error') if i in said and k in said[i]}, **call}
                  for i, call in enumerate(c for c in self.calls if c['role'] == 'step')]
-        if 'stop' not in self.report and writer is not None:
+        if not running and 'stop' not in self.report and writer is not None:
             submitted = any(s['action'] == 'submit' and 'note' in s for s in steps)
             failed = next((s['error'] for s in steps if 'error' in s), None)
             self.report['stop'] = 'submitted' if submitted else (f'model: {failed}' if failed else
                                                                  f'steps: {MAX_STEPS} used without a submit')
             if not submitted:
                 _LOG.warning('CODEGEN_TOOLS_STOPPED %s; the best version that was run is kept', self.report['stop'])
-        return {'steps': steps, 'tools': self.tools, 'runs': self.runs, 'looks': self.looks, 'put_back': self.refused[-20:],
+        return {**({'status': 'RUNNING'} if running else {}),
+                'used': {'cost_usd': str(self.spent()), 'in_flight_usd': str(in_flight or Decimal('0')),
+                         'seconds': round(self.elapsed(), 1), 'steps': self.earlier['steps'] + self.steps_paid,
+                         'runs': self.runs, 'looks': self.looks},
+                'steps': steps, 'tools': self.tools, 'runs': self.runs, 'looks': self.looks, 'put_back': self.refused[-20:],
                 'test_edits': self.ledger.evidence() if self.ledger is not None else None,
-                'model_cost_usd': str(self.spent()), 'seconds': round(self._clock() - self.started, 1),
+                'model_cost_usd': str(self.spent() - self.earlier['cost_usd']), 'seconds': round(self._clock() - self.started, 1),
                 'first_failures': None if not self.versions else len(next(iter(self.versions.values()))['failures']),
                 'best_failures': None if self.best is None else len(self.best['failures'])}
 
@@ -527,9 +678,12 @@ class ToolUsingGenerator:
     def generate(self, spec):
         initial = self._inner.generate(spec)
         from .verification_verdict import control_exceptions
-        report = self._session['report']
+        report, earlier = self._session['report'], self._session.get('earlier')
+        if earlier:                          # until here the report was the earlier worker's own (install)
+            report.clear()
+            report.update(_new_report(), earlier_workers=_earlier_workers(earlier))
         session = Session(**self._session)
-        why = session.no_time() or session.no_build_budget()
+        why = session.used_up() or session.no_time('run') or session.no_build_budget('step')
         if why:
             _not_run(report, why)
             return initial
@@ -548,6 +702,18 @@ class ToolUsingGenerator:
             return kept
         finally:
             report.update(session.evidence())
+            session.core._checkpoint('spec', {'spec': spec})     # what was used, with no call in flight
+
+
+def _new_report() -> dict:
+    return {'flag': 'owner', 'status': 'NOT_STARTED', 'limits': {
+        'steps': MAX_STEPS, 'runs': MAX_RUNS, 'final_run': 1, 'looks': MAX_LOOKS, 'loop_seconds': LOOP_SECONDS,
+        'build_seconds_kept': MIN_SECONDS_LEFT, 'cost_usd': str(MAX_COST_USD)}}
+
+
+def _earlier_workers(earlier: dict) -> list[dict]:
+    """The records of the workers before this one, oldest first."""
+    return [*(earlier.get('earlier_workers') or ()), {k: v for k, v in earlier.items() if k != 'earlier_workers'}]
 
 
 def _not_run(report: dict, why: str) -> None:
@@ -582,24 +748,24 @@ def _production_chain():
 
 
 def install(engine, *, request, gateway, control, prompt: str, plan_governed: bool = False, chain_factory=_production_chain,
-            clock=time.monotonic) -> bool:
+            clock=time.monotonic, earlier: dict | None = None) -> bool:
     """Wrap the engine's generator when OMNI_CODEGEN_TOOLS is on for this account. Off: nothing is touched and nothing is
-    recorded. On, for a build that cannot have the tools: NOT_RUN with the reason, in the log and the evidence."""
+    recorded. On, for a build that cannot have the tools: NOT_RUN with the reason, in the log and the evidence.
+    `earlier` is this stage's record in the checkpoint of a worker that died: its use counts against the same limits. A
+    build that continues after the stage never generates again, and its record stays the earlier worker's."""
     from .pricing import codegen_tools
     request = request or {}
     if not codegen_tools(request.get('user_id')):
         return False
     core = getattr(engine, 'core', engine)
-    report = {'flag': 'owner', 'status': 'NOT_STARTED', 'limits': {
-        'steps': MAX_STEPS, 'runs': MAX_RUNS, 'final_run': 1, 'looks': MAX_LOOKS, 'loop_seconds': LOOP_SECONDS,
-        'build_seconds_kept': MIN_SECONDS_LEFT, 'cost_usd': str(MAX_COST_USD)}}
+    report = dict(earlier) if earlier else _new_report()
     core.codegen_tools = report
     why = _why_not(core, gateway, request, plan_governed)
     if why:
         _not_run(report, why)
         return False
     core.generator = ToolUsingGenerator(core.generator, core=core, gateway=gateway, control=control, prompt=prompt,
-                                        report=report, chain_factory=chain_factory, clock=clock)
+                                        report=report, chain_factory=chain_factory, clock=clock, earlier=earlier)
     return True
 
 

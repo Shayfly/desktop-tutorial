@@ -56,7 +56,7 @@ TEST = ('import unittest\n\n\nclass T(unittest.TestCase):\n    def test_title(se
 
 def product(bug: bool) -> dict:
     repo = repository(bug)
-    repo['app.py'] = repo['app.py'].replace(FORM, FORM + ROWS)
+    repo['app.py'] = repo['app.py'].replace(FORM, FORM.replace('name=n', 'name=n aria-label=Name') + ROWS)
     manifest = json.loads(repo['.omni/project.json'])
     manifest['verify'] = [{'name': 'unit tests', 'argv': ['python', '-m', 'unittest', 'discover', '-s', 'tests'],
                            'acceptance_ids': ['A1', 'A2', 'A3']}]
@@ -187,7 +187,7 @@ OWNER_REQUEST = {'user_id': OWNER_ACCOUNT_ID, 'economics_quote': {'components': 
 
 class Case(unittest.TestCase):
     def build(self, *steps, looks=(), first=None, flag='owner', request=OWNER_REQUEST, tokens=(20_000, 1_000), clock=None,
-              used=0.0, transform=None, before=None, rounds=0, plan_governed=False):
+              used=0.0, transform=None, before=None, rounds=0, plan_governed=False, earlier=None, hook=None):
         """The real engine over the real chain, with the tools installed exactly as the worker installs them."""
         Provider.script(*steps, looks=looks, first=first, tokens=tokens)
         self.runner, self.jobs = Runner(), Jobs()
@@ -195,7 +195,7 @@ class Case(unittest.TestCase):
         with mock.patch.dict(os.environ, {**SANDBOX, 'OMNI_CODEGEN_TOOLS': flag}), \
                 mock.patch('omni_prod.remote_sandbox.request.urlopen', self.runner):
             gw = self.gateway = gateway()
-            control = BuildControl.owner_staged(self.jobs, 'bld_1', clock=clock, used_seconds=used)
+            control = self.control = BuildControl.owner_staged(self.jobs, 'bld_1', clock=clock, used_seconds=used)
             chain = investor_app._verification_executor(None)
             find_in_chain(chain, BehaviorAcceptanceExecutor).scope = NO_LOGIN_SCOPE
             engine = self.engine = AutonomousProductEngine(
@@ -206,7 +206,8 @@ class Case(unittest.TestCase):
                 engine.repository_transform = transform
             install_build_control(engine, gw, control)
             CT.install(engine, request=request, gateway=gw, control=control, prompt='bookings', clock=clock,
-                       plan_governed=plan_governed)
+                       plan_governed=plan_governed, earlier=earlier)
+            engine.checkpoint_hook = hook and hook(engine)
             if before:
                 before(self)
             self.result = engine.build('bookings')
@@ -371,7 +372,32 @@ class TheGuardsOfARepairRoundHold(Case):
         self.build({'action': 'edit', 'files': [{'path': '.omni/project.json', 'content': json.dumps(manifest)}]}, SUBMIT)
         steps = json.loads(self.result.repository['.omni/project.json'])['web_saas_acceptance']['personas'][0]['steps']
         self.assertEqual(len(steps), 5)
+        self.assertEqual(len(self.ev['put_back']), 1)                           # and the version that ran had them all
         self.assertEqual((self.ev['status'], self.result.status), ('KEPT_FIRST', 'failed'))
+
+    def test_a_test_the_writer_added_is_guarded_from_then_on(self):
+        """Its weakening is put back; a wrong expected value may be fixed, and is counted, as in a repair round."""
+        path, line = 'tests/test_new.py', '        self.assertEqual(len("Bookings"), {})\n'
+        body = TEST.replace('class T', 'class New').replace('        self.assertIn("Bookings", open("app.py").read())\n', line.format(7))
+        right = edit(line.format(7), line.format(8), path)
+        self.build({'action': 'edit', 'files': [{'path': path, 'content': body}]}, right, edit(line.format(8), '        pass\n', path),
+                   FIX, SUBMIT)
+        self.assertEqual(self.result.repository[path], body.replace(', 7)', ', 8)'))
+        self.assertEqual((self.ev['test_edits']['counted'], len(self.ev['put_back'])), (1, 1))
+        self.assertIn(path, self.ev['put_back'][0])
+
+    def test_what_the_platform_redacts_reaches_the_writer_redacted(self):
+        class Transform:
+            def __call__(self, repo): return {**repo, 'logo.txt': 'BYTES-OF-THE-LOGO'}
+            def redact(self, repo): return {**repo, 'logo.txt': '148ai-asset://logo'}
+            def redact_text(self, text): return text.replace('HTTP 400', '<redacted>')
+        self.build({'action': 'read', 'paths': ['logo.txt']}, FIX, SUBMIT, transform=Transform())
+        said = [c['user'] for c in Provider.sent('step')]
+        self.assertIn('148ai-asset://logo', said[1])
+        self.assertNotIn('BYTES-OF-THE-LOGO', ''.join(said))
+        self.assertIn('<redacted>', said[0])
+        self.assertNotIn('HTTP 400', ''.join(said))
+        self.assertEqual(self.result.repository['logo.txt'], 'BYTES-OF-THE-LOGO')
 
     def test_a_path_outside_the_repository_is_refused(self):
         self.build({'action': 'edit', 'files': [{'path': '../evil.py', 'content': 'x = 1\n'}]}, FIX, SUBMIT)
@@ -410,23 +436,24 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
 
     def test_money_is_checked_before_the_call_that_would_pass_the_limit(self):
         with self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
-            self.build(FIX, RUN, tokens=(100_000, 16_000))                      # 0.72 USD a step
+            self.build(FIX, RUN, tokens=(70_000, 16_000))                       # 0.60 USD a step
         self.assertTrue(self.ev['stop'].startswith('money:'), self.ev['stop'])
-        self.assertEqual(len(Provider.sent('step')), 4)                         # 2.88: a fifth would pass 3.00
+        # 1.20 spent; the next call may cost 0.60, 0.60 and 0.80 on the plan's three models: together past 3.00
+        self.assertEqual(len(Provider.sent('step')), 2)
         self.assertLessEqual(Decimal(self.ev['model_cost_usd']), CT.MAX_COST_USD)
         self.assertEqual((self.ev['status'], self.result.status), ('IMPROVED', 'ready'))
 
     def test_the_builds_budget_runs_low_mid_loop_and_the_repair_still_has_its_money(self):
-        """The whole build has 7 USD: the loop stops at the remainder, and the repair round after it really runs."""
+        """The whole build has 9 USD: the loop stops at the remainder, and the repair round after it really runs."""
         breaks = edit('BUG = True', 'BUG = True  # tried')
         with self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
             self.build(breaks, RUN, tokens=(100_000, 5_000), rounds=1,          # 0.5 USD a call
-                       before=lambda case: case.bound(external_budget_usd=Decimal('7')))
+                       before=lambda case: case.bound(external_budget_usd=Decimal('9')))
         self.assertTrue(self.ev['stop'].startswith('build_budget:'), self.ev['stop'])
         steps = Provider.roles().index('repairer')
         spent = sum(r.metered_cost_usd for r in self.gateway.recorder.records if r.kind == 'provider_call'
                     and r.task_type != 'repair')
-        self.assertGreaterEqual(Decimal('7') - spent, CT.KEEP_FOR_THE_BUILD_USD)
+        self.assertGreaterEqual(Decimal('9') - spent, CT.KEEP_FOR_THE_BUILD_USD)
         self.assertLess(len(Provider.sent('step')), CT.MAX_STEPS)
         self.assertGreater(steps, 2)
         self.assertEqual((self.result.status, self.result.repair_rounds), ('ready', 1))
@@ -452,8 +479,73 @@ class EveryLimitStopsLoudlyAndKeepsTheBest(Case):
             case.enterContext(mock.patch.object(Provider, 'complete_json', slow))
         self.build(FIX, clock=clock, before=before)
         self.assertTrue(self.ev['stop'].startswith('loop_time:'), self.ev['stop'])
-        self.assertEqual(len(Provider.sent('step')), 3)
+        self.assertEqual(len(Provider.sent('step')), 2)                         # 800 s used, and a third takes 400 more
         self.assertEqual((self.ev['tools'][-1]['by'], self.result.status), ('final', 'ready'))
+
+    def test_a_run_is_held_to_the_limits_too(self):
+        clock = Clock()
+
+        def before(case):
+            real = Provider.complete_json
+
+            def slow(provider, **kw):
+                clock.now += 350 if kw['system'] == CT.TOOLS_SYSTEM else 0       # at 700 s a step fits, a run does not
+                return real(provider, **kw)
+            case.enterContext(mock.patch.object(Provider, 'complete_json', slow))
+        self.build(FIX, RUN, SUBMIT, clock=clock, before=before)
+        self.assertEqual([t['by'] for t in self.ev['tools']], ['platform', 'final'])
+
+    def test_the_last_run_does_not_start_without_the_builds_time(self):
+        clock = Clock()
+
+        def before(case):
+            real = Provider.complete_json
+
+            def slow(provider, **kw):
+                clock.now += 3700 if kw['system'] == CT.TOOLS_SYSTEM and len(Provider.steps) == 1 else 0
+                case.control.progress()                                         # a long answer streams
+                return real(provider, **kw)
+            case.enterContext(mock.patch.object(Provider, 'complete_json', slow))
+        self.build(FIX, SUBMIT, clock=clock, before=before)
+        self.assertTrue(self.ev['dropped_edits']['why'].startswith('build_time:'), self.ev['dropped_edits'])
+        self.assertEqual([t['by'] for t in self.ev['tools']], ['platform'])
+
+    def test_a_long_run_leaves_time_for_the_gates_and_a_repair_round(self):
+        clock = Clock()
+
+        def before(case):
+            real = Runner.__call__
+
+            def slow(runner, req, timeout=None):
+                response = real(runner, req, timeout)
+                clock.now += 700 if runner.requests[-1]['build_id'] == 't1' else 0
+                return response
+            case.enterContext(mock.patch.object(Runner, '__call__', slow))
+        self.build(FIX, RUN, SUBMIT, clock=clock, used=3000, before=before)       # 1700 s left after the first run
+        self.assertTrue(self.ev['stop'].startswith('build_time:'), self.ev['stop'])
+        self.assertEqual(Provider.sent('step'), [])
+        self.assertLess(3000 + clock.now, 4500)                                 # the gates ran and a round could start
+
+    def test_every_fallback_model_is_in_the_reserve(self):
+        """Two of the plan's three models fail after they were paid, late in the loop: the ceiling still holds."""
+        search = {'action': 'search', 'pattern': 'nothing'}
+        with self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
+            self.build(*[search] * 5, *[RuntimeError('bad answer')] * 2, search, tokens=(20_000, 16_000))
+        self.assertTrue(self.ev['stop'].startswith('money:'), self.ev['stop'])
+        self.assertLessEqual(Decimal(self.ev['model_cost_usd']), CT.MAX_COST_USD)
+        self.assertEqual(len(Provider.sent('step')), 4)
+
+    def test_the_call_limit_counts_every_fallback_model_and_no_continuation(self):
+        def limits(most, continued=0):
+            def before(case):
+                case.bound(max_external_calls_per_build=most)
+                case.gateway.state.external_calls += continued
+                case.gateway.state.continuation_calls += continued
+            return before
+        for most, continued, status in ((44, 0, 'NOT_RUN'), (45, 0, 'KEPT_FIRST'), (45, 5, 'KEPT_FIRST')):
+            with self.subTest(most=most, continued=continued):                  # 2 calls were made before the tools
+                self.build(SUBMIT, first=product(bug=False), before=limits(most, continued))
+                self.assertEqual(self.ev['status'], status, self.ev)
 
     def test_a_build_with_too_little_time_left_does_not_start_the_tools(self):
         self.build(FIX, used=5400 - CT.MIN_SECONDS_LEFT + 1, first=product(bug=False))
@@ -482,6 +574,22 @@ class AStopOfTheBuildIsNeverSwallowed(Case):
         self.assertEqual((ev['status'], len(ev['steps'])), ('STOPPED', 1))
         self.assertIn('BuildCancelled', ev['stop'])
 
+    def test_a_cancel_inside_a_look_is_not_a_failed_look(self):
+        def before(case):
+            real = BuildControl.before_model_call
+
+            def only_in_the_look(control, task):
+                case.jobs.cancel = task == 'review'
+                try:
+                    return real(control, task)
+                finally:
+                    case.jobs.cancel = False
+            case.enterContext(mock.patch.object(BuildControl, 'before_model_call', only_in_the_look))
+            case.gateway.before_call = lambda task: only_in_the_look(case.control, task)
+        with self.assertRaises(BuildCancelled):
+            self.build(FIX, RUN, LOOK, SUBMIT, looks=[SEEN], before=before)
+        self.assertEqual(len(Provider.sent('step')), 3)
+
     def test_a_deadline_inside_a_model_call(self):
         clock = Clock()
 
@@ -504,6 +612,137 @@ class AStopOfTheBuildIsNeverSwallowed(Case):
             # the loop's own remainder is set aside here: this is the stop behind it
             with mock.patch.object(CT, 'KEEP_FOR_THE_BUILD_CALLS', -100):
                 self.build(FIX, before=lambda case: case.bound(max_external_calls_per_build=2))
+
+
+class WorkerDied(BaseException):
+    pass
+
+
+class AWorkerThatDiesDoesNotRenewTheLimits(Case):
+    def die_at_step(self, n):
+        """A build whose worker dies inside its n-th step; returns the checkpoint record as the next worker reads it."""
+        from omni_prod import build_checkpoint as C
+        records = []
+
+        class Writer(C.CheckpointWriter):                         # the real record; only its row in PostgreSQL is a list
+            def __call__(writer, stage, payload):
+                records.append(json.loads(json.dumps(writer.record(stage, payload))))
+
+        def hook(engine):
+            return Writer(pool=None, build_id='bld_1', epoch=0, store=SimpleNamespace(put_bytes=lambda k, d: None), zip_repo=None,
+                          contract_fingerprint='c', prompt='bookings', engine=engine, round_snapshots=[])
+
+        def before(case):
+            real = Provider.complete_json
+
+            def die(provider, **kw):
+                if kw['system'] == CT.TOOLS_SYSTEM and len(Provider.sent('step')) == n - 1:
+                    raise WorkerDied
+                return real(provider, **kw)
+            case.enterContext(mock.patch.object(C, 'completed_paid_calls', lambda *a: {}))
+            case.patched = mock.patch.object(Provider, 'complete_json', die)
+            case.patched.start()
+        try:
+            with self.assertRaises(WorkerDied):
+                self.build(FIX, RUN, before=before, hook=hook)
+        finally:
+            self.patched.stop()
+        return records
+
+    def test_the_next_worker_goes_on_with_what_is_left(self):
+        records = self.die_at_step(3)
+        record = records[-2]            # the last one is this test's own unwinding: a killed worker writes no more
+        used = record['codegen_tools']['used']
+        self.assertEqual((record['stage'], used['steps'], used['runs']), ('spec', 3, 2))
+        self.assertGreater(Decimal(used['in_flight_usd']), Decimal('1'))        # the call it died in, on every model
+        with mock.patch.object(CT, 'MAX_COST_USD', Decimal('6')):               # room for a step after the counted call
+            self.build(FIX, earlier=record['codegen_tools'])
+        spent = Decimal(used['cost_usd']) + Decimal(used['in_flight_usd'])
+        self.assertEqual(Decimal(self.ev['used']['cost_usd']), spent + Decimal(self.ev['model_cost_usd']))
+        self.assertLessEqual(len(Provider.sent('step')), CT.MAX_STEPS - 3)
+        self.assertEqual(self.ev['used']['runs'], 4)                            # the first, the final, and the lost worker's two
+        self.assertEqual([w['status'] for w in self.ev['earlier_workers']], ['RUNNING'])
+        self.assertEqual(self.result.status, 'ready')
+
+    def test_each_limit_continues(self):
+        def earlier(**used):
+            return {'status': 'RUNNING', 'used': {'cost_usd': '0', 'in_flight_usd': '0', 'seconds': 0, 'steps': 0, 'runs': 0,
+                                                  'looks': 0, **used}}
+        for used, word in (({'steps': 12}, 'steps:'), ({'runs': 4}, 'runs:')):
+            with self.subTest(word):
+                self.build(FIX, first=product(bug=False), earlier=earlier(**used))
+                self.assertEqual((self.ev['status'], Provider.sent('step')), ('NOT_RUN', []))
+                self.assertTrue(self.ev['reason'].startswith(word), self.ev['reason'])
+        self.build(FIX, earlier=earlier(steps=11))
+        self.assertEqual(len(Provider.sent('step')), 1)
+        for used, word in (({'cost_usd': '2'}, 'money:'), ({'seconds': 800}, 'loop_time:')):
+            with self.subTest(word):
+                self.build(FIX, earlier=earlier(**used))
+                self.assertTrue(self.ev['stop'].startswith(word), self.ev['stop'])
+                self.assertEqual(Provider.sent('step'), [])
+        self.build(FIX, RUN, LOOK, SUBMIT, looks=[SEEN], earlier=earlier(looks=3))
+        self.assertEqual(Provider.sent('look'), [])
+
+    def test_the_claim_gives_the_builds_own_earlier_record_only(self):
+        from omni_prod.build_checkpoint import codegen_tools_of
+        checkpoint = {'codegen_tools': {'used': {'steps': 3}}}
+        for decision in ('resume', 'restart'):
+            self.assertEqual(codegen_tools_of({'checkpoint': checkpoint, 'recovery': {'decision': decision}}), checkpoint['codegen_tools'])
+        self.assertIsNone(codegen_tools_of({'checkpoint': checkpoint, 'recovery': {'decision': 'resume', 'manual': True}}))
+        self.assertIsNone(codegen_tools_of({'checkpoint': None, 'recovery': None}))
+        self.assertIsNone(codegen_tools_of(None))
+
+
+class TheBuildsOwnGatesAreInTheRun(unittest.TestCase):
+    def gate(self, cls, **fields):
+        made = object.__new__(cls)
+        vars(made).update(fields)
+        return made
+
+    def test_which_gates_run_here_and_which_are_named(self):
+        from omni_prod.build_control import ControlledExecutor
+        from omni_prod.click_flow import ClickFlowExecutor
+        from omni_prod.g_apple import AppleGateExecutor
+        from omni_prod.rtl_verify import RtlVerifyExecutor
+        from omni_prod.skill_units.gate import SkillGateExecutor
+
+        class Base:
+            pass
+
+        class NewGateExecutor:
+            pass
+        paid = object()
+        inner = self.gate(ControlledExecutor, _inner=Base())
+        g10 = self.gate(SkillGateExecutor, _inner=inner, gate='G10', mode='block', last_gate=None)
+        rtl = self.gate(RtlVerifyExecutor, _inner=g10, mode='block', last_rtl=None)
+        flow = self.gate(ClickFlowExecutor, _inner=rtl, mode='warn', last_check=None)
+        new = self.gate(NewGateExecutor, _inner=flow)
+        apple = self.gate(AppleGateExecutor, _inner=new, mode='block', gateway=paid, last_apple=None)
+        fresh = Base()
+        with self.assertLogs('omni_prod.codegen_tools', 'ERROR'):
+            chain, copies, not_run = CT._on_top(apple, fresh)
+        self.assertEqual([type(c).__name__ for c in copies], ['SkillGateExecutor', 'RtlVerifyExecutor', 'AppleGateExecutor'])
+        self.assertIs(chain, copies[-1])
+        self.assertIs(vars(copies[0])['_inner'], fresh)
+        self.assertIsNone(chain.gateway)                                        # its reviewers are paid calls
+        self.assertIs(apple.gateway, paid)                                      # the build's own gate is untouched
+        self.assertIs(vars(g10)['_inner'], inner)
+        said = '\n'.join(not_run)
+        for word in ('model reviews', 'ClickFlow', 'NewGate', 'AppleGate: its two model reviewers'):
+            self.assertIn(word, said)
+        copies[0].last_gate = {'status': 'NOT_RUN', 'reason': 'no page'}
+        self.assertEqual(CT._said_not_run(copies[:2]), ['SkillGate G10: no page',
+                                                        'RtlVerify: it starts only on a version with no failure before it'])
+
+    def test_an_equal_rank_keeps_the_earlier_failed_version_and_a_clean_one_may_be_improved(self):
+        from omni_prod.autonomous_core import AcceptanceFailure as F
+        v = lambda *messages, layout=(): {'failures': [F('gate-G10-x', m) for m in messages], 'layout': list(layout)}
+        self.assertFalse(CT.Session._better(v('b'), v('a')))
+        self.assertTrue(CT.Session._better(v('a'), v('a', 'b')))
+        self.assertTrue(CT.Session._better(v(), v('a')))
+        self.assertFalse(CT.Session._better(v('a'), v()))
+        self.assertTrue(CT.Session._better(v(), v()))
+        self.assertFalse(CT.Session._better(v(layout=['row']), v()))
 
 
 class ALookThatDidNotReadThePictures(Case):
@@ -622,11 +861,11 @@ def repair_round_sha() -> str:
 class TheWorker(unittest.TestCase):
     """The production job installs the tools, and writes their evidence on success and on a failure exit."""
 
-    def run_worker(self, *steps, flag='owner', account=OWNER_ACCOUNT_ID, cancel=False):
-        Provider.script(*steps, first=product(bug=True))
+    def run_worker(self, *steps, flag='owner', account=OWNER_ACCOUNT_ID, cancel=False, first=None, setup=None):
+        Provider.script(*steps, first=first or product(bug=True))
         runner, h = Runner(), BuildHarness()
         clean = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_')}
-        env = {**clean, **SANDBOX, 'OMNI_RELEASE_POLICY': 'shadow', 'OMNI_STAGE_ROUTING': 'owner', 'OMNI_SKILL_GATES': '0'}
+        env = {**clean, **SANDBOX, 'OMNI_RELEASE_POLICY': 'shadow', 'OMNI_STAGE_ROUTING': 'owner'}
         if flag is not None:
             env['OMNI_CODEGEN_TOOLS'] = flag
         with mock.patch.dict(os.environ, env, clear=True), \
@@ -643,6 +882,8 @@ class TheWorker(unittest.TestCase):
                               'economics_quote': {'components': {'llm_maximum_usd': '20.00'}}}
             h.jobs.seconds_since_first_start = lambda build_id: 0.0
             h.jobs.cancel_requested = lambda build_id: cancel and 'step' in Provider.roles()
+            if setup:
+                setup(h)
             outcome = h.run()
         return h.final['evidence_json'], outcome, runner, engine
 
@@ -651,6 +892,53 @@ class TheWorker(unittest.TestCase):
         self.assertIs(type(engine.generator), CT.ToolUsingGenerator)
         self.assertEqual((ev['codegen_tools']['status'], ev['codegen_tools']['best_failures']), ('IMPROVED', 0))
         self.assertEqual([s['action'] for s in ev['codegen_tools']['steps']], ['edit', 'run', 'submit'])
+
+    def test_a_run_has_the_gates_the_build_installs_so_a_clean_first_write_is_not_replaced(self):
+        """The review of #916, S1: the writer was told `passed` on a version the build then failed on gate-G10-copy_placeholder."""
+        spoil = edit('<h1>Bookings</h1>', '<h1>Bookings</h1><p>Lorem ipsum dolor sit amet</p>')
+        ev, outcome, _, _ = self.run_worker(spoil, RUN, SUBMIT, first=product(bug=False))
+        told = json.loads(Provider.sent('step')[2]['user'])['history'][1]['result']
+        self.assertFalse(told['passed'])
+        self.assertIn('gate-G10-copy_placeholder', [f['acceptance_id'] for f in told['failures']])
+        self.assertTrue(any(t.startswith('ClickFlow') for t in told['not_checked_here']), told['not_checked_here'])
+        self.assertEqual((ev['codegen_tools']['status'], ev['codegen_tools']['first_failures'], outcome), ('KEPT_FIRST', 0, 'ready'))
+        self.assertEqual(ev['gates']['verification']['failures'], [])
+
+    def test_an_edit_that_trades_one_failure_for_another_does_not_replace_the_first_write(self):
+        first = product(bug=False)
+        first['app.py'] = first['app.py'].replace('<h1>Bookings</h1>', '<h1>Bookings</h1><p>Lorem ipsum one</p>')
+        ev, _, _, _ = self.run_worker(edit('<p>Lorem ipsum one</p>', '<p>Lorem ipsum two</p>'), RUN, SUBMIT, first=first)
+        runs = ev['codegen_tools']['tools']
+        self.assertEqual([t['failure_count'] for t in runs], [1, 1])
+        self.assertEqual(ev['codegen_tools']['status'], 'KEPT_FIRST')
+
+    def test_a_build_that_ends_before_the_tools_keeps_the_lost_workers_record(self):
+        from omni_prod import build_checkpoint
+        lost = {'status': 'RUNNING', 'used': {'steps': 3}}
+        claim = {'epoch': 1, 'checkpoint': {'codegen_tools': lost}, 'recovery': {'decision': 'restart', 'recovery_attempt': 1}}
+
+        def setup(h):
+            h.jobs.fence = lambda *a: None
+            h.platform.brain.decide.side_effect = RuntimeError('ends here')
+            h.run = lambda: worker_run(h)
+
+        def worker_run(h):
+            from omni_prod import worker_tasks
+            with mock.patch.object(build_checkpoint, 'read_claim', lambda *a: claim), \
+                    mock.patch.object(build_checkpoint, 'FencedBilling', lambda subs, epoch: subs):
+                with self.assertRaisesRegex(RuntimeError, 'ends here'):
+                    worker_tasks._run_live_build_job('bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace,
+                                                     components_factory=h.factory, quality_fn=None, security_fn=None,
+                                                     attempt_pool=mock.MagicMock())
+        ev, _, _, _ = self.run_worker(setup=setup)
+        self.assertEqual(ev['codegen_tools'], lost)
+
+    def test_the_worker_hands_the_lost_workers_record_to_the_tools(self):
+        from omni_prod import build_checkpoint
+        with mock.patch.object(build_checkpoint, 'codegen_tools_of', lambda claim: {'status': 'RUNNING', 'used': {'steps': 12}}):
+            ev, _, _, _ = self.run_worker(FIX)
+        self.assertEqual(ev['codegen_tools']['status'], 'NOT_RUN')
+        self.assertTrue(ev['codegen_tools']['reason'].startswith('steps:'))
 
     def test_a_cancelled_build_keeps_the_evidence(self):
         ev, outcome, _, _ = self.run_worker(FIX, RUN, cancel=True)

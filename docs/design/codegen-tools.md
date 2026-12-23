@@ -14,13 +14,22 @@ After the first write and before every gate, the writer works on its own product
 | Action | What it does | Existing code it uses |
 |---|---|---|
 | `read`, `search`, `edit`, `submit` | as in a repair round | `agentic_repair.AgenticRepairAgent` (three empty hooks added) |
-| `run` | the product goes through a fresh copy of the production checks, without the model review: build and tests, start, behaviour, browser click-through, layout | `investor_app._verification_executor(None)` |
+| `run` | the product goes through a fresh production chain without the model review (build and tests, start, behaviour, browser click-through, layout), and through copies of the gates this build installed that cost no money | `investor_app._verification_executor(None)`; the gates of `BuildGates.install` |
 | `look` | one vision call on the phone and desktop screenshots of the version that was just run | the screenshots of `visual_qa`; the task `review` of the routed gateway, which sends pictures only to vision models |
 
 The engine then runs the whole chain from the start on what comes back. A run made here never counts as a gate.
+
+**What a run does not check.** The model reviews (product review, design critic, the two reviewers of the design gate) cost
+money and stay after the submit. The gates that open the browser again (load, right-to-left, click-through, design) run
+here only in `block` mode: in `warn` mode they cannot fail the build. The writer and the evidence get the name of each
+check that did not run and why (`not_checked_here`). A gate class that this code does not know is named the same way.
+
 The guards of a repair round hold for each edit: a weakened test and a removed acceptance step are put back.
 
-What is delivered is the best version that was run, by the repair loop's own rule (`AutonomousProductEngine.judge`). An
+What is delivered is the best version that was run, by the repair loop's own rules (`AutonomousProductEngine.judge` and
+`rank`), with one difference: among versions that failed, an equal rank keeps the earlier one. A version that passed
+everything may be replaced by a later one that also passed everything and has no more layout findings; otherwise nothing
+the writer improves after a look could ever be delivered. An
 edit that was never run is dropped, by name. If the first write stays the best, it is delivered unchanged.
 
 ## Which builds
@@ -40,8 +49,8 @@ and a build whose spend cannot be measured. Each of these is recorded as `NOT_RU
 | Model steps | 12 |
 | Runs | 4 (the first is the platform's), and one final run for edits that were not run |
 | Looks at the screenshots | 3 |
-| Time to start a step | 900 s |
-| Build time that must be left | 1500 s |
+| Time of the whole loop | 900 s, the next action's expected time included (300 s a run, 120 s a call, or the longest so far) |
+| Build time that must be left | 1500 s, or 900 s and the longest run so far when that is more, after the action that starts now |
 | Model spend | 3.00 USD, checked before each call with a reserve |
 | Left of the whole build's budget | 5.00 USD and 40 calls, never touched by this stage |
 
@@ -52,8 +61,19 @@ version. At least 5.00 USD and 40 calls stay for the repair and the reviews. A b
 no tools and goes on to the gates as today. The 5.00 is an estimate: two repair rounds of up to 10 steps at about 0.13 USD
 each, one call held at its worst case (about 0.80), and the reviews (about 1.00).
 
-Each stop is logged and written to the evidence, and the best version is kept. The reserve is the larger of 0.40 USD and
-the dearest call so far, so one unusually dear call can end above 3.00 USD by the difference. Nothing follows it.
+Each stop is logged and written to the evidence, and the best version is kept.
+
+**The reserve covers every model the router may try for one call.** Today that is three models for a step: 0.40 + 0.40 +
+0.80 = 1.60 USD, each at its own price for the 16,000-token cap and a 20,000-token prompt, or at the dearest attempt so far
+when that is more. So the loop stops at the latest when about 1.40 USD were spent. The call limit counts the three models and
+their transient retries. A call with a longer prompt on all three models can still end above 3.00 USD by the difference.
+Nothing follows it.
+
+**The limits belong to the build, not to a worker.** Before every action the stage writes what it used with the build's
+checkpoint. A worker that continues the build, or starts it over, goes on from there, and the lost worker's record stays in
+the evidence (`earlier_workers`). The call in which a worker died counts at its full reserve, so after such a crash the
+loop is short.
+
 A cancel, the build's deadline and the build's own budget stop end the build as they do today.
 
 ## Cost (an estimate, not a measurement)
@@ -77,6 +97,17 @@ needed is a saving that is not counted here.
 `build_jobs.evidence_json.codegen_tools`: every step, tool call and cost, the reason of the stop, the number of failures
 of the first and of the best version, and the edits that were put back or dropped. It is written on success and on every
 failure exit. With the flag off the key does not exist.
+
+## A gap that exists without the tools
+
+The tests that `.omni/project.json` runs are the product's own (`verify`). A first write whose command runs trivial tests
+passes that step, with the tools and without them, on main too. The guards here only keep later edits from weakening what
+the first write had. Closing it is a separate change to the gate that reads the manifest.
+
+## With a plan that drives the build (#919)
+
+With both flags on, a build that the plan drives does not get these tools: `NOT_RUN`, with the reason. A `look` is a review
+call before the plan's review stage, and the plan would end the build for it.
 
 ## Not verified
 

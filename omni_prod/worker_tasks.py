@@ -1558,7 +1558,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         checkpoint_build_id = (build_id if checkpoints is not None and checkpoints.last is not None
                                else (claim or {}).get('checkpoint_build_id') or build_id)
         return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
-                'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
+                'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None,
+                'codegen_tools': build_checkpoint.codegen_tools_of(claim)}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)
 
     try:
@@ -1779,6 +1780,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         install_repair_strategy(engine, request)    # V10 task 1: the owner's account by default (OMNI_REPAIR_STRATEGY)
         from . import codegen_tools                 # OMNI_CODEGEN_TOOLS, off by default: the writer runs its product before the gates
         codegen_tools.install(engine, request=request, gateway=gateway, control=control, prompt=build_prompt,
+                              earlier=build_checkpoint.codegen_tools_of(claim),
                               plan_governed=bool(agent_recorder is not None and getattr(agent_recorder, 'enforce', False)))
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
