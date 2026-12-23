@@ -602,8 +602,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "    if ratio == '16:9':\n        if hero[1] in",
-     "new": "    if True:\n        if hero[1] in"
+     "old": "    if ratio == '16:9':\n        return _motion",
+     "new": "    if True:\n        return _motion"
     }
    ],
    "targets": [
@@ -1324,8 +1324,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "        if hero[1] in ('image/png', 'image/jpeg'):\n            return hero[0], hero[1]\n",
-     "new": "        if True:\n            return hero[0], hero[1]\n"
+     "old": "        return _motion()._as_png(hero[0]), 'image/png'",
+     "new": "        return hero[0], hero[1]"
     }
    ],
    "targets": [

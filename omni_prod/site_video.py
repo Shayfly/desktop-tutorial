@@ -197,12 +197,7 @@ def picture_for(hero: tuple, ratio: str) -> tuple:
     """The hero picture as the first and last frame of a clip of this ratio. 16:9 is the hero as it is. 9:16 is cut out of its middle, full height, by us, so that
     Google neither crops nor stretches it (the owner's phone shows the middle of the hero, as `object-fit: cover` does)."""
     if ratio == '16:9':
-        if hero[1] in ('image/png', 'image/jpeg'):
-            return hero[0], hero[1]
-        from PIL import Image                # a WebP rendition of the hero (web_rendition picks the smallest) goes to Google as a real PNG (the coordinator's note on #934)
-        out = io.BytesIO()
-        Image.open(io.BytesIO(hero[0])).convert('RGB').save(out, 'PNG')
-        return out.getvalue(), 'image/png'
+        return _motion()._as_png(hero[0]), 'image/png'      # a WebP rendition of the hero (web_rendition picks the smallest) goes to Google as a real PNG (#934: the one converter)
     if ratio != '9:16':
         raise SiteVideoError(f'a clip is 16:9 or 9:16, not {ratio!r}')
     from PIL import Image
