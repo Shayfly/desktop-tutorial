@@ -101,6 +101,23 @@ Never READ the property @@PROPERTIES@@ of anything (a class may DECLARE its own 
 
 API = API.replace('@@TARGET@@', f'{PROMPT_TARGET_CHARS:,}').replace('@@RESERVED@@', ', '.join(RESERVED_NAMES)).replace('@@PROPERTIES@@', ', '.join('`.' + w + '`' for w in RESERVED_PROPERTIES))
 
+# Only in the input of a build with phone play on (flag.phone_play_enabled); SYSTEM stays the same for every build. Where it differs from the kit's text, this is the later rule and it says so.
+PHONE_PLAY = (
+    'PHONE PLAY IS ON FOR THIS GAME. Where these rules differ from the kit\'s text, these win. '
+    'CONTROLS: a game in which the player moves something with direction declares controls.move, and on a phone the kit always shows ONE stick at the lower left, never arrows: '
+    '"stick" (or "dpad") is a stick in all four directions, "lr" is a stick that slides only sideways. EVERY direction the stick offers must do something the player sees at once, alone, from the start of a play: '
+    'in a game seen from the side up jumps. A direction with no use is left out of controls.ways, for example controls: {move: "stick", ways: ["left", "right", "up"]}, and the stick does not show it. '
+    'A crouch is a drawn picture: never squash, stretch or shrink a picture to make a character duck. With no drawn crouch, leave "down" out of ways. '
+    'If up and down have no use, declare "lr". Never write "arrows" or "buttons to move" in texts.start: it is a stick. '
+    'SCREEN: a game with movement is played on a phone held SIDEWAYS; the kit asks for the turn and carries on by itself. There the world is about 420 units tall (not 600) and 560-1500 wide, and the controls stand in the two lower corners: '
+    'g.safe.bottom is small, g.safe.left and g.safe.right are the widths the stick and the buttons take. The floor may run the whole width between the HUD and g.H - g.safe.bottom; what the player must see '
+    '(both fighters, the thing to dodge) stays between g.safe.left and g.W - g.safe.right. Lay everything out from g.W and g.H: the same code also runs upright (450 wide) and on a computer (600 tall). '
+    'VIEW: neither far nor near. In a game seen from the side the player\'s character is 28% to 45% of the playing area: g.ofPlay(0.3) in a platformer or an adventure, g.ofPlay(0.42) for fighters. '
+    'A stage longer than the screen scrolls: g.camFollow(player.x, null) in update keeps the player about a third from the side it came from and shows what is ahead (null keeps the camera\'s height), then clamp g.cam.x to the stage. '
+    'Never shrink the world to show a whole stage at once; only a board or an arena that must be seen whole is drawn whole. '
+    'HITS: a punch, a kick, a bat or a shot that lands calls g.impact(x, y, {power: 0.5..2}) once, at the point of contact (the fist, not the body\'s middle): the frame holds, the view moves in for a moment, sparks fly. '
+    'Keep the striking pose on screen for at least 0.25 seconds, step the attacker forward into the hit, and push the one who was hit back.')
+
 BAR = r"""
 THE BAR. The customer asked for a game in free words. A game that uses the art library and the physics is judged against the casual games of the 2000s and today (a coloured rectangle, a bare circle or a flat 1980s sprite is a failure). Make THAT game: take its subject, its sport, its world, its genre seriously, and invent the mechanic that fits it. Do not
 fall back to a platformer, a runner or a shooter unless that is what was asked. Football, skiing, flying, strategy, a card game, a puzzle, a farm: each has its own verbs, its own

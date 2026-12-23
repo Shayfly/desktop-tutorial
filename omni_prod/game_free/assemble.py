@@ -60,6 +60,21 @@ clip-path:polygon(64% 14%,80% 30%,56% 50%,80% 70%,64% 86%,20% 50%)}
 """
 
 
+# PHONE PLAY (OMNI_GAME_PHONE_PLAY, flag.py; the owner 2026-12-23): only a page of such a build carries this block and this style. The kit (studio.js, PHONE) reads window.__phone.
+PHONE_CSS = """
+.tb.act{width:60px;height:60px;font-size:20px}.padside.right{gap:12px}.tb .ring{inset:-5px;width:calc(100% + 10px);height:calc(100% + 10px)}
+.stick::before,.stick.axis-xy::after{content:"";position:absolute;inset:5px;background:rgba(255,255,255,.6);clip-path:polygon(0 50%,9% 42%,9% 58%,0 50%,100% 50%,91% 42%,91% 58%,100% 50%)}
+.stick.axis-xy::after{transform:rotate(90deg)}.stick.no-down::after{clip-path:polygon(0 50%,9% 42%,9% 58%)}.stick.no-up::after{clip-path:polygon(100% 50%,91% 42%,91% 58%)}.stick.no-up.no-down::after{display:none}.stick.axis-x{height:72px;border-radius:36px}.stick.axis-x .knob{top:9px}
+.stick.axis-x::before{clip-path:polygon(0 50%,9% 36%,9% 64%,0 50%,100% 50%,91% 36%,91% 64%,100% 50%)}
+#turn{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;text-align:center;background:#070b16}
+#turn[hidden],#turn button[hidden]{display:none}#turn p{margin:0}#turn .big{font-size:26px;font-weight:800}#turn .small{font-size:17px;opacity:.85;line-height:1.5}
+#turn .phone{width:58px;height:104px;border:4px solid #fff;border-radius:14px;animation:turn-phone 2.2s ease-in-out infinite}
+#turn button{font:inherit;font-size:16px;min-height:48px;padding:0 22px;margin-top:14px;border-radius:14px;border:1px solid rgba(255,255,255,.4);background:none;color:#fff}
+@keyframes turn-phone{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}@media (prefers-reduced-motion:reduce){#turn .phone{animation:none;transform:rotate(90deg)}}
+"""
+PHONE_BLOCK = f'<style>{PHONE_CSS}</style>\n<script>window.__phone = true;</script>\n'
+
+
 # The wall of the page itself: the page may run its own inline script and style and show its own pictures, and nothing else. No network of any
 # kind, no frames, no forms, no objects. A game that reaches past the guard's text check still meets this (the browser enforces it).
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; "
@@ -96,9 +111,10 @@ def _check_video_art(art: dict) -> None:
             raise ValueError(f'a live background is a file assets/148ai-live-<n>.mp4 (or null for a stage with none), not {p!r} at stage {n}')
 
 
-def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
+def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS, phone: bool = False) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
-    `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
+    `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i).
+    `phone`: phone play is on for this build (flag.phone_play_enabled); without it the page has nothing of it."""
     art = art or {}
     video = {k: art[k] for k in ('motions', 'live', 'video_on') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
     art = {k: v for k, v in art.items() if k not in video}
@@ -159,6 +175,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         '<button id="screen-btn" type="button"></button></div>\n'
         '<button id="mute" class="chip" type="button"></button><button id="pausebtn" class="chip" type="button"></button>\n'      # the kit draws their icons (studio.js ICONS): no emoji
         '<div id="touch" hidden></div>\n'
+        + (PHONE_BLOCK if phone else '')
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
         + (f'<script>window.__art = {json.dumps({k: v for k, v in {**art, **video}.items() if v})};</script>\n' if any({**art, **video}.values()) else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')

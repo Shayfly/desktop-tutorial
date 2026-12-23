@@ -18,9 +18,9 @@
                Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2' };
   var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout'];
   var WORDS = {
-    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה', turned: 'המסך הסתובב', turnedText: 'המשחק נעול לכיוון שהתחיל בו. אפשר להמשיך כך, או להתאים אותו למסך (המשחק מתחיל מחדש).', fitScreen: 'התאם למסך' },
-    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز', turned: 'تم تدوير الشاشة', turnedText: 'اللعبة مقفلة على الاتجاه الذي بدأت به. يمكنك المتابعة هكذا أو ملاءمتها للشاشة (تبدأ اللعبة من جديد).', fitScreen: 'ملاءمة الشاشة' },
-    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved on this device', turned: 'The screen turned', turnedText: 'The game is locked to the way it started. Carry on like this, or fit it to the screen (the game starts over).', fitScreen: 'Fit to screen' } };
+    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה', turned: 'המסך הסתובב', turnedText: 'המשחק נעול לכיוון שהתחיל בו. אפשר להמשיך כך, או להתאים אותו למסך (המשחק מתחיל מחדש).', fitScreen: 'התאם למסך', turnPhone: 'סובבו את הטלפון לרוחב', turnPhoneText: 'המשחק ימשיך לבד ברגע שהטלפון לרוחב.', upright: 'לשחק זקוף' },
+    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز', turned: 'تم تدوير الشاشة', turnedText: 'اللعبة مقفلة على الاتجاه الذي بدأت به. يمكنك المتابعة هكذا أو ملاءمتها للشاشة (تبدأ اللعبة من جديد).', fitScreen: 'ملاءمة الشاشة', turnPhone: 'أديروا الهاتف بالعرض', turnPhoneText: 'ستتابع اللعبة وحدها عندما يكون الهاتف بالعرض.', upright: 'اللعب عموديًا' },
+    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved on this device', turned: 'The screen turned', turnedText: 'The game is locked to the way it started. Carry on like this, or fit it to the screen (the game starts over).', fitScreen: 'Fit to screen', turnPhone: 'Turn your phone sideways', turnPhoneText: 'The game carries on by itself once the phone is sideways.', upright: 'Play upright' } };
   var EASE = {
     linear: function (t) { return t; }, in: function (t) { return t * t; }, out: function (t) { return 1 - (1 - t) * (1 - t); },
     inOut: function (t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; },
@@ -166,6 +166,18 @@
         STEP_RE = /stage|level|wave|round|lap|chapter|step|part|\blv\b|\u05e9\u05dc\u05d1|\u05e8\u05de\u05d4|\u05d2\u05dc|\u05e1\u05d9\u05d1\u05d5\u05d1|\u05de\u05d7\u05d6\u05d5\u05e8|\u05e4\u05e8\u05e7|\u05de\u05e9\u05d9\u05de\u05d4|\u05e7\u05e8\u05d1/i;
     function isolate(str) { return typeof str === 'string' ? str.replace(COUNTER_RE, LRI + '$1$2$3' + PDI) : str; }
     var ctl = Object.assign({ move: null, buttons: [], pointer: null }, def.controls || {});
+    // PHONE PLAY (OMNI_GAME_PHONE_PLAY, the owner 2026-12-23): the page of such a build says so (assemble.py PHONE_BLOCK). Without it nothing below that asks PHONE changes anything.
+    //  * every game with movement has ONE movement control on a phone, a stick at the left: 'lr' is a stick that slides sideways only (it never offers a direction that does nothing);
+    //  * a movement game on a phone is played sideways: held upright it asks for a turn, starts and carries on by itself when the phone is turned, and never shrinks the world.
+    var PHONE = window.__phone === true, moves = !!ctl.move, stickAxis = ctl.move === 'lr' ? 'x' : 'xy', PHONE_BASE = 420, PHONE_MAX_SIDE = 500;
+    if (PHONE && moves) ctl.move = 'stick';
+    // The directions the stick SHOWS: a control that does nothing is not offered. 'lr' has two. controls.ways names fewer than four for a stick in all directions. A fighting game with a roster has no drawn
+    // crouch, so its stick shows no "down"; the stick still reports it (input.down), because down together with a button is the special strike.
+    var WAYS = ['left', 'right', 'up', 'down'], ways = stickAxis === 'x' ? ['left', 'right'] : WAYS.slice();
+    if (PHONE && moves && stickAxis === 'xy') {
+      if (ctl.ways !== undefined) { if (!Array.isArray(ctl.ways) || !ctl.ways.length || ctl.ways.some(function (w) { return WAYS.indexOf(w) < 0; })) fail("controls.ways is a list of some of 'left', 'right', 'up', 'down'");
+        ways = WAYS.filter(function (w) { return ctl.ways.indexOf(w) >= 0; }); }
+      if (((window.__art || {}).roster || []).length) ways = ways.filter(function (w) { return w !== 'down'; }); }
     var canvas = document.getElementById('game'), c2 = canvas.getContext('2d'), ui = document.getElementById('ui');
     // How much of the world the game draws with code while generated art is on (the probe warns, never refuses; the canvas is wrapped only when the page carries generated art, so a game without it is unchanged): a fillRect covering at least WORLD_RECT_SHARE of the canvas, counted only inside the game's own draw().
     var codeDrawing = false, WORLD_RECT_SHARE = 0.08, worldCode = { bigRects: 0, largest: 0 }, rawFillRect = c2.fillRect;
@@ -342,6 +354,11 @@
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
       if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
+    var heroPx = 0;      // the tallest the hero was drawn in this play, in screen pixels (with phone play on)
+    if (PHONE) g.drawSprite = (function (draw) { return function (c, role, x, y, h, o, fallback) {
+      var pm = poseMark(role), base = pm ? pm[0] : role;
+      if (g.status === 'playing' && (base === 'hero' || (ART.kinds || {})[base] === 'hero')) { var m = c.getTransform(), px = h * Math.hypot(m.c, m.d) / view.dpr; if (isFinite(px) && px > heroPx) heroPx = px; }
+      return draw(c, role, x, y, h, o, fallback); }; })(g.drawSprite);
     // the hero's pose series (game_studio_art kind 'pose'): the role to draw for a state. idle is the base role itself; walk alternates <base>-walk-a / -walk-b by t (8 steps a second);
     // jump and action are <base>-jump / <base>-action. A pose with no picture gives the base role (the standing hero), so the character never disappears; an unknown state raises.
     var POSE_STATES = { idle: 1, walk: 1, jump: 1, action: 1 };
@@ -468,11 +485,24 @@
     g.floatText = function (x, y, text, o) { o = o || {}; floats.push({ x: x, y: y, text: String(text).replace(/^[+\-\u2212]\d+([.,]\d+)?/, '\u2066$&\u2069'), t: o.life || 0.9, life: o.life || 0.9, c: o.color || theme.accent, size: o.size || 26 }); };
     g.shake = function (amount) { shakeT = Math.min(1, shakeT + (amount === undefined ? 0.4 : amount)); };
     g.hitstop = function (ms) { hitstop = Math.max(hitstop, (ms || 60) / 1000); };
+    // g.impact(x, y, {power, color}): a hit the player SEES on a small screen. The frame holds on the moment of contact, the view moves in on it and back out, a shake and sparks. x, y: where the fist meets.
+    var punch = null, PUNCH_LIFE = 0.26;
+    g.impact = function (x, y, o) { if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) fail('g.impact(x, y, {power, color}): x and y are where the hit lands, in world units');
+      var p = clamp(o && o.power !== undefined ? +o.power || 0 : 1, 0.2, 2), col = (o && o.color) || ['#ffffff', '#fff3b0', theme.accent];
+      punch = { x: x, y: y, t: PUNCH_LIFE, zoom: 0.16 * p }; g.hitstop(70 + 40 * p); g.shake(0.22 * p);
+      g.burst(x, y, { n: Math.round(18 * p), color: col, speed: 320 * p, size: 11, life: 0.32, gravity: 200 }); };
     g.flash = function (color, alpha) { flashes.push({ c: color || '#fff', a: alpha === undefined ? 0.35 : alpha }); };
     g.tween = function (obj, to, dur, ease, done) { var from = {}; Object.keys(to).forEach(function (k) { from[k] = obj[k]; });
       tweens.push({ o: obj, from: from, to: to, t: 0, d: Math.max(0.001, dur || 0.3), e: EASE[ease || 'out'] || fail('ease: ' + Object.keys(EASE).join(', ')), done: done }); };
     g.after = function (sec, fn) { timers.push({ t: sec, fn: fn }); };
-    g.camFollow = function (x, y, k) { k = k === undefined ? 0.12 : k; g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
+    // With phone play on, a camera that follows the player looks AHEAD of it: the player stands about a third from the side it came from, eased. Only for the player itself (the first thing the game
+    // tracks): a camera on the middle of two fighters stays on their middle. y null: the camera keeps its height (a game that stands on a stage picture keeps g.cam.y at 0).
+    var camLead = 0, camDir = 0, camLast = null;
+    function lookAhead(x) {
+      var p = tracked[0] && tracked[0].o; if (!p || typeof p.x !== 'number' || Math.abs(p.x - x) > 1) { camLead = 0; camLast = null; return 0; }
+      if (camLast !== null && Math.abs(x - camLast) > 0.25) camDir = x > camLast ? 1 : -1;
+      camLast = x; camLead = lerp(camLead, camDir * g.W / g.cam.zoom * 0.17, 0.05); return camLead; }
+    g.camFollow = function (x, y, k) { k = k === undefined ? 0.12 : k; if (PHONE) { if (y === null || y === undefined) y = g.cam.y + g.H / 2 / g.cam.zoom; x += lookAhead(x); } g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
 
     // ---- drawing helpers
     var gfx = g.gfx = {
@@ -521,13 +551,16 @@
       if (zoomed() && view.cw) { resetZoom(); return; }
       var cw = window.innerWidth, ch = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = cw / ch;
       var W, H;
-      if (asp >= 1) { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); } else { W = BASE * 0.75; H = clamp(Math.round(W / asp), 700, 1500); }
+      var small = PHONE && moves && touchCapable && Math.min(cw, ch) < PHONE_MAX_SIDE, held = small && ch > cw && !!lock && !upright && (g.status === 'playing' || gated);
+      if (small && asp >= 1) { H = PHONE_BASE; W = clamp(Math.round(PHONE_BASE * asp), 560, 1500); }      // a phone held sideways: a nearer view, or a character is a thumbnail there
+      else if (asp >= 1) { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); } else { W = BASE * 0.75; H = clamp(Math.round(W / asp), 700, 1500); }
       turnedNow = false;
-      if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { turnedNow = (W >= H) !== (lock.W >= lock.H); W = lock.W; H = lock.H; } }
+      if (held) { W = lock.W; H = lock.H; }      // turned upright in the middle: the world waits as it is, behind the request to turn back
+      else if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { turnedNow = (W >= H) !== (lock.W >= lock.H); W = lock.W; H = lock.H; } }
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
       view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr };
       g.W = W; g.H = H; g.scale = view.s;
-      g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(ch, H * view.s)) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
+      g.safe = small && asp >= 1 ? cornerSafe(cw, ch) : { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(ch, H * view.s)) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
       if (onResize) onResize(g);
       if (lock && !def.relayout) {
         if (turnedNow) {
@@ -535,8 +568,38 @@
           else if (g.status === 'paused' && !screenEl.hidden) fitBtn.hidden = false;      // a pause the player chose, on a screen held the other way: the way out is offered there too
         } else { noticed = false; if (turnedShown && g.status === 'paused') { if (document.hidden) show(L.paused, '', L.resume); else { g.status = 'playing'; screenEl.hidden = true; } } turnedShown = false; fitBtn.hidden = true; }      // turned back while the page is hidden: the play waits on an ordinary pause, it does not run unseen
       }
+      if (PHONE) turnGate(held);
       if (pendingPrev) { var pv = pendingPrev; pendingPrev = null; if (g.status === 'playing' || g.status === 'paused') def.relayout(g, { W: pv.W, H: pv.H }); }
     }
+    // On a phone held sideways the controls stand in the two lower corners, not in a band across the screen: the floor may run between them. left / right are the widths they take.
+    function cornerSafe(cw, ch) {
+      var s = view.s, ox = (cw - g.W * s) / 2, l = 0, r = 0, rest = stickEl && stickEl.classList.contains('rest') ? stickEl.getBoundingClientRect() : null;
+      if (rest && rest.width) stickRight = rest.right;
+      if (stickEl && g.isTouch) l = Math.max(0, stickRight + 8 - ox);
+      [].slice.call(document.querySelectorAll('#touch .tb.act')).forEach(function (e) { var b = e.getBoundingClientRect(); if (b.width > 0) r = Math.max(r, cw - ox - b.left + 8); });
+      // pad: the height the controls really take in their corners, for a screen of cards that would lie under them
+      return { top: 0, pad: Math.ceil(controlsCover(ch, g.H * s) / s), bottom: Math.ceil((Math.max(14, insetBottom() + 4)) / s), left: Math.ceil(l / s), right: Math.ceil(r / s) }; }
+    // Held upright, a movement game asks for a turn and goes on by itself once the phone is sideways: no button to press, nothing smaller, nothing started over. A phone whose screen is locked upright
+    // (a page cannot turn an iPhone's screen) has the small button "play upright".
+    var upright = false, uprightOk = false, gated = false, waiting = false, turnTimer = null, stickRight = 0, turnEl = null, TURN_SETTLE_MS = 300;
+    function uprightNow() { return PHONE && moves && touchCapable && window.innerHeight > window.innerWidth && Math.min(window.innerWidth, window.innerHeight) < PHONE_MAX_SIDE; }
+    function play() { if (uprightNow() && !uprightOk) { waiting = true; turnGate(false); } else begin(); }
+    function turnGate(held) {
+      if (held && g.status === 'playing') { g.status = 'paused'; gated = true; }
+      if ((gated || waiting) && !uprightNow() && turnTimer === null) turnTimer = setTimeout(function () {      // a moment, so the screen's new size has settled and the player holds the phone again
+        turnTimer = null; if (uprightNow()) return;
+        if (waiting) { begin(); applyView(); return; }
+        if (gated) { gated = false; if (document.hidden) show(L.paused, '', L.resume); else if (g.status === 'paused') g.status = 'playing'; showTurn(); } }, TURN_SETTLE_MS);
+      showTurn(); }
+    function showTurn() {
+      if (!turnEl) {
+        if (!gated && !waiting) return;
+        turnEl = document.createElement('div'); turnEl.id = 'turn'; turnEl.setAttribute('role', 'dialog'); turnEl.setAttribute('aria-live', 'assertive');
+        turnEl.innerHTML = '<div class="phone" aria-hidden="true"></div><p class="big"></p><p class="small"></p><button type="button" id="turn-upright"></button>';
+        turnEl.querySelector('.big').textContent = isolate(L.turnPhone); turnEl.querySelector('.small').textContent = isolate(L.turnPhoneText); turnEl.lastChild.textContent = L.upright;
+        turnEl.lastChild.addEventListener('click', function () { g.sound.unlock(); uprightOk = true; begin(); applyView(); });
+        document.body.appendChild(turnEl); }
+      turnEl.hidden = !(gated || waiting); turnEl.lastChild.hidden = gated; }      // in the middle of a play the phone was sideways a moment ago: it can be turned back
     var vox = 0, voy = 0;
     function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
     function toWorld(cx, cy) { return { x: (cx - vox) / view.s / g.cam.zoom + g.cam.x, y: (cy - voy) / view.s / g.cam.zoom + g.cam.y }; }
@@ -547,7 +610,7 @@
       if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) togglePause(); e.preventDefault(); return; }
       var k = KEYS[e.code]; if (!k) return; e.preventDefault(); g.sound.unlock();
       if (!held[k]) edge[k] = true; held[k] = true;
-      if (g.status === 'title' && (k === 'action')) begin();
+      if (g.status === 'title' && (k === 'action')) play();
     });
     window.addEventListener('keyup', function (e) { var k = KEYS[e.code]; if (k) { held[k] = false; e.preventDefault(); } });
     window.addEventListener('blur', function () { held = {}; });
@@ -572,7 +635,7 @@
     });
     canvas.addEventListener('pointermove', function (e) {
       var p = toWorld(e.clientX, e.clientY), ptr = input.pointer; ptr.dx += p.x - ptr.x; ptr.dy += p.y - ptr.y; ptr.x = p.x; ptr.y = p.y;
-      if (stick.on && e.pointerId === stick.id) { var dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, r = 56, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / r);
+      if (stick.on && e.pointerId === stick.id) { var dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, r = 56, d, k; if (PHONE && stickAxis === 'x') dy = 0; d = Math.hypot(dx, dy) || 1; k = Math.min(1, d / r);
         stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }
     });
     function pointerUp(e) {
@@ -583,7 +646,7 @@
     canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
 
     var pad = document.getElementById('touch'), stickEl = null, knobEl = null, btnEls = {};
-    function showStick() { if (!stickEl) return; stickEl.classList.remove('rest'); stickEl.style.left = (stick.ox - 56) + 'px'; stickEl.style.top = (stick.oy - 56) + 'px'; stickEl.hidden = false; moveKnob(); }
+    function showStick() { if (!stickEl) return; stickEl.classList.remove('rest'); stickEl.style.left = (stick.ox - 56) + 'px'; stickEl.style.top = (stick.oy - (PHONE && stickAxis === 'x' ? 36 : 56)) + 'px'; stickEl.hidden = false; moveKnob(); }
     function hideStick() { if (stickEl) { stickEl.classList.add('rest'); stickEl.style.left = ''; stickEl.style.top = ''; stickEl.hidden = false; moveKnob(); } }
     function moveKnob() { if (knobEl) knobEl.style.transform = 'translate(' + (stick.x * 40) + 'px,' + (stick.y * 40) + 'px)'; }
     function button(label, aria, name, cls) {
@@ -601,10 +664,13 @@
       if (mv === 'lr') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
       else if (mv === 'dpad') { left.className += ' dpad';      // a cross of two rows (up above down, left and right beside it), not a row of four: a row of four 72 px buttons pushed an action button off a 390 px phone
         left.appendChild(button('◀', 'left', 'left', 'dir d-left')); left.appendChild(button('▲', 'up', 'up', 'dir d-up')); left.appendChild(button('▼', 'down', 'down', 'dir d-down')); left.appendChild(button('▶', 'right', 'right', 'dir d-right')); }
-      else if (mv === 'stick') { stickEl = document.createElement('div'); stickEl.className = 'stick rest';      // always visible at rest (bottom left), so the child sees where to put a thumb; it floats under the finger while held
+      else if (mv === 'stick') { stickEl = document.createElement('div'); stickEl.className = 'stick rest'; if (PHONE) stickEl.className += ' axis-' + stickAxis + WAYS.filter(function (w) { return ways.indexOf(w) < 0; }).map(function (w) { return ' no-' + w; }).join('');      // always visible at rest (bottom left), so the child sees where to put a thumb; it floats under the finger while held
          knobEl = document.createElement('div'); knobEl.className = 'knob'; stickEl.appendChild(knobEl); document.body.appendChild(stickEl); }
       (ctl.buttons || []).forEach(function (b) { if (['action', 'action2'].indexOf(b.name) < 0) fail('a button is named action or action2'); right.appendChild(button(b.label || '●', b.aria || b.name, b.name, 'act')); });
       if (left.children.length) pad.appendChild(left); if (right.children.length) pad.appendChild(right);
+      if (PHONE) [].slice.call(right.children).forEach(function (b) {      // a word on a small round button is written small enough to stay inside it
+        var size = 20; c2.save(); for (; size > 11; size--) { c2.font = '800 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; if (c2.measureText(b.textContent).width <= 48) break; } c2.restore();
+        b.style.fontSize = size + 'px'; b.style.padding = '0'; b.style.overflowWrap = 'anywhere'; });
       pad.hidden = !(left.children.length || right.children.length); padOn = !pad.hidden; fit();
     }
     var screenEl = document.getElementById('screen'), sTitle = document.getElementById('screen-title'), sText = document.getElementById('screen-text'),
@@ -622,7 +688,7 @@
     // The start screen: how to play (a keyboard hint only where there is no touch), and the player's saved progress when there is some (g.progress). Never in play.
     function startText() { return touchCapable ? withoutKeyHints(T.start) : T.start + (T.keys ? ' ' + T.keys : ''); }
     function showProgress() { var on = g.status === 'title' && !!progressText && S.stats().hits > 0; sProgress.textContent = on ? isolate(progressText) : ''; sProgress.hidden = !on; }
-    sBtn.addEventListener('click', function () { g.sound.unlock(); if (g.status === 'paused') togglePause(); else begin(); });
+    sBtn.addEventListener('click', function () { g.sound.unlock(); if (g.status === 'paused') togglePause(); else play(); });
 
     // ---- score, lives, end
     var extraStats = [], bestKey = 'studio-best-' + (def.title || '').slice(0, 40);
@@ -672,6 +738,7 @@
       try { g.state = {}; def.init(g); } finally { S.recover(false); }
     }
     function begin() {
+      upright = uprightNow(); gated = false; waiting = false; if (PHONE) showTurn(); camLead = 0; camDir = 0; camLast = null; punch = null; heroPx = 0;
       lock = null; noticed = false; turnedShown = false; fit(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
@@ -682,14 +749,16 @@
       screenEl.hidden = true; sProgress.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
     }
     function togglePause() {
+      if (gated) return;      // the request to turn the phone is up: turning it is the way on
       if (g.status === 'playing') { g.status = 'paused'; show(L.paused, '', L.resume); if (turnedNow && lock && !def.relayout) fitBtn.hidden = false; }
-      else if (g.status === 'paused') { g.status = 'playing'; screenEl.hidden = true; turnedShown = false; }
+      else if (g.status === 'paused') { g.status = 'playing'; if (PHONE) fit(); screenEl.hidden = true; turnedShown = false; }
     }
 
     // ---- the step and the frame
     function readInput() {
       var kx = (held.right ? 1 : 0) - (held.left ? 1 : 0), ky = (held.down ? 1 : 0) - (held.up ? 1 : 0);
       input.left = !!held.left || stick.x < -0.35; input.right = !!held.right || stick.x > 0.35; input.up = !!held.up || stick.y < -0.35; input.down = !!held.down || stick.y > 0.35;
+      if (PHONE) { input.up = !!held.up || stick.y < -0.5; input.down = !!held.down || stick.y > 0.5; }      // a thumb that pushes sideways drifts up and down: it does not jump or duck by that
       input.x = clamp(kx + (stick.on ? stick.x : 0), -1, 1); input.y = clamp(ky + (stick.on ? stick.y : 0), -1, 1);
       input.action = !!held.action; input.action2 = !!held.action2;
     }
@@ -705,6 +774,7 @@
       for (i = timers.length - 1; i >= 0; i--) { timers[i].t -= STEP; if (timers[i].t <= 0) { var f = timers[i].fn; timers.splice(i, 1); f(g); } }
       for (i = parts.length - 1; i >= 0; i--) { var p = parts[i]; p.vy += p.g * STEP; p.x += p.vx * STEP; p.y += p.vy * STEP; p.t -= STEP; if (p.t <= 0) parts.splice(i, 1); }
       for (i = floats.length - 1; i >= 0; i--) { floats[i].t -= STEP; floats[i].y -= 40 * STEP; if (floats[i].t <= 0) floats.splice(i, 1); }
+      if (punch && (punch.t -= STEP) <= 0) punch = null;
       shakeT = Math.max(0, shakeT - STEP * 1.8); flashes = flashes.map(function (f) { return { c: f.c, a: f.a - STEP * 1.6 }; }).filter(function (f) { return f.a > 0; });
       input.pointer.justDown = false; input.pointer.justUp = false; input.pointer.dx = 0; input.pointer.dy = 0; input.swipe = null; edge = {};
     }
@@ -804,6 +874,8 @@
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
       c.save(); c.beginPath(); c.rect(0, 0, g.W, g.H); c.clip();
       if (shakeT > 0) { var m = shakeT * shakeT * 22; shakeX = Math.sin(g.steps * 12.9898) * m; shakeY = Math.cos(g.steps * 78.233) * m; c.translate(shakeX, shakeY); }   // a function of the step: a render never consumes the effects' random stream
+      c.save();
+      if (punch) { var pz = 1 + punch.zoom * punch.t / PUNCH_LIFE, px = (punch.x - g.cam.x) * g.cam.zoom, py = (punch.y - g.cam.y) * g.cam.zoom; c.translate(px, py); c.scale(pz, pz); c.translate(-px, -py); }      // the world only: the HUD stays where it is
       screenM = c.getTransform(); c.save(); c.scale(g.cam.zoom, g.cam.zoom); c.translate(-g.cam.x, -g.cam.y);
       codeDrawing = true;
       if (g.status !== 'title') def.draw(g, c); else if (def.draw) { try { def.draw(g, c); } catch (e) { /* a title screen before init draws nothing */ } }
@@ -812,7 +884,7 @@
         if (p.glow) gfx.glow(c, p.x, p.y, p.s * 4, p.c, c.globalAlpha * 0.6);
         if (p.shape === 'square') c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); else { c.beginPath(); c.arc(p.x, p.y, p.s / 2, 0, 7); c.fill(); } });
       c.globalAlpha = 1; kitText += 1; floats.forEach(function (f) { c.globalAlpha = clamp(f.t / f.life * 1.6, 0, 1); gfx.text(c, f.text, f.x, f.y, { size: f.size, color: f.c }); }); kitText -= 1; c.globalAlpha = 1;
-      c.restore();
+      c.restore(); c.restore(); screenM = c.getTransform();
       flashes.forEach(function (f) { c.globalAlpha = f.a; c.fillStyle = f.c; c.fillRect(0, 0, g.W, g.H); }); c.globalAlpha = 1;
       if (def.drawUI) def.drawUI(g, c);
       if (g.status !== 'title') drawHUD(c);
@@ -837,7 +909,7 @@
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
-                                    hud: { box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
+                                    hud: { box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), phone: PHONE ? { moves: moves, axis: stickAxis, ways: ways, heroPx: heroPx, camX: g.cam.x, zoom: punch ? 1 + punch.zoom * punch.t / PUNCH_LIFE : 1, safe: { left: g.safe.left, right: g.safe.right } } : null, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end (and every `every` steps when it is given: the probe's look at an animation).
       run: function (n, sc, every) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;

@@ -109,3 +109,18 @@ def repo_chars(is_owner: bool, env=None) -> int:
     if raw not in MODES:
         raise ValueError(f'OMNI_GAME_REPO_CHARS must be one of {list(MODES)}, not {raw!r}')
     return OWNER_REPO_CHARS if raw == 'owner' and is_owner else AutonomousProductEngine.max_repo_chars
+
+
+# OMNI_GAME_PHONE_PLAY (the owner 2026-12-23, after playing his own fighting game on an iPhone): a stick at the left for every game with movement, smaller action buttons, a movement game
+# played sideways with a nearer view, hits that are seen, and two checks of the probe (every direction the stick offers does something visible; the hero is neither a thumbnail nor a wall).
+# `off` (default) = the page, the model's input and the checks of before. `owner` = the owner's own account. Any other value raises.
+def phone_play_mode(env=None) -> str:
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_PHONE_PLAY') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_PHONE_PLAY must be one of {list(MODES)}, not {raw!r}')
+    return raw
+
+
+def phone_play_enabled(is_owner: bool, env=None) -> bool:
+    """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
+    return phone_play_mode(env) == 'owner' and bool(is_owner)

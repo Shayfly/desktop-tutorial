@@ -1,0 +1,238 @@
+"""Phone play in a real Chromium (OMNI_GAME_PHONE_PLAY; omni_prod/game_free/studio.js PHONE, assemble.py PHONE_BLOCK, probe.py). Browser-only.
+
+The owner's words of 2026-12-23 on his own fighting game: always a stick at the left, smaller buttons, a punch that is seen, no control that does nothing, played sideways and neither too far nor too near.
+Not tested, and not testable here: Safari on an iPhone (its toolbar, its screen lock). Mutations: tests/negative_controls/game_phone_play.json (browser)."""
+from __future__ import annotations
+
+import contextlib
+import unittest
+from unittest import mock
+
+from omni_prod.game_free import assemble
+from omni_prod.game_free import probe as P
+
+try:
+    from playwright.sync_api import sync_playwright
+    HAVE_BROWSER = True
+except ImportError:          # pragma: no cover
+    HAVE_BROWSER = False
+
+PHONE, SIDEWAYS = (390, 844), (844, 390)
+STATUS = '() => window.__studio.status()'
+
+
+def game(move='dpad', update='', size='g.ofPlay(0.3)', extra='', ways=None, label='A'):
+    return ("Studio.game({ title: 't', lang: 'en', texts: { start: 's', win: 'w', lose: 'l' }, controls: { move: " + (f"'{move}'" if move else 'null') + (f', ways: {ways}' if ways else '') + ", pointer: " + ("null" if move else "'tap'") +
+            ", buttons: [{ name: 'action', label: '" + label + "', aria: 'hit' }, { name: 'action2', label: 'B', aria: 'kick' }] }, " + extra +
+            " init: function (g) { g.state.p = { x: 300, y: 0, duck: 0 }; g.state.hit = 0; g.track(g.state.p, ['x', 'y']); }, "
+            "update: function (g, dt, input) { var p = g.state.p; g.play = { x: 0, y: g.safe.top, w: g.W, h: g.H - g.safe.top - g.safe.bottom }; p.x += input.x * 240 * dt; "
+            "if (input.pressed('action') || input.pressed('action2')) g.state.hit = g.time; " + update + " }, "
+            "draw: function (g, c) { var p = g.state.p, k = " + size + " / 100; for (var r = 0; r < 12; r++) { c.fillStyle = 'rgb(' + r * 14 + ',60,' + (200 - r * 12) + ')'; c.fillRect(g.cam.x, g.H * r / 12, g.W, g.H / 12 + 1); } for (var i = 0; i < 40; i++) { c.fillStyle = i % 2 ? '#246' : '#357'; c.fillRect(i * 90, 100, 50, 90); } "
+            "c.save(); c.translate(p.x, g.H - g.safe.bottom - p.y); c.scale(1, 1 - 0.3 * p.duck); Studio.art.character(c, 0, 0, { scale: k }); c.restore(); "
+            "c.fillStyle = '#fff'; if (g.state.hit) c.fillRect(p.x + 30, g.H * 0.6, 20, 20); } });")
+
+
+DUCK_AND_JUMP = "p.duck = input.down ? 1 : 0; p.y = input.up ? 60 : 0; "
+
+
+def page_of(code, phone=True):
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        return assemble.build_page(code, title='t', lang='en', phone=phone)
+
+
+@contextlib.contextmanager
+def opened(code, size=SIDEWAYS, phone=True, start=True):
+    with sync_playwright() as p:
+        browser = P._launch(p)
+        try:
+            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True, device_scale_factor=1).new_page()
+            page.set_content(page_of(code, phone))
+            page.wait_for_function('() => window.__studio')
+            if start:
+                page.evaluate('() => window.__studio.start()')
+            page.wait_for_timeout(200)
+            yield page
+        finally:
+            browser.close()
+
+
+def turn(page, size):
+    page.set_viewport_size({'width': size[0], 'height': size[1]})
+    page.wait_for_timeout(900)
+
+
+def world(page):
+    return page.evaluate('() => window.__studio.world()')
+
+
+def controls(page):
+    return page.evaluate("""() => { const s = document.querySelector('.stick'), r = s && s.getBoundingClientRect();
+      return { arrows: document.querySelectorAll('#touch .dir').length, stick: r && { x0: r.left, x1: r.right, w: r.width, h: r.height },
+               buttons: [...document.querySelectorAll('#touch .act')].map(b => { const q = b.getBoundingClientRect(); return { x: q.left, w: q.width, h: q.height, name: b.getAttribute('aria-label') }; }) }; }""")
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheControls(unittest.TestCase):
+    def test_every_game_with_movement_has_a_stick_at_the_left_and_never_arrows(self):
+        for move in ('lr', 'dpad', 'stick'):
+            with self.subTest(move=move), opened(game(move)) as page:
+                c = controls(page)
+                self.assertEqual(c['arrows'], 0)
+                self.assertLess(c['stick']['x1'], 844 / 3)
+
+    def test_the_action_buttons_are_at_the_right_smaller_and_still_big_enough_for_a_finger(self):
+        with opened(game()) as page:
+            for b in controls(page)['buttons']:
+                self.assertGreater(b['x'], 844 / 2)
+                self.assertTrue(48 <= b['w'] <= 64 and 48 <= b['h'] <= 64, b)
+                self.assertTrue(b['name'])
+
+    def test_a_left_and_right_game_has_a_stick_that_only_slides_sideways(self):
+        with opened(game('lr', "g.state.p.y = input.y * 50; ")) as page:
+            st = page.evaluate(P._STICK_RECT)
+            cdp = page.context.new_cdp_session(page)
+            P._touch(page, cdp, 'touchStart', [(st['x'], st['y'])])
+            P._touch(page, cdp, 'touchMove', [(st['x'] + 30, st['y'] + 40)])
+            page.wait_for_timeout(200)
+            row = page.evaluate('() => window.__studio.declared().tracked[0]')
+            self.assertEqual(row['y'], 0)
+            self.assertGreater(row['x'], 300)
+
+    def test_a_fighting_game_with_a_roster_shows_no_down_of_its_own(self):
+        html = page_of(game('stick')).replace("<script>window.__phone = true;</script>", "<script>window.__phone = true; window.__art = { roster: ['fighter-a'] };</script>")
+        with mock.patch.dict(globals(), {'page_of': lambda code, phone: html}), opened(game('stick')) as page:
+            self.assertEqual(page.evaluate('() => window.__studio.stats().phone.ways'), ['left', 'right', 'up'])
+
+    def test_a_word_stays_inside_its_small_button(self):
+        with opened(game(label='Punch')) as page:
+            wide = page.evaluate("""() => { const b = document.querySelector('#touch .act'), r = document.createRange(); r.selectNodeContents(b); return [r.getBoundingClientRect().width, r.getBoundingClientRect().height, b.clientWidth]; }""")
+            self.assertLessEqual(wide[0], 50)
+            self.assertLess(wide[1], 30, 'one line')
+
+    def test_without_the_flag_the_same_game_is_as_before(self):
+        with opened(game(), phone=False) as page:
+            c = controls(page)
+            self.assertEqual((c['arrows'], c['stick'], round(c['buttons'][0]['w'])), (4, None, 88))
+            self.assertEqual(world(page)['H'], 600)
+            turn(page, PHONE)
+            self.assertTrue(page.evaluate("() => !document.getElementById('screen').hidden && !document.getElementById('turn')"))
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class PlayedSideways(unittest.TestCase):
+    def test_held_upright_it_asks_for_a_turn_and_starts_by_itself_when_turned(self):
+        with opened(game(), size=PHONE, start=False) as page:
+            page.locator('#screen-btn').tap()
+            page.wait_for_timeout(400)
+            self.assertTrue(page.evaluate(P._TURN_VISIBLE))
+            self.assertEqual(page.evaluate(STATUS), 'title')
+            turn(page, SIDEWAYS)
+            self.assertEqual((page.evaluate(STATUS), page.evaluate(P._TURN_VISIBLE)), ('playing', False))
+            w = world(page)
+            self.assertGreater(w['W'] * w['s'] * w['H'] * w['s'] / (844 * 390), 0.97, 'the world fills the screen')
+
+    def test_turned_upright_in_a_play_it_waits_and_carries_on_the_same_play(self):
+        with opened(game()) as page:
+            page.wait_for_timeout(300)
+            before = world(page)
+            turn(page, PHONE)
+            self.assertEqual((page.evaluate(STATUS), page.evaluate(P._TURN_VISIBLE)), ('paused', True))
+            steps = page.evaluate('() => window.__studio.stats().steps')
+            turn(page, SIDEWAYS)
+            self.assertEqual((page.evaluate(STATUS), page.evaluate(P._TURN_VISIBLE)), ('playing', False), 'no button to press')
+            self.assertTrue(page.evaluate("() => document.getElementById('screen').hidden"))
+            self.assertEqual(world(page), before, 'nothing got smaller')
+            self.assertGreaterEqual(page.evaluate('() => window.__studio.stats().steps'), steps, 'the same play, not a new one')
+
+    def test_a_phone_that_cannot_turn_has_a_way_to_play_upright(self):
+        with opened(game(), size=PHONE, start=False) as page:
+            page.locator('#screen-btn').tap()
+            page.locator('#turn-upright').tap()
+            page.wait_for_timeout(300)
+            self.assertEqual((page.evaluate(STATUS), page.evaluate(P._TURN_VISIBLE)), ('playing', False))
+            self.assertEqual(world(page)['W'], 450)
+
+    def test_a_game_played_with_the_finger_alone_is_not_asked_to_turn(self):
+        with opened(game(None), size=PHONE, start=False) as page:
+            page.locator('#screen-btn').tap()
+            page.wait_for_timeout(300)
+            self.assertEqual((page.evaluate(STATUS), page.evaluate(P._TURN_VISIBLE)), ('playing', False))
+
+    def test_the_view_is_nearer_and_the_controls_leave_the_floor_free(self):
+        with opened(game()) as page:
+            st, c = page.evaluate('() => window.__studio.stats()'), controls(page)
+            self.assertEqual(st['H'], 420)
+            self.assertLess(st['safe']['bottom'] * st['scale'], 40)
+            self.assertGreaterEqual(st['phone']['safe']['left'] * st['scale'], c['stick']['x1'])
+            self.assertLessEqual(844 - st['phone']['safe']['right'] * st['scale'], c['buttons'][0]['x'])
+            self.assertGreaterEqual(st['figures']['maxPx'], 80, 'g.ofPlay(0.3) was 31 px at g.ofPlay(0.18) in the old layout')
+
+    def test_the_camera_shows_what_is_ahead_of_the_player(self):
+        for way, low, high in (('right', 0.2, 0.42), ('left', 0.58, 0.8)):
+            with self.subTest(way=way), opened(game('stick', 'g.camFollow(p.x, null); ')) as page:
+                page.evaluate("() => window.__studio.freeze(true)")
+                page.evaluate("(w) => { window.__studio.start(); window.__studio.run(240, [[0, w, true]]); }", way)
+                share = page.evaluate('() => { const s = window.__studio.stats(); return (window.__studio.declared().tracked[0].x - s.phone.camX) / s.W; }')
+                self.assertTrue(low <= share <= high, (share, way))
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AHitIsSeen(unittest.TestCase):
+    def test_an_impact_holds_the_frame_moves_the_view_in_and_ends(self):
+        with opened(game('stick', "if (g.steps === 20) g.impact(p.x + 30, g.H * 0.6, { power: 1 }); ")) as page:
+            page.evaluate('() => window.__studio.freeze(true)')
+            run = '(n) => { window.__studio.start(); window.__studio.run(n, []); return [window.__studio.stats().phone.zoom, window.__studio.stats().steps]; }'
+            self.assertEqual(page.evaluate(run, 19)[0], 1)
+            zoom, steps = page.evaluate(run, 24)
+            self.assertGreater(zoom, 1.1)
+            self.assertEqual(steps, 20, 'the frame is held on the contact')
+            self.assertEqual(page.evaluate(run, 60)[0], 1)
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheProbe(unittest.TestCase):
+    def kinds(self, code, phone=True):
+        with mock.patch.object(assemble, 'check_code', lambda c: []):
+            result = P.probe_html(page_of(code, phone), passes=('phone_sideways',), bot=False)
+        return {f['kind']: f['message'] for f in result['findings']}, result
+
+    def test_a_direction_that_does_nothing_is_a_finding_and_names_the_direction(self):
+        found, _ = self.kinds(game('dpad', 'p.y = input.up ? 60 : 0; '))
+        self.assertEqual(list(found), ['direction_dead'])
+        self.assertIn('stick down changes nothing', found['direction_dead'])
+
+    def test_a_direction_the_game_leaves_out_is_not_shown_and_not_judged_but_is_still_read(self):
+        code = game('stick', 'p.y = input.up ? 60 : input.down && input.action ? 90 : 0; ', ways=['left', 'right', 'up'])
+        self.assertEqual(self.kinds(code)[0], {})
+        with opened(code) as page:
+            self.assertEqual(page.evaluate("() => document.querySelector('.stick').className"), 'stick rest axis-xy no-down')
+            page.evaluate('() => { window.__studio.freeze(true); window.__studio.start(); }')
+            st, hit = page.evaluate(P._STICK_RECT), page.evaluate(P._CONTROL_RECTS)[0]
+            run = P._touch_run(page, page.context.new_cdp_session(page), [[(st['x'], st['y']), (st['x'], st['y'] + 48)], [(hit['x'], hit['y'])]])
+            self.assertIn(90, [row[0]['y'] for step, row in run.items() if step != 'pictures'], 'down together with a button still reaches the game')
+
+    def test_a_game_that_jumps_and_ducks_passes_and_so_does_a_sideways_only_one(self):
+        self.assertEqual(self.kinds(game('dpad', DUCK_AND_JUMP))[0], {})
+        self.assertEqual(self.kinds(game('lr'))[0], {})
+
+    def test_a_hero_at_the_edge_is_not_a_dead_direction(self):
+        self.assertEqual(self.kinds(game('dpad', DUCK_AND_JUMP + 'p.x = Math.max(300, Math.min(700, p.x)); '))[0], {})
+
+    def test_a_tiny_hero_and_a_huge_one_are_findings(self):
+        self.assertEqual(list(self.kinds(game('lr', size='40'))[0]), ['hero_too_small'])
+        self.assertEqual(list(self.kinds(game('lr', size='300'))[0]), ['hero_too_big'])
+
+    def test_without_the_flag_the_checks_are_the_old_ones(self):
+        self.assertEqual(self.kinds(game('dpad', 'p.y = input.up ? 60 : 0; ', size='40'), phone=False)[0], {})
+
+    def test_the_playtest_begins_sideways_and_sees_the_request_to_turn_back(self):
+        result = P.probe_html(page_of(game('dpad', DUCK_AND_JUMP)), passes=('phone_sideways',), bot=False, play=True)
+        pt = result['measures']['playtest']
+        self.assertEqual(pt['status'], 'done', pt)
+        self.assertEqual(pt['measures']['before']['H'], 420)
+        self.assertEqual(pt['measures']['upright_between'], {'turn_request': True})
+        self.assertEqual([i['kind'] for i in pt['info']], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

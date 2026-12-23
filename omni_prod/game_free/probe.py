@@ -22,6 +22,8 @@ touch screen:
   controls_overlap   an on-screen button sits on top of the joystick at rest: the thumb that should steer presses the button
   fake_controls      the game DRAWS a control on its canvas (a labelled circle, a joystick's two circles, an arrow) and a real touch on it moves nothing it declared
   missing_move_control  the brief asks for a joystick or direction buttons (a word check on the request, negations and look-alike words excluded) and the phone shows no movement control
+  direction_dead     (phone play only) a direction the stick offers changes nothing the player sees: neither a tracked field nor the picture, alone and after the opposite direction
+  hero_too_small, hero_too_big  (phone play only) the hero on a phone held sideways, against HERO_MIN_SHARE and HERO_MAX_SHARE of the screen's height (estimates; the builder returns them at most twice)
   hud_unreadable     the HUD's words are smaller than 14 physical pixels
   no_touch_controls  on a phone there is no way to play: no on-screen button, no stick and no pointer control; or a button under 44 px
   nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
@@ -67,6 +69,11 @@ MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
 # The tallest figure the game draws with the art library, against the height of its playing area, on a phone held upright. ADVISORY (a measure, never a refusal). 0.08 is an ESTIMATE: it was
 # chosen from the owner's complaint ("the characters are very small") and has NOT been measured on a real game. One name, so that it can be changed without a search.
 PLAYER_MIN_SHARE = 0.08
+# With phone play on (OMNI_GAME_PHONE_PLAY): the hero's height as a share of the screen's height on a phone held sideways. ESTIMATES from the owner's words ("neither too far nor too close"), not measured
+# on a delivered game: 0.15 of 390 px is 58 px (his game's hero measured 31 px in the kit's own layout), 0.62 leaves no room for a jump under the HUD.
+HERO_MIN_SHARE, HERO_MAX_SHARE = 0.15, 0.62
+SIZE_KINDS = ('hero_too_small', 'hero_too_big')
+STICK_WAYS = {'left': (-48, 0), 'right': (48, 0), 'up': (0, -48), 'down': (0, 48)}
 HUD_OVERLAP_PX = 4         # two boxes must overlap by more than this in both directions to count (an edge that touches is not a collision)
 HUD_OVERLAP_MAX_MESSAGES = 3
 
@@ -157,6 +164,9 @@ CUSTOMER = {      # what the customer reads, in plain Hebrew: the model gets the
     'player_not_tracked': 'המשחק לא סימן מי הדמות או הכדור שזזים, ולכן אי אפשר לוודא שהשליטה עובדת.',
     'controls_dead': 'המשחק לא מגיב לשליטה: לחצתי על הכפתורים או על הג\'ויסטיק והדמות לא זזה.',
     'controls_overlap': 'כפתור במשחק יושב על הג\'ויסטיק: כשמניחים את האגודל על הג\'ויסטיק לוחצים בטעות על הכפתור.',
+    'direction_dead': 'יש כיוון בג\'ויסטיק שלא עושה כלום: הזזתי אליו ושום דבר לא קרה על המסך.',
+    'hero_too_small': 'הדמות קטנה מדי על המסך כשהטלפון לרוחב.',
+    'hero_too_big': 'הדמות גדולה מדי על המסך כשהטלפון לרוחב, וכמעט לא רואים מה מסביב.',
     'fake_controls': 'יש במשחק כפתורים או ג\'ויסטיק שרק מצוירים על המסך: לחצתי עליהם והמשחק לא הגיב.',
 }
 
@@ -288,6 +298,16 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         if judge('stick', [[wiggle(st['x'], st['y'])]], True) < thr:
             dead.append(('stick', 'controls_dead'))
         mover = wiggle(st['x'], st['y'])
+        phone = page.evaluate('() => window.__studio.stats().phone')
+        if phone and vp['width'] > vp['height']:       # phone play: every direction the stick offers is seen to do something (the owner pressed "down" and nothing happened)
+            for way in phone['ways']:
+                (dx, dy), at = STICK_WAYS[way], (st['x'], st['y'])
+                there, back = (at[0] + dx, at[1] + dy), (at[0] - dx, at[1] - dy)
+                best = judge(f'stick {way}', [[[at, there]]], False, picture=True)
+                if best == 0:                          # the hero may stand at that edge already: from the opposite side it can move
+                    one, two = _touch_run(page, cdp, [[at, back, there]]), _touch_run(page, cdp, [[at, back, at]])
+                    if _delta_runs(one, two) == 0 and not _picture_differs(one, two):
+                        dead.append((f'stick {way}', 'direction_dead'))
     dirs = [b for b in buttons if b['dir']]
     if dirs:        # direction buttons are one group: a platformer's "down" may do nothing, but not every direction
         moved = [judge(f"button {b['name']}", [[[(b['x'], b['y'])]]], True) for b in dirs]
@@ -346,6 +366,10 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         m['simultaneous_skipped'] = skipped
     if warnings:
         m['control_warnings'] = warnings
+    ways = [n.split()[-1] for n, k in dead if k == 'direction_dead']
+    if ways:
+        bad('direction_dead', f"pushing the stick {', '.join(ways)} changes nothing: no tracked field and no picture, alone and after the opposite direction. Leave it out of controls.ways (controls: {{ move: 'stick', ways: ['left', 'right', 'up'] }}) and the stick does not show it, "
+                              "or make it do something the player sees at once (up jumps). Never squash a picture to make a character duck", CUSTOMER['direction_dead'])
     for kind in ('controls_dead', 'fake_controls'):
         names = [n for n, k in dead if k == kind]
         if names:
@@ -517,7 +541,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if ctl['pointer']:
                 usable |= {'drag', 'drag2', 'tap'}
             if ctl['move'] in ('lr', 'dpad', 'stick'):
-                usable |= {'left', 'right'} | ({'up', 'down'} if ctl['move'] in ('dpad', 'stick') else set())
+                usable |= {'left', 'right'} | ({'up', 'down'} if ctl['move'] in ('dpad', 'stick') and (st.get('phone') or {}).get('axis') != 'x' else set())
             usable |= {n for n in ctl.get('buttonNames', []) if n in ('action', 'action2')}
         for name, script in _scripts(W, H, ''):
             if usable is not None and name not in usable:
@@ -540,6 +564,15 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             bad('input_ignored', 'no ' + ('control a finger has (drag, tap, buttons, stick)' if phone else 'key, drag or tap') + ' changed the picture compared with a play that does nothing')
         if phone:
             _real_controls(page, ctx, vp, st['controls'], W, H, bad_for_customer, m)
+            if sideways and (st.get('phone') or {}).get('moves'):
+                m['hero_px'] = round(page.evaluate("() => { const s = window.__studio.stats(); return s.phone.heroPx || s.figures.maxPx; }"), 1)      # 0: nothing drawn with the kit's pictures or its art library, so nothing is judged
+                share = m['hero_px'] / vp['height']
+                if 0 < share < HERO_MIN_SHARE:
+                    bad_for_customer('hero_too_small', f"on a phone held sideways the hero is {m['hero_px']:.0f} px, {share:.0%} of the screen's height; at least {HERO_MIN_SHARE:.0%}: size it with g.ofPlay(0.3) "
+                                                       '(g.ofPlay(0.42) for fighters) and let the stage scroll with g.camFollow(player.x, null) instead of showing it whole', CUSTOMER['hero_too_small'])
+                elif share > HERO_MAX_SHARE:
+                    bad_for_customer('hero_too_big', f"on a phone held sideways the hero is {m['hero_px']:.0f} px, {share:.0%} of the screen's height; at most {HERO_MAX_SHARE:.0%}: size it with g.ofPlay(0.3) "
+                                                     '(g.ofPlay(0.42) for fighters)', CUSTOMER['hero_too_big'])
         ph = page.evaluate('() => window.__studio.stats().photos')
         m['photos'] = ph
         if ph['declared'] and ph['loaded'] < ph['declared']:
@@ -725,6 +758,7 @@ def floor_report(draws: dict, art: dict | None, *, tolerance: float = PLAYTEST_F
 
 _FIT_VISIBLE = "() => { const b = document.getElementById('screen-fit'); return !!b && !b.hidden && b.offsetParent !== null; }"
 _FIT_CENTRE = "() => { const r = document.getElementById('screen-fit').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"
+_TURN_VISIBLE = "() => { const e = document.getElementById('turn'); return !!e && !e.hidden && e.getBoundingClientRect().width > 0; }"
 _PT_STATE = """() => { const v = window.visualViewport, S = window.__studio, w = S.world(), st = S.stats(), d = S.declared(), r = document.getElementById('game').getBoundingClientRect();
   return { scale: v ? v.scale : 1, iw: innerWidth, ih: innerHeight, sx: scrollX, sy: scrollY, W: w.W, H: w.H, s: w.s, status: st.status, frames: st.frames,
            cw: r.width, ch: r.height, tracked: d.tracked, play: d.play }; }"""
@@ -783,6 +817,10 @@ def playtest(browser, url: str, art: dict | None = None) -> dict:
         page.wait_for_timeout(350)
         if not page.evaluate('() => !!(window.Studio && window.__studio)'):
             return {'status': 'NOT_RUN', 'reason': 'the page has no running Studio game', 'info': [], 'measures': {}}
+        held_sideways = bool(page.evaluate('() => { const p = window.__studio.stats().phone; return !!p && p.moves; }'))
+        if held_sideways:                      # phone play: a movement game is played sideways, so the pass begins there, turns it upright and back
+            page.set_viewport_size(PHONE_SIDEWAYS)
+            page.wait_for_timeout(700)
         page.evaluate('() => window.__studio.start()')
         page.wait_for_timeout(1500)
         snap('open')
@@ -790,7 +828,16 @@ def playtest(browser, url: str, art: dict | None = None) -> dict:
         before = page.evaluate(_PT_STATE)
         out['measures']['before'] = {k: before[k] for k in ('W', 'H', 's', 'scale', 'status')}
         # 1. turned sideways while it plays, and back
+        if held_sideways:
+            page.set_viewport_size(PHONE)
+            page.wait_for_timeout(700)
+            asked = page.evaluate(_TURN_VISIBLE)
+            out['measures']['upright_between'] = {'turn_request': asked}
+            if before['status'] == 'playing' and not asked:
+                note('no_turn_request', 'the phone was turned upright in the middle of a play and the page did not ask to turn it back')
         for label, vp in (('sideways', PHONE_SIDEWAYS), ('upright_again', PHONE)):
+            if held_sideways and label == 'upright_again':
+                break                          # upright is only the request to turn back (seen above): the taps below are made on the game as it is played
             page.set_viewport_size(vp)
             page.wait_for_timeout(700)
             if page.evaluate(_FIT_VISIBLE):
