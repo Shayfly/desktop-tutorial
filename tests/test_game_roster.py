@@ -53,6 +53,9 @@ def fight(monkeypatch, studio, *, art=None, limit=TWENTY_MILLION, stages=5, **kw
     return art
 
 
+PICTURES_WORST = (8 * GA.MAX_SPRITE_BYTES + 5 * GA.MAX_IMAGE_BYTES) * 4 // 3          # the 13 pictures of such a game at their byte caps, as text
+
+
 def pictures(studio, n):
     for i in range(n):
         studio.provider.journal.begin(f'{studio.provider.journal.picture_prefix}p{i}', provider='google')
@@ -95,13 +98,13 @@ def test_eight_fighters_and_five_arenas_are_61_clips_inside_20_usd_and_20_millio
     worst_cut(monkeypatch)
     studio = desk(google)
     pictures(studio, 13)
-    art = fight(monkeypatch, studio)
+    art = fight(monkeypatch, studio, held_chars=PICTURES_WORST)
     assert levels(art) == [7] * 8 and sorted(art.live) == [0, 1, 2, 3, 4] and art.report['video']['clips'] == 61 == len(google.paid())
     assert not art.report['motions_failed'] and not art.report['live_failed'] and 'not_asked' not in art.report['video']
     spent = studio.provider.journal.spent_usd()
     assert spent == 13 * Decimal('0.0336') + 56 * Decimal('0.26') + 5 * Decimal('0.61') == Decimal('18.0468') and spent < GV.MAX_BUILD_USD == 20
     chars = sum(-(-len(data) * 4 // 3) for data, _mime in art.files.values())
-    assert chars + GM.RESERVE_CHARS < TWENTY_MILLION and chars > GM.REPOSITORY_MAX_CHARS - GM.RESERVE_CHARS       # and it does not fit the 8 million of this branch: it waits for #905's 20 million
+    assert chars + PICTURES_WORST + GM.RESERVE_CHARS < TWENTY_MILLION and chars > GM.REPOSITORY_MAX_CHARS - GM.RESERVE_CHARS       # and it does not fit the 8 million of this branch: it waits for #905's 20 million
     assert R.sentence(art) == ''
 
 
@@ -138,7 +141,7 @@ def test_ten_motions_fit_30_usd_and_20_million_characters(monkeypatch, google): 
     monkeypatch.setattr(R, 'FIGHT_SET', 10)
     studio = desk(google, cap=Decimal('30'))
     pictures(studio, 13)
-    art = fight(monkeypatch, studio)
+    art = fight(monkeypatch, studio, held_chars=PICTURES_WORST)
     assert levels(art) == [10] * 8 and len(art.live) == 5 and studio.provider.journal.spent_usd() == Decimal('24.2868')
 
 
@@ -362,3 +365,11 @@ def test_an_account_without_video_is_not_a_roster_build():
     assert B._fight(s) is None
     s.art_plan = GA.ArtPlan(None, lambda x: x, video='studio')
     assert B._fight(s) == {'hero_given': False}
+
+
+def test_today_with_8_million_characters_the_worst_case_is_two_motions_for_everybody(monkeypatch):
+    """What a fighting game gets before #905 brings the 20 million: fewer rounds, still the same for all."""
+    worst_cut(monkeypatch)
+    monkeypatch.setattr(GM, 'make_clip', FakeVideo())
+    art = fight(monkeypatch, 'studio', limit=GM.REPOSITORY_MAX_CHARS, held_chars=PICTURES_WORST)
+    assert levels(art) == [2] * 8, (levels(art), len(art.live), art.report['video'].get('room_chars'))
