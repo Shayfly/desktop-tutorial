@@ -5,7 +5,7 @@
  "reason": "owner's strike-fall sample choice: the lines that took the clip list, the picture prompt and the page were rewritten to carry a second mode (what=strike-fall); with what=sample (the default) the clips, prompts, cost and page are those of today (tests/test_google_video_strike_fall.py). Paid workflow, main only, hard cap 3 USD, run only by the owner.",
  "pr": "claude/game-video-owner-strike-sample-2",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-23",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 97de6bff (2026-12-23)."
 }
