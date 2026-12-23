@@ -1,0 +1,2 @@
+# ffmpeg for the game video step (omni_prod/game_motion.py): a static build with libx264. Kept out of requirements-production.txt: that file is also the Vercel bundle (pyproject.toml parity), and this is 170 MB unpacked.
+imageio-ffmpeg==0.6.0
