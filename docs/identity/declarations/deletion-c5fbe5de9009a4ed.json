@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "scripts/unittest_shard.py",
  "deleted_sha256": "808e74e1fb49c0391862aa13bf7c15dd13ceec6f337a233e5d852307ca425440",
- "reason": "follow-up of #845: the shard split is computed from the file list (no full discovery inside AcceptanceW's 570 s budget, which is unchanged). Main's three discovery-based tests (whole-suite union, file-per-shard, this-file-in-a-shard) are replaced: the union now goes through select() over the file list, real discovery of real modules (top-level and package) must land in the split, the file list must follow packages only, and a failed import in a shard's own discovery fails that shard. Main's NC1 and NC2 are adapted to the new select() line and restored as NC13 and NC14; the spec has 15 controls (main had 6). Nothing that main checked is left unchecked",
+ "reason": "follow-up of #845: the shard split is computed from the file list, not a full discovery inside AcceptanceW's 570 s budget (unchanged). Main's three discovery-based tests (whole-suite union, file-per-shard, this-file-in-a-shard) are replaced by: the union of select() over the file list; real discovery of real modules landing in the split; the file list following packages only; the real discover() call pinned to tests/ and the default pattern; and, in every CI shard, a failed import or a listed file that the shard's discovery did not import fails the shard. Main's NC1 and NC2 are adapted to the new select() line and restored as NC13 and NC14; the spec has 17 controls (main had 6)",
  "pr": "claude/validate-shards-cheap-union-v2",
  "author": "claude",
  "reviewer": "pending",
