@@ -71,7 +71,7 @@ MOTION_MIME = 'image/webp'           # a strip is a lossy WebP with a clean alph
 STRIP_WEBP_QUALITIES = (80, 70, 60, 50)
 PROGRESS_EVERY_S = 30                # a long step tells the build it is alive at least this often (the window is 900 s: BuildControl.progress)
 STRIP_SEARCH_METHOD = 4             # libwebp effort of the search for a size and a quality (0 fastest, 6 slowest): on the real clips method 4 takes 0.1 s a strip and method 6 4 to 9 s
-STRIP_SLOW_MARGIN = 1.06             # a searched strip at most this far over STRIP_MAX_BYTES is encoded at method 6 before it is refused: on 60 strips of 4 real clips method 6 was 1.2 to 3.1% smaller than method 4 (review of #905, N1)
+STRIP_SLOW_MARGIN = 1.06             # a searched strip at most this far over STRIP_MAX_BYTES is encoded at method 6 before it is refused: on 48 strips of 4 real clips method 6 was 1.2 to 3.1% smaller than method 4 (review of #905, N1)
 STRIP_SIDES = (256, 224, 192)        # the tallest side of a frame, tried in order until the strip fits STRIP_MAX_BYTES at one of the qualities above
 RESERVE_CHARS = 900_000              # the page, the server, the manifest, the tests and the report of a game: ESTIMATE (not measured on a real build), kept out of the video's room
 REPOSITORY_MAX_CHARS = 8_000_000     # repository_patch.apply_patch(max_total_chars=): a build that exceeds it dies after the money is spent (test: tests/test_game_motion.py)
