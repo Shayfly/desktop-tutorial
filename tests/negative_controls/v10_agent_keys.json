@@ -10,15 +10,16 @@
    "mutations": [
     {
      "file": "omni_prod/agent_catalog.py",
-     "old": "    'frontend_developer': ('frontend_agent',),\n",
-     "new": "    'frontend_developer': ('frontend_agentt',),\n"
+     "old": "    'frontend_developer': ('frontend_agent', 'coding_agent'),\n",
+     "new": "    'frontend_developer': ('frontend_agentt', 'coding_agent'),\n"
     }
    ],
    "targets": [
     "tests/test_v10_agent_keys.py"
    ],
    "expect_failed": [
-    "test_every_role_mapping_is_right"
+    "test_every_role_mapping_is_right",
+    "test_the_check_refuses_an_unexplained_agent_that_shares_code"
    ]
   },
   {
@@ -70,7 +71,8 @@
     "tests/test_v10_agent_keys.py"
    ],
    "expect_failed": [
-    "test_the_check_refuses_an_agent_that_shares_no_code"
+    "test_the_check_refuses_an_agent_that_shares_no_code",
+    "test_same_module_another_symbol_is_not_shared_code"
    ]
   },
   {
@@ -130,7 +132,7 @@
    "mutations": [
     {
      "file": "omni_prod/agent_os/skills.py",
-     "old": "('discovery_agent', 'system_test_orchestrator', ('web',)",
+     "old": "('discovery_agent', 'behavioral_acceptance_agent', ('web',)",
      "new": "('discovery_agent', 'requirements_traceability', ('web',)"
     }
    ],
@@ -197,6 +199,42 @@
    ],
    "expect_failed": [
     "test_an_effect_word_without_code_is_not_implemented"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "V10 step 2, review of #917 (S1): an agent that shares the binding's code is neither mapped nor explained",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "    'frontend_developer': ('frontend_agent', 'coding_agent'),\n",
+     "new": "    'frontend_developer': ('frontend_agent',),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_every_role_mapping_is_right",
+    "test_the_writer_of_the_codegen_task_is_mapped",
+    "test_the_check_refuses_an_unexplained_agent_that_shares_code"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "V10 step 2, review of #917 (N1): a skill verified by its own primary agent passes the auditor",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "        if r['primary_agent'] and r['primary_agent'] == r['verifier_agent']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_auditor_refuses_a_skill_verified_by_its_own_primary_agent"
    ]
   }
  ]

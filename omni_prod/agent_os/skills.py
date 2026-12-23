@@ -24,7 +24,7 @@ VQ = Evidence('integration', 'tests/test_visual_qa.py', 'real browser on fixture
 
 # category -> (primary agent, verifier agent, targets, cost model, data policy, providers)
 _CAT = {
-    'Discovery / Requirements': ('discovery_agent', 'system_test_orchestrator', ('web',), 'deterministic ($0)', 'user request + answers; no secrets', ()),
+    'Discovery / Requirements': ('discovery_agent', 'behavioral_acceptance_agent', ('web',), 'deterministic ($0)', 'user request + answers; no secrets', ()),
     'Planning': ('product_planner', 'executive_orchestrator', ('web',), 'deterministic ($0)', 'contract data only', ()),
     'Architecture': ('architecture_agent', 'code_review_agent', ('web',), 'one model call within the build budget', 'contract data only', ('gemini',)),
     'UX/UI': ('ux_ui_design_agent', 'qa_agent', ('web',), 'instructions inside generation calls', 'no user data', ('gemini',)),

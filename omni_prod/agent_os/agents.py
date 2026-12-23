@@ -38,11 +38,11 @@ _SPECS = [
     ('discovery_agent', 'Discovery Agent', 'management', 'professional discovery conversation',
      'asks only what is missing, records delegated choices and contradictions',
      ('intent_classification', 'ambiguity_detection', 'smart_question_generation', 'safe_default_selection'),
-     'system_test_orchestrator', ('omni_prod.discovery:start', 'omni_prod.discovery:answer'), (PAID,), {}),
+     'behavioral_acceptance_agent', ('omni_prod.discovery:start', 'omni_prod.discovery:answer'), (PAID,), {}),
     ('requirements_agent', 'Requirements Agent', 'management', 'turn the brief into binding requirements',
      'writes the requirements block and acceptance criteria the build is held to',
      ('requirement_extraction', 'functional_requirement_generation', 'acceptance_criteria_generation', 'scope_detection'),
-     'system_test_orchestrator', ('omni_prod.discovery:requirements_text', 'omni_prod.product_architect:ProductArchitect'),
+     'behavioral_acceptance_agent', ('omni_prod.discovery:requirements_text', 'omni_prod.product_architect:ProductArchitect'),
      (PAID, REHEARSAL_ACCEPT), {}),
     # Wave A (2026-10-11): the conversational intake and the Chief Architect
     # are their own agents with their own code; unit/integration evidence only
@@ -190,14 +190,18 @@ _SPECS = [
 ]
 
 # The verifier names that lived outside AGENTS until V10 step 2 (docs/design/agents-skills-single-source.md):
-# directive 2026-10-09 §8 named three roles of the older catalog as verifiers, and `audit.inflation_findings` accepted
-# them by a hard-coded set. Each is now an existing agent, so a verifier is an `agent_key` and nothing else; no agent
-# was added. Kept as the record of the mapping, read only by the tests:
-#   requirements_traceability -> system_test_orchestrator: it holds `requirement_traceability_test`;
-#   privacy_reviewer          -> compliance_ip_agent: the privacy and compliance agent of department D11;
-#   customer_success          -> sre_reliability_agent: support_agent's skill is `incident_creation`, and SRE
-#                                already verifies the incident path (infrastructure, observability, diagnostics).
-ABSORBED_VERIFIERS = {'requirements_traceability': 'system_test_orchestrator',
+# directive 2026-10-09 §8 named three roles of the older catalog as verifiers (agent_catalog.py keys
+# requirements_traceability_auditor, privacy_ip_steward, customer_success_handover), and `audit.inflation_findings`
+# accepted the short names by a hard-coded set. Each is now an existing agent, so a verifier is an `agent_key` and
+# nothing else; no agent was added. Kept as the record of the mapping, read only by the tests:
+#   requirements_traceability -> behavioral_acceptance_agent: it holds `requirement_traceability_test` and runs in
+#                                builds (agent_os/recorder.py writes its task);
+#   privacy_reviewer          -> compliance_ip_agent: it checks rights and commercial terms, NOT privacy. No agent
+#                                checks privacy today; the gap stays open in department D11 (departments.py, missing
+#                                role privacy_reviewer);
+#   customer_success          -> sre_reliability_agent: support_agent's one skill, `incident_creation`, is already
+#                                verified by it. (An empty verifier would mean the owner.)
+ABSORBED_VERIFIERS = {'requirements_traceability': 'behavioral_acceptance_agent',
                       'privacy_reviewer': 'compliance_ip_agent',
                       'customer_success': 'sre_reliability_agent'}
 

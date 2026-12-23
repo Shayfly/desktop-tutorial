@@ -209,8 +209,8 @@ _AGENT_KEYS: dict[str, tuple[str, ...]] = {
     'solution_architect': ('architecture_agent',),
     'project_orchestrator': ('executive_orchestrator',),
     'cost_controller': ('provider_router_agent',),
-    'frontend_developer': ('frontend_agent',),
-    'backend_developer': ('backend_agent', 'database_agent'),
+    'frontend_developer': ('frontend_agent', 'coding_agent'),
+    'backend_developer': ('backend_agent', 'database_agent', 'coding_agent'),
     'repository_maintainer': ('release_agent',),
     'qa_verifier': ('qa_agent', 'code_review_agent', 'browser_rehearsal_agent'),
     'security_reviewer': ('security_agent', 'release_agent'),
@@ -233,13 +233,34 @@ _NO_AGENT_REASON: dict[str, str] = {
 }
 # Built field by field, not with dataclasses.replace: scripts/resolve_evidence_runs.py counts a file that calls
 # replace and imports a module of evidence records as an evidence builder, and this file builds none.
+# Agents that share a code symbol with a bound role's binding but are not in its agent_keys, each with the reason
+# (the review of #917: every sharer is mapped or explained). coding_agent is mapped where it shares GeneratorAgent,
+# since it is the agent the recorder writes for the codegen task (agent_os/recorder.py MODEL_TASK_AGENT).
+_OTHER_SHARERS: dict[str, dict[str, str]] = {
+    'frontend_developer': {
+        'backend_agent': 'the backend side of the same GeneratorAgent call; mapped to backend_developer',
+        'database_agent': 'the data side of the same GeneratorAgent call; mapped to backend_developer',
+    },
+    'backend_developer': {
+        'frontend_agent': 'the interface side of the same GeneratorAgent call; mapped to frontend_developer',
+    },
+    'repair_agent': {
+        'coding_agent': 'also names RepairAgent, but the recorder writes repair rounds to repair_agent '
+                        '(agent_os/recorder.py MODEL_TASK_AGENT["repair"])',
+    },
+    'cost_controller': {
+        'cost_economics_agent': 'shares no symbol: it settles credits after the build (worker_tasks.resolve_m5_billing, '
+                                'recorder.py final tasks); cost_controller is the gateway and the QA budget before it',
+    },
+}
+
 CATALOG = tuple(AgentRole(r.key, r.family, r.name, r.responsibility, r.skills, r.acceptance, r.registry_key,
                           _AGENT_KEYS.get(r.key, ()), _NO_AGENT_REASON.get(r.key, '')) for r in CATALOG)
 
 BY_KEY = {role.key: role for role in CATALOG}
 
 
-def agent_key_findings(catalog=None, agent_keys=None, bound=None) -> list[str]:
+def agent_key_findings(catalog=None, agent_keys=None, bound=None, other_sharers=None) -> list[str]:
     """Why a role's `agent_keys` would be wrong; empty when right. Imports lazily: this module stays light."""
     if agent_keys is None:
         from .agent_os.agents import BY_KEY as agents
@@ -250,6 +271,10 @@ def agent_key_findings(catalog=None, agent_keys=None, bound=None) -> list[str]:
     out = []
     roles = {r.key for r in (CATALOG if catalog is None else catalog)}
     out += [f'{k}: mapped in agent_catalog but not a catalog role' for k in sorted((set(_AGENT_KEYS) | set(_NO_AGENT_REASON)) - roles)]
+
+    others = _OTHER_SHARERS if other_sharers is None else other_sharers
+    out += [f'{r}: reason for {k}, which is not an Agent OS agent' for r, ks in sorted(others.items())
+            for k in sorted(ks) if k not in agent_keys]
 
     def shares(role_impl, agent_impl):
         return any(a == b or a.startswith(b + '.') or b.startswith(a + '.') for a in agent_impl for b in role_impl)
@@ -264,5 +289,9 @@ def agent_key_findings(catalog=None, agent_keys=None, bound=None) -> list[str]:
             out.append(f'{r.key}: agent_keys and a reason for having none')
         if r.key in bound and not r.agent_keys and not r.agent_keys_reason.strip():
             out.append(f'{r.key}: bound in runtime_bindings with agent_keys=() and no reason')
+        if r.key in bound and r.agent_keys:
+            out += [f'{r.key}: agent {k} shares a code symbol with the binding but is not mapped and has no reason'
+                    for k, impl in sorted(agent_keys.items()) if k not in r.agent_keys and shares(bound[r.key], impl)
+                    and not others.get(r.key, {}).get(k, '').strip()]
     return out
 assert len(BY_KEY) == len(CATALOG), 'duplicate agent role key'

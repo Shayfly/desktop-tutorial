@@ -12,8 +12,8 @@ Skills: 427 — NOT_IMPLEMENTED 264, IMPLEMENTED 97, UNIT_TESTED 32, INTEGRATION
 | Agent | Category | Status | Verifier | Why / evidence | Gap |
 |---|---|---|---|---|---|
 | Executive Orchestrator (`executive_orchestrator`) | management | **IMPLEMENTED** | quality_gate_agent | real-server evidence is stale; code changed since: omni_prod/agent_os/runtime.py, omni_prod/autonomous_core.py, omni_prod/worker_tasks.py |  |
-| Discovery Agent (`discovery_agent`) | management | **IMPLEMENTED** | system_test_orchestrator | real-server evidence is stale; code changed since: omni_prod/discovery.py |  |
-| Requirements Agent (`requirements_agent`) | management | **IMPLEMENTED** | system_test_orchestrator | real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py |  |
+| Discovery Agent (`discovery_agent`) | management | **IMPLEMENTED** | behavioral_acceptance_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py |  |
+| Requirements Agent (`requirements_agent`) | management | **IMPLEMENTED** | behavioral_acceptance_agent | real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py |  |
 | Intake Agent (`intake_agent`) | management | **UNIT_TESTED** | requirements_agent | unit tests only — tests/test_conversation_os.py |  |
 | Chief Architect (`chief_architect`) | software | **UNIT_TESTED** | quality_gate_agent | unit tests only — tests/test_conversation_os.py |  |
 | Product Planner (`product_planner`) | management | **IMPLEMENTED** | cost_economics_agent | real-server evidence is stale; code changed since: omni_prod/build_cost_plan.py, omni_prod/creator_plan.py |  |

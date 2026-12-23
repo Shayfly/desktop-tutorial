@@ -143,6 +143,8 @@ def inflation_findings(result: dict) -> list[str]:
         for field in ('primary_agent', 'verifier_agent'):
             if r[field] and r[field] not in keys:
                 out.append(f"{r['skill_key']}: unknown {field} {r[field]}")
+        if r['primary_agent'] and r['primary_agent'] == r['verifier_agent']:
+            out.append(f"{r['skill_key']}: verified by its own primary agent {r['primary_agent']}")
     return out
 
 

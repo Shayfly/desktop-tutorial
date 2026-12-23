@@ -50,6 +50,25 @@ class AgentKeys(unittest.TestCase):
         bad = replace(C.BY_KEY['frontend_developer'], agent_keys_reason='none fits')
         self.assertIn('frontend_developer: agent_keys and a reason for having none', C.agent_key_findings(catalog=(bad,)))
 
+    def test_the_check_refuses_an_unexplained_agent_that_shares_code(self):
+        bad = replace(C.BY_KEY['frontend_developer'], agent_keys=('frontend_agent',))   # coding_agent dropped
+        self.assertIn('frontend_developer: agent coding_agent shares a code symbol with the binding but is not mapped '
+                      'and has no reason', C.agent_key_findings(catalog=(bad,)))
+        self.assertEqual([f for f in C.agent_key_findings() if f.startswith('frontend_developer:')], [])
+
+    def test_the_writer_of_the_codegen_task_is_mapped(self):
+        # the review of #917 (S1): the recorder writes codegen to coding_agent, which shares GeneratorAgent
+        from omni_prod.agent_os.recorder import MODEL_TASK_AGENT
+        self.assertEqual(MODEL_TASK_AGENT['codegen'][0], 'coding_agent')
+        for role in ('frontend_developer', 'backend_developer'):
+            self.assertIn('coding_agent', C.BY_KEY[role].agent_keys, role)
+
+    def test_same_module_another_symbol_is_not_shared_code(self):
+        # the review of #917 (N2): a module in common is not a symbol in common
+        bad = replace(C.BY_KEY['frontend_developer'], agent_keys=('architecture_agent',))  # ArchitectAgent vs GeneratorAgent
+        self.assertIn('frontend_developer: agent architecture_agent shares no code symbol with the binding',
+                      C.agent_key_findings(catalog=(bad,)))
+
     def test_no_agent_was_added(self):
         self.assertEqual(len(A.AGENTS), 54)
         self.assertEqual(len(C.CATALOG), 61)
@@ -76,7 +95,7 @@ class OneVerifierNamespace(unittest.TestCase):
         moved = [s for s in SKILLS if s.category in ('Discovery / Requirements', 'Analytics')]
         self.assertEqual(len(moved), 25)
         for s in moved:
-            self.assertIn(s.verifier_agent, ('system_test_orchestrator', 'compliance_ip_agent'), s.skill_key)
+            self.assertIn(s.verifier_agent, ('behavioral_acceptance_agent', 'compliance_ip_agent'), s.skill_key)
 
     def test_the_auditor_refuses_a_verifier_outside_the_agents(self):
         self.assertEqual(AU.inflation_findings(RESULT), [])
@@ -87,6 +106,16 @@ class OneVerifierNamespace(unittest.TestCase):
             skill = dict(RESULT['skills'][0], verifier_agent=old)
             found = AU.inflation_findings({'agents': RESULT['agents'], 'skills': [skill]})
             self.assertIn(f"{skill['skill_key']}: unknown verifier_agent {old}", found)
+            skill = dict(RESULT['skills'][0], primary_agent=old)                 # the review of #917 (N3)
+            found = AU.inflation_findings({'agents': RESULT['agents'], 'skills': [skill]})
+            self.assertIn(f"{skill['skill_key']}: unknown primary_agent {old}", found)
+
+    def test_the_auditor_refuses_a_skill_verified_by_its_own_primary_agent(self):
+        # law 7, the review of #917 (N1)
+        skill = dict(RESULT['skills'][0])
+        skill['verifier_agent'] = skill['primary_agent']
+        found = AU.inflation_findings({'agents': RESULT['agents'], 'skills': [skill]})
+        self.assertIn(f"{skill['skill_key']}: verified by its own primary agent {skill['primary_agent']}", found)
 
 
 class SkillPermissionReport(unittest.TestCase):
