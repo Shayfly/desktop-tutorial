@@ -433,6 +433,44 @@ def test_a_whole_brief_of_a_thousand_characters_is_not_cut():
     assert 900 < len(told) and GA_ENGLISH('משחק', translate=lambda text: told) == told.strip()
 
 
+def _answers(*said):
+    left = list(said)
+    asked = []
+
+    def translate(text):
+        asked.append(text)
+        return left.pop(0)
+    return translate, asked
+
+
+def test_a_hebrew_word_in_the_answer_is_asked_again_and_then_taken_out():
+    """Nachman's brief names a falafel with no quotes: one word the model kept in Hebrew stopped the whole game."""
+    good = 'A street fighting game at night with a falafel to pick up.'
+    translate, asked = _answers('A street fighting game with a פלאפל to pick up.', good)
+    assert GA_ENGLISH('משחק מכות', translate=translate) == good and len(asked) == 2
+    translate, asked = _answers('A street fighting game with a פלאפל to pick up.', 'A night street game with a פלאפל to pick up.')
+    assert GA_ENGLISH('משחק מכות', translate=translate) == 'A night street game with a to pick up.' and len(asked) == 2
+
+
+def test_an_answer_that_describes_nothing_still_stops_and_a_model_that_failed_is_not_asked_again():
+    from omni_prod.image_prompt import ImagePromptError
+    for said in ('משחק מכות ברחוב', ''):
+        translate, asked = _answers(said, said)
+        with pytest.raises(ImagePromptError):
+            GA_ENGLISH('משחק מכות', translate=translate)
+        assert len(asked) == 2
+    calls = []
+
+    def down(text):
+        calls.append(text)
+        exc = ImagePromptError('the image prompt could not be translated: ModelProviderError')
+        exc.translation_failed = True
+        raise exc
+    with pytest.raises(ImagePromptError, match='could not be translated'):
+        GA_ENGLISH('משחק מכות', translate=down)
+    assert len(calls) == 1
+
+
 def GA_ENGLISH(description, *, translate):
     from omni_prod.game_studio_art import game_english
     return game_english(description, translate=translate)

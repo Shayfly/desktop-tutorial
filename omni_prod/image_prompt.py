@@ -193,6 +193,14 @@ def validate_english(text: str, *, limit: int = MAX_CHARS) -> str:
     return line
 
 
+def without_foreign_words(text: str) -> str:
+    """`text` less every word that holds a Hebrew or Arabic letter; an answer with too little English left describes no picture and is refused."""
+    kept = ' '.join(word for word in (text or '').split() if not _NON_LATIN.search(word))
+    if len(_LATIN_WORD.findall(kept)) < MIN_ENGLISH_WORDS:
+        raise ImagePromptError(f'with the words that are not English taken out, fewer than {MIN_ENGLISH_WORDS} English words describe the picture')
+    return kept
+
+
 def shortened(text: str, limit: int = MAX_CHARS) -> str:
     """`text` as one line of at most `limit` characters, cut where a sentence ends, else at a comma, else at a word; the cut keeps at least
     half of the room, so one early full stop does not leave a prompt of three words."""
