@@ -708,7 +708,7 @@ class FencesAndTheSameBudget(unittest.TestCase):
 
 
 class PlanGraphCarries(unittest.TestCase):
-    """The plan-governed recorder (OMNI_PLAN_DRIVEN=1): a build that continues after round 1 is admitted for repair
+    """The plan-governed recorder (OMNI_PLAN_DRIVEN=owner): a build that continues after round 1 is admitted for repair
     round 2 and never for the architect again."""
 
     @classmethod
@@ -724,19 +724,20 @@ class PlanGraphCarries(unittest.TestCase):
     def test_the_plan_admits_the_next_repair_round_and_not_the_architect(self):
         from omni_prod.agent_os.recorder import PlanViolation, recorder_for
         from omni_prod.agent_os.runtime import AgentRuntime
-        from tests.test_plan_driven_execution import plan_graph
+        from tests.test_plan_driven_execution import BOUND, binding as approved, write_code
         bid = f'bld_{uuid.uuid4().hex}'
-        binding = {'graph': plan_graph(), 'plan_id': 'pln_crash'}
+        binding = approved()
         lost = recorder_for(self.db.pool, bid, binding, enforce=True)
+        lost.reservation = BOUND
         lost.start(from_brief=True)
-        for step in ('architecture', 'codegen'):
-            lost.on_model(step)
+        write_code(lost)
         lost.on_check_start()
         lost.on_check(False, 'round 0 failed')
         lost.on_model('repair')
         lost.on_check_start()
         lost.on_check(False, 'round 1 failed')                    # the checkpoint 'round 1' is written here
         rec = recorder_for(self.db.pool, bid, binding, enforce=True)
+        rec.reservation = BOUND
         rec.start(from_brief=True, resume={'checkpoint': 'round 1', 'stage': 'round', 'round': 1, 'written_at': None,
                                            'report_passed': False})
         rt = AgentRuntime(self.db.pool)

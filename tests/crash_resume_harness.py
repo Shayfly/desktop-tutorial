@@ -200,18 +200,20 @@ class ProductChecks:
                                f'version {version}', 1)
 
 
-def create_build(pool, *, prompt: str = PROMPT, resume_from: dict | None = None) -> str:
-    """One build as the API admits it: account, plan, reservation, request and QUEUED job (with its quote)."""
+def create_build(pool, *, prompt: str = PROMPT, account: str | None = None, execution_plan: dict | None = None,
+                 resume_from: dict | None = None) -> str:
+    """One build as the API admits it: account, plan, reservation, request and QUEUED job (with its quote, and the approved
+    execution plan when given)."""
     from omni_prod.job_repository import PostgresBuildRepository
     from omni_prod.subscription_store import PostgresSubscriptionService
     case = uuid.uuid4().hex[:12]
-    build_id, account, project = f'bld_crash_{case}', f'usr_crash_{case}', f'prj_crash_{case}'
+    build_id, account, project = f'bld_crash_{case}', account or f'usr_crash_{case}', f'prj_crash_{case}'
     subs, jobs = PostgresSubscriptionService(pool=pool), PostgresBuildRepository(pool)
     with pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
         cur.execute("INSERT INTO creator_accounts(id, email, password_hash, salt_b64, created_at) "
-                    "VALUES (%s, %s, 'fixture', 'eA==', now())", (account, account + '@example.invalid'))
+                    "VALUES (%s, %s, 'fixture', 'eA==', now()) ON CONFLICT DO NOTHING", (account, account + '@example.invalid'))
         cur.execute("INSERT INTO creator_subscriptions(user_id, plan_code, cycle, credits_used, provider_spend_usd) "
-                    "VALUES (%s, 'pro', to_char(now(), 'YYYY-MM'), 0, 0)", (account,))
+                    "VALUES (%s, 'pro', to_char(now(), 'YYYY-MM'), 0, 0) ON CONFLICT DO NOTHING", (account,))
         decision = subs.reserve(cur, build_id=build_id, user_id=account, project_id=project, cost_class='standard',
                                 credits=10, estimated_provider_cost_usd=LLM_BUDGET)
         if not decision.allowed:
@@ -221,6 +223,7 @@ def create_build(pool, *, prompt: str = PROMPT, resume_from: dict | None = None)
                             public_project_id=f'prj_pub_{case}')
         jobs.create_with_cursor(cur, build_id=build_id, project_id=project, version_id='pending',
                                 evidence_json={'economics_quote': {'components': {'llm_maximum_usd': str(LLM_BUDGET)}},
+                                               **({'execution_plan': execution_plan} if execution_plan else {}),
                                                **({'resume_from': resume_from} if resume_from else {})},
                                 estimated_provider_cost_usd=LLM_BUDGET)
     return build_id
@@ -251,7 +254,7 @@ def worker(args) -> int:
     from omni_prod.job_repository import PostgresBuildRepository, StaleWorker
     from omni_prod.subscription_store import PostgresSubscriptionService
     from omni_prod.v28_platform import V28Platform
-    from omni_prod.worker_tasks import _persist_build_attempts, _run_live_build_job
+    from omni_prod.worker_tasks import _persist_build_attempts, _run_live_build_job, plan_recorder_arguments
     from omni_prod.workspace import PostgresProjectWorkspace
     pool = DatabasePool(args.database_url, min_size=1, max_size=4).open()
     gateway = scripted_gateway(args.model_url)
@@ -265,7 +268,7 @@ def worker(args) -> int:
     jobs = PostgresBuildRepository(pool)
     platform = V28Platform(token_secret='crash-resume-harness-' + 'x' * 32,
                            subscription_service=PostgresSubscriptionService(pool=pool))
-    recorder = recorder_for(pool, args.build_id, None)
+    recorder = recorder_for(pool, args.build_id, **plan_recorder_arguments(pool, jobs, args.build_id))
     outcome, stale = None, False
     try:
         outcome = _run_live_build_job(
@@ -274,7 +277,7 @@ def worker(args) -> int:
             components_factory=lambda: (engine, gateway),
             quality_fn=lambda **kw: _passing(score=100, minimum_score=80, blockers=()),
             security_fn=lambda repo: _passing(findings=()),
-            agent_recorder=recorder, attempt_pool=pool)
+            agent_recorder=recorder, attempt_pool=pool, capability_stage=getattr(args, 'capability_stage', None))
     except StaleWorker as exc:                                  # as execute_live_build_job: stop, nothing else
         stale = True
         print(f'STALE_WORKER_STOPPED {exc}', flush=True)

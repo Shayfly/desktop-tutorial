@@ -19,7 +19,8 @@ content and checked by sha256 when it is read back:
   build-checkpoints/<build>/state-<round>-<sha16>.json    the repair loop's state and the verification history
 
 The record (version 1):
-  stage            'spec' | 'round' | 'finished'  (autonomous_core.RESUME_STAGES)
+  stage            'spec' | 'code' | 'round' | 'finished'  (autonomous_core.RESUME_STAGES); 'code' names a snapshot and
+                   no state, and is written only when a plan drives the build
   round            repair rounds covered (0 = round 0); None for 'spec'
   spec             {key, sha256 of the bytes, fingerprint of the spec}
   snapshot, state  {key, sha256, ...} for 'round' and 'finished'
@@ -102,7 +103,7 @@ def prompt_sha256(prompt: str) -> str:
 def label(record: dict) -> str:
     """How a checkpoint is named in the evidence: 'spec', 'round 2', 'finished after round 3'."""
     stage, rounds = record.get('stage'), record.get('round')
-    return 'spec' if stage == 'spec' else (f'round {rounds}' if stage == 'round' else f'finished after round {rounds}')
+    return stage if stage in ('spec', 'code') else (f'round {rounds}' if stage == 'round' else f'finished after round {rounds}')
 
 
 def usable(record) -> tuple[bool, str]:
@@ -124,7 +125,11 @@ def usable(record) -> tuple[bool, str]:
     if not (spec.get('key') and _HEX64.match(str(spec.get('sha256', ''))) and
             _HEX64.match(str(spec.get('fingerprint', '')))):
         return False, 'the checkpoint names no stored spec with its sha256'
-    if stage != 'spec':
+    if stage == 'code':
+        snap = record.get('snapshot') if isinstance(record.get('snapshot'), dict) else {}
+        if not snap.get('key') or not all(_HEX64.match(str(snap.get(f, ''))) for f in ('sha256', 'zip_sha256')):
+            return False, 'the checkpoint names no stored snapshot with its sha256'
+    elif stage != 'spec':
         rounds = record.get('round')
         if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 0:
             return False, f'the checkpoint names no round ({rounds!r})'
@@ -545,7 +550,9 @@ class CheckpointWriter:
             record['image_match'] = json.loads(dumps_evidence(verdicts))
             record['image_questions'] = [dict(q) for q in getattr(getattr(self.engine, 'core', self.engine),
                                                                   'image_questions', None) or ()]
-        if stage != 'spec':
+        if stage == 'code':
+            record.update(snapshot=self._snapshot_ref(payload['repository']), draft=bool(payload.get('draft')))
+        elif stage != 'spec':
             from .workspace import _checksum
             versions = [_checksum(r) for r in (payload['repository'], payload.get('best_repository')) if r is not None]
             state = {'loop': loop, 'executors': capture_executors(self.engine),
@@ -662,7 +669,6 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
         raise CheckpointUnusable('the stored spec is not the spec the checkpoint fingerprinted')
     if record['stage'] == 'spec':
         return Loaded(ResumePoint('spec', spec), record, {}, [])
-    state_ref = record['state']
 
     def repository(snap: dict, what: str) -> dict:
         archive = _read(store, snap['key'], snap['zip_sha256'], what)
@@ -675,6 +681,9 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
                                      f"recorded {snap['sha256']}")
         return repo
     repo = repository(record['snapshot'], 'repository archive')
+    if record['stage'] == 'code':
+        return Loaded(ResumePoint('code', spec, 0, repo, draft=record.get('draft') is True), record, {}, [])
+    state_ref = record['state']
     best = repository(record['best_snapshot'], 'best version archive') if record.get('best_snapshot') else None
     try:
         state = json.loads(_read(store, state_ref['key'], state_ref['sha256'], 'loop state').decode('utf-8'))

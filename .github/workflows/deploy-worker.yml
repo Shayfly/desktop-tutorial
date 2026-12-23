@@ -208,6 +208,13 @@ jobs:
         working-directory: infra/worker-host
         run: docker compose run --rm --no-deps -T worker python -m omni_prod.stage_catalog_check
 
+      # 2026-12-23: an unknown OMNI_PLAN_DRIVEN in the worker secret (the old '1' too) would end every build, customers' as well.
+      # New image + new .env, before the drain, so the old workers keep serving. Reads the flag only.
+      - name: Refuse an unknown value of OMNI_PLAN_DRIVEN
+        id: plan_flag
+        working-directory: infra/worker-host
+        run: docker compose run --rm --no-deps -T worker python -m omni_prod.plan_flag_check
+
       # Directive 2026-10-09 §18: never replace a worker in the middle of a build
       # or change. `docker stop` sends SIGTERM; an RQ worker then makes a warm
       # shutdown -- it takes no new job and finishes the one it is running. We
