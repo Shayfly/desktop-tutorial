@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "6a69dab41d0efb4e7802a14846b998d5ea9416fa7c0f6cfb7905a95d75e8ba5f",
+ "reason": "two lines rewritten: a motion entry may carry clip, checked by _clip_ok",
+ "pr": "game-video-playback",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-24: asked whether Claude Code may sign these four declarations of #954 in his name, he answered 'מאשר'. No independent reviewer of the last fix."
+}
