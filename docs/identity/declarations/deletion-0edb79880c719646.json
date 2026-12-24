@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/prompt.py",
+ "deleted_sha256": "0a05b2967da55fab6e5c0053469500a052ae0a2bdced2062d14482f30809aaf4",
+ "reason": "The screen paragraph is replaced: games are built for landscape only (owner 2026-12-24), so the portrait world sizes are no longer told to the model.",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
