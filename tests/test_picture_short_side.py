@@ -4,8 +4,6 @@ import io
 import random
 
 import pytest
-
-pytest.importorskip('PIL')
 from PIL import Image
 
 from omni_prod import site_art as SA
