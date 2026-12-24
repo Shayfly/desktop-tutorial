@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "d23a5e62a2be1b93e3bfa3afcea9e44b17ffc12fb0b095529a6c2d4dda133991",
+ "reason": "Lines replaced: run loops in place, get-up starts from the ground, motions and their order come from game_moves, the model note carries characters and role moves, and a rate-limited clip is left open instead of failed.",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

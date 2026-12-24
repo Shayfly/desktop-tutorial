@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "44a0a4dbef9096fbda33fd8ab1badf1a9edf7c119879e7faede6c264cce4a598",
+ "reason": "Lines replaced: the note to the model also names the new motions and role moves; customer_lines now also receives the game code; the video step's limits also carry the live log; the game_lines import names the outcome functions.",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
