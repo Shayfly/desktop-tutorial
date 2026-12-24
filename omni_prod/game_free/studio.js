@@ -418,7 +418,7 @@
     function rosterReady(role) { var by = motionImgs[role] || {}; return Object.keys(by).every(function (m) { var im = by[m].im; return !!im && im.complete; }); }      // complete, also when a file is broken: a fight never waits for a file that will not come
     g.roster = function (list, o) {
       if (!ROSTER || !ROSTER_KIT) fail('g.roster: this game has no roster of fighters');
-      rosterNow = ROSTER_KIT.make(g, { still: function () { if (PHONE) { g.cam.x = g.cam.y = 0; g.cam.zoom = 1; camLead = 0; camDir = 0; camLast = null; } },      // its screens stand where the screen is, not where the last fight scrolled to
+      rosterNow = ROSTER_KIT.make(g, { still: function () { punch = null; if (PHONE) { g.cam.x = g.cam.y = 0; g.cam.zoom = 1; camLead = 0; camDir = 0; camLast = null; } },      // its screens stand where the screen is, not where the last fight scrolled to
         all: ART.roster, gone: ART.roster_gone || [], fail: fail, want: wantMotions, ready: rosterReady, frozen: function () { return frozen; }, stages: stageImgs.length,
         picture: function (role) { return g.sprite(role) || (role === 'hero' ? g.hero() : null); },
         quiet: function (fn) { var was = codeDrawing; codeDrawing = false; kitText += 1; try { fn(); } finally { kitText -= 1; codeDrawing = was; } } }, list, o);
@@ -952,12 +952,19 @@
       drawnNow = findDrawnControls();
     }
     var last = performance.now(), acc = 0, frozen = false;
+    // An error in a step or a picture goes on to window.onerror (the probe's page_error) and does not end the game: the canvas is cleaned and the loop goes on, twice a second after ten in a row.
+    var broken = 0;
     function frame(now) {
+      var whole = false;
+      try { oneFrame(now); whole = true; broken = 0; } finally {
+        if (!whole) { broken += 1; passive = false; codeDrawing = false; kitText = 0; canvas.width = canvas.width; }
+        if (broken < 10) requestAnimationFrame(frame); else setTimeout(function () { requestAnimationFrame(frame); }, 500); } }
+    function oneFrame(now) {
       if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
       acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
       if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
       while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
-      g.frames += 1; passive = frozen; try { render(); } finally { passive = false; } requestAnimationFrame(frame);
+      g.frames += 1; passive = frozen; try { render(); } finally { passive = false; }
     }
 
     // ---- what the probe may read and drive (read-only state, a deterministic stepper)

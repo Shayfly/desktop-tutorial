@@ -1912,6 +1912,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # product that passed every gate; a revision replaces the result only when it passes every gate again
         resumed_stage = None if resume is None else ('round' if resume.fresh_rounds else resume.stage)
         result = site_content.review_crew(engine, result, resumed_stage=resumed_stage)
+        # the size of a free game's hero on a phone goes back once (game_free/size_return.py, OMNI_GAME_PHONE_PLAY); the same object back when it is not installed
+        from .game_free.size_return import evidence as size_return_evidence, run as run_size_return
+        result = run_size_return(engine, result, resumed_stage=resumed_stage, recovered=bool(claim) and bool(claim.get('epoch')))
         # the free game's picture reviewer (game_free/picture_returns.py, OMNI_GAME_PLAYTEST_RETURNS): the same object back when it is not installed
         from .game_free.picture_returns import evidence as picture_returns_evidence, run as run_picture_returns
         result = run_picture_returns(engine, result, resumed_stage=resumed_stage,
@@ -2108,6 +2111,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'consistency_gate': consistency_evidence(engine),
             'preview_smoke': preview_smoke_evidence(engine),
             'visual_qa': visual_evidence(engine),
+            **size_return_evidence(engine),                # 'game_size_return', only on a build with phone play
             **picture_returns_evidence(engine),            # 'game_picture_returns', only on a build that has the stage
             **paid_videos_evidence(engine),                # 'game_paid_videos', only on a continued build that delivers a finished game with video
             'site_route': site_content.report(engine),     # the content route: decided, why, and what it did

@@ -1,4 +1,4 @@
-"""Phone play (OMNI_GAME_PHONE_PLAY, the owner 2026-12-23): the flag, what the page and the model's input carry with it, and the size of the hero that goes back at most twice.
+"""Phone play (OMNI_GAME_PHONE_PLAY, the owner 2026-12-23): the flag, what the page and the model's input carry with it, and the size of the hero: a warning, sent back once after the game passed.
 What a phone shows is in tests/test_game_phone_play_browser.py. Mutations: tests/negative_controls/game_phone_play.json."""
 from __future__ import annotations
 
@@ -7,11 +7,13 @@ import os
 import unittest
 from unittest import mock
 
-from omni_prod.autonomous_core import ResumePoint
+from omni_prod import game_lines as L
 from omni_prod.game_free import assemble as A
 from omni_prod.game_free import builder as B
 from omni_prod.game_free import probe as P
+from omni_prod.game_free import size_return as Z
 from omni_prod.game_free.flag import phone_play_enabled, phone_play_mode
+from omni_prod.model_gateway import ModelGatewayError
 
 CODE = ("Studio.game({ title: 't', lang: 'en', texts: { start: 's', win: 'w', lose: 'l' }, controls: { move: 'lr' }, init(g) { g.state.p = { x: 1, y: 1 }; g.track(g.state.p); }, "
         "update(g, dt, input) {}, draw(g, c) {} });")
@@ -90,93 +92,101 @@ def finding(kind, where='phone_sideways'):
 
 
 class TheSizeOfTheHero(unittest.TestCase):
-    def reports(self, kinds, times):
-        executor = B.FreeProbeExecutor(None, None)
-        executor.state = state()
-        out = []
-        for i in range(times):
-            executor.core = mock.Mock(_taxonomy_rounds=[(n, []) for n in range(i)])          # as the engine keeps the rounds it checked
-            out.append(executor._report({'ok': False, 'findings': [finding(k) for k in kinds], 'measures': {'phone_sideways': {}}}))
-        return executor, out
+    """The size alone never refuses a version (review of #942, S1 and S2): the game that passed is in hand before the developer is asked, once, to change it."""
 
-    def test_it_goes_back_once_and_then_the_game_is_delivered_with_a_warning(self):
-        executor, out = self.reports(['hero_too_small'], 3)
-        self.assertEqual([r.passed for r in out], [False, True, True])
-        self.assertIn('hero_too_small', executor.last_probe['measures']['phone_sideways']['layout_warnings'][0])
-
-    def test_a_dead_direction_is_refused_every_time(self):
-        _, out = self.reports(['direction_dead', 'hero_too_small'], 5)
-        self.assertEqual([r.passed for r in out], [False] * 5)
-        self.assertEqual(len(out[-1].failures), 1, 'the size is a warning by then, the dead direction is not')
-
-    def test_it_never_uses_the_last_rounds_of_a_build(self):
-        for rounds, want in ((1, 'ready'), (2, 'ready'), (6, 'ready')):
-            with self.subTest(rounds=rounds), environ('owner'):
-                seen = iter([['page_error'], ['controls_dead']][:rounds] + [['hero_too_small']] * 3)      # the size is first seen on the last play of the build
-
-                def probe(page, **k):
-                    kinds = next(seen)
-                    return {'ok': not kinds, 'findings': [finding(x) for x in kinds], 'measures': {'phone_sideways': {}}}
-                gateway = Gateway()
-                gateway.complete_json = lambda **k: {'title': 'Game', 'lang': 'en', 'design_notes': 'n', 'code': CODE.replace('x: 1', f'x: {next(numbers)}')}
-                numbers = iter(range(2, 99))
-                if rounds == 6:
-                    seen = iter([['page_error'], ['controls_dead'], ['blank_canvas'], ['page_error', 'blank_canvas'], ['hero_too_small'], ['hero_too_small']])
-                result = B.free_game_engine(gateway, build_id='b1', owner=True, probe=probe, max_repair_rounds=rounds).build('a platformer game')
-                self.assertEqual(result.status, want, result.stop_reason)
-
-    def built(self, rounds, plays, refused=0, resume=None, hook=None):
-        numbers, plays, bad = iter(range(50 if resume else 2, 99)), iter(plays), iter(range(refused))
+    def build(self, plays, *, answers=None, left=5000, over=False, rounds=3, recovered=False):
+        """A build on the real engine and the worker's call after it. plays: the kinds the probe finds in each play; answers: what the developer's repairs do ('same', 'none', 'refused' or a new code)."""
+        plays, answers, numbers, self.asked = iter(plays), iter(answers or ()), iter(range(2, 99)), []
 
         def probe(page, **k):
             kinds = next(plays)
             return {'ok': not kinds, 'findings': [finding(x) for x in kinds], 'measures': {'phone_sideways': {}}}
 
-        def answer(**k):
-            code = CODE.replace('x: 1', f'x: {next(numbers)}')
-            if started and next(bad, None) is not None:
-                code = code.replace('update(g', 'bad(g) { return eval("1"); }, update(g')
-            started.append(1)
-            return {'title': 'Game', 'lang': 'en', 'design_notes': 'n', 'code': code}
-        started, gateway = [], Gateway()
+        def answer(*, system, user, max_tokens):
+            self.asked.append(json.loads(user))
+            how = next(answers, 'new') if len(self.asked) > 1 else 'new'
+            if how == 'none':
+                raise ModelGatewayError('all model routes failed')
+            code = CODE if how == 'same' or len(self.asked) == 1 else CODE.replace('x: 1', f'x: {next(numbers)}')
+            return {'title': 'Game', 'lang': 'en', 'design_notes': 'n', 'code': code.replace('update(g', 'bad(g) { return eval("1"); }, update(g') if how == 'refused' else code}
+        gateway = Gateway()
         gateway.complete_json = answer
-        engine = B.free_game_engine(gateway, build_id='b1', owner=True, probe=probe, max_repair_rounds=rounds)
-        engine.checkpoint_hook = hook
-        return engine.build('a platformer game', **({'resume': resume} if resume else {}))
-
-    def test_a_round_whose_answer_was_refused_counts_and_so_does_a_build_that_continues(self):
         with environ('owner'):
-            result = self.built(3, [['page_error'], ['hero_too_small'], ['hero_too_small']], refused=4)          # two rounds of two refused answers each: the size is seen on the last one
-            self.assertEqual(result.status, 'ready', result.stop_reason)
-            self.assertEqual(result.repair_rounds, 3)
-            saved = []
-            self.built(6, [['page_error'], ['controls_dead'], ['blank_canvas'], ['page_error', 'blank_canvas'], ['input_ignored'], ['save_not_restored'], []], hook=lambda stage, p: saved.append(p) if stage == 'round' else None)
-            p = [p for p in saved if p['loop']['rounds'] == 5][-1]
-            again = ResumePoint(stage='round', spec=p['spec'], round=5, repository=p['repository'], loop=p['loop'], best_repository=p.get('best_repository'))
-            self.assertEqual(self.built(6, [['hero_too_small']] * 3, resume=again).status, 'ready')
+            engine = B.free_game_engine(gateway, build_id='b1', owner=True, probe=probe, max_repair_rounds=rounds)
+            engine.time_left, engine.out_of_time = (lambda: left), (lambda: over)
+            result = Z.run(engine, engine.build('a platformer game'), recovered=recovered)
+        self.engine, self.record = engine, Z.evidence(engine)['game_size_return']
+        return result
 
-    def test_another_worker_knows_that_the_size_was_already_returned(self):
-        def fresh(rounds):          # an executor of a new worker, with the rounds the engine put back
-            executor = B.FreeProbeExecutor(None, None)
-            executor.state, executor.tries_allowed = state(), 7
-            executor.core = mock.Mock(_taxonomy_rounds=rounds)
-            return executor._report({'ok': False, 'findings': [finding('hero_too_small')], 'measures': {'phone_sideways': {}}})
-        first = fresh([])
-        self.assertFalse(first.passed)
-        self.assertTrue(fresh([(0, list(first.failures)), (1, [])]).passed)
-        self.assertFalse(fresh([(0, [mock.Mock(acceptance_id=first.failures[0].acceptance_id, message='page_error (phone): m')])]).passed)
+    def kept(self, result):
+        """The first version is delivered, with its warning, whatever the repair did."""
+        self.assertEqual((result.status, result.report.passed), ('ready', True), result.stop_reason)
+        self.assertIn('x: 1,', result.repository[B.CODE_FILE])
+        self.assertIn('x: 1,', self.engine.game_state.code)
+        self.assertIn('hero_too_small', self.engine.executor.last_probe['measures']['phone_sideways']['layout_warnings'][0])
 
-    def test_the_paid_clips_are_not_refused_for_the_size_alone(self):
+    def test_the_size_goes_back_once_and_the_better_version_is_delivered(self):
+        result = self.build([['hero_too_small'], []])
+        self.assertEqual((result.status, self.record['status'], len(self.asked), result.repair_rounds), ('ready', 'repaired', 2, 1))
+        self.assertIn('hero_too_small', self.asked[1]['findings'][0]['message'])
+        self.assertIn('x: 2,', result.repository[B.CODE_FILE])
+        self.kept(self.build([['hero_too_small'], ['hero_too_small']]))
+        self.assertEqual((self.record['status'], len(self.asked)), ('revision_rejected', 2), 'once and not again')
+
+    def test_the_time_for_repairs_is_over(self):
+        for k in ({'over': True}, {'left': 1000}, {'left': None}, {'recovered': True}, {'rounds': 0}):
+            with self.subTest(k):
+                self.kept(self.build([['hero_too_small']], **k))
+                self.assertEqual(len(self.asked), 1, 'no repair is asked for')
+
+    def test_the_developer_returns_the_same_code(self):
+        self.kept(self.build([['hero_too_small']], answers=['same']))
+
+    def test_no_model_answers_the_repair(self):
+        self.kept(self.build([['hero_too_small']], answers=['none']))
+        self.assertEqual(self.record['status'], 'failed')
+
+    def test_the_repair_breaks_the_game(self):
+        for broken in (['page_error'], ['hero_too_small', 'direction_dead'], ['hero_too_big']):
+            with self.subTest(broken):
+                self.kept(self.build([['hero_too_small'], broken]))
+
+    def test_the_checker_refuses_the_repair(self):
+        self.kept(self.build([['hero_too_small']], answers=['refused'] * 6))
+
+    def test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it(self):
+        result = self.build([['page_error'], ['page_error', 'hero_too_small'], []], rounds=3)
+        self.assertEqual(result.status, 'ready')
+        self.assertEqual([['hero_too_small' in f['message'] for f in a['findings'] if f['id'] == 'GAME-SIZE'] for a in self.asked[1:]], [[], [True]])
+        result = self.build([['direction_dead', 'hero_too_small']] * 4)
+        self.assertEqual(result.status, 'failed', 'a dead direction is refused')
+        self.assertTrue(all('hero_too_small' not in f.message for f in result.report.failures))
+
+    def test_the_owner_reads_one_line_about_it(self):
+        measures = {'phone_sideways': {'layout_warnings': ['hero_too_small: m', 'play_under_controls: x']}}
+        self.assertEqual([len(L.size_lines(measures, lang=x)) for x in L.LINES], [1, 1, 1])
+        self.assertEqual((L.size_lines({'phone_sideways': {}}, lang='he'), L.size_lines(None, lang='he')), ([], []))
         executor = B.FreeProbeExecutor(None, None)
         executor.state = state()
-        executor.state.repairs_over = True          # collect_videos.py sets it round its one check
-        self.assertTrue(executor._report({'ok': False, 'findings': [finding('hero_too_small')], 'measures': {'phone_sideways': {}}}).passed)
+        executor.last_behavior, executor.last_probe = {'status': 'PASS'}, {'measures': measures}
+        with mock.patch.object(B.GameProbeExecutor, 'check', lambda self, **k: None):
+            executor.check(repository={}, spec=None, report=None)
+        self.assertEqual(executor.last_behavior['customer_lines'], L.size_lines(measures, lang='he'))
 
-    def test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone(self):
-        executor = B.FreeProbeExecutor(None, None)
-        executor.state = state()
-        executor.state.picture_return = object()
-        self.assertTrue(executor._report({'ok': False, 'findings': [finding('hero_too_small')], 'measures': {'phone_sideways': {}}}).passed)
+    def test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it(self):
+        from omni_prod import gate_replay
+        from omni_prod.pricing import OWNER_ACCOUNT_ID
+        for built, today in (('owner', 'owner'), ('owner', 'off'), ('off', 'owner')):          # the page keeps the value it was built with
+            with self.subTest(built=built, today=today):
+                s = state()
+                s.code, s.title, s.lang = CODE, 'Game', 'en'
+                with environ(built):
+                    files = B._files(s)
+                with environ(today), mock.patch('omni_prod.remote_sandbox.remote_executor_from_env', lambda: None):
+                    stage = gate_replay.game_stage_for(files, user_id=OWNER_ACCOUNT_ID, request='a game').__self__
+                    stage._probe = lambda page, **k: {'ok': False, 'findings': [finding('hero_too_small')], 'measures': {'phone_sideways': {}}}
+                    report = stage.execute(repository=files, spec=None)
+                self.assertTrue(report.passed, report.failures)
 
     def test_every_new_finding_has_words_for_the_customer(self):
         for kind in ('direction_dead', *P.SIZE_KINDS):

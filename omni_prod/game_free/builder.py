@@ -30,7 +30,7 @@ from . import probe as P
 from .. import game_studio_art as GA
 from .. import game_motion as GM
 from .. import game_roster as R
-from ..game_lines import customer_lines
+from ..game_lines import customer_lines, size_lines
 from .assemble import PHONE_BLOCK, ROSTER_BLOCK, build_page, core
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, PHONE_PLAY, SYSTEM
@@ -104,6 +104,7 @@ class FreeState(GameState):
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
         self.progress = self.time_left = None          # set from the gateway before the sprite step (_watched)
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
+        self.size_notes: list = []           # what the last play measured of the hero's size on a phone held sideways (FreeProbeExecutor._size_warnings)
         self.picture_return = False          # True only while a finding of the picture reviewer is being repaired (picture_returns.py): the repair may not name a new picture
         self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
         self.fight_choice = None             # a request for a fighting game: what the accepted answer of the model settled (game_roster.choice); None before it, and in every other build
@@ -238,9 +239,6 @@ def _take_sprites(state: FreeState, data) -> None:
     keep = {x['role'] for x in cut_fresh} | decided | held
     state.sprites = [x for x in named if x['role'] in keep]
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
-
-
-SIZE_RETURNS = 1          # how many times a build is sent back for nothing but the size of its hero on a phone held sideways (FreeProbeExecutor._size_returns)
 
 
 def _phone_play(state) -> bool:
@@ -763,6 +761,8 @@ class FreeRepairer:
             # the checker's own words first, whichever stage of the chain failed (the production chain's threshold fails on the files test before the stage that
             # says why, and its failure is the same every round): the size, the handle, the line (review of #793, S-1)
             findings.insert(0, {'id': 'GAME_CODE_REFUSED', 'message': ('the checker refused your game code: ' + '; '.join(self.state.rejection))[:1400]})
+        if not self.state.picture_return:         # the round is for something else: the size goes with it
+            findings += [{'id': 'GAME-SIZE', 'message': n[:700]} for n in self.state.size_notes]
         dropped_before = list(self.state.dropped)
         got = _model(self.gateway, self.state, _user(self.state, {
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
@@ -808,6 +808,8 @@ class FreeProbeExecutor(GameProbeExecutor):
     """free_probe as the engine's verification step: the game stage of the production chain, as GameProbeExecutor is for the four kinds
     (attach, check, the time budget and the NOT_RUN rule are inherited). Only what is played and how the page is compared differ."""
 
+    as_built = False          # True in the replay of a delivered version (gate_replay): its page is judged with the value of OMNI_GAME_PHONE_PLAY it was built with, whatever the flag says today
+
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
         def failed(message):
             return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
@@ -817,13 +819,13 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=_phone_play(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=PHONE_BLOCK in page_in_repo if self.as_built else _phone_play(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
-        if (PHONE_BLOCK in page_in_repo) != (PHONE_BLOCK in page):
+        if (PHONE_BLOCK in page_in_repo) != (PHONE_BLOCK in page):          # never in a replay of a stored version (as_built)
             return failed('index.html was assembled with the other value of OMNI_GAME_PHONE_PLAY: it is not the page that game.js assembles now')
         if art.get('roster') and ROSTER_BLOCK not in page_in_repo:
             return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')
@@ -879,6 +881,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
         lines = customer_lines(art, lang=self.state.lang, backgrounds=self.state.backgrounds_asked) if art is not None else []
+        lines = lines + size_lines((self.last_probe or {}).get('measures'), lang=getattr(getattr(self, 'state', None), 'lang', 'he'))
         if self.last_behavior and art is not None and self.state.fight_choice is not None:
             self.last_behavior = dict(self.last_behavior, roster_choice=dict(self.state.fight_choice))          # with the quoted words of the request: the build's evidence only, never a file of the game
         if self.last_behavior and lines:
@@ -981,39 +984,20 @@ class FreeProbeExecutor(GameProbeExecutor):
             from ..secret_redaction import redact
             pt['review'] = {'status': 'NOT_RUN', 'reason': redact(f'{type(exc).__name__}: {str(exc)[:200]}'), 'information_only': True}
 
-    _sizes_returned = 0
-    tries_allowed = 4          # the plays of the build: the first one and one after every repair round (the engine's factory sets it)
-
-    def _rounds_left(self) -> int:
-        """The repair rounds this build still has: none in a return of the picture reviewer or when the paid clips are collected (nothing repairs after them)."""
-        state = getattr(self, 'state', None)
-        if getattr(state, 'picture_return', None) or getattr(state, 'repairs_over', False):
-            return 0
-        checked = getattr(getattr(self, 'core', None), '_taxonomy_rounds', None)          # the rounds already checked, a refused answer's too; the engine puts them back when a build continues
-        return self.tries_allowed - 1 - (int(checked[-1][0]) + 1 if checked else 0)
-
-    def _sizes_before(self) -> int:
-        """The rounds this build was already sent back for the size alone, read from the rounds the engine checked: a worker that continues the build has them too."""
-        rows = getattr(getattr(self, 'core', None), '_taxonomy_rounds', None) or []
-        plays = [[f.message.split(' ', 1)[0] for f in failures if f.acceptance_id == GAME_PROBE_FAILURE_ID] for _, failures in rows]
-        return sum(1 for kinds in plays if kinds and set(kinds) <= set(P.SIZE_KINDS))
-
-    def _size_returns(self, result: dict) -> dict:
-        """The hero's size sideways (probe.SIZE_KINDS, phone play only) goes back to the developer with the other findings, and alone at most SIZE_RETURNS times and never when fewer than two
-        repair rounds are left (a repair that breaks something needs one more; the engine's own count, so a refused answer and a build that continues in another worker count too). Otherwise it is a warning in the measures: the floor and the ceiling are estimates, and a game that plays well is not
-        refused for them."""
+    def _size_warnings(self, result: dict) -> dict:
+        """The hero's size sideways (probe.SIZE_KINDS, phone play only) is a warning in the measures and never refuses a version: the floor and the ceiling are estimates. A build whose loop goes
+        on for another reason tells the developer in the same round (FreeRepairer); a game that passed gets one return for it (size_return.py)."""
         sizes = [f for f in result.get('findings') or [] if f['kind'] in P.SIZE_KINDS]
+        if getattr(self, 'state', None) is not None:
+            self.state.size_notes = [f"{f['kind']} ({f['where']}): {f['message']}" for f in sizes]
         if not sizes:
-            return result
-        rest = [f for f in result['findings'] if f['kind'] not in P.SIZE_KINDS]
-        if max(self._sizes_returned, self._sizes_before()) < SIZE_RETURNS and self._rounds_left() >= 2:
-            self._sizes_returned += not rest
             return result
         measures = dict(result.get('measures') or {})
         for f in sizes:
             row = dict(measures.get(f['where']) or {})
             row['layout_warnings'] = [*(row.get('layout_warnings') or []), f"{f['kind']}: {f['message']}"]
             measures[f['where']] = row
+        rest = [f for f in result['findings'] if f['kind'] not in P.SIZE_KINDS]
         return dict(result, ok=not rest, findings=rest, measures=measures)
 
     def _report(self, result: dict) -> ExecutionReport:
@@ -1026,7 +1010,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             extra = extra + P.unknown_art_roles(result)
         if extra:
             result = dict(result, ok=False, findings=[*result['findings'], *extra])
-        result = self._size_returns(result)
+        result = self._size_warnings(result)
         self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'], 'measures': result.get('measures')}
         if result['ok']:
             return ExecutionReport(True, (), _evidence('free_probe', result['measures']), 1)
@@ -1101,10 +1085,10 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     from ..attempt_ledger import TaskTaggedGateway
     from ..intelligence.task_policy import GAME_PLAYTEST_TASK
     from .flag import phone_play_enabled, repo_chars
-    phone_play_enabled(owner)             # an unknown value raises here, before anything is paid for
+    phone_play = phone_play_enabled(owner)             # an unknown value raises here, before anything is paid for
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))), picture_build_id=picture_build_id)
     executor = FreeProbeExecutor(probe, sandbox)
-    executor.state, executor.tries_allowed = state, 1 + int(max_repair_rounds)
+    executor.state = state
     # nightly: the build's quote says the nightly self-test admitted it (stage_routing.quote_nightly_selftest). None = the caller did not say: no picture review (fail closed, S4 of the review of #900)
     if owner and nightly is False and gateway is not None:        # the owner's build only (OMNI_GAME_PLAYTEST=owner is read again where the pictures are taken): the one gateway the picture review may use
         executor.review_gateway = TaskTaggedGateway(gateway, GAME_PLAYTEST_TASK)
@@ -1121,6 +1105,9 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     engine.game_state = state
     engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
+    if phone_play:
+        from .size_return import install as install_size_return
+        install_size_return(engine, gateway=gateway, stage=executor)
     if executor.review_gateway is not None:
         from .flag import playtest_returns_enabled, playtest_returns_mode
         if playtest_returns_enabled(owner):             # an unknown value raises here, before anything is paid for

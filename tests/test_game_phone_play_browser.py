@@ -250,7 +250,7 @@ class TheChoosingScreenOfFighters(unittest.TestCase):
             with mock.patch.object(RT, 'COLORS', RT.COLORS + RT.COLORS[:4]):
                 art, files = RT.make_art(roles)
             js = RT.code([{'role': r, 'name': f'F {i + 1}'} for i, r in enumerate(roles)], easy=True)
-            for size in ((844, 390), (667, 375)):
+            for size in ((844, 390), (667, 375), (568, 320)):
                 with self.subTest(fighters=n, size=size), RT.opened(assemble.build_page(js, title='t', lang='en', art=art, phone=True), files, size=size, phone=True) as (page, errors, _asked):
                     page.tap('#screen-btn')
                     RT.until(page, 'choose')
@@ -336,6 +336,62 @@ class AFightingGameWithARoster(unittest.TestCase):
                 P._touch(page, cdp, 'touchMove', [(st['x'] + dx, st['y'])])
                 page.wait_for_timeout(60)
             self.assertEqual(RT.state(page)['screen']['at'], 'fighter-2')
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TurnedOnTheChoosingScreen(unittest.TestCase):
+    def turned(self, *, n=8, size=(844, 390), phone=True):
+        from tests import test_game_roster_browser as RT
+        roles = [f'fighter-{i + 1}' for i in range(n)]
+        with mock.patch.object(RT, 'COLORS', RT.COLORS + RT.COLORS[:4]):
+            art, files = RT.make_art(roles)
+        js = RT.code([{'role': r, 'name': f'F {i + 1}'} for i, r in enumerate(roles)], easy=True)
+        with RT.opened(assemble.build_page(js, title='t', lang='en', art=art, phone=phone), files, size=size, phone=True) as (page, errors, _asked):
+            page.tap('#screen-btn')
+            RT.until(page, 'choose')
+            page.wait_for_timeout(300)
+            page.set_viewport_size({'width': size[1], 'height': size[0]})
+            page.wait_for_timeout(700)
+            page.set_viewport_size({'width': size[0], 'height': size[1]})
+            page.wait_for_timeout(500)
+            before = page.evaluate('() => window.__studio.stats()')
+            page.wait_for_timeout(400)
+            after = page.evaluate('() => window.__studio.stats()')
+            box, k = RT.state(page)['screen']['boxes'][n - 1], after['scale']
+            at = page.evaluate('() => { const w = window.__studio.world(); return [w.vox, w.voy]; }')
+            page.touchscreen.tap(at[0] + (box['x'] + box['w'] / 2) * k, at[1] + (box['y'] + box['h'] / 2) * k)
+            page.wait_for_timeout(300)
+            return errors, after['status'], after['frames'] - before['frames'], after['steps'] - before['steps'], RT.state(page)['screen']['at'], roles[-1]
+
+    def test_the_game_goes_on_after_a_turn_upright_and_back(self):
+        for n, size, phone in ((8, (844, 390), True), (8, (667, 375), True), (12, (568, 320), True), (8, (844, 390), False)):
+            with self.subTest(fighters=n, size=size, phone=phone):
+                errors, status, frames, steps, at, last = self.turned(n=n, size=size, phone=phone)
+                self.assertEqual((errors, status, at), ([], 'playing', last))
+                self.assertGreater(min(frames, steps), 2)
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class OneBadPicture(unittest.TestCase):
+    def test_an_error_while_drawing_is_reported_and_the_game_goes_on(self):
+        for phone in (True, False):
+            code = game().replace('draw: function (g, c) {', "draw: function (g, c) { if (g.steps > 5 && g.steps < 12) throw new Error('one bad picture');", 1)
+            self.assertIn('one bad picture', code)
+            with self.subTest(phone=phone), opened(code, phone=phone, start=False) as page:
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.evaluate('() => window.__studio.start()')
+                page.wait_for_function('() => window.__studio.stats().steps > 60', timeout=6000)
+                self.assertTrue(errors and all('one bad picture' in e for e in errors), 'the probe reads it as page_error')
+
+    def test_a_game_that_always_fails_does_not_spin(self):
+        code = game().replace('draw: function (g, c) {', "draw: function (g, c) { if (g.status === 'playing') throw new Error('always');", 1)
+        with opened(code, start=False) as page:
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.evaluate('() => window.__studio.start()')
+            page.wait_for_timeout(2500)
+            self.assertTrue(10 <= len(errors) <= 18, len(errors))
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

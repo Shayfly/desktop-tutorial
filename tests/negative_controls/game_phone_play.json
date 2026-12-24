@@ -328,8 +328,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "    phone_play_enabled(owner)             # an unknown",
-     "new": "    # an unknown"
+     "old": "phone_play = phone_play_enabled(owner)             # an unknown",
+     "new": "phone_play = False             # an unknown"
     }
    ],
    "targets": [
@@ -388,40 +388,6 @@
    ],
    "expect_failed": [
     "test_a_page_of_the_other_flag_value_is_not_the_page_that_is_played"
-   ]
-  },
-  {
-   "id": "PP25",
-   "what": "the size of the hero refuses a game for ever",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "if max(self._sizes_returned, self._sizes_before()) < SIZE_RETURNS and",
-     "new": "if"
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_it_goes_back_once_and_then_the_game_is_delivered_with_a_warning"
-   ],
-   "expect_failed": [
-    "test_it_goes_back_once_and_then_the_game_is_delivered_with_a_warning"
-   ]
-  },
-  {
-   "id": "PP26",
-   "what": "after two returns every finding is forgiven",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "rest = [f for f in result['findings'] if f['kind'] not in P.SIZE_KINDS]",
-     "new": "rest = []"
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_dead_direction_is_refused_every_time"
-   ],
-   "expect_failed": [
-    "test_a_dead_direction_is_refused_every_time"
    ]
   },
   {
@@ -579,23 +545,6 @@
    ],
    "envs": [
     "browser"
-   ]
-  },
-  {
-   "id": "PP34",
-   "what": "the size uses the last round of a build",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "and self._rounds_left() >= 2:",
-     "new": ":"
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_it_never_uses_the_last_rounds_of_a_build"
-   ],
-   "expect_failed": [
-    "test_it_never_uses_the_last_rounds_of_a_build"
    ]
   },
   {
@@ -759,42 +708,6 @@
    ]
   },
   {
-   "id": "PP43",
-   "what": "the rounds already used are not counted",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "- (int(checked[-1][0]) + 1 if checked else 0)",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_round_whose_answer_was_refused_counts_and_so_does_a_build_that_continues"
-   ],
-   "expect_failed": [
-    "test_a_round_whose_answer_was_refused_counts_and_so_does_a_build_that_continues"
-   ]
-  },
-  {
-   "id": "PP44",
-   "what": "a return of the picture reviewer is refused for the size",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "        if getattr(state, 'picture_return', None) or getattr(state, 'repairs_over', False):\n            return 0\n",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone",
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_paid_clips_are_not_refused_for_the_size_alone"
-   ],
-   "expect_failed": [
-    "test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone",
-    "test_the_paid_clips_are_not_refused_for_the_size_alone"
-   ]
-  },
-  {
    "id": "PP45",
    "what": "the cards of the fighters lie under the stick and the buttons",
    "mutations": [
@@ -860,7 +773,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "still: function () { if (PHONE) {",
+     "old": "still: function () { punch = null; if (PHONE) {",
      "new": "still: function () { if (false) {"
     }
    ],
@@ -915,20 +828,229 @@
    ]
   },
   {
-   "id": "PP51",
-   "what": "another worker returns the size again",
+   "id": "PP25",
+   "what": "the size alone refuses a version",
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "max(self._sizes_returned, self._sizes_before())",
-     "new": "self._sizes_returned"
+     "old": "        return dict(result, ok=not rest, findings=rest, measures=measures)\n",
+     "new": "        return dict(result, measures=measures)\n"
     }
    ],
    "targets": [
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_another_worker_knows_that_the_size_was_already_returned"
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_time_for_repairs_is_over",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_developer_returns_the_same_code",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_no_model_answers_the_repair",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_repair_breaks_the_game",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_checker_refuses_the_repair",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it"
    ],
    "expect_failed": [
-    "test_another_worker_knows_that_the_size_was_already_returned"
+    "test_the_time_for_repairs_is_over",
+    "test_the_developer_returns_the_same_code",
+    "test_no_model_answers_the_repair",
+    "test_the_repair_breaks_the_game",
+    "test_the_checker_refuses_the_repair",
+    "test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it"
+   ]
+  },
+  {
+   "id": "PP26",
+   "what": "every finding next to the size is forgiven",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "rest = [f for f in result['findings'] if f['kind'] not in P.SIZE_KINDS]",
+     "new": "rest = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it"
+   ],
+   "expect_failed": [
+    "test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it"
+   ]
+  },
+  {
+   "id": "PP52",
+   "what": "the size never goes back to the developer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/size_return.py",
+     "old": "        adopted = self._one_return(core, result, repo, self._sizes(), [], self._measures())\n",
+     "new": "        adopted = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_size_goes_back_once_and_the_better_version_is_delivered"
+   ],
+   "expect_failed": [
+    "test_the_size_goes_back_once_and_the_better_version_is_delivered"
+   ]
+  },
+  {
+   "id": "PP53",
+   "what": "a return starts when the build has no time or no round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/size_return.py",
+     "old": "        short = self._no_time(core)\n        if short:",
+     "new": "        short = ''\n        if short:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_time_for_repairs_is_over"
+   ],
+   "expect_failed": [
+    "test_the_time_for_repairs_is_over"
+   ]
+  },
+  {
+   "id": "PP54",
+   "what": "a revision with the same size is delivered as a repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/size_return.py",
+     "old": "return 'the size of the hero is still outside the range' if look['findings'] else ''",
+     "new": "return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_size_goes_back_once_and_the_better_version_is_delivered"
+   ],
+   "expect_failed": [
+    "test_the_size_goes_back_once_and_the_better_version_is_delivered"
+   ]
+  },
+  {
+   "id": "PP55",
+   "what": "the replay judges a page by the flag of today",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "        stage.as_built = True ",
+     "new": "        stage.as_built = False "
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it"
+   ],
+   "expect_failed": [
+    "test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it"
+   ]
+  },
+  {
+   "id": "PP56",
+   "what": "nobody tells the owner about the size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        lines = lines + size_lines(",
+     "new": "        size_lines("
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_owner_reads_one_line_about_it"
+   ],
+   "expect_failed": [
+    "test_the_owner_reads_one_line_about_it"
+   ]
+  },
+  {
+   "id": "PP57",
+   "what": "a round for something else does not tell the size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            findings += [{'id': 'GAME-SIZE'",
+     "new": "            _ = [{'id': 'GAME-SIZE'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it"
+   ],
+   "expect_failed": [
+    "test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it"
+   ]
+  },
+  {
+   "id": "PP58",
+   "what": "the height of the cards may be negative",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "h = Math.max(px(150), bottom - y),",
+     "new": "h = bottom - y,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TurnedOnTheChoosingScreen::test_the_game_goes_on_after_a_turn_upright_and_back"
+   ],
+   "expect_failed": [
+    "test_the_game_goes_on_after_a_turn_upright_and_back"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP59",
+   "what": "one error while drawing ends the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (broken < 10) requestAnimationFrame(frame);",
+     "new": "if (!broken) requestAnimationFrame(frame); else if (broken) return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::OneBadPicture::test_an_error_while_drawing_is_reported_and_the_game_goes_on"
+   ],
+   "expect_failed": [
+    "test_an_error_while_drawing_is_reported_and_the_game_goes_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP60",
+   "what": "a game that always fails spins",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (broken < 10) requestAnimationFrame(frame);",
+     "new": "if (true) requestAnimationFrame(frame);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::OneBadPicture::test_a_game_that_always_fails_does_not_spin"
+   ],
+   "expect_failed": [
+    "test_a_game_that_always_fails_does_not_spin"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP61",
+   "what": "the cards of a narrow phone are under a finger",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "if (wide && g.safe.left && (grid.w",
+     "new": "if (false && (grid.w"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheChoosingScreenOfFighters::test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each"
+   ],
+   "expect_failed": [
+    "test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

@@ -158,7 +158,6 @@ class FreeGameEditEngine:
         state.edit = True
         state.request = f'{spec.summary}\n\nTHE CUSTOMER NOW ASKS FOR THIS CHANGE: {followup}'
         probe = B.FreeProbeExecutor(self.probe, self.sandbox)
-        probe.tries_allowed = 1 + self.max_repair_rounds
         probe.state = state
         chain = self.verification(probe.attach)
         executor = self.executor_wrapper(chain) if self.executor_wrapper else chain

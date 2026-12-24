@@ -23,7 +23,7 @@ touch screen:
   fake_controls      the game DRAWS a control on its canvas (a labelled circle, a joystick's two circles, an arrow) and a real touch on it moves nothing it declared
   missing_move_control  the brief asks for a joystick or direction buttons (a word check on the request, negations and look-alike words excluded) and the phone shows no movement control
   direction_dead     (phone play only) a direction the stick offers changes nothing the player sees: neither a tracked field nor the picture, alone and after the opposite direction
-  hero_too_small, hero_too_big  (phone play only) the hero on a phone held sideways, against HERO_MIN_SHARE and HERO_MAX_SHARE of the screen's height (estimates; the builder returns them at most twice)
+  hero_too_small, hero_too_big  (phone play only) the hero on a phone held sideways, against HERO_MIN_SHARE and HERO_MAX_SHARE of the screen's height (estimates: a warning, never a refusal; the builder returns them once, size_return.py)
   hud_unreadable     the HUD's words are smaller than 14 physical pixels
   no_touch_controls  on a phone there is no way to play: no on-screen button, no stick and no pointer control; or a button under 44 px
   nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
