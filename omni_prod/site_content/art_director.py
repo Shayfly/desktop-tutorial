@@ -249,7 +249,7 @@ class ArtDirector:
         self.profile = profile
         self.system = _SYSTEMS[profile]
         self.language = language                  # also asks for the project's design language (OMNI_SITE_DESIGN_LANGUAGE)
-        self.language_source: dict | None = None  # {axis: who chose it}, for the evidence
+        self.language_source: dict | None = None  # {axis: who chose it, and why}, for the evidence
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'architecture')
         self.calls = 0
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
@@ -264,9 +264,10 @@ class ArtDirector:
         """The brief with its design language complete: a choice left out or unknown is filled, never a problem to correct."""
         if not self.language:
             return brief
-        from ..design_system import settle_language
-        picks, self.language_source = settle_language(brief)
-        return {**brief, 'language': picks}
+        from ..design_system import language_evidence, settle_language
+        picks, source = settle_language(brief)
+        self.language_source = language_evidence(brief, source)
+        return {**{k: v for k, v in brief.items() if k != 'language_why'}, 'language': picks}
 
     def direct(self, payload: dict, *, check) -> dict:
         """The validated brief. `check(brief)` is design_brief.validate bound to the build's sheet, sections and colours:

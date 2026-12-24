@@ -113,7 +113,7 @@ class ItNeverFailsABuild(unittest.TestCase):
                 engine, _, _ = build(B.BAKERY, answer=[answer])
                 self.assertEqual(engine.site_route.contract['language'], DS.LANGUAGE_BY_DIRECTION['warm'])
                 crew = SC.report(engine)['crew']
-                self.assertEqual((crew['calls'], set(crew['language_source'].values())), (1, {'direction'}))
+                self.assertEqual((crew['calls'], {v['by'] for v in crew['language_source'].values()}), (1, {'direction'}))
 
     def test_a_brief_with_no_language_at_all_builds(self):
         engine, _, _ = build(B.LAW, answer=[B.brief(B.LAW, language=False)])
@@ -123,7 +123,7 @@ class ItNeverFailsABuild(unittest.TestCase):
         answer = {**B.brief(B.LAW, language=False), 'language': {'type': 'dramatic', 'corners': 'spiky'}}
         engine, _, _ = build(B.LAW, answer=[answer])
         self.assertEqual(engine.site_route.contract['language'], {**DS.LANGUAGE_BY_DIRECTION['formal'], 'type': 'dramatic'})
-        source = SC.report(engine)['crew']['language_source']
+        source = {a: v['by'] for a, v in SC.report(engine)['crew']['language_source'].items()}
         self.assertEqual(source, {**dict.fromkeys(DS.LANGUAGE_AXES, 'direction'), 'type': 'art_director'})
 
     def test_a_correction_does_not_turn_a_filled_choice_into_the_directors(self):
@@ -132,7 +132,23 @@ class ItNeverFailsABuild(unittest.TestCase):
         engine, _ = crew_engine(B.REQUESTS[B.LAW], gate=True, **{FLAG: 'owner'})
         engine.architect.create_spec(B.REQUESTS[B.LAW])
         self.assertNotIn('language', Provider.log[1]['user']['your_brief'])
-        self.assertEqual(set(engine.site_report['crew']['language_source'].values()), {'direction'})
+        self.assertEqual({v['by'] for v in engine.site_report['crew']['language_source'].values()}, {'direction'})
+
+    def test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else(self):
+        why = {'type': ' כי המילים הן "זירה אמיתית" ', 'density': 7, 'corners': 'א' * 900}
+        engine, spec, files = build(B.GYM, answer=[{**B.brief(B.GYM), 'language_why': why}])
+        source = SC.report(engine)['crew']['language_source']
+        self.assertEqual({a: v['why'] for a, v in source.items()},
+                         {**dict.fromkeys(DS.LANGUAGE_AXES, ''), 'type': 'כי המילים הן "זירה אמיתית"', 'corners': 'א' * 200})
+        self.assertEqual(len([c for c in Provider.log if c['role'].startswith('art_director')]), 1)
+        self.assertNotIn('language_why', json.dumps(spec.to_dict()) + files[R.PAGE])
+        self.assertEqual(engine.site_route.contract, build(B.GYM)[0].site_route.contract)
+        self.assertEqual(set(Provider.log[0]['user']['shape']['language_why']), set(DS.LANGUAGE_AXES))
+
+    def test_any_two_directions_differ_on_at_least_three_axes(self):
+        for a, b in itertools.combinations(DS.LANGUAGE_BY_DIRECTION, 2):
+            x, y = DS.LANGUAGE_BY_DIRECTION[a], DS.LANGUAGE_BY_DIRECTION[b]
+            self.assertGreaterEqual(sum(x[k] != y[k] for k in DS.LANGUAGE_AXES), 3, f'{a} and {b}')
 
     def test_every_direction_has_a_complete_language(self):
         from omni_prod.section_library import DIRECTIONS
@@ -187,6 +203,29 @@ class TheBoundsOfALanguage(unittest.TestCase):
         for where, token, value in self.values():
             if value.endswith('ms'):
                 self.assertLessEqual(int(value[:-2]), int(self.PLAIN[token][:-2]), where)
+
+
+class ContrastAndMotionInEveryLanguage(unittest.TestCase):
+    def test_no_combination_changes_a_colour_or_which_text_counts_as_large(self):
+        """All 243: contrast is a function of the colours and of which text is large (24px). No language touches either: every colour
+        token stays, a surface sets only a border colour and a shadow, and a step it moves stays above 24px, so each pair of
+        colours keeps the ratio and the threshold it has without a language."""
+        plain, seen = TheBoundsOfALanguage.PLAIN, 0
+        for picks in every_language():
+            tokens, seen = {**plain, **DS.language_tokens(picks)}, seen + 1
+            moved = {k for k in tokens if tokens[k] != plain[k]}
+            self.assertFalse([k for k in moved if not k.startswith(STEPS)], picks)
+            self.assertFalse([k for k in moved if k.startswith('--text-') and min(px(tokens[k])) < 24], picks)
+            properties = {p for _, d in static.rules_of('<style>' + DS.SURFACE_CSS[picks['surface']] + '</style>') for p, _ in d}
+            self.assertLessEqual(properties, {'border-color', 'box-shadow'}, picks)
+        self.assertEqual(seen, 243)
+
+    def test_a_visitor_who_asked_for_less_motion_gets_none_whatever_the_language(self):
+        page = build(B.GYM)[2][R.PAGE]
+        self.assertEqual(B.LANGUAGES[B.GYM]['motion'], 'lively')
+        still = re.search(r'@media ?\(prefers-reduced-motion: ?reduce\) ?\{[^{}]*\{([^{}]*)\}', page)
+        self.assertRegex(still[1], r'transition: ?none ?!important')
+        self.assertFalse([css for css in DS.SURFACE_CSS.values() if 'transition' in css or 'animation' in css])
 
 
 class TheGateNeverGetsStricter(unittest.TestCase):
@@ -287,7 +326,7 @@ class TheCodeBuildersCrew(unittest.TestCase):
         _, engine, outcome = T.run_worker(env=self.ENV, briefs=[T.code_brief(language=self.PICKS)])
         self.assertEqual((outcome, T.roles()), ('ready', ['art_director', 'architect', 'generator']))
         self.assertEqual(engine.apple_gate.contract['language'], self.PICKS)
-        self.assertEqual(set(SC.report(engine)['crew']['language_source'].values()), {'art_director'})
+        self.assertEqual({v['by'] for v in SC.report(engine)['crew']['language_source'].values()}, {'art_director'})
         self.assertIn('type: dramatic', T.calls('generator')[0]['user'])
 
     def test_a_brief_with_no_language_costs_no_correction(self):

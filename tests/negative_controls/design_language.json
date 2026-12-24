@@ -146,6 +146,7 @@
    ],
    "expect_failed": [
     "test_body_text_and_the_grid_stay",
+    "test_no_combination_changes_a_colour_or_which_text_counts_as_large",
     "test_the_steps_keep_their_order_at_every_width"
    ]
   },
@@ -305,6 +306,74 @@
    ],
    "expect_failed": [
     "test_the_art_director_is_asked_and_the_developer_is_told"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the reason of a choice is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'why': why[a].strip()[:200] if isinstance(why.get(a), str) else ''",
+     "new": "'why': ''"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the reason stays in the brief the spec stores",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "if k != 'language_why'}",
+     "new": "if True}"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "two directions fall back to nearly the same language",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'elegant': {'type': 'dramatic', 'density': 'airy', 'corners': 'square', 'surface': 'flat', 'motion': 'gentle'}",
+     "new": "'elegant': {'type': 'dramatic', 'density': 'compact', 'corners': 'soft', 'surface': 'flat', 'motion': 'gentle'}"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_any_two_directions_differ_on_at_least_three_axes"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a surface changes a colour",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'flat': _BOXES + '{border-color:transparent}'",
+     "new": "'flat': _BOXES + '{border-color:transparent;color:var(--color-border)}'"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_no_combination_changes_a_colour_or_which_text_counts_as_large"
    ]
   }
  ]

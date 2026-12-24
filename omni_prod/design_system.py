@@ -90,7 +90,8 @@ SURFACE_CSS = {
 LANGUAGE_RULE = (
     'Also write `language`, the design language of THIS project: exactly one name from choices.language for each of type, '
     'density, corners, surface and motion. Each is chosen for a reason that comes from the idea and the customer\'s words, as the '
-    'colours and the fonts are; two businesses with different ideas do not get the same five.')
+    'colours and the fonts are; two businesses with different ideas do not get the same five, and the middle name of every axis '
+    'is not a safe answer. In `language_why` write for each axis one short reason that quotes or points at the customer\'s words.')
 
 
 def settle_language(brief: dict) -> tuple[dict, dict]:
@@ -127,4 +128,13 @@ def ask_language(payload: dict) -> dict:
     """The art director's payload with the question of the design language (the system prompt is not touched)."""
     return {**payload, 'language_rule': LANGUAGE_RULE,
             'choices': {**payload['choices'], 'language': {a: {k: v[0] for k, v in LANGUAGE[a].items()} for a in LANGUAGE_AXES}},
-            'shape': {**payload['shape'], 'language': {a: f'one of choices.language.{a}' for a in LANGUAGE_AXES}}}
+            'shape': {**payload['shape'], 'language': {a: f'one of choices.language.{a}' for a in LANGUAGE_AXES},
+                      'language_why': {a: 'one short reason, from the customer\'s words' for a in LANGUAGE_AXES}}}
+
+
+def language_evidence(said: dict, source: dict) -> dict:
+    """{axis: {'by', 'why'}} for the build's evidence: whether the director chose, and the reason given ('' when none was). The reason
+    is a record only: nothing checks it, and it never reaches the page, the contract or the stored brief."""
+    why = said.get('language_why') if isinstance(said, dict) else None
+    why = why if isinstance(why, dict) else {}
+    return {a: {'by': source[a], 'why': why[a].strip()[:200] if isinstance(why.get(a), str) else ''} for a in LANGUAGE_AXES}
