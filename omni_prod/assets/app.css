@@ -322,10 +322,26 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #micBtn{grid-column:4;grid-row:5}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #chatSend{grid-column:5;grid-row:5}
 .composer.composerExpanded:has(#micBtn:not([hidden])){grid-template-rows:minmax(2rem,1fr) auto auto minmax(0,2rem) 44px}
-.composer.composerExpanded:has(#micBtn:not([hidden])) #voiceStatus{grid-column:1 / -1;grid-row:2;margin:0}
+.composer.composerExpanded #voiceBar{grid-column:1 / -1;grid-row:2}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #voiceNote{grid-column:1 / -1;grid-row:3;margin:0}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #composerMsg{grid-row:4}
 .voiceLine{text-align:center;font-size:.8rem;margin:0 0 .25rem}
+/* what the microphone is doing, on the row beside it: under the box it was off the screen when the phone's keyboard was open */
+.voiceBar{display:flex;align-items:center;gap:.5rem;flex:1 1 100%;min-width:0;padding:.35rem .6rem;border-radius:12px;background:var(--sunk);color:var(--ink);font-size:.9rem;line-height:1.4}
+.voiceBar[hidden]{display:none}
+.voiceBar p{flex:1;min-width:0;margin:0}
+.voiceBar.failed{border:1px solid var(--bad,#b3261e)}
+.voiceClock:empty{display:none}
+.voiceClock{font-variant-numeric:tabular-nums}
+#voiceAct{flex-shrink:0;min-height:44px;border:1px solid var(--rule);background:var(--surface);color:var(--ink)}
+/* the phone's keyboard is open: the line, the microphone and the send button stay on the screen together */
+@media (max-height:480px){
+.composer.composer:has(#voiceBar:not([hidden])):not(.composerExpanded) #chatInput{min-height:44px;max-height:44px}
+.chat:has(#voiceBar:not([hidden]))>.thread{padding-block:4px}
+}
+.composer:has(#voiceBar:not([hidden])):not(.composerExpanded){flex-wrap:wrap}
+.composer:not(.composerExpanded) #voiceBar{order:-1}
+.composer:has(#voiceBar:not([hidden])):not(.composerExpanded) #chatInput{flex:1 1 0;min-width:0}
 .workspace[data-pane="versions"] .chat>.voiceLine{display:none}
 /* four controls beside the text leave a phone one or two words a line: the text takes its own row, the buttons under it */
 @media (max-width:600px){

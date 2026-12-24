@@ -16,15 +16,15 @@ const browserOptions = process.env.CHROMIUM_PATH
 
 const FAULTS = [
   { id: 'button_without_recognition', check: 'noRecognition',
-    js: ['  $(\'micBtn\').hidden = !voiceApi();\n', '  $(\'micBtn\').hidden = false;\n'] },
+    js: ['$(\'micBtn\').hidden = !voiceApi() && !voiceRecords();', '$(\'micBtn\').hidden = false;'] },
   { id: 'always_hebrew', check: 'language',
     js: ["rec.lang = VOICE_LANGS[S.lang] || VOICE_LANGS.he;", "rec.lang = VOICE_LANGS.he;"] },
   { id: 'sends_by_itself', check: 'dictate', js: ['voiceWrite(session, event.results);', "voiceWrite(session, event.results); $('chatForm').requestSubmit();"] },
   { id: 'typed_text_replaced', check: 'dictate', js: ['const text = voiceJoin(session.base, heard);', 'const text = heard;'] },
   { id: 'ios_cumulative_doubled', check: 'cumulative', js: ['if (all && part.startsWith(`${all} `)) all = part;', 'if (false) all = part;'] },
-  { id: 'refusal_is_silent', check: 'errors', js: ["$('composerMsg').textContent = t(key);", ''] },
-  { id: 'throwing_start_is_silent', check: 'startThrows', js: ["voiceFail(session, 'voiceErrStart');", 'voiceEnd(session);'] },
-  { id: 'no_watchdog', check: 'hang', js: ['session.timer = setTimeout(', 'session.timer = 0 && setTimeout('] },
+  { id: 'refusal_is_silent', check: 'errors', js: ['voiceShow(false, key, { failed: true, act });', ''] },
+  { id: 'throwing_start_is_silent', check: 'startThrows', js: ["voiceFail(session, 'voiceErrStart');\n    return;", 'voiceEnd(session);\n    return;'] },
+  { id: 'no_watchdog', check: 'hang', js: ['if (session.listening) session.timer = setTimeout(', 'if (session.listening) session.timer = 0 && setTimeout('] },
   { id: 'typing_overwritten', check: 'editWins', js: ['    voiceReplaced();                 // the person\'s own edit wins\n', ''] },
   { id: 'late_words_after_send', check: 'slowCreate', js: ['  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box\n', ''] },
   { id: 'late_words_during_upload', check: 'slowUpload', js: ['  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box\n', ''] },
@@ -32,7 +32,7 @@ const FAULTS = [
   { id: 'upload_leaves_mic_shut', check: 'slowUpload', js: ['finally { S.uploading = false; }', ''] },
   { id: 'records_while_hidden', check: 'hidden', js: ["if (document.visibilityState === 'hidden') voiceStop();", ''] },
   { id: 'draft_lost_on_reload', check: 'reload', js: ["$('chatInput').value = voiceDraftFor(S.projectId); autoGrow();", ''] },
-  { id: 'no_privacy_line', check: 'privacy', js: ["$('voiceNote').hidden = false;", 'void 0;'] },
+  { id: 'no_privacy_line', check: 'privacy', js: ["if (!seen) $('voiceNote').hidden = false;", 'void 0;'] },
   { id: 'limit_ignored', check: 'limit', js: ['const cut = [...text].length > max;', 'const cut = false;'] },
   { id: 'mic_open_while_sending', check: 'whileSending', js: ['chatBusy || S.creatingProject', 'S.creatingProject'] },
   { id: 'sending_draft_restored', check: 'backInFlight', js: [' && !voiceSending(S.projectId)', ''] },
@@ -42,9 +42,26 @@ const FAULTS = [
   { id: 'lines_behind_window', check: 'expandedLines', js: ['form.append(...lines)', 'void 0'] },
   { id: 'empty_result_erases', check: 'emptyResult', js: ['if (!heard) return;', ''] },
   { id: 'words_cross_projects', check: 'otherProject', js: ['if (session.project !== S.projectId) { voiceDrop(); return; }', ''] },
-  { id: 'expiry_deletes_draft', check: 'signedOut', js: ["  voiceDrop(); $('voiceStatus')", "  voiceDrop(); voiceForget(); $('voiceStatus')"] },
+  { id: 'expiry_deletes_draft', check: 'signedOut', js: ["  voiceDrop(); $('voiceNote')", "  voiceDrop(); voiceForget(); $('voiceNote')"] },
   { id: 'logout_keeps_draft', check: 'signedOut', js: ['  voiceForget();                   // signing out by choice leaves nothing here\n', ''] },
   { id: 'text_squeezed', check: 'size', css: '\n.composer #chatInput{flex:0 1 140px!important;width:140px!important}' },
+  { id: 'line_under_the_box', check: 'seenOnPhone', css: '\n.composer #voiceBar{position:absolute;top:700px}' },
+  { id: 'line_pushes_buttons_off', check: 'seenOnPhone', css: '\n.composer.composer.composer:has(#voiceBar) #chatInput{min-height:120px!important}' },
+  { id: 'answer_names_no_way', check: 'seenOnPhone', js: ['ואז על המיקרופון שבמקלדת של האייפון', 'ואז נסו שוב'] },
+  { id: 'records_with_flag_off', check: 'flagOff', js: ['Boolean(S.me && S.me.voice && window.MediaRecorder', 'Boolean(window.MediaRecorder'] },
+  { id: 'wrong_format', check: 'record', js: ['VOICE_TYPES.find(x => MediaRecorder.isTypeSupported(x))', 'VOICE_TYPES[0]'] },
+  { id: 'recording_sent_as_message', check: 'record', js: ["  voiceShow(false, 'voiceDone');\n", "  voiceShow(false, 'voiceDone'); $('chatForm').requestSubmit();\n"] },
+  { id: 'old_privacy_line', check: 'record', js: ["voiceNoteOnce('voicePrivacyServer',", "voiceNoteOnce('voicePrivacy',"] },
+  { id: 'microphone_left_open', check: 'record', js: ['session.stream.getTracks().forEach(track => track.stop());', 'void 0;'] },
+  { id: 'recording_lost_on_failure', check: 'sendAgain', js: ['if (final) session.audio = null;', 'session.audio = null;'] },
+  { id: 'dropped_request_is_final', check: 'dropped', js: ['err.status !== 0 || attempt >= 2', 'true'] },
+  { id: 'no_length_bound', check: 'bound', js: ["if (mine() && session.listening) voiceRecordStop(session, 'voiceBound');", ''] },
+  { id: 'size_ignored', check: 'bound', js: ['Math.min(limits.max_seconds, Math.floor(limits.max_bytes * 8 * 0.9 / bits))', 'limits.max_seconds'] },
+  { id: 'words_over_an_edit', check: 'recordEdited', js: ["if ($('chatInput').value === session.base && !chatBusy) voicePut(session);", 'if (true) { $(\'chatInput\').value = session.base; voicePut(session); }'] },
+  { id: 'typing_throws_recording_away', check: 'recordEdited', js: ['if (!voiceSession || !voiceSession.record) voiceDrop();', 'voiceDrop();'] },
+  { id: 'words_in_another_project', check: 'recordOtherProject', js: ['  if (S.lastShownProject !== id) voiceDrop();', ''] },
+  { id: 'send_drops_the_recording', check: 'sendWhileRecording', js: ['  if (voiceBusy()) { voiceStop(); return; }', '  '] },
+  { id: 'refusal_of_microphone_silent', check: 'recordDenied', js: ["if (mine()) voiceFail(session, VOICE_MIC_ERRORS[e && e.name] || 'voiceErrStart');", ''] },
   { id: 'small_button', check: 'size', css: '\n.composer #micBtn{min-width:30px!important;min-height:30px!important;width:30px;height:30px}' },
 ];
 
@@ -69,6 +86,35 @@ const DOUBLE = mode => {
   };
 };
 
+// doubles of the microphone and the recorder of a phone that records only audio/mp4; the page's own code does the rest
+const RECORDER = opts => {
+  window.__made = []; window.__tracks = [];
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => {
+    if (opts.denied) throw new DOMException('x', 'NotAllowedError');
+    const track = { stopped: false, stop() { this.stopped = true; } }; window.__tracks.push(track);
+    return { getTracks: () => [track] };
+  } } });
+  window.MediaRecorder = class {
+    static isTypeSupported(x) { return x.startsWith('audio/mp4'); }
+    constructor(stream, o) { this.state = 'inactive'; this.mimeType = o.mimeType; this.audioBitsPerSecond = opts.bits || o.audioBitsPerSecond; window.__made.push(this); }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; setTimeout(() => { this.ondataavailable({ data: new Blob(['spoken-' + window.__made.length]) }); this.onstop(); }, 10); }
+  };
+};
+// the server's side of a recording: each answer is a string (the words), a status with a code, or 'drop'
+function voiceServer(...answers) {
+  const got = [];
+  return { got, api: async (p, req) => {
+    if (p === '/api/v28/me') return { body: { id: 'u1', email: 'noa@example.test', voice: { max_seconds: 600, max_bytes: 4000000 } } };
+    if (p !== '/api/v28/voice') return null;
+    got.push({ url: req.url(), type: req.headers()['content-type'], body: req.postData() });
+    const a = answers[Math.min(got.length, answers.length) - 1];
+    if (a === 'drop') return { drop: true };
+    if (a && a.wait) { await a.wait; return { body: { text: a.text } }; }
+    return typeof a === 'string' ? { body: { text: a } } : { status: a[0], body: { detail: { error: a[1] } } };
+  } };
+}
+
 function served(fault) {
   let app = read('app.js'), css = read('app.css');
   if (fault && fault.css) css += fault.css;
@@ -79,16 +125,17 @@ function served(fault) {
   return { app, css };
 }
 
-async function open(browser, files, { mode = 'ok', lang = 'he', api = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+async function open(browser, files, { mode = 'ok', lang = 'he', api = null, recorder = null, origin = 'http://platform.test' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(4000);
-  page.sent = [];
+  page.sent = []; page.origin = origin;
   await page.clock.install();
   await page.addInitScript(l => { try { localStorage.setItem('148ai_lang', l); } catch (e) { /* */ } }, lang);
   if (mode === 'none') await page.addInitScript(() => { delete window.webkitSpeechRecognition; delete window.SpeechRecognition;
     Object.defineProperty(window, 'webkitSpeechRecognition', { value: undefined }); Object.defineProperty(window, 'SpeechRecognition', { value: undefined }); });
   else await page.addInitScript(DOUBLE, mode);
+  if (recorder) await page.addInitScript(RECORDER, recorder);
   await page.route('**/*', async route => {
     const req = route.request(), p = new URL(req.url()).pathname;
     const j = x => route.fulfill({ contentType: 'application/json', body: JSON.stringify(x) });
@@ -97,6 +144,7 @@ async function open(browser, files, { mode = 'ok', lang = 'he', api = null } = {
     if (p === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: files.css });
     if (p.startsWith('/assets/')) return route.fulfill({ path: path.join(ROOT, 'omni_prod', p) });
     const own = api && await api(p, req, page);      // a check's own answer for one route
+    if (own && own.drop) return route.abort();
     if (own) return route.fulfill({ status: own.status || 200, contentType: 'application/json', body: JSON.stringify(own.body) });
     if (p === '/api/v28/me') return j({ id: 'u1', email: 'noa@example.test' });
     if (p === '/api/v28/m5/status') return j({ blockers: [] });
@@ -112,14 +160,15 @@ async function open(browser, files, { mode = 'ok', lang = 'he', api = null } = {
 }
 async function ready(page) {
   await page.goto('about:blank');                  // a real reload: the same #link alone would not load the page again
-  await page.goto('http://platform.test/fixture#project=p1');
+  await page.goto(`${page.origin}/fixture#project=p1`);
   await page.waitForFunction(() => typeof S === 'object' && S.signedIn && S.chat);
   await page.clock.runFor(400);
 }
 const box = page => page.locator('#chatInput').inputValue();
 const tap = async page => { await page.locator('#micBtn').tap(); await page.clock.runFor(50); };
 const say = async (page, parts, i) => { await page.evaluate(([p, n]) => window.__say(p, n === null ? undefined : n), [parts, i === undefined ? null : i]); await page.clock.runFor(50); };
-const msg = page => page.locator('#composerMsg').textContent();
+// what the microphone says, as the person can see it: '' when the line is hidden
+const msg = async page => (await page.locator('#voiceBar').isVisible() ? page.locator('#voiceStatus').textContent() : '');
 const pressed = page => page.locator('#micBtn').getAttribute('aria-pressed');
 const HEBREW = /[\u0590-\u05FF]/;
 const stored = page => page.evaluate(() => (JSON.parse(localStorage.getItem('148ai_voice_draft') || 'null') || {}).text || '');
@@ -141,7 +190,103 @@ function newProjects() {
   } };
 }
 
+// is the whole element inside the screen, and on top there?
+const seen = (page, id) => page.evaluate(i => { const e = document.getElementById(i), q = e.getBoundingClientRect();
+  return q.height > 0 && q.top >= 0 && q.bottom <= innerHeight && e.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }, id);
+const REC = { recorder: {} };
+const spoken = async page => { await tap(page); await settle(page); await tap(page); await settle(page); };   // start, stop, answer
+
 const CHECKS = {
+  seenOnPhone: { async run(page) {              // his layout: Chrome on an iPhone, a browser that exposes recognition and refuses it
+    for (const height of [664, 334]) {          // the keyboard closed, then open
+      await page.setViewportSize({ width: 390, height });
+      if (height === 334) await page.locator('#chatInput').focus();
+      await page.clock.runFor(300); await tap(page);
+      if (!await seen(page, 'voiceBar') || !await seen(page, 'micBtn')) return `at ${height}px high "recording" is not on the screen`;
+      await page.evaluate(() => { const r = window.__recs[window.__recs.length - 1]; r.onerror({ error: 'service-not-allowed' }); r.onend(); });
+      await page.clock.runFor(100);
+      for (const id of ['voiceBar', 'micBtn', 'chatSend', 'chatInput']) if (!await seen(page, id)) return `at ${height}px high, with the failure shown, #${id} is not on the screen`;
+      if (!/המיקרופון שבמקלדת/.test(await msg(page))) return `the failure does not name the way that works ("${await msg(page)}")`;
+      const gap = await page.evaluate(() => document.getElementById('micBtn').getBoundingClientRect().top - document.getElementById('voiceBar').getBoundingClientRect().bottom);
+      if (gap < 0 || gap > 20) return `the line is ${gap}px from the microphone`;
+    }
+    return null;
+  } },
+  flagOff: { recorder: {}, async run(page) {
+    await tap(page);
+    return await page.evaluate(() => window.__recs.length === 1 && window.__made.length === 0) ? null : 'with the flag off the page records';
+  } },
+  record: { ...REC, make: () => voiceServer('אתר למאפייה'), async run(page, h) {
+    await page.locator('#chatInput').fill('שלום');
+    await tap(page); await settle(page);
+    if (await pressed(page) !== 'true' || !HEBREW.test(await msg(page))) return 'the page does not say it is recording';
+    if (await page.evaluate(() => window.__recs.length)) return "the browser's recognition was used";
+    if (!/OpenAI/.test(await page.locator('#voiceNote').textContent()) || !await page.locator('#voiceNote').isVisible()) return 'the privacy line does not name who gets the audio';
+    if (h.got.length) return 'audio was sent before the second press';
+    await tap(page); await settle(page);
+    if (h.got.length !== 1 || h.got[0].type !== 'audio/mp4' || !/project_id=p1&lang=he/.test(h.got[0].url)) return `sent: ${JSON.stringify(h.got)}`;
+    if (await box(page) !== 'שלום אתר למאפייה') return `the box holds "${await box(page)}"`;
+    if (!await page.evaluate(() => window.__tracks[0].stopped)) return 'the microphone stayed open';
+    if (page.sent.length) return 'something was sent to the conversation by itself';
+    return await stored(page) === 'שלום אתר למאפייה' ? null : 'the words are not kept as a draft';
+  } },
+  recordOnly: { ...REC, mode: 'none', make: () => voiceServer('שלום'), async run(page) {
+    if (!await page.locator('#micBtn').isVisible()) return 'no microphone in a browser that can record';
+    await spoken(page);
+    return await box(page) === 'שלום' ? null : `the box holds "${await box(page)}"`;
+  } },
+  sendAgain: { ...REC, make: () => voiceServer([502, 'voice_failed'], [503, 'voice_not_connected'], 'אתר'), async run(page, h) {
+    await spoken(page);
+    if (!HEBREW.test(await msg(page)) || !await page.locator('#voiceAct').isVisible()) return 'a failure offers no second try';
+    await page.locator('#voiceAct').tap(); await settle(page);
+    if (!/לא זמין/.test(await msg(page))) return 'not connected is not said';
+    await page.locator('#voiceAct').tap(); await settle(page);
+    if (h.got.length !== 3 || new Set(h.got.map(g => g.body)).size !== 1) return 'the same recording was not sent again';
+    if (await page.evaluate(() => window.__made.length) !== 1) return 'the person had to speak again';
+    return await box(page) === 'אתר' ? null : `the box holds "${await box(page)}"`;
+  } },
+  dropped: { ...REC, make: () => voiceServer('drop', 'אתר'), async run(page, h) {
+    await spoken(page); await page.clock.runFor(1600); await settle(page);
+    return h.got.length === 2 && await box(page) === 'אתר' ? null : `a dropped request was not repeated (${h.got.length}, "${await box(page)}")`;
+  } },
+  silent: { ...REC, make: () => voiceServer(''), async run(page) {
+    await spoken(page);
+    return /לא שמעתי/.test(await msg(page)) && !await page.locator('#voiceAct').isVisible() ? null : `silence is said as "${await msg(page)}"`;
+  } },
+  bound: { recorder: { bits: 128000 }, make: () => voiceServer('ארוך'), async run(page, h) {      // a phone that ignores the asked bit rate
+    await tap(page); await settle(page);
+    await page.clock.runFor(200000);
+    if (h.got.length || await pressed(page) !== 'true') return 'the recording ended too early';
+    await page.clock.runFor(30000); await settle(page);
+    return h.got.length === 1 && await box(page) === 'ארוך' ? null : 'at the bound the recording is not transcribed';
+  } },
+  recordEdited: { ...REC, make: () => { let go; const wait = new Promise(r => { go = r; }); return { go, ...voiceServer({ wait, text: 'מאוחר' }) }; },
+  async run(page, h) {
+    await tap(page); await settle(page); await tap(page); await settle(page);
+    await page.locator('#chatInput').fill('הקלדתי');
+    h.go(); await settle(page);
+    if (await box(page) !== 'הקלדתי') return `late words landed on an edited box ("${await box(page)}")`;
+    if (!await page.locator('#voiceAct').isVisible()) return 'the words were thrown away';
+    await page.locator('#voiceAct').tap(); await settle(page);
+    return await box(page) === 'הקלדתי מאוחר' ? null : `after the press the box holds "${await box(page)}"`;
+  } },
+  recordOtherProject: { ...REC, make: () => { let go; const wait = new Promise(r => { go = r; }); return { go, ...voiceServer({ wait, text: 'של הראשון' }) }; },
+  async run(page, h) {
+    await tap(page); await settle(page); await tap(page); await settle(page);
+    await page.evaluate(() => selectProject('')); await settle(page);
+    h.go(); await settle(page);
+    return await box(page) === '' && !await page.locator('#voiceBar').isVisible() ? null : `the words reached another project ("${await box(page)}")`;
+  } },
+  sendWhileRecording: { ...REC, make: () => voiceServer('אתר'), async run(page) {
+    await page.locator('#chatInput').fill('שלום');
+    await tap(page); await settle(page);
+    await page.locator('#chatSend').tap(); await settle(page);
+    return !page.sent.length && await box(page) === 'שלום אתר' ? null : `pressing send while recording: sent ${JSON.stringify(page.sent)}, box "${await box(page)}"`;
+  } },
+  recordDenied: { recorder: { denied: true }, make: () => voiceServer(''), async run(page) {
+    await tap(page); await settle(page);
+    return /הרשאה/.test(await msg(page)) && await pressed(page) === 'false' ? null : `a refused microphone says "${await msg(page)}"`;
+  } },
   noRecognition: { mode: 'none', async run(page) {
     return await page.locator('#micBtn').isVisible() ? 'a microphone is shown in a browser that cannot recognise speech' : null;
   } },
@@ -332,7 +477,7 @@ const CHECKS = {
   } },
   expandedLines: { async run(page) {
     await page.locator('#chatExpand').tap(); await page.clock.runFor(200); await tap(page);
-    for (const id of ['voiceStatus', 'voiceNote']) {
+    for (const id of ['voiceBar', 'voiceNote']) {
       const seen = await page.evaluate(i => { const e = document.getElementById(i), q = e.getBoundingClientRect();
         return e.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }, id);
       if (!seen) return `#${id} is hidden behind the long-writing window`;
@@ -382,6 +527,17 @@ const CHECKS = {
     const r = await run(name, served());
     console.log(`${r ? 'FAIL' : 'ok'}  ${name}${r ? `: ${r}` : ''}`);
     if (r) failed += 1;
+  }
+  {   // Chromium's own MediaRecorder on its fake microphone: what the page sends is a real webm file
+    const real = await chromium.launch({ ...browserOptions, args: [...(browserOptions.args || []), '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream'] });
+    const h = voiceServer('מילים'); let bytes = null;
+    const page = await open(real, served(), { origin: 'https://platform.test', api: async (p, req) => { if (p === '/api/v28/voice') bytes = req.postDataBuffer(); return h.api(p, req); } });
+    await tap(page); await new Promise(r => setTimeout(r, 1200)); await tap(page); await new Promise(r => setTimeout(r, 800));
+    const good = bytes && bytes.length > 500 && bytes.readUInt32BE(0) === 0x1A45DFA3 && await box(page) === 'מילים';
+    console.log(`${good ? 'ok' : 'FAIL'}  realRecorder: ${bytes ? bytes.length : 0} bytes, ${h.got[0] && h.got[0].type}`);
+    if (!good) failed += 1;
+    await real.close();
   }
   if (!failed) for (const fault of FAULTS) {
     const r = await run(fault.check, served(fault));
