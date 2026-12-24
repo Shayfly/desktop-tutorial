@@ -1,0 +1,26 @@
+{
+ "pr": "owner-picture-reading",
+ "sha256": [
+  "omni_prod/image_reading.py",
+  "tests/test_image_reading.py"
+ ],
+ "controls": [
+  {
+   "id": "OPR1",
+   "what": "the owner is stopped by the host's picture reading limit again",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "        if owner_account(account_id):     #",
+     "new": "        if False and owner_account(account_id):     #"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_has_no_project_or_daily_limit_on_reading_his_pictures"
+   ]
+  }
+ ]
+}
