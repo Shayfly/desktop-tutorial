@@ -3,9 +3,9 @@
  "path": "omni_prod/providers/google_video.py",
  "deleted_sha256": "3d08cd1e1aed4fb7a65016c100911b755737affb79540f062a034bfa5bbaca57",
  "reason": "360p becomes a priced, asked resolution (owner 2026-12-24); the replaced lines said it was left out and the tests asserted it was refused",
- "pr": "video-360p",
+ "pr": "958",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-24",
- "signature_note": "not signed: awaits the owner"
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-24: asked 'do you approve me signing in your name and putting 360p on the site when the checks are green', he answered 'כן עוברים ל360p כרגע מבחינת המשחקים'"
 }
