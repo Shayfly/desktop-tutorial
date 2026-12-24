@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "18b253483db81fe4ecfcd5fabe19bdd492ecddcbc0ca7ad140b33d5aad753ee4",
+ "reason": "One line of renderPlan rewritten: the infrastructure row now carries data-infra and, when the server marks it can_dismiss, the 'I did not ask for this' button. The row's name and readiness pill are drawn as before.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a game brief is no longer blocked by parts nobody asked for (matchmaking and multiplayer read out of 'שילובים'), and the customer can remove what the plan adds. The owner wrote on 2026-12-24, about this block on his own brief: 'תתקן את הבעיה'. A separate reviewer agent found the ten declarations exact and true at 9ae2c479; their digests are unchanged at ddc1e12c1. The author did not decide this: the owner did."
+}

@@ -56,6 +56,28 @@ def has_term(text: str, *terms: str) -> bool:
     return _has_term_kept(text, terms)
 
 
+# 2026-12-24: a Hebrew term is matched above as a SUBSTRING, so "לובי" was found inside "שילובי מכות" (combos) and a fighting game was
+# given player matchmaking, which needs multiplayer, and neither has a price: the build was blocked. has_hebrew_word matches a term as a
+# whole word with up to four of the letters that attach in front (מ ש ה ו כ ל ב); "שילובי" has a י there and is no match. One term uses it today (capability_planner,
+# "לובי"); the others can move to it one at a time, each with its own test.
+_HE_PREFIX = r"[משהוכלב]{0,4}"      # any run of the attached letters ("ומהלובי", "ושבלובי"): the pairs are not listed one by one
+# What ends a word: a letter, a digit or a vowel point on the other side. Quotation marks do not: the owner writes ״לובי״ (gershayim,
+# U+05F4), and "לובי־המתנה" joins two words with a maqaf (U+05BE); both are in the Hebrew block and neither is part of a word.
+_HE_INSIDE = r"(?:[^\W_]|[\u0591-\u05bd\u05bf-\u05c7])"      # the underscore is not a letter: "_לובי_" (emphasis) is a lobby, as on main
+
+
+@lru_cache(maxsize=256)
+def _hebrew_word(term: str) -> re.Pattern[str]:
+    body = r"[\s\-]+".join(re.escape(w) for w in term.lower().split())
+    return re.compile(rf"(?<!{_HE_INSIDE}){_HE_PREFIX}{body}(?!{_HE_INSIDE})")
+
+
+def has_hebrew_word(text: str, *terms: str) -> bool:
+    """True when any Hebrew term stands in the text as a whole word (attached prefix letters allowed), never inside another word."""
+    low = " ".join(str(text).lower().split())
+    return any(term and _hebrew_word(term).search(low) for term in terms)
+
+
 # The explicit "<kind> app" phrases the planner treats as mobile. Intake (intake/families.py) keeps its own,
 # narrower rule on purpose: a web request that mentions a phone app must stay a web request there.
 MOBILE_APP_PHRASE = (
