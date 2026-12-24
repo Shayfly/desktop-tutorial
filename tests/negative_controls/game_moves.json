@@ -1,0 +1,18 @@
+{
+ "pr": "human-motion-set",
+ "sha256": [
+  "tests/test_game_moves.py"
+ ],
+ "controls": [
+  {"id": "HM1", "what": "a person gets only the motions of their kind", "mutations": [{"file": "omni_prod/game_moves.py", "old": "    if not (rec or {}).get('human') or kind == 'pose':", "new": "    if True:"}],
+   "targets": ["tests/test_game_moves.py::test_every_person_gets_the_base_set_a_teammate_too_and_the_keeper_their_own_move"], "expect_failed": ["test_every_person_gets_the_base_set_a_teammate_too_and_the_keeper_their_own_move"]},
+  {"id": "HM2", "what": "clips are bought one whole character at a time, so the money can end before another walks", "mutations": [{"file": "omni_prod/game_motion.py", "old": "        jobs.sort(key=lambda j: MV.rank(j[3]))", "new": "        pass"}],
+   "targets": ["tests/test_game_moves.py::test_everybody_stands_walks_and_runs_before_anybody_punches"], "expect_failed": ["test_everybody_stands_walks_and_runs_before_anybody_punches"]},
+  {"id": "HM3", "what": "a person with no walk is not said to slide", "mutations": [{"file": "omni_prod/game_moves.py", "old": "slides = [m for m in ('walk', 'run') if m in missing]", "new": "slides = []"}],
+   "targets": ["tests/test_game_moves.py::test_a_person_without_walk_and_a_button_with_nothing_to_show_are_said"], "expect_failed": ["test_a_person_without_walk_and_a_button_with_nothing_to_show_are_said"]},
+  {"id": "HM4", "what": "any number of moves a model names is bought", "mutations": [{"file": "omni_prod/game_moves.py", "old": "            elif len(moves) >= MAX_MOVES:", "new": "            elif False:"}],
+   "targets": ["tests/test_game_moves.py::test_moves_are_checked_for_names_and_number"], "expect_failed": ["test_moves_are_checked_for_names_and_number"]},
+  {"id": "HM5", "what": "a get-up clip that never went down is accepted", "mutations": [{"file": "omni_prod/game_motion.py", "old": "    if heights[low] > DOWN_SHARE * heights[0]:", "new": "    if False:"}],
+   "targets": ["tests/test_game_moves.py::test_a_get_up_is_cut_from_the_ground_and_a_clip_that_never_went_down_is_refused"], "expect_failed": ["test_a_get_up_is_cut_from_the_ground_and_a_clip_that_never_went_down_is_refused"]}
+ ]
+}

@@ -1,0 +1,161 @@
+"""The motions of a person in a game (omni_prod/game_moves.py and what reads it): the base set, the role's own moves, the order bought, get-up, and what the owner is told. No provider, no money.
+Mutations: tests/negative_controls/game_moves.json."""
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from omni_prod import game_lines as LI
+from omni_prod import game_motion as GM
+from omni_prod import game_moves as MV
+from omni_prod import game_roster as R
+from omni_prod.game_free import assemble, builder as B
+from tests.test_game_motion import FakeVideo, art_of, frame, mp4_of, use, walking
+
+BASE = {'idle', 'walk', 'run', 'strike-a', 'strike-b', 'jump', 'crouch', 'hit', 'fall', 'get-up'}
+FOOTBALL = [{'role': 'striker', 'kind': 'hero', 'human': True},
+            {'role': 'keeper', 'kind': 'npc', 'human': True, 'moves': [{'name': 'dive', 'what': 'dives to the side with both hands to stop the ball'}]},
+            {'role': 'dog', 'kind': 'npc', 'human': False}]
+
+
+def football(genre='sport', sprites=FOOTBALL, **kw):
+    art = art_of(*((x['role'], x['kind']) for x in sprites), stages=0)
+    art.report['characters'] = MV.parse_characters(sprites)
+    GM.draw_videos(SimpleNamespace(), art, looks={}, genre=genre, **{'chars_limit': 20_000_000, **kw})
+    return art
+
+
+def get_down_and_up():
+    stand = frame()
+    low = frame(box=(70, 170, 190, 200))
+    mid = [frame(box=(100 - 3 * i, 60 + 14 * i, 156 + 3 * i, 200)) for i in range(1, 8)]
+    return mp4_of([stand] * 3 + mid + [low] * 4 + mid[::-1] + [stand] * 3)
+
+
+class People(FakeVideo):
+    def __call__(self, studio, *, role, **kw):
+        out = super().__call__(studio, role=role, **kw)
+        if role.endswith('get-up'):
+            out.data = self._up
+        return out
+
+
+@pytest.fixture
+def google(monkeypatch):
+    fake = People()
+    fake._up = get_down_and_up()
+    monkeypatch.setattr(GM, 'make_motion', _quick)
+    return use(monkeypatch, fake)
+
+
+def _quick(data, *, role, motion, loop, **kw):
+    return SimpleNamespace(strip=b'x' * 100, frames=8, fw=10, fh=20, fps=10, loop=loop, src_h=100, ax=0.5, ref_h=100, pp=False, hit=None, clip=None, clip_missing=None,
+                           report={'role': role, 'motion': motion, 'frames': 8, 'fw': 10, 'fh': 20, 'fps': 10, 'loop': loop, 'src_h': 100, 'ax': 0.5, 'ref_h': 100})
+
+
+def test_every_person_gets_the_base_set_a_teammate_too_and_the_keeper_their_own_move(google):
+    art = football()
+    assert set(art.motions['striker']) == BASE | {'win'} and set(art.motions['keeper']) == BASE | {'move-dive'}
+    assert set(art.motions.get('dog', {})) == set()          # not a person, an npc: no video, as before
+    prompts = {c['role']: c['prompt'] for c in google.calls}
+    assert 'punch with the right fist' in prompts['striker-strike-a'] and 'kicks with a full swing' in prompts['striker-strike-b'] and 'throws or hits the ball' not in ''.join(prompts.values())
+    assert 'dives to the side' in prompts['keeper-move-dive']
+    last = {c['role']: c['last'] for c in google.calls}
+    assert last['striker-run'] and last['striker-get-up'] and not last['striker-strike-a']
+
+
+def test_everybody_stands_walks_and_runs_before_anybody_punches(google):
+    football(parallel=1)
+    asked = [c['role'] for c in google.calls]
+    assert asked[:6] == ['striker-idle', 'keeper-idle', 'striker-walk', 'keeper-walk', 'striker-run', 'keeper-run']
+
+
+def test_room_that_ends_drops_the_later_motions_and_says_which(google):
+    art = football(chars_limit=900_000 + 5 * 213_334 + 6 * 106_667 + 2_000)
+    assert [set(art.motions[r]) for r in ('striker', 'keeper')] == [{'idle', 'walk', 'run'}] * 2 and art.report['video']['not_asked']
+    text = ' '.join(MV.gaps(art, ''))
+    assert 'striker is a person and has no video for' in text and 'kick' in text and 'SLIDE' not in text
+
+
+def test_a_person_without_walk_and_a_button_with_nothing_to_show_are_said(google):
+    art = football()
+    for m in ('walk', 'run'):
+        del art.motions['keeper'][m]
+    assert any('keeper' in x and 'SLIDE: no walk and no run' in x for x in MV.gaps(art, ''))
+    for m in list(art.motions['striker']):
+        if m not in ('idle', 'walk'):
+            del art.motions['striker'][m]
+    assert any('a press shows NO movement' in x for x in MV.gaps(art, "controls: { buttons: [{ name: 'action' }] }"))
+    assert not any('button' in x for x in MV.gaps(art, 'controls: {}'))
+
+
+def test_a_character_nobody_declared_is_said_and_its_list_is_the_old_one(google):
+    art = football(sprites=[{'role': 'mate', 'kind': 'npc'}, {'role': 'pilot', 'kind': 'hero'}])
+    assert set(art.motions['pilot']) == set(GM.MOTIONS['hero']) and 'mate' not in art.motions
+    assert any(x.startswith('mate has no walk video and was not declared') for x in MV.gaps(art, ''))
+    assert LI.videos(art, 'en', []) == []          # nothing that was to be asked is missing
+
+
+def test_moves_are_checked_for_names_and_number():
+    moves = [{'name': n, 'what': 'does something clear to see'} for n in ('tackle', 'walk', 'Dive Now', 'pass', 'header', 'slide')] + [{'name': 'bow', 'what': 'x'}]
+    got = MV.parse_characters([{'role': 'a', 'kind': 'hero', 'human': True, 'moves': moves}, {'role': 'b', 'kind': 'npc'}, {'role': 'c', 'human': 'yes'}])
+    assert [m['name'] for m in got['a']['moves']] == ['tackle', 'pass', 'header'] and len(got['a']['refused']) == 4 and set(got) == {'a'}
+
+
+def test_a_get_up_is_cut_from_the_ground_and_a_clip_that_never_went_down_is_refused():
+    m = GM.make_motion(get_down_and_up(), role='a', motion='get-up', loop=False, in_place=False)
+    from PIL import Image
+    import io
+    strip = Image.open(io.BytesIO(m.strip))
+    tops = [strip.crop((i * m.fw, 0, (i + 1) * m.fw, m.fh)).getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()[1] for i in range(m.frames)]
+    assert tops[0] > m.fh * 0.5 and tops[-1] < m.fh * 0.2          # it starts lying and ends standing
+    with pytest.raises(GM.VideoError, match='never went down'):
+        GM.make_motion(mp4_of(walking()), role='a', motion='get-up', loop=False, in_place=False)
+
+
+def test_the_page_and_a_continued_build_carry_the_moves(google):
+    art = football()
+    paths = GM.paths_of(art)
+    assert paths['moves'] == ['dive']
+    assemble._check_video_art({k: paths[k] for k in ('motions', 'live', 'video_on', 'moves')})
+    doc = json.loads(json.dumps({'roles': art.report['roles'], **GM.file_entries(art)}))
+    back = GM.paths_from_file(doc, art.files)
+    assert back['moves'] == ['dive'] and set(back['motions']['keeper']) == BASE | {'move-dive'}
+
+
+def test_the_builder_keeps_who_is_a_person_and_the_model_is_told_the_names():
+    note = GM.model_note()
+    assert '"human": true' in note['characters'] and all(f'"{n}"' in note['use'] for n in ('walk', 'run', 'punch', 'kick', 'jump', 'crouch', 'hit', 'fall', 'get-up'))
+    state = SimpleNamespace(art_plan=SimpleNamespace(video=object()), art=None, fight_choice=None, request='a football game', backgrounds=[], characters={}, sprites=[], dropped=[], picture_build_id='b')
+    B._take_sprites(state, {'sprites': [{**x, 'look': 'a player in red'} for x in FOOTBALL]})
+    assert state.characters['keeper']['moves'][0]['name'] == 'dive'
+
+
+def test_a_fighter_who_is_a_person_is_bought_walk_and_run_first_and_the_rest_is_named_when_it_does_not_fit():
+    jobs = [('motion', f'fighter-{n}', 'hero', m) for n in (1, 2) for m in MV.wanted({'characters': {f'fighter-{n}': {'human': True, 'moves': []}}}, f'fighter-{n}', 'hero', 'fight')]
+    kept, left, _ = R.plan(jobs, room=10 ** 9, chars=lambda j: 1, money=None, usd=lambda j: None, paid=lambda j: False)
+    assert [j[3] for j in kept[:6]] == ['idle', 'idle', 'walk', 'walk', 'run', 'run'] and not left
+    kept, left, _ = R.plan(jobs, room=6, chars=lambda j: 1, money=None, usd=lambda j: None, paid=lambda j: False)
+    assert {j[3] for j in kept} == {'idle', 'walk', 'run'} and {'strike-a', 'get-up'} <= {j[0][3] for j in left}
+
+
+def test_the_owner_reads_in_hebrew_that_a_character_will_slide_and_that_a_button_shows_nothing(google):
+    art = football()
+    assert LI.videos(art, 'he', []) == []
+    for role in ('striker', 'keeper'):
+        for m in list(art.motions[role]):
+            if m != 'idle':
+                del art.motions[role][m]
+    said = LI.customer_lines(art, lang='he', code="buttons: [{ name: 'action' }]")
+    assert said[:2] == [LI.LINES['he']['slides'], LI.LINES['he']['dead_button']]
+
+
+def test_the_builder_declares_the_cartoon_of_the_customers_photo_a_person(monkeypatch):
+    art = art_of(stages=0)
+    art.hero = 'assets/148ai-hero-1.png'
+    monkeypatch.setattr(B.GM, 'draw_videos', lambda *a, **k: None)
+    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={}, request='a game', backgrounds=[], photos=())
+    B._ensure_videos(state)
+    assert MV.wanted(art.report, 'hero', 'hero', 'action')[:len(MV.BASE)] == MV.BASE

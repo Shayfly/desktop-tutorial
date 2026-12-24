@@ -5,7 +5,7 @@ The road: game_free/builder.FreeProbeExecutor puts the lines on the build's beha
 Tests: tests/test_game_roster.py. Mutations: tests/negative_controls/game_roster.json."""
 from __future__ import annotations
 
-from . import game_motion as GM
+from . import game_moves as MV
 from . import game_roster as R
 
 LINES = {
@@ -14,6 +14,7 @@ LINES = {
            'gone': '{gone} לוחמים לא נכנסו למשחק, כי לא התקבלו להם תמונות. אפשר לבחור מבין {have} לוחמים.',
            'no_choosing': 'במשחק הזה אין מסך לבחירת לוחם.',
            'no_videos': 'הדמויות והרקעים במשחק הם תמונות בלי תנועה.',
+           'slides': 'יש במשחק דמות בלי הליכה או ריצה: כשהיא זזה היא תיראה כאילו היא מחליקה.', 'dead_button': 'יש במשחק כפתור פעולה שלחיצה עליו לא תראה שום תנועה.',
            'one_motion': 'תנועה אחת של דמות חסרה במשחק.', 'motions': '{n} תנועות של דמויות חסרות במשחק.',
            'one_still': 'רקע אחד נשאר תמונה בלי תנועה.', 'stills': '{n} רקעים נשארו תמונות בלי תנועה.'},
     'en': {'most': 'You asked for {asked} fighters. One game has room for {most} at most, so this game has {have} fighters.',
@@ -21,6 +22,7 @@ LINES = {
            'gone': '{gone} fighters are not in the game because no pictures of them were received. There are {have} fighters to choose from.',
            'no_choosing': 'This game has no screen to choose a fighter.',
            'no_videos': 'The characters and the backgrounds of the game are pictures without movement.',
+           'slides': 'A character of the game has no walking or no running: when it moves it will look like it slides.', 'dead_button': 'The game has an action button that shows no movement when pressed.',
            'one_motion': 'One movement of a character is missing from the game.', 'motions': '{n} movements of characters are missing from the game.',
            'one_still': 'One background stayed a picture without movement.', 'stills': '{n} backgrounds stayed pictures without movement.'},
     'ar': {'most': 'طلبتم {asked} مقاتلًا. تتسع اللعبة الواحدة لـ {most} على الأكثر، ولذلك عدد المقاتلين في اللعبة {have}.',
@@ -28,6 +30,7 @@ LINES = {
            'gone': 'عدد المقاتلين غير الموجودين في اللعبة {gone}، لأننا لم نحصل على صور لهم. عدد المقاتلين المتاحين للاختيار {have}.',
            'no_choosing': 'لا توجد في هذه اللعبة شاشة لاختيار مقاتل.',
            'no_videos': 'الشخصيات والخلفيات في اللعبة صور بلا حركة.',
+           'slides': 'في اللعبة شخصية بلا حركة مشي أو جري: عندما تتحرك ستبدو كأنها تنزلق.', 'dead_button': 'في اللعبة زر حركة لا تظهر أي حركة عند الضغط عليه.',
            'one_motion': 'حركة واحدة لإحدى الشخصيات ناقصة في اللعبة.', 'motions': 'عدد حركات الشخصيات الناقصة في اللعبة: {n}.',
            'one_still': 'خلفية واحدة بقيت صورة بلا حركة.', 'stills': 'عدد الخلفيات التي بقيت صورًا بلا حركة: {n}.'},
 }
@@ -54,7 +57,7 @@ def videos(art, lang: str, backgrounds) -> list:
         return []
     genre = art.report['video'].get('genre') or ('fight' if art.roster else 'action')
     kinds = {r['role']: r.get('kind') for r in art.report.get('roles') or ()} | ({'hero': 'hero'} if art.hero else {})
-    motions = [m in art.motions.get(role, {}) for role in R.pictured(art) for m in GM.motions_for(kinds.get(role), genre)]
+    motions = [m in art.motions.get(role, {}) for role in R.pictured(art) for m in MV.wanted(art.report, role, kinds.get(role), genre)]
     moving = [n in art.live for n, what in enumerate(backgrounds or ()) if what and n < len(art.stages)]
     words, gone, still = LINES[lang], motions.count(False), moving.count(False)
     if gone + still and not any(motions + moving):
@@ -62,6 +65,14 @@ def videos(art, lang: str, backgrounds) -> list:
     return ([words['one_motion' if gone == 1 else 'motions'].format(n=gone)] if gone else []) + ([words['one_still' if still == 1 else 'stills'].format(n=still)] if still else [])
 
 
-def customer_lines(art, *, lang: str, backgrounds=()) -> list:
+def looks_broken(art, lang: str, code: str) -> list:
+    """What will look broken on the screen, said first: a person who will slide, a button that shows nothing."""
+    if not art.report.get('video'):
+        return []
+    words = LINES[lang]
+    return ([words['slides']] if MV.slides(art) else []) + ([words['dead_button']] if MV.dead_button(art, code) else [])
+
+
+def customer_lines(art, *, lang: str, backgrounds=(), code: str = '') -> list:
     """The lines of this game, in its language; [] when nothing is missing. `backgrounds`: what the game was to have moving in each stage (FreeState.backgrounds_asked)."""
-    return (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds)
+    return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds)

@@ -23,6 +23,7 @@ import time
 from dataclasses import dataclass
 from decimal import Decimal
 
+from . import game_moves as MV
 from . import game_roster as R
 from .game_video import VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
 
@@ -67,8 +68,10 @@ MOTION_CYCLE_FRAMES = 12               # frames taken from ONE cycle of a walk o
 CYCLE_SECONDS = (0.6, 2.4)           # the cycle looked for, in seconds of the clip (Google draws a slow walk: one step cycle can take two seconds)
 CYCLE_MAX_DIFF = 0.03                # two frames one period apart differ by at most this (mean over the picture, 0-1)
 CYCLE_MEDIAN_SHARE = 0.7             # and it is a real dip: the difference at the period is at most this share of the median difference over every lag looked at (a half cycle of a walk looks nearly like the whole one: right foot against left)
+RUN_PLAY_FPS = 18                     # a run's cycle is played faster than a walk's
+DOWN_SHARE = 0.6                     # a get-up was down when the figure's height fell to this share of the standing one (ESTIMATE)
 CYCLE_PLAY_FPS = 12                  # a cycle is played at the pace of the game (about a second), not at the slow pace Google drew it at
-STRIKE_MOTIONS = frozenset({'strike-a', 'strike-b', 'attack', 'special'})
+STRIKE_MOTIONS = frozenset({'strike-a', 'strike-b', 'attack', 'special'})      # and a role's own move
 HIT_SHARE = 0.975                    # the frame of the hit: the first where the reach is this share of the farthest
 MOTION_FRAMES = MOTION_MIN_FRAMES    # kept for callers that ask for a fixed number
 MOTION_FPS = 10                      # the default of make_motion(fps=): draw_videos plays a motion at the clip's real speed (frames / seconds of its active part)
@@ -372,6 +375,18 @@ def _webp(strip, quality: int, method: int) -> bytes:
     return buf.getvalue()
 
 
+def _from_the_ground(frames: list, label: str) -> list:
+    """The part of a get-up clip that is the getting up: from the frame where the figure is lowest to the end. A clip in which it never went down is refused."""
+    heights = []
+    for f in frames:
+        _alpha, box = _alpha_box(_keyed(f, label))
+        heights.append(box[3] - box[1] if box else 10 ** 9)
+    low = max(i for i, h in enumerate(heights) if h == min(heights))
+    if heights[low] > DOWN_SHARE * heights[0]:
+        raise VideoError(f'{label}: the character never went down (its lowest height is {heights[low] / heights[0]:.0%} of the standing one, at most {DOWN_SHARE:.0%}): there is no getting up in this clip')
+    return frames[low:]
+
+
 def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True, clip: bool = False) -> Motion:
     """The frames of one motion. Every frame is keyed from the green, its figure measured; ONE failing frame rejects the whole motion with the reason (VideoError), the build never draws
     a frame in code. The feet of every frame are put on one line, the body of an `in_place` motion (stand, walk, hit) on one middle, every frame has one size. Four copies of one
@@ -394,12 +409,16 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
         usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
     else:
         c0, c1 = _clean_start(decoded, label)          # the frames at the start where a blow comes in from the side are cut, and a later bad frame with what follows or precedes it
-        a, b = _active_range(decoded[c0:c1])
-        usable = decoded[c0 + a:c0 + b + 1]
+        if motion == 'get-up':
+            usable = _from_the_ground(decoded[c0:c1], label)
+        else:
+            a, b = _active_range(decoded[c0:c1])
+            usable = decoded[c0 + a:c0 + b + 1]
     if len(usable) < MOTION_MIN_FRAMES:
         raise VideoError(f'{label}: the video has {len(usable)} usable frames, {MOTION_MIN_FRAMES} are needed')
     span = per * len(usable)                           # seconds the picked frames cover: the motion plays at this speed, not faster
     frames = min(frames or (MOTION_CYCLE_FRAMES if cycle else MOTION_MIN_FRAMES if pingpong else min(MOTION_MAX_FRAMES, max(MOTION_MIN_FRAMES, round(span * MOTION_FRAMES_PER_SECOND)))), len(usable))
+    fps = fps or (RUN_PLAY_FPS if cycle and motion == 'run' else None)
     fps = fps or (CYCLE_PLAY_FPS if cycle else MOTION_MIN_FRAMES if pingpong else max(1, round(frames / span)))
     picked = _pick(usable, frames)
     keyed = []
@@ -460,7 +479,7 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     src_h = union[3] - union[1]
     ax = min(1.0, max(0.0, (w // 2 + (round(mid - centres[0]) if in_place else 0) + centres[0] - union[0]) / (union[2] - union[0])))
     ref_h = _standing_height(decoded[0], keyed)
-    hit = _hit_index(keyed) if motion in STRIKE_MOTIONS and not loop else None
+    hit = _hit_index(keyed) if (motion in STRIKE_MOTIONS or motion.startswith(MV.MOVE_PREFIX)) and not loop else None
     mp4, box, clip_s, missing = None, None, 0.0, None
     if clip:
         n = len(usable)
@@ -587,8 +606,8 @@ MOTIONS = {
     'enemy': ('walk', 'attack', 'hit'),
     'boss': ('walk', 'attack', 'special', 'hit', 'fall'),
 }
-LOOPING = frozenset({'idle', 'walk'})                 # the others play once and stop on their last frame
-IN_PLACE = frozenset({'idle', 'walk', 'hit', 'win', 'block'})   # the body stays on one middle; a strike, a jump and a fall are allowed to travel in the frame
+LOOPING = frozenset({'idle', 'walk', 'run'})                 # the others play once and stop on their last frame
+IN_PLACE = frozenset({'idle', 'walk', 'run', 'hit', 'win', 'block', 'crouch'})   # the body stays on one middle; a strike, a jump and a fall are allowed to travel in the frame
 SPORT = ('football', 'soccer', 'basketball', 'tennis', 'baseball', 'volleyball', 'rugby', 'hockey', 'כדורגל', 'כדורסל', 'טניס', 'בייסבול', 'כדורעף', 'רוגבי', 'הוקי')
 SPORT_STRIKES = {'strike-a': 'kicks the ball with a full swing of the leg', 'strike-b': 'throws or hits the ball with both arms'}
 STRIKES = {'strike-a': 'attacks with a fast strike of the right arm', 'strike-b': 'attacks with a second, different strike (a sweep of the left arm)'}
@@ -633,8 +652,8 @@ def _cartoon_line(cartoon_only: bool) -> str:
     return '\n' + CARTOON_ONLY if cartoon_only else ''
 
 
-def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '') -> str:
-    what = (R.GENRES[genre]['describe'] if genre in R.GENRES else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
+def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '', what: str | None = None) -> str:
+    what = what or (R.GENRES[genre]['describe'] if genre in R.GENRES else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
             f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
@@ -704,7 +723,7 @@ def worst_case_chars(motions: int, loops: int) -> int:
 
 
 KIND_RANK = {'hero': 0, 'enemy': 1, 'boss': 2}
-MOTION_RANK = {m: i for i, m in enumerate(('walk', 'idle', 'strike-a', 'hit', 'strike-b', 'jump', 'win', 'attack', 'special', 'fall'))}
+MOTION_RANK = {m: i for i, m in enumerate(('walk', 'idle', 'strike-a', 'hit', 'strike-b', 'jump', 'win', 'attack', 'special', 'fall'))}      # a game with nobody declared a person (game_moves.PRIORITY for one with)
 REPAIR_PICTURES = 5                  # pictures a repair round may still add (measured by the review of #905: 5 new drawings take 8,389,669 characters of a game with 23 clips): their room is kept
 MAX_SPRITE_CHARS_BYTES = 160_000     # game_studio_art.MAX_SPRITE_BYTES, the cap of one carried picture (not imported: that module needs the image libraries at import)
 
@@ -799,8 +818,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             rep['motions_failed'].append({'role': 'hero', 'motion': None, 'reason': f'the hero of the photo has no clean figure on green: {exc}', 'asked': False})
     jobs = []
     for role in sorted(sources, key=lambda r: (KIND_RANK.get(kinds.get(r), 9), r)):
-        for motion in sorted(motions_for(kinds.get(role), genre), key=lambda m: MOTION_RANK.get(m, 99)):
+        for motion in sorted(MV.wanted(rep, role, kinds.get(role), genre), key=lambda m: MOTION_RANK.get(m, 99)):
             jobs.append(('motion', role, kinds.get(role), motion))
+    if any(MV.is_person(rep, role) for role in sources):          # with people in the game, rounds: everybody's standing, walk and run before anybody's kick (a stable sort keeps hero, enemy, boss)
+        jobs.sort(key=lambda j: MV.rank(j[3]))
     for n, moving in enumerate(backgrounds or []):
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
@@ -898,8 +919,11 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 p = person(role, kind)
                 cartoon_only, (about, described) = _for_a_person(art.look, p, english, looks.get(role) or role)
                 looping = motion in LOOPING
-                clip = ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
-                           description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
+                mine = MV.describe(rep, role, motion)
+                if mine:
+                    _c, (mine,) = _for_a_person(art.look, p, mine)
+                clip = ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None or ((first, 'image/png') if motion == 'get-up' else None), references=(),
+                           description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only), what=mine), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
                            shows_person=p, consent=consent if p else None)
                 with _CUT_LOCK:
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE, **({'clip': True} if clips else {}))
@@ -1052,13 +1076,15 @@ def paths_of(art) -> dict:
     motions = {r: dict(by) for r, by in art.motions.items()}
     if fighters:
         motions = stand_ins(motions, art.report['video'].get('after_refusal', 'stand'))
-    return {'motions': motions, 'live': live, 'video_on': True, **fighters}
+    moves = MV.move_names(art.report)
+    return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **fighters}
 
 
 def file_entries(art) -> dict:
     """The keys .omni/art.json gets when the build asked for video (and only then): what was made, what failed and why, what it cost."""
     rep = art.report
     return {'motions': [{k: v for k, v in m.items() if k != 'clip_id'} | {'clip_id': m.get('clip_id')} for m in rep.get('motions', [])], 'motions_failed': list(rep.get('motions_failed', [])),
+            **({'characters': rep['characters']} if rep.get('characters') else {}),
             'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {}) | ({'roster_choice': rep['roster_choice'] | {'most_in_a_game': R.ROSTER_MAX}} if rep.get('roster_choice') else {}) | ({'roster': R.summary(art)} if (rep.get('video') or {}).get('genre') == 'fight' else {})}
 
 
@@ -1087,7 +1113,8 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
     fighters = R.on_screen(doc.get('roles'), drawn) if (doc.get('video') or {}).get('genre') == 'fight' else {}
     if fighters:
         motions = stand_ins(motions, doc['video'].get('after_refusal', 'stand'))
-    return {'motions': motions, 'live': live, 'video_on': True, **fighters}
+    moves = MV.move_names(doc)
+    return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **fighters}
 
 
 def restore(art, at: dict) -> None:
@@ -1120,7 +1147,15 @@ def model_note() -> dict:
     """What the model is told when OMNI_GAME_VIDEO=owner."""
     return {'answer': ('Google also animates the game. Add "backgrounds" to your JSON: a list with one line per stage, in stage order, saying what MOVES in that stage\'s background picture '
                        '(a flag waving, a traffic light changing, people walking, steam rising, water, clouds) or null when nothing should. The camera never moves and the ground stays where it is.'),
-            'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face}, fallback). state: hero '
-                    '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "walk" | "attack" | "hit"; boss "walk" | "attack" | "special" | "hit" | "fall". Pass the state the GAME is in; '
-                    'a motion with no video shows the standing picture. A character with motions is drawn by its frames only: no sx, sy, rot or bob on it. '
-                    'g.motionInfo(role, state) says how long a motion is and, for a strike, when it lands ({seconds, hit, hitAt}: the opponent reacts at hitAt seconds after the strike began); a second strike in a row starts again only when you pass {since: g.time} in the options of the drawSprite call.')}
+            'characters': ('In EVERY sprite of a character add "human": true for a person or a human-like figure (two arms, two legs), false otherwise. A person gets these videos: idle, walk, run, punch, '
+                           'kick, jump, crouch, hit, fall, get-up. Decide from the role the character has in the customer_request what else it must do and add "moves": [{"name": "dive", "what": '
+                           f'"dives to the side with both hands to stop a ball"}}], at most {MV.MAX_MOVES} per character, only what the game really plays (name: one lowercase word, not one of the base names; '
+                           f'what: {MV.WHAT_MIN} to {MV.WHAT_MAX} characters). Every video costs money: players who look the same (a team in one kit) are ONE sprite that you draw many times; another kit '
+                           'or another look is another sprite.'),
+            'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face, id}, fallback). state of a person: '
+                    '"idle" | "walk" | "run" | "punch" | "kick" | "jump" | "crouch" | "hit" | "fall" | "get-up" | the names of its moves; a hero also "win", a boss "special". Not a person: hero '
+                    '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "walk" | "attack" | "hit"; boss "walk" | "attack" | "special" | "hit" | "fall". '
+                    'Pass the state the GAME is in: "walk" or "run" WHENEVER the character moves over the ground (never move it in "idle"), and for every button the player presses the motion that '
+                    'shows it. When one sprite is drawn for several players give each its own id in the options ({id: 3}). A motion with no video shows the standing picture. A character with motions '
+                    'is drawn by its frames only: no sx, sy, rot or bob on it. g.motionInfo(role, state) says how long a motion is and, for a strike, when it lands ({seconds, hit, hitAt}: the '
+                    'opponent reacts at hitAt seconds after the strike began); a second strike in a row starts again only when you pass {since: g.time} in the options of the drawSprite call.')}
