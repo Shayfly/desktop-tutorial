@@ -53,12 +53,12 @@
       var rival = ladder[number - 1], n = Math.max(1, k.stages);
       R.match = { player: me.role, rival: rival.role, playerName: me.name, rivalName: rival.name, number: number, total: ladder.length, champion: number === ladder.length,
                   arena: ladder.length < 2 ? n - 1 : Math.floor((number - 1) * (n - 1) / (ladder.length - 1)) };
-      phase = 'versus'; t = 0; k.want(me.role, null); k.want(rival.role, null); }
+      phase = 'versus'; t = 0; k.still(); k.want(me.role, null); k.want(rival.role, null); }
     function choose() { me = men[at]; ladder = men.filter(function (f) { return f !== me; }); number = 1; g.sound.play('powerup'); meet(); }
     R.update = function (dt, input) {
       R.used += 1;
       if (phase === 'fight') return false;
-      t += dt; g.play = { x: 0, y: g.safe.top, w: g.W, h: g.H - g.safe.top - g.safe.bottom };      // while this screen is on it is what is played; the game declares its own arena in the fight
+      k.still(); t += dt; g.play = { x: 0, y: g.safe.top, w: g.W, h: g.H - g.safe.top - g.safe.bottom };      // while this screen is on it is what is played; the game declares its own arena in the fight
       if (phase === 'choose') {
         byKeys(input); var P = input.pointer, L = layout(), pressed = input.pressed('action');
         if (P.justDown) { if (inside(P, L.button)) pressed = true; else L.cards.forEach(function (c, i) { if (inside(P, c)) { if (i === at && t > 0.3) pressed = true; else go(i); } }); }
@@ -68,6 +68,7 @@
       // (frozen) the time alone decides, so two replays are the same.
       if (t < VERSUS_SECONDS || (!k.frozen() && t < LOAD_WAIT_SECONDS && !(k.ready(R.match.player) && k.ready(R.match.rival)))) return true;
       phase = 'fight'; o.onFight(R.match); return false; };
+    R.skip = function () { if (phase === 'choose') choose(); if (phase === 'versus') t = VERSUS_SECONDS; };      // the probe only (studio.js toTheFight)
     R.won = function () {
       if (phase !== 'fight') return;
       if (number >= ladder.length) { g.win(); return; }

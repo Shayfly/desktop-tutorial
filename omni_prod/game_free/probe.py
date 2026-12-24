@@ -263,6 +263,15 @@ def _way_answers(page, cdp, at, there, back) -> bool:
     return False
 
 
+def _hero_px(page) -> float:
+    """The tallest the hero was drawn, in screen pixels; a fighter of a roster is measured in his fight, not on the choosing screen. 0: nothing drawn with the kit's pictures or its art library, so
+    nothing is judged."""
+    if page.evaluate('() => window.__studio.toTheFight(true)'):
+        page.evaluate('() => { window.__studio.start(); window.__studio.advance(30); }')
+    page.evaluate('() => window.__studio.toTheFight(false)')
+    return round(page.evaluate('() => { const s = window.__studio.stats(); return s.phone.heroPx || s.figures.maxPx; }'), 1)
+
+
 def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: dict):      # bad(kind, message, customer): _run's bad_for_customer
     """Controls that work with a real finger (phone only). Nothing of the kit's own input is bypassed: pointer events reach the .stick, the .tb buttons and the canvas as a finger sends them.
     A control is judged dead only on evidence that it is: nothing it could change moved (the tracked fields, and for a button also the picture), after a short try and a long one."""
@@ -319,6 +328,8 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         mover = wiggle(st['x'], st['y'])
         phone = page.evaluate('() => window.__studio.stats().phone')
         if phone and vp['width'] > vp['height']:       # phone play: every direction the stick offers is seen to do something (the owner pressed "down" and nothing happened)
+            if page.evaluate('() => window.__studio.toTheFight(true)'):          # a roster of fighters: in the fight, not on the choosing screen
+                idle_runs.clear()
             for way in phone['ways']:
                 (dx, dy), at = STICK_WAYS[way], (st['x'], st['y'])
                 there, back = (at[0] + dx, at[1] + dy), (at[0] - dx, at[1] - dy)
@@ -326,6 +337,8 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
                 if best == 0:                          # the hero may stand at that edge already: from the opposite side it can move
                     if not _way_answers(page, cdp, at, there, back):
                         dead.append((f'stick {way}', 'direction_dead'))
+            if page.evaluate('() => window.__studio.toTheFight(false)'):
+                idle_runs.clear()
     dirs = [b for b in buttons if b['dir']]
     if dirs:        # direction buttons are one group: a platformer's "down" may do nothing, but not every direction
         moved = [judge(f"button {b['name']}", [[[(b['x'], b['y'])]]], True) for b in dirs]
@@ -583,7 +596,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         if phone:
             _real_controls(page, ctx, vp, st['controls'], W, H, bad_for_customer, m)
             if sideways and (st.get('phone') or {}).get('moves'):
-                m['hero_px'] = round(page.evaluate("() => { const s = window.__studio.stats(); return s.phone.heroPx || s.figures.maxPx; }"), 1)      # 0: nothing drawn with the kit's pictures or its art library, so nothing is judged
+                m['hero_px'] = _hero_px(page)
                 share = m['hero_px'] / vp['height']
                 if 0 < share < HERO_MIN_SHARE:
                     bad_for_customer('hero_too_small', f"on a phone held sideways the hero is {m['hero_px']:.0f} px, {share:.0%} of the screen's height; at least {HERO_MIN_SHARE:.0%}: size it with g.ofPlay(0.3) "

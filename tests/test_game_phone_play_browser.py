@@ -141,7 +141,7 @@ class TheControls(unittest.TestCase):
     def test_a_fighting_game_with_a_roster_shows_no_down_of_its_own(self):
         html = page_of(game('stick')).replace("<script>window.__phone = true;</script>", "<script>window.__phone = true; window.__art = { roster: ['fighter-a'] };</script>")
         with mock.patch.dict(globals(), {'page_of': lambda code, phone: html}), opened(game('stick')) as page:
-            self.assertEqual(page.evaluate('() => window.__studio.stats().phone.ways'), ['left', 'right', 'up'])
+            self.assertEqual(page.evaluate('() => window.__studio.stats().phone.ways'), ['left', 'right'])
 
     def test_a_word_stays_inside_its_small_button(self):
         with opened(game(label='Punch')) as page:
@@ -267,6 +267,75 @@ class TheChoosingScreenOfFighters(unittest.TestCase):
                     page.touchscreen.tap(last['x'] + last['w'] / 2, last['y'] + last['h'] / 2)
                     page.wait_for_timeout(200)
                     self.assertEqual((RT.state(page)['screen']['at'], errors), (roles[-1], []))
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AFightingGameWithARoster(unittest.TestCase):
+    """The checks of a phone judge the FIGHT of a game that opens on the choosing screen, and its screens do not move with the camera of the last fight."""
+
+    def made(self, n=8, height='0.5', move='stick', jump=False, more=''):
+        from tests import test_game_roster_browser as RT
+        roles = RT.ROLES[:n]
+        art, files = RT.make_art(roles)
+        if jump:
+            for r in roles:
+                path = f'assets/148ai-motion-{r}-jump.webp'
+                art['motions'][r]['jump'], files[path] = dict(art['motions'][r]['hit'], path=path), files[art['motions'][r]['hit']['path']]
+        js = RT.code([{'role': r, 'name': f'F {i + 1}'} for i, r in enumerate(roles)], easy=True)
+        for old, new in (("move: 'lr'", f"move: '{move}'"), ('h = g.H * 0.5', f'h = g.H * {height}'), ('act(me, foe, 14);', more + ' act(me, foe, 14);')):
+            self.assertEqual(js.count(old), 1, old)
+            js = js.replace(old, new)
+        return RT, assemble.build_page(js, title='t', lang='en', art=art, phone=True), files
+
+    def judged(self, **k):
+        """What the probe says of the controls sideways, and the hero's height it reads."""
+        RT, html, files = self.made(**k)
+        with RT.opened(html, files, size=(844, 390), phone=True) as (page, errors, _asked):
+            page.evaluate('() => { window.__studio.freeze(true); window.__studio.start(); }')
+            found, world = [], page.evaluate('() => window.__studio.world()')
+            P._real_controls(page, page.context, {'width': 844, 'height': 390}, page.evaluate('() => window.__studio.stats().controls'), world['W'], world['H'], lambda kind, *a: found.append((kind, a[0])), {})
+            page.evaluate('() => { window.__studio.start(); window.__studio.advance(5); }')          # the choosing screen was drawn last
+            return found, page.evaluate('() => window.__studio.stats().phone.ways'), P._hero_px(page)
+
+    def test_the_directions_and_the_size_are_judged_in_the_fight(self):
+        found, ways, px = self.judged(n=4, height='0.05')
+        self.assertEqual([k for k, _ in found if k == 'direction_dead'], [], 'one row of cards does not make "up" dead')
+        self.assertEqual(ways, ['left', 'right'], 'no jump motion: up is not offered')
+        self.assertGreater(px, 0)
+        self.assertLess(px, 390 * P.HERO_MIN_SHARE, 'the fighter of the fight, not the big one of the choosing screen')
+        found, ways, px = self.judged(jump=True)
+        self.assertEqual(ways, ['left', 'right', 'up'])
+        self.assertTrue(any(k == 'direction_dead' and 'up' in m for k, m in found), 'the choosing screen moves with "up", the fight does not')
+
+    def test_the_versus_screen_is_not_where_the_last_fight_scrolled_to(self):
+        RT, html, files = self.made(more='g.camFollow(3000, null, 1); if (g.time > 4) { s.roster.won(); return; }')
+        with RT.opened(html, files, size=(844, 390), phone=True) as (page, errors, _asked):
+            page.evaluate('() => { window.__studio.freeze(true); window.__studio.toTheFight(true); window.__studio.start(); window.__studio.advance(60); }')
+            self.assertGreater(page.evaluate('() => window.__studio.stats().phone.camX'), 500)
+            page.evaluate('() => window.__studio.advance(200)')
+            self.assertEqual((RT.state(page)['screen']['phase'], page.evaluate('() => window.__studio.stats().phone.camX')), ('versus', 0))
+
+    def test_a_left_and_right_stick_still_says_down_for_the_special(self):
+        RT, html, files = self.made(move='lr', more="g.hud.line('d', input.down ? 'DOWN' : '-');")
+        with RT.opened(html, files, size=(844, 390), phone=True) as (page, errors, _asked):
+            page.evaluate('() => { window.__studio.toTheFight(true); window.__studio.start(); }')
+            page.wait_for_function("() => window.__studio.roster().screen.phase === 'fight'")
+            st, cdp = page.evaluate(P._STICK_RECT), page.context.new_cdp_session(page)
+            P._touch(page, cdp, 'touchStart', [(st['x'], st['y'])])
+            P._touch(page, cdp, 'touchMove', [(st['x'], st['y'] + 50)])
+            page.wait_for_function("() => window.__studio.stats().hud.lines.includes('DOWN')", timeout=4000)
+
+    def test_a_trembling_thumb_moves_the_choice_once(self):
+        RT, html, files = self.made()
+        with RT.opened(html, files, size=(844, 390), phone=True) as (page, errors, _asked):
+            page.tap('#screen-btn')
+            RT.until(page, 'choose')
+            st, cdp = page.evaluate(P._STICK_RECT), page.context.new_cdp_session(page)
+            P._touch(page, cdp, 'touchStart', [(st['x'], st['y'])])
+            for dx in (24, 19, 21, 18, 24):
+                P._touch(page, cdp, 'touchMove', [(st['x'] + dx, st['y'])])
+                page.wait_for_timeout(60)
+            self.assertEqual(RT.state(page)['screen']['at'], 'fighter-2')
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

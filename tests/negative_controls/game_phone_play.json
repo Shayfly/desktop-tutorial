@@ -51,7 +51,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (PHONE && stickAxis === 'x') dy = 0;",
+     "old": "if (PHONE && stickAxis === 'x' && !ROSTER) dy = 0;",
      "new": ""
     }
    ],
@@ -396,7 +396,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "if self._sizes_returned < SIZE_RETURNS and",
+     "old": "if max(self._sizes_returned, self._sizes_before()) < SIZE_RETURNS and",
      "new": "if"
     }
    ],
@@ -467,7 +467,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "ways = ways.filter(function (w) { return w !== 'down'; });",
+     "old": ".filter(function (w) { return w !== 'down'; })",
      "new": ""
     }
    ],
@@ -781,15 +781,17 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        if getattr(state, 'picture_return', None):\n            return 0\n",
+     "old": "        if getattr(state, 'picture_return', None) or getattr(state, 'repairs_over', False):\n            return 0\n",
      "new": ""
     }
    ],
    "targets": [
-    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone"
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_paid_clips_are_not_refused_for_the_size_alone"
    ],
    "expect_failed": [
-    "test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone"
+    "test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone",
+    "test_the_paid_clips_are_not_refused_for_the_size_alone"
    ]
   },
   {
@@ -810,6 +812,123 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "PP46",
+   "what": "the directions are judged on the choosing screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if page.evaluate('() => window.__studio.toTheFight(true)'):          # a roster of fighters: in the fight, not on the choosing screen\n                idle_runs.clear()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_the_directions_and_the_size_are_judged_in_the_fight"
+   ],
+   "expect_failed": [
+    "test_the_directions_and_the_size_are_judged_in_the_fight"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP47",
+   "what": "the fighter of the choosing screen is measured",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        page.evaluate('() => { window.__studio.start(); window.__studio.advance(30); }')\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_the_directions_and_the_size_are_judged_in_the_fight"
+   ],
+   "expect_failed": [
+    "test_the_directions_and_the_size_are_judged_in_the_fight"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP48",
+   "what": "the versus screen stands where the last fight scrolled to",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "still: function () { if (PHONE) {",
+     "new": "still: function () { if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_the_versus_screen_is_not_where_the_last_fight_scrolled_to"
+   ],
+   "expect_failed": [
+    "test_the_versus_screen_is_not_where_the_last_fight_scrolled_to"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP49",
+   "what": "down does not reach a fighting game with a left and right stick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "stickAxis === 'x' && !ROSTER) dy = 0;",
+     "new": "stickAxis === 'x') dy = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_a_left_and_right_stick_still_says_down_for_the_special"
+   ],
+   "expect_failed": [
+    "test_a_left_and_right_stick_still_says_down_for_the_special"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP50",
+   "what": "a trembling thumb moves the choice many times",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "input[w] = !!held[w] || pushed[w];",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_a_trembling_thumb_moves_the_choice_once"
+   ],
+   "expect_failed": [
+    "test_a_trembling_thumb_moves_the_choice_once"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP51",
+   "what": "another worker returns the size again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "max(self._sizes_returned, self._sizes_before())",
+     "new": "self._sizes_returned"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_another_worker_knows_that_the_size_was_already_returned"
+   ],
+   "expect_failed": [
+    "test_another_worker_knows_that_the_size_was_already_returned"
    ]
   }
  ]

@@ -106,7 +106,7 @@ PHONE_PLAY = (
     'PHONE PLAY IS ON FOR THIS GAME. Where these rules differ from the kit\'s text, these win. '
     'CONTROLS: a game in which the player moves something with direction declares controls.move, and on a phone the kit always shows ONE stick at the lower left, never arrows: '
     '"stick" (or "dpad") is a stick in all four directions, "lr" is a stick that slides only sideways. EVERY direction the stick offers must do something the player sees at once, alone, from the start of a play: '
-    'in a game seen from the side up jumps. A direction with no use is left out of controls.ways, for example controls: {move: "stick", ways: ["left", "right", "up"]}, and the stick does not show it. '
+    'in a game seen from the side up jumps (not in a fighting game with a roster: its own rules hold, no jump and no crouch, the stick shows left and right only, and down + action still reaches the game). A direction with no use is left out of controls.ways, for example controls: {move: "stick", ways: ["left", "right", "up"]}, and the stick does not show it. '
     'A crouch is a drawn picture: never squash, stretch or shrink a picture to make a character duck. With no drawn crouch, leave "down" out of ways. '
     'If up and down have no use, declare "lr". Never write "arrows" or "buttons to move" in texts.start: it is a stick. '
     'SCREEN: a game with movement is played on a phone held SIDEWAYS; the kit asks for the turn and carries on by itself. There the world is about 420 units tall (not 600) and 560-1500 wide, and the controls stand in the two lower corners: '

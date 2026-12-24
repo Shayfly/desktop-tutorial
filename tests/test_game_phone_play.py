@@ -155,6 +155,23 @@ class TheSizeOfTheHero(unittest.TestCase):
             again = ResumePoint(stage='round', spec=p['spec'], round=5, repository=p['repository'], loop=p['loop'], best_repository=p.get('best_repository'))
             self.assertEqual(self.built(6, [['hero_too_small']] * 3, resume=again).status, 'ready')
 
+    def test_another_worker_knows_that_the_size_was_already_returned(self):
+        def fresh(rounds):          # an executor of a new worker, with the rounds the engine put back
+            executor = B.FreeProbeExecutor(None, None)
+            executor.state, executor.tries_allowed = state(), 7
+            executor.core = mock.Mock(_taxonomy_rounds=rounds)
+            return executor._report({'ok': False, 'findings': [finding('hero_too_small')], 'measures': {'phone_sideways': {}}})
+        first = fresh([])
+        self.assertFalse(first.passed)
+        self.assertTrue(fresh([(0, list(first.failures)), (1, [])]).passed)
+        self.assertFalse(fresh([(0, [mock.Mock(acceptance_id=first.failures[0].acceptance_id, message='page_error (phone): m')])]).passed)
+
+    def test_the_paid_clips_are_not_refused_for_the_size_alone(self):
+        executor = B.FreeProbeExecutor(None, None)
+        executor.state = state()
+        executor.state.repairs_over = True          # collect_videos.py sets it round its one check
+        self.assertTrue(executor._report({'ok': False, 'findings': [finding('hero_too_small')], 'measures': {'phone_sideways': {}}}).passed)
+
     def test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone(self):
         executor = B.FreeProbeExecutor(None, None)
         executor.state = state()

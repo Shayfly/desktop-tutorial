@@ -174,12 +174,12 @@
     var PHONE = window.__phone === true, moves = !!ctl.move, stickAxis = ctl.move === 'lr' ? 'x' : 'xy', PHONE_BASE = 420, PHONE_MAX_SIDE = 500;
     if (PHONE && moves) ctl.move = 'stick';
     // The directions the stick SHOWS: a control that does nothing is not offered. 'lr' has two. controls.ways names fewer than four for a stick in all directions. A fighting game with a roster has no drawn
-    // crouch, so its stick shows no "down"; the stick still reports it (input.down), because down together with a button is the special strike.
+    // crouch, and no jump unless its fighters have that motion, so its stick shows no "down" and no "up"; the stick still reports them, because down together with a button is the special strike.
     var WAYS = ['left', 'right', 'up', 'down'], ways = stickAxis === 'x' ? ['left', 'right'] : WAYS.slice();
     if (PHONE && moves && stickAxis === 'xy') {
       if (ctl.ways !== undefined) { if (!Array.isArray(ctl.ways) || !ctl.ways.length || ctl.ways.some(function (w) { return WAYS.indexOf(w) < 0; })) fail("controls.ways is a list of some of 'left', 'right', 'up', 'down'");
         ways = WAYS.filter(function (w) { return ctl.ways.indexOf(w) >= 0; }); }
-      if (((window.__art || {}).roster || []).length) ways = ways.filter(function (w) { return w !== 'down'; }); }
+      if (((window.__art || {}).roster || []).length) ways = ways.filter(function (w) { return w !== 'down'; }).filter(function (w) { return w !== 'up' || ((window.__art.motions || {})[window.__art.roster[0]] || {}).jump; }); }
     var canvas = document.getElementById('game'), c2 = canvas.getContext('2d'), ui = document.getElementById('ui');
     // How much of the world the game draws with code while generated art is on (the probe warns, never refuses; the canvas is wrapped only when the page carries generated art, so a game without it is unchanged): a fillRect covering at least WORLD_RECT_SHARE of the canvas, counted only inside the game's own draw().
     var codeDrawing = false, WORLD_RECT_SHARE = 0.08, worldCode = { bigRects: 0, largest: 0 }, rawFillRect = c2.fillRect;
@@ -418,7 +418,8 @@
     function rosterReady(role) { var by = motionImgs[role] || {}; return Object.keys(by).every(function (m) { var im = by[m].im; return !!im && im.complete; }); }      // complete, also when a file is broken: a fight never waits for a file that will not come
     g.roster = function (list, o) {
       if (!ROSTER || !ROSTER_KIT) fail('g.roster: this game has no roster of fighters');
-      rosterNow = ROSTER_KIT.make(g, { all: ART.roster, gone: ART.roster_gone || [], fail: fail, want: wantMotions, ready: rosterReady, frozen: function () { return frozen; }, stages: stageImgs.length,
+      rosterNow = ROSTER_KIT.make(g, { still: function () { if (PHONE) { g.cam.x = g.cam.y = 0; g.cam.zoom = 1; camLead = 0; camDir = 0; camLast = null; } },      // its screens stand where the screen is, not where the last fight scrolled to
+        all: ART.roster, gone: ART.roster_gone || [], fail: fail, want: wantMotions, ready: rosterReady, frozen: function () { return frozen; }, stages: stageImgs.length,
         picture: function (role) { return g.sprite(role) || (role === 'hero' ? g.hero() : null); },
         quiet: function (fn) { var was = codeDrawing; codeDrawing = false; kitText += 1; try { fn(); } finally { kitText -= 1; codeDrawing = was; } } }, list, o);
       return rosterNow; };
@@ -686,7 +687,7 @@
     });
     canvas.addEventListener('pointermove', function (e) {
       var p = toWorld(e.clientX, e.clientY), ptr = input.pointer; ptr.dx += p.x - ptr.x; ptr.dy += p.y - ptr.y; ptr.x = p.x; ptr.y = p.y;
-      if (stick.on && e.pointerId === stick.id) { var dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, r = 56, d, k; if (PHONE && stickAxis === 'x') dy = 0; d = Math.hypot(dx, dy) || 1; k = Math.min(1, d / r);
+      if (stick.on && e.pointerId === stick.id) { var dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, r = 56, d, k; if (PHONE && stickAxis === 'x' && !ROSTER) dy = 0; d = Math.hypot(dx, dy) || 1; k = Math.min(1, d / r);
         stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }
     });
     function pointerUp(e) {
@@ -783,6 +784,7 @@
     g.win = function () { finish(true); }; g.lose = function () { finish(false); };
     // An update can change the shape of what the last version saved. g.load completes and checks the shape; if init still throws on what it loaded, init runs again from the game's own defaults,
     // in memory only (the player's saved entry stays on the device until they really play and save), and the error is kept for the probe. A second throw is the game's own and goes on as before.
+    var toTheFight = false;      // the probe: a play of a fighting game begins with its first fight, not on the choosing screen
     function runInit() {
       var before = S.stats().hits;
       try { def.init(g); return; } catch (e) { if (S.stats().hits === before) throw e; S.recover(true, e && e.message); }
@@ -797,7 +799,7 @@
       tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
-      screenEl.hidden = true; sProgress.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
+      screenEl.hidden = true; sProgress.hidden = true; runInit(); if (toTheFight && rosterNow) rosterNow.skip(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
     }
     function togglePause() {
       if (gated) return;      // the request to turn the phone is up: turning it is the way on
@@ -815,8 +817,7 @@
     function readInput() {
       var kx = (held.right ? 1 : 0) - (held.left ? 1 : 0), ky = (held.down ? 1 : 0) - (held.up ? 1 : 0);
       input.left = !!held.left || stick.x < -0.35; input.right = !!held.right || stick.x > 0.35; input.up = !!held.up || stick.y < -0.35; input.down = !!held.down || stick.y > 0.35;
-      if (PHONE) { input.up = !!held.up || stick.y < -0.5; input.down = !!held.down || stick.y > 0.5; }      // a thumb that pushes sideways drifts up and down: it does not jump or duck by that
-      if (PHONE) stickPress();
+      if (PHONE) { stickPress(); WAYS.forEach(function (w) { input[w] = !!held[w] || pushed[w]; }); }      // a thumb that pushes sideways drifts up and down: it does not jump or duck by that
       input.x = clamp(kx + (stick.on ? stick.x : 0), -1, 1); input.y = clamp(ky + (stick.on ? stick.y : 0), -1, 1);
       input.action = !!held.action; input.action2 = !!held.action2;
     }
@@ -978,6 +979,7 @@
       // the picture, and the saved progress the start screen shows (g.progress): a game that shows what it loaded only there still shows it
       hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); }
         for (i = 0; i < progressText.length; i++) { h ^= progressText.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; },
+      toTheFight: function (on) { toTheFight = !!on; return !!rosterNow; },
       freeze: function (on) { if (on && !frozen) rosterFreeze(); frozen = !!on; },
       // a fighting game: the screen it is on, the fighters whose strips are held now and the memory their pixels take (width x height x 4)
       roster: function () { if (!ROSTER) return null; var bytes = 0, strips = 0; rosterHeld().forEach(function (r) { Object.keys(motionImgs[r]).forEach(function (m) { var im = motionImgs[r][m].im; if (im) { strips += 1; bytes += im.naturalWidth * im.naturalHeight * 4; } }); });

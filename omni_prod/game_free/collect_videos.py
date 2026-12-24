@@ -96,9 +96,11 @@ def _collect(core, state, result, record):
         return result
     candidate = through({**repo, **B._files(state)})
     put_back = [_paid_look_off(core.executor), _failure_unsaid(core.executor)]
+    state.repairs_over = True          # the size of the hero alone does not refuse the clips: no repair comes after this check (builder._rounds_left)
     try:
         report = core.executor.execute(repository=candidate, spec=result.spec)
     finally:
+        state.repairs_over = False
         for step in put_back:
             step()
     observed = core._observed_failures(report)
