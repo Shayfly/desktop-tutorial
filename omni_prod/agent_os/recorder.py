@@ -359,12 +359,13 @@ class PlanBoundRecorder(BuildAgentRecorder):
             self.max_repair_rounds = engine.max_repair_rounds
         recorder = getattr(gateway, 'recorder', None)
         before = getattr(gateway, 'before_call', None)
-        if callable(before) and not hasattr(before, 'one_at_a_time'):
+        if hasattr(gateway, 'before_call') and not hasattr(before, 'one_at_a_time'):
             # checks of one layer run together and the build has one budget: the turn is taken before the call is authorized
             def in_turn(task):
                 if self.layers is not None:
                     self.layers.turn.take()
-                before(task)
+                if before is not None:
+                    before(task)
             in_turn.one_at_a_time = True
             gateway.before_call = in_turn
 
@@ -690,7 +691,8 @@ class PlanBoundRecorder(BuildAgentRecorder):
         from ..secret_redaction import redact
         self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
                             'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
-                            'passed': None, 'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300], **_how_checks_ran(getattr(self, 'layers', None)),
+                            'passed': None, 'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300],
+                            **_how_checks_ran(getattr(self, 'layers', None)),
                             **({'checked_again': True} if self.check_again else {})})
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
 

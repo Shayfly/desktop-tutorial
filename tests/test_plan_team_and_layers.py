@@ -231,6 +231,14 @@ class OneBudget(unittest.TestCase):
         self.gateway = H.scripted_gateway(self.model.url)
 
     def test_two_checks_cannot_spend_the_same_reservation(self):
+        self.two_checks_call_the_model(None)
+
+    def test_the_builds_own_stop_hook_is_still_asked_before_each_call(self):
+        asked = []
+        self.two_checks_call_the_model(asked.append)
+        self.assertEqual(len(asked), 2)
+
+    def two_checks_call_the_model(self, hook):
         from omni_prod import routed_gateway as G
         gateway, reserved, authorize = self.gateway, [], G.authorize_model_call
 
@@ -239,7 +247,7 @@ class OneBudget(unittest.TestCase):
             time.sleep(0.05)
             reserved.append((kw['estimated_cost_usd'], left))
             authorize(**kw)
-        gateway.before_call = lambda task: None
+        gateway.before_call = hook
         rec = PlanBoundRecorder(object(), 'bld_1', plan=plan_graph(), enforce=True, owner_limits=True)
         errors = []
 
