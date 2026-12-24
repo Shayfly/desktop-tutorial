@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from .a4 import ITEM_PURPOSE
 from .capabilities import CapabilityPlan, CapabilityRequirement
 from .capability_registry import CapabilityRegistry
-from .intent_terms import ai_agent_intent, has_term
+from .intent_terms import ai_agent_intent, has_hebrew_word, has_term
 from .media_pipeline import AssetKind, is_default_hero
 
 
@@ -797,7 +797,8 @@ class CapabilityPlanner:
         if (self._asks_multiplayer("\n".join(" ".join(ln.split()) for ln in lines.lower().split("\n"))) if lines
                 else self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים")):
             add("game.multiplayer", "multiplayer gameplay")
-        if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים", "לובי"):
+        # "לובי" as a whole word: as a substring it was found in "שילובי מכות" (combos) and blocked a fighting game (2026-12-24)
+        if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים") or has_hebrew_word(low, "לובי"):
             add("game.matchmaking", "player matchmaking")
 
         unified_capability_map = {

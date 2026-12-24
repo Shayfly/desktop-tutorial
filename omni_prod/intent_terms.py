@@ -56,6 +56,25 @@ def has_term(text: str, *terms: str) -> bool:
     return _has_term_kept(text, terms)
 
 
+# 2026-12-24: a Hebrew term is matched above as a SUBSTRING, so "לובי" was found inside "שילובי מכות" (combos) and a fighting game was
+# given player matchmaking, which needs multiplayer, and neither has a price: the build was blocked. has_hebrew_word matches a term as a
+# whole word with the usual letters attached in front (ו, ה, ב, ל, מ, ש, כ and their pairs). One term uses it today (capability_planner,
+# "לובי"); the others can move to it one at a time, each with its own test.
+_HE_PREFIX = r"(?:ו|ש|כש|מ|ב|ל|כ|ה|וה|וב|ול|ומ|וש|שה|שב|של|שמ|מה|בה|לה|כה|וכש)?"
+
+
+@lru_cache(maxsize=256)
+def _hebrew_word(term: str) -> re.Pattern[str]:
+    body = r"[\s\-]+".join(re.escape(w) for w in term.lower().split())
+    return re.compile(rf"(?<![\u0590-\u05ff\w]){_HE_PREFIX}{body}(?![\u0590-\u05ff\w])")
+
+
+def has_hebrew_word(text: str, *terms: str) -> bool:
+    """True when any Hebrew term stands in the text as a whole word (attached prefix letters allowed), never inside another word."""
+    low = " ".join(str(text).lower().split())
+    return any(term and _hebrew_word(term).search(low) for term in terms)
+
+
 # The explicit "<kind> app" phrases the planner treats as mobile. Intake (intake/families.py) keeps its own,
 # narrower rule on purpose: a web request that mentions a phone app must stay a web request there.
 MOBILE_APP_PHRASE = (
