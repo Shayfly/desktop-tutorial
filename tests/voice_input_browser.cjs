@@ -102,6 +102,7 @@ const RECORDER = opts => {
   };
 };
 // the server's side of a recording: each answer is a string (the words), a status with a code, or 'drop'
+const HELD = new WeakSet();                   // recordings whose answer the test still holds back
 function voiceServer(...answers) {
   const got = [];
   return { got, api: async (p, req) => {
@@ -110,7 +111,7 @@ function voiceServer(...answers) {
     got.push({ url: req.url(), type: req.headers()['content-type'], body: req.postData() });
     const a = answers[Math.min(got.length, answers.length) - 1];
     if (a === 'drop') return { drop: true };
-    if (a && a.wait) { await a.wait; return { body: { text: a.text } }; }
+    if (a && a.wait) { HELD.add(req); await a.wait; HELD.delete(req); return { body: { text: a.text } }; }
     return typeof a === 'string' ? { body: { text: a } } : { status: a[0], body: { detail: { error: a[1] } } };
   } };
 }
@@ -130,6 +131,9 @@ async function open(browser, files, { mode = 'ok', lang = 'he', api = null, reco
   const page = await ctx.newPage();
   page.setDefaultTimeout(4000);
   page.sent = []; page.origin = origin;
+  page.voiceOpen = new Set();
+  page.on('request', r => { if (r.url().includes('/api/v28/voice')) page.voiceOpen.add(r); });
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, r => page.voiceOpen.delete(r));
   await page.clock.install();
   await page.addInitScript(l => { try { localStorage.setItem('148ai_lang', l); } catch (e) { /* */ } }, lang);
   if (mode === 'none') await page.addInitScript(() => { delete window.webkitSpeechRecognition; delete window.SpeechRecognition;
@@ -172,7 +176,13 @@ const msg = async page => (await page.locator('#voiceBar').isVisible() ? page.lo
 const pressed = page => page.locator('#micBtn').getAttribute('aria-pressed');
 const HEBREW = /[\u0590-\u05FF]/;
 const stored = page => page.evaluate(() => (JSON.parse(localStorage.getItem('148ai_voice_draft') || 'null') || {}).text || '');
-const settle = async page => { await page.clock.runFor(300); await new Promise(r => setTimeout(r, 250)); await page.clock.runFor(100); };
+const pause = ms => new Promise(r => setTimeout(r, ms));
+// An answer to a recording that is on its way is waited for (a busy machine takes longer than 250 ms), unless the test holds it back.
+const settle = async page => {
+  await page.clock.runFor(300); await pause(250);
+  for (let i = 0; i < 200 && [...page.voiceOpen].some(r => !HELD.has(r)); i++) await pause(25);
+  await pause(25); await page.clock.runFor(100);
+};
 const isPost = (p, req) => /\/conversation$/.test(p) && req.method() === 'POST';
 const send = async page => { await page.locator('#chatSend').tap(); await settle(page); };
 // a POST that is answered only when the test says so
@@ -274,6 +284,7 @@ const CHECKS = {
   async run(page, h) {
     await tap(page); await settle(page); await tap(page); await settle(page);
     await page.evaluate(() => selectProject('')); await settle(page);
+    if (await page.locator('#voiceBar').isVisible()) return 'the other project shows the first one\'s recording';
     h.go(); await settle(page);
     return await box(page) === '' && !await page.locator('#voiceBar').isVisible() ? null : `the words reached another project ("${await box(page)}")`;
   } },
