@@ -260,6 +260,16 @@ class PlanAdmittedExecutor:
         return gate is not None and gate.enabled
 
 
+def _how_checks_ran(layers) -> dict:
+    """Which checks of this run ran together, with their times. {} when none ran (the threshold failed)."""
+    ran = getattr(layers, 'last', None)
+    if not ran:
+        return {}
+    from ..planning.parallel import at_once
+    layers.last = None
+    return {'post_build': {**ran, 'most_at_once': at_once(ran['checks'])}}
+
+
 class PlanBoundRecorder(BuildAgentRecorder):
     """Materializes the Chief Architect's validated DAG as durable agent tasks
     BEFORE the engine runs (PENDING with real depends_on), then moves each
@@ -665,21 +675,12 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
                             'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
                             'passed': passed, 'failed_checks': sorted(set(failures))[:20],
-                            'layers': sorted({layer_of(a) for a in failures}), **self._how_checks_ran(),
+                            'layers': sorted({layer_of(a) for a in failures}), **_how_checks_ran(getattr(self, 'layers', None)),
                             **({'checked_again': True} if self.check_again else {})})
         self.check_again = False
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
         self._verdict(passed, (getattr(found[0], 'message', '') if found else '') or
                       ('all checks passed' if passed else 'the chain failed and named no failure'))
-
-    def _how_checks_ran(self) -> dict:
-        """Which checks of this run ran together, with their times. {} when none ran (the threshold failed)."""
-        from ..planning.parallel import at_once
-        ran = self.layers.last if self.layers is not None else None
-        if not ran:
-            return {}
-        self.layers.last = None
-        return {'post_build': {**ran, 'most_at_once': at_once(ran['checks'])}}
 
     def on_run_ended(self, exc: Exception) -> None:
         """A verification run that ended without an answer (the sandbox failed, the build was stopped): written down on T05,
@@ -689,7 +690,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         from ..secret_redaction import redact
         self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
                             'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
-                            'passed': None, 'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300], **self._how_checks_ran(),
+                            'passed': None, 'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300], **_how_checks_ran(getattr(self, 'layers', None)),
                             **({'checked_again': True} if self.check_again else {})})
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
 
