@@ -1600,5 +1600,10 @@ def static_findings(repository: dict, context: dict | None = None, *,
     return out
 
 
+def registered_skills() -> list[dict]:
+    """Every skill whose guidance exists. It says nothing about a run: see applied_skills."""
+    return [s.ref() for s in WEB_SKILLS]
+
+
 def applied_skills() -> list[dict]:
     return [s.ref() for s in WEB_SKILLS]
