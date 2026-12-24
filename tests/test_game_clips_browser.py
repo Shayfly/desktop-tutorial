@@ -198,10 +198,6 @@ class AClipCutFromGooglesFramesPlaysOnThePage(unittest.TestCase):
             self.assertEqual(len(pg.evaluate('() => window.__studio.clips().playing')), 1)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class APhoneThatRefusesToStartAVideoByItself(unittest.TestCase):
     """Low power mode: play() is refused until a touch. The strip is shown, and the next touch starts the videos."""
@@ -245,3 +241,42 @@ class AFightingGameHoldsOnlyTheClipsOfTheTwoWhoFight(unittest.TestCase):
             self.assertEqual(len(held['held']), 2)
             self.assertEqual(clips['failed'], 0)
             self.assertEqual(errors, [])
+
+
+# a video that does not go on, three ways: its clock stands; play() is refused as interrupted for ever; every seek takes 400 ms and lands behind
+STANDS = "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return 0.1; }, set: function () {} });"
+ABORTS = "HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('interrupted', 'AbortError')); };"
+SEEKS = ("(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'); "
+         "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return Math.max(0, d.get.call(this) - 0.4); }, set: function (v) { this.__until = performance.now() + 400; d.set.call(this, v); } }); "
+         "Object.defineProperty(HTMLMediaElement.prototype, 'seeking', { configurable: true, get: function () { return performance.now() < (this.__until || 0); } }); })()")
+# a phone that says it has a frame and draws nothing
+BLANK = ("(() => { const d = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (im) { if (im instanceof HTMLVideoElement) return; return d.apply(this, arguments); }; })()")
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AVideoThatStopsGivesWayToTheStrip(unittest.TestCase):
+    def gives_way(self, init_script):
+        with Served(TWO, films(), GAME % FOE, init_script=init_script) as pg:
+            pg.click('#screen-btn')
+            pg.wait_for_function('() => window.__studio.clips().failed === 2', timeout=15000)          # the walk of each of the two
+            pg.wait_for_selector('#clipnote', timeout=2000)
+            pg.wait_for_timeout(300)
+            seen = counts(pg)
+            self.assertGreater(seen['magenta'], 500, seen)
+            self.assertLess(seen['yellow'], 50, seen)
+
+    def test_a_clock_that_stands(self):
+        self.gives_way(STANDS)
+
+    def test_a_play_that_is_interrupted_for_ever(self):
+        self.gives_way(ABORTS)
+
+    def test_seeks_that_never_catch_up(self):
+        self.gives_way(SEEKS)
+
+    def test_a_frame_that_draws_nothing_is_never_shown(self):
+        self.gives_way(BLANK)
+
+
+if __name__ == '__main__':
+    unittest.main()

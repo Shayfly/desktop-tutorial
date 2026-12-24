@@ -469,6 +469,7 @@ def _check_flags(state: 'FreeState') -> None:
     build with the ValueError instead of being logged as a failed sprite step and ignored (review of #888, B2)."""
     if state.art_plan is not None:
         GA.sheets_mode()
+        clips_enabled(state.owner)
 
 
 def _stop_on_art_failure(state: 'FreeState') -> None:

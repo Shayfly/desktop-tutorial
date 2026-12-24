@@ -117,3 +117,22 @@ def test_the_page_refuses_a_clip_that_is_not_the_motions_own(clip):
     d = {'path': 'assets/148ai-motion-hero-walk.webp', 'frames': 4, 'fw': 64, 'fh': 64, 'fps': 10, 'loop': True, 'src_h': 100, 'clip': clip}
     with pytest.raises(ValueError, match='generated motion'):
         assemble.build_page('Studio.game({ init: function () {}, update: function () {}, draw: function () {} });', title='t', lang='en', art={'motions': {'hero': {'walk': d}}, 'video_on': True})
+
+
+def test_clips_leave_the_room_of_the_clips_a_later_round_may_still_ask_for(monkeypatch):
+    use(monkeypatch, FakeVideo())
+    art = art_of(*FULL)
+    GM.draw_videos(SimpleNamespace(), art, looks=LOOKS, chars_limit=20_000_000, clips=True)
+    assert [p for p in art.files if '-clip-' in p]
+    use(monkeypatch, FakeVideo())
+    short = art_of(*FULL)
+    limit = GM.RESERVE_CHARS + GM.REPAIR_PICTURES * -(-GM.MAX_SPRITE_CHARS_BYTES * 4 // 3) + GM.worst_case_chars(3, 0) + sum(len(v[0]) * 4 // 3 for v in short.files.values())
+    GM.draw_videos(SimpleNamespace(), short, looks=LOOKS, chars_limit=limit, clips=True)
+    assert short.report['video']['not_asked'] and short.report['motions']
+    assert not [p for p in short.files if '-clip-' in p]          # the room left over is kept for what was not asked
+
+
+def test_a_bad_flag_value_stops_the_build_before_it_pays(monkeypatch):
+    monkeypatch.setenv('OMNI_GAME_CLIPS', 'on')
+    with pytest.raises(ValueError, match='OMNI_GAME_CLIPS'):
+        builder._check_flags(SimpleNamespace(art_plan=object(), owner=True))

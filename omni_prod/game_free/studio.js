@@ -399,7 +399,7 @@
     // video's own pace. One <video> per motion, loaded with the fighter's strips and left paused on its FIRST frame, so a press shows it at once; it is started by the state the game says and put
     // back on frame 0 when it stops being drawn. The strip is still carried and is what is drawn when the video cannot: not loaded yet, a phone that refuses or cannot decode it (said on the
     // screen), the probe's frozen game (two replays give one picture), a second character of the same role in another phase. box: where the clip lies over a strip frame, in frames.
-    var clips = {}, clipsFailed = 0, clipsSaid = false, glKey = null, CLIP_STALL = 45, CLIP_STILL = 6, CLIP_DRIFT = 0.25;
+    var clips = {}, clipsFailed = 0, clipsSaid = false, glKey = null, CLIP_STALL_S = 0.75, CLIP_SEEKS = 6, CLIP_PLAYS = 30, CLIP_STILL = 6, CLIP_DRIFT = 0.25, probeCx = null;
     function keyGl() {
       if (glKey !== null) return glKey;
       glKey = false;
@@ -438,6 +438,13 @@
       n.textContent = { en: 'The motion videos cannot play on this device: still pictures are shown.', ar: 'مقاطع الحركة لا تعمل على هذا الجهاز: تُعرض الصور.' }[lang] || 'סרטוני התנועה לא רצים במכשיר הזה: מוצגות תמונות.';
       n.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);max-width:86vw;padding:6px 12px;border-radius:10px;background:rgba(10,14,30,.82);color:#fff;font:13px system-ui,sans-serif;text-align:center;pointer-events:none;z-index:9';
       document.body.appendChild(n); setTimeout(function () { n.remove(); }, 6000); }
+    function clipDrawn(v) {      // a phone may say it has a frame before it can draw one (a blank or black picture): every real frame of a clip shows its green ground
+      if (!probeCx) { var cv = document.createElement('canvas'); cv.width = cv.height = 8; probeCx = cv.getContext('2d', { willReadFrequently: true }); }
+      probeCx.clearRect(0, 0, 8, 8); probeCx.drawImage(v, 0, 0, 8, 8);
+      var p = probeCx.getImageData(0, 0, 8, 8).data;
+      for (var i = 0; i < p.length; i += 4) if (p[i + 3] > 200 && p[i + 1] > 90 && p[i + 1] - Math.max(p[i], p[i + 2]) > 36) return true;
+      return false; }
+    function clipSeek(c, t) { c.v.currentTime = t; c.sought = true; }
     function clipPlay(c) {
       var p; try { p = c.v.play(); } catch (e) { clipFail(c); return; }
       if (p && p.catch) p.catch(function (e) { if (e && e.name === 'NotAllowedError') c.blocked = true; else if (e && e.name !== 'AbortError') clipFail(c); });      // AbortError: we paused it ourselves
@@ -447,7 +454,7 @@
       var v = document.createElement('video'); v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto'; v.loop = !!d.loop;
       ['muted', 'playsinline', 'webkit-playsinline', 'aria-hidden'].forEach(function (a) { v.setAttribute(a, a === 'aria-hidden' ? 'true' : ''); });
       v.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none';
-      var cv = document.createElement('canvas'), c = { v: v, cv: cv, cx: cv.getContext('2d', { willReadFrequently: false }), dead: false, blocked: false, owner: null, t0: null, used: -9, at: -1, keyed: false, stall: 0, still: 0, gt: null };
+      var cv = document.createElement('canvas'), c = { v: v, cv: cv, cx: cv.getContext('2d', { willReadFrequently: false }), dead: false, blocked: false, owner: null, t0: null, used: -9, at: -1, keyed: false, seen: false, sought: false, last: -1, wait: 0, seeks: 0, plays: 0, still: 0, gt: null };
       v.addEventListener('error', function () { clipFail(c); });
       v.src = path; document.body.appendChild(v); v.load(); clips[path] = c; }
     function clipDrop(d) { var c = d && d.clip && clips[d.clip.path]; if (!c) return; delete clips[d.clip.path]; try { c.v.pause(); c.v.removeAttribute('src'); c.v.load(); c.v.remove(); } catch (e) { /* gone */ } }
@@ -460,23 +467,28 @@
       var v = c.v, dur = d.clip.s, since = Math.max(0, g.time - t0), want = d.loop ? since % dur : Math.min(since, dur);
       var fresh = c.owner !== key || c.t0 !== t0 || c.used < g.frames - 1;
       c.owner = key; c.used = g.frames; c.role = role;
-      if (fresh) { c.t0 = t0; c.stall = 0; c.still = 0; c.at = -1; if (v.readyState && Math.abs(v.currentTime - want) > 0.08) { v.currentTime = want; c.keyed = false; } if (d.loop || want < dur) clipPlay(c); }
-      if (c.gt === g.time) c.still += 1; else { c.still = 0; c.gt = g.time; }
+      if (fresh) { c.t0 = t0; c.still = 0; c.at = -1; if (v.readyState && Math.abs(v.currentTime - want) > 0.08) { clipSeek(c, want); c.keyed = false; } if (d.loop || want < dur) clipPlay(c); }
+      var dt = 0;       // the game time this frame added while the clip was on the screen
+      if (c.gt === g.time) c.still += 1; else { if (!fresh) dt = Math.min(0.1, Math.max(0, g.time - c.gt)); c.still = 0; c.gt = g.time; }
+      var moved = !v.paused && !v.seeking && v.readyState >= 2 && !c.sought && v.currentTime !== c.last;       // the video went on by ITSELF: a place we sought it to is not progress
+      if (!v.seeking) { c.last = v.currentTime; c.sought = false; }
       var over = !d.loop && since >= dur;
       if (c.still > CLIP_STILL) { if (!v.paused) v.pause(); }                        // the game stands still (a pause, a hit that freezes it): so does the video
-      else if (!over && v.paused && !c.blocked && !fresh) clipPlay(c);
+      else if (!over && v.paused && !c.blocked && !fresh) { c.plays += 1; clipPlay(c); }
+      if (!over && !c.blocked && c.still === 0 && (c.seen || v.readyState >= 2)) c.wait += dt;
       if (v.readyState >= 2 && !v.seeking) {
         var off = Math.abs(v.currentTime - want); if (d.loop) off = Math.min(off, dur - off);
-        if (!over && off > CLIP_DRIFT) v.currentTime = want;                         // the game's clock and the video's parted (a slow phone, slow motion): the game's is the true one
+        if (!over && off > CLIP_DRIFT) { c.seeks += 1; clipSeek(c, want); }           // the game's clock and the video's parted (a slow phone, slow motion): the game's is the true one
         if (v.currentTime !== c.at || !c.keyed) {
-          try { keyVideo(c); } catch (e) { clipFail(c); return null; }
-          c.at = v.currentTime; c.keyed = true; c.stall = 0;
-        } else if (!v.paused && !v.ended && c.still === 0 && ++c.stall > CLIP_STALL) { clipFail(c); return null; }      // it says it plays and no frame comes
+          try { if (c.keyed || clipDrawn(v)) { keyVideo(c); c.at = v.currentTime; c.keyed = true; c.seen = true; } } catch (e) { clipFail(c); return null; }
+        }
       }
+      if (moved && c.keyed) { c.wait = 0; c.seeks = 0; c.plays = 0; }
+      if (c.wait > CLIP_STALL_S || c.seeks > CLIP_SEEKS || c.plays > CLIP_PLAYS) { clipFail(c); return null; }      // it stands, or only our seeks and retries move it: the strip, and the screen says so
       if (c.blocked) return null;
       return c.keyed ? c.cv : null; }
     function clipSweep() {      // after a frame is drawn: a video nobody drew stops and goes back to its first frame, ready for the next press
-      Object.keys(clips).forEach(function (k) { var c = clips[k]; if (c.used >= g.frames - 1 || c.owner === null || frozen) return; c.owner = null; try { if (!c.v.paused) c.v.pause(); if (c.v.readyState) c.v.currentTime = 0; } catch (e) { /* not loaded yet */ } c.keyed = false; }); }
+      Object.keys(clips).forEach(function (k) { var c = clips[k]; if (c.used >= g.frames - 1 || c.owner === null || frozen) return; c.owner = null; try { if (!c.v.paused) c.v.pause(); if (c.v.readyState) clipSeek(c, 0); } catch (e) { /* not loaded yet */ } c.keyed = false; }); }
     function drawMotion(c, role, state, x, y, h, o) {
       var k = role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
       if (!tr) { tr = { x: x, y: y, moved: -9, face: 1, step: g.steps, state: state, t0: g.time }; if (!passive) motionTrack[k] = tr; }
