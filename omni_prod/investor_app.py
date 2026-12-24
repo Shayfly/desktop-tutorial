@@ -3654,6 +3654,9 @@ def _mark_dismissible(preview: dict, brief, lang: str) -> None:
     for g in preview.get('unavailable_requirements') or []:                  # "what has no price yet": words, not the planner's English
         if g.get('key') and not g.get('words'):
             g['purpose'] = display_name(g['key'], lang)
+    for i in preview.get('infrastructure') or []:      # 2026-12-24: an infrastructure kind only the request's words asked for has the same button
+        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))
+        i['name'] = display_name(i['kind'], lang)
     preview['dismissed_capabilities'] = [{'key': k, 'name': display_name(k, lang)} for k in CD.dismissed_keys(brief)]
 
 
@@ -3844,14 +3847,14 @@ class BriefRowLike:
 
 
 def _dismissal_plan_keys(row) -> list[str]:
-    """The capability keys the planner finds for this brief, exactly as the plan screen compiles it."""
+    """The capability keys and the infrastructure kinds the planner finds for this brief, exactly as the plan screen compiles it."""
     from . import discovery as d
     try:
         prompt = d.build_prompt(row.brief)[0]
     except ValueError as exc:
         raise HTTPException(409, detail={'error': 'request_too_long', 'message': str(exc)}) from exc
     contract = ProductArchitect().compile(prompt, project_id='dismissal-check', contract_version=1)
-    return [r.key for r in contract.capability_plan.requirements]
+    return [r.key for r in contract.capability_plan.requirements] + [r.kind for r in contract.infrastructure]
 
 
 @app.post('/api/v28/projects/{project_id}/builds')
