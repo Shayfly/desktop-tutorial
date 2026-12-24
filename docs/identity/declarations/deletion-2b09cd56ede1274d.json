@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_web_rendition.py",
+ "deleted_sha256": "0992e09a272301b51f73410fdec1a6569a575eb359dc6d01910d525f7e40612d",
+ "reason": "Generated website pictures keep a short side of at least 780 px (owner 2026-12-24): these lines are rewritten to pass the floor; in test_web_rendition the gallery size of a 3:2 generated picture changes from 1024x683 to 1170x780 by that order, the other assertions stay",
+ "pr": "site-pictures-780",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: not signed"
+}
