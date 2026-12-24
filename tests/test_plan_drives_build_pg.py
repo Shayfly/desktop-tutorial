@@ -812,23 +812,22 @@ class TheReleasePolicyIsEnforced(Live):
             self.assertIn(words, '; '.join(spec_problems(ProductSpec.from_dict(d), asked)))
 
 
-class TheTeamAndTheLayers(Live):
+class TheTeamOfTheProduct(Live):
     """The production chain (investor_app._verification_executor: the real group and its real checks) on the worker's path. What
-    stands in is the sandbox: its answers are written here, each takes a moment, and it says it can run three at a time. The
+    stands in is the sandbox: its answers are written here. The
     first version fails its behaviour check. The model is the scripted one, so this is a mocked build and not a product."""
 
-    def built(self, flag, *, languages=('he',), complexity='standard', runs_at_once=3) -> tuple[dict, SimpleNamespace]:
+    def built(self, flag, *, languages=('he',), complexity='standard') -> tuple[dict, dict]:
         from omni_prod import attempt_ledger, investor_app
         from omni_prod.intake import contract as C
         from omni_prod.planning.architect import ChiefArchitect
         from tests import test_verification_group as V
         from tests.test_behavior_acceptance_in_build import repository
-        from tests.test_plan_team_and_layers import Together
         contract = C.build(complete_brief())
         contract.languages, contract.complexity = list(languages), complexity
         with mock.patch.dict(os.environ, {'OMNI_PLAN_DRIVEN': flag or 'off'}):
             plan = ChiefArchitect().plan(contract, account_id=OWNER_ACCOUNT_ID)
-        seen, held = Together(), {}
+        held = {}
         recording, real_answer, real_gateway = attempt_ledger.RecordingExecutor, H.answer, H.scripted_gateway
         passed = {'status': 'PASS', 'summary': 'ok', 'covered_kinds': ['data_create', 'data_read'], 'missing_kinds': [],
                   'checks': [{'id': 's1', 'passed': True, 'kind': 'data_create', 'detail': 'POST returned 201'}]}
@@ -836,14 +835,12 @@ class TheTeamAndTheLayers(Live):
 
         class Sandbox:
             def __init__(self, config, **_):
-                if runs_at_once is not None:
-                    self.parallel_runs = runs_at_once
+                pass
 
             def execute(self, *, repository, spec):
                 return held['checks'].execute(repository=repository, spec=spec)
 
             def _run(self, repository, argv, build_id, profile='default'):
-                seen.inside(build_id, 0.15)
                 if build_id == 'behavior-acceptance' and 'VERSION = 3' in repository['app.py']:
                     return {'returncode': 0, 'stdout': V.BEHAVIOUR_FAIL, 'stderr': ''}
                 shot = '\nOMNI_VISUAL_SHOT aGk=' if build_id.startswith('visual') else ''
@@ -863,7 +860,6 @@ class TheTeamAndTheLayers(Live):
             if role == 'architect':
                 return real_answer(role, user)
             if role == 'other':                                # the design critic and the review
-                seen.inside('a model call', 0.05)
                 return {'score': 90, 'summary': 'fine', 'findings': []}
             files = repository(False)
             page = ("<!doctype html><html lang='he' dir='rtl'><head><title>Loans</title><style>body{font-family:sans-serif;margin:2rem;"
@@ -877,41 +873,25 @@ class TheTeamAndTheLayers(Live):
         with mock.patch.object(attempt_ledger, 'RecordingExecutor', chain), mock.patch.object(H, 'answer', answer), \
                 mock.patch.object(H, 'scripted_gateway', gateway):
             run = self.build(flag=flag, plan={**bound, 'acceptance_criteria': []})
-        return run, SimpleNamespace(seen=seen, plan=plan)
+        return run, plan
 
-    def test_the_team_is_the_products_and_independent_checks_run_together(self):
-        run, made = self.built('owner')
+    def test_the_worker_closes_the_products_team_and_another_agent_verifies_it(self):
+        run, plan = self.built('owner')
         self.assertEqual((run['status'], run['rounds']), ('ready', 1), run['error'] or run['said'][-3000:])
         shown = run['evidence']['plan_execution']
         self.assertEqual((shown['driven'], shown['violation'], len(shown['tasks'])), (True, None, 18))
-        self.assertEqual({m['agent'] for m in made.plan['team']['members']},
-                         {'localization_rtl_agent', 'ux_ui_design_agent', 'database_agent'})
         t = run['tasks']
-        self.assertEqual((t['T18']['agent'], t['T18']['state'], t['T18']['verified_by']),
-                         ('database_agent', 'SUCCEEDED', 'quality_gate_agent'), t['T18'])
-        first, second = [r['post_build'] for r in t['T05']['evidence']['rounds']]
-        for ran in (first, second):
-            together = [c for c in ran['checks'] if c['batch'] == 1]
-            self.assertEqual({c['task'] for c in together}, {'T08', 'T09', 'T10'})
-            self.assertEqual((ran['width'], ran['most_at_once'], ran['checks'][-1]['task']), (3, 3, 'T15'))
-        self.assertEqual(made.seen.most, 3)
-        # the behaviour check failed, the two beside it still answered, and only that failure went back
-        self.assertEqual(t['T05']['evidence']['rounds'][0]['failed_checks'], ['BEHAVIOR'])
+        self.assertEqual({t[k]['agent'] for k in ('T16', 'T17', 'T18')}, {m['agent'] for m in plan['team']['members']})
+        for k, agent in (('T17', 'ux_ui_design_agent'), ('T18', 'database_agent')):
+            self.assertEqual((t[k]['agent'], t[k]['state'], t[k]['verified_by']), (agent, 'SUCCEEDED', 'quality_gate_agent'), t[k])
+        # no right-to-left check ran in this mocked sandbox: its task says so, and does not claim that it passed
+        self.assertEqual((t['T16']['state'], t['T16']['evidence']['note']), ('CANCELLED', 'its check did not judge this version'))
 
-    def test_a_sandbox_that_does_not_say_so_is_asked_one_thing_at_a_time(self):
-        run, made = self.built('owner', runs_at_once=None)
-        self.assertEqual(run['status'], 'ready', run['error'])
-        self.assertEqual((made.seen.most, run['tasks']['T05']['evidence']['rounds'][0]['post_build']['width']), (1, 1))
-
-    def test_with_the_flag_off_the_checks_run_one_after_another_in_mains_order(self):
-        driven, one = self.built('owner', runs_at_once=1)
-        for flag in (None, 'off'):
-            with self.subTest(flag):
-                run, made = self.built(flag)                    # the sandbox could run three at a time; nobody asks it to
-                self.assertEqual((run['status'], run['rounds'], run['calls']), ('ready', 1, driven['calls']), run['error'])
-                self.assertEqual((made.seen.most, made.seen.order), (1, one.seen.order))
-                self.assertEqual(len(run['tasks']), 15)
-                self.assertNotIn('plan_execution', run['evidence'])
+    def test_the_same_build_with_the_flag_off_has_mains_tasks_and_calls(self):
+        driven, _ = self.built('owner')
+        run, plan = self.built('off')
+        self.assertEqual((run['status'], run['rounds'], run['calls']), ('ready', 1, driven['calls']), run['error'])
+        self.assertEqual((len(run['tasks']), 'team' in plan, 'plan_execution' in run['evidence']), (15, False, False))
 
 
 class OffIsMain(Live):

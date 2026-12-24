@@ -91,8 +91,6 @@ def _run_stage(stage, *, repository, spec, base, others_failed):
 
 
 class VerificationGroup:
-    stage_runner = None         # planning.parallel.PlanLayers on a build the plan drives; None: one check after another, as below
-
     def __init__(self, threshold, stages):
         if not stages:
             raise ValueError('VerificationGroup needs at least one stage')
@@ -112,11 +110,8 @@ class VerificationGroup:
         if not base.passed:
             return base                         # a threshold failure: the post-build checks do not run
         failed = []
-        reports = None if self.stage_runner is None else self.stage_runner(self._stages, lambda stage, others: _run_stage(
-            stage, repository=repository, spec=spec, base=base, others_failed=others))
         for order, stage in enumerate(self._stages):          # every stage runs; none returns early
-            r = reports[order] if reports is not None else _run_stage(
-                stage, repository=repository, spec=spec, base=base, others_failed=bool(failed))
+            r = _run_stage(stage, repository=repository, spec=spec, base=base, others_failed=bool(failed))
             if not r.passed:                                    # _run_stage guarantees at least one failure record
                 failed.append((_stage_rank(r), order, r))
         if not failed:

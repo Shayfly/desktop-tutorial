@@ -1,0 +1,95 @@
+{
+ "pr": "e02-team",
+ "sha256": [
+  "tests/test_plan_team.py",
+  "omni_prod/planning/team.py",
+  "omni_prod/planning/architect.py"
+ ],
+ "controls": [
+  {
+   "id": "TL1",
+   "what": "every product gets the same team again",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/team.py",
+     "old": "    if rtl:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team.py::TheTeam::test_products_of_different_kinds_and_complexity_get_different_teams"
+   ],
+   "expect_failed": [
+    "test_products_of_different_kinds_and_complexity_get_different_teams"
+   ]
+  },
+  {
+   "id": "TL2",
+   "what": "complexity no longer changes the team",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/team.py",
+     "old": "    if app and contract.complexity != 'simple':",
+     "new": "    if app:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team.py::TheTeam::test_products_of_different_kinds_and_complexity_get_different_teams"
+   ],
+   "expect_failed": [
+    "test_products_of_different_kinds_and_complexity_get_different_teams"
+   ]
+  },
+  {
+   "id": "TL3",
+   "what": "the team is added with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/architect.py",
+     "old": "        driven = _drives(account_id) and fam",
+     "new": "        driven = fam"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team.py::TheTeam::test_with_the_flag_off_or_for_another_account_the_plan_is_mains"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_or_for_another_account_the_plan_is_mains"
+   ]
+  },
+  {
+   "id": "TL10",
+   "what": "a member whose check did not judge says that it passed",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/team.py",
+     "old": "        return (True, 'steps that create and read records passed') if covered == kinds else (None, 'the steps were not run')",
+     "new": "        return True, 'ok'"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team.py::TheTeam::test_what_a_member_says_is_what_its_check_said"
+   ],
+   "expect_failed": [
+    "test_what_a_member_says_is_what_its_check_said"
+   ]
+  },
+  {
+   "id": "TL12",
+   "what": "a team drops one of main's gates",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/architect.py",
+     "old": "tuple(tasks + (_member_tasks(contract) if team else []))",
+     "new": "tuple([t for t in tasks if t.stage != 'review'] + _member_tasks(contract) if team else tasks)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team.py::TheTeam::test_no_product_loses_a_gate_of_mains_plan"
+   ],
+   "expect_failed": [
+    "test_no_product_loses_a_gate_of_mains_plan"
+   ]
+  }
+ ]
+}
