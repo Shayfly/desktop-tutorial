@@ -474,6 +474,13 @@ class ProductArchitect:
         # the brief with its lines, for the outbound check; each line is negation-stripped alone, so a "בלי הרשמה" line
         # without a full stop cannot take the next line with it
         lined = _negated_by_line(detection_text(prompt), strip_negated) or intent
+        # detection only, and only when one of a few exact forms is there (our tools, a game's own screens, a "no"): the
+        # contract above keeps every word, and any other request is read exactly as before
+        from .intent_terms import without_non_requests
+        heard = without_non_requests(prompt)
+        if heard != prompt:
+            intent = strip_negated(detection_text(" ".join(heard.split()))) or intent
+            lined = _negated_by_line(detection_text(heard), strip_negated) or intent
         from .semantic_capabilities import read_approved
         # #309 + 77: both read the prompt with its lines intact (`clean` collapses the newlines the marker needs)
         from .capability_dismissal import read_from_prompt as read_customer_dismissals
