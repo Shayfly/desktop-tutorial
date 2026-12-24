@@ -71,25 +71,7 @@
      "game.multiplayer",
      "game.matchmaking"
     ],
-    "must": true,
-    "known_failure": {
-     "observed": {
-      "unwanted": [
-       "game.multiplayer",
-       "game.matchmaking"
-      ]
-     },
-     "recorded_on": "4ea58453",
-     "cause": "\"שילובי\" contains the letters of \"לובי\": omni_prod/capability_planner.py:800. Fixed by #946.",
-     "until": {
-      "call": "omni_prod.intent_terms:has_hebrew_word",
-      "args": [
-       "שילובי מכות",
-       "לובי"
-      ],
-      "returns": false
-     }
-    }
+    "must": true
    },
    {
     "id": "fighting-game",
@@ -152,25 +134,7 @@
      "game.multiplayer",
      "game.matchmaking"
     ],
-    "must": true,
-    "known_failure": {
-     "observed": {
-      "unwanted": [
-       "game.multiplayer",
-       "game.matchmaking"
-      ]
-     },
-     "recorded_on": "4ea58453",
-     "cause": "\"שילובי\" contains the letters of \"לובי\": omni_prod/capability_planner.py:800. Fixed by #946.",
-     "until": {
-      "call": "omni_prod.intent_terms:has_hebrew_word",
-      "args": [
-       "שילובי מכות",
-       "לובי"
-      ],
-      "returns": false
-     }
-    }
+    "must": true
    },
    {
     "id": "raw-no-scheduled-work",
@@ -198,7 +162,7 @@
       ]
      },
      "recorded_on": "4ea58453",
-     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:825",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:837",
      "until": {
       "call": "omni_prod.product_architect:ProductArchitect._infer_data_requirements",
       "args": [
@@ -225,7 +189,7 @@
       ]
      },
      "recorded_on": "4ea58453",
-     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/product_architect.py:797",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/product_architect.py:809",
      "until": {
       "call": "omni_prod.product_architect:ProductArchitect._infer_roles",
       "args": [

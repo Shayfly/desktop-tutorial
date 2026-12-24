@@ -34,6 +34,14 @@ def right_facts(case):
     return facts
 
 
+def recorded(pack):
+    """The arena case with a known failure on its second check, `single-player`. A case loses its record when the product is
+    fixed (#946 fixed "שילובי" read as "לובי"), so the tests of the instrument bring their own."""
+    case = copy.deepcopy(pack['arena-of-champions'])
+    case['planning']['checks'][1]['known_failure'] = {'observed': LOBBY, 'recorded_on': '4ea58453', 'cause': 'the letters of a lobby'}
+    return case
+
+
 def rows(case, facts):
     return {r['id']: r for r in B.score_case(case, facts)['checks']}
 
@@ -71,7 +79,7 @@ def test_every_check_can_pass_and_can_fail(pack):
     ('only the owner runs it', lambda d: d['build'].update(status='passed')),
     ('names its evidence', lambda d: d['build']['checks'][0].pop('evidence')),
     ('is not complete', lambda d: d['planning']['checks'][0].update(fact='beauty')),
-    ('the known failure is not complete', lambda d: d['planning']['checks'][1]['known_failure'].pop('cause')),
+    ('the known failure is not complete', lambda d: d['planning']['checks'][1].update(known_failure={'observed': LOBBY, 'recorded_on': 'x'})),
 ], ids=('edited-brief', 'unproved-check', 'uncovered-check', 'build-claimed', 'no-evidence', 'unknown-fact', 'no-cause'))
 def test_a_case_that_breaks_the_format_is_refused(tmp_path, why, edit):
     with pytest.raises(B.PackError, match=why):
@@ -79,22 +87,20 @@ def test_a_case_that_breaks_the_format_is_refused(tmp_path, why, edit):
 
 
 def test_a_known_failure_is_a_failure_in_the_score_and_never_a_pass(pack):
-    case = copy.deepcopy(pack['arena-of-champions'])
-    case['planning']['checks'][1]['known_failure'].pop('until')
+    case = recorded(pack)
     case['planning']['pass_score'] = 0.5
     got = B.score_case(case, {**right_facts(case), 'capabilities': LOBBY['unwanted']})
     assert (got['outcome'], got['score'], got['label']) == ('known_failure', 0.9167, 'planning check')
 
 
 def test_only_exactly_the_recorded_failure_is_excused(pack):
-    case = copy.deepcopy(pack['arena-of-champions'])
-    case['planning']['checks'][1]['known_failure'].pop('until')
+    case = recorded(pack)
     got = B.score_case(case, {**right_facts(case), 'capabilities': ['game.multiplayer']})
     assert got['outcome'] == 'fail'
 
 
 def test_the_excuse_ends_when_the_fix_is_in_the_product(pack):
-    case = copy.deepcopy(pack['arena-of-champions'])
+    case = recorded(pack)
     known, facts = case['planning']['checks'][1]['known_failure'], {**right_facts(case), 'capabilities': LOBBY['unwanted']}
     for call, returns, outcome in (('omni_prod.intent_terms:not_there_yet', True, 'known_failure'), ('omni_prod.no_such_module:x', True, 'known_failure'),
                                    ('omni_prod.intent_terms:has_term', False, 'known_failure'),      # the name is there, the behaviour is not
@@ -104,15 +110,15 @@ def test_the_excuse_ends_when_the_fix_is_in_the_product(pack):
 
 
 def test_a_new_failure_is_not_lost_beside_a_known_one(pack):
-    case = copy.deepcopy(pack['arena-of-champions'])
-    case['planning']['checks'][1]['known_failure'].pop('until')
+    case = recorded(pack)
     facts = {**right_facts(case), 'capabilities': LOBBY['unwanted']}
     assert B.score_case(case, {**facts, 'fighters': 6})['outcome'] == 'fail'
     assert B.score_case(case, {**facts, 'status': 'NEEDS_CLARIFICATION'})['outcome'] == 'fail'      # not a must, but below the threshold
 
 
 def test_a_failure_that_stopped_is_said(pack):
-    row = rows(pack['arena-of-champions'], right_facts(pack['arena-of-champions']))['single-player']
+    case = recorded(pack)
+    row = rows(case, right_facts(case))['single-player']
     assert row['status'] == 'pass' and 'remove the record' in row['note']
 
 
