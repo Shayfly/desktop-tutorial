@@ -21,6 +21,7 @@
    ],
    "expect_failed": [
     "test_real_build_applied_only_seven_of_twenty",
+    "test_too_few_builds",
     "test_two_real_rounds_bad_then_clean",
     "test_worker_evidence_lists_only_executed_skills"
    ]
