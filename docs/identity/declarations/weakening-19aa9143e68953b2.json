@@ -2,7 +2,7 @@
  "kind": "weakening",
  "path": "tests/test_game_clips_browser.py",
  "line_sha256": "2cf781e781d5a35b9ffac069dcb325422516cc2e23ec8c232a9fe68e5571b8b1",
- "count": 4,
+ "count": 5,
  "reason": "new browser test file: the same skipUnless(HAVE_BROWSER) as every browser test; CI's browser job fails on any skip",
  "pr": "game-video-playback",
  "author": "claude-code",
