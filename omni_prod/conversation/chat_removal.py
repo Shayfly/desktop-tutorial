@@ -29,8 +29,8 @@ _OBJECT = r'(?:זה|זאת|אותו|אותה|הכל|it|that)'
 # review of #946, S3: with a NAME after it the customer also writes "לא ביקשתי", "אני לא צריך", "לא רוצה", "תוריד", "תסיר את". Alone they are
 # answers to other questions ("רוצים גלריה?" "לא רוצה"), so they count only in front of a name; "לא ביקשתי את זה" is the button's own label.
 _NAMED_CUE = (r'(?:' + _CUE + r'|(?:אני\s+)?לא\s+(?:צריך|צריכה|רוצה|רוצים|ביקשתי|ביקשנו)(?:\s+את)?|תוריד(?:ו)?(?:\s+את)?|תסיר(?:ו)?(?:\s+את)?|'
-              r'הסר(?:ו)?(?:\s+את)?|i did not ask for|i do not need|i don\'t need|i do not want|i don\'t want)')
-NOT_ASKED = re.compile(_YES + r'(?:(?:אני\s+)?לא\s+ביקש(?:תי|נו)\s+(?:את\s+)?|i did not ask for\s+)' + _OBJECT + r'[,.!\s]*', re.I)
+              r'הסר(?:ו)?(?:\s+את)?|i did(?: not|n[\'’]t) ask for|i do not need|i don\'t need|i do not want|i don\'t want)')
+NOT_ASKED = re.compile(_YES + r'(?:(?:אני\s+)?לא\s+ביקש(?:תי|נו)\s+(?:את\s+)?|i did(?: not|n[\'’]t) ask for\s+)(?:' + _OBJECT + r'|this)[,.!\s]*', re.I)
 # the customer's WHOLE message must be the removal (review of #878, S1): a message with more in it ("תבנה בלי ותוסיף גלריה") is not
 # swallowed, it goes the normal way. A weak cue ("skip", "remove", "תוריד את זה") counts only when something is blocked.
 WHOLE = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _CUE + r'(?:\s+' + _OBJECT + r')?' + _AND_UPDATE + r'[,.!\s]*', re.I)
@@ -58,6 +58,7 @@ class Reading:
     left: list[str] = field(default_factory=list)  # blocking capabilities the customer cannot remove (they stay, and are said)
     still: list[str] = field(default_factory=list)  # blocking capabilities the customer could remove but did not name (the plan stays blocked)
     also: list[str] = field(default_factory=list)   # scheduled work was named by one word of the request; these other words ask for it too, so it stays
+    named_found: bool = True                        # the word they named is in the request ("also because of"); False: it is not ("because of")
 
 
 def _words(key: str) -> str:
@@ -81,9 +82,10 @@ _WHAT = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE + r'(?:(?<=צ�
                    + r'[,.!\s]*', re.I)
 
 
-def _by_its_words(text: str, causes) -> list[str] | None:
-    """The customer names scheduled work by a word of their own request. None: the sentence is not about it. []: it can go. Otherwise the
-    OTHER words of the request that ask for it too, so it stays and they are said. `causes`: the request's words that ask for scheduled work
+def _by_its_words(text: str, causes) -> tuple[list[str], bool] | None:
+    """The customer names scheduled work by a word of their own request. None: the sentence is not about it. Else (others, found): `others`
+    are the OTHER words of the request that ask for it too (none: it can go; some: it stays and they are said), `found` whether the word
+    they named is in the request at all. `causes`: the request's words that ask for scheduled work
     (None when they are not known: a family word then removes it, as it did before the words were known)."""
     m = _WHAT.fullmatch(text)
     if not m:
@@ -95,7 +97,7 @@ def _by_its_words(text: str, causes) -> list[str] | None:
     covered = [c for c in mine if c in forms or any(re.fullmatch(f, c, re.I) for f in family)]
     if not covered and not family:
         return None
-    return [c for c in mine if c not in covered]
+    return [c for c in mine if c not in covered], bool(covered)
 
 
 def candidate(message: str) -> bool:
@@ -178,10 +180,10 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
         held = closure(could)           # goes with them: not "must stay" (N1 of the review of #878)
         return [k for k in rest if k not in could and k not in held], could
     if not named and 'scheduled_http' in candidates:
-        others = _by_its_words(text, (causes or {}).get('scheduled_http') if causes is not None else None)
-        if others:
-            return Reading('nothing', also=others)
-        if others is not None:
+        its = _by_its_words(text, (causes or {}).get('scheduled_http') if causes is not None else None)
+        if its and its[0]:
+            return Reading('nothing', also=its[0], named_found=its[1])
+        if its is not None:
             named = ['scheduled_http']
     if named:
         left, still = unresolved(named)
@@ -208,7 +210,7 @@ _SAID = {
            'still': ' התוכנית עדיין חסומה בגלל {names}. כתבו "בלי ..." עם השם, או לחצו "לא ביקשתי את זה" במסך התוכנית.',
            'nothing': 'אין כרגע מה להסיר: שום דבר בתוכנית לא חסום בגלל מחיר. אם יש משהו שלא ביקשתם, כתבו מה, למשל "בלי לובי".',
            'nothing_left': 'לא הסרתי כלום: את {names} אי אפשר להסיר, כי זה חייב להישאר בתוכנית.',
-           'also': 'לא הסרתי כלום: {name} נמצאות בתוכנית גם בגלל {words} בבקשה שלכם. כדי להסיר אותן לגמרי כתבו "בלי {name}".',
+           'also': 'לא הסרתי כלום: {name} נמצאות בתוכנית {too}בגלל {words} בבקשה שלכם. כדי להסיר אותן לגמרי כתבו "בלי {name}".',
            'restored': 'החזרתי לתוכנית: {names}. המחיר עודכן.'},
     'en': {'removed': 'I removed from the plan: {names}. The price is updated.',
            'approve': ' To start building, approve the plan again: the button below.',
@@ -218,7 +220,7 @@ _SAID = {
            'nothing': 'There is nothing to remove right now: nothing in the plan is blocked for a price. If something is not what you asked for, '
                       'tell me what, for example "without the lobby".',
            'nothing_left': 'I removed nothing: {names} cannot be removed, it has to stay in the plan.',
-           'also': 'I removed nothing: {name} are in the plan also because your request says {words}. To remove them altogether write "without {name}".',
+           'also': 'I removed nothing: {name} are in the plan {too}because your request says {words}. To remove them altogether write "without {name}".',
            'restored': 'I brought back to the plan: {names}. The price is updated.'},
     'ar': {'removed': 'أزلتُ من الخطة: {names}. تم تحديث السعر.',
            'approve': ' لبدء البناء، وافقوا على الخطة مرة أخرى: الزر في الأسفل.',
@@ -227,7 +229,7 @@ _SAID = {
            'still': ' ما زالت الخطة محجوبة بسبب {names}. اضغطوا "لم أطلب هذا" في شاشة الخطة.',
            'nothing': 'لا يوجد ما يُزال الآن: لا شيء في الخطة محجوب بسبب السعر. إن كان هناك شيء لم تطلبوه، اضغطوا "لم أطلب هذا" بجانبه في شاشة الخطة.',
            'nothing_left': 'لم أُزل شيئًا: {names} لا يمكن إزالته لأنه يجب أن يبقى في الخطة.',
-           'also': 'لم أُزل شيئًا: {name} موجودة في الخطة أيضًا بسبب {words} في طلبكم. لإزالتها اضغطوا "لم أطلب هذا" بجانبها في شاشة الخطة.',
+           'also': 'لم أُزل شيئًا: {name} موجودة في الخطة {too}بسبب {words} في طلبكم. لإزالتها اضغطوا "لم أطلب هذا" بجانبها في شاشة الخطة.',
            'restored': 'أعدتُ إلى الخطة: {names}. تم تحديث السعر.'},
 }
 
@@ -248,5 +250,6 @@ def say(reading: Reading, lang: str) -> str:
             out += t['approve']
         return out + t['back'].format(first=display_name(reading.keys[0], lang))
     if reading.also:
-        return t['also'].format(name=display_name('scheduled_http', lang), words=', '.join(f'"{w}"' for w in reading.also))
+        too = {'he': 'גם ', 'ar': 'أيضًا '}.get(lang, 'also ') if reading.named_found else ''
+        return t['also'].format(name=display_name('scheduled_http', lang), words=', '.join(f'"{w}"' for w in reading.also), too=too)
     return (t['nothing_left'].format(names=names(reading.left)) if reading.left else t['nothing'])

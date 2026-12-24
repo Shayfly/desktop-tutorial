@@ -60,13 +60,16 @@ def has_term(text: str, *terms: str) -> bool:
 # given player matchmaking, which needs multiplayer, and neither has a price: the build was blocked. has_hebrew_word matches a term as a
 # whole word with the usual letters attached in front (ו, ה, ב, ל, מ, ש, כ and their pairs). One term uses it today (capability_planner,
 # "לובי"); the others can move to it one at a time, each with its own test.
-_HE_PREFIX = r"(?:ו|ש|כש|מ|ב|ל|כ|ה|וה|וב|ול|ומ|וש|שה|שב|של|שמ|מה|בה|לה|כה|וכש)?"
+_HE_PREFIX = r"(?:ו|ש|כש|מ|ב|ל|כ|ה|וה|וב|ול|ומ|וש|שה|שב|של|שמ|מה|בה|לה|כה|וכש|כשה|כשב|כשל|כשמ|וכשה|וכשב)?"
+# What ends a word: a letter, a digit or a vowel point on the other side. Quotation marks do not: the owner writes ״לובי״ (gershayim,
+# U+05F4), and "לובי־המתנה" joins two words with a maqaf (U+05BE); both are in the Hebrew block and neither is part of a word.
+_HE_INSIDE = r"[\w\u0591-\u05bd\u05bf-\u05c7]"
 
 
 @lru_cache(maxsize=256)
 def _hebrew_word(term: str) -> re.Pattern[str]:
     body = r"[\s\-]+".join(re.escape(w) for w in term.lower().split())
-    return re.compile(rf"(?<![\u0590-\u05ff\w]){_HE_PREFIX}{body}(?![\u0590-\u05ff\w])")
+    return re.compile(rf"(?<!{_HE_INSIDE}){_HE_PREFIX}{body}(?!{_HE_INSIDE})")
 
 
 def has_hebrew_word(text: str, *terms: str) -> bool:

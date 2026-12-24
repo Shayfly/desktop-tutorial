@@ -27,6 +27,7 @@ from omni_prod import investor_app
 from omni_prod.conversation.store import MemoryConversationStore
 from omni_prod.infrastructure_registry import INFRASTRUCTURE_KINDS
 from omni_prod.intent_terms import has_hebrew_word
+from omni_prod.vocabulary import schedule_words
 from omni_prod.pricing import _FOUNDER_DEFAULT
 from omni_prod.product_architect import ProductArchitect, scheduled_words
 from tests.capability_dismissal_harness import CHAT_ANSWERS, GAME_ANSWERS, Harness, WEB_HE, blocker_codes, capability_keys
@@ -35,7 +36,8 @@ from tests.capability_dismissal_harness import CHAT_ANSWERS, GAME_ANSWERS, Harne
 TIMING = (
     'משחק קרב עם תזמון מכות מדויק',
     'משחק קרב: קומבו לפי תזמון, ומי שמתזמן נכון מנצח',
-    'משחק מכות שבו התזמון קובע: חסימה מתוזמנת היטב מחזירה מכה',
+    'משחק מכות: תזמון נכון של בעיטות מנצח, ותזמון מכות קובע את הניקוד',
+    'משחק קרב לטלפון עם תזמון מושלם',
     'משחק קצב: לוחצים בתזמון מושלם עם המוזיקה',
     'A fighting game with precise hit timing and combos by timing',
     'A rhythm game: press the button with perfect timing',
@@ -60,6 +62,34 @@ ASKED_BY_THE_BARE_WORD = (
     'התראות מתוזמנות', 'הודעות וואטסאפ מתוזמנות', 'הודעות שמתוזמנות מראש', 'תזמון של הודעות', 'תזמון הודעת וואטסאפ',
     'תזמון שליחת מיילים', 'ניוזלטר מתוזמן', 'תזמון דוח חודשי', 'תזמון קמפיינים', 'תזמון סטורי', 'תזמון מראש של פוסטים',
     'המשימות המתוזמנות', 'ההודעות המתוזמנות',
+)
+# re-review of #946, B1: the second fix left a timing word out whenever one of twenty words stood within three words of it. Each of these
+# was approvable with nothing said; on main each is blocked on scheduled work. Rows 1-9 are checked on the chat too.
+DROPPED_BY_THE_WIDE_RULE = (
+    'אפליקציה לניהול רשתות: רשימת פוסטים, תזמון פוסטים בקצב קבוע.',
+    'אפליקציה לניהול רשתות: תזמון פוסטים בלחיצה אחת, רשימת פוסטים וקמפיינים.',
+    'מערכת לניהול משרד: רשימת משימות, משימות מתוזמנות, חסימה של משתמשים וגיבוי.',
+    'משחק קרב לטלפון עם קומבו מכות ושליחת דוח מתוזמן כל שבוע למנהל הליגה. שחקן יחיד.',
+    'מערכת לניהול שרת קבצים: רשימת קבצים, גיבוי מתוזמן עם חסימה של כתובות.',
+    'מערכת אבטחה: זיהוי התקפות, סריקות מתוזמנות ודוחות.',
+    'מערכת לתזמון התקפות סייבר מדומות לבדיקות: רשימת מערכות ותוצאות.',
+    'אפליקציה לקצב השכונתי: התראות מתוזמנות על מלאי, רשימת מוצרים.',
+    'אפליקציה לניהול משרד: רשימת קבצים, תזמון מושלם של גיבויים.',
+)
+DROPPED_PHRASES = (
+    'תזמון קצב שליחת ההודעות', 'תזמון הודעות בקצב קבוע', 'תזמון מושלם של פוסטים לרשתות', 'לחיצות על כפתור תזמון הפוסט',
+    'הודעות מתוזמנות בקצב קבוע ללקוחות', 'מערכת מושלמת עם הודעות מתוזמנות ללקוחות', 'הפתרון המושלם לתזמון פוסטים',
+    'שליחת הודעות בתזמון מושלם ללקוחות', 'חדר כושר לאגרוף: הודעות מתוזמנות למתאמנים', 'מועדון אגרוף: תזמון הודעות למתאמנים',
+    'תזמון פוסטים בכמה לחיצות', 'מערכת השקיה שפועלת בתזמון מדויק',
+)
+GAMES_THAT_ASK = (
+    'משחק קרב עם מכות. גיבוי מתוזמן כל לילה',
+    'משחק קרב עם קומבו מכות, ובנוסף גיבוי מתוזמן של הניקוד',
+    'משחק קרב עם מכות ובעיטות. שליחת התראה מתוזמנת לשחקן כל בוקר',
+    'משחק קרב עם מכות ושליחת הודעות בתזמון מושלם לשחקנים',
+    'משחק ניהול: תזמון מושלם של קמפיינים',
+    'משחק ניהול ליגה: תזמון מושלם של טורנירים לכל שבוע',
+    'משחק קרב עם חסימה מתוזמנת של שחקנים',
 )
 INVENTORY = 'אפליקציה לניהול מלאי: רשימת מוצרים, התראות מתוזמנות על חוסרים וגיבוי מתוזמן כל לילה.'
 SOCIAL = 'אפליקציה לניהול רשתות: תזמון מראש של פוסטים לכל שבוע.'
@@ -122,6 +152,20 @@ class TheWords(unittest.TestCase):
         for text in (INVENTORY, SOCIAL):
             self.assertIn('scheduled_http', kinds(text), text)
 
+    def test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not(self):
+        for text in DROPPED_BY_THE_WIDE_RULE + GAMES_THAT_ASK:
+            self.assertIn('scheduled_http', kinds(text), text)
+        for phrase in DROPPED_PHRASES:
+            self.assertIn('scheduled_http', kinds(f'מערכת לניהול עסק: {phrase}.'), phrase)
+        for phrase in ('תזמון מכות', 'קומבו לפי תזמון', 'תזמון אוטומטי של מכות', 'תזמון מדויק של בעיטות'):      # a move: a game or not
+            self.assertEqual(schedule_words(phrase), [], phrase)
+        self.assertEqual(schedule_words('משחק עם תזמון מושלם'), [])
+        self.assertEqual(schedule_words('אפליקציה עם תזמון מושלם'), ['תזמון'])                                    # not a game: a request
+
+    def test_the_item_written_by_its_own_name_is_a_cause_of_its_own(self):
+        text = 'מערכת לניהול משרד: תזכורת יומית לעובדים, משימות מתוזמנות, חסימה של משתמשים.'
+        self.assertEqual(scheduled_words(text), ['תזכורת', 'משימות מתוזמנות'])
+
 
 class TheLobby(unittest.TestCase):
     """The owner's second brief: no multiplayer word in it, blocked by player matchmaking and multiplayer. On the real compile."""
@@ -136,8 +180,14 @@ class TheLobby(unittest.TestCase):
     def test_a_lobby_is_still_a_lobby(self):
         for phrase in LOBBIES:
             self.assertEqual(game_keys(f'אתר לקהילת שחקנים: {phrase}, חדרים ודירוג.'), ['game.matchmaking', 'game.multiplayer'], phrase)
-        for word in ('לובי', 'הלובי', 'בלובי', 'ולובי', 'שבלובי', 'לובי המתנה', 'חדר לובי'):
+        for word in ('לובי', 'הלובי', 'בלובי', 'ולובי', 'שבלובי', 'כשהלובי', 'כשבלובי', 'לובי המתנה', 'חדר לובי'):
             self.assertTrue(has_hebrew_word(word, 'לובי'), word)
+
+    def test_quotation_marks_a_maqaf_and_the_plural_do_not_hide_it(self):
+        """Re-review: the edge of a word was "any character of the Hebrew block", which holds ״ ׳ and ־; the owner writes ״לובי״."""
+        for phrase in ('מסך ״לובי״ שבו ממתינים לשחקנים', 'מסך "לובי" שבו ממתינים', 'לובי־המתנה לשחקנים', 'שני לובים', 'כמה לוביים', 'הלוביים'):
+            self.assertEqual(game_keys(f'אתר לקהילת שחקנים: {phrase}, חדרים ודירוג.'), ['game.matchmaking', 'game.multiplayer'], phrase)
+        self.assertEqual(game_keys('אתר לקהילת שחקנים: שילוביים של צבעים, חדרים ודירוג.'), [])
 
 
 class TheTable(unittest.TestCase):
@@ -293,6 +343,39 @@ class ScheduledWorkInTheChat(Chat):
         self.say('בלי משימות מתוזמנות')                              # its own name takes all of it, as the answer said
         self.assertEqual(self.dismissed(), ['scheduled_http'])
         self.assertTrue(self.plan()['can_build'])
+
+    def test_every_row_the_wide_rule_dropped_is_blocked_and_named_in_the_chat(self):
+        for text in DROPPED_BY_THE_WIDE_RULE:
+            with self.subTest(text=text):
+                if text.startswith('משחק'):
+                    continue                                          # a game is refused in this account's chat; its compile is checked above
+                self.setUp()
+                turn = self.start(text)
+                plan = self.plan()
+                self.assertFalse(plan['can_build'])
+                self.assertIn('scheduled_http', [i['kind'] for i in plan['infrastructure']])
+                self.assertIn('משימות מתוזמנות', turn.reply)
+                self.assertIn(PARAGRAPH, turn.reply)
+
+    def test_naming_one_word_does_not_take_the_item_the_customer_wrote_by_its_name(self):
+        self.start('מערכת לניהול משרד: רשימת עובדים, תזכורת יומית לעובדים, משימות מתוזמנות, חסימה של משתמשים.')
+        turn = self.say('בלי תזכורות')
+        self.assertEqual(self.dismissed(), [])
+        self.assertIn('גם בגלל "משימות מתוזמנות"', turn.reply)
+
+    def test_a_word_that_is_not_in_the_request_is_not_called_one_of_its_causes(self):
+        self.start(ONE_PHRASE)
+        turn = self.say('בלי תזכורות')
+        self.assertEqual(self.dismissed(), [])
+        self.assertIn('לא הסרתי כלום: משימות מתוזמנות נמצאות בתוכנית בגלל "דוח שבועי" בבקשה שלכם', turn.reply)
+
+    def test_the_english_label_of_the_button_removes_it(self):
+        for text in ('I did not ask for this', "I didn't ask for this", 'I did not ask for it', 'I did not ask for scheduled jobs'):
+            with self.subTest(text=text):
+                self.setUp()
+                self.blocked_start()
+                self.say(text, 'en')
+                self.assertEqual(self.dismissed(), ['scheduled_http'])
 
     def test_a_bare_refusal_with_no_name_is_not_read_as_a_removal(self):
         self.blocked_start()

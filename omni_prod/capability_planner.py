@@ -798,7 +798,7 @@ class CapabilityPlanner:
                 else self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים")):
             add("game.multiplayer", "multiplayer gameplay")
         # "לובי" as a whole word: as a substring it was found in "שילובי מכות" (combos) and blocked a fighting game (2026-12-24)
-        if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים") or has_hebrew_word(low, "לובי"):
+        if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים") or has_hebrew_word(low, "לובי", "לובים", "לוביים"):
             add("game.matchmaking", "player matchmaking")
 
         unified_capability_map = {
