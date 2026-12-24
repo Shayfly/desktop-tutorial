@@ -2098,7 +2098,11 @@ function renderPlan() {
   }
   const dismissedRows = (p.dismissed_capabilities || []).map(x => h('li', { 'data-dismissed': x.key }, h('span', {}, x.name || x.key),
     h('button', { type: 'button', class: 'ghost restoreBtn', 'data-restore': x.key, onclick: () => dismissCapability(x.key, 'restore') }, t('dismissRestore'))));
-  const infra = p.infrastructure.map(i => h('li', {}, h('span', {}, t(`k_${i.kind}`) || i.purpose), pill(i.readiness)));
+  // 2026-12-24: an infrastructure kind only the request's words asked for (scheduled jobs from "תזמון מכות") has the same button, and the
+  // same removal on the server; the server marks the row (can_dismiss), nothing is decided here.
+  const infra = p.infrastructure.map(i => h('li', { 'data-infra': i.kind }, h('span', {}, t(`k_${i.kind}`) || i.purpose), pill(i.readiness),
+    i.can_dismiss ? h('button', { type: 'button', class: 'ghost dismissBtn', 'data-dismiss': i.kind,
+                                  onclick: () => dismissCapability(i.kind, 'dismiss') }, t('dismissBtn')) : null));
   const sum = (p.brief_revision && S.disc && S.disc.summary) ? S.disc.summary : null;
   const briefKids = sum ? [
     h('h3', {}, t('sumGoal')), h('p', { class: 'summary' }, sum.goal),

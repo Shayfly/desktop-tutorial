@@ -31,7 +31,7 @@ async function run(browser, app, options = {}) {
   const page = await browser.newPage({ viewport: { width: options.width || 420, height: 1400 } });
   page.setDefaultTimeout(options.mutated ? SHORT_MS : LONG_MS);
   await page.addInitScript(() => { try { localStorage.setItem('148ai_lang', 'he'); } catch (e) { /* */ } });
-  const state = { step: 'before', posts: [] };       // the server's memory: what the stored brief says
+  const state = { step: options.first || 'before', posts: [] };       // the server's memory: what the stored brief says
   const bump = x => { const c = JSON.parse(JSON.stringify(x)); if (c.brief_revision != null) c.brief_revision += 1; if (c.brief && c.brief.revision != null) c.brief.revision += 1; return c; };
   const bodies = () => state.bumped ? { plan: bump(FIX[state.step]), disc: bump(FIX['disc_' + state.step]) } : { plan: FIX[state.step], disc: FIX['disc_' + state.step] };
   await page.route('**/*', async route => {
@@ -52,6 +52,11 @@ async function run(browser, app, options = {}) {
         state.bumped = true;
         return j({ detail: { error: 'brief_stale', revision: body.brief_revision + 1, message: 'הבקשה השתנתה בינתיים. הסתכלו על התוכנית המעודכנת ולחצו שוב.' } }, 409);
       }
+      if (options.first === 'infra_before') {      // the scheduled-jobs row (2026-12-24)
+        if (body.key !== 'scheduled_http') return j({ detail: { error: 'unexpected' } }, 409);
+        state.step = body.action === 'dismiss' ? 'infra_after' : 'infra_restored';
+        return j(FIX[state.step]);
+      }
       if (body.action === 'dismiss' && body.key === 'game.matchmaking') state.step = 'after';
       else if (body.action === 'restore' && body.key === 'game.matchmaking') state.step = 'restored';
       else return j({ detail: { error: 'unexpected' } }, 409);
@@ -70,6 +75,34 @@ async function run(browser, app, options = {}) {
   try { await planReady(); } catch (e) { bad('the plan never reached the screen'); await page.close(); return out; }
   const text = () => page.locator('#planPanel').evaluate(n => n.textContent);
   const rowKeys = () => page.locator('#planPanel li[data-cap]').evaluateAll(ns => ns.map(n => n.getAttribute('data-cap')));
+
+  if (options.first === 'infra_before') {
+    // 2026-12-24: scheduled jobs that only the request's words asked for block the plan ("חלק מהאפליקציה עוד לא מוכן: משימות מתוזמנות");
+    // that row has the same button, no other infrastructure row has one, the tap sends the kind, the row and the block go, and there is a way back
+    const row = 'li[data-infra="scheduled_http"]';
+    const ib = page.locator(row + ' button.dismissBtn');
+    if (await ib.count() !== 1) bad('the scheduled-jobs row has no "לא ביקשתי את זה" button');
+    else if ((await ib.textContent()).trim() !== 'לא ביקשתי את זה') bad('the button on the scheduled-jobs row does not say "לא ביקשתי את זה"');
+    if (!(await page.locator(row).textContent()).includes('משימות מתוזמנות')) bad('the row does not say "משימות מתוזמנות"');
+    if (await page.locator('li[data-infra="database"] button.dismissBtn').count()) bad('the storage row has a button: it must stay');
+    if (!/readinessStatus blocked/.test(await page.locator('#planPanel .readinessStatus').getAttribute('class'))) bad('the plan is not shown as blocked before the tap');
+    if (await ib.count() === 1) await ib.click();
+    try { await page.waitForFunction(() => !document.querySelector('li[data-infra="scheduled_http"]')); } catch (e) { bad('the scheduled-jobs row is still listed after the tap'); }
+    try { await page.waitForFunction(() => /הסרנו מהתוכנית: משימות מתוזמנות/.test(document.getElementById('dismissMsg').textContent)); }
+    catch (e) { bad('the screen does not say that scheduled jobs were removed'); }
+    const b = state.posts[0] || {};
+    if (state.posts.length !== 1 || b.key !== 'scheduled_http' || b.action !== 'dismiss' || b.brief_revision !== FIX.infra_before.brief_revision) bad('the request is not {revision, scheduled_http, dismiss}: ' + JSON.stringify(state.posts));
+    if (!/readinessStatus ready/.test(await page.locator('#planPanel .readinessStatus').getAttribute('class'))) bad('the screen does not say it is ready to build after the tap');
+    if (SHOT && !options.mutated) await page.screenshot({ path: path.join(SHOT, 'infra_after.png'), fullPage: true });
+    const back = page.locator('li[data-dismissed="scheduled_http"] button.restoreBtn');
+    if (await back.count() !== 1) bad('there is no way back ("החזר") for the scheduled jobs');
+    else {
+      await back.click();
+      try { await page.waitForFunction(() => !!document.querySelector('li[data-infra="scheduled_http"] button.dismissBtn')); } catch (e) { bad('"החזר" did not bring the scheduled-jobs row back'); }
+    }
+    await page.close();
+    return out;
+  }
 
   // 1. blocked: the capability is listed with its button, in the customer's words
   out.beforeKeys = await rowKeys();
@@ -159,6 +192,8 @@ const MUTATIONS = [
   ['the way back is not drawn', "const dismissedRows = (p.dismissed_capabilities || []).map(", "const dismissedRows = ([]).map("],
   ['the planner name is shown instead of the customer\'s words', "c.can_dismiss && c.name ? c.name : (c.purpose || c.key)", "(c.purpose || c.key)"],
   ['a blocked plan is not said to be blocked', "plan.blocked_reason && plan.blocked_reason.message ? t('dismissStillBlocked') + plan.blocked_reason.message : ''", "''"],
+  ['infra: the button of the scheduled-jobs row is never drawn', "i.can_dismiss ? h('button', { type: 'button', class: 'ghost dismissBtn'", "false ? h('button', { type: 'button', class: 'ghost dismissBtn'"],
+  ['infra: the tap on the scheduled-jobs row sends nothing the server knows', "onclick: () => dismissCapability(i.kind, 'dismiss')", "onclick: () => dismissCapability('infrastructure.' + i.kind, 'dismiss')"],
   ['stale: the plan is not refreshed after a stale refusal', "S.plan = null; S.planRequest = null;\n        await requestBriefPlan(true);", "S.planRequest = null;"],
   ['stale: the server\'s words are not shown', "words = e.detail.message;", "words = t('dismissFailed');"],
 ];
@@ -171,10 +206,12 @@ const MUTATIONS = [
     if (real.problems.length) { failed++; console.error('REAL app.js:', real.problems); } else console.log('real app.js: ok');
     const stale = await runStale(browser, APP, false);
     if (stale.problems.length) { failed++; console.error('REAL app.js, stale tab:', stale.problems); } else console.log('real app.js, stale tab: ok');
+    const infra = await run(browser, APP, { first: 'infra_before' });
+    if (infra.problems.length) { failed++; console.error('REAL app.js, scheduled-jobs row:', infra.problems); } else console.log('real app.js, scheduled-jobs row: ok');
     for (const [name, from, to] of MUTATIONS) {
       if (APP.split(from).length !== 2) { failed++; console.error(`mutation "${name}" does not apply exactly once`); continue; }
       let r;
-      try { r = await (name.startsWith('stale:') ? runStale(browser, APP.replace(from, to), true) : run(browser, APP.replace(from, to), { mutated: true })); } catch (e) { r = { problems: ['threw: ' + String(e.message).slice(0, 80)] }; }
+      try { r = await (name.startsWith('stale:') ? runStale(browser, APP.replace(from, to), true) : run(browser, APP.replace(from, to), { mutated: true, first: name.startsWith('infra:') ? 'infra_before' : undefined })); } catch (e) { r = { problems: ['threw: ' + String(e.message).slice(0, 80)] }; }
       if (!r.problems.length) { failed++; console.error(`mutation "${name}" was NOT caught`); } else console.log(`mutation caught: ${name} (${r.problems[0].slice(0, 70)})`);
     }
   } finally { await browser.close(); }

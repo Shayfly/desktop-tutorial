@@ -32,6 +32,7 @@ from .. import game_motion as GM
 from .. import game_roster as R
 from ..game_lines import customer_lines
 from .assemble import ROSTER_BLOCK, build_page, core
+from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
 
@@ -453,6 +454,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
                        shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero'), consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
                        before_asking=lambda: _name_the_game(state),
                        collect_only=collect_only,
+                       clips=clips_enabled(state.owner),
                        chars_limit=_repo_chars(state))
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         from ..verification_verdict import reraise_control
@@ -467,6 +469,7 @@ def _check_flags(state: 'FreeState') -> None:
     build with the ValueError instead of being logged as a failed sprite step and ignored (review of #888, B2)."""
     if state.art_plan is not None:
         GA.sheets_mode()
+        clips_enabled(state.owner)
 
 
 def _stop_on_art_failure(state: 'FreeState') -> None:

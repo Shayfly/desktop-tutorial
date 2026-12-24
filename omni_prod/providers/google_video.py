@@ -75,9 +75,10 @@ class VideoPrice:
 
 
 # NOT verified against Google: third-party pages only (Google's price page was not read). A resolution that is not here is
-# refused before any request. 360p is left out: nobody asked for it.
+# refused before any request. 360p: the owner 2026-12-24 (a game's clip is carried at 384 px at most, game_motion.CLIP_SIDE).
 _THIRD_PARTY = 'https://www.oflight.co.jp/en/columns/gemini-omni-1-2-flash-pricing-video-api-2026'
 PRICES = {
+    '360p': VideoPrice(Decimal('0.0232'), 'https://quantslant.com/gemini-omni-1-2-flash-pricing/', '2026-12-24', False),
     '720p': VideoPrice(Decimal('0.07'), _THIRD_PARTY, '2026-12-22', False),
     '1080p': VideoPrice(Decimal('0.104'), _THIRD_PARTY, '2026-12-22', False),
     '4k': VideoPrice(Decimal('0.209'), _THIRD_PARTY, '2026-12-22', False),
