@@ -1514,6 +1514,26 @@
    "expect_failed": [
     "test_a_game_built_over_the_ceiling_can_still_be_edited"
    ]
+  },
+  {
+   "id": "VS6",
+   "what": "the kit shows the still picture of a character that stands, not its standing video",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      var want = state === 'action' ?",
+     "new": "      if (state === 'idle') return null;\n      var want = state === 'action' ?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::TheEnginePlaysTheMotionOfTheState::test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video"
+   ],
+   "expect_failed": [
+    "test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

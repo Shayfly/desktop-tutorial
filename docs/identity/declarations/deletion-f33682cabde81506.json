@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_roster.py",
+ "deleted_sha256": "6e6d87539b6fca1c76cfe2957d6699148b93c7ccf33ececd3def1f36db29a4da",
+ "reason": "One line extended and one docstring sentence: a non-player character's clips are no part of the fighters' rounds and are bought after the arenas and the other rounds",
+ "pr": "945",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code, awaits the owner's signature (the task of 2026-12-23: declarations stay pending)"
+}

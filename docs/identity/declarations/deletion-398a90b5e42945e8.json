@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "236d3345c947c50185f6c3d87ca306b5b7b45d8eed51a32c6468f4dbc043bb5f",
+ "reason": "Lines extended with the genre fight (its own motions, whole rounds, the roster in art.json, one value for a refused strike); the other genres take the same path as before; the genre may be given by what the build decided, and a fighter without a picture is off the roster",
+ "pr": "933",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - the lines are extended for the eight-fighter game and nothing checked today is loosened; checked by a separate reviewer agent at e658678f."
+}

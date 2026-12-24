@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_motion.py",
+ "deleted_sha256": "63fb6bf8c52023223978c3145a920869f4cfc5f2b4922eb75338d17bacff2fd7",
+ "reason": "Two assertions of clip counts and prices raised to the new sets (the rival and the boss have an idle clip): 17 to 19 clips and 10 to 11, the same exact equalities as before",
+ "pr": "945",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code, awaits the owner's signature (the task of 2026-12-23: declarations stay pending)"
+}

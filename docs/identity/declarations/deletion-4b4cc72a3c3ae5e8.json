@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "19dfeab050e6c43fa7e862aa187ff4c6fbbac6372ba759e8f475d8763192d1a8",
+ "reason": "Lines extended: the rival and the boss also get an idle video, a non-player character gets idle and walk (bought after every other clip), and every character clip is asked to keep what is held in the same hand and four legs on four legs; nothing that was made or asked before is dropped",
+ "pr": "945",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "not signed: prepared by Claude Code, awaits the owner's signature (the task of 2026-12-23: declarations stay pending)"
+}
