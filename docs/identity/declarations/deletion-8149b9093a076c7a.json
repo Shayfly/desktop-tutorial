@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_skill_effect.py",
+ "deleted_sha256": "127244b4a24dd97a7cd2f9a773407db8c8c8b33cb2309970f112f845308465fe",
+ "reason": "the full list is read by its new name; the assertions are unchanged",
+ "pr": "claude/e03-skills-truth",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "not signed: prepared by Claude Code for the owner. Why it may upgrade the system: law 4, a skill is called applied or CONNECTED only when a recorded run shows it"
+}

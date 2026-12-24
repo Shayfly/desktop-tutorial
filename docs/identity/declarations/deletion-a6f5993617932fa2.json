@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_skills_runtime_and_review.py",
+ "deleted_sha256": "83d55c01d9149b5a7dfcd2aae763f8c468adc2d91b2876683fb2633c7eed1baf",
+ "reason": "the assertion that every registered skill is applied was the defect; it now requires exactly the skills whose checks completed, in every round",
+ "pr": "claude/e03-skills-truth",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "not signed: prepared by Claude Code for the owner. Why it may upgrade the system: law 4, a skill is called applied or CONNECTED only when a recorded run shows it"
+}
