@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/capability_planner.py",
  "deleted_sha256": "6f69e7daf1da5566852aca141dc3d4be3f19a80e8b349c95dd560bea20d5543c",
- "reason": "Two lines edited in place: the import gains has_hebrew_word, and the matchmaking rule takes 'לובי' out of the substring list and asks for it as a whole word (it was found inside 'שילובי מכות'). 'matchmaking', 'match making', 'lobby' and 'שידוך שחקנים' are matched as before.",
+ "reason": "Two lines edited in place: the import gains has_hebrew_word, and the matchmaking rule takes 'לובי' out of the substring list and asks for 'לובי', 'לובים', 'לוביים' as whole words with attached prefix letters (it was found inside 'שילובי מכות'). 'matchmaking', 'match making', 'lobby' and 'שידוך שחקנים' are matched as before.",
  "pr": "unasked-scheduled-work",
  "author": "claude",
  "reviewer": "pending",
