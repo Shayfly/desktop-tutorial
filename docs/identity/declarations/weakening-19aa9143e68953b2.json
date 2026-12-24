@@ -6,7 +6,7 @@
  "reason": "new browser test file: the same skipUnless(HAVE_BROWSER) as every browser test; CI's browser job fails on any skip",
  "pr": "game-video-playback",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-24",
- "signature_note": "pending: not signed"
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-24: asked whether Claude Code may sign these four declarations of #954 in his name, he answered 'מאשר'. No independent reviewer of the last fix."
 }
