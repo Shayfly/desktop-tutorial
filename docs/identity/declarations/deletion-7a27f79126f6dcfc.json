@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/plan_flag_check.json",
+ "deleted_sha256": "56a80794b68c53909486270410ec8211f358b42771a753a6b818cbe6503f027a",
+ "reason": "The deploy check of OMNI_PLAN_DRIVEN now reads OMNI_CODEGEN_TOOLS in the same loop. The replaced lines are the check of one flag and the two controls that name them; the plan flag is refused with the same words, and what the controls check is the same.",
+ "pr": "#936",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 3a519ca3 (2026-12-23)."
+}

@@ -4789,6 +4789,17 @@ def _hero_last_line(project_id: str, description: str) -> str | None:
     return GLC.last_line(GLC.held(row.brief), description + '\n' + (row.brief.prompt or '')) if row is not None else None
 
 
+def _hero_translator(rule: str, max_tokens: int):
+    """The hero preview's translation: on the worker when this host routes model calls there (OMNI_INTAKE_VIA_WORKER), since this host has no
+    model catalog (hero_translation); else in this process."""
+    redis_url = os.getenv('OMNI_REDIS_URL', '').strip()
+    if os.getenv('OMNI_INTAKE_VIA_WORKER') == '1' and redis_url:      # the worker's own OMNI_INTAKE_MODEL switch is checked there
+        from .hero_translation import worker_translator
+        return worker_translator(redis_url, rule, max_tokens=max_tokens)
+    from .image_prompt import gateway_translator
+    return gateway_translator(_routed_gateway(), rule, max_tokens=max_tokens)
+
+
 @app.post('/api/v28/projects/{project_id}/game-hero-preview')
 def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
     """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
@@ -4796,7 +4807,7 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     import hashlib as _hashlib
     from . import game_hero_preview as HP
     from . import game_studio_art as GA
-    from .image_prompt import ImagePromptError, gateway_translator
+    from .image_prompt import ImagePromptError
     from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
     account, store = _hero_parts(project_id, request)
     repo = _attachments()
@@ -4815,7 +4826,7 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     from . import game_look_choice as GLC
     wins = _hero_last_line(project_id, req.description)
     try:
-        out = HP.preview(GLC.closing(provider, wins), store=store, translate=gateway_translator(_routed_gateway(), GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS), account_id=account.id, project_id=project_id,
+        out = HP.preview(GLC.closing(provider, wins), store=store, translate=_hero_translator(GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS), account_id=account.id, project_id=project_id,
                          build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
                          look=look, look_note=look_note)
     except (GA.ArtError, ImagePromptError) as exc:

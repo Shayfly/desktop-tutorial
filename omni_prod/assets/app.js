@@ -872,6 +872,25 @@ Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still mi
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
+// speaking instead of typing (the owner, 2026-12-23): the words of the microphone
+Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
+  voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
+  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'זיהוי הדיבור לא זמין. באייפון: ודאו ש-Siri או ההכתבה מופעלים, ופתחו את האתר ב-Safari.',
+  voiceErrSilence:'לא שמעתי כלום. לחצו על המיקרופון ודברו.', voiceErrNoMic:'לא נמצא מיקרופון.', voiceErrNetwork:'זיהוי הדיבור לא התחבר לרשת. נסו שוב.',
+  voiceErrLang:'הדפדפן לא מזהה דיבור בשפה הזאת.', voiceErrStart:'ההקלטה לא התחילה. נסו שוב.', voiceErrNoAnswer:'המיקרופון לא הגיב. נסו שוב, או הקלידו.',
+  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.' });
+Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
+  voicePrivacy:'Your browser does the recognition and may send the audio to its maker, for example Apple or Google. We do not keep the audio; an unsent draft is kept on this device.',
+  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'Speech recognition is not available. On iPhone, check that Siri or Dictation is on and open the site in Safari.',
+  voiceErrSilence:'I did not hear anything. Tap the microphone and speak.', voiceErrNoMic:'No microphone was found.', voiceErrNetwork:'Speech recognition could not reach the network. Try again.',
+  voiceErrLang:'This browser does not recognise speech in this language.', voiceErrStart:'Recording did not start. Try again.', voiceErrNoAnswer:'The microphone did not respond. Try again, or type.',
+  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.' });
+Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
+  voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى الشركة المطوِّرة له، مثل Apple أو Google. نحن لا نحتفظ بالصوت؛ وتبقى المسودة غير المرسلة على هذا الجهاز.',
+  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'التعرّف على الكلام غير متاح. في آيفون: تأكدوا من تشغيل Siri أو الإملاء وافتحوا الموقع في Safari.',
+  voiceErrSilence:'لم أسمع شيئا. اضغطوا على الميكروفون وتحدثوا.', voiceErrNoMic:'لم يتم العثور على ميكروفون.', voiceErrNetwork:'تعذر اتصال التعرّف على الكلام بالشبكة. حاولوا مرة أخرى.',
+  voiceErrLang:'المتصفح لا يتعرّف على الكلام بهذه اللغة.', voiceErrStart:'لم يبدأ التسجيل. حاولوا مرة أخرى.', voiceErrNoAnswer:'الميكروفون لم يستجب. حاولوا مرة أخرى أو اكتبوا.',
+  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrBusy:'الرسالة ما زالت قيد الإرسال. يمكنكم التسجيل بعد وصول الرد.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.' });
 // warehouse 132: what a finding of the feasibility gate says when the server sent no words for it (an older server), and the
 // two sentences around the findings. The server's own words (omni_prod/planning/feasibility_words.py) are shown when they exist.
 Object.assign(T.he, { findingGeneralWhat:'יש משהו בבקשה שאי אפשר לבנות כרגע', findingGeneralWhy:'לכן הבנייה לא יכולה להתחיל',
@@ -1360,6 +1379,7 @@ function signOutLocal() {
   $('nameRow').hidden = true; $('authTitle').dataset.i18n = 'signinTitle'; $('authTitle').textContent = t('signinTitle');   // back to sign-in
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
+  voiceDrop(); $('voiceStatus').hidden = $('voiceNote').hidden = true;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
   $('sbSettings').open = false;
@@ -1397,6 +1417,7 @@ async function authSubmit(kind) {
 }
 async function logout() {
   try { await api('/api/v28/auth/logout', { method: 'POST' }); } catch { /* local sign-out still happens */ }
+  voiceForget();                   // signing out by choice leaves nothing here
   signOutLocal();
 }
 
@@ -1615,6 +1636,7 @@ async function openNewProject(_event, prompt = '') {
   if ($('workspaceDialog').open) $('workspaceDialog').close();
   await selectProject('');
   if (typeof prompt === 'string' && prompt) { $('chatInput').value = prompt; autoGrow(); }
+  if (prompt) voiceReplaced();
   $('chatInput').focus();
 }
 // The project's name, from the customer's first message: its first phrase without "I want", at most 40 characters.
@@ -1631,6 +1653,7 @@ function titleFrom(text) {
 }
 async function selectProject(id) {
   Object.values(S.timers).forEach(clearTimeout); S.timers = {};
+  if (S.lastShownProject !== id) voiceDrop();
   if (S.lastShownProject && S.lastShownProject !== id) {
     const draft = $('chatInput').value;
     const sending = S.inFlight && S.inFlight.project === S.lastShownProject && S.inFlight.text === draft.trim();
@@ -1644,6 +1667,7 @@ async function selectProject(id) {
   S.langPicked = false; S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.convLang = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
   if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
+  if (!$('chatInput').value && voiceDraftFor(S.projectId) && !voiceSending(S.projectId)) { $('chatInput').value = voiceDraftFor(S.projectId); autoGrow(); }   // dictated, not yet sent
   $('planPanel').hidden = true; $('progressPanel').hidden = true;
   Object.assign(S, {proposal:null, proposalUndo:null, proposalOpen:null, proposalWindows:null, proposalLoad:null, planRequest:null});
   $('versionNotice').textContent = '';
@@ -2384,6 +2408,7 @@ function renderTrack() {
   const msg = $('buildMsg'); msg.className = 'msg';
   if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
+    for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
   else if (status === 'failed') {
@@ -2893,6 +2918,12 @@ function leftOutImageLines(ev) {
       : r.why === 'unjudgeable' ? `${t('imageUnjudgeablePre')}"${r.subject}"${t('imageUnjudgeablePost')}`
       : `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`);
 }
+// What a game has less of than the customer asked for (game_lines.py: more fighters than a game can hold, a fighter
+// without a picture), already in the customer's language. Said in the ready message; a build without such lines shows nothing.
+function gameLines(ev) {
+  const last = ev && ev.behavior_acceptance && ev.behavior_acceptance.last;
+  return last && Array.isArray(last.customer_lines) ? last.customer_lines.filter(x => typeof x === 'string' && x) : [];
+}
 // Where the app-style icon of the site comes from (the owner, 2026-11-30: a plain "אייקון" is the logo kit's icon). Said in
 // plain words in the ready message: from the logo the customer uploaded, or from the brand logo that is not ready yet.
 function iconFromLogoLine(ev) {
@@ -3040,6 +3071,7 @@ async function sendChat(body, shownText, path) {
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
   const project = S.projectId;
   S.inFlight = { project, text: String(body.message || '').trim() };
+  voiceStop();
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
   if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
   try {
@@ -3058,6 +3090,7 @@ async function sendChat(body, shownText, path) {
       }
     }
     S.chatRetry=null;
+    if (body.message && (voiceStored() || {}).project === project) voiceForget();   // whatever it said: it was sent
     // review F5 (2026-11-22): the customer moved to another project while this was in flight -- the reply is that
     // project's, shown when it is opened again; this composer and this view are not touched
     if (S.projectId !== project) { if ((projectDrafts.get(project) || '').trim() === S.inFlight.text) projectDrafts.delete(project); return true; }
@@ -3078,6 +3111,7 @@ async function submitChat(e) {
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
   if (!text && !images) return;
+  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box
   if (!S.projectId) {
     // the first message of a new conversation creates its project, named from the message (the owner, 2026-11-22);
     // the attached images stay attached through the switch to the new project (VE.reset)
@@ -3086,12 +3120,16 @@ async function submitChat(e) {
     try { await createProject(titleFrom(text)); }
     catch (err) { $('chatInput').value = text; autoGrow(); $('composerMsg').textContent = explain(err); return; }
     finally { S.creatingProject = false; S.keepAttachments = false; }
+    const kept = voiceStored();         // words dictated before the project existed are now its draft
+    if (kept && kept.project === '') voiceStore(kept.text, S.projectId);
   }
   if (S.chat && S.chat.fallback && !images) { startGuidedFallback(text); return; }
   let ids = [];
   if (images) {
+    S.uploading = true;
     try { ids = await VE.uploadPending(); }
     catch (err) { $('composerMsg').textContent = explain(err); return; }
+    finally { S.uploading = false; }
   }
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
   if (sent && ids.length && window.VE) VE.clearPending();
@@ -3107,6 +3145,7 @@ async function startGuidedFallback(text) {
     S.chat.messages = [...S.chat.messages, { role: 'customer', content: text },
       { role: 'assistant', content: t('fallbackNote') }];
     $('chatInput').value = '';
+    voiceDrop(); voiceForget();      // the guided questions took the words
     setComposerExpanded(false);
     renderChat(); renderDiscovery(); openTab('req');
     if (S.disc.complete) await requestBriefPlan(true);
@@ -3792,6 +3831,7 @@ function renderChat() {
       chips.length ? h('div', { class: 'welcomeChips', role: 'group', 'aria-label': t('welcomeChipsLabel') }, chips.map(c =>
         h('button', { type: 'button', class: 'secondary chip', 'data-chip': c.id, onclick: () => {
           $('chatInput').value = c.prompt; autoGrow(); $('chatInput').focus();
+          voiceReplaced();
         } }, c.label))) : null));
   }
   else if (S.chat && S.chat.unavailable) kids.push(h('p', { class: 'msg' }, S.chat.unavailable));
@@ -4060,6 +4100,8 @@ function isolateComposer(expanded) {
   if (!form) return;
   const backdrop = $('composerBackdrop'), message = $('composerMsg'), anchor = $('composerMsgAnchor');
   if (backdrop) backdrop.hidden = !expanded;
+  const lines = [$('voiceStatus'), $('voiceNote')];
+  if (expanded) form.append(...lines); else form.after(...lines);
   if (message && anchor) (expanded ? form : anchor.parentNode).insertBefore(message, expanded ? null : anchor.nextSibling);
   if (expanded) {
     form.setAttribute('role', 'dialog');
@@ -4146,6 +4188,149 @@ async function loadEarlier() {
   } catch (e) { if (stillOn(project)) $('composerMsg').textContent = explain(e); }
   finally { olderBusy = false; if (stillOn(project)) renderChat(); }
 }
+/* ---------- speaking instead of typing (the owner, 2026-12-23) ----------
+   The browser's own recognition: nothing is recorded or sent by this page, and nothing is sent to the conversation by
+   itself. The words go into the box, where they can be edited. Safari on a phone ends a recording by itself after a
+   silence (the person presses again to go on) and may never answer at all, so every session has a bound. */
+const VOICE_LANGS = { he: 'he-IL', en: 'en-US', ar: 'ar-SA' };
+const VOICE_ERRORS = { 'not-allowed': 'voiceErrDenied', 'service-not-allowed': 'voiceErrService', 'no-speech': 'voiceErrSilence',
+  'audio-capture': 'voiceErrNoMic', network: 'voiceErrNetwork', 'language-not-supported': 'voiceErrLang' };
+const VOICE_IDLE_MS = 30000;              // no event from the browser for this long: the session is over, and it is said
+const VOICE_DRAFT = '148ai_voice_draft', VOICE_SEEN = '148ai_voice_note';
+let voiceSession = null;                  // the one session whose words may still reach the box
+const voiceApi = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+
+/* A dictated draft outlives a reload (iOS drops background pages): one draft, of one account and one project, kept in
+   this browser until it is sent or deleted. Storage that is blocked costs only that. */
+function voiceStored() {
+  try { return JSON.parse(localStorage.getItem(VOICE_DRAFT)); } catch { return null; }
+}
+function voiceDraftFor(project) {
+  const d = voiceStored();
+  return d && S.me && d.account === S.me.id && d.project === project ? d.text : '';
+}
+function voiceForget() { try { localStorage.removeItem(VOICE_DRAFT); } catch { /* nothing was kept */ } }
+function voiceStore(text, project) {
+  try { localStorage.setItem(VOICE_DRAFT, JSON.stringify({ account: S.me && S.me.id, project, text })); }
+  catch { /* the box still holds it */ }
+}
+function voiceKeep() {
+  const text = $('chatInput').value;
+  if (!text) { voiceForget(); return; }
+  voiceStore(text, S.projectId);
+}
+// The person or a suggestion rewrote the box: nothing heard may land on it, and the kept draft is what it says now.
+function voiceReplaced() {
+  const kept = voiceStored();
+  voiceDrop();
+  if (kept && kept.project === S.projectId) voiceKeep();
+}
+// is the kept draft of this project the message that is on its way right now?
+function voiceSending(project) {
+  return Boolean(S.inFlight && S.inFlight.project === project && S.inFlight.text === voiceDraftFor(project).trim());
+}
+function voiceShow(listening, status) {
+  $('micBtn').setAttribute('aria-pressed', listening ? 'true' : 'false');
+  $('voiceStatus').textContent = status ? t(status) : '';
+  $('voiceStatus').hidden = !status;
+}
+// The button goes back to rest; words still on their way from this session are accepted.
+function voiceEnd(session, status) {
+  clearTimeout(session.timer);
+  session.listening = false;
+  voiceShow(false, status);
+}
+function voiceFail(session, key) {
+  voiceEnd(session);
+  session.failed = true;
+  $('composerMsg').textContent = t(key);
+}
+function voiceStop() {
+  const s = voiceSession;
+  if (!s || !s.listening) return;
+  voiceEnd(s);
+  try { s.rec.stop(); } catch { /* it had already stopped */ }
+}
+// Nothing more from the current session reaches the box.
+function voiceDrop() {
+  const s = voiceSession;
+  if (!s) return;
+  voiceSession = null;
+  voiceEnd(s);
+  try { s.rec.abort(); } catch { /* it had already stopped */ }
+}
+function voiceJoin(base, heard) {
+  return !heard ? base : base && !/\s$/.test(base) ? `${base} ${heard}` : base + heard;
+}
+function voiceWrite(session, results) {
+  let all = '';
+  for (const result of Array.from(results)) {
+    const part = String(result[0].transcript || '').trim();
+    if (!part) continue;
+    // Safari on a phone can repeat what it already said inside the next result
+    if (all && part.startsWith(`${all} `)) all = part;
+    else all = all ? `${all} ${part}` : part;
+  }
+  const heard = all;
+  if (!heard) return;                     // an empty result takes nothing away
+  if (session.project !== S.projectId) { voiceDrop(); return; }
+  const text = voiceJoin(session.base, heard);
+  const max = chatLimit();
+  const cut = [...text].length > max;
+  $('chatInput').value = cut ? [...text].slice(0, max).join('') : text;
+  autoGrow(); voiceKeep();
+  if (cut) { voiceStop(); voiceSession = null; $('composerMsg').textContent = t('voiceErrLimit'); }
+}
+function voiceStart() {
+  voiceDrop();
+  if (chatBusy || S.creatingProject || S.uploading) { $('composerMsg').textContent = t('voiceErrBusy'); return; }   // no words over a message on its way
+  const Recognition = voiceApi();
+  $('composerMsg').textContent = '';
+  const session = { base: $('chatInput').value, project: S.projectId, listening: true, failed: false, timer: 0, rec: null };
+  voiceSession = session;
+  const mine = () => voiceSession === session;
+  const alive = () => {                   // every sign of life restarts the bound
+    clearTimeout(session.timer);
+    if (session.listening) session.timer = setTimeout(() => {
+      if (!mine()) return;
+      voiceFail(session, 'voiceErrNoAnswer'); voiceDrop();
+    }, VOICE_IDLE_MS);
+  };
+  try {
+    const rec = session.rec = new Recognition();
+    rec.lang = VOICE_LANGS[S.lang] || VOICE_LANGS.he;
+    rec.interimResults = true;
+    rec.continuous = false;               // Safari on a phone ends after a silence in any case
+    rec.onstart = () => { if (mine()) alive(); };
+    rec.onresult = event => { if (!mine()) return; alive(); voiceWrite(session, event.results); };
+    rec.onerror = event => {
+      if (!mine() || (event.error === 'aborted' && !session.listening)) return;
+      voiceFail(session, VOICE_ERRORS[event.error] || 'voiceErrOther');
+    };
+    rec.onend = () => { if (mine() && session.listening) voiceEnd(session, 'voiceEnded'); };
+    voiceShow(true, 'voiceListening');
+    alive();
+    rec.start();                          // inside the press: a phone allows the microphone only from a gesture
+  } catch {
+    voiceFail(session, 'voiceErrStart');
+    return;
+  }
+  let seen = false;
+  try { seen = localStorage.getItem(VOICE_SEEN) === '1'; localStorage.setItem(VOICE_SEEN, '1'); } catch { /* shown again */ }
+  if (!seen) $('voiceNote').hidden = false;
+}
+function wireVoice() {
+  $('micBtn').hidden = !voiceApi();
+  $('micBtn').addEventListener('click', () => {
+    if (voiceSession && voiceSession.listening) voiceStop(); else voiceStart();
+  });
+  $('chatInput').addEventListener('input', () => {
+    voiceReplaced();                 // the person's own edit wins
+  });
+  // a locked screen or another app: stop listening; the text stays in the box
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') voiceStop(); });
+  window.addEventListener('pagehide', voiceStop);
+}
 function wireWorkspace() {
   const ws = $('workspaceView');
   try { const w = Number(localStorage.getItem('148ai_stage_w')); if (w) setStageWidth(w); } catch { /* default width */ }
@@ -4157,6 +4342,7 @@ function wireWorkspace() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchTyping()) submitChat(e); });
   $('chatInput').addEventListener('focusout', () => setTimeout(syncViewport, 60));
   $('chatInput').addEventListener('input', autoGrow);
+  wireVoice();
   $('chatExpand').addEventListener('click', () => {
     setComposerExpanded(!$('chatForm').classList.contains('composerExpanded'));
   });

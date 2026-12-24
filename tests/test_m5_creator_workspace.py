@@ -162,6 +162,9 @@ class HonestCopyAndAssetTests(unittest.TestCase):
         self.assertIn('dir="rtl"', html)
         self.assertIn('lang="he"', html)
         lowered = (html + js).lower()
+        # the microphone's privacy line (the owner, 2026-12-23) must name who may hear the audio: only that sentence, in
+        # the three languages, is taken out before the check below
+        lowered = re.sub(r"voiceprivacy:'[^'\n]*apple[^'\n]*google[^'\n]*',", "", lowered)
         self.assertNotIn("build anything", lowered)
         self.assertNotIn("games & 3d", lowered)
         # canonical durable endpoints only, no invented v2 routes

@@ -96,3 +96,83 @@ def ai_agent_intent(text: str) -> bool:
                 "סוכן ai", "עוזר ai"):
         return True
     return has_term(_HUMAN_AGENT.sub(" ", low), "agent")
+
+
+# 2026-12-23, the owner's English game brief: the plan was locked on things nobody asked for. Phrase lists that try to
+# understand a request keep dropping real ones, so this cuts ONLY a few exact forms, one line at a time, from the text the
+# detectors read (the contract keeps every word). Anything else, however doubtful, is read as it was.
+_END = r"(?=\s*(?:$|[.!;]))"
+_ASSETS = r"(?:assets|artwork|art|graphics|animations)"
+_MADE = (rf"to\s+(?:produce|create|generate)\s+(?:the\s+)?(?:(?:high[\s\-]quality|quality|game)\s+){{0,2}}{_ASSETS}"
+         rf"(?:\s+and\s+(?:the\s+)?{_ASSETS})?(?:\s+for\s+the\s+game)?{_END}")
+_HE_MADE = rf"כדי\s+ל(?:ייצר|יצור|הפיק)\s+(?:נכסים|גרפיקה|אנימציות|איורים)(?:\s+(?:ו(?:אנימציות|איורים)|איכותיות|איכותית|איכותיים|למשחק))*{_END}"
+_USE = re.compile(r"^[\s\-*•]*(?:(?:please|you\s+may|you\s+can)\s+)?(?:use|leverage|utili[sz]e)(?![a-z])"
+                  r"|^[\s\-*•]*(?:השתמשו|תשתמשו|אפשר\s+להשתמש)", re.I)
+_ASSETS_BEING_MADE = re.compile(rf"(?<![a-z]){_MADE}|{_HE_MADE}", re.I)
+_CODING_AGENTS = re.compile(r"(?<![a-z])(?:development|coding)\s+agents(?![a-z])|סוכני\s+(?:פיתוח|קוד)", re.I)
+_TOOL_AGENTS = re.compile(r"(?<![a-z])(?:(?:ai|development|coding)\s+)?agents?(?![a-z])|סוכ(?:ן|ני)\s+(?:ai|פיתוח|קוד)", re.I)
+# our tools are cut only when nothing but a list of them stands between "use" and "to produce ... assets"
+_TOOL = (r"(?:(?:all|any|the|a|an|available|your|our|modern|advanced)\s+)*(?:[a-z\-]+\s+)?(?:models?|tools?|systems?|agents?|generators?|software)"
+         r"|[בו]?ה?(?:כלים|מודלים|מערכות|סוכן|סוכני)(?:\s+(?:ai|פיתוח|קוד|אנימציה|יצירתיים))?")
+_LIST_BREAK = re.compile(r"\s*(?:,|(?<![a-z])(?:and|or)(?![a-z]))\s*", re.I)
+_GAME = re.compile(r"(?<![a-z])(?:video[\s\-]?)?(?:game|platformer)(?![a-z])|משחק", re.I)
+_APP = re.compile(r"(?<![a-z])(?:app|apps|application)(?![a-z])|אפליקצי", re.I)
+_HAS_AGENT = re.compile(r"(?<![a-z])(?:agents?|assistants?)(?![a-z])|סוכן|עוזר", re.I)
+_CLEAR_FORMS = (
+    # the machine's memory: named as efficient or low, ending there, and no agent or assistant in the sentence
+    re.compile(r"(?<![a-z])(?:efficient|optimi[sz]ed|low)\s+memory\s+(?:management|usage|footprint|consumption)"
+               r"(?=\s*(?:$|[.,!;]|and\s+(?:low\s+)?(?:memory|performance|loading)))"
+               r"|ניהול\s+זיכרון\s+יעיל(?=\s*(?:$|[.,!;]))", re.I),
+    # the screen a world or a level is picked on
+    re.compile(r"(?<![a-z])(?:world|level|stage)[\s\-]+(?:selection|select)[\s\-]+maps?(?![a-z])(?!\s+(?:of|for)(?![a-z]))"
+               r"|מפת\s+בחירת\s+(?:ה)?(?:עולם|עולמות|שלב|שלבים)", re.I),
+    # the browser it runs in, and on-screen controls
+    re.compile(r"(?<![a-z])(?:in|on)\s+(?:a\s+|the\s+|any\s+|all\s+)?(?:mobile|smartphone|desktop)(?:\s+and\s+(?:mobile|desktop))?"
+               r"\s+(?:web\s+)?browsers?(?![a-z])(?!\s+app)"
+               r"|^[\s\-*•]*(?:platform\s*:\s*)?(?:mobile|smartphone|desktop)\s+(?:web\s+)?browsers?" + _END +
+               r"|(?<![a-z])mobile[\s\-]+(?:friendly|controls)(?![a-z])"
+               r"|בדפדפן\s+(?:ה)?(?:מובייל|נייד)", re.I),
+)
+# "Map: no" / "סוכן AI: לא" is a refusal, whatever the label's words would ask for
+_REFUSED = re.compile(r"^[\s\-*•]*(?:maps?|android(?:\s+app)?|ios(?:\s+app)?|ai\s+agents?|multiplayer|מפה|מפות|"
+                      r"אפליקציה\s+לאנדרואיד|אנדרואיד|סוכן\s+ai|רב\s+משתתפים)\s*:\s*(?:no|none|לא|אין)\s*[.,;]?\s*$", re.I)
+
+
+def _only_tools(before: str) -> bool:
+    """True when what stands between "use" and "to produce ... assets" is a list of tools and nothing else."""
+    lead = _USE.search(before)
+    if not lead:
+        return False
+    items = [i for i in _LIST_BREAK.split(before[lead.end():].strip()) if i]
+    return bool(items) and all(re.fullmatch(_TOOL, i, re.I) for i in items)
+
+
+def _cut_line(line: str, game: bool) -> str:
+    if _REFUSED.match(line):
+        return ""
+    memory, maps, browser = _CLEAR_FORMS
+    parts = re.split(r"(?<=[.!?;])(\s+)", line)
+    for n in range(0, len(parts), 2):
+        sentence = parts[n]
+        if game and _USE.search(sentence):
+            sentence = _CODING_AGENTS.sub(" ", sentence)
+            made = _ASSETS_BEING_MADE.search(sentence)
+            # the list is judged on the words as written: a coding agent is one of its items
+            written = _ASSETS_BEING_MADE.search(parts[n])
+            if made and written and _only_tools(parts[n][:written.start()]):
+                sentence = _TOOL_AGENTS.sub(" ", sentence[:made.start()]) + sentence[made.start():]
+        if not _HAS_AGENT.search(sentence):
+            sentence = memory.sub(" ", sentence)
+        sentence = maps.sub(" ", sentence)
+        if not _APP.search(sentence):
+            sentence = browser.sub(" ", sentence)
+        parts[n] = sentence
+    return "".join(parts)
+
+
+def without_non_requests(prompt: str) -> str:
+    """The request without the exact forms above, line by line. The server's brief block and what follows it stay."""
+    head, marker, block = str(prompt).partition("--- Approved project brief")
+    # a game request says so outside its "use ..." sentences: those alone never make it one
+    game = any(_GAME.search(s) for s in re.split(r"(?<=[.!?;])\s+|\n", head) if not _USE.search(s))
+    return "\n".join(_cut_line(line, game) for line in head.split("\n")) + marker + block

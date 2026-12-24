@@ -1,0 +1,393 @@
+/* The microphone beside the chat box (the owner, 2026-12-23), in real Chromium on a phone-sized screen.
+ *
+ * The one double is the browser's speech recognition itself (no microphone and no speech service exist in CI); the
+ * page, app.js, app.css and index.html are the real files. What Safari on an iPhone really does is NOT tested here.
+ *
+ * Each check runs on the real files and must hold, then on a copy with its fault and must FAIL.
+ */
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const read = f => fs.readFileSync(path.join(ROOT, 'omni_prod/assets', f), 'utf8');
+const browserOptions = process.env.CHROMIUM_PATH
+  ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox', '--disable-gpu'] } : {};
+
+const FAULTS = [
+  { id: 'button_without_recognition', check: 'noRecognition',
+    js: ['  $(\'micBtn\').hidden = !voiceApi();\n', '  $(\'micBtn\').hidden = false;\n'] },
+  { id: 'always_hebrew', check: 'language',
+    js: ["rec.lang = VOICE_LANGS[S.lang] || VOICE_LANGS.he;", "rec.lang = VOICE_LANGS.he;"] },
+  { id: 'sends_by_itself', check: 'dictate', js: ['voiceWrite(session, event.results);', "voiceWrite(session, event.results); $('chatForm').requestSubmit();"] },
+  { id: 'typed_text_replaced', check: 'dictate', js: ['const text = voiceJoin(session.base, heard);', 'const text = heard;'] },
+  { id: 'ios_cumulative_doubled', check: 'cumulative', js: ['if (all && part.startsWith(`${all} `)) all = part;', 'if (false) all = part;'] },
+  { id: 'refusal_is_silent', check: 'errors', js: ["$('composerMsg').textContent = t(key);", ''] },
+  { id: 'throwing_start_is_silent', check: 'startThrows', js: ["voiceFail(session, 'voiceErrStart');", 'voiceEnd(session);'] },
+  { id: 'no_watchdog', check: 'hang', js: ['session.timer = setTimeout(', 'session.timer = 0 && setTimeout('] },
+  { id: 'typing_overwritten', check: 'editWins', js: ['    voiceReplaced();                 // the person\'s own edit wins\n', ''] },
+  { id: 'late_words_after_send', check: 'slowCreate', js: ['  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box\n', ''] },
+  { id: 'late_words_during_upload', check: 'slowUpload', js: ['  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box\n', ''] },
+  { id: 'mic_open_during_upload', check: 'slowUpload', js: [' || S.uploading', ''] },
+  { id: 'upload_leaves_mic_shut', check: 'slowUpload', js: ['finally { S.uploading = false; }', ''] },
+  { id: 'records_while_hidden', check: 'hidden', js: ["if (document.visibilityState === 'hidden') voiceStop();", ''] },
+  { id: 'draft_lost_on_reload', check: 'reload', js: ["$('chatInput').value = voiceDraftFor(S.projectId); autoGrow();", ''] },
+  { id: 'no_privacy_line', check: 'privacy', js: ["$('voiceNote').hidden = false;", 'void 0;'] },
+  { id: 'limit_ignored', check: 'limit', js: ['const cut = [...text].length > max;', 'const cut = false;'] },
+  { id: 'mic_open_while_sending', check: 'whileSending', js: ['chatBusy || S.creatingProject', 'S.creatingProject'] },
+  { id: 'sending_draft_restored', check: 'backInFlight', js: [' && !voiceSending(S.projectId)', ''] },
+  { id: 'guided_keeps_draft', check: 'guided', js: ['voiceDrop(); voiceForget();      // the guided questions took the words', 'voiceDrop();'] },
+  { id: 'draft_not_refiled', check: 'newConversation', js: ['voiceStore(kept.text, S.projectId);', 'void 0;'] },
+  { id: 'chip_leaves_session', check: 'chip', js: ["$('chatInput').focus();\n          voiceReplaced();\n", "$('chatInput').focus();\n"] },
+  { id: 'lines_behind_window', check: 'expandedLines', js: ['form.append(...lines)', 'void 0'] },
+  { id: 'empty_result_erases', check: 'emptyResult', js: ['if (!heard) return;', ''] },
+  { id: 'words_cross_projects', check: 'otherProject', js: ['if (session.project !== S.projectId) { voiceDrop(); return; }', ''] },
+  { id: 'expiry_deletes_draft', check: 'signedOut', js: ["  voiceDrop(); $('voiceStatus')", "  voiceDrop(); voiceForget(); $('voiceStatus')"] },
+  { id: 'logout_keeps_draft', check: 'signedOut', js: ['  voiceForget();                   // signing out by choice leaves nothing here\n', ''] },
+  { id: 'text_squeezed', check: 'size', css: '\n.composer #chatInput{flex:0 1 140px!important;width:140px!important}' },
+  { id: 'small_button', check: 'size', css: '\n.composer #micBtn{min-width:30px!important;min-height:30px!important;width:30px;height:30px}' },
+];
+
+// a double of the browser's recognition only: the test drives what "the browser heard"
+const DOUBLE = mode => {
+  window.__recs = [];
+  class Rec {
+    constructor() { this.started = this.stopped = this.aborted = false; window.__recs.push(this); }
+    start() {
+      if (mode === 'throws') throw new DOMException('x', 'InvalidStateError');
+      this.started = true;
+      if (mode !== 'hangs') setTimeout(() => this.onstart && this.onstart(), 0);
+    }
+    stop() { this.stopped = true; if (mode !== 'hangs') setTimeout(() => this.onend && this.onend(), 30); }
+    abort() { this.aborted = true; setTimeout(() => this.onend && this.onend(), 30); }
+  }
+  window.SpeechRecognition = window.webkitSpeechRecognition = Rec;
+  window.__say = (parts, i) => {
+    const rec = window.__recs[i === undefined ? window.__recs.length - 1 : i];
+    const results = parts.map(p => Object.assign([{ transcript: p[0] }], { isFinal: p[1] }));
+    rec.onresult && rec.onresult({ resultIndex: 0, results });
+  };
+};
+
+function served(fault) {
+  let app = read('app.js'), css = read('app.css');
+  if (fault && fault.css) css += fault.css;
+  if (fault && fault.js) {
+    if (app.split(fault.js[0]).length !== 2) throw new Error(`fault ${fault.id}: its text is not in app.js exactly once`);
+    app = app.replace(fault.js[0], () => fault.js[1]);
+  }
+  return { app, css };
+}
+
+async function open(browser, files, { mode = 'ok', lang = 'he', api = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(4000);
+  page.sent = [];
+  await page.clock.install();
+  await page.addInitScript(l => { try { localStorage.setItem('148ai_lang', l); } catch (e) { /* */ } }, lang);
+  if (mode === 'none') await page.addInitScript(() => { delete window.webkitSpeechRecognition; delete window.SpeechRecognition;
+    Object.defineProperty(window, 'webkitSpeechRecognition', { value: undefined }); Object.defineProperty(window, 'SpeechRecognition', { value: undefined }); });
+  else await page.addInitScript(DOUBLE, mode);
+  await page.route('**/*', async route => {
+    const req = route.request(), p = new URL(req.url()).pathname;
+    const j = x => route.fulfill({ contentType: 'application/json', body: JSON.stringify(x) });
+    if (p === '/fixture') return route.fulfill({ contentType: 'text/html', body: read('index.html') });
+    if (p === '/assets/app.js') return route.fulfill({ contentType: 'application/javascript', body: files.app });
+    if (p === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: files.css });
+    if (p.startsWith('/assets/')) return route.fulfill({ path: path.join(ROOT, 'omni_prod', p) });
+    const own = api && await api(p, req, page);      // a check's own answer for one route
+    if (own) return route.fulfill({ status: own.status || 200, contentType: 'application/json', body: JSON.stringify(own.body) });
+    if (p === '/api/v28/me') return j({ id: 'u1', email: 'noa@example.test' });
+    if (p === '/api/v28/m5/status') return j({ blockers: [] });
+    if (p === '/api/v28/projects') return j({ projects: [{ id: 'p1', title: 'ShayFly' }] });
+    if (/\/conversation$/.test(p) && req.method() === 'POST') { page.sent.push(req.postDataJSON().message); return j({ messages: [], turn: { actions: [] } }); }
+    if (/\/conversation$/.test(p)) return j({ messages: [], turn: { actions: [] } });
+    if (/\/builds\/latest$/.test(p)) return j({ build: null });
+    if (p.startsWith('/api/')) return j({});
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await ready(page);
+  return page;
+}
+async function ready(page) {
+  await page.goto('about:blank');                  // a real reload: the same #link alone would not load the page again
+  await page.goto('http://platform.test/fixture#project=p1');
+  await page.waitForFunction(() => typeof S === 'object' && S.signedIn && S.chat);
+  await page.clock.runFor(400);
+}
+const box = page => page.locator('#chatInput').inputValue();
+const tap = async page => { await page.locator('#micBtn').tap(); await page.clock.runFor(50); };
+const say = async (page, parts, i) => { await page.evaluate(([p, n]) => window.__say(p, n === null ? undefined : n), [parts, i === undefined ? null : i]); await page.clock.runFor(50); };
+const msg = page => page.locator('#composerMsg').textContent();
+const pressed = page => page.locator('#micBtn').getAttribute('aria-pressed');
+const HEBREW = /[\u0590-\u05FF]/;
+const stored = page => page.evaluate(() => (JSON.parse(localStorage.getItem('148ai_voice_draft') || 'null') || {}).text || '');
+const settle = async page => { await page.clock.runFor(300); await new Promise(r => setTimeout(r, 250)); await page.clock.runFor(100); };
+const isPost = (p, req) => /\/conversation$/.test(p) && req.method() === 'POST';
+const send = async page => { await page.locator('#chatSend').tap(); await settle(page); };
+// a POST that is answered only when the test says so
+function held() {
+  let go; const wait = new Promise(r => { go = r; });
+  return { go, api: async (p, req) => { if (!isPost(p, req)) return null; await wait; return { body: { messages: [], turn: { actions: [] } } }; } };
+}
+function newProjects() {
+  const state = { fail: true, created: false };
+  return { state, api: async (p, req) => {
+    if (isPost(p, req)) return state.fail ? { status: 500, body: { detail: 'x' } } : null;
+    if (p !== '/api/v28/projects') return null;
+    if (req.method() === 'POST') { state.created = true; return { body: { id: 'n1', title: 'N' } }; }
+    return { body: { projects: [{ id: 'p1', title: 'ShayFly' }, ...(state.created ? [{ id: 'n1', title: 'N' }] : [])] } };
+  } };
+}
+
+const CHECKS = {
+  noRecognition: { mode: 'none', async run(page) {
+    return await page.locator('#micBtn').isVisible() ? 'a microphone is shown in a browser that cannot recognise speech' : null;
+  } },
+  size: { async run(page) {
+    const b = await page.locator('#micBtn').boundingBox();
+    if (!b) return 'no microphone button';
+    if (b.width < 44 || b.height < 44) return `the microphone is ${b.width}x${b.height}`;
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (wide > 0) return `the composer scrolls sideways by ${wide}px`;
+    const t = await page.locator('#chatInput').boundingBox();
+    if (t.width < 300) return `the text is squeezed to ${Math.round(t.width)}px beside the buttons`;
+    await page.locator('#chatExpand').tap(); await page.clock.runFor(100);
+    const e = await page.locator('#micBtn').boundingBox(), s = await page.locator('#chatSend').boundingBox();
+    if (!e || Math.abs(e.y - s.y) > 4) return 'in long writing the microphone is not on the row of the send button';
+    return null;
+  } },
+  language: { lang: 'en', async run(page) {
+    await tap(page);
+    const l = await page.evaluate(() => window.__recs[0].lang);
+    return l === 'en-US' ? null : `an English screen listens in ${l}`;
+  } },
+  dictate: { async run(page) {
+    await page.locator('#chatInput').fill('אתר');
+    if (await page.evaluate(() => window.__recs.length)) return 'recognition started without a press';
+    await tap(page);
+    const r = await page.evaluate(() => ({ lang: window.__recs[0].lang, started: window.__recs[0].started, interim: window.__recs[0].interimResults }));
+    if (!r.started || r.lang !== 'he-IL' || !r.interim) return `recognition was not started for Hebrew (${JSON.stringify(r)})`;
+    if (await pressed(page) !== 'true') return 'the button does not show it is recording';
+    await say(page, [['לסוכן', false]]);
+    if (await box(page) !== 'אתר לסוכן') return `while speaking the box holds "${await box(page)}"`;
+    await say(page, [['לסוכן נסיעות', true]]);
+    await page.evaluate(() => window.__recs[0].onend()); await page.clock.runFor(50);   // Safari stops by itself after silence
+    if (await pressed(page) !== 'false') return 'the button still shows recording after the browser stopped';
+    if (!HEBREW.test(await page.locator('#voiceStatus').textContent())) return 'the browser stopped and nothing says so';
+    await tap(page); await say(page, [['בתל אביב', true]]);
+    if (await box(page) !== 'אתר לסוכן נסיעות בתל אביב') return `after a second press the box holds "${await box(page)}"`;
+    await tap(page);
+    if (!await page.evaluate(() => window.__recs[1].stopped)) return 'the second press did not stop recording';
+    if (page.sent.length) return `something was sent by itself (${page.sent.length})`;
+    return null;
+  } },
+  cumulative: { async run(page) {
+    await tap(page);
+    await say(page, [['אני רוצה', true], ['אני רוצה אתר', true]]);   // iOS repeats what it already said inside the next result
+    return await box(page) === 'אני רוצה אתר' ? null : `the box holds "${await box(page)}"`;
+  } },
+  errors: { async run(page) {
+    const seen = new Set();
+    for (const code of ['not-allowed', 'service-not-allowed', 'no-speech', 'audio-capture', 'network', 'language-not-supported', 'something-new']) {
+      await tap(page);
+      await page.evaluate(c => { const r = window.__recs[window.__recs.length - 1]; r.onerror({ error: c }); r.onend(); }, code);
+      await page.clock.runFor(50);
+      const text = await msg(page);
+      if (!HEBREW.test(text || '')) return `${code} is not said in Hebrew ("${text}")`;
+      if (await pressed(page) !== 'false') return `after ${code} the button still shows recording`;
+      seen.add(text);
+    }
+    return seen.size >= 6 ? null : `only ${seen.size} different messages`;
+  } },
+  startThrows: { mode: 'throws', async run(page) {
+    await tap(page);
+    return HEBREW.test(await msg(page) || '') && await pressed(page) === 'false' ? null : 'a recognition that cannot start fails silently';
+  } },
+  hang: { mode: 'hangs', async run(page) {
+    await tap(page);
+    await page.clock.runFor(31000);
+    if (await pressed(page) !== 'false') return 'a recognition that never answers stays "recording"';
+    return HEBREW.test(await msg(page) || '') ? null : 'a recognition that never answers fails silently';
+  } },
+  editWins: { async run(page) {
+    await tap(page); await say(page, [['שלום', false]]);
+    await page.locator('#chatInput').fill('שלום לכולם');
+    await say(page, [['שלום עולם', true]], 0);
+    return await box(page) === 'שלום לכולם' ? null : `an edit was overwritten ("${await box(page)}")`;
+  } },
+  send: { async run(page) {
+    await tap(page); await say(page, [['אתר למאפייה', false]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(300);
+    await say(page, [['אתר למאפייה בחיפה', true]], 0);
+    if (page.sent.join('|') !== 'אתר למאפייה') return `sent: ${JSON.stringify(page.sent)}`;
+    if (await box(page) !== '') return `late words refilled the sent box ("${await box(page)}")`;
+    await ready(page);
+    return await box(page) === '' ? null : 'a sent text came back after a reload';
+  } },
+  hidden: { async run(page) {
+    await tap(page); await say(page, [['טקסט ששמור', false]]);
+    await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange')); });
+    await page.clock.runFor(100);
+    if (!await page.evaluate(() => window.__recs[0].stopped)) return 'recording goes on with the screen locked';
+    return await box(page) === 'טקסט ששמור' ? null : 'the text was lost when the screen locked';
+  } },
+  reload: { async run(page) {
+    await tap(page); await say(page, [['טקסט ששמור', false]]);
+    await ready(page);                                 // iOS may reload a background page
+    if (await box(page) !== 'טקסט ששמור') return `after a reload the box holds "${await box(page)}"`;
+    await page.locator('#chatInput').fill('');
+    await ready(page);
+    return await box(page) === '' ? null : 'a deleted draft came back';
+  } },
+  privacy: { async run(page) {
+    if (await page.locator('#voiceNote').isVisible()) return 'the privacy line shows before any use';
+    await tap(page);
+    const note = await page.locator('#voiceNote').textContent();
+    if (!await page.locator('#voiceNote').isVisible() || !/Apple|אפל/.test(note) || !/Google|גוגל/.test(note)) return 'no privacy line at the first use';
+    await ready(page); await tap(page);
+    return await page.locator('#voiceNote').isVisible() ? 'the privacy line shows again after the first use' : null;
+  } },
+  limit: { async run(page) {
+    await page.locator('#chatInput').evaluate(el => { el.maxLength = 20; S.chat.limits = { message_chars: 20 }; });
+    await tap(page); await say(page, [['א'.repeat(50), true]]);
+    const n = [...await box(page)].length;
+    if (n !== 20) return `the box holds ${n} characters, the limit is 20`;
+    return HEBREW.test(await msg(page) || '') ? null : 'the cut is silent';
+  } },
+  whileSending: { make: () => held(), async run(page, h) {
+    await tap(page); await say(page, [['אתר למאפייה', true]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(100);
+    await tap(page);
+    if (await page.evaluate(() => window.__recs.length) !== 1) return 'the microphone starts over a message that is still being sent';
+    if (!HEBREW.test(await msg(page) || '')) return 'the refused press is silent';
+    h.go(); await settle(page);
+    return await box(page) === '' ? null : `the box holds "${await box(page)}" after the send`;
+  } },
+  backInFlight: { make: () => { const h = held(); return { go: h.go, api: h.api }; }, async run(page, h) {
+    await tap(page); await say(page, [['שלום', true]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(100);
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(100);
+    await page.evaluate(() => selectProject('p1')); await page.clock.runFor(100);
+    const during = await box(page);
+    h.go(); await settle(page);
+    return during === '' ? null : `a message being sent came back into the box ("${during}")`;
+  } },
+  guided: { make: () => ({ api: async (p) => {
+    if (/\/conversation$/.test(p)) return { status: 503, body: { detail: { error: 'conversation_not_ready' } } };
+    if (/\/discovery$/.test(p)) return { body: { brief: { revision: 1, answers: {} }, progress: { answered: 0, total: 1 }, questions: [], complete: false } };
+    return null;
+  } }), async run(page) {
+    await tap(page); await say(page, [['אתר', true]]); await send(page);
+    if (await box(page) !== '') return `the guided send left "${await box(page)}"`;
+    return await stored(page) === '' ? null : 'a text sent through the guided questions is still kept as a draft';
+  } },
+  newConversation: { make: newProjects, async run(page, h) {
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(100);
+    await tap(page); await say(page, [['אתר לכלב שלי', true]]); await send(page);
+    if (await page.evaluate(() => S.projectId) !== 'n1' || await box(page) !== 'אתר לכלב שלי') return 'the failed send did not give the words back in the new project';
+    if (await page.evaluate(() => JSON.parse(localStorage.getItem('148ai_voice_draft')).project) !== 'n1') return 'the draft stayed filed under the new-conversation screen';
+    return null;
+  } },
+  slowCreate: { make: () => { let go; const wait = new Promise(r => { go = r; }); const h = newProjects(); h.state.fail = false;
+    return { go, api: async (p, req) => { if (p === '/api/v28/projects' && req.method() === 'POST') await wait; return h.api(p, req); } }; },
+  async run(page, h) {
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(100);
+    await tap(page); await say(page, [['אתר לכלב', false]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(100);
+    await say(page, [['אתר לכלב ולחתול', true]], 0);
+    const during = await box(page);
+    h.go(); await settle(page);
+    if (during !== 'אתר לכלב') return `words heard while the project was made entered the box ("${during}")`;
+    return page.sent.join('|') === 'אתר לכלב' ? null : `sent: ${JSON.stringify(page.sent)}`;
+  } },
+  slowUpload: { async run(page) {
+    await page.evaluate(() => { VE.pendingCount = () => 1; VE.clearPending = () => {};
+      VE.uploadPending = () => new Promise(r => { window.__uploaded = () => r(['a1']); }); });
+    await tap(page); await say(page, [['עם תמונה', false]]);
+    await page.locator('#chatSend').tap(); await page.clock.runFor(100);
+    await say(page, [['עם תמונה ועוד', true]], 0);
+    if (await box(page) !== 'עם תמונה') return `words heard during the upload entered the box ("${await box(page)}")`;
+    await tap(page);
+    if (await page.evaluate(() => window.__recs.length) !== 1) return 'the microphone starts while an image uploads';
+    if (!HEBREW.test(await msg(page) || '')) return 'the refused press is silent';
+    await page.evaluate(() => window.__uploaded()); await settle(page);
+    if (page.sent.join('|') !== 'עם תמונה' || await box(page) !== '') return `sent ${JSON.stringify(page.sent)}, box "${await box(page)}"`;
+    await tap(page);
+    return await page.evaluate(() => window.__recs.length) === 2 ? null : 'the microphone stays shut after the upload';
+  } },
+  chip: { make: () => ({ api: async p => (p === '/api/v28/me' ? { body: { id: 'u1', email: 'noa@example.test', output_types: ['website'], page_types: ['business', 'landing'] } } : null) }),
+  async run(page) {
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(200);
+    const chip = page.locator('.welcomeChips button').first();
+    if (!await chip.count()) return 'no welcome chip, so the test proves nothing';
+    await tap(page); await say(page, [['מילים ישנות', false]]);
+    await chip.tap(); await page.clock.runFor(100);
+    const prompt = await box(page);
+    await say(page, [['מילים ישנות ועוד', true]]);
+    if (await box(page) !== prompt) return 'late words replaced the chosen suggestion';
+    return await stored(page) === prompt ? null : `the old words are still the kept draft ("${await stored(page)}")`;
+  } },
+  expandedLines: { async run(page) {
+    await page.locator('#chatExpand').tap(); await page.clock.runFor(200); await tap(page);
+    for (const id of ['voiceStatus', 'voiceNote']) {
+      const seen = await page.evaluate(i => { const e = document.getElementById(i), q = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }, id);
+      if (!seen) return `#${id} is hidden behind the long-writing window`;
+    }
+    await page.locator('#chatExpand').tap(); await page.clock.runFor(200);
+    return await page.evaluate(() => !document.getElementById('chatForm').contains(document.getElementById('voiceNote'))) ? null
+      : 'the lines did not return under the box';
+  } },
+  emptyResult: { async run(page) {
+    await tap(page); await say(page, [['בקשה ארוכה', false]]); await say(page, [['', true]]);
+    return await box(page) === 'בקשה ארוכה' ? null : `an empty result erased the words ("${await box(page)}")`;
+  } },
+  otherProject: { make: () => { let go; const wait = new Promise(r => { go = r; }); const h = newProjects(); h.state.fail = false;
+    return { go, api: async (p, req, page) => { if (p === '/api/v28/projects' && req.method() === 'GET' && h.state.created) await wait; return h.api(p, req, page); } }; },
+  async run(page, h) {
+    await tap(page); await say(page, [['מילים', false]]);
+    await page.evaluate(() => { createProject('N'); }); await settle(page);
+    await say(page, [['מילים ועוד', true]]);
+    const owner = await page.evaluate(() => JSON.parse(localStorage.getItem('148ai_voice_draft')).project);
+    h.go(); await settle(page);
+    return owner === 'p1' ? null : `words of one project were filed under "${owner}"`;
+  } },
+  signedOut: { make: () => { const state = { dead: false }; return { state, api: async p => (state.dead && p.startsWith('/api/') ? { status: 401, body: { detail: 'x' } } : null) }; },
+  async run(page, h) {
+    await tap(page); await say(page, [['שתי דקות של דיבור', true]]);
+    h.state.dead = true; await send(page);
+    if (await stored(page) !== 'שתי דקות של דיבור') return 'an expired session deleted the unsent words';
+    h.state.dead = false; await ready(page);
+    if (await box(page) !== 'שתי דקות של דיבור') return 'after signing in again the words are not back';
+    await page.evaluate(() => logout()); await settle(page);
+    return await stored(page) === '' ? null : 'signing out left the words in the browser';
+  } },
+};
+
+(async () => {
+  const browser = await chromium.launch(browserOptions);
+  let failed = 0;
+  const run = async (name, files) => {
+    const c = CHECKS[name];
+    const h = c.make ? c.make() : null;
+    const page = await open(browser, files, h ? { ...c, api: h.api } : c);
+    try { return await c.run(page, h); }
+    catch (e) { return `threw: ${e.message.split('\n')[0]}`; }
+    finally { await page.context().close(); }
+  };
+  for (const name of Object.keys(CHECKS)) {
+    const r = await run(name, served());
+    console.log(`${r ? 'FAIL' : 'ok'}  ${name}${r ? `: ${r}` : ''}`);
+    if (r) failed += 1;
+  }
+  if (!failed) for (const fault of FAULTS) {
+    const r = await run(fault.check, served(fault));
+    console.log(r ? `ok  fault ${fault.id} caught: ${r}` : `FAIL  fault ${fault.id} was NOT caught`);
+    if (!r) failed += 1;
+  }
+  await browser.close();
+  process.exit(failed ? 1 : 0);
+})();

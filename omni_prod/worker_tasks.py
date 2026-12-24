@@ -1903,7 +1903,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             if new_rounds:
                 resume = dataclasses.replace(resume, fresh_rounds=True)
             if resume.draft:
-                codegen_tools.interrupted(engine)
+                codegen_tools.interrupted(engine, resume.repository)
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)
         else:

@@ -1,0 +1,182 @@
+{
+ "pr": "brief-false-capabilities",
+ "sha256": [
+  "tests/test_brief_false_capabilities.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the compiler reads the request with the four forms again",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        if heard != prompt:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_written_as_a_label",
+    "test_instruction_to_use_development_agents",
+    "test_memory_and_screens",
+    "test_the_whole_brief_in_lines"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the builder's agent words are no longer cut",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "sentence = _TOOL_AGENTS.sub(\" \", sentence[:made.start()]) + sentence[made.start():]",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_instruction_to_use_development_agents"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "agent words are cut although the sentence does not end at the assets",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "_END = r\"(?=\\s*(?:$|[.!;]))\"",
+     "new": "_END = r\"\""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_more_than_tools_in_a_game"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "memory is cut although an agent is in the sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "if not _HAS_AGENT.search(sentence):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_reviewed_sentences"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a level map of a real place is cut",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "(?:selection|select)[\\s\\-]+maps?(?![a-z])(?!\\s+(?:of|for)(?![a-z]))",
+     "new": "(?:(?:selection|select)[\\s\\-]+)?maps?(?![a-z])"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_reviewed_sentences"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a 'Map: no' line is read as a request again",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    if _REFUSED.match(line):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_written_as_a_label"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the blocked message calls an Android app 'an extra capability' again",
+   "mutations": [
+    {
+     "file": "omni_prod/build_readiness.py",
+     "old": "    'target.android.source': ('אפליקציית אנדרואיד', 'an Android app'),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_every_registry_key_has_customer_words",
+    "test_the_message"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "agent words are cut although more than tools is named",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "if made and written and _only_tools(parts[n][:written.start()]):",
+     "new": "if made and written:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_more_than_tools_in_a_game"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "instructions are cut outside a game request",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "if game and _USE.search(sentence):",
+     "new": "if _USE.search(sentence):"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_instructions_outside_a_game"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a browser form is cut in a sentence about an app",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "if not _APP.search(sentence):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_false_capabilities.py"
+   ],
+   "expect_failed": [
+    "test_reviewed_sentences"
+   ]
+  }
+ ]
+}
