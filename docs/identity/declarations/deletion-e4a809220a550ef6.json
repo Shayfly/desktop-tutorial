@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_art_room.py",
+ "deleted_sha256": "783b6462d74f5dce99cb3b47c6f56aa546ebe6b45a59b0bb94ae529f897b9b7b",
+ "reason": "Expected clip counts raised from 42 to 46: the approved photo hero is a person and now gets the person's base set (11 motions, not 7). No assertion removed; the fake also gets a real get-up clip.",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
