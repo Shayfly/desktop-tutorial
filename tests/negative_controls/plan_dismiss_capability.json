@@ -66,7 +66,7 @@
    "mutations": [
     {
      "file": "omni_prod/capability_dismissal.py",
-     "old": "    if not DECISIONS[key][0]:\n",
+     "old": "    if not decided[0]:\n",
      "new": "    if False:  # NEGATIVE CONTROL\n"
     }
    ],
@@ -136,7 +136,7 @@
    "mutations": [
     {
      "file": "omni_prod/capability_dismissal.py",
-     "old": "    if not isinstance(key, str) or key not in DECISIONS:\n        raise DismissalError('unknown_capability', f'unknown capability: {key!r}')\n",
+     "old": "    if decided is None:\n        raise DismissalError('unknown_capability', f'unknown capability: {key!r}')\n",
      "new": "    if False:  # NEGATIVE CONTROL\n        pass\n"
     }
    ],
@@ -284,14 +284,15 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "removable = [k for k in present if k in CD.DECISIONS and CD.DECISIONS[k][0] and k not in dismissed",
-     "new": "removable = [k for k in present if k not in dismissed  # NEGATIVE CONTROL"
+     "old": "candidates = [k for k in present if CD.dismissible(k) and k not in dismissed]",
+     "new": "candidates = [k for k in present if k not in dismissed]  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_capability_dismissal_chat.py"
    ],
    "expect_failed": [
+    "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
     "test_a_protected_part_that_blocks_is_named_as_staying_and_never_removed"
    ]
   },
@@ -429,13 +430,13 @@
     },
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "_YES + r'(?:(?P<b>' + _BUILD + r')\\s+)?(?:בלי|ללא|without)(?:\\s+(?P<o>' + _OBJECT + r'))?[,.!\\s]*'",
-     "new": "_YES + r'(?:(?P<b>' + _BUILD + r')\\s+)?(?:בלי|ללא|without)(?:\\s+(?P<o>' + _OBJECT + r'))?[,.!?\\s]*'"
+     "old": "_OBJECT + r'))?' + _AND_UPDATE + r'[,.!\\s]*'",
+     "new": "_OBJECT + r'))?' + _AND_UPDATE + r'[,.!?\\s]*'"
     },
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "_words(key) + r')[,.!\\s]*', re.I)",
-     "new": "_words(key) + r')[,.!?\\s]*', re.I)"
+     "old": "                        + _AND_UPDATE + r'[,.!\\s]*', re.I)",
+     "new": "                        + _AND_UPDATE + r'[,.!?\\s]*', re.I)"
     }
    ],
    "targets": [
@@ -592,8 +593,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "return [k for k in rest if k not in removable and k not in held], could",
-     "new": "return [k for k in rest if k not in removable], could  # NEGATIVE CONTROL"
+     "old": "return [k for k in rest if k not in could and k not in held], could",
+     "new": "return [k for k in rest if k not in could], could  # NEGATIVE CONTROL"
     },
     {
      "file": "omni_prod/investor_app.py",
