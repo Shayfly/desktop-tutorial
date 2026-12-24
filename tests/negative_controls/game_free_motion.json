@@ -1515,6 +1515,6 @@
     "test_a_game_built_over_the_ceiling_can_still_be_edited"
    ]
   },
-  {"id": "GV-HM6", "what": "a strike named on one step disappears at once", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "motionRuns(by, tr.state, g.time - tr.t0)) st = tr.state;", "new": "false) st = tr.state;"}], "targets": ["tests/test_game_free_motion_browser.py::APressIsAlwaysSeen::test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once"], "expect_failed": ["test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once"], "envs": ["browser"]}
+  {"id": "GV-HM6", "what": "a strike named on one step disappears at once", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "motionRuns(by, tr.state, g.time - tr.t0)) st = tr.state;", "new": "false) st = tr.state;"}], "targets": ["tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once"], "expect_failed": ["test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once"], "envs": ["browser"]}
  ]
 }

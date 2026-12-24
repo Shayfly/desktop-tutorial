@@ -178,6 +178,20 @@ class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.Tes
         _, _, errors = run(page(game('strike-a'), art=NO_MOTION), FILES, [IDLE])
         self.assertTrue(any('state must be idle, walk, jump or action' in e for e in errors), errors)
 
+    def test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once(self):
+        """The owner 2026-12-24: a punch that shows nothing. The strike is one second long (2 frames at 2 a second) and the game names it on ONE step only, then walks."""
+        seen, _, errors = run(page(pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'punch')"), art=P_ART), P_FILES, PUNCH)
+        self.assertEqual(errors, [])
+        self.assertGreaterEqual(seen.get(0, 0) + seen.get(1, 0), 5, seen)
+
+    def test_run_with_no_run_video_walks_and_a_move_with_no_video_is_not_an_error(self):
+        seen, _, errors = run(page(pressed("'run'"), art=P_ART), P_FILES, WALK)
+        self.assertEqual(errors, [])
+        self.assertGreater(sum(seen.values()), 10, seen)
+        for state in ('dive', 'crouch', 'get-up', 'kick'):
+            _, _, errors = run(page(pressed(f"'{state}'"), art=P_ART), P_FILES, [IDLE])
+            self.assertEqual(errors, [], (state, errors))
+
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class NoCodeAnimationOnACharacterWithAMotion(unittest.TestCase):
@@ -305,21 +319,3 @@ def pressed(state_of_step):
     return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
             "controls: { pointer: 'drag' }, init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
             f"g.drawSprite(c, g.poseRole('hero', {state_of_step}, g.time), g.W * 0.5, g.H * 0.8, g.H * 0.3, {{ shadow: false, id: 7 }}, null); }} }});")
-
-
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class APressIsAlwaysSeen(unittest.TestCase):
-    """The owner 2026-12-24: a punch that shows nothing. The strike is one second long here (2 frames at 2 a second) and the game names it on ONE step only, then walks."""
-
-    def test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once(self):
-        seen, _, errors = run(page(pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'punch')"), art=P_ART), P_FILES, PUNCH)
-        self.assertEqual(errors, [])
-        self.assertGreaterEqual(seen.get(0, 0) + seen.get(1, 0), 5, seen)
-
-    def test_run_with_no_run_video_walks_and_a_move_with_no_video_is_not_an_error(self):
-        seen, _, errors = run(page(pressed("'run'"), art=P_ART), P_FILES, WALK)
-        self.assertEqual(errors, [])
-        self.assertGreater(sum(seen.values()), 10, seen)
-        for state in ('dive', 'crouch', 'get-up', 'kick'):
-            _, _, errors = run(page(pressed(f"'{state}'"), art=P_ART), P_FILES, [IDLE])
-            self.assertEqual(errors, [], (state, errors))
