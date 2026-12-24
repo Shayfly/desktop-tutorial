@@ -881,7 +881,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
         lines = customer_lines(art, lang=self.state.lang, backgrounds=self.state.backgrounds_asked) if art is not None else []
-        lines = lines + size_lines((self.last_probe or {}).get('measures'), lang=getattr(getattr(self, 'state', None), 'lang', 'he'))
+        lines = lines + size_lines((getattr(self, 'last_probe', None) or {}).get('measures'), lang=getattr(getattr(self, 'state', None), 'lang', 'he'))
         if self.last_behavior and art is not None and self.state.fight_choice is not None:
             self.last_behavior = dict(self.last_behavior, roster_choice=dict(self.state.fight_choice))          # with the quoted words of the request: the build's evidence only, never a file of the game
         if self.last_behavior and lines:
