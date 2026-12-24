@@ -466,6 +466,7 @@ jobs:
           node --check tests/logo_photos_browser.cjs
           node --check tests/ui_languages_browser.cjs
           node --check tests/phone_chat_browser.cjs
+          node --check tests/voice_input_browser.cjs
           node --check tests/image_failure_words_browser.cjs
           node --check tests/workspace_guards_browser.cjs
           node --check tests/welcome_on_signin_browser.cjs
@@ -552,6 +553,10 @@ jobs:
       # close button -- each also fails with its fix removed
       - run: node tests/phone_chat_browser.cjs
         timeout-minutes: 3
+      # the microphone beside the chat box (the owner, 2026-12-23): the words go into the box, nothing is sent by itself,
+      # every error is said; the browser's recognition is the one double, and each fault planted must make it fail
+      - run: node tests/voice_input_browser.cjs
+        timeout-minutes: 4
       # an image the build never checked must not be reported as one that does not show what was asked (bld_7b541f93)
       - run: node tests/image_failure_words_browser.cjs
         timeout-minutes: 3

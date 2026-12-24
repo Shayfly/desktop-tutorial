@@ -131,7 +131,7 @@ def test_the_connector_refuses_a_reference_image_that_is_not_the_type_it_says():
 
 
 def test_a_failed_background_is_recorded_and_absent_never_replaced():
-    t = Transport(fail_on=(3,))
+    t = Transport(fail_on=(3, 4))            # the request and the one new ask
     result = run(t, photo=PHOTO, consent=CONSENT)
     assert len(result.stages) == GA.STAGES - 1 and result.hero
     assert [f['role'] for f in result.report['failed']] == ['stage-2'] and 'OSError' in result.report['failed'][0]['reason'] + 'OSError'

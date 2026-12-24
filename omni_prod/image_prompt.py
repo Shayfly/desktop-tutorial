@@ -182,15 +182,37 @@ def without_foreign_text(text: str) -> tuple[str, list[str]]:
     return ' '.join(kept.split()), spans
 
 
-def validate_english(text: str) -> str:
+def validate_english(text: str, *, limit: int = MAX_CHARS) -> str:
     line = ' '.join((text or '').split()).strip(' "\'')
     if not line:
         raise ImagePromptError('the translation came back empty')
     if _NON_LATIN.search(line):
         raise ImagePromptError('the translation is not English')
-    if len(line) > MAX_CHARS:
-        raise ImagePromptError(f'the translation is longer than {MAX_CHARS} characters')
+    if len(line) > limit:
+        raise ImagePromptError(f'the translation is longer than {limit} characters')
     return line
+
+
+def without_foreign_words(text: str) -> str:
+    """`text` less every word that holds a Hebrew or Arabic letter; an answer with too little English left describes no picture and is refused."""
+    kept = ' '.join(word for word in (text or '').split() if not _NON_LATIN.search(word))
+    if len(_LATIN_WORD.findall(kept)) < MIN_ENGLISH_WORDS:
+        raise ImagePromptError(f'with the words that are not English taken out, fewer than {MIN_ENGLISH_WORDS} English words describe the picture')
+    return kept
+
+
+def shortened(text: str, limit: int = MAX_CHARS) -> str:
+    """`text` as one line of at most `limit` characters, cut where a sentence ends, else at a comma, else at a word; the cut keeps at least
+    half of the room, so one early full stop does not leave a prompt of three words."""
+    line = ' '.join((text or '').split()).strip(' "\'')
+    if len(line) <= limit:
+        return line
+    head = line[:limit + 1]
+    for marks in ('.!?;', ','):
+        at = max(head.rfind(m + ' ') for m in marks)
+        if at >= limit // 2:
+            return head[:at].rstrip(' ,;')
+    return head.rsplit(' ', 1)[0].rstrip(' ,;')[:limit]
 
 
 # A picture that is drawn, not photographed: the English line (which carries the style) or the stated style says so. For
@@ -220,17 +242,24 @@ def _cached(store, key):
         return None
 
 
-def english_for(constraints, *, translate, store, key, stripped: list | None = None) -> str:
+def english_for(constraints, *, translate, store, key, stripped: list | None = None, room: int | None = None) -> str:
     """The saved translation when there is one; otherwise translate once and save it. A quoted name the translation kept
     in Hebrew or Arabic is taken out (without_foreign_text), logged, and appended to `stripped` (the build's evidence).
-    The result is validated BEFORE it is saved, so a stub is never cached."""
+    The result is validated BEFORE it is saved, so a stub is never cached.
+    `room`: the characters the line may have, and a longer one is cut at a sentence and logged, not refused (None: MAX_CHARS, refused). A game's description is its whole request
+    (production 2026-12-23, "IRON FIGHTERS": the gateway continues an answer that reached its output limit, the line passed 400 characters
+    and the build stopped before the first picture)."""
     saved = _cached(store, key)
     if saved is not None:
         return validate_english(saved)
     source = source_text(constraints)
     translated = source if not _NON_LATIN.search(source) else translate(source)
     english, spans = without_foreign_text(translated)
-    english = validate_english(english)
+    if room is not None and len(whole := ' '.join(english.split())) > room:
+        import logging
+        english = shortened(whole, room)
+        logging.getLogger(__name__).warning('IMAGE_PROMPT_SHORTENED from=%d to=%d characters', len(whole), len(english))
+    english = validate_english(english, limit=room or MAX_CHARS)
     if spans and len(_LATIN_WORD.findall(english)) < MIN_ENGLISH_WORDS:
         # 'Translation: "כוס קפה"' less its quotation is 'Translation:': no picture is described (review of 81476d27, S2)
         raise ImagePromptError(f'with the quoted non-English text taken out, fewer than {MIN_ENGLISH_WORDS} English '
@@ -289,12 +318,18 @@ def prepare_image_prompts(plan: CapabilityPlan, *, translate, store, build_id: s
     return replace(plan, requirements=tuple(changed), notes=tuple(plan.notes) + tuple(dropped))
 
 
-def gateway_translator(gateway, rule: str = ''):
-    """One call through the build gateway (budget, kill switches, ledger). `rule`: one more instruction of the caller (game_look_choice.TRANSLATOR_RULE); none: SYSTEM as it is."""
+def gateway_translator(gateway, rule: str = '', *, max_tokens: int = 200, policy_goes_up: bool = False):
+    """One call through the build gateway (budget, kill switches, ledger). `rule`: one more instruction of the caller (game_look_choice.TRANSLATOR_RULE); none: SYSTEM as it is. `max_tokens`: of the first answer; a caller that asks for a long line asks for more
+    (an answer cut at its limit is continued by another paid request, and the joint can glue two words). The owner's stop, the deadline and a ledger failure are raised as they are.
+    A refused model policy (budget) is a failed translation, so a site drops that dish or gallery picture and goes on; `policy_goes_up` (a game's build): it is raised as it is."""
     def translate(text: str) -> str:
         try:
-            return gateway.complete(system=SYSTEM + rule, user=text, temperature=0.0, max_tokens=200, task='general')
+            return gateway.complete(system=SYSTEM + rule, user=text, temperature=0.0, max_tokens=max_tokens, task='general')
         except Exception as exc:
+            from .verification_verdict import reraise_control
+            from .model_policy import ModelPolicyViolation
+            if policy_goes_up or not isinstance(exc, ModelPolicyViolation):
+                reraise_control(exc)          # the owner's stop and the build's time limit are not "the art failed"
             import logging
             log = logging.getLogger(__name__)
             try:

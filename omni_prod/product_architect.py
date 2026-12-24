@@ -42,7 +42,7 @@ _MANAGED_DB_TERMS = ("postgres", "postgresql", "mysql", "mariadb", "sql server",
 # 2026-11-10: shared Hebrew-aware vocabulary (whole words + prefixes). "העלאת מחירים" (a price rise) was an upload and
 # "פתוח כל יום" (opening hours) was a scheduled job.
 from .vocabulary import (OUTBOUND_ACTION_WORDS as _OUTBOUND_ACTION_TERMS, OUTBOUND_CHANNEL_WORDS as _OUTBOUND_TERMS,  # noqa: E402
-                         SCHEDULE_WORDS as _SCHEDULE_TERMS, UPLOAD_WORDS as _UPLOAD_TERMS, has_any as _has_any)
+                         UPLOAD_WORDS as _UPLOAD_TERMS, has_any as _has_any, schedule_words as _schedule_words)
 
 # Contact details such as "email: contact@example.org" are not an outbound
 # sending service. Preserve explicitly requested email notifications, marketing,
@@ -290,13 +290,15 @@ def still_sends_messages(text: str | None, declined) -> bool:
                for s in re.split(r'[.;!?\n]', strip_whatsapp_links(text)))
 
 
-def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None, declined=()) -> tuple[InfrastructureRequirement, ...]:
+def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None, declined=(),
+                          dismissed=()) -> tuple[InfrastructureRequirement, ...]:
     """Infrastructure the product needs, in the canonical managed-profile order.
 
     Persistence and sessions are always needed (every contract has data and the
     platform-auth floor); they are embedded (SELF_CONTAINED) unless a managed
     database is required, in which case both are platform-managed. Object
-    storage, scheduled work and outbound delivery appear only on demand."""
+    storage, scheduled work and outbound delivery appear only on demand. `dismissed`: the infrastructure kinds the customer removed
+    ("I did not ask for this", capability_dismissal.INFRASTRUCTURE). Only scheduled work can be one, and only the request's words ask for it."""
     low = prompt.casefold()
     wants = lambda terms: _has_any(low, terms)  # noqa: E731  (whole words, Hebrew prefixes)
     integration_keys = set(integrations or ())
@@ -307,7 +309,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         # when the request (or the approved brief) says there is no sign-in.
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
-        "scheduled_http": wants(_SCHEDULE_TERMS),
+        "scheduled_http": bool(_schedule_words(low)) and "scheduled_http" not in dismissed,
         "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
                      or still_sends_messages(prompt, declined) or bool({"email", "webhook"} & integration_keys)),
     }
@@ -321,6 +323,13 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         else:
             out.append(managed)
     return tuple(out)
+
+
+def scheduled_words(text: str | None) -> list[str]:
+    """The customer's own words that ask for scheduled work, read as compile() reads the request: what they said to build without is not
+    a request. [] when nothing asks. The blocked message quotes them, and the chat removes the item by them."""
+    from .intake.contract import strip_negated
+    return _schedule_words(strip_negated(' '.join((text or '').split())).casefold())       # one line, as compile() reads it
 
 
 def read_customer_exclusions(full_prompt: str) -> list[dict]:
@@ -474,6 +483,13 @@ class ProductArchitect:
         # the brief with its lines, for the outbound check; each line is negation-stripped alone, so a "בלי הרשמה" line
         # without a full stop cannot take the next line with it
         lined = _negated_by_line(detection_text(prompt), strip_negated) or intent
+        # detection only, and only when one of a few exact forms is there (our tools, a game's own screens, a "no"): the
+        # contract above keeps every word, and any other request is read exactly as before
+        from .intent_terms import without_non_requests
+        heard = without_non_requests(prompt)
+        if heard != prompt:
+            intent = strip_negated(detection_text(" ".join(heard.split()))) or intent
+            lined = _negated_by_line(detection_text(heard), strip_negated) or intent
         from .semantic_capabilities import read_approved
         # #309 + 77: both read the prompt with its lines intact (`clean` collapses the newlines the marker needs)
         from .capability_dismissal import read_from_prompt as read_customer_dismissals
@@ -495,7 +511,10 @@ class ProductArchitect:
         strong = P.strong_cues(intent)
         pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
         declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
-        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined, declined=declined)
+        from .capability_dismissal import infrastructure_from_prompt
+        dismissed_infra = infrastructure_from_prompt(prompt)                 # the customer's own removal of a kind only their words asked for
+        pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined, declined=declined,
+                                          dismissed=dismissed_infra)
         # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
         # canvas_game_v1 is one page and its progress stays on the device). Its words "נשמרת במכשיר" are no storing cue: read as one they made
         # that platform decision STALE, the contract asked "האם האתר שומר מידע?" -- a question for which a game has no card, no field
@@ -520,7 +539,7 @@ class ProductArchitect:
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
-            no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined)
+            no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined, dismissed=dismissed_infra)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)

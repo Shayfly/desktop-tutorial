@@ -18,6 +18,7 @@
     "tests/test_game_serve.py"
    ],
    "expect_failed": [
+    "test_a_game_with_more_than_fifty_pictures_keeps_every_background",
     "test_every_picture_type_the_platform_carries_is_served_with_its_type",
     "test_the_game_kit_server_serves_a_webp_in_a_process_without_system_types",
     "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
@@ -38,6 +39,7 @@
     "tests/test_game_serve.py"
    ],
    "expect_failed": [
+    "test_a_game_with_more_than_fifty_pictures_keeps_every_background",
     "test_every_picture_type_the_platform_carries_is_served_with_its_type",
     "test_the_game_kit_server_serves_a_webp_in_a_process_without_system_types",
     "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
@@ -58,6 +60,7 @@
     "tests/test_game_serve.py"
    ],
    "expect_failed": [
+    "test_a_game_with_more_than_fifty_pictures_keeps_every_background",
     "test_every_picture_type_the_platform_carries_is_served_with_its_type",
     "test_the_game_kit_server_serves_a_webp_in_a_process_without_system_types",
     "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
@@ -186,6 +189,7 @@
     "tests/test_game_serve.py"
    ],
    "expect_failed": [
+    "test_a_game_with_more_than_fifty_pictures_keeps_every_background",
     "test_every_picture_type_the_platform_carries_is_served_with_its_type",
     "test_the_game_kit_writes_the_same_server",
     "test_the_real_smoke_passes_a_webp_stage_in_a_process_without_system_types"
@@ -206,6 +210,23 @@
    ],
    "expect_failed": [
     "test_the_bootstrap_really_knows_no_system_types"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the smoke lists only the first 50 files under assets/ again (the owner's game of 2026-12-23: its fourth background was said to be missing)",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "sorted(os.listdir(\"assets\")) if",
+     "new": "sorted(os.listdir(\"assets\"))[:50] if"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_a_game_with_more_than_fifty_pictures_keeps_every_background"
    ]
   },
   {

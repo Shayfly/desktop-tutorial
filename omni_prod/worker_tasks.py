@@ -1903,7 +1903,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             if new_rounds:
                 resume = dataclasses.replace(resume, fresh_rounds=True)
             if resume.draft:
-                codegen_tools.interrupted(engine)
+                codegen_tools.interrupted(engine, resume.repository)
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)
         else:
@@ -1916,6 +1916,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .game_free.picture_returns import evidence as picture_returns_evidence, run as run_picture_returns
         result = run_picture_returns(engine, result, resumed_stage=resumed_stage,
                                      recovered=bool((claim or {}).get('epoch')))
+        # a continued build that only delivers a finished game takes the clips the first build paid for and never received (game_free/collect_videos.py)
+        from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos
+        result = collect_paid_videos(engine, result, resumed_stage=resumed_stage, continues=bool(source_build), recovered=bool(claim and claim['epoch']))
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -2106,6 +2109,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'preview_smoke': preview_smoke_evidence(engine),
             'visual_qa': visual_evidence(engine),
             **picture_returns_evidence(engine),            # 'game_picture_returns', only on a build that has the stage
+            **paid_videos_evidence(engine),                # 'game_paid_videos', only on a continued build that delivers a finished game with video
             'site_route': site_content.report(engine),     # the content route: decided, why, and what it did
             'request_cut': _request_cut_evidence(prompt),  # the owner, 2026-11-26: a cut of the request, never silent
             'quality_report': quality_report.to_dict() if quality_report is not None else None,
@@ -2393,7 +2397,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
             if provider is None:
                 raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             wins = game_look_choice.last_line_of_request(request.get('prompt') or '')          # words of another look that stayed in the request do not decide
-            art_plan = GA.ArtPlan(provider=game_look_choice.closing(provider, wins), translate=gateway_translator(gateway, game_look_choice.translator_rule(wins)), photo=photo,
+            art_plan = GA.ArtPlan(provider=game_look_choice.closing(provider, wins), translate=gateway_translator(gateway, game_look_choice.translator_rule(wins), max_tokens=game_look_choice.GAME_TRANSLATION_TOKENS, policy_goes_up=True), photo=photo,
                                   consent=GA.consent_text(request.get('user_id')) if photo else None,
                                   video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,

@@ -78,7 +78,7 @@ def preview(provider, *, store, translate, account_id, project_id: str, build_id
     kept, _look = _kept(store, project_id, photo_sha)
     if kept is not None:
         return {'hero_png': kept, 'hero_sha256': _digest(kept), 'photo_sha256': photo_sha, 'quote_usd': '0', 'reused': True, 'report': None, 'note': note}
-    out = GA.generate(provider, build_id=build_id, description=description, translate=translate, photo=photo, consent=GA.consent_text(account_id), stages=0, look=look)
+    out = GA.generate(provider, build_id=build_id, description=description, translate=translate, photo=photo, consent=GA.consent_text(account_id), patient=False, stages=0, look=look)          # inside a web request: no long wait, no second ask
     if not out.hero:
         reasons = '; '.join(f"{f['role']}: {f['reason']}" for f in out.report.get('failed', [])) or (out.report.get('photo') or {}).get('reason') or 'no hero was returned'
         raise ArtError(f'no hero preview was made: {reasons}')

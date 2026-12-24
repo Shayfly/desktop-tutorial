@@ -160,9 +160,16 @@ def test_one_setting_raises_the_resolution_of_every_clip_and_an_unpriced_one_rai
     form = google.paid()[0][2]['response_format']
     assert (form['resolution'], form['aspect_ratio'], c.quoted_usd) == ('1080p', '9:16', Decimal('0.466'))
     assert c.problems == ('1080p was asked and the file is 1280x720', '9:16 was asked and the file is 1280x720')
-    for bad in ('360p', '480p', 'high'):
+    for bad in ('480p', 'high'):
         with pytest.raises(ValueError, match='OMNI_GAME_VIDEO_RESOLUTION'):
             GV.video_resolution({'OMNI_GAME_VIDEO_RESOLUTION': bad})
+
+
+def test_the_host_asks_the_games_clips_in_360p_at_the_360p_price(monkeypatch, google):
+    env = host_env(monkeypatch)
+    assert GV.video_resolution(env) == '360p'
+    c = GV.make_clip(desk(google, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '360p'}), role='sky', first_frame=(A, 'image/png'), description='clouds drift', shows_person=False, seconds=3)
+    assert google.paid()[0][2]['response_format']['resolution'] == '360p' and c.quoted_usd == Decimal('0.1196')
 
 
 def test_a_whole_game_fits_under_the_cap():
@@ -201,14 +208,15 @@ def test_a_real_person_is_sent_only_with_a_consent(google):
 
 
 # ---- money ------------------------------------------------------------------------------------------------------------------------
-def test_an_unknown_price_makes_no_request(google):
+def test_an_unknown_price_makes_no_request(google, monkeypatch):
+    monkeypatch.delitem(V.PRICES, '360p')
     with pytest.raises(GV.VideoError) as e:
         clip(desk(google), resolution='360p')
     assert e.value.code == 'no_price' and google.seen == []
 
 
 def test_no_price_is_called_verified_while_it_was_not_read_at_google():
-    assert set(V.PRICES) == {'720p', '1080p', '4k'}
+    assert set(V.PRICES) == {'360p', '720p', '1080p', '4k'}
     assert all(p.verified is False and p.source.startswith('https://') and p.read_at for p in V.PRICES.values())
 
 

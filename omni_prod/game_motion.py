@@ -23,6 +23,7 @@ import time
 from dataclasses import dataclass
 from decimal import Decimal
 
+from . import game_roster as R
 from .game_video import VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
 
 
@@ -44,6 +45,10 @@ class Motion:
     pp: bool = False        # the strip is played forward and then back (a breath taken end to end): no seam
     ref_h: int = 0          # the height of the standing figure in the clip's own pixels (the clip's first frame: the picture the clip was asked from): the game scales every motion by src_h / ref_h, so a motion no longer depends on another one being there
     hit: int | None = None  # a strike: the index (in this strip) of the first frame where the arm or leg is at 97.5% of its farthest reach (the frame the opponent reacts to); None for the others
+    clip: bytes | None = None        # only with clip=True: the same motion as a short MP4 on the green (cut_clip), played in place of the strip on a phone that can
+    clip_box: tuple | None = None    # where the clip's picture lies over a strip frame, as shares of the frame: (left, top, width, height)
+    clip_s: float = 0.0              # the clip's length: the strip's own time, so a game that times itself by the strip is right for the clip
+    clip_missing: str | None = None  # clip=True and no clip could be made: the reason (the strip plays)
 
 
 @dataclass(frozen=True)
@@ -92,6 +97,44 @@ BG_MAX_SECONDS = 10.0
 CLIP_MIN_SECONDS = 0.5
 DECODE_TIMEOUT_S = 60
 BASIS = 'estimate, not measured: tuned after the first real Google video'
+CLIP_PATH = 'assets/148ai-clip-{role}-{motion}.mp4'
+CLIP_MAX_BYTES = 90_000              # one motion clip as carried (ESTIMATE, not measured on a real Google clip)
+CLIP_SIDE = 384                      # the longest side of a clip's picture
+CLIP_PAD = 0.06                      # green kept round the strip's box, as a share of it: a frame between two of the strip's may reach a little farther
+CLIP_CRFS = (26, 30, 34, 38)
+
+
+def cut_clip(decoded: list, picked: list, placements: list, union: tuple, size: tuple, sequence: list, seconds: float, label: str) -> tuple[bytes, tuple]:
+    """The frames `sequence` (indices into `decoded`) as one MP4 on the frames' own green, cut by the strip's box (`union`, on a canvas of `size`) with a margin of CLIP_PAD. Every frame
+    is moved as the strip's frames are: `placements` is, for each index in `picked`, (dx, dy, bottom of the figure), and a frame between two of them takes the linear move. What lies below
+    the figure's lowest point is painted green (the line Google keeps under the feet). Nothing is drawn: the pixels are Google's. Returns (mp4, box as shares of a strip frame)."""
+    from PIL import Image
+    uw, uh = union[2] - union[0], union[3] - union[1]
+    crop = (max(0, union[0] - round(uw * CLIP_PAD)), max(0, union[1] - round(uh * CLIP_PAD)), min(size[0], union[2] + round(uw * CLIP_PAD)), min(size[1], union[3] + round(uh * CLIP_PAD)))
+    cw, ch = crop[2] - crop[0], crop[3] - crop[1]
+    k = min(1.0, CLIP_SIDE / max(cw, ch))
+    out = (max(2, round(cw * k / 2) * 2), max(2, round(ch * k / 2) * 2))
+    with tempfile.TemporaryDirectory() as d:
+        for n, i in enumerate(sequence):
+            hi = next((j for j, p in enumerate(picked) if p >= i), len(picked) - 1)
+            lo = hi if picked[hi] <= i or hi == 0 else hi - 1
+            t = 0.0 if picked[hi] == picked[lo] else (i - picked[lo]) / (picked[hi] - picked[lo])
+            dx, dy = (round(placements[lo][c] + (placements[hi][c] - placements[lo][c]) * t) for c in (0, 1))
+            floor = max(placements[lo][2], placements[hi][2])
+            frame = Image.open(io.BytesIO(decoded[i])).convert('RGB')
+            green = frame.getpixel((1, 1))
+            if floor < frame.height:
+                frame.paste(green, (0, floor, frame.width, frame.height))
+            canvas = Image.new('RGB', size, green)
+            canvas.paste(frame, (frame.width // 2 + dx, frame.height // 2 + dy))
+            canvas.crop(crop).resize(out, Image.LANCZOS).save(os.path.join(d, f'{n:04d}.png'), compress_level=1)
+        src = os.path.join(d, 'in.mp4')
+        _run([_ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y', '-framerate', f'{len(sequence) / seconds:.4f}', '-i', os.path.join(d, '%04d.png'),
+              '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv444p', '-threads', '1', src])
+        with open(src, 'rb') as f:
+            raw = f.read()
+    data = platform_mp4(raw, seconds=seconds, label=label, max_bytes=CLIP_MAX_BYTES, crfs=CLIP_CRFS)
+    return data, tuple(round(v, 4) for v in ((crop[0] - union[0]) / uw, (crop[1] - union[1]) / uh, cw / uw, ch / uh))
 
 
 def _ffmpeg() -> str:
@@ -269,17 +312,24 @@ def _clean(frame_png: bytes):
     return edge, len(sizes) > 1 and sizes[1] >= SECOND_BODY_SHARE * sizes[0] and sizes[1] >= 12
 
 
-def _clean_start(frames: list, label: str) -> int:
-    """The first frame of a motion that plays once: frames at the start where something touches the edge of the picture or a second body is in it (a blow comes in from the side) are cut;
-    the motion begins at the first clean frame. A frame like that AFTER the first clean one rejects the motion, with the reason."""
+def _clean_start(frames: list, label: str) -> tuple[int, int]:
+    """(first, end) of the frames of a motion that plays once. Frames at the start where something touches the edge of the picture or a second body is in it (a blow comes in
+    from the side) are cut; the motion begins at the first clean frame. A frame like that AFTER it no longer throws the paid clip away when a clean run of at least
+    MOTION_MIN_FRAMES frames is left: the longest such run is the motion. With none the motion is refused, with the reason."""
     marks = [_clean(f) for f in frames]
-    first = next((i for i, (edge, second) in enumerate(marks) if not edge and not second), None)
+    clean = [not (edge or second) for edge, second in marks]
+    first = next((i for i, ok in enumerate(clean) if ok), None)
     if first is None:
         raise VideoError(f'{label}: no frame of the clip is clean (something touches the edge of the picture or a second body is in it in all {len(frames)})')
-    for i in range(first, len(frames)):
-        if marks[i][0] or marks[i][1]:
-            raise VideoError(f'{label}: frame {i + 1} of {len(frames)} has {"a second body" if marks[i][1] else "something at the edge of the picture"} after the clean frame {first + 1}')
-    return first
+    if all(clean[first:]):
+        return first, len(frames)
+    runs = [(i, next((j for j in range(i, len(clean)) if not clean[j]), len(clean))) for i in range(first, len(clean)) if clean[i] and (i == first or not clean[i - 1])]
+    a, b = max(runs, key=lambda r: r[1] - r[0])
+    if b - a < MOTION_MIN_FRAMES:
+        i = next(i for i in range(first, len(frames)) if not clean[i])
+        raise VideoError(f'{label}: frame {i + 1} of {len(frames)} has {"a second body" if marks[i][1] else "something at the edge of the picture"} after the clean frame {first + 1}, '
+                         f'and no {MOTION_MIN_FRAMES} clean frames are left in a row')
+    return a, b
 
 
 def _hit_index(keyed: list):
@@ -322,7 +372,7 @@ def _webp(strip, quality: int, method: int) -> bytes:
     return buf.getvalue()
 
 
-def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True) -> Motion:
+def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True, clip: bool = False) -> Motion:
     """The frames of one motion. Every frame is keyed from the green, its figure measured; ONE failing frame rejects the whole motion with the reason (VideoError), the build never draws
     a frame in code. The feet of every frame are put on one line, the body of an `in_place` motion (stand, walk, hit) on one middle, every frame has one size. Four copies of one
     picture are refused (a video that does not move)."""
@@ -343,8 +393,8 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
             raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%} of the picture, at most {LOOP_MAX_DIFF:.0%}; {inside:.1%} inside the box of the figure, at most {LOOP_FIGURE_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
         usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
     else:
-        c0 = _clean_start(decoded, label)              # the frames at the start where a blow comes in from the side are cut
-        a, b = _active_range(decoded[c0:])
+        c0, c1 = _clean_start(decoded, label)          # the frames at the start where a blow comes in from the side are cut, and a later bad frame with what follows or precedes it
+        a, b = _active_range(decoded[c0:c1])
         usable = decoded[c0 + a:c0 + b + 1]
     if len(usable) < MOTION_MIN_FRAMES:
         raise VideoError(f'{label}: the video has {len(usable)} usable frames, {MOTION_MIN_FRAMES} are needed')
@@ -411,7 +461,18 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     ax = min(1.0, max(0.0, (w // 2 + (round(mid - centres[0]) if in_place else 0) + centres[0] - union[0]) / (union[2] - union[0])))
     ref_h = _standing_height(decoded[0], keyed)
     hit = _hit_index(keyed) if motion in STRIKE_MOTIONS and not loop else None
-    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, ax=round(ax, 4), ref_h=ref_h, pp=pingpong, hit=hit,
+    mp4, box, clip_s, missing = None, None, 0.0, None
+    if clip:
+        n = len(usable)
+        sequence = list(range(n)) + (list(range(n - 2, 0, -1)) if pingpong else [])
+        clip_s = (2 * (len(crops) - 1) if pingpong else len(crops)) / fps
+        placements = [((round(mid - c) if in_place else 0), round(base_y - b[3]), b[3]) for (_im, b, _a), c in zip(keyed, centres)]
+        start = next(i for i, f in enumerate(decoded) if f is usable[0])
+        try:
+            mp4, box = cut_clip(decoded[start:start + n], _pick(list(range(n)), frames), placements, union, placed[0].size, sequence, clip_s, label)
+        except VideoError as exc:          # the strip is good: it plays, and the report says why there is no clip
+            missing = str(exc)[:200]
+    return Motion(clip=mp4, clip_box=box, clip_s=round(clip_s, 4), clip_missing=missing, strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, ax=round(ax, 4), ref_h=ref_h, pp=pingpong, hit=hit,
                   report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'ax': round(ax, 4), 'ref_h': ref_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1], 'seconds': round(cycle[1] * per, 2)} if cycle else None), 'pingpong': pingpong, 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
 
 
@@ -527,7 +588,7 @@ MOTIONS = {
     'boss': ('walk', 'attack', 'special', 'hit', 'fall'),
 }
 LOOPING = frozenset({'idle', 'walk'})                 # the others play once and stop on their last frame
-IN_PLACE = frozenset({'idle', 'walk', 'hit', 'win'})   # the body stays on one middle; a strike, a jump and a fall are allowed to travel in the frame
+IN_PLACE = frozenset({'idle', 'walk', 'hit', 'win', 'block'})   # the body stays on one middle; a strike, a jump and a fall are allowed to travel in the frame
 SPORT = ('football', 'soccer', 'basketball', 'tennis', 'baseball', 'volleyball', 'rugby', 'hockey', 'כדורגל', 'כדורסל', 'טניס', 'בייסבול', 'כדורעף', 'רוגבי', 'הוקי')
 SPORT_STRIKES = {'strike-a': 'kicks the ball with a full swing of the leg', 'strike-b': 'throws or hits the ball with both arms'}
 STRIKES = {'strike-a': 'attacks with a fast strike of the right arm', 'strike-b': 'attacks with a second, different strike (a sweep of the left arm)'}
@@ -543,8 +604,10 @@ DESCRIBE = {
 }
 
 
-def genre_of(text: str) -> str:
-    """'sport' when the game's request names a ball sport (so the strikes are a kick and a throw), else 'action'. A keyword guess, said so in the report: it is not read from the model."""
+def genre_of(text: str, fight: bool | None = None) -> str:
+    """'fight' for a fighting game with a roster (game_roster.is_fight), 'sport' when the game's request names a ball sport (so the strikes are a kick and a throw), else 'action'. A keyword guess, said so in the report: it is not read from the model."""
+    if R.is_fight(text) if fight is None else fight:          # `fight`: what the build decided (builder._fight), when it did
+        return 'fight'
     t = (text or '').lower()
     return 'sport' if any(w in t for w in SPORT) else 'action'
 
@@ -571,7 +634,7 @@ def _cartoon_line(cartoon_only: bool) -> str:
 
 
 def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '') -> str:
-    what = (SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
+    what = (R.GENRES[genre]['describe'] if genre in R.GENRES else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
             f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
@@ -628,6 +691,13 @@ RETRIES = 2
 OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
+def motions_for(kind, genre: str) -> tuple:
+    """The motions of a character of this kind: MOTIONS, or the genre's own row in game_roster.GENRES (a fighting game: one set for every fighter, whoever plays it)."""
+    if genre in R.GENRES:
+        return R.fight_motions() if kind in R.GENRES[genre]['kinds'] else ()
+    return MOTIONS.get(kind or '', ())
+
+
 def worst_case_chars(motions: int, loops: int) -> int:
     """The most the repository text of `motions` strips and `loops` live backgrounds can take: every one at its byte cap, in base64 (a third larger)."""
     return motions * -(-STRIP_MAX_BYTES * 4 // 3) + loops * -(-BG_MAX_BYTES * 4 // 3)
@@ -676,9 +746,16 @@ def _journal_spent(studio):
         return None
 
 
+def _paid_and_known(studio, role: str) -> bool:
+    """The journal has the paid request of this clip and Google's id for it."""
+    from .game_video import video_prefix
+    row = studio.provider.journal.find(video_prefix(studio.build_id) + role)
+    return bool(row is not None and row.provider_task_id)
+
+
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
                 budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
-                chars_limit: int | None = None, before_asking=None) -> None:
+                chars_limit: int | None = None, before_asking=None, collect_only: float | None = None, clips: bool = False) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
@@ -689,7 +766,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     TIME: `budget_s` is the video time of the WHOLE build, over all its rounds (art.video_seconds). `time_left`: a callable, the seconds the build can give this step now
     (BuildControl.room_for_optional_work). With less than CLIP_START_S of either, nothing new is bought: the clips already bought that are ready are collected.
     `stop`: BuildControl.checkpoint. It is asked before each new paid request and at every tick; when it raises, nothing more is bought, what came back is kept
-    and reported, and its exception leaves this call. `before_asking`: called once when there is a clip to ask for, before art.english is read."""
+    and reported, and its exception leaves this call. `before_asking`: called once when there is a clip to ask for, before art.english is read.
+    `collect_only` (a time.monotonic() moment): nothing is bought and nothing else is asked; only clips that are paid for, with an id in the journal, are waited for, until that moment."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
@@ -721,23 +799,37 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             rep['motions_failed'].append({'role': 'hero', 'motion': None, 'reason': f'the hero of the photo has no clean figure on green: {exc}', 'asked': False})
     jobs = []
     for role in sorted(sources, key=lambda r: (KIND_RANK.get(kinds.get(r), 9), r)):
-        for motion in sorted(MOTIONS.get(kinds.get(role) or '', ()), key=lambda m: MOTION_RANK.get(m, 99)):
+        for motion in sorted(motions_for(kinds.get(role), genre), key=lambda m: MOTION_RANK.get(m, 99)):
             jobs.append(('motion', role, kinds.get(role), motion))
     for n, moving in enumerate(backgrounds or []):
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
+    if collect_only is not None:
+        jobs = [j for j in jobs if _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
     if chars_limit is None:
         from .game_free.flag import repo_chars
         chars_limit = repo_chars(False)
     limit = chars_limit
     room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
-    jobs, left_out, used = _fit_in_room(jobs, room)            # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
+    reasons = {}
+    if genre == 'fight':                                       # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
+        price = {'motion': R.clip_usd(studio, seconds_character), 'live': R.clip_usd(studio, seconds_background)}
+        jobs, dropped, used = R.plan(jobs, room=room, chars=lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1))), money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]],
+                                     paid=lambda j: R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop')))
+        left_out, reasons = [j for j, _why in dropped], {j: why for j, why in dropped}
+    else:
+        jobs, left_out, used = _fit_in_room(jobs, room)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
+    if genre == 'fight':
+        rep['video']['after_refusal'] = AFTER_REFUSAL
     if left_out:
         rep['video']['not_asked'] = [{'role': j[1], 'motion': j[3]} if j[0] == 'motion' else {'stage': j[1]} for j in left_out]
         rep['video']['not_asked_reason'] = (f'the repository has room for {room:,} more characters of {limit:,} (the page, the customer\'s pictures and the pictures still to come are counted): '
                                             f'{len(left_out)} clip(s) were not asked')
+        if reasons:                                            # a fighting game: each clip with its own reason (the room or the money), and one line that names the first
+            rep['video']['not_asked'] = [{**x, 'reason': reasons[j]} for x, j in zip(rep['video']['not_asked'], left_out)]
+            rep['video']['not_asked_reason'] = f'{len(left_out)} clip(s) were not asked: {reasons[left_out[0]]}'
         logging.getLogger('omni.game_motion').warning('game video: %s', rep['video']['not_asked_reason'])
     if not jobs:
         if rep['video'].get('not_asked_reason'):
@@ -745,7 +837,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         else:
             rep['video']['nothing_to_ask'] = True          # every clip of the plan is already made or refused: a round with nothing left to ask is not a warning to the customer (review of #905, S2)
         return
-    if callable(before_asking):
+    if callable(before_asking) and collect_only is None:
         before_asking()
     english = art.english or 'a 2D game'
     capped = {'cap': None}
@@ -757,6 +849,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     collect = allowed < floor
     started = time.monotonic()
     until = started + (COLLECT_S if collect else allowed)
+    if collect_only is not None:
+        collect, until = False, collect_only          # the clips are waited for, and may_buy refuses every purchase
     halted: list = []
 
     def stopped() -> bool:
@@ -769,6 +863,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             return bool(halted)
 
     def may_buy() -> str:
+        if collect_only is not None:
+            return 'only clips that are already paid for are collected: no new clip is bought'
         if stopped():
             return 'the build was stopped: no new clip is bought'
         if collect or until - time.monotonic() < floor:
@@ -802,11 +898,11 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 p = person(role, kind)
                 cartoon_only, (about, described) = _for_a_person(art.look, p, english, looks.get(role) or role)
                 looping = motion in LOOPING
-                clip = ask(role=_role_name(role, motion), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
+                clip = ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
                            description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
                            shows_person=p, consent=consent if p else None)
                 with _CUT_LOCK:
-                    made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE)
+                    made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE, **({'clip': True} if clips else {}))
                 return job, 'ok', made, clip
             n = key
             still = _as_png(art.files[art.stages[n]][0])          # the art step keeps a stage as WebP; its real type must be named, and Google's video is only known to take PNG and JPEG
@@ -824,12 +920,35 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
+    again = set()                            # (role, motion) of the refused strikes asked a second time (AFTER_REFUSAL = 'again')
     pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-video')
     futures = {pool.submit(one, j): j for j in jobs}
     spent = {'total': Decimal(str(rep['video']['quoted_usd']))}
 
+    absorbed = set()
+
+    def carry_clip(key, extra, value) -> dict:
+        """The clip of a motion beside its strip, when there is one and it fits what is left once every job still out has had its room. The reason it is not there is written on the report."""
+        reason = value.clip_missing
+        if value.clip is not None:
+            out = [j for j in jobs if j not in absorbed] + list(left_out)          # what a repair round may still ask for keeps its room: strips come before clips
+            free = room_chars(art, limit) - (held_chars + REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)) - worst_case_chars(sum(j[0] == 'motion' for j in out), sum(j[0] == 'live' for j in out))
+            need = -(-len(value.clip) * 4 // 3) + 120
+            if need <= free:
+                path = CLIP_PATH.format(role=key, motion=extra)
+                art.files[path] = (value.clip, 'video/mp4')
+                meta = {'path': path, 'box': list(value.clip_box), 's': value.clip_s}
+                art.motions[key][extra]['clip'] = meta
+                return {'clip': {**meta, 'bytes': len(value.clip)}}
+            reason = f'no room left in the game for it: {need} characters needed, {max(0, free)} left'
+        if reason:
+            logging.getLogger('omni.game_motion').warning('game video: %s %s has no clip and plays its picture strip: %s', key, extra, reason)
+            return {'clip_missing': reason}
+        return {}
+
     def absorb(job, outcome, value, clip):
         what, key, kind, extra = job
+        absorbed.add(job)
         label = {'role': key, 'motion': extra} if what == 'motion' else {'stage': key}
         bucket_fail = rep['motions_failed'] if what == 'motion' else rep['live_failed']
         if clip is not None:
@@ -840,14 +959,18 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # one entry per clip, this round's; one that came back is no longer a failure
         if outcome != 'ok':
             bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({OPEN: True} if outcome in ('skipped', 'timeout') else {}), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
-            _after_refusal(art, what, key, extra)
+            if _after_refusal(art, what, key, extra, paid=clip is not None and outcome == 'failed') == 'again' and (key, extra) not in again:
+                again.add((key, extra))
+                f = pool.submit(one, job)
+                futures[f], order[f] = job, len(order)
+                pending.add(f)
             return
         facts = {'quoted_usd': str(clip.quoted_usd), 'clip_id': clip.request_id, 'problems': list(clip.problems), 'clip_size': f'{clip.width}x{clip.height}', 'clip_seconds': round(clip.seconds, 2)}
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
             art.files[path] = (value.strip, MOTION_MIME)
             art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, 'ax': value.ax, 'ref_h': value.ref_h, **({'pp': True} if value.pp else {}), **({'hit': value.hit} if value.hit is not None else {})}
-            rep['motions'].append({**value.report, 'path': path, **facts})
+            rep['motions'].append({**value.report, 'path': path, **facts, **(carry_clip(key, extra, value) if clips else {})})
         else:
             path = LIVE_PATH.format(n=key)
             art.files[path] = (value.mp4, 'video/mp4')
@@ -866,6 +989,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 absorb(*f.result())          # each clip that came back is kept in the game at once: a stop or a retry later does not cut it again
             tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
         late = 'the build was stopped' if halted else f'not back within {until - started:.0f} s'
+        if genre == 'fight':                                   # what is still in the queue is taken out of it: nothing was sent for it, and the report of the fighters says so
+            for f in [f for f in sorted(pending, key=order.__getitem__) if f.cancel()]:
+                pending.discard(f)
+                absorb(futures[f], 'skipped', ('the build was stopped' if halted else f'the {until - started:.0f} s of the video step ended') + ' before it was asked: nothing was sent', None)
         for f in sorted(pending, key=order.__getitem__):
             if f.done():
                 absorb(*f.result())
@@ -875,6 +1002,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         pool.shutdown(wait=False, cancel_futures=True)
         if not collect:
             art.video_seconds += time.monotonic() - started
+    rep['live'].sort(key=lambda x: x['stage'])          # by stage, whichever loop came back and was cut first: the same clips write the same report
     rep['video']['quoted_usd'] = str(spent['total'])
     spent = _journal_spent(studio)
     if spent is not None:
@@ -883,10 +1011,36 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         raise halted[0]
 
 
-def _after_refusal(art, what, key, extra) -> None:
-    """What happens after a motion or a loop was refused or failed. THE ONE PLACE: the owner has not decided it (2026-12-22, asked through the orchestrator), so nothing happens here but the
-    report that draw_videos already wrote: the character keeps its standing picture and the stage its still one, and no default is chosen. Replace this body when the owner answers."""
+# What a fighter does when his strike came back and was refused by the check. ONE value; the owner is asked (2026-12-23), until he answers it is as before:
+#   'stand'        his standing motion plays, the report says which strike is missing;
+#   'other-strike' his other strike plays in its place (stand_ins);
+#   'again'        the clip is asked once more, as a new clip that is paid again (0.26 USD).
+AFTER_REFUSAL = 'stand'
+AFTER_REFUSALS = ('stand', 'other-strike', 'again')
+
+
+def stand_ins(motions: dict, rule: str) -> dict:
+    """The motions of a fighting game's page: with 'other-strike', a strike a fighter misses is the first strike he has; else as they are. The files and the report are not changed."""
+    if rule not in AFTER_REFUSALS:
+        raise ValueError(f'AFTER_REFUSAL is one of {AFTER_REFUSALS}, not {rule!r}')
+    if rule != 'other-strike':
+        return motions
+    out = {}
+    for role, by in motions.items():
+        has = [m for m in R.STRIKES if m in by]
+        out[role] = {**by, **{m: dict(by[has[0]]) for m in R.STRIKES if has and m not in by}}
+    return out
+
+
+def _after_refusal(art, what, key, extra, *, paid: bool = False) -> str | None:
+    """What happens after a motion or a loop was refused or failed. THE ONE PLACE: a refused strike of a fighting game follows AFTER_REFUSAL ('again' is returned to ask it once more; 'other-strike' is
+    applied where the page is written, stand_ins); everything else keeps its standing picture and the report draw_videos already wrote (the owner has not decided it: 2026-12-22, asked through the
+    orchestrator). `paid`: the clip came back and our check refused it."""
     import logging
+    if AFTER_REFUSAL not in AFTER_REFUSALS:
+        raise ValueError(f'AFTER_REFUSAL is one of {AFTER_REFUSALS}, not {AFTER_REFUSAL!r}')
+    if AFTER_REFUSAL == 'again' and paid and what == 'motion' and extra in R.STRIKES and (art.report.get('video') or {}).get('genre') == 'fight':
+        return 'again'
     logging.getLogger('omni.game_motion').warning('game video: %s %s %s was refused or failed and keeps its standing picture (reason in .omni/art.json)', what, key, extra)
 
 
@@ -894,14 +1048,18 @@ def _after_refusal(art, what, key, extra) -> None:
 def paths_of(art) -> dict:
     """The part of window.__art that carries the videos: {'motions': {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}}, 'live': [path or None per stage]}."""
     live = [art.live.get(n) for n in range(max(art.live) + 1)] if art.live else []
-    return {'motions': {r: dict(by) for r, by in art.motions.items()}, 'live': live, 'video_on': True}
+    fighters = R.on_screen(art.report.get('roles'), R.pictured(art)) if (art.report.get('video') or {}).get('genre') == 'fight' else {}
+    motions = {r: dict(by) for r, by in art.motions.items()}
+    if fighters:
+        motions = stand_ins(motions, art.report['video'].get('after_refusal', 'stand'))
+    return {'motions': motions, 'live': live, 'video_on': True, **fighters}
 
 
 def file_entries(art) -> dict:
     """The keys .omni/art.json gets when the build asked for video (and only then): what was made, what failed and why, what it cost."""
     rep = art.report
     return {'motions': [{k: v for k, v in m.items() if k != 'clip_id'} | {'clip_id': m.get('clip_id')} for m in rep.get('motions', [])], 'motions_failed': list(rep.get('motions_failed', [])),
-            'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {})}
+            'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {}) | ({'roster_choice': rep['roster_choice'] | {'most_in_a_game': R.ROSTER_MAX}} if rep.get('roster_choice') else {}) | ({'roster': R.summary(art)} if (rep.get('video') or {}).get('genre') == 'fight' else {})}
 
 
 def paths_from_file(doc: dict, repository: dict) -> dict:
@@ -913,6 +1071,10 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
         if m['path'] not in repository:
             raise ValueError(f'.omni/art.json names the motion file {m["path"]!r} and the repository does not hold it')
         motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({k: m[k] for k in ('ax', 'ref_h') if k in m}), **({'pp': True} if m.get('pingpong') else {}), **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {})}
+        if isinstance(m.get('clip'), dict):
+            if not all(k in m['clip'] for k in ('path', 'box', 's')) or m['clip']['path'] not in repository:
+                raise ValueError(f'.omni/art.json names a motion clip the repository does not hold, or without path, box and s: {m["clip"]!r}')
+            motions[m['role']][m['motion']]['clip'] = {k: m['clip'][k] for k in ('path', 'box', 's')}
     stages: dict = {}
     for x in doc.get('live') or []:
         if not isinstance(x, dict) or 'stage' not in x or 'path' not in x:
@@ -921,14 +1083,19 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
             raise ValueError(f'.omni/art.json names the video {x["path"]!r} and the repository does not hold it')
         stages[x['stage']] = x['path']
     live = [stages.get(n) for n in range(max(stages) + 1)] if stages else []
-    return {'motions': motions, 'live': live, 'video_on': True}
+    drawn = {m[1] for p in repository if (m := re.fullmatch(r'assets/148ai-sprite-(.+)\.png', p))} | ({'hero'} if any(p.startswith('assets/148ai-hero-1.') for p in repository) else set())
+    fighters = R.on_screen(doc.get('roles'), drawn) if (doc.get('video') or {}).get('genre') == 'fight' else {}
+    if fighters:
+        motions = stand_ins(motions, doc['video'].get('after_refusal', 'stand'))
+    return {'motions': motions, 'live': live, 'video_on': True, **fighters}
 
 
 def restore(art, at: dict) -> None:
     """What a build that continues needs of the videos: every clip the version has, and which are settled (made, or refused for good) and never asked again.
     A clip that was only held (nothing was bought) or is still awaited (OPEN) is not settled: draw_videos asks for its role again, and the build journal
     hands back a clip that was paid for. `at`: builder.art_paths of the version; art.report and art.files are already read back."""
-    art.motions = {role: dict(by) for role, by in (at.get('motions') or {}).items()}
+    # a clip by its own path only: the page of a fighting game may play another strike in the place of a refused one (stand_ins), and that one was never bought
+    art.motions = {role: {m: x for m, x in by.items() if x['path'] == MOTION_PATH.format(role=role, motion=m)} for role, by in (at.get('motions') or {}).items()}
     art.live = {n: path for n, path in enumerate(at.get('live') or []) if path}
     closed = [x for x in art.report.get('motions_failed', []) if not x.get(OPEN) and x.get('motion')]
     art.video_done = {(r, m) for r, by in art.motions.items() for m in by} | {(x['role'], x['motion']) for x in closed}
@@ -937,7 +1104,8 @@ def restore(art, at: dict) -> None:
 
 def asset_paths(art: dict) -> list:
     """Every file a page's art names for the videos (the repository carries them next to the pictures)."""
-    return [m['path'] for by in (art.get('motions') or {}).values() for m in by.values()] + [p for p in (art.get('live') or []) if p]
+    motions = [m for by in (art.get('motions') or {}).values() for m in by.values()]
+    return list(dict.fromkeys([m['path'] for m in motions] + [m['clip']['path'] for m in motions if m.get('clip')])) + [p for p in (art.get('live') or []) if p]
 
 
 def parse_backgrounds(raw) -> list:

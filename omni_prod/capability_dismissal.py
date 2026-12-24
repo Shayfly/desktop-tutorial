@@ -70,7 +70,26 @@ DECISIONS: dict[str, tuple[bool, str]] = {
     'game.multiplayer': (_D, 'game'), 'game.matchmaking': (_D, 'game'),
 }
 
+# 2026-12-24: the same trap one level down. "תזמון מכות" in a fighting game ordered scheduled jobs -- an INFRASTRUCTURE kind, no capability of
+# the registry -- and the customer had no way to remove it. Every infrastructure kind is decided here too, exactly once. Only scheduled work
+# may go: only the request's own words ask for it (product_architect._infer_infrastructure), no integration and no capability does. Storage,
+# sign-in, files and sending stay, for the reasons the matching integrations stay above.
+INFRASTRUCTURE: dict[str, tuple[bool, str]] = {
+    'database': (_P, 'data'), 'auth_session': (_P, 'identity'), 'object_storage': (_P, 'data'),
+    'scheduled_http': (_D, 'words_only'), 'outbound': (_P, 'outbound'),
+}
+
 DEPENDENCY_PURPOSE = 'dependency required by capability DAG'
+
+
+def decision(key) -> tuple[bool, str] | None:
+    """(dismissible, reason) of a capability or an infrastructure kind; None for a key nobody decided."""
+    return (DECISIONS.get(key) or INFRASTRUCTURE.get(key)) if isinstance(key, str) else None
+
+
+def dismissible(key) -> bool:
+    """True only for a key decided dismissible, capability or infrastructure kind; an unknown key is False here (is_dismissible raises)."""
+    return bool((decision(key) or (False, ''))[0])
 
 
 class DismissalError(ValueError):
@@ -118,25 +137,31 @@ def unclassified(registry_keys) -> list[str]:
     return sorted((keys - set(DECISIONS)) | (set(DECISIONS) - keys))
 
 
+def unclassified_infrastructure(kinds) -> list[str]:
+    """The same for the infrastructure kinds (infrastructure_registry.INFRASTRUCTURE_KINDS): each exactly once, none left to a default."""
+    kinds = set(kinds)
+    return sorted((kinds - set(INFRASTRUCTURE)) | (set(INFRASTRUCTURE) - kinds) | (set(INFRASTRUCTURE) & set(DECISIONS)))
+
+
 def is_dismissible(key: str) -> bool:
     """True only for a key decided dismissible. A key with no decision is an error, not False: nothing defaults."""
-    if key not in DECISIONS:
+    if decision(key) is None:
         raise DismissalError('unknown_capability', f'unknown capability: {key}')
-    return DECISIONS[key][0]
+    return decision(key)[0]
 
 
 def require_dismissible(key: str) -> None:
-    if not isinstance(key, str) or key not in DECISIONS:
+    decided = decision(key)
+    if decided is None:
         raise DismissalError('unknown_capability', f'unknown capability: {key!r}')
-    if not DECISIONS[key][0]:
-        raise DismissalError('capability_not_dismissible', f'{key} must stay in the plan ({DECISIONS[key][1]})',
-                             reason=DECISIONS[key][1])
+    if not decided[0]:
+        raise DismissalError('capability_not_dismissible', f'{key} must stay in the plan ({decided[1]})', reason=decided[1])
 
 
 def dismissed_keys(brief) -> list[str]:
     """What the customer dismissed, in order. Keys no longer dismissible (the table changed) are not honoured."""
     raw = str((getattr(brief, 'hints', None) or {}).get('dismissed') or '')
-    return [k for k in dict.fromkeys(raw.split(',')) if k in DECISIONS and DECISIONS[k][0]]
+    return [k for k in dict.fromkeys(raw.split(',')) if dismissible(k)]
 
 
 def with_dismissed(brief, keys):
@@ -160,9 +185,8 @@ def carry_over(new, old) -> None:
         new.hints['dismissed'] = ','.join(keys)
 
 
-def read_from_prompt(full_prompt: str) -> list[dict]:
-    """The approved decisions of the dismissal line of the LAST generated brief block only (never a sentence the customer
-    typed), in the planner's decision shape (semantic_capabilities.overrides)."""
+def _line_keys(full_prompt: str) -> list[str]:
+    """The keys of the dismissal line of the LAST generated brief block only (never a sentence the customer typed)."""
     import re
     from .discovery import BRIEF_MARKER
     markers = list(re.finditer(r'(?m)^' + re.escape(BRIEF_MARKER) + r' \(binding; fingerprint [a-f0-9]{16}\) ---$',
@@ -176,8 +200,17 @@ def read_from_prompt(full_prompt: str) -> list[dict]:
         keys = json.loads(lines[0][len(DISMISSED_PREFIX):])
     except ValueError:
         return []
-    return [{'key': k, 'decision': 'not_required', 'customer': True, 'dismissed': True}
-            for k in keys if isinstance(k, str) and k in DECISIONS and DECISIONS[k][0]] if isinstance(keys, list) else []
+    return [k for k in keys if dismissible(k)] if isinstance(keys, list) else []
+
+
+def read_from_prompt(full_prompt: str) -> list[dict]:
+    """The approved decisions of that line, in the planner's decision shape (semantic_capabilities.overrides): capabilities only."""
+    return [{'key': k, 'decision': 'not_required', 'customer': True, 'dismissed': True} for k in _line_keys(full_prompt) if k in DECISIONS]
+
+
+def infrastructure_from_prompt(full_prompt: str) -> list[str]:
+    """The infrastructure kinds of that line: what the customer removed, read by product_architect._infer_infrastructure."""
+    return [k for k in _line_keys(full_prompt) if k in INFRASTRUCTURE]
 
 
 def prompt_line(brief) -> str | None:
@@ -186,8 +219,9 @@ def prompt_line(brief) -> str | None:
 
 
 def dependents_in(registry, plan_keys, key: str) -> list[str]:
-    """The other capabilities of the plan that need `key` (its removal alone cannot take it out of the plan)."""
-    return [k for k in plan_keys if k != key and key in registry.get(k).dependency_keys]
+    """The other capabilities of the plan that need `key` (its removal alone cannot take it out of the plan). An infrastructure kind in
+    `plan_keys` is no capability of the registry: it needs nothing and nothing here needs it."""
+    return [k for k in plan_keys if k != key and registry.contains(k) and key in registry.get(k).dependency_keys]
 
 
 def row_flags(registry, rows: list[Mapping], dismissed: list[str]) -> None:
@@ -195,7 +229,9 @@ def row_flags(registry, rows: list[Mapping], dismissed: list[str]) -> None:
     dismissible, and not needed by another capability that stays."""
     keys = [r['key'] for r in rows]
     for r in rows:
+        # in the plan only because another capability needs it (the caller then replaces the planner's English sentence by the name)
+        r['dependency'] = str(r.get('purpose') or '').startswith(DEPENDENCY_PURPOSE)
         r['can_dismiss'] = bool(
-            DECISIONS.get(r['key'], (False, ''))[0]
-            and not str(r.get('purpose') or '').startswith(DEPENDENCY_PURPOSE)
+            dismissible(r['key'])
+            and not r['dependency']
             and not dependents_in(registry, keys, r['key']))

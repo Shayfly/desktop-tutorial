@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/design/codegen-tools.md",
+ "deleted_sha256": "7de49d0a52a2d02b1adf4cc29881b75a96838008a7ccf0abb80a1f69f91406a3",
+ "reason": "The document said that the flag is off and that the owner decides before it is turned on. He approved turning it on for his account on 2026-12-23, so the two sentences now say that, and that the other limits are the author's estimates.",
+ "pr": "#936",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 3a519ca3 (2026-12-23)."
+}
