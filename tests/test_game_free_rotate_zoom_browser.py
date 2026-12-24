@@ -34,11 +34,11 @@ def game(extra=''):
 
 
 @contextlib.contextmanager
-def opened(code, size=PHONE):
+def opened(code, size=PHONE, touch=True):
     with sync_playwright() as p:
         browser = P._launch(p)
         try:
-            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True, device_scale_factor=1).new_page()
+            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch, device_scale_factor=1).new_page()
             with mock.patch.object(assemble, 'check_code', lambda c: []):
                 page.set_content(assemble.build_page(code, title='t', lang='en'))
             page.wait_for_function('() => window.__studio')
@@ -61,8 +61,39 @@ def world(page):
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class TurningThePhone(unittest.TestCase):
-    def test_a_running_play_keeps_its_world_when_the_screen_turns(self):
+    """LANDSCAPE ONLY (the owner 2026-12-24): a touch phone never gets a portrait world, so the notice, "fit to screen" and relayout below are what a window WITHOUT touch does (touch=False)."""
+
+    def test_a_phone_held_upright_plays_a_wide_world_turned_and_turning_it_changes_nothing(self):
         with opened(game()) as page:
+            w0 = world(page)
+            self.assertGreater(w0['W'], w0['H'])
+            self.assertEqual(page.evaluate("() => document.body.style.transform"), 'rotate(90deg)')
+            box = page.evaluate("() => { const r = document.getElementById('game').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
+            self.assertEqual([round(v) for v in box], [0, 0, 390, 844], 'the turned canvas fills the upright screen')
+            turn(page, SIDEWAYS)
+            w1 = world(page)
+            self.assertEqual(page.evaluate('() => window.__studio.status()'), 'playing', 'no notice: nothing changed for the game')
+            self.assertEqual(page.evaluate("() => document.body.style.transform"), '')
+            self.assertEqual((w1['W'], w1['H'], w1['s']), (w0['W'], w0['H'], w0['s']))
+            turn(page, PHONE)
+            self.assertEqual(world(page), w0)
+
+    def test_a_touch_lands_where_it_is_seen_on_the_turned_page(self):
+        code = game().replace("update: function (g) { ", "update: function (g) { if (g.input.pointer.down) { g.state.f.x = g.input.pointer.x; g.state.f.y = g.input.pointer.y; } ")
+        with opened(code) as page:
+            w = world(page)
+            # three quarters along the world and 0.4 down it, as the upright screen shows it turned: x runs down the screen, y from its right edge
+            lx, ly = w['vox'] + 0.75 * w['W'] * w['s'], w['voy'] + 0.4 * w['H'] * w['s']
+            page.mouse.move(390 - ly, lx)
+            page.mouse.down()
+            page.wait_for_timeout(300)
+            f = page.evaluate('() => window.__studio.declared().tracked[0]')
+            page.mouse.up()
+            self.assertAlmostEqual(f['x'] / w['W'], 0.75, places=2)
+            self.assertAlmostEqual(f['y'] / w['H'], 0.4, places=2)
+
+    def test_a_running_play_keeps_its_world_when_the_screen_turns(self):
+        with opened(game(), touch=False) as page:
             w0 = world(page)
             turn(page, SIDEWAYS)
             w1 = world(page)
@@ -77,14 +108,14 @@ class TurningThePhone(unittest.TestCase):
             self.assertAlmostEqual(f['y'] / w1['H'], 0.8, places=2)
 
     def test_fit_to_screen_begins_again_in_the_new_shape_and_resume_goes_on_in_the_old(self):
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             page.click('#screen-fit')
             w = world(page)
             self.assertEqual(page.evaluate('() => window.__studio.status()'), 'playing')
             self.assertEqual((w['W'], w['H'] < w['W']), (page.evaluate('() => window.__studio.stats().W'), True))
             self.assertEqual(page.evaluate("() => document.getElementById('screen').hidden"), True)
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             page.click('#screen-btn')
             self.assertEqual(page.evaluate('() => window.__studio.status()'), 'playing')
@@ -95,7 +126,7 @@ class TurningThePhone(unittest.TestCase):
 
     def test_continue_holds_the_same_size_and_a_small_change_never_stops_the_play(self):
         """Review of #875, B1: after "continue", a resize event of the same size, or a toolbar's 20 px, must not stop the play again (that is the owner's fault: the game cannot be played on)."""
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             self.assertEqual(self._status(page), 'paused')
             page.click('#screen-btn')
@@ -118,23 +149,23 @@ class TurningThePhone(unittest.TestCase):
 
     def test_a_pause_the_player_chose_offers_the_way_out_once_the_screen_is_turned(self):
         """S2: paused by hand, then turned (or turned, continued, then paused by hand): fit to screen is on the pause screen."""
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             page.click('#pausebtn')
             turn(page, SIDEWAYS)
             self.assertEqual(self._status(page), 'paused')
             self.assertFalse(page.evaluate("() => document.getElementById('screen-fit').hidden"))
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             page.click('#screen-btn')
             page.click('#pausebtn')
             self.assertFalse(page.evaluate("() => document.getElementById('screen-fit').hidden"))
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             page.click('#pausebtn')
             self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"), 'an ordinary pause has no fit button')
 
     def test_turning_back_takes_the_notice_away_and_the_play_goes_on(self):
         """S3."""
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             self.assertEqual(self._status(page), 'paused')
             turn(page, PHONE)
@@ -146,7 +177,7 @@ class TurningThePhone(unittest.TestCase):
 
     def test_turn_fit_to_screen_and_turn_back_shows_the_notice_again(self):
         """M9: fit to screen begins a new play with a new lock; turning back is a turn again, and the notice must come again."""
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             self.assertEqual(self._status(page), 'paused')
             page.click('#screen-fit')
@@ -157,7 +188,7 @@ class TurningThePhone(unittest.TestCase):
 
     def test_a_pause_chosen_after_a_turn_does_not_resume_by_itself_when_turned_back(self):
         """M10: turned, continued, paused by hand, turned back: still paused."""
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             page.click('#screen-btn')
             self.assertEqual(self._status(page), 'playing')
@@ -169,7 +200,7 @@ class TurningThePhone(unittest.TestCase):
 
     def test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen(self):
         """R14: the notice is up, the page goes to the background, the phone is turned back: the play waits on an ordinary pause."""
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             self.assertEqual(self._status(page), 'paused')
             page.evaluate("() => Object.defineProperty(document, 'hidden', { get: function () { return true; }, configurable: true })")
@@ -205,7 +236,7 @@ class TurningThePhone(unittest.TestCase):
     def test_relayout_is_called_once_with_the_old_size_and_the_world_takes_the_new_one(self):
         code = game("relayout: function (g, prev) { g.state.calls = (g.state.calls || 0) + 1; g.state.prev = prev; g.state.f.x = g.W * 0.3; g.state.f.y = g.H * 0.8; },")
         code = code.replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }")
-        with opened(code) as page:
+        with opened(code, touch=False) as page:
             turn(page, SIDEWAYS)
             r = page.evaluate('() => ({ calls: window.__probeG.state.calls, prev: window.__probeG.state.prev, W: window.__probeG.W, H: window.__probeG.H })')
             self.assertEqual(r['calls'], 1)
@@ -230,7 +261,7 @@ class TurningThePhone(unittest.TestCase):
                 self.assertNotEqual(page.evaluate(GROUND, [0, 1, 7])['got'], 7)
 
     def test_after_a_fit_to_screen_the_line_follows_the_new_shape(self):
-        with with_stage(GROUND_ART, PHONE) as page:
+        with with_stage(GROUND_ART, PHONE, touch=False) as page:
             before = page.evaluate(GROUND, [0, 1, 7])['got']
             turn(page, SIDEWAYS)
             page.click('#screen-fit')
@@ -378,7 +409,7 @@ def _png(w, h):
 
 
 @contextlib.contextmanager
-def with_stage(art, size, code=None):
+def with_stage(art, size, code=None, touch=True):
     """The page over HTTP with one stage picture (200 x 100) and the given art manifest, started, in a phone of `size`."""
     import tempfile
     from pathlib import Path
@@ -391,7 +422,7 @@ def with_stage(art, size, code=None):
         server, url = P.serve_dir(d)
         browser = P._launch(p)
         try:
-            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True).new_page()
+            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch).new_page()
             page.goto(url, wait_until='load')
             page.wait_for_function('() => window.__studio && window.__probeG')
             page.wait_for_function("() => window.__probeG.stage(0) !== null")

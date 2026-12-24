@@ -24,8 +24,8 @@ Studio.game({
   relayout(g, prev) {}        // optional: the screen turned in a play; move what you stored to the new g.W x g.H
 });
 
-THE SCREEN. The canvas always fills the whole screen, on a computer and on a phone held either way. The world is g.W x g.H units and CHANGES with the screen:
-landscape is ~600 units tall and 800-1500 wide, portrait is 450 wide and 700-1500 tall. Lay everything out from g.W and g.H (and again each frame; never
+THE SCREEN. Every game is built and drawn for LANDSCAPE only. The canvas fills the whole screen; on a phone held upright the kit shows the play already turned a quarter, so the world stays wide.
+The world is g.W x g.H units, ~600 units tall and 800-1500 wide on every phone and tablet. Lay everything out from g.W and g.H (and again each frame; never
 store a fixed 960x540). Keep what matters below g.safe.top and above g.H - g.safe.bottom: the top band is the HUD with the pause and sound buttons, the bottom one the on-screen controls on a phone.
 Spawn, move and remove everything the player must see, catch or dodge between those two lines (an asteroid that falls is gone at g.H - g.safe.bottom, never drawn under the stick or a button).
 HUD (score, lives, time, best) is drawn for you, on its own layer at the top, over everything you draw: put nothing of yours in that band.
