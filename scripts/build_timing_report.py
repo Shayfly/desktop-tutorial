@@ -1,0 +1,91 @@
+"""How long builds take: median, P95 and P99 per stage and for the queue wait, from exported evidence files (E13).
+
+OFFLINE. It reads the JSON files that omni_prod/evidence_export.py wrote and nothing else: no database, no network. The
+numbers come from `stage_timing`, which the worker writes into every finished build's evidence
+(build_control.StageTimer); the arithmetic is omni_prod/metrics.py timing_report.
+
+Every figure has its sample size beside it. P95 needs at least 20 builds and P99 at least 100 (below that they are only
+the slowest build); a smaller sample prints "not enough builds".
+
+  python scripts/build_timing_report.py exports/ bld_1.json [--json]
+
+Exit: 0 report printed; 1 report printed, but a file could not be read (named on stderr); 2 nothing to read.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from omni_prod.metrics import timing_report  # noqa: E402
+
+ORDER = ('STARTING', 'PLANNING', 'INFRASTRUCTURE', 'ASSETS', 'GENERATING', 'VERIFYING', 'RUN')
+TITLES = {'ready': 'Ready builds', 'not_ready': 'Failed or stopped builds (the last stage was cut short)'}
+
+
+def files(paths) -> list[pathlib.Path]:
+    found = []
+    for path in map(pathlib.Path, paths):
+        found += sorted(path.rglob('*.json')) if path.is_dir() else [path]
+    return found
+
+
+def load(paths) -> tuple[list[dict], list[str]]:
+    exports, bad = [], []
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+            if not isinstance(data, dict) or not isinstance(data.get('build'), dict) or not isinstance(data['build'].get('id'), str):
+                raise ValueError('not an evidence export (no build.id)')
+            exports.append(data)
+        except (OSError, ValueError) as exc:
+            bad.append(f'{path}: {exc}')
+    return exports, bad
+
+
+def cell(value) -> str:
+    return 'not enough builds' if value is None else f'{value / 1000:.1f} s'
+
+
+def line(name: str, row: dict) -> str:
+    n = f"n={row['n']}"
+    return f'  {name:<15}' + ''.join(f'{label} {cell(row[key])} ({n})'.ljust(34)
+                                     for label, key in (('median', 'median'), ('P95', 'p95'), ('P99', 'p99'))).rstrip()
+
+
+def render(report: dict) -> str:
+    status = ', '.join(f'{k} {v}' for k, v in sorted(report['status'].items())) or 'none'
+    out = [f"Builds: {report['builds']} ({status}); repeated exports left out: {report['duplicates']}",
+           f"Not in the stage figures: {report['not_recorded']} with no timing recorded, {report['partial']} recovered or "
+           f"continued, {len(report['invalid'])} with an invalid timing" + (f" ({', '.join(report['invalid'])})" if report['invalid'] else ''),
+           '', 'Queue wait (every build that recorded it)', line('QUEUE', report['queue_wait'])]
+    if report['queue_wait_not_recorded']:
+        out.append(f"  not recorded for {report['queue_wait_not_recorded']} build(s) with a timing")
+    for group, title in TITLES.items():
+        rows = report['stages'][group]
+        out += ['', title]
+        out += [line(s, rows[s]) for s in sorted(rows, key=lambda s: (ORDER.index(s) if s in ORDER else len(ORDER) - 1.5, s))] \
+            or ['  not enough builds (n=0)']
+    return '\n'.join(out)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('paths', nargs='+', help='evidence export files, or directories of them')
+    parser.add_argument('--json', action='store_true', help='print the report as JSON (milliseconds)')
+    args = parser.parse_args(argv)
+    exports, bad = load(files(args.paths))
+    for reason in bad:
+        print(f'not read: {reason}', file=sys.stderr)
+    if not exports:
+        print('no evidence export to read', file=sys.stderr)
+        return 2
+    report = timing_report(exports)
+    print(json.dumps({**report, 'unreadable_files': len(bad)}, ensure_ascii=False, indent=2) if args.json else render(report))
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

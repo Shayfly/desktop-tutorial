@@ -94,6 +94,37 @@ class QueuePosition(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_intruder')
 
+    def test_a_finished_build_stores_its_queue_wait_and_its_stages(self):
+        """E13: the 461 s of 2026-11-09, through the real worker function, the real build repository and the real exporter."""
+        from omni_prod import evidence_export
+        from omni_prod.metrics import timing_report
+        from tests.m5_worker_harness import ContractBuildHarness
+        with self.pool.connection() as conn:
+            conn.execute("INSERT INTO build_jobs(id, project_id, version_id, status, phase, created_at, evidence_json) "
+                         "VALUES ('bld_1','tenant_abc','v_1','queued','QUEUED', now() - interval '461 seconds', "
+                         """'{"economics_quote": {"components": {"llm_maximum_usd": "0"}}}'::jsonb)""")
+            conn.execute("INSERT INTO credit_reservations(build_id, account_id, project_id, credits_reserved, status) "
+                         "VALUES ('bld_1','usr_1','tenant_abc',0,'RESERVED')")
+            conn.execute("INSERT INTO build_requests(build_id, user_id, internal_project_id, prompt) "
+                         "VALUES ('bld_1','usr_1','tenant_abc','Build a todo app')")
+            conn.commit()
+        harness = ContractBuildHarness()
+        harness.workspace.commit.return_value.id = None      # no project_versions row in this test
+        harness.jobs = self.jobs
+        self.assertEqual(harness.run(), 'ready')
+        with self.pool.connection() as conn:
+            stored = conn.execute("SELECT evidence_json->'stage_timing' FROM build_jobs WHERE id = 'bld_1'").fetchone()[0]
+            conn.rollback()
+            exported = evidence_export.export(conn, 'bld_1', {})
+            conn.rollback()
+        self.assertEqual([s['stage'] for s in stored['stages']], ['STARTING', 'PLANNING', 'GENERATING', 'VERIFYING'])
+        self.assertEqual(sum(s['ms'] for s in stored['stages']), stored['run_ms'])
+        self.assertTrue(461_000 <= stored['queue_wait_ms'] < 471_000, stored)
+        self.assertEqual(exported['stage_timing'], stored)
+        self.assertEqual(timing_report([exported])['queue_wait']['median'], stored['queue_wait_ms'])
+        from tests.evidence_notice import notice
+        notice('build timing', f'{stored}')
+
 
 if __name__ == '__main__':
     unittest.main()

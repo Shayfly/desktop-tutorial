@@ -229,6 +229,67 @@ class BuildControl:
             self.recorder.on_model(task)
 
 
+def _queue_wait(jobs, build_id: str) -> tuple[int | None, str | None]:
+    """(milliseconds from the build's creation to its FIRST start, on the database clock; None) or (None, why it is not
+    known). started_at is kept across a recovery requeue, so a recovered build still reads its first wait."""
+    pool = getattr(jobs, 'pool', None)
+    if pool is None:
+        return None, 'this jobs repository has no database pool'
+    try:
+        with pool.connection() as conn:
+            row = conn.execute('SELECT EXTRACT(EPOCH FROM (started_at - created_at))::float8 FROM build_jobs WHERE id = %s',
+                               (build_id,)).fetchone()
+        if row is None or row[0] is None:
+            return None, 'the build row has no start time'
+        return round(float(row[0]) * 1000), None
+    except Exception as exc:               # a measurement never fails a build
+        _log.warning('queue wait not read for %s', build_id, exc_info=True)
+        return None, f'not read: {type(exc).__name__}'
+
+
+class StageTimer:
+    """How long each stage of ONE worker run took, for the build's evidence (`stage_timing`), and how long the build waited
+    in the queue. A stage is a phase the worker reports (worker_tasks._report_phase); STARTING is the time from the claim
+    to the first one, and the last stage runs until the terminal evidence is written, settlement included.
+
+    It costs a build one primary-key read and a clock read per phase. mark() and evidence() never raise: a stage that
+    could not be measured is named in the evidence, and the build goes on."""
+
+    def __init__(self, jobs, build_id: str, *, clock=time.monotonic):
+        self._clock, self._build_id = clock, build_id
+        self._marks: list[tuple[str, float]] = [('STARTING', clock())]
+        self._error: str | None = None
+        self._queue_wait_ms, self._queue_wait_note = _queue_wait(jobs, build_id)
+
+    def mark(self, stage: str) -> None:
+        """`stage` starts now, so the stage before it ends now."""
+        try:
+            self._marks.append((str(stage), self._clock()))
+        except Exception as exc:
+            self._error = type(exc).__name__
+            _log.warning('stage %s not timed for %s', stage, self._build_id, exc_info=True)
+
+    def evidence(self, *, partial: bool = False) -> dict:
+        """`partial`: this run went on from an earlier one (a recovery or a continued build), so its stages are not the
+        whole build and the report leaves them out of the percentiles."""
+        try:
+            if self._error:
+                raise RuntimeError(self._error)
+            # offsets are rounded, not differences, so the stages always add up to run_ms
+            start = self._marks[0][1]
+            offsets = [round((at - start) * 1000) for _, at in self._marks] + [round((self._clock() - start) * 1000)]
+            stages: dict[str, int] = {}
+            for (stage, _), begin, end in zip(self._marks, offsets, offsets[1:]):
+                stages[stage] = stages.get(stage, 0) + end - begin
+            measured = {'stages': [{'stage': s, 'ms': ms} for s, ms in stages.items()], 'run_ms': offsets[-1],
+                        'ended_in': self._marks[-1][0]}
+        except Exception as exc:
+            _log.warning('stage timing failed for %s', self._build_id, exc_info=True)
+            measured = {'not_measured': str(exc) or type(exc).__name__}
+        return {'version': 1, 'partial': bool(partial), **measured, 'queue_wait_ms': self._queue_wait_ms,
+                **({'queue_wait_note': self._queue_wait_note} if self._queue_wait_note else {})}
+
+
 # bld_c64120ec (2026-11-30): the progress log showed the customer "remote verification failed: unit tests at
 # tests/test_site.py:143". The sandbox's own failures are said in a plain Hebrew sentence; any other failure keeps its text.
 _PLAIN_SANDBOX_REASONS = {
