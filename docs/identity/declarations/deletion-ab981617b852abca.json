@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "3bc9896f8965aaca9563aae09de1a7d8a358021f2521a4c9f2875c8e92f10db6",
+ "reason": "Edited in place: the vocabulary import takes schedule_words instead of SCHEDULE_WORDS, the signature of _infer_infrastructure gains dismissed=, its docstring's last line is extended, the scheduled_http rule reads the words through schedule_words and the customer's removal, and the two calls in compile() pass it. Nothing is removed.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}

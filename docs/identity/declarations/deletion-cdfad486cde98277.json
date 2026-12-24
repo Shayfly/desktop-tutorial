@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/vocabulary.py",
  "deleted_sha256": "ada41d8c8c39992d3f386f61952d2931d5372d45c06a69e4b8c8b83b2c21229e",
- "reason": "One line of SCHEDULE_WORDS rewritten: the bare words 'תזמון', 'מתוזמן', 'מתוזמנת', 'מתוזמנות' are removed (hit timing in a fighting game ordered scheduled jobs and blocked the build); 'תזכורת', 'תזכורות', 'להזכיר', 'יזכיר' and 'משימה מתוזמנת' stay on the line, and the scheduling phrases with their object are added below it. Nothing else is deleted.",
+ "reason": "One line of SCHEDULE_WORDS rewritten: the bare words 'תזמון', 'מתוזמן', 'מתוזמנת', 'מתוזמנות' move off it into SCHEDULE_TIMING_WORDS below (with 'תזמונים', 'מתוזמנים'), where they still order scheduled work unless a game move stands within three words (hit timing in a fighting game ordered scheduled jobs and blocked the build). 'תזכורת', 'תזכורות', 'להזכיר', 'יזכיר' and 'משימה מתוזמנת' stay on the line. No word is lost.",
  "pr": "unasked-scheduled-work",
  "author": "claude",
  "reviewer": "pending",
