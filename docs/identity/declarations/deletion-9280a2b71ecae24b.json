@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_google_video.py",
+ "deleted_sha256": "114a83ca8864218277111fcbac3b18ab97f3f14c09937ca3544f1b75d7c75b28",
+ "reason": "360p becomes a priced, asked resolution (owner 2026-12-24); the replaced lines said it was left out and the tests asserted it was refused",
+ "pr": "video-360p",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "not signed: awaits the owner"
+}
