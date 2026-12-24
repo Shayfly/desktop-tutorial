@@ -938,6 +938,7 @@ GAME_FREE = Pair(
         ('3-5', 'design-notes sentence count: guidance, no gate reads it'),
         ('2 sentences', 'start text length: guidance, no gate reads it'),
         ('800-1500', 'world size in units: a description of the screen, not a limit a gate enforces'),
+        ('700-1500', 'world size in units: a description of the screen, not a limit a gate enforces'),
         ('30 seconds', 'how a game is judged: guidance about the player, not a limit'),
         ('5 seconds', 'how a game is judged: guidance about the player, not a limit'),
         ('5-7', 'palette size: design guidance, no gate reads it'),

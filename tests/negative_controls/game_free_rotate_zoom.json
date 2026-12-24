@@ -849,46 +849,6 @@
    "envs": [
     "browser"
    ]
-  },
-  {
-   "id": "LS1",
-   "what": "a play on an upright phone is not turned",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "rot = inPlay && isTouchScreen() && vh > vw;",
-     "new": "rot = false;"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_phone_held_upright_plays_a_wide_world_turned_and_turning_it_changes_nothing"
-   ],
-   "expect_failed": [
-    "test_a_phone_held_upright_plays_a_wide_world_turned_and_turning_it_changes_nothing"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "LS2",
-   "what": "a touch on the turned page is not mapped back",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "return view.rot ? { x: cy, y: view.vw - cx } : { x: cx, y: cy };",
-     "new": "return { x: cx, y: cy };"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_touch_lands_where_it_is_seen_on_the_turned_page"
-   ],
-   "expect_failed": [
-    "test_a_touch_lands_where_it_is_seen_on_the_turned_page"
-   ],
-   "envs": [
-    "browser"
-   ]
   }
  ]
 }

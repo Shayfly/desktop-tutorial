@@ -644,7 +644,7 @@
     function controlsCover(ch, worldPx) {
       var els = [].slice.call(document.querySelectorAll('#touch .tb')), top = Infinity;
       if (stickEl && stickEl.classList.contains('rest')) els.push(stickEl);
-      els.forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !e.closest('[hidden]')) top = Math.min(top, view.rot ? view.vw - r.right : r.top); });
+      els.forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !e.closest('[hidden]')) top = Math.min(top, r.top); });
       if (!isFinite(top)) return 0;
       return Math.max(0, (ch + worldPx) / 2 - top + 8);        // (ch + worldPx) / 2: where the world ends on the screen (it is centred)
     }
@@ -663,17 +663,13 @@
       setTimeout(function () { viewMeta.setAttribute('content', VIEW_OK); }, 60); }
     function fit() {
       if (zoomed() && view.cw) { resetZoom(); return; }
-      // LANDSCAPE ONLY on a touch screen (the owner 2026-12-24): the world is always wide, and a play on a screen held upright is drawn turned a quarter (the whole page body, so canvas,
-      // buttons and screens turn together). Turning the phone then changes nothing in the world. The start screen is not turned.
-      var vw = window.innerWidth, vh = window.innerHeight, rot = inPlay && isTouchScreen() && vh > vw;
-      var cw = rot ? vh : vw, ch = rot ? vw : vh, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = isTouchScreen() ? Math.max(vw, vh) / Math.min(vw, vh) : vw / vh;
-      turnBody(rot, vw, vh);
+      var cw = window.innerWidth, ch = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = cw / ch;
       var W, H;
       if (asp >= 1) { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); } else { W = BASE * 0.75; H = clamp(Math.round(W / asp), 700, 1500); }
       turnedNow = false;
       if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { turnedNow = (W >= H) !== (lock.W >= lock.H); W = lock.W; H = lock.H; } }
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
-      view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr, vw: vw, vh: vh, rot: rot };
+      view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr };
       g.W = W; g.H = H; g.scale = view.s;
       g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(ch, H * view.s)) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
       if (onResize) onResize(g);
@@ -687,17 +683,7 @@
     }
     var vox = 0, voy = 0;
     function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
-    var inPlay = false, turned = false;
-    function isTouchScreen() { return (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
-    function turnBody(on, vw, vh) {
-      if (on === false && !turned) return;
-      turned = on; var st = document.body.style; document.body.classList.toggle('rot', on);
-      st.position = on ? 'fixed' : ''; st.left = on ? vw + 'px' : ''; st.top = on ? '0' : ''; st.width = on ? vh + 'px' : ''; st.height = on ? vw + 'px' : '';
-      st.transformOrigin = on ? '0 0' : ''; st.transform = on ? 'rotate(90deg)' : '';
-    }
-    // a touch is reported in the screen's pixels; a turned page needs it in its own: x runs down the screen, y from its right edge
-    function toLocal(cx, cy) { return view.rot ? { x: cy, y: view.vw - cx } : { x: cx, y: cy }; }
-    function toWorld(cx, cy) { var q = toLocal(cx, cy); return { x: (q.x - vox) / view.s / g.cam.zoom + g.cam.x, y: (q.y - voy) / view.s / g.cam.zoom + g.cam.y }; }
+    function toWorld(cx, cy) { return { x: (cx - vox) / view.s / g.cam.zoom + g.cam.x, y: (cy - voy) / view.s / g.cam.zoom + g.cam.y }; }
     g.onResize = function (fn) { onResize = fn; };
 
     // ---- keyboard, pointer, on-screen controls
@@ -725,13 +711,12 @@
     canvas.addEventListener('pointerdown', function (e) {
       g.sound.unlock(); g.isTouch = g.isTouch || e.pointerType === 'touch'; var p = toWorld(e.clientX, e.clientY);
       var ptr = input.pointer; ptr.x = p.x; ptr.y = p.y; ptr.down = true; ptr.justDown = true; ptr.id = e.pointerId; swipeStart = { x: p.x, y: p.y, t: g.time };
-      var q = toLocal(e.clientX, e.clientY);
-      if (ctl.move === 'stick' && g.isTouch && q.x < view.cw * 0.55) { stick.on = true; stick.ox = q.x; stick.oy = q.y; stick.x = 0; stick.y = 0; stick.id = e.pointerId; showStick(); }
+      if (ctl.move === 'stick' && g.isTouch && e.clientX < view.cw * 0.55) { stick.on = true; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = 0; stick.y = 0; stick.id = e.pointerId; showStick(); }
       try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer has none to capture */ }
     });
     canvas.addEventListener('pointermove', function (e) {
       var p = toWorld(e.clientX, e.clientY), ptr = input.pointer; ptr.dx += p.x - ptr.x; ptr.dy += p.y - ptr.y; ptr.x = p.x; ptr.y = p.y;
-      if (stick.on && e.pointerId === stick.id) { var q = toLocal(e.clientX, e.clientY), dx = q.x - stick.ox, dy = q.y - stick.oy, r = 56, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / r);
+      if (stick.on && e.pointerId === stick.id) { var dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, r = 56, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / r);
         stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }
     });
     function pointerUp(e) {
@@ -831,7 +816,7 @@
       try { g.state = {}; def.init(g); } finally { S.recover(false); }
     }
     function begin() {
-      inPlay = true; lock = null; noticed = false; turnedShown = false; fit(); applyView(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
+      lock = null; noticed = false; turnedShown = false; fit(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
@@ -982,7 +967,7 @@
     }
     var last = performance.now(), acc = 0, frozen = false;
     function frame(now) {
-      if (view.rot) { if (window.innerWidth !== view.vw || window.innerHeight !== view.vh) { fit(); applyView(); } } else if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
+      if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
       acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
       if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
       while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
