@@ -1032,9 +1032,12 @@ class ConversationSupervisor:
                    f'Did you not ask for this? Write "build without it" here, or "without {first}", or press "I did not ask for this" on the plan screen.')
             if 'scheduled_http' in keys:        # the words of the request that ordered it, so the customer can find them
                 from ..product_architect import scheduled_words
-                said = scheduled_words(d.customer_text(row.brief))
-                if said:
-                    nxt = (f'זה נכנס לתוכנית בגלל המילים "{said}" בבקשה שלכם. ' if he else f'It is in the plan because your request says "{said}". ') + nxt
+                said = scheduled_words(d.customer_text(row.brief))[:3]
+                if said:        # the item is named, so that with several blockers the words are not blamed for the others (N1)
+                    item, quoted = R.display_name('scheduled_http', lang), ', '.join(f'"{w}"' for w in said)
+                    one = len(said) == 1 and ' ' not in said[0]
+                    nxt = (f'{item} נכנסו לתוכנית בגלל {"המילה" if one else "המילים"} {quoted} בבקשה שלכם. ' if he else
+                           f'{item[:1].upper() + item[1:]} are in the plan because your request says {quoted}. ') + nxt
         return [(f'בלי {names} אי אפשר לבנות את הבקשה הזאת, וזה חלק שעוד לא קיים אצלנו. {nxt}') if he else
                 (f'This request cannot be built without {names}, and that part does not exist in our system yet. {nxt}')]
 
@@ -3393,7 +3396,9 @@ class ConversationSupervisor:
         plan_keys = [c['key'] for c in rows] + infra
         own = [c['key'] for c in rows if not (c.get('dependency') or str(c.get('purpose') or '').startswith(CD.DEPENDENCY_PURPOSE))] + infra
         have = CD.dismissed_keys(row.brief)
-        reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own)
+        from ..product_architect import scheduled_words
+        reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own,
+                          causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))})
         if reading is None or (open_items and not reading.keys):
             return None
         if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised

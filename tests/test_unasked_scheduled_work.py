@@ -21,10 +21,12 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from omni_prod import capability_dismissal as CD
+from omni_prod.conversation import chat_removal as CR
 from omni_prod import discovery as d
 from omni_prod import investor_app
 from omni_prod.conversation.store import MemoryConversationStore
 from omni_prod.infrastructure_registry import INFRASTRUCTURE_KINDS
+from omni_prod.intent_terms import has_hebrew_word
 from omni_prod.pricing import _FOUNDER_DEFAULT
 from omni_prod.product_architect import ProductArchitect, scheduled_words
 from tests.capability_dismissal_harness import CHAT_ANSWERS, GAME_ANSWERS, Harness, WEB_HE, blocker_codes, capability_keys
@@ -37,6 +39,8 @@ TIMING = (
     'משחק קצב: לוחצים בתזמון מושלם עם המוזיקה',
     'A fighting game with precise hit timing and combos by timing',
     'A rhythm game: press the button with perfect timing',
+    'משחק ריקוד: כל צעד דורש תזמון מושלם',
+    'משחק קרב עם תזמון אוטומטי של מכות לשחקן מתחיל',
 )
 # real requests for scheduled work: every one still gets it
 ASKED = (
@@ -50,6 +54,21 @@ ASKED = (
     'A habit tracker with a daily reminder',
     'A dashboard with a weekly digest for the team',
 )
+# review of #946, S1: the first fix took the bare words out, and each of these (scheduled work on main) was dropped without a word
+ASKED_BY_THE_BARE_WORD = (
+    'אוטומציה מתוזמנת', 'אוטומציה שרצה בתזמון קבוע', 'סוכן עם תזמון: רץ כל יום', 'סנכרון מתוזמן', 'גיבוי מתוזמן', 'תזמון גיבויים',
+    'התראות מתוזמנות', 'הודעות וואטסאפ מתוזמנות', 'הודעות שמתוזמנות מראש', 'תזמון של הודעות', 'תזמון הודעת וואטסאפ',
+    'תזמון שליחת מיילים', 'ניוזלטר מתוזמן', 'תזמון דוח חודשי', 'תזמון קמפיינים', 'תזמון סטורי', 'תזמון מראש של פוסטים',
+    'המשימות המתוזמנות', 'ההודעות המתוזמנות',
+)
+INVENTORY = 'אפליקציה לניהול מלאי: רשימת מוצרים, התראות מתוזמנות על חוסרים וגיבוי מתוזמן כל לילה.'
+SOCIAL = 'אפליקציה לניהול רשתות: תזמון מראש של פוסטים לכל שבוע.'
+TWO_CAUSES = 'אפליקציה לניהול עובדים: רשימת עובדים, דוח שבועי למנהל ותזכורות לעובדים.'
+ONE_PHRASE = 'אפליקציה לניהול מכירות: רשימת עסקאות ודוח שבועי למנהל.'
+# the owner's second brief (2026-12-24, 11:06): "שילובי" (combos) holds the letters of "לובי"
+COMBOS = ('משתמש בהגנה חזקה, מכות כבדות ושילובי התקפות מורכבים.', 'תמוך בחסימה, שבירת הגנה ושילובי מכות.',
+          'רצף לחיצות במהלך הפעולה מאפשר שילובי מכות.', 'עיצוב בשילובי צבעים חמים.', 'שילובים של טעמים.')
+LOBBIES = ('לובי מעוצב', 'הלובי המעוצב', 'ישיבה בלובי', 'חדרים ולובי', 'לובי המתנה', 'חדר לובי', 'a designed lobby')
 # what the customer says to build WITHOUT is not a request
 REFUSED = (
     'משחק קרב לטלפון. בלי משימות מתוזמנות',
@@ -65,6 +84,11 @@ FIGHTING_GAME = 'משחק קרב לטלפון: שני לוחמים, מכות ו�
 BOTH = WEB_HE + ' טורניר מרובה משתתפים בין האורחים.'      # the lobby word AND the multiplayer words: both asked for by the request itself
 GAME = {'game.matchmaking', 'game.multiplayer'}
 PARAGRAPH = 'אי אפשר לבנות את הבקשה הזאת'
+
+
+def game_keys(text: str) -> list[str]:
+    plan = ProductArchitect().compile(text, project_id='p', contract_version=1).capability_plan
+    return sorted(r.key for r in plan.requirements if r.key.startswith('game.'))
 
 
 def kinds(text: str) -> list[str]:
@@ -87,9 +111,33 @@ class TheWords(unittest.TestCase):
             self.assertNotIn('scheduled_http', kinds(text), text)
 
     def test_the_words_that_ordered_it_are_found_and_a_refusal_has_none(self):
-        self.assertEqual(scheduled_words(REMINDER_APP), 'ותזכורת')
-        self.assertIsNone(scheduled_words(FIGHTING_GAME))
-        self.assertIsNone(scheduled_words('משחק. בלי משימות מתוזמנות'))
+        self.assertEqual(scheduled_words(REMINDER_APP), ['תזכורת'])              # without the letter attached in front of it
+        self.assertEqual(scheduled_words(TWO_CAUSES), ['דוח שבועי', 'תזכורות'])
+        self.assertEqual(scheduled_words(FIGHTING_GAME), [])
+        self.assertEqual(scheduled_words('משחק. בלי משימות מתוזמנות'), [])
+
+    def test_the_bare_word_still_orders_scheduled_work_wherever_it_is_not_the_timing_of_a_move(self):
+        for phrase in ASKED_BY_THE_BARE_WORD:
+            self.assertIn('scheduled_http', kinds(f'מערכת לניהול עסק: {phrase}.'), phrase)
+        for text in (INVENTORY, SOCIAL):
+            self.assertIn('scheduled_http', kinds(text), text)
+
+
+class TheLobby(unittest.TestCase):
+    """The owner's second brief: no multiplayer word in it, blocked by player matchmaking and multiplayer. On the real compile."""
+
+    def test_combos_are_not_a_lobby(self):
+        for sentence in COMBOS:
+            self.assertEqual(game_keys('משחק קרב לטלפון, שחקן יחיד. ' + sentence), [], sentence)
+        self.assertEqual(game_keys('משחק קרב לטלפון, שחקן יחיד. ' + ' '.join(COMBOS[:3])), [])
+        for word in ('שילובי מכות', 'שילובים', 'בשילובי', 'ושילובי', 'השילובים'):
+            self.assertFalse(has_hebrew_word(word, 'לובי'), word)
+
+    def test_a_lobby_is_still_a_lobby(self):
+        for phrase in LOBBIES:
+            self.assertEqual(game_keys(f'אתר לקהילת שחקנים: {phrase}, חדרים ודירוג.'), ['game.matchmaking', 'game.multiplayer'], phrase)
+        for word in ('לובי', 'הלובי', 'בלובי', 'ולובי', 'שבלובי', 'לובי המתנה', 'חדר לובי'):
+            self.assertTrue(has_hebrew_word(word, 'לובי'), word)
 
 
 class TheTable(unittest.TestCase):
@@ -150,13 +198,16 @@ class ScheduledWorkInTheChat(Chat):
     def test_the_blocked_answer_names_the_item_quotes_the_words_and_gives_the_sentence_that_removes_it(self):
         turn = self.blocked_start()
         self.assertIn('בלי משימות מתוזמנות ' + PARAGRAPH, turn.reply)
-        self.assertIn('בגלל המילים "ותזכורת" בבקשה שלכם', turn.reply)
+        self.assertIn('משימות מתוזמנות נכנסו לתוכנית בגלל המילה "תזכורת" בבקשה שלכם', turn.reply)
         self.assertIn('כתבו כאן "תבנה בלי", או "בלי משימות מתוזמנות"', turn.reply)
         self.assertNotIn('כתבו לי כאן מה לשנות בבקשה', turn.reply)      # the sentence that sent the owner looking for words that work
 
     def test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start(self):
         for text in ('בלי משימות מתוזמנות', 'לא צריך משימות מתוזמנות', 'אין צורך במשימות מתוזמנות', 'ללא משימות מתוזמנות', 'תבנה בלי',
-                     'תעדכן את הבקשה בלי', 'תבנה בלי ותעדכן', 'לא צריך', 'בלי תזכורות'):
+                     'תעדכן את הבקשה בלי', 'תבנה בלי ותעדכן', 'לא צריך', 'בלי תזכורות',
+                     # review of #946, S3: the button's own label, the definite forms, the other verbs, and the very word the answer quotes
+                     'לא ביקשתי את זה', 'בלי המשימות המתוזמנות', 'לא ביקשתי משימות מתוזמנות', 'אני לא צריך משימות מתוזמנות',
+                     'לא רוצה משימות מתוזמנות', 'תוריד משימות מתוזמנות', 'תסיר את המשימות המתוזמנות', 'בלי תזכורת', 'בלי התזכורת'):
             with self.subTest(text=text):
                 self.setUp()
                 self.blocked_start()
@@ -208,6 +259,45 @@ class ScheduledWorkInTheChat(Chat):
         self.say('שנו את הצבע לירוק')
         self.assertEqual(self.dismissed(), ['scheduled_http'])
         self.assertTrue(self.plan()['can_build'])
+
+    def test_a_real_request_for_scheduling_is_blocked_and_named_not_dropped(self):
+        """S1: on the first fix these two were approvable, with nothing said about the scheduling that would not exist."""
+        for text in (INVENTORY, SOCIAL):
+            with self.subTest(text=text):
+                self.setUp()
+                turn = self.start(text)
+                plan = self.plan()
+                self.assertFalse(plan['can_build'])
+                self.assertIn('scheduled_http', [i['kind'] for i in plan['infrastructure']])
+                self.assertIn('בלי משימות מתוזמנות ' + PARAGRAPH, turn.reply)
+
+    def test_the_quoted_words_remove_it_when_they_are_its_only_cause(self):
+        """S3: the answer quoted "דוח שבועי", the customer wrote "בלי דוח שבועי" and was told nothing had changed."""
+        turn = self.start(ONE_PHRASE)
+        self.assertIn('בגלל המילים "דוח שבועי" בבקשה שלכם', turn.reply)
+        turn = self.say('בלי דוח שבועי')
+        self.assertEqual(self.dismissed(), ['scheduled_http'])
+        self.assertIn('הסרתי מהתוכנית: משימות מתוזמנות', turn.reply)
+        self.assertTrue(self.plan()['can_build'])
+
+    def test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which(self):
+        """S2: "בלי תזכורות" took the weekly report the customer asked for with it, without a word."""
+        turn = self.start(TWO_CAUSES)
+        self.assertIn('בגלל המילים "דוח שבועי", "תזכורות" בבקשה שלכם', turn.reply)
+        for text, other in (('בלי תזכורות', 'דוח שבועי'), ('בלי דוח שבועי', 'תזכורות')):
+            turn = self.say(text)
+            self.assertEqual(self.dismissed(), [], text)
+            self.assertIn(f'לא הסרתי כלום: משימות מתוזמנות נמצאות בתוכנית גם בגלל "{other}" בבקשה שלכם', turn.reply)
+            self.assertIn('כתבו "בלי משימות מתוזמנות"', turn.reply)
+            self.assertFalse(self.plan()['can_build'])
+        self.say('בלי משימות מתוזמנות')                              # its own name takes all of it, as the answer said
+        self.assertEqual(self.dismissed(), ['scheduled_http'])
+        self.assertTrue(self.plan()['can_build'])
+
+    def test_a_bare_refusal_with_no_name_is_not_read_as_a_removal(self):
+        self.blocked_start()
+        for text in ('לא רוצה', 'לא ביקשתי', 'תוריד'):
+            self.assertFalse(CR.WHOLE.fullmatch(text) or CR.NOT_ASKED.fullmatch(text), text)
 
     def test_sending_out_is_not_opened_to_removal(self):
         self.start(WEB_HE + ' הרשמה לניוזלטר שבועי.')
@@ -273,6 +363,30 @@ class ThePair(Chat):
         turn = self.say('בלי מרובה משתתפים')
         self.assertEqual(set(self.dismissed()), GAME)
         self.assertNotIn(PARAGRAPH, turn.reply)
+        self.assertTrue(self.plan()['can_build'])
+
+    def test_the_way_back_the_answer_gives_brings_back_both(self):
+        """S4: "תחזיר את שידוך שחקנים" left multiplayer removed in the record while it was back in the plan and blocking."""
+        self.blocked_start()
+        turn = self.say('תבנה בלי')
+        self.assertIn('כתבו "תחזיר את שידוך שחקנים"', turn.reply)
+        turn = self.say('תחזיר את שידוך שחקנים')
+        self.assertEqual(self.dismissed(), [])
+        self.assertIn('החזרתי לתוכנית: שידוך שחקנים, משחק מרובה משתתפים', turn.reply)
+        self.assertEqual(GAME & set(capability_keys(self.plan())), GAME)
+        self.say('בלי מרובה משתתפים')                                 # and it can be taken out again
+        self.assertEqual(set(self.dismissed()), GAME)
+        self.assertTrue(self.plan()['can_build'])
+
+    def test_a_removed_key_that_is_in_the_plan_can_still_be_removed(self):
+        """S4, the state the button's way back can leave: multiplayer in the record, and in the plan because the lobby needs it."""
+        self.blocked_start()
+        row = self.h.repo.latest('prj_1')
+        self.h.repo.save(project_id='prj_1', account_id=self.account, brief=CD.with_dismissed(row.brief, ['game.multiplayer']),
+                         expected_revision=row.revision)
+        self.assertEqual(GAME & set(capability_keys(self.plan())), GAME)
+        self.say('בלי מרובה משתתפים')
+        self.assertEqual(set(self.dismissed()), GAME)
         self.assertTrue(self.plan()['can_build'])
 
     def test_a_dependency_nobody_asked_for_is_never_written_into_the_record(self):

@@ -88,16 +88,19 @@ SCHEDULE_WORDS = (
     'cron', 'recurring job*', 'background job*', 'scheduled job*', 'scheduled task*', 'daily digest', 'weekly digest',
     'reminder*', 'follow-up*', 'recurring', 'every day at', 'every morning at', 'every week on', 'nightly',
     'תזכורת', 'תזכורות', 'להזכיר', 'יזכיר', 'משימה מתוזמנת',
-    # 2026-12-24: the bare words "תזמון" / "מתוזמן" are gone. "תזמון מכות מדויק" in a fighting game ordered scheduled jobs, which
-    # blocked the build. Scheduling counts only with what is scheduled: a job, a message, a post, a report, a sending.
-    'משימות מתוזמנות', 'עבודה מתוזמנת', 'עבודות מתוזמנות', 'הודעה מתוזמנת', 'הודעות מתוזמנות',
-    'פוסט מתוזמן', 'פוסטים מתוזמנים', 'שליחה מתוזמנת', 'מייל מתוזמן', 'מיילים מתוזמנים', 'דוח מתוזמן', 'דוחות מתוזמנים',
-    'פרסום מתוזמן', 'תזמון משימות', 'תזמון המשימות', 'תזמון הודעות', 'תזמון ההודעות', 'תזמון פוסטים', 'תזמון הפוסטים',
-    'תזמון שליחה', 'תזמון השליחה', 'תזמון מיילים', 'תזמון המיילים', 'תזמון דוחות', 'תזמון הדוחות', 'תזמון תזכורות',
-    'תזמון התזכורות', 'תזמון פרסום', 'תזמון הפרסום', 'תזמון אוטומטי',
     'שליחה אוטומטית', 'דוח יומי', 'דוח שבועי', 'סיכום יומי', 'סיכום שבועי', 'כל יום בשעה', 'כל בוקר בשעה',
     'פעם ביום לשלוח', 'פעם בשבוע לשלוח',
 )
+# 2026-12-24: "תזמון" / "מתוזמן" ask for scheduled work unless they are about the timing of a move in a game. "תזמון מכות מדויק" in a
+# fighting game ordered scheduled jobs and blocked the build; taking the bare words out (the first fix) silently dropped real requests
+# ("גיבוי מתוזמן", "התראות מתוזמנות", "תזמון קמפיינים": review of #946, S1). So they stay, and schedule_words() below leaves one out only
+# when a word of GAME_TIMING_WORDS stands within GAME_TIMING_REACH words of it.
+SCHEDULE_TIMING_WORDS = ('תזמון', 'תזמונים', 'מתוזמן', 'מתוזמנת', 'מתוזמנים', 'מתוזמנות')
+GAME_TIMING_WORDS = (
+    'מכה', 'מכות', 'בעיטה', 'בעיטות', 'אגרוף', 'אגרופים', 'קומבו', 'קומבואים', 'חסימה', 'חסימות', 'התקפה', 'התקפות',
+    'קפיצה', 'קפיצות', 'לחיצה', 'לחיצות', 'קצב', 'מושלם', 'מושלמת',
+)
+GAME_TIMING_REACH = 3
 OUTBOUND_CHANNEL_WORDS = (
     'email*', 'e-mail*', 'sms', 'webhook*', 'newsletter*', 'push notification*',
     'מייל', 'מיילים', 'אימייל', 'אימיילים', 'דוא"ל', 'דואל', 'הודעת sms', 'ניוזלטר', 'וובהוק',
@@ -134,3 +137,28 @@ PERSONAL_DATA_COLLECT = (
     r'(?:(?:טלפון|נייד|מייל|אימייל|כתובת|phone|e-?mail|address)(?:ים)?\s+(?:של|of)\s+'
     r'(?:ה?לקוחות|ה?משתמשים|ה?נרשמים|ה?מטופלים|ה?תלמידים|ה?חברים|customers|users|members|patients|students))'
 )
+
+
+def _bare(found: str, words) -> str:
+    """The matched text without the Hebrew letters attached in front of it ("ותזכורת" -> "תזכורת"), so it can be quoted back."""
+    flat = ' '.join(found.split())
+    for w in sorted((w for w in words if not w.endswith('*')), key=len, reverse=True):
+        if flat.endswith(w):
+            return w
+    return flat
+
+
+def schedule_words(text: str) -> list[str]:
+    """The words of `text` that ask for scheduled work, in the order they stand, each once and without attached prefix letters.
+    SCHEDULE_WORDS always count. A word of SCHEDULE_TIMING_WORDS counts unless it is the timing of a move in a game."""
+    text = text or ''
+    strong = [(m.start(), m.end(), _bare(m.group(0), SCHEDULE_WORDS)) for m in _compiled(SCHEDULE_WORDS).finditer(text)]
+    found = list(strong)
+    for m in _compiled(SCHEDULE_TIMING_WORDS).finditer(text):
+        if any(a <= m.start() and m.end() <= b for a, b, _ in strong):
+            continue                                    # part of a phrase already counted ("משימה מתוזמנת")
+        near = text[:m.start()].split()[-GAME_TIMING_REACH:] + text[m.end():].split()[:GAME_TIMING_REACH]
+        if has_any(' '.join(near), GAME_TIMING_WORDS):
+            continue
+        found.append((m.start(), m.end(), _bare(m.group(0), SCHEDULE_TIMING_WORDS)))
+    return list(dict.fromkeys(w for _, _, w in sorted(found)))

@@ -42,7 +42,7 @@ _MANAGED_DB_TERMS = ("postgres", "postgresql", "mysql", "mariadb", "sql server",
 # 2026-11-10: shared Hebrew-aware vocabulary (whole words + prefixes). "העלאת מחירים" (a price rise) was an upload and
 # "פתוח כל יום" (opening hours) was a scheduled job.
 from .vocabulary import (OUTBOUND_ACTION_WORDS as _OUTBOUND_ACTION_TERMS, OUTBOUND_CHANNEL_WORDS as _OUTBOUND_TERMS,  # noqa: E402
-                         SCHEDULE_WORDS as _SCHEDULE_TERMS, UPLOAD_WORDS as _UPLOAD_TERMS, has_any as _has_any)
+                         UPLOAD_WORDS as _UPLOAD_TERMS, has_any as _has_any, schedule_words as _schedule_words)
 
 # Contact details such as "email: contact@example.org" are not an outbound
 # sending service. Preserve explicitly requested email notifications, marketing,
@@ -309,7 +309,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         # when the request (or the approved brief) says there is no sign-in.
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
-        "scheduled_http": wants(_SCHEDULE_TERMS) and "scheduled_http" not in dismissed,
+        "scheduled_http": bool(_schedule_words(low)) and "scheduled_http" not in dismissed,
         "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
                      or still_sends_messages(prompt, declined) or bool({"email", "webhook"} & integration_keys)),
     }
@@ -325,12 +325,11 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
     return tuple(out)
 
 
-def scheduled_words(text: str | None) -> str | None:
-    """The customer's own words that ask for scheduled work (the first of them), read as compile() reads the request: what they said to
-    build without is not a request. None when nothing asks. The blocked message quotes them, so the customer can find them."""
+def scheduled_words(text: str | None) -> list[str]:
+    """The customer's own words that ask for scheduled work, read as compile() reads the request: what they said to build without is not
+    a request. [] when nothing asks. The blocked message quotes them, and the chat removes the item by them."""
     from .intake.contract import strip_negated
-    from .vocabulary import first
-    return first(strip_negated(text or '').casefold(), _SCHEDULE_TERMS)
+    return _schedule_words(strip_negated(text or '').casefold())
 
 
 def read_customer_exclusions(full_prompt: str) -> list[dict]:
