@@ -162,6 +162,7 @@
     "tests/test_site_crew_design.py"
    ],
    "expect_failed": [
+    "test_a_repair_stopped_by_the_ceiling_says_so_too",
     "test_a_build_resumed_after_a_crash_reads_the_layer_and_the_rounds_spent_from_its_repository",
     "test_a_design_gate_finding_is_revised_in_place_and_the_page_is_clean",
     "test_a_repair_that_changes_the_css_makes_the_reviewers_verdict_stale_in_the_evidence",
@@ -207,6 +208,8 @@
     "tests/test_site_crew_design.py"
    ],
    "expect_failed": [
+    "test_a_build_stopped_by_the_call_ceiling_says_steps_and_not_that_the_request_is_too_big",
+    "test_the_call_ceiling_is_the_same_on_both_accounts",
     "test_a_call_past_the_call_ceiling_is_refused_before_it_is_made"
    ]
   },
@@ -224,6 +227,12 @@
     "tests/test_site_crew_design.py"
    ],
    "expect_failed": [
+    "test_the_owners_build_writes_its_pages_past_four_dollars_and_stops_past_eight",
+    "test_another_account_stays_at_four_dollars",
+    "test_an_operator_list_of_founders_does_not_widen_it",
+    "test_off_puts_the_owner_back_on_four_dollars_and_an_unknown_value_raises_for_every_account",
+    "test_a_build_stopped_by_the_ceiling_tells_the_customer_it_was_the_money",
+    "test_a_repair_stopped_by_the_ceiling_says_so_too",
     "test_a_call_past_the_cost_ceiling_is_refused_before_it_is_made"
    ]
   },

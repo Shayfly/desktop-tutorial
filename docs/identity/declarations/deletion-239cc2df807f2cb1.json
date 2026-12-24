@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m495_golden_acceptance.py",
+ "deleted_sha256": "7869da9924ca42238240dbd02b60fb84231e032d598169e10398adf65eb6d08c",
+ "reason": "the multimodal vertical slice runs on a 3D city scene instead of a 3D racing game: games are 2D only since the owner's decision of 2026-12-20, a 3D scene keeps the same pipeline and every assertion",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
+}

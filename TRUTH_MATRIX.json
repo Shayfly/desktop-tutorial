@@ -12,7 +12,9 @@
    "implementation": [
     "omni_prod.autonomous_agents:ArchitectAgent",
     "omni_prod.discovery:requirements_text",
-    "omni_prod.product_architect:ProductArchitect"
+    "omni_prod.product_architect:ProductArchitect",
+    "omni_prod.skills_runtime:ACCEPTANCE_PLAN",
+    "omni_prod.skills_runtime:REQUEST_FIDELITY"
    ],
    "provider": "none (deterministic)",
    "tests": [
@@ -27,12 +29,12 @@
     {
      "part": "skill:requirement_extraction",
      "status": "IMPLEMENTED",
-     "why": "real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py"
+     "why": "real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py, omni_prod/skills_runtime.py"
     },
     {
      "part": "skill:acceptance_criteria_generation",
      "status": "IMPLEMENTED",
-     "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py"
+     "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py"
     }
    ]
   },
@@ -434,6 +436,10 @@
    "platform": [],
    "implementation": [
     "omni_prod.consistency_gate:scan",
+    "omni_prod.skill_units.a11y_alt_text.probe:probe",
+    "omni_prod.skill_units.a11y_contrast.probe:probe",
+    "omni_prod.skill_units.a11y_labels.probe:probe",
+    "omni_prod.skills_runtime:ACCESSIBILITY",
     "omni_prod.visual_qa:VisualQAExecutor"
    ],
    "provider": "none (deterministic)",
@@ -449,12 +455,12 @@
     {
      "part": "skill:label_test",
      "status": "INTEGRATION_TESTED",
-     "why": "real-server evidence is stale; code changed since: omni_prod/consistency_gate.py, omni_prod/visual_qa.py"
+     "why": "real-server evidence is stale; code changed since: omni_prod/consistency_gate.py, omni_prod/skill_units/a11y_alt_text/probe.py, omni_prod/skill_units/a11y_labels/probe.py, omni_prod/skills_runtime.py,"
     },
     {
      "part": "skill:contrast_test",
      "status": "INTEGRATION_TESTED",
-     "why": "real-server evidence is stale; code changed since: omni_prod/visual_qa.py"
+     "why": "real-server evidence is stale; code changed since: omni_prod/skill_units/a11y_contrast/probe.py, omni_prod/visual_qa.py"
     }
    ]
   },

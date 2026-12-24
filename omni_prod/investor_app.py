@@ -11,6 +11,7 @@ import io
 import uuid
 import zipfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
@@ -70,7 +71,7 @@ from .build_contract import BuildContractStatus
 from .build_contract_repository import MemoryBuildContractRepository, PostgresBuildContractRepository
 from .build_contract_repository import BuildContractNotFound
 from .idempotency import request_fingerprint, validate_key
-from .creator_plan import build_plan_preview
+from .creator_plan import PlanBusy, build_plan_preview
 from .browser_session import SessionTokenError, browser_session_readiness, cookie_settings, extract_session_token
 from .providers.managed_web_saas import managed_web_saas_readiness
 from .providers.image_provider import build_image_quote_resolver, image_provider_readiness
@@ -2124,7 +2125,15 @@ def v28_export(project_id: str, request: Request, version_id: str | None = None)
         raise HTTPException(403, str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(404, 'project/version not found') from exc
-    return Response(payload, media_type='application/zip', headers={'Content-Disposition': f'attachment; filename="{project_id}-148ai.zip"'})
+    return StreamingResponse(_zip_pieces(payload), media_type='application/zip', headers={'Content-Disposition': f'attachment; filename="{project_id}-148ai.zip"'})
+
+EXPORT_PIECE_BYTES = 256 * 1024
+
+def _zip_pieces(payload: bytes):
+    """The same bytes in pieces: Vercel refuses a response of more than 4.5 MB that is sent whole (vercel.com/docs/functions/limitations), and a game with many pictures is larger.
+    Slices, not io.BytesIO: iterating that splits a zip at every 0x0A byte."""
+    for start in range(0, len(payload), EXPORT_PIECE_BYTES):
+        yield payload[start:start + EXPORT_PIECE_BYTES]
 
 @app.get('/api/v28/projects/{project_id}/rights')
 def v28_rights(project_id: str, request: Request) -> dict:
@@ -2216,6 +2225,13 @@ def _internal_qa_funding(account_id: str):
         raise HTTPException(503, detail={'error': 'qa_entitlement_store_unavailable'}) from exc
 
 
+class V28CapabilityDismissal(BaseModel):
+    """The plan screen's "I did not ask for this" button (owner approval 2026-12-21; omni_prod/capability_dismissal.py)."""
+    brief_revision: int = Field(ge=1)
+    key: str = Field(min_length=1, max_length=80)
+    action: Literal['dismiss', 'restore'] = 'dismiss'
+
+
 class V28PlanRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=_PROMPT_MAX)
     # Directive 2026-10-09 §4-5: plan from the approved discovery brief. The
@@ -2298,8 +2314,11 @@ def v28_discovery_start(project_id: str, req: V28DiscoveryStart, request: Reques
     repo = _brief_repo()
     current = repo.latest(project_id)
     expected = req.expected_revision if req.expected_revision is not None else (current.revision if current else 0)
+    fresh = d.start(req.prompt, req.mode)
+    from .capability_dismissal import carry_over
+    carry_over(fresh, current.brief if current else None)       # the request rewritten from new words keeps what the customer removed
     try:
-        row = repo.save(project_id=project_id, account_id=account.id, brief=d.start(req.prompt, req.mode),
+        row = repo.save(project_id=project_id, account_id=account.id, brief=fresh,
                         expected_revision=expected, request_key=req.request_key)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
@@ -3468,20 +3487,29 @@ def v28_build_plan(project_id: str, build_id: str, request: Request) -> dict:
                            (build_id, key)).fetchone()
         if job is None:
             raise HTTPException(404, detail={'error': 'build_not_found'})
-        rows = conn.execute("SELECT t.evidence ->> 'plan_task', t.agent_key, t.state, t.started_at, t.finished_at "
+        rows = conn.execute("SELECT t.evidence ->> 'plan_task', t.agent_key, t.state, t.started_at, t.finished_at, t.evidence, "
+                            "t.id, t.verified_by_task, t.cost_usd "
                             "FROM agent_tasks t JOIN agent_runs r ON r.id = t.run_id WHERE r.subject_kind = 'build' "
                             "AND r.subject_id = %s AND r.outcome IS DISTINCT FROM 'superseded' ORDER BY t.created_at",
                             (build_id,)).fetchall()
     binding = job[0] if isinstance(job[0], dict) else None
     states = {r[0]: {'agent': r[1], 'state': r[2], 'started_at': r[3].isoformat() if r[3] else None,
-                     'finished_at': r[4].isoformat() if r[4] else None} for r in rows if r[0]}
+                     'finished_at': r[4].isoformat() if r[4] else None} for r in rows if r[0] and 'again_after' not in r[5]}
+    # a build its plan drove (OMNI_PLAN_DRIVEN=owner): per task what it was given and made and what verified it; else nothing
+    from .agent_os.recorder import task_report
+    proof: dict[str, list] = {}
+    if any('verification' in r[5] for r in rows):
+        for line in task_report([dict(zip(('agent_key', 'state', 'evidence', 'id', 'verified_by_task', 'cost_usd'),
+                                          (r[1], r[2], *r[5:]))) for r in rows]):
+            proof.setdefault(line['task'], []).append(line)
     tasks = []
     for t in (binding or {}).get('graph', {}).get('tasks', []):
         live = states.get(t['task_id'], {})
         tasks.append({'task_id': t['task_id'], 'task_type': t['task_type'], 'department': t['department'],
                       'agent': t['responsible_agent'], 'dependencies': t['dependencies'], 'stage': t['stage'],
                       'state': live.get('state', 'NOT_RECORDED'), 'started_at': live.get('started_at'),
-                      'finished_at': live.get('finished_at')})
+                      'finished_at': live.get('finished_at'),
+                      **({'evidence': proof[t['task_id']]} if t['task_id'] in proof else {})})
     return {'build_id': build_id, 'build_status': job[1], 'plan_id': (binding or {}).get('plan_id'),
             'bound': binding is not None, 'tasks': tasks}
 
@@ -3604,7 +3632,31 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
     except ApprovalError as exc:
         raise HTTPException(409, detail={'error': exc.code, 'message': str(exc), **exc.details}) from exc
 
+_PLAN_BUSY_TEXT = {'he': 'התוכנית מתעדכנת ברגע זה, נסו שוב בעוד רגע',
+                   'en': 'The plan is being updated right now, please try again in a moment',
+                   'ar': 'يتم تحديث الخطة الآن، حاول مرة أخرى بعد قليل'}
 _PLAN_NOT_INCLUDED = 'This build is not included in your plan. Upgrade your plan to continue.'
+
+def _mark_dismissible(preview: dict, brief, lang: str) -> None:
+    """The plan screen's "I did not ask for this" button: which rows may be removed, and what the customer already removed
+    (shown with a way back whether or not the planner still finds it, so a mistaken tap is never a trap)."""
+    from . import capability_dismissal as CD
+    from .build_readiness import display_name
+    from .capability_registry import CapabilityRegistry
+    rows = preview.get('capabilities') or []
+    CD.row_flags(CapabilityRegistry(), rows, CD.dismissed_keys(brief))
+    for r in rows:
+        r['name'] = display_name(r['key'], lang)
+        if str(r.get('purpose', '')).startswith(CD.DEPENDENCY_PURPOSE):      # the planner's English sentence is never shown to a customer
+            r['purpose'] = r['name']
+    for g in preview.get('unavailable_requirements') or []:                  # "what has no price yet": words, not the planner's English
+        if g.get('key') and not g.get('words'):
+            g['purpose'] = display_name(g['key'], lang)
+    for i in preview.get('infrastructure') or []:      # 2026-12-24: an infrastructure kind only the request's words asked for has the same button
+        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))
+        i['name'] = display_name(i['kind'], lang)
+    preview['dismissed_capabilities'] = [{'key': k, 'name': display_name(k, lang)} for k in CD.dismissed_keys(brief)]
+
 
 def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, repository, lang: str) -> tuple[dict, bool, object]:
     """79: the build-admission preview -- quote, plan allowance, infrastructure, execution-plan gate, blocked_reason.
@@ -3645,6 +3697,7 @@ def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, re
         _apply_execution_plan_gate(preview, project_id, brief_row, _founder(account_id), account_id)
         _plan_in_customer_language(preview, brief_row.brief, lang)
         preview['brief_fingerprint'] = brief_row.fingerprint   # the spec the approval button approves
+        _mark_dismissible(preview, brief_row.brief, lang)
     from .build_readiness import primary_blocker
     preview['blocked_reason'] = primary_blocker(preview, lang)
     return preview, internal_qa, qa_policy
@@ -3671,8 +3724,12 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
         prompt, brief_row = _brief_prompt(project_id, req.brief_revision)
     from .pricing import m5_build_terms
     build_credits = m5_build_terms(_v28.subscriptions.plan_for(account.id).code)[1]
-    preview, internal_qa, qa_policy = _plan_admission(account.id, project_id, prompt, brief_row, repository,
-                                                      _lang(request))
+    try:
+        preview, internal_qa, qa_policy = _plan_admission(account.id, project_id, prompt, brief_row, repository,
+                                                          _lang(request))
+    except PlanBusy as exc:
+        # 2026-12-21: two overlapping plan requests for one project -- the loser is told to retry, not given a 500
+        raise HTTPException(409, detail={'error': 'plan_busy', 'message': _PLAN_BUSY_TEXT[_lang(request)]}) from exc
     # Customer-facing cost terms only (decision 2026-10-07 #29): credits, never provider cost.
     preview['credits_required'] = build_credits
     preview['brief_revision'] = req.brief_revision
@@ -3699,6 +3756,104 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
             'balance_is_provider_reported': False,
         }
     return preview
+
+@app.post('/api/v28/projects/{project_id}/capability-dismissals')
+def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, request: Request) -> dict:
+    """"I did not ask for this" (owner approval 2026-12-21): removes one capability the planner added from the request, or
+    brings it back. The decision is the customer's and is kept in the brief (the next revision; no schema change), so every
+    later plan, edit and reload reads it; the planner stays the one place that decides what exists (it reads the dismissal
+    before its dependency closure). Returns the plan recomputed by the same code as POST .../build-contracts, so the price
+    and the blocks are the existing ones. Only a capability capability_dismissal.DECISIONS allows; anything else is refused
+    out loud. Free and deterministic: no provider, no credit."""
+    from . import capability_dismissal as CD
+    from .brief_repository import StaleBrief
+    from .capability_registry import CapabilityRegistry
+    token = _v28_bearer(request)
+    try:
+        account, _ = _v28.resolve_project_key(token=token, project_id=project_id)      # the project is the caller's, or 403
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    lang = _lang(request)
+
+    def refuse(status: int, code: str, **detail):
+        return HTTPException(status, detail={'error': code, 'message': CD.message(code, lang), **detail})
+    try:
+        CD.require_dismissible(req.key)
+    except CD.DismissalError as exc:
+        raise refuse(422 if exc.code == 'unknown_capability' else 409, exc.code, **exc.detail) from exc
+    repo = _brief_repo()
+    current = repo.latest(project_id)
+    if current is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    if current.revision != req.brief_revision:
+        raise refuse(409, 'brief_stale', revision=current.revision)
+    if not current.complete:                                # no summary yet, so no plan: the revision does not rise
+        raise refuse(409, 'brief_incomplete')
+    dismissed = CD.dismissed_keys(current.brief)
+    row = current
+
+    def keys_of(brief_row) -> list[str]:                    # the planner's answer, or a clean 409 (nothing is saved yet)
+        try:
+            return _dismissal_plan_keys(brief_row)
+        except HTTPException:
+            raise
+        except Exception:
+            logging.getLogger(__name__).warning('dismissal: the plan could not be compiled for %s', project_id, exc_info=True)
+            raise refuse(409, 'plan_refresh_failed') from None
+    if req.action == 'restore':
+        if req.key not in dismissed:
+            raise refuse(409, 'not_dismissed')
+        candidate = CD.with_dismissed(current.brief, [k for k in dismissed if k != req.key])
+        keys_of(BriefRowLike(current, candidate))           # compiled BEFORE it is saved
+    elif req.key in dismissed:
+        candidate = None                                    # already removed: the same answer again, no new revision
+    else:
+        # Is it in the plan, and would removing it take it out? (the planner, not a list of ours, answers)
+        plan_now = keys_of(current)
+        if req.key not in plan_now:
+            raise refuse(409, 'capability_not_in_plan')
+        needed_by = CD.dependents_in(CapabilityRegistry(), plan_now, req.key)
+        if needed_by:
+            raise refuse(409, 'capability_still_needed', needed_by=needed_by)
+        candidate = CD.with_dismissed(current.brief, dismissed + [req.key])
+        if req.key in keys_of(BriefRowLike(current, candidate)):
+            raise refuse(409, 'capability_still_needed', needed_by=[])
+    if candidate is not None:
+        try:
+            row = repo.save(project_id=project_id, account_id=account.id, brief=candidate, expected_revision=current.revision)
+        except StaleBrief as exc:
+            raise refuse(409, 'brief_stale') from exc
+    try:
+        view = v28_build_contract_preview(project_id, V28PlanRequest(prompt=row.brief.prompt, brief_revision=row.revision), request)
+    except HTTPException as exc:
+        busy = isinstance(exc.detail, dict) and exc.detail.get('error') == 'plan_busy'
+        if not busy:
+            raise
+        raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None    # saved, the plan is busy: the screen refreshes itself
+    except Exception:       # saved, but the plan could not be recomputed: never a bare 500, the screen refreshes itself
+        logging.getLogger(__name__).warning('dismissal: the plan could not be recomputed for %s', project_id, exc_info=True)
+        raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None
+    from .build_readiness import display_name
+    view['dismissal'] = {'action': req.action, 'key': req.key, 'name': display_name(req.key, lang)}   # what the screen says happened
+    return view
+
+
+class BriefRowLike:
+    """A brief row's prompt source for a revision that is not saved yet (the dismissal check)."""
+    def __init__(self, row, brief):
+        self.brief, self.revision, self.complete = brief, row.revision + 1, row.complete
+
+
+def _dismissal_plan_keys(row) -> list[str]:
+    """The capability keys and the infrastructure kinds the planner finds for this brief, exactly as the plan screen compiles it."""
+    from . import discovery as d
+    try:
+        prompt = d.build_prompt(row.brief)[0]
+    except ValueError as exc:
+        raise HTTPException(409, detail={'error': 'request_too_long', 'message': str(exc)}) from exc
+    contract = ProductArchitect().compile(prompt, project_id='dismissal-check', contract_version=1)
+    return [r.key for r in contract.capability_plan.requirements] + [r.kind for r in contract.infrastructure]
+
 
 @app.post('/api/v28/projects/{project_id}/builds')
 def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> dict:
@@ -4023,6 +4178,7 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
     if not _v28_pool:
         raise HTTPException(503, "Durable build status requires OMNI_CREATOR_PERSISTENCE=postgres")
 
+    from .build_checkpoint import continue_from
     jobs = PostgresBuildRepository(_v28_pool)
     try:
         # Enforces isolation: internal_project_id bounds the build_id lookup.
@@ -4038,6 +4194,8 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
             "artifact_key": details.artifact_key,
             "error_code": details.error_code,
             "evidence": strip_internal_economics(details.evidence),
+            # the save point the build screen's "try again" continues from, the same one as the chat's button (None: nothing to continue)
+            "resume_from_build_id": continue_from(details.evidence, build_id=build_id, status=details.status, error_code=details.error_code),
             # warehouse 124: the screenshots a customer took of this build, both images and the five lines of each round
             "screenshots": _build_screenshots(project_id, build_id),
             # 2026-11-15: jobs ahead of a queued build on the single worker (a count only); None once it runs
@@ -4601,6 +4759,50 @@ def _hero_parts(project_id: str, request: Request):
     return account, store
 
 
+_HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',
+                          'en': 'The step that translates the description did not succeed. You were not charged. You can try again, and if it keeps happening we will look into it.',
+                          'ar': 'لم تنجح خطوة ترجمة الوصف. لم يتم خصم أي مبلغ. يمكنكم المحاولة مرة أخرى، وإذا تكرر ذلك سنفحص الأمر.'}
+
+
+def _hero_look(project_id: str, description: str) -> tuple:
+    """(look, note) of the hero preview: read from the whole request of the conversation, like the build's pictures (worker_tasks), so the hero and the rest are one set.
+    The card sends only the message the photo came with. A request that cannot be read is logged and said, and that message is read alone."""
+    from . import game_look, game_look_choice
+    try:
+        row = _brief_repo().latest(project_id)
+    except Exception as exc:  # noqa: BLE001 -- said below, never silent
+        logging.getLogger(__name__).error('HERO_LOOK_BRIEF_UNREAD project=%s: %s', project_id, type(exc).__name__)
+        asked = game_look.read(description)
+        return asked.look, '; '.join(n for n in (asked.note, 'the look was read from this message only: the saved request could not be read') if n)
+    chosen = game_look_choice.held(row.brief) if row is not None else None
+    if chosen is not None:                             # the look shown in the summary: the hero and the build's pictures read the same one
+        return game_look_choice.VALUES[chosen], None
+    asked = game_look.asked(description + '\n' + (row.brief.prompt or '') if row is not None else description)       # the later changes are at the end of the request: they win
+    return asked.look, asked.note
+
+
+def _hero_last_line(project_id: str, description: str) -> str | None:
+    """The line that closes the hero's prompt (game_look_choice.last_line). An unreadable request is said by _hero_look; with none there is no approved look."""
+    from . import game_look_choice as GLC
+    try:
+        row = _brief_repo().latest(project_id)
+    except Exception as exc:  # noqa: BLE001 -- the same read as _hero_look's, which puts it in the note the owner sees
+        logging.getLogger(__name__).error('HERO_LAST_LINE_BRIEF_UNREAD project=%s: %s', project_id, type(exc).__name__)
+        return None
+    return GLC.last_line(GLC.held(row.brief), description + '\n' + (row.brief.prompt or '')) if row is not None else None
+
+
+def _hero_translator(rule: str, max_tokens: int):
+    """The hero preview's translation: on the worker when this host routes model calls there (OMNI_INTAKE_VIA_WORKER), since this host has no
+    model catalog (hero_translation); else in this process."""
+    redis_url = os.getenv('OMNI_REDIS_URL', '').strip()
+    if os.getenv('OMNI_INTAKE_VIA_WORKER') == '1' and redis_url:      # the worker's own OMNI_INTAKE_MODEL switch is checked there
+        from .hero_translation import worker_translator
+        return worker_translator(redis_url, rule, max_tokens=max_tokens)
+    from .image_prompt import gateway_translator
+    return gateway_translator(_routed_gateway(), rule, max_tokens=max_tokens)
+
+
 @app.post('/api/v28/projects/{project_id}/game-hero-preview')
 def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
     """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
@@ -4608,7 +4810,7 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     import hashlib as _hashlib
     from . import game_hero_preview as HP
     from . import game_studio_art as GA
-    from .image_prompt import ImagePromptError, gateway_translator
+    from .image_prompt import ImagePromptError
     from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
     account, store = _hero_parts(project_id, request)
     repo = _attachments()
@@ -4623,11 +4825,18 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=store)
     if provider is None:
         raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
+    look, look_note = _hero_look(project_id, req.description)
+    from . import game_look_choice as GLC
+    wins = _hero_last_line(project_id, req.description)
     try:
-        out = HP.preview(provider, store=store, translate=gateway_translator(_routed_gateway()), account_id=account.id, project_id=project_id,
-                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
+        out = HP.preview(GLC.closing(provider, wins), store=store, translate=_hero_translator(GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS), account_id=account.id, project_id=project_id,
+                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
+                         look=look, look_note=look_note)
     except (GA.ArtError, ImagePromptError) as exc:
-        raise HTTPException(422, detail={'error': 'hero_preview_failed', 'message': str(exc)[:400]}) from exc
+        detail = {'error': 'hero_preview_failed', 'message': str(exc)[:400]}
+        if getattr(exc, 'translation_failed', False):      # the model call failed (its cause is logged once, at the translation point): the owner gets a sentence
+            detail['messages'] = _HERO_TRANSLATION_SAID
+        raise HTTPException(422, detail=detail) from exc
     except Exception as exc:  # noqa: BLE001 -- an unexpected failure is said plainly (502), not left as an unhandled 500
         raise _hero_unavailable(exc, 'preview', may_have_charged=True) from exc
     return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}

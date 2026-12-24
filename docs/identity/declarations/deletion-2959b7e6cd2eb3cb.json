@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m4_acceptance.py",
+ "deleted_sha256": "867328c26094ec7936fb5cbece4f1a8131d089aa3d48850bb4a51777c5c6c881",
+ "reason": "the one line that built the command of the nested regression run now continues on a second line that adds --costs scripts/ci_shard_costs.json (the modules start longest first); the module list, the workers and the 570 s deadline are unchanged",
+ "pr": "870",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration at head a3a360da (2026-12-21); the declared line and its digest are unchanged at 7759ed0d, which the coordinator checked."
+}

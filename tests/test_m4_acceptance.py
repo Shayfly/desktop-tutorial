@@ -669,6 +669,37 @@ _W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its mo
 _W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
 
 
+_W_COSTS = 'scripts/ci_shard_costs.json'   # measured seconds per test file: only the START ORDER of the modules depends on it
+
+
+def _w_record_module_seconds(stderr: str, planned: int) -> None:
+    """Writes what the nested run reported as one evidence notice (a passing test's output is captured by pytest and never
+    reaches the job log; the notice file is printed by a workflow step). Until now only a failure showed them, and the
+    MODULE_ORDER line of the runner (its first line) was cut off by the failure message. The line starts with `acceptance-W`
+    because GitHub stores the notice as `##[notice]text` without its title. With one worker unittest's progress dots precede
+    a line on the same row, so the lines are found, not matched from their start. No line at all is written as 0 modules,
+    never silently skipped (CLAUDE.md section 3). At most 10 notices become check-run annotations: where this one lands in
+    the file is the order the tests ran in, which is not controlled here."""
+    done = []
+    order = ''
+    for line in stderr.splitlines():
+        if 'MODULE_ORDER ' in line:
+            order = line.split('MODULE_ORDER ', 1)[1].strip().replace(', ', ' | ')
+        if 'MODULE_SECONDS ' in line:
+            parts = line.split('MODULE_SECONDS ', 1)[1].split()
+            if len(parts) == 2:
+                try:
+                    done.append((parts[0], float(parts[1])))
+                except ValueError:
+                    pass
+    from tests.evidence_notice import notice
+    slowest = sorted(done, key=lambda kv: (-kv[1], kv[0]))[:8]
+    notice('acceptance W module seconds',
+           f'acceptance-W {len(done)} of {planned} modules reported; sum {sum(s for _, s in done):.0f} s; '
+           f'order {order or "not reported"}; slowest ' + (' | '.join(f'{n} {s:.0f}s' for n, s in slowest) or 'none'))
+    # the notice writer drops ':' and ','
+
+
 class AcceptanceW(unittest.TestCase):
     def test_W_every_non_fastapi_test_module_passes(self):
         """Runs the real, full non-fastapi suite as a subprocess (guarded
@@ -709,9 +740,11 @@ class AcceptanceW(unittest.TestCase):
         # Playwright "Event loop is closed" error and a legal-page parity failure that a single process does not meet),
         # so the split is NOT made here (warehouse 166, "what is not done").
         proc = subprocess.run(
-            [sys.executable, 'scripts/timed_unittest.py', '--workers', str(_W_WORKERS), '--deadline', str(_W_DEADLINE), *_NON_FASTAPI_TEST_MODULES],
+            [sys.executable, 'scripts/timed_unittest.py', '--workers', str(_W_WORKERS), '--deadline', str(_W_DEADLINE),
+             '--costs', _W_COSTS, *_NON_FASTAPI_TEST_MODULES],
             cwd=repo_root, env=env, capture_output=True, text=True, timeout=600,
         )
+        _w_record_module_seconds(proc.stderr, len(_NON_FASTAPI_TEST_MODULES))     # on success too, not only when it fails
         if proc.returncode == 124:
             named = [l for l in proc.stderr.splitlines() if 'DEADLINE_EXCEEDED' in l or l.startswith('SLOWEST_FINISHED')]
             self.fail('the regression suite passed its ' + str(_W_DEADLINE) + ' s deadline; the module it was running is named:\n'

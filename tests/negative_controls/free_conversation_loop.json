@@ -198,7 +198,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "    out = []\n    if strong_cues(text) or _GAME_ONLINE.search(kept):\n",
+     "old": "    out = []\n    if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):\n",
      "new": "    out = []\n    if False:\n"
     }
    ],
@@ -215,7 +215,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "    out = []\n    if strong_cues(text) or _GAME_ONLINE.search(kept):\n",
+     "old": "    out = []\n    if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):\n",
      "new": "    out = []\n    if True:\n"
     }
    ],
@@ -402,8 +402,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if strong_cues(text) or _GAME_ONLINE.search(kept):",
-     "new": "if strong_cues(text) or False:"
+     "old": "if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):",
+     "new": "if strong_cues(_beyond_best_score(text)) or False:"
     }
    ],
    "targets": [

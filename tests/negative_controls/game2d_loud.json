@@ -12,8 +12,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art\n            raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')\n        source = ProviderImageSource(provider, build_id=build_id)\n",
-     "new": "        source = ProviderImageSource(provider, build_id=build_id) if provider is not None else None  # NEGATIVE CONTROL\n"
+     "old": "        if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art\n            raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')\n        source = ProviderImageSource(provider, build_id=pictures, reuse_stored=pictures != build_id)\n",
+     "new": "        source = ProviderImageSource(provider, build_id=pictures, reuse_stored=pictures != build_id) if provider is not None else None  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [

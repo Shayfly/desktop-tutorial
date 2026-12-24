@@ -1,0 +1,770 @@
+{
+ "pr": "payment-exclusion-loop",
+ "sha256": [
+  "omni_prod/semantic_capabilities.py",
+  "omni_prod/intake/contract.py",
+  "omni_prod/conversation/supervisor.py",
+  "omni_prod/product_architect.py",
+  "omni_prod/conversation/chat_removal.py",
+  "tests/test_capability_dismissal_chat.py",
+  "tests/test_payment_exclusion_loop.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The guard again reads 'do not build payment on the site' as a payment request",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "if not _PROCESSOR.search(asked) and all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
+     "new": "if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
+    "test_do_not_build_any_payment_is_an_exclusion",
+    "test_no_need_for_payment_is_an_exclusion",
+    "test_payment_at_the_studio_is_not_a_payment_integration",
+    "test_the_approved_contract_reads_the_customers_words_not_our_note",
+    "test_the_other_ways_people_say_no_payment_end_the_loop",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back",
+    "test_two_refusals_in_one_clause_are_two_refusals"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "The guard no longer protects a real request for online payment",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "if not _PROCESSOR.search(asked) and all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
+     "new": "if True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
+    "test_a_denied_opt_out_is_a_payment_request",
+    "test_a_positive_request_after_a_negative_clause_still_counts",
+    "test_a_real_online_payment_request_cannot_be_silently_removed",
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment",
+    "test_double_negation_keeps_the_payment_request",
+    "test_not_only_payment_is_still_an_explicit_request",
+    "test_refusing_to_give_up_payment_keeps_the_request",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "A sentence that names the payment and does not plainly refuse it ('impossible without payment') passes as a refusal when another clause refuses it",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "        elif named.search(clause):\n            return False\n",
+     "new": "        elif named.search(clause):\n            continue  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
+    "test_a_positive_request_after_a_negative_clause_still_counts",
+    "test_a_second_wish_beside_the_refusal_drops_nothing"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "A clause that denies something counts as a harmless description: 'no way there is no payment' drops a wanted payment",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "and not found and not _DENIES.search(clause))",
+     "new": "and not found)"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "The sentence after the refusal is not read: 'no payment. Only in the cart.' drops the payment",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": " and not _TAKES_BACK.match(rest)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "A named payment processor no longer means that a payment is wanted",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "if not _PROCESSOR.search(asked) and all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
+     "new": "if all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "The check that blocks the build does not read the customer's own 'build without it' (the loop itself)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "    left_out = set(d.customer_exclusions(brief)) | set(dismissed_keys(brief))",
+     "new": "    left_out = set(dismissed_keys(brief))"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
+    "test_a_message_the_product_sends_is_asked_about",
+    "test_a_plain_no_to_the_map_still_ends_the_question",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_every_plain_answer_ends_the_question_for_good",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted",
+    "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_thanks_and_later_may_stand_beside_a_refusal",
+    "test_the_button_ends_it_too"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "What the customer removed on the plan screen is asked about again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "    left_out = set(d.customer_exclusions(brief)) | set(dismissed_keys(brief))",
+     "new": "    left_out = set(d.customer_exclusions(brief))"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_what_the_plan_screen_removed_is_not_asked_about_again"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "The answer to 'build without it?' is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if k not in _BLOCKED_CAP.values()] + clear))",
+     "new": "if k not in _BLOCKED_CAP.values()]))"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
+    "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_message_the_product_sends_is_asked_about",
+    "test_a_named_refusal_leaves_out_only_what_it_names",
+    "test_a_newsletter_goes_with_the_mail",
+    "test_a_plain_no_to_the_map_still_ends_the_question",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once",
+    "test_every_plain_answer_ends_the_question_for_good",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted",
+    "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay",
+    "test_thanks_and_later_may_stand_beside_a_refusal",
+    "test_what_follows_build_without_it_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "The older, looser reader still decides about a payment, a map, mail and messages",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "[k for k in items if k not in _BLOCKED_CAP.values()] + clear",
+     "new": "items + clear"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it",
+    "test_what_follows_build_without_it_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "What is blocked is only said, with no question and no buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        waiting = self._waiting_without(row, known) if not res.conflicts and image_q is None else []\n",
+     "new": "        waiting = []  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
+    "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_message_the_product_sends_is_asked_about",
+    "test_a_named_refusal_leaves_out_only_what_it_names",
+    "test_a_newsletter_goes_with_the_mail",
+    "test_a_plain_no_to_the_map_still_ends_the_question",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_a_yes_counts_only_right_after_the_sentence_that_asked",
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once",
+    "test_every_plain_answer_ends_the_question_for_good",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted",
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay",
+    "test_thanks_and_later_may_stand_beside_a_refusal",
+    "test_the_button_ends_it_too",
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it",
+    "test_what_follows_build_without_it_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "A question asked twice loses its buttons and sends the customer to another tab",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if q.id == 'unavailable':\n            return ",
+     "new": "        if False:  # NEGATIVE CONTROL\n            return "
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_is_asked_again_with_the_buttons_however_often"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "A customer who changes their mind cannot bring the payment back",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if back:           #",
+     "new": "            if False:          #"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_change_of_mind_brings_the_payment_back"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "A yes counts although something else was asked too",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "(alone and (_YES_WITHOUT",
+     "new": "(True and (_YES_WITHOUT"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_yes_counts_only_right_after_the_sentence_that_asked"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "The approved contract reads our own note about the refusal as the customer's request",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "semantic_decisions, intent)     # the customer's words",
+     "new": "semantic_decisions, clean)     # the customer's words"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_approved_contract_reads_the_customers_words_not_our_note"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "'Build without it' leaves out only what the question named; the rest blocks again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if row and (not answers or items) and message and not attachments:",
+     "new": "        if row and not answers and message and not attachments:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "Mail the customer gave up comes back as a sending service that must stay",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "            text = _DECLINED_CHANNEL[key].sub(' ', text)",
+     "new": "            pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
+    "test_a_newsletter_goes_with_the_mail",
+    "test_giving_up_the_mail_does_not_give_up_another_way_of_sending",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "An approval is promised while something is still open",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            reading = replace(reading, still=list(dict.fromkeys(reading.still + open_items)))",
+     "new": "            pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_a_named_removal_removes_only_that_capability"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "Only a payment is protected from a doubt; \"I cannot do without the map\" leaves the map out",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "[k for k in items if k not in _BLOCKED_CAP.values()] + clear",
+     "new": "[k for k in items if k != 'integration.payment'] + clear"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_what_follows_build_without_it_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "Whatever follows \"without it\" is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if (whole and courtesies_only(whole.group('tail') or '')) or (alone",
+     "new": "    if whole or (alone"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it",
+    "test_what_follows_build_without_it_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "A WhatsApp message they also wanted disappears with the mail",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    if 'integration.email' not in declined or",
+     "new": "    if True or"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "A newsletter keeps the sending service after mail was given up",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "(?:newsletters?|ניוזלטרים|ניוזלטר|e-?mails?",
+     "new": "(?:e-?mails?"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_newsletter_goes_with_the_mail"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "The Arabic words we ask for are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "no need for|بدون|من دون|بلا)'",
+     "new": "no need for)'"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_thanks_and_later_may_stand_beside_a_refusal",
+    "test_the_arabic_words_we_ask_for_are_read"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "Paying at the studio asks for online payment again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "not (key == 'integration.payment' and _IN_PERSON.search(clause) and not _ONLINE.search(clause)) and",
+     "new": "True and"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_paying_at_the_studio_does_not_ask_for_online_payment_again"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "\"Later\" excuses \"I cannot do without the map\"",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if (whole and courtesies_only(whole.group('tail') or '')) or (alone",
+     "new": "    if (whole and (later or courtesies_only(whole.group('tail') or ''))) or (alone"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_later_does_not_excuse_what_they_cannot_do_without"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "A WhatsApp number beside the mail counts as sending messages",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "(_SENDS.search(_VISITOR_WRITES.sub(' ', s)) or not (_VISITOR_WRITES.search(s) or _A_CONTACT.search(s)))",
+     "new": "True"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "\"We will add the map later\" beside the refusal is asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "        elif reply and courtesies_only(clause):",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_thanks_and_later_may_stand_beside_a_refusal"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "\"Without paypal\" is read as refusing every payment",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "(?!(?:stripe|paypal)\\b)(?:' + REFUSED_WORDS[key]",
+     "new": "(?:' + REFUSED_WORDS[key]"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_brand_alone_refuses_no_payment_in_the_first_message",
+    "test_a_second_wish_beside_the_refusal_drops_nothing"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "Any noun after \"no\" counts as another refusal: \"without payment, no business\" leaves the payment out",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "_THING + _SPARE + _WHERE",
+     "new": "_THING + r'[^\\s,.!?;:]+' + _WHERE"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "A sentence with a contact word is a contact even when it sends to the customer: \"send a confirmation via WhatsApp\"",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "(_SENDS.search(_VISITOR_WRITES.sub(' ', s)) or not (_VISITOR_WRITES.search(s) or _A_CONTACT.search(s)))",
+     "new": "not (_VISITOR_WRITES.search(s) or _A_CONTACT.search(s))"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "The sentence after the refusal is not read: \"No checkout. Customers pay by card\"",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "    if any(_PAYS.search(s) and",
+     "new": "    if any(False and"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "Any word of a place in the next sentence is read as paying in person: \"customers pay directly in the form\"",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "_PAYS_THERE.fullmatch(s)",
+     "new": "re.search(r'במקום|בחנות|במזומן|ישירות|directly', s)"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "\"No payments, no users\" leaves the payment out: the price of the refusal is read as a second refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "(not found and _SHOP_OR_USERS.fullmatch(clause))",
+     "new": "re.fullmatch(_SUBJECT + _REFUSE + _THING + r'(?:users?)' + _WHERE, clause, re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "\"Through WhatsApp\" makes any sentence a contact: the leads that should reach the owner are lost",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "[ובה]{0,2}(?:שיתוף|שתפו",
+     "new": "[ובה]{0,2}(?:דרך|שיתוף|שתפו"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "\"No payment on the site, they pay at the studio\" is no refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "elif found and key == 'integration.payment' and _PAYS_THERE.fullmatch(clause):",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "Any word of a place beside the refusal is read as paying in person: \"add card payment instead (במקום)\"",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "_PAYS_THERE.fullmatch(clause)",
+     "new": "re.search(r'במקום|בחנות|במזומן|ישירות|directly', clause)"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "Buying online after \"no checkout\" is not read as paying",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "סליקה|קונה|קונים|לקנות|",
+     "new": "סליקה|קונים|לקנות|"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_price_of_the_refusal_or_the_next_sentence_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "A sentence that starts with a booking is a contact: \"booking confirmed by SMS\" is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "|^\\s*(?:הזמנה|הזמנות|",
+     "new": "|^\\s*(?:הזמנה|הזמנת)|^\\s*(?:הזמנה|הזמנות|"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_message_the_product_sends_is_asked_about"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "'No emails' crashes the turn: an infrastructure need is looked up as a capability",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "return [k for k in plan_keys if k != key and registry.contains(k) and key in registry.get(k).dependency_keys]",
+     "new": "return [k for k in plan_keys if k != key and key in registry.get(k).dependency_keys]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
+    "test_a_named_refusal_leaves_out_only_what_it_names",
+    "test_a_newsletter_goes_with_the_mail",
+    "test_a_plain_no_to_the_map_still_ends_the_question",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once",
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay",
+    "test_thanks_and_later_may_stand_beside_a_refusal",
+    "test_what_follows_build_without_it_can_take_it_back",
+    "test_a_message_the_product_sends_is_asked_about",
+    "test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted"
+   ]
+  }
+ ]
+}

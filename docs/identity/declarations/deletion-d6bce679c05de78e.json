@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/SYSTEM_MAP.md",
+ "deleted_sha256": "5ab53c5e59acf53f26f84c6c33d82ec6b2041589bd50c436704e3a59d0e6cd51",
+ "reason": "regenerated: the V10 wording says the owner's order was relayed by the coordinator (review of #835); the skill_effect rule names the no-code case",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 728fa4e5 (2026-12-23)."
+}

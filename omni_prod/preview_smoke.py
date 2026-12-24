@@ -94,7 +94,9 @@ if verdict == "OK":
     # product's server must serve each one at /assets/<name>: 200, the image's Content-Type, the same bytes.
     import hashlib
     kinds = {".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
-    names = sorted(os.listdir("assets"))[:50] if os.path.isdir("assets") else []
+    # Every file, never the first 50 (the owner's game of 2026-12-23 carried more: its fourth background was said to be missing,
+    # which no repair can answer). The snapshot policy bounds how many files a product may have.
+    names = sorted(os.listdir("assets")) if os.path.isdir("assets") else []
     for name in names:
         want = kinds.get(os.path.splitext(name)[1].lower())
         if not want or not os.path.isfile(os.path.join("assets", name)):

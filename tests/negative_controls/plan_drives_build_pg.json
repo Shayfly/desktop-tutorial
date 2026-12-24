@@ -1,0 +1,1888 @@
+{
+ "pr": "plan-runs-build-1",
+ "sha256": [
+  "tests/test_plan_drives_build_pg.py",
+  "omni_prod/agent_os/recorder.py",
+  "omni_prod/planning/contracts.py",
+  "omni_prod/agent_os/runtime.py",
+  "omni_prod/release_policy.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the flag drives every account's build again, not the owner's only",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "    return owner_account(account_id)\n\n\n# ---- web",
+     "new": "    return True\n\n\n# ---- web"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheFlag::test_off_owner_and_nothing_else",
+    "tests/test_plan_drives_build_pg.py::OffIsMain::test_off_unset_and_another_account_leave_the_build_as_it_was"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_off_owner_and_nothing_else",
+    "test_off_unset_and_another_account_leave_the_build_as_it_was"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an unknown value of the flag is silently off",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "    if mode not in ('off', 'owner'):\n        raise ValueError(f\"OMNI_PLAN_DRIVEN",
+     "new": "    if mode not in ('off', 'owner'):\n        return False\n        raise ValueError(f\"OMNI_PLAN_DRIVEN"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_bad_value_is_an_error_on_a_route_the_plan_does_not_drive_too",
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_bad_value_of_the_flag_ends_the_build_by_name",
+    "tests/test_plan_drives_build_pg.py::TheFlag::test_off_owner_and_nothing_else"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_is_an_error_on_a_route_the_plan_does_not_drive_too",
+    "test_a_bad_value_of_the_flag_ends_the_build_by_name",
+    "test_off_owner_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a plan that cannot run is not refused before the build pays",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if problems:\n            self._violation('the plan cannot run: '",
+     "new": "        if False:\n            self._violation('the plan cannot run: '"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the plan is checked after the pictures are paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if plan_drives:\n            # OMNI_PLAN",
+     "new": "        if capability_stage is not None and plan_drives:\n            capability_stage.prepare()\n        if plan_drives:\n            # OMNI_PLAN"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a plan that is not the approved one drives the build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if graph.fingerprint() != self.graph_fingerprint:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a plan that could not be read becomes a build without a plan",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return {'plan_binding': None, 'enforce': True,\n                'plan_error': f'the approved plan could not be read",
+     "new": "        return {'plan_binding': None, 'enforce': True,\n                'not_driven': f'the approved plan could not be read"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_run_fails_by_name_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the spec task succeeds without its check",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            problems = spec_problems(spec, self.acceptance_criteria)",
+     "new": "            problems = []"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_spec_that_loses_an_approved_criterion_stops_before_code_is_paid_for"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_spec_that_loses_an_approved_criterion_stops_before_code_is_paid_for"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the code task succeeds without its check",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        ok = not self.code_failures\n",
+     "new": "        self.code_failures = ()\n        ok = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_code_that_fails_its_own_check_goes_back_before_any_verification_run"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_code_that_fails_its_own_check_goes_back_before_any_verification_run"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the engine's own mend of new code is a violation again (main before this change)",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if code == 'RUNNING':\n                # the engine's preflight",
+     "new": "            if False:\n                # the engine's preflight"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_the_preflight_repair_of_new_code_is_part_of_the_code_task"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_preflight_repair_of_new_code_is_part_of_the_code_task"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a failed check is not handed to anyone",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                self.task_hook.on_return(rounds, report.failures)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_code_that_fails_its_own_check_goes_back_before_any_verification_run",
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_tasks_run_in_order_each_done_by_its_own_check_and_failures_go_back_as_patches"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_code_that_fails_its_own_check_goes_back_before_any_verification_run",
+    "test_tasks_run_in_order_each_done_by_its_own_check_and_failures_go_back_as_patches"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "paid code is not checkpointed: a restart writes it again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                self._checkpoint('code', {'spec': spec, 'repository': repo})\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_code_that_was_paid_for_is_verified_and_never_written_again",
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_the_draft_is_kept_before_the_work_and_the_result_after_it"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_code_that_was_paid_for_is_verified_and_never_written_again",
+    "test_the_draft_is_kept_before_the_work_and_the_result_after_it"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the plan's hook is on every build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        every model call to the plan task that made it.\"\"\"\n        if not self.enforce:\n            return\n",
+     "new": "        every model call to the plan task that made it.\"\"\"\n        getattr(engine, 'core', engine).task_hook = self\n        if not self.enforce:\n            return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_build_begun_with_the_flag_off_is_finished_the_way_it_began",
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_route_the_plan_does_not_drive_is_built_as_before_and_says_so",
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_nothing_more_is_kept_when_no_plan_drives",
+    "tests/test_plan_drives_build_pg.py::OffIsMain::test_off_unset_and_another_account_leave_the_build_as_it_was"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_build_begun_with_the_flag_off_is_finished_the_way_it_began",
+    "test_a_route_the_plan_does_not_drive_is_built_as_before_and_says_so",
+    "test_nothing_more_is_kept_when_no_plan_drives",
+    "test_off_unset_and_another_account_leave_the_build_as_it_was"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a finished task names no verifier",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if self.enforce:\n            self._link_verifiers()\n",
+     "new": "        if False:\n            self._link_verifiers()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_every_finished_task_names_a_verifier_that_is_not_its_author"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_every_finished_task_names_a_verifier_that_is_not_its_author"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the design review may not return a product that passed",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if self._last_state(tid_u) == 'SUCCEEDED':\n                if self.after is None:",
+     "new": "            if False:\n                if self.after is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_refused_revision_is_not_the_version_the_evidence_is_about",
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_restart_keeps_the_cost_of_a_return_after_the_product_passed",
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_the_design_review_after_the_product_passed_may_return_it_and_both_returns_are_tasks"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_refused_revision_is_not_the_version_the_evidence_is_about",
+    "test_a_restart_keeps_the_cost_of_a_return_after_the_product_passed",
+    "test_the_design_review_after_the_product_passed_may_return_it_and_both_returns_are_tasks"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a review may look at code nobody verified",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if not (self.in_verification or passed or not self.engine_started):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_pictures_may_be_looked_at_before_the_engine_starts_and_code_nobody_verified_may_not",
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_the_writers_look_at_its_own_product_is_part_of_the_code_task"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_pictures_may_be_looked_at_before_the_engine_starts_and_code_nobody_verified_may_not",
+    "test_the_writers_look_at_its_own_product_is_part_of_the_code_task"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the plan's money figure stops the owner's build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "t.model_task and not self.owner_limits else None",
+     "new": "t.model_task else None"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_the_owners_build_passes_the_plans_money_figure_and_says_so"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_passes_the_plans_money_figure_and_says_so"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the verdict is taken from inside the chain, before the gates installed after it answer (the first version of this change)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "agent_recorder.bind(engine, gateway, guard=False)",
+     "new": "agent_recorder.bind(engine, gateway)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_restart_in_a_repair_round_keeps_the_tasks_and_their_evidence",
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_version_an_outer_gate_refuses_is_not_a_passed_verification",
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_worker_lost_while_refused_code_was_being_repaired_leaves_the_code_task_open",
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_code_that_fails_its_own_check_goes_back_before_any_verification_run",
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_code_that_was_paid_for_is_verified_and_never_written_again",
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_tasks_run_in_order_each_done_by_its_own_check_and_failures_go_back_as_patches",
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_the_draft_is_kept_before_the_work_and_the_result_after_it",
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_the_preflight_repair_of_new_code_is_part_of_the_code_task"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_restart_in_a_repair_round_keeps_the_tasks_and_their_evidence",
+    "test_a_version_an_outer_gate_refuses_is_not_a_passed_verification",
+    "test_a_worker_lost_while_refused_code_was_being_repaired_leaves_the_code_task_open",
+    "test_code_that_fails_its_own_check_goes_back_before_any_verification_run",
+    "test_code_that_was_paid_for_is_verified_and_never_written_again",
+    "test_tasks_run_in_order_each_done_by_its_own_check_and_failures_go_back_as_patches",
+    "test_the_draft_is_kept_before_the_work_and_the_result_after_it",
+    "test_the_preflight_repair_of_new_code_is_part_of_the_code_task"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a restart marks code its own check refused as done",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                if stage == 'codegen' and not code_accepted:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_worker_lost_while_refused_code_was_being_repaired_leaves_the_code_task_open"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_while_refused_code_was_being_repaired_leaves_the_code_task_open"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a bad flag value builds on a route the plan does not drive",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if self.plan_error:                 # a bad",
+     "new": "        if False:                 # a bad"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_bad_value_is_an_error_on_a_route_the_plan_does_not_drive_too"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_is_an_error_on_a_route_the_plan_does_not_drive_too"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a refused revision becomes the version the release evidence names",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        elif self.accepted_version:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_refused_revision_is_not_the_version_the_evidence_is_about"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_refused_revision_is_not_the_version_the_evidence_is_about"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a restart loses the cost of a return after the product passed",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                again[name] = again.get(name, Decimal('0')) + Decimal(str(t.get('cost_usd') or 0))",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_restart_keeps_the_cost_of_a_return_after_the_product_passed"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_restart_keeps_the_cost_of_a_return_after_the_product_passed"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a lost read of the record ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            return self.state.get(tid) if self.enforce else None",
+     "new": "            return self._violation('the record could not be read')"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_lost_read_does_not_end_the_build"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_lost_read_does_not_end_the_build"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a build begun with the flag off is refused when it continues with the flag on",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if self.enforce and spec_problems(spec, self.acceptance_criteria):\n            self.stand_down(",
+     "new": "        if self.enforce and spec_problems(spec, self.acceptance_criteria):\n            self._violation("
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_build_begun_with_the_flag_off_is_finished_the_way_it_began"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_build_begun_with_the_flag_off_is_finished_the_way_it_began"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a key in a failure message is kept in the task evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "'message': redact(str(getattr(f, 'message', '')))[:200],",
+     "new": "'message': str(getattr(f, 'message', ''))[:200],"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_key_in_a_failure_message_is_not_kept_in_the_evidence"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_key_in_a_failure_message_is_not_kept_in_the_evidence"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a paid draft is not kept before the writer goes on working",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        self._checkpoint('code', {'spec': spec, 'repository': repo, 'draft': True})",
+     "new": "        return"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_the_draft_is_kept_before_the_work_and_the_result_after_it"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_draft_is_kept_before_the_work_and_the_result_after_it"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a draft is kept on a build no plan drives",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if self.task_hook is None:\n            return False\n        repo = repository",
+     "new": "        repo = repository"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_nothing_more_is_kept_when_no_plan_drives"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_nothing_more_is_kept_when_no_plan_drives"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the writer's look at its own product ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if self.engine_started and self._last_state(code) == 'RUNNING':     # no",
+     "new": "            if False:     # no"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_the_writers_look_at_its_own_product_is_part_of_the_code_task"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_writers_look_at_its_own_product_is_part_of_the_code_task"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the plan asks for a skill no agent may use",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/architect.py",
+     "old": "'architecture_agent', ('data_model_design', 'api_contract_design'), ('T02',)",
+     "new": "'architecture_agent', ('data_model_design', 'rtl_implementation'), ('T02',)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_every_web_plan_uses_only_skills_its_agents_may_use"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_every_web_plan_uses_only_skills_its_agents_may_use"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a build continued by hand calls code its check refused done",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        return not failures(scan(resume['repository']))",
+     "new": "        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_failed_build_continued_by_hand_does_not_call_refused_code_done"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_failed_build_continued_by_hand_does_not_call_refused_code_done"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a write whose answer was lost is written twice",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "        return once is not None and int((",
+     "new": "        return False and int(("
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ALostWriteEndsNoPaidBuild::test_every_write_lost_once_is_written_once"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_every_write_lost_once_is_written_once"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "one write lost for good ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                _log.warning('PLAN_RECORD_NOT_WRITTEN %s: %s', self.subject_id, exc)\n                return False",
+     "new": "                raise"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ALostWriteEndsNoPaidBuild::test_a_write_lost_for_good_waits_and_the_record_catches_up"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_write_lost_for_good_waits_and_the_record_catches_up"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "what the record misses is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "{'unrecorded': missing} if missing else {}",
+     "new": "{}"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ALostWriteEndsNoPaidBuild::test_a_record_that_stays_away_is_named_and_the_build_is_delivered"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_record_that_stays_away_is_named_and_the_build_is_delivered"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "with the database away a task runs before the task it depends on",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            if target is not None and (target not in ALLOWED.get(state, ())",
+     "new": "            if False and (target not in ALLOWED.get(state, ())"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_what_the_database_refused_while_it_was_away_is_still_refused"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_what_the_database_refused_while_it_was_away_is_still_refused"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "the release row reads a list the build evidence never holds (main): every plan-driven build fails its release",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "if isinstance(c, dict) and c.get('passed') is True\n",
+     "new": "if False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheReleasePolicyIsEnforced::test_criteria_no_http_step_can_prove_do_not_stop_the_release_and_are_said"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_criteria_no_http_step_can_prove_do_not_stop_the_release_and_are_said"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the release row looks for the criteria on an architect that was wrapped again (main): the row silently is not there",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    arch = getattr(engine, 'approved_criteria', None)",
+     "new": "    arch = getattr(engine, 'architect', None)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheReleasePolicyIsEnforced::test_criteria_no_http_step_can_prove_do_not_stop_the_release_and_are_said"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_criteria_no_http_step_can_prove_do_not_stop_the_release_and_are_said"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the layout and the language must be proven by an HTTP step",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/contracts.py",
+     "old": "NOT_OVER_HTTP = {'N1': 'language', 'N2': 'visual_layout_desktop_mobile'}",
+     "new": "NOT_OVER_HTTP = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheReleasePolicyIsEnforced::test_criteria_no_http_step_can_prove_do_not_stop_the_release_and_are_said"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_criteria_no_http_step_can_prove_do_not_stop_the_release_and_are_said"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a layout finding is not said on the approved criterion",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "FAIL if FAIL in found else PASS if",
+     "new": "PASS if"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheReleasePolicyIsEnforced::test_a_layout_finding_is_said_on_the_criterion_it_is_about"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_layout_finding_is_said_on_the_criterion_it_is_about"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a criterion an HTTP step can prove needs none",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/contracts.py",
+     "old": "    return row is not None, row",
+     "new": "    return True, row"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheReleasePolicyIsEnforced::test_a_criterion_an_http_step_can_prove_still_needs_one"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_criterion_an_http_step_can_prove_still_needs_one"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "a continued draft skips the pre-flight",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                if resume.draft: ",
+     "new": "                if False: "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_a_draft_that_is_continued_goes_through_the_preflight_first"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_draft_that_is_continued_goes_through_the_preflight_first"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "a build a picture gate stopped does not say what the plan did",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                           **plan_evidence(agent_recorder)},     # a picture",
+     "new": "                           },     # a picture"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_picture_gate_that_stops_the_build_still_says_what_the_plan_did"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_picture_gate_that_stops_the_build_still_says_what_the_plan_did"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a bad flag value is told to the customer as a step outside the approved plan",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if isinstance(exc, PlanUnavailable): ",
+     "new": "    if False: "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_bad_value_of_the_flag_ends_the_build_by_name"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_of_the_flag_ends_the_build_by_name"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the owner's limits do not reach the build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                'owner_limits': founder_no_build_limit(account)}",
+     "new": "                'owner_limits': False}"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_the_owners_limits_reach_the_build"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_owners_limits_reach_the_build"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "the reason a build is not driven is replaced by a general one",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "not_driven or 'the build carries no approved plan'",
+     "new": "'the build carries no approved plan'"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_game_keeps_its_own_builder"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_game_keeps_its_own_builder"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "the account could not be read and the build does not say so",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "f'the account of the build could not be read: {type(exc).__name__}'",
+     "new": "None"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_an_account_that_cannot_be_read_is_not_driven_and_the_reason_is_kept"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_an_account_that_cannot_be_read_is_not_driven_and_the_reason_is_kept"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "the evidence of a failed build is about the last version, not the kept one",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            self.task_hook.on_kept(repo)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_a_failed_build_keeps_its_best_version_as_the_one_the_evidence_is_about"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_failed_build_keeps_its_best_version_as_the_one_the_evidence_is_about"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "an approved criterion may be reworded",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/contracts.py",
+     "old": "        elif texts[aid] != ",
+     "new": "        elif False and texts[aid] != "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheReleasePolicyIsEnforced::test_a_criterion_whose_words_were_changed_is_not_the_approved_one"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_criterion_whose_words_were_changed_is_not_the_approved_one"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a draft is kept without the platform's own changes to it",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            repo = self.repository_transform(repo)\n        self._checkpoint(",
+     "new": "            pass\n        self._checkpoint("
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_a_draft_is_kept_as_the_engine_would_keep_it_and_is_marked"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_draft_is_kept_as_the_engine_would_keep_it_and_is_marked"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "a code checkpoint without the sum of its version is used",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        if not snap.get('key') or not all(_HEX64.match(str(snap.get(f, ''))) for f in ('sha256', 'zip_sha256')):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_code_checkpoint_without_the_sum_of_its_version_is_not_used"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_code_checkpoint_without_the_sum_of_its_version_is_not_used"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a version the code check refused passes the chain",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                self._violation('the chain passed a version its own code check refused')",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_version_the_code_check_refused_may_not_pass_the_chain"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_version_the_code_check_refused_may_not_pass_the_chain"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "the recorder's switch takes the plan off the owner's build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": " or plan_arguments.get('enforce'):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanDrives::test_the_recorders_switch_does_not_take_the_plan_off_the_owners_build"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_recorders_switch_does_not_take_the_plan_off_the_owners_build"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "a move whose first try was still being committed is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "                if self._written(held, once):          # a transition",
+     "new": "                if False:          # a transition"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_move_whose_commit_was_slow_does_not_end_the_build"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_move_whose_commit_was_slow_does_not_end_the_build"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "a refused budget whose answer was lost is taken as written",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "                    if state == 'BLOCKED' and str(",
+     "new": "                    if False and str("
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_refused_budget_whose_answer_was_lost_is_still_refused"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_refused_budget_whose_answer_was_lost_is_still_refused"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "a handoff sent again is a second row",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "                if once:\n",
+     "new": "                if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "a handoff whose answer was lost is reported missing",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "self._tried(self.rt.handoff, source, 'repair_agent', entry, once=True)",
+     "new": "self.rt.handoff(source, 'repair_agent', entry, once=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_handoff_whose_answer_was_lost_is_one_row_and_not_missing"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "losses in a row are not counted: every write waits for a database that is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                self.lost_in_a_row += 1",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "a database that is gone is asked without end",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "MAX_LOST_IN_A_ROW = 5 ",
+     "new": "MAX_LOST_IN_A_ROW = 500 "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a database that answered again is still counted as lost",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            self.unwritten.pop(0)\n            self.lost_in_a_row = 0",
+     "new": "            self.unwritten.pop(0)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_is_gone_is_asked_a_bounded_number_of_times"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "what was lost after the evidence was written is said nowhere",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if self.enforce and self.unrecorded():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_what_is_lost_after_the_evidence_was_written_is_said_in_the_log"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_what_is_lost_after_the_evidence_was_written_is_said_in_the_log"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "a database that fell before the build began is told as a step outside the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "PlanViolation if refused else PlanUnavailable)",
+     "new": "PlanViolation)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a violation raised again loses what it was",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            raise self.violation_kind(self.violation)",
+     "new": "            raise PlanViolation(self.violation)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_cannot_be_written_down_is_the_platforms_fault_and_one_that_is_refused_is_not"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a version that was not scanned is said to be checked again",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        self.stored_code = \"the stored version's own report, not checked again here\"",
+     "new": "        self.stored_code = 'the stored version, checked again'"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_stored_version_is_said_to_be_checked_again_only_when_it_was"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_stored_version_is_said_to_be_checked_again_only_when_it_was"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "a step that failed covers its criterion",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": " and c.get('passed') is True\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_driven_execution.py::ApprovedCriteriaTests::test_only_a_step_that_passed_covers_a_criterion"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_only_a_step_that_passed_covers_a_criterion"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "a check that did not apply proves the criterion",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "(NOT_RUN if st == NA else st, row)",
+     "new": "(PASS if st == NA else st, row)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_driven_execution.py::ApprovedCriteriaTests::test_a_check_that_did_not_apply_proves_no_criterion"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_check_that_did_not_apply_proves_no_criterion"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "a layout criterion that left the spec is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/release_policy.py",
+     "old": "        not_in_spec = [i for i in bound if ",
+     "new": "        not_in_spec = [i for i in ids if "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_driven_execution.py::ApprovedCriteriaTests::test_a_layout_criterion_that_left_the_spec_fails_the_release"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_layout_criterion_that_left_the_spec_fails_the_release"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "the new row reaches the customer as an internal name",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": " approved_criteria_outside_http:'השפה והמראה שאישרתם',",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_not_run_list.py::TheCustomerReadsTheList::test_every_check_the_report_can_name_has_customer_words"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_every_check_the_report_can_name_has_customer_words"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "two tries of one handoff at the same time are two rows",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "FROM agent_runs WHERE id = %s FOR UPDATE', (task['run_id'],))",
+     "new": "FROM agent_runs WHERE id = %s', (task['run_id'],))"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_handoff_whose_commit_was_slow_is_one_row"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_handoff_whose_commit_was_slow_is_one_row"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "a handoff locks the task before the run: a recovery and a handoff wait for each other",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/runtime.py",
+     "old": "conn.execute('SELECT 1 FROM agent_runs WHERE id = %s FOR UPDATE', (task['run_id'],))",
+     "new": "conn.execute('SELECT 1 FROM agent_tasks WHERE id = %s FOR UPDATE', (from_task,))"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_handoff_and_a_recovery_that_closes_the_run_do_not_lock_each_other"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_handoff_and_a_recovery_that_closes_the_run_do_not_lock_each_other"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "a lost link to the verifier or a lost end of the run is said nowhere",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            self.lost.append({'task': self.plan_task_of.get(tid), 'missing': missing,",
+     "new": "            ({'task': self.plan_task_of.get(tid), 'missing': missing,"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_link_to_the_verifier_and_the_end_of_the_run_that_are_lost_are_named"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_link_to_the_verifier_and_the_end_of_the_run_that_are_lost_are_named"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "what waits is not written before the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "    recorder._safe(recorder._flush)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "a database taken as gone is not asked again at the end",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        self.lost_in_a_row = 0                      # the last chance",
+     "new": "        pass                      # the last chance"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_database_that_came_back_is_asked_again_before_the_evidence_and_at_the_end"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "a requirement an HTTP step can prove (N3) is taken out of the release check",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/contracts.py",
+     "old": "NOT_OVER_HTTP = {",
+     "new": "NOT_OVER_HTTP = {'N3': 'browser_flow', "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheReleasePolicyIsEnforced::test_the_language_and_the_layout_are_the_only_ones"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_language_and_the_layout_are_the_only_ones"
+   ]
+  },
+  {
+   "id": "NC72",
+   "what": "a passed version that other code checks again is a violation: the paid build fails",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "if passed and self.enforce and resume.get('verify_again'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_passed_version_that_other_code_checks_again_is_a_run_of_the_plan"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_passed_version_that_other_code_checks_again_is_a_run_of_the_plan"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "the worker does not tell the plan that the stored version is checked again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "'verify_again': not same_code",
+     "new": "'verify_again': False"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_passed_version_that_other_code_refuses_goes_back_to_the_repairer"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_passed_version_that_other_code_refuses_goes_back_to_the_repairer"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "a passed version of the same code is left open in the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "'verify_again': not same_code",
+     "new": "'verify_again': True"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_passed_version_of_the_same_code_is_not_checked_again"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_passed_version_of_the_same_code_is_not_checked_again"
+   ]
+  },
+  {
+   "id": "NC75",
+   "what": "a second run of a stored version pushes the next round out of the record at a restart",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "room -= not (r.get('checked_again') or r.get('ended_by'))",
+     "new": "room -= 1"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "a task that is checked again still shows its old PASS",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "if k not in ('verification', 'output')}",
+     "new": "if k not in ()}"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_second_run_of_a_stored_version_is_open_until_it_answers_and_is_kept_by_the_next_restart"
+   ]
+  },
+  {
+   "id": "NC77",
+   "what": "a plan that is only recorded is carried otherwise than on main",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "if passed and self.enforce and resume.get('verify_again'):",
+     "new": "if passed and resume.get('verify_again'):"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheRecorder::test_a_plan_that_is_only_recorded_carries_a_passed_version_as_before"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plan_that_is_only_recorded_carries_a_passed_version_as_before"
+   ]
+  },
+  {
+   "id": "NC78",
+   "what": "the tools keep only the spec: a lost worker's paid code is written again",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "if not (repository and self.core.keep_draft(self.spec, repository=repository)):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_worker_lost_in_the_tools_goes_on_from_the_best_version_that_was_run"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_in_the_tools_goes_on_from_the_best_version_that_was_run"
+   ]
+  },
+  {
+   "id": "NC79",
+   "what": "the first write is kept in place of the best version that was run",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "repository = self.best['repository'] if self.best is not None else self.base",
+     "new": "repository = self.base"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_worker_lost_in_the_tools_goes_on_from_the_best_version_that_was_run"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_in_the_tools_goes_on_from_the_best_version_that_was_run"
+   ]
+  },
+  {
+   "id": "NC80",
+   "what": "a stage that ended with its worker is still said to run",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            if resume.draft:\n                codegen_tools.interrupted(engine, resume.repository)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_worker_lost_in_the_tools_goes_on_from_the_best_version_that_was_run"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_in_the_tools_goes_on_from_the_best_version_that_was_run"
+   ]
+  },
+  {
+   "id": "NC81",
+   "what": "a plan-driven build gets no tools",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "    if on_route(core):\n",
+     "new": "    if core.task_hook is not None:\n        return 'a plan'\n    if on_route(core):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_the_writer_works_inside_the_code_task_and_others_verify_it"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_writer_works_inside_the_code_task_and_others_verify_it"
+   ]
+  },
+  {
+   "id": "NC82",
+   "what": "a check that ended without an answer is not written down",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                self._recorder.on_run_ended(exc)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_second_check_that_ends_without_an_answer_is_written_down"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_second_check_that_ends_without_an_answer_is_written_down"
+   ]
+  },
+  {
+   "id": "NC83",
+   "what": "what ended a check is written with its secret",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "redact(f'{type(exc).__name__}: {exc}')[:300]",
+     "new": "f'{type(exc).__name__}: {exc}'[:300]"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_second_check_that_ends_without_an_answer_is_written_down"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_second_check_that_ends_without_an_answer_is_written_down"
+   ]
+  },
+  {
+   "id": "NC84",
+   "what": "a run without an answer takes a round of the next worker",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": " or r.get('ended_by'))      #",
+     "new": ")      #"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_a_run_without_an_answer_is_not_a_round_of_the_next_worker"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_run_without_an_answer_is_not_a_round_of_the_next_worker"
+   ]
+  },
+  {
+   "id": "NC85",
+   "what": "a draft is held to the default size and not to the build's own (#905)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "apply_patch({}, patch, max_total_chars=self.max_repo_chars)",
+     "new": "apply_patch({}, patch)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::AWriterThatWorksOnItsDraft::test_a_draft_is_held_to_the_builds_own_size_and_not_to_the_default"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_draft_is_held_to_the_builds_own_size_and_not_to_the_default"
+   ]
+  },
+  {
+   "id": "NC86",
+   "what": "a storage that fails renews the limits of the writer's tools",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "            self._keep_used(stage, rounds)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_storage_that_fails_does_not_renew_the_limits"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_storage_that_fails_does_not_renew_the_limits"
+   ]
+  },
+  {
+   "id": "NC87",
+   "what": "a worker that lost the build writes its use over the next one's",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "                \"AND id = %s AND status = 'running' AND recovery_attempts = %s\",\n                (dumps_evidence(used)",
+     "new": "                \"AND id = %s AND status = 'running' AND %s >= 0\",\n                (dumps_evidence(used)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_what_the_tools_used_is_written_only_by_the_worker_that_owns_the_build"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_what_the_tools_used_is_written_only_by_the_worker_that_owns_the_build"
+   ]
+  },
+  {
+   "id": "NC88",
+   "what": "a tool stage that ended is called interrupted",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "    elif report and report.get('status') == 'RUNNING':",
+     "new": "    elif report:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_worker_lost_after_the_tools_leaves_their_result_as_it_was"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_after_the_tools_leaves_their_result_as_it_was"
+   ]
+  },
+  {
+   "id": "NC89",
+   "what": "an error outside a verification run is written as a round",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        if not self.enforce or not self.in_verification:",
+     "new": "        if not self.enforce:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ARestartRepeatsNoFinishedPaidWork::test_an_error_outside_a_verification_run_is_no_round"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_an_error_outside_a_verification_run_is_no_round"
+   ]
+  },
+  {
+   "id": "NC90",
+   "what": "a continued build with no save point of its own keeps no use",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "\"WHERE 'object' IN (jsonb_typeof(evidence_json->'checkpoint'), jsonb_typeof(evidence_json->'resume_from')) \"",
+     "new": "\"WHERE jsonb_typeof(evidence_json->'checkpoint') = 'object' \""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_continued_build_that_never_kept_a_save_point_does_not_renew_the_limits"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_that_never_kept_a_save_point_does_not_renew_the_limits"
+   ]
+  },
+  {
+   "id": "NC91",
+   "what": "the next worker does not read the use kept beside the given save point",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "(row[1] or {}).get('codegen_tools') or manual.get('codegen_tools')",
+     "new": "(row[1] or {}).get('codegen_tools')"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_continued_build_that_never_kept_a_save_point_does_not_renew_the_limits"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_that_never_kept_a_save_point_does_not_renew_the_limits"
+   ]
+  },
+  {
+   "id": "NC92",
+   "what": "a version that was not stored is said to be delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "if report and report.get('delivered') and not Engine._fingerprint(repository).startswith(report['delivered']):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::ThePlanAndTheWritersTools::test_a_version_that_was_not_stored_is_not_said_to_be_delivered"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_version_that_was_not_stored_is_not_said_to_be_delivered"
+   ]
+  }
+ ]
+}

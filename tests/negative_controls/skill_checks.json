@@ -1,0 +1,541 @@
+{
+ "pr": "skill-checks",
+ "sha256": [
+  "tests/test_skill_checks.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "Another account gets the checks.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "return raw if raw != 'off' and owner_account(account_id) else 'off'",
+     "new": "return raw"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_another_account_is_judged_as_if_the_flag_were_off",
+    "test_off_by_default_and_for_everyone_but_the_owner",
+    "test_the_job_turns_it_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "An unknown value is read as off.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        raise ValueError(f'OMNI_SKILL_CHECKS must be one of {list(MODES)}, not {raw!r}')",
+     "new": "        return 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_for_every_account"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "The checks run with the flag off.",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if skill.owner_checks and context.get('skill_checks'):",
+     "new": "        context = {'skill_checks': 'report', **context}\n        if skill.owner_checks:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_job_turns_it_on_for_the_owner_only",
+    "test_with_the_flag_off_every_product_is_judged_as_without_the_checks"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "Report mode blocks the build.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "severity = 'blocking' if value == 'repair' and declared['repairs'] else 'advisory'",
+     "new": "severity = 'blocking' if declared['repairs'] else 'advisory'"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_in_report_no_repair_is_asked_for",
+    "test_report_never_blocks_and_repair_blocks_only_what_is_declared"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "A report-only check asks for a repair.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "severity = 'blocking' if value == 'repair' and declared['repairs'] else 'advisory'",
+     "new": "severity = 'blocking' if value == 'repair' else 'advisory'"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_the_app_gate_reports_is_not_reported_twice",
+    "test_as_declared_today_no_check_asks_for_a_repair",
+    "test_in_repair_the_finding_goes_to_the_repair_and_the_next_round_clears_it",
+    "test_report_never_blocks_and_repair_blocks_only_what_is_declared"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "A product no check could judge counts as checked.",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "            if any(r['status'] in ('FINDINGS', 'NO_FINDINGS') for r in records):",
+     "new": "            if records:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_crash_is_said_and_does_not_end_the_build",
+    "test_what_was_not_judged_is_not_a_pass"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "A line inside a page kept in Python is reported as the line of the page.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    return f\"{m['path']}:{start + (line or 1)}\"",
+     "new": "    return f\"{m['path']}:{line or 1}\""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_line_inside_a_page_kept_in_python_is_the_line_of_the_file",
+    "test_in_repair_the_finding_goes_to_the_repair_and_the_next_round_clears_it",
+    "test_the_anchor_follows_the_code_at_the_finding",
+    "test_the_library_defect_is_found_at_its_line"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "A message hidden with a space before true is read as shown again.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "\\??\\.\\s*(?:hidden\\s*=(?!=)(?!\\s*true\\b)",
+     "new": "\\??\\.\\s*(?:hidden\\s*=(?!=)\\s*(?!true\\b)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_message_hidden_by_attribute",
+    "test_a_message_that_is_meant_to_be_seen_once",
+    "test_the_messages"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "Any catch at all is taken as catching a failure.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "                if kind and not (_CATCHES[kind] & caught) and not (",
+     "new": "                if kind and not caught and not ("
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_wrong_catch_does_not_count_and_another_framework_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "A rollback inside a handler is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "|COMMIT|PRAGMA)",
+     "new": "|COMMIT|PRAGMA|ROLLBACK)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_failure_the_author_named_and_a_rollback_are_not_reported"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "A request that also asks for a manager's sign-in is judged.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    if _SIGN_IN_WORDS.search(said):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_request_that_gives_the_owner_a_private_area_is_not_judged",
+    "test_when_sign_in_was_asked_or_cannot_be_told_nothing_is_said"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "A page in another language passes.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "MIN_SHARE = 0.3 ",
+     "new": "MIN_SHARE = 0.0 "
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_language_of_the_request",
+    "test_the_language_said_in_the_request_or_in_the_brief"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "The worker stops installing the checks.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_skill_checks(engine, request.get('user_id'))",
+     "new": "        install_skill_checks(engine, None)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_job_turns_it_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "The review does not pass the mode to the checks.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "            ctx['skill_checks'] = self.skill_checks\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_the_app_gate_reports_is_not_reported_twice",
+    "test_in_repair_the_finding_goes_to_the_repair_and_the_next_round_clears_it",
+    "test_in_report_no_repair_is_asked_for",
+    "test_the_job_turns_it_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "The raw-error check, which has false alarms, is made to repair.",
+   "mutations": [
+    {
+     "file": "omni_prod/probe_manifest.py",
+     "old": "'_failed_answer_shown': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': False",
+     "new": "'_failed_answer_shown': {'skill': 'skill.error_resilience', 'critical': False, 'repairs': True"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_check_that_repairs_has_no_finding_that_was_not_read_and_found_true",
+    "test_report_only_says_why",
+    "test_the_checks_with_false_alarms_are_report_only"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "An element shown in a way the scan cannot name is read as never shown.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "or None in shown[how]:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_messages"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "A decorated function is followed as if nothing caught its failure.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "or function in seen or function.decorator_list:",
+     "new": "or function in seen:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_server"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "A product's own context manager is read as catching nothing.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "if isinstance(node, ast.With) and not all(",
+     "new": "if False and not all("
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_server"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "Any password field is a sign-in.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "if _SIGN_IN_FORM.search(field.group(0)) or any(",
+     "new": "if True or any("
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_check_that_repairs_has_no_finding_that_was_not_read_and_found_true",
+    "test_a_password_field_that_is_not_a_sign_in"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "The language of the approved brief is ignored.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    if approved and not (language",
+     "new": "    if False and not (language"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_language_said_in_the_request_or_in_the_brief"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "The same finding is reported by the gate and by the review.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "if gate_mode == 'block' or (gate_mode == 'warn' and severity == 'advisory'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_the_app_gate_reports_is_not_reported_twice"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "A message shown once per page is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "            if caller is None or caller[0] not in again:",
+     "new": "            if caller is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_message_that_is_meant_to_be_seen_once"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "A method wrapped from outside is read as bare.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "if _WHOLE_REQUEST & set(methods) or wrapped or cls",
+     "new": "if _WHOLE_REQUEST & set(methods) or cls"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_server_whose_methods_are_wrapped_from_outside"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "A name that stands for several errors is read as catching none.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    return names | ({'BaseException'} if unknown else set())",
+     "new": "    return names"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_server_whose_methods_are_wrapped_from_outside"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "The approved line hides a private area the brief also asks for.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "re.sub(r'(?m)^Sign-in: NONE\\b.*$', ' ', text))\n    if _SIGN",
+     "new": "re.sub(r'(?m)^Sign-in: NONE\\b.*$', ' ', text))\n    if not _brief_block(text) and _SIGN"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_request_that_gives_the_owner_a_private_area_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "An old sign-in address that is refused is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "            out += [] if refused(n.body) else literals(n.test)",
+     "new": "            out += literals(n.test)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_an_old_sign_in_address_and_another_service_are_not_a_sign_in"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "A page of foreign names under Hebrew headings is reported.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if share < MIN_SHARE and written < WRITTEN_LETTERS:",
+     "new": "        if share < MIN_SHARE:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_the_language_said_in_the_request_or_in_the_brief"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "A payment address written as text is read as a payment form.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "re.compile(r'(?:src|action)\\s*=\\s*[\"\\']https?",
+     "new": "re.compile(r'https?"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_an_integration_the_customer_chose_to_build_without"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "A link to a payment page is read as a payment form.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "re.compile(r'(?:src|action)\\s*=",
+     "new": "re.compile(r'(?:src|href|action)\\s*="
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_an_integration_the_customer_chose_to_build_without"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "A check starts to repair without calibration.",
+   "mutations": [
+    {
+     "file": "omni_prod/probe_manifest.py",
+     "old": "'_message_never_returns': {'skill': 'skill.ui_states', 'critical': False, 'repairs': False",
+     "new": "'_message_never_returns': {'skill': 'skill.ui_states', 'critical': False, 'repairs': True"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_as_declared_today_no_check_asks_for_a_repair",
+    "test_report_never_blocks_and_repair_blocks_only_what_is_declared",
+    "test_report_only_says_why"
+   ]
+  }
+ ]
+}

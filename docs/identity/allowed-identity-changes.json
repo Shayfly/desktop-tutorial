@@ -1279,6 +1279,64 @@
    "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did. Rebinds this PR's own entry (#729) only: same paths, flag-off digest equal to main's."
   },
   {
+    "id": "intent-terms-cache-source-only",
+    "kind": "source_only",
+    "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/intent_terms.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/intent_terms.py": "4adcc1d4bb41b527f5099ecda4d70372c07b4eb73157b5e9440d228d7781bb60"
+    },
+    "reason": "CI and chat speed, 2026-12-22: has_term of omni_prod/intent_terms.py is a function of its text and terms only, and a conversation asks it the same questions again and again (the author measured 41,188 calls for 958 pairs), so the answers are kept in a bounded cache (2048 pairs, texts of at most 20,000 characters; a longer text is computed and never kept). The answers are the same: 3,000+ pairs of our own corpus in tests/test_intent_terms_cache.py, and 120,000 cases of a separate reviewer against main's function. The flag-off digest does not move: 59ea6134 on main ee8ee7d2 and on the branch.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-22",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the intake chat no longer repeats the same word searches, and the suite that holds back releases runs faster, with the same answers. A separate reviewer agent recomputed the digest, the changed path and the sha256 at head 79e45c6c."
+  },
+  {
+   "id": "plan-drives-build-source-only",
+   "kind": "source_only",
+   "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+   "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+   "added": [
+    "omni_prod/planning/contracts.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/agent_os/recorder.py",
+    "omni_prod/agent_os/runtime.py",
+    "omni_prod/autonomous_core.py",
+    "omni_prod/build_checkpoint.py",
+    "omni_prod/investor_app.py",
+    "omni_prod/release_policy.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [
+    "omni_prod/assets/app.js"
+   ],
+   "content": {
+    "omni_prod/agent_os/recorder.py": "b81a6e89c7742f88bb09bfbfb7d9729a60d04135a1b454833c5c6346e38f232d",
+    "omni_prod/agent_os/runtime.py": "79b92a21f7e1f2da5e547cc3443602243c46e29c4068d042aad6d68152bd2fc0",
+    "omni_prod/assets/app.js": "44b8aab6ca5174a8de1f136bf2ee71bc7a09af97bd69152dbf0ff72847c4acc2",
+    "omni_prod/autonomous_core.py": "f8046a740785dedb25307be81a2c9bb863761fdd19b68bcd6f774956826fb1bd",
+    "omni_prod/build_checkpoint.py": "7fd6ff5741275c6262e1759b53c99669235443376f4acd1b71cd3accfb2f6a91",
+    "omni_prod/investor_app.py": "fd54e0ab7a2f32b94a3a49d150cfae07c0c443ff06527773dc8bf41e16872b87",
+    "omni_prod/planning/contracts.py": "cd70858c3cb91ec70732e7db7ce399c87419c7763aba5234f9540e1ae0459bb8",
+    "omni_prod/release_policy.py": "c6fd8cae2f4a84696eac92d86c798b7a2c447f28dfa4322a9e4270e17077583f",
+    "omni_prod/worker_tasks.py": "38129d94f555936a8fcaf658b2f0db3eba0df5421ad60e45bf69327468487d02"
+   },
+   "reason": "OMNI_PLAN_DRIVEN=owner (off by default): the approved plan drives the owner's code-builder builds. The engine gains an optional hook that is None on every other build, the checkpoint a 'code' stage written only with that hook, the worker and the plan endpoint the reading of the flag. The flag-off digest does not move.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-23",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: with the flag on, the approved plan enforces the order, the checks and the responsible agent of a build, and a version checked again after a restart no longer fails a paid build; with the flag off the behaviour is unchanged (both digests equal). A separate reviewer agent checked the digests, the path sets and the nine content hashes at head 29ace1c7. Merge order of the owner: 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\")."
+  },
+  {
     "id": "prompt-gate-contradiction-fixes",
     "from_digest": "a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3",
     "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
@@ -1302,6 +1360,89 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-19",
     "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. The upgrade: the prompts now state what the gates check. A separate reviewer agent recomputed both digests and the ten changed paths."
+  },
+  {
+    "id": "plan-and-writer-tools-source-only",
+    "kind": "source_only",
+    "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/agent_os/recorder.py",
+      "omni_prod/autonomous_core.py",
+      "omni_prod/codegen_tools.py",
+      "omni_prod/routed_gateway.py",
+      "omni_prod/worker_tasks.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/agent_os/recorder.py": "e4cdab7e58446f4e469d0ca04738c79c7c308b29527d39ded2728f5f51025d15",
+      "omni_prod/autonomous_core.py": "6337c0b85e5d6095895bfca31e52f743b5d6158ec54206d370a1e4232216e3ac",
+      "omni_prod/codegen_tools.py": "8f5bd72fe87702fbce0cb31715554b5b5e2af7d5628c512116ea1860ccb114b4",
+      "omni_prod/routed_gateway.py": "749284e685b4aefdf589fa6bf1f20eabf361cb48056421a8d44a28821e40bd9d",
+      "omni_prod/worker_tasks.py": "453cb14b8d2aea71cbb366bb75e9cc69ca187007db3801d7c3955fd8bfa05161"
+    },
+    "reason": "OMNI_PLAN_DRIVEN=owner with OMNI_CODEGEN_TOOLS=owner (both off by default): a build the plan drives may use the code writer's tools. The router holds every request of the tool stage to the stage's money limit, the checkpoint keeps the best version that was run, and a check that ended without an answer is recorded. The flag-off digest does not move.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-23",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a build the plan drives can use the code writer's tools and every request of that stage is held to the stage's money limit; both flags stay off. A separate reviewer agent confirmed the paths, hashes and reason at head fbdec5ce (2026-12-23); after it only worker_tasks.py moved, by the clean merge of #926."
+  },
+  {
+   "id": "preview-smoke-lists-every-picture",
+   "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+   "to_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+   "added": [
+    "omni_prod/game_free/collect_videos.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/autonomous_core.py",
+    "omni_prod/build_control.py",
+    "omni_prod/game_free/builder.py",
+    "omni_prod/game_hero_preview.py",
+    "omni_prod/game_look_choice.py",
+    "omni_prod/game_motion.py",
+    "omni_prod/game_studio_art.py",
+    "omni_prod/image_prompt.py",
+    "omni_prod/investor_app.py",
+    "omni_prod/preview_smoke.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [
+    "omni_prod/game_free/art.js",
+    "omni_prod/game_free/studio.js"
+   ],
+   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) lists every file under assets/ instead of the first 50. The owner's finished game of 2026-12-23 was refused in every round because its fourth background came after the 50th name. The check looks at more files and accepts nothing it refused for a real fault: a missing, broken or wrongly served picture still fails. That script is the only thing that moves the flag-off digest, from 59ea6134 (main e59ee273) to 8dbd7594; measured with python -m omni_prod.pipeline_identity on main and on the branch. The other paths are this pull request's changes (passing picture faults, late paid clips, and in autonomous_core.py one check, before any repair call, of a build that was stopped between repairs and is continued by other code, and a background that covers the screen wherever the camera is and repeats after two picture widths; a game that newer code continues has its page made again with the kit of today; a floating score keeps its sign), which leave the digest as it was; the path sets are those of scripts/identity_declared.diff of the two source manifests. A build stopped between repairs and checked again records nothing when the same failures, ids and words, come back.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-23",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a game no longer stops on a passing picture fault, its background covers the screen, and continuing it pays for no repair it does not need. Claim confirmed by a separate reviewer at d1fc0a98c. After that, one condition in autonomous_core.py changed (a second check records nothing only when it fails with the same ids and words); it is covered by the database resume tests and a control, and no separate reviewer saw it."
+  },
+  {
+    "id": "writer-tools-use-kept-source-only",
+    "kind": "source_only",
+    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "to_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/build_checkpoint.py",
+      "omni_prod/codegen_tools.py",
+      "omni_prod/worker_tasks.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/build_checkpoint.py": "682971ddc909029d1b7226f86fbbf610612d1ce24e4ebcd29946774ea8795546",
+      "omni_prod/codegen_tools.py": "db4e7654f52349cb01f737504525527b5e3c82f87c245a4a25a610b7024f939e",
+      "omni_prod/worker_tasks.py": "8e3a2f82051246589965c3c73020b2a95ed5c89fd854d99284e919fe48222886"
+    },
+    "reason": "OMNI_CODEGEN_TOOLS=owner (off by default): when a checkpoint cannot be stored, what the code writer's tools used is still written into the checkpoint the build has, so the next worker does not start with a new money limit. A build that continues another one keeps it beside the save point it was given. A product past the size limit of an edit gets no tools, and a version that was not stored is not said to be delivered. Without the flag nothing more is written. The flag-off digest does not move.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-23",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a build resumed by another worker no longer starts the code writer's tools with a new money limit when the checkpoint could not be stored; the flag is off by default in code and this pull request turns it on (OMNI_CODEGEN_TOOLS=owner) for the owner's account only, as he approved."
   }
  ]
 }

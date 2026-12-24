@@ -97,7 +97,7 @@ jobs:
             tests/test_intake_budget_pg.py tests/test_intake_complexity.py tests/test_venice_in_conversation.py \
             tests/test_intake_requirements_preservation.py tests/test_intake_worker_route.py \
             tests/test_intake_assistant_he.py tests/test_plan_driven_execution.py tests/test_no_repeat_questions.py \
-            tests/test_visual_edit.py tests/test_conversation_ux.py tests/test_worker_build_not_found.py tests/test_reservation_reconciler_pg.py tests/test_failed_build_release_pg.py tests/test_settle_computed_pg.py tests/test_founder_cap_exempt_pg.py tests/test_failed_builds_off_cap_pg.py tests/test_queue_position_pg.py tests/test_first_agent_brief_slice_pg.py \
+            tests/test_visual_edit.py tests/test_conversation_ux.py tests/test_worker_build_not_found.py tests/test_reservation_reconciler_pg.py tests/test_failed_build_release_pg.py tests/test_settle_computed_pg.py tests/test_founder_cap_exempt_pg.py tests/test_failed_builds_off_cap_pg.py tests/test_queue_position_pg.py tests/test_first_agent_brief_slice_pg.py tests/test_plan_contract_race.py \
             tests/test_worker_deploy_recovery.py tests/test_migration_rollback_tolerance.py tests/test_live_core_migration.py \
             tests/test_reference_store_pg.py tests/test_company_loss_failed_build_pg.py \
             tests/test_build_incidents_pg.py tests/test_intake_message_20000_pg.py \
@@ -113,6 +113,7 @@ jobs:
             tests/test_build_cancel_and_log.py \
             tests/test_build_state_machine.py \
             tests/test_conversation_turn_cap_pg.py \
+            tests/test_game_free_sprites_cap_pg.py \
             tests/test_rate_limits_pg.py \
             tests/test_direction_sketch_money_pg.py \
             tests/test_a2_live_search_pg.py \
@@ -128,6 +129,7 @@ jobs:
             tests/test_crash_recovery_and_change_parity.py \
             tests/test_golden_mod_path_live_postgres.py \
             tests/test_crash_resume_pg.py \
+            tests/test_plan_drives_build_pg.py \
             tests/test_resumed_build_reaper_pg.py \
             tests/test_intelligence_plane.py \
             tests/test_janitor_redispatch.py \
@@ -153,6 +155,11 @@ jobs:
         env:
           OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt
         run: python -m pytest -q -rs --durations=15 --junitxml=intake-pg.xml ${{ steps.plan.outputs.focused }}
+      # 2026-12-23: the hero preview's translation over a real Redis and RQ. Not named test_*, so no job without Redis collects it.
+      - name: Hero preview translation over a real queue
+        if: always() && matrix.shard == 1
+        timeout-minutes: 3
+        run: python -m pytest -q -rs tests/hero_translation_redis_check.py
       # Warehouse 112 (owner 2026-11-16): the PostgreSQL test files no job ran before. In the focused list above they
       # broke three files that ran there before (module and environment state leaked between files: the interpreter
       # label read 'model-via-worker', the API answered 500), so each runs in its own process. A skip is a failure here.

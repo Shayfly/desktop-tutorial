@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/capability_dismissal_harness.py",
+ "deleted_sha256": "0e9156cb9676fe4d394a1a0954179c70f3c1f153ac6a7a1ce6ea51ce710aa9f4",
+ "reason": "the test driver of the chat also returns when the only open question is 'unavailable', which since #753 is asked before the summary; the condition is widened, no check is removed",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 2ab45c42 (2026-12-22)."
+}

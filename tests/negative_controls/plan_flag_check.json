@@ -1,0 +1,80 @@
+{
+ "pr": "plan-flag-check",
+ "sha256": [
+  "tests/test_plan_flag_check.py"
+ ],
+ "controls": [
+  {
+   "id": "NC4",
+   "what": "the flag of the code writer's tools is not read: an unknown value of it ends every build after the deploy",
+   "mutations": [
+    {
+     "file": "omni_prod/plan_flag_check.py",
+     "old": "                                  ('code tools flag', 'OMNI_CODEGEN_TOOLS', codegen_tools, \"the owner's code writer gets its tools\")):",
+     "new": "                                  ):"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_flag_check.py"
+   ],
+   "expect_failed": [
+    "test_the_code_writers_tools_flag_is_read_too",
+    "test_two_unknown_values_are_both_named"
+   ]
+  },
+  {
+   "id": "NC1",
+   "what": "an unknown value lets the deploy go on to the drain",
+   "mutations": [
+    {
+     "file": "omni_prod/plan_flag_check.py",
+     "old": "    return 1 if refused else 0",
+     "new": "    return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_flag_check.py"
+   ],
+   "expect_failed": [
+    "test_the_code_writers_tools_flag_is_read_too",
+    "test_two_unknown_values_are_both_named",
+    "test_an_unknown_value_in_the_secret_stops_the_deploy_and_is_not_printed"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the value from the secret is printed",
+   "mutations": [
+    {
+     "file": "omni_prod/plan_flag_check.py",
+     "old": "        except ValueError:                        # its text quotes the value, which came from a secret\n            refused.append(f\"::error title={title}::",
+     "new": "        except ValueError as exc:\n            refused.append(f\"::error title={title}::{exc} "
+    }
+   ],
+   "targets": [
+    "tests/test_plan_flag_check.py"
+   ],
+   "expect_failed": [
+    "test_the_code_writers_tools_flag_is_read_too",
+    "test_an_unknown_value_in_the_secret_stops_the_deploy_and_is_not_printed"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a failed check does not stop the deploy",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        id: plan_flag\n",
+     "new": "        id: plan_flag\n        continue-on-error: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_flag_check.py"
+   ],
+   "expect_failed": [
+    "test_the_deploy_runs_it_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ]
+  }
+ ]
+}

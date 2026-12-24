@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "62b14643ee131009e9df756032ff0dc3e2f44f61a31940e176c4a6c21f55d574",
+ "reason": "6 lines rewritten in place for the hero pose series: the _parse signature gains a heroes argument (def line), its two callers and the two parse_sprites calls pass the hero roles decided so far, and the dict of the sprite note closes after its new poses key (max_sprites: left); nothing else is removed. Covered by tests/test_game_free_poses.py and negative controls P9, P10, P25",
+ "pr": "861",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 93199c49 (2026-12-21)."
+}

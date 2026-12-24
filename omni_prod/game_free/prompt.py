@@ -20,7 +20,8 @@ Studio.game({
   update(g, dt, input) {},    // one fixed step, dt = 1/60. All rules here. Deterministic: only g.rand(), dt and g.time.
   draw(g, c) {},              // draw the world with the 2D context c, in world units, camera applied. Never change the game here.
   drawUI(g, c) {},            // optional: draw over the world in screen units (no camera, no shake)
-  onEnd(g, won) {}            // optional
+  onEnd(g, won) {},           // optional
+  relayout(g, prev) {}        // optional: the screen turned in a play; move what you stored to the new g.W x g.H
 });
 
 THE SCREEN. The canvas always fills the whole screen, on a computer and on a phone held either way. The world is g.W x g.H units and CHANGES with the screen:
@@ -28,9 +29,14 @@ landscape is ~600 units tall and 800-1500 wide, portrait is 450 wide and 700-150
 store a fixed 960x540). Keep what matters below g.safe.top and above g.H - g.safe.bottom: the top band is the HUD with the pause and sound buttons, the bottom one the on-screen controls on a phone.
 Spawn, move and remove everything the player must see, catch or dodge between those two lines (an asteroid that falls is gone at g.H - g.safe.bottom, never drawn under the stick or a button).
 HUD (score, lives, time, best) is drawn for you, on its own layer at the top, over everything you draw: put nothing of yours in that band.
+Anything else of yours that belongs in the HUD (the stage, the half of a match, a match clock, a hint) goes through g.hud.line(key, text): the kit writes it inside its HUD, wrapped with the score; g.hud.line(key, '') removes it. Keep them short: the kit throws on a fifth line and on a line of more than forty characters.
+Never draw those words on the canvas yourself, they land on the score and on the pause button, and when the game has timeLimit the time is already in the HUD: no second timer.
 Two more things belong to the HUD, not to the play field: g.goal(0..1, 'label') is how far the player is to the goal (the station, the finish line, the boss), drawn as a bar WITH its label;
 g.meter('action2', 0..1) is a charge, a cooldown or a turbo tank: a ring on that button on a phone, a labelled bar in the HUD on a computer. Never draw a bar, a meter or a button's name of your own on the play field.
 g.scale = screen pixels per unit. Text smaller than 14 screen pixels is unreadable: g.gfx.text sizes are in units.
+A PHONE THAT TURNS. A play that is running keeps the world it began in (the kit draws it whole, centred, smaller) and stops with a notice; the player chooses to carry on or to fit the screen, which begins the play again from init. So lay everything out from g.W and g.H in init.
+Optional: relayout(g, prev) in the definition, called once when the screen changes shape in a play (prev = {W, H} of the old layout), moves what you stored to the new g.W x g.H, in proportion to the playing area; a game that defines it is not stopped.
+Size a character as a share of the playing area, never as a fixed number: g.ofPlay(0.18) is 18% of g.play's height (of the screen between the HUD and the controls when g.play is not set yet).
 THE PLAYING AREA. Declare where the game is played: g.play = {x, y, w, h} in world units (the pitch, the arena, the board, the track), set in init and again in update, always computed from g.W and g.H.
 The browser measures it: it must cover at least 45% of the screen's area between g.safe.top and g.H - g.safe.bottom, and at least 30% of the whole screen, inside the canvas, on a computer, on a phone upright and on a phone sideways; a square board that spans the whole width (or the whole height) of the screen
 may cover less. Lay a pitch out TALL on a phone held upright (a wide strip across a tall screen leaves it empty): a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused.
