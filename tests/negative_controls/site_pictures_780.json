@@ -21,7 +21,12 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
-    "test_the_short_side_is_kept"
+    "test_a_collected_picture_has_the_floor_and_a_logo_does_not[hero/brand visual-source2-want2]",
+    "test_site_art_keeps_the_floor_and_leaves_the_symbol_small",
+    "test_the_short_side_is_kept[source0-products-want0]",
+    "test_the_short_side_is_kept[source1-story-want1]",
+    "test_the_short_side_is_kept[source2-products-want2]",
+    "test_the_short_side_is_kept[source4-gallery-want4]"
    ]
   },
   {
