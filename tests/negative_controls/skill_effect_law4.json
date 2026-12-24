@@ -209,6 +209,7 @@
    ],
    "expect_failed": [
     "test_connected_exactly_where_real_rounds_cleared_a_finding",
+    "test_production_on_2026_12_24_connects_no_skill",
     "test_ran_without_an_effect"
    ]
   },

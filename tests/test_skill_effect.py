@@ -105,6 +105,23 @@ class Connected(unittest.TestCase):
         self.assertEqual(E.connected_skills(self.rows(FINDING_CLEARED=2)), set())
         self.assertEqual(E.connected_skills(self.rows(FINDING_CLEARED=2, NOT_RUN=50, GUIDANCE_ONLY=50)), set())
 
+    def test_production_on_2026_12_24_connects_no_skill(self):
+        # counts of scripts/skill_effect_aggregate.py over 30 days (21 builds), read once with the owner's approval of
+        # 2026-12-24, as the coordinator relayed them: no build cleared a finding, so three builds that ran are not enough
+        rows = [('not_applicable', k, E.NOT_RUN, 13) for k in PRODUCTION_STATUS]
+        rows += [('not_recorded', k, E.NOT_RUN, 5) for k in PRODUCTION_STATUS]
+        for key, status in PRODUCTION_STATUS.items():
+            if status == 'NO_STATIC_CHECKS':
+                rows += [('not_recorded', key, E.GUIDANCE_ONLY, 2), ('content_site', key, E.GUIDANCE_ONLY, 1)]
+                continue
+            rows.append(('content_site', key, E.CHECKS_RAN_CLEAN, 1))
+            if key in ('skill.copy_quality', 'skill.data_integrity', 'skill.security_basics', 'skill.text_locale'):
+                rows += [('not_recorded', key, E.CHECKS_RAN_CLEAN, 1), ('not_recorded', key, E.FINDING_OPEN, 1)]
+            else:
+                rows.append(('not_recorded', key, E.CHECKS_RAN_CLEAN, 2))
+        self.assertEqual(E.connected_skills(rows), set())
+        self.assertEqual(E.connected_skills(rows + [('web', 'skill.text_locale', E.FINDING_CLEARED, 1)]), {'skill.text_locale'})
+
     def test_ran_without_an_effect(self):
         self.assertEqual(E.connected_skills(self.rows(CHECKS_RAN_CLEAN=90, FINDING_OPEN=90)), set())
         self.assertEqual(E.connected_skills([]), set())
