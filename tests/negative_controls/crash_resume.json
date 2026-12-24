@@ -1340,8 +1340,8 @@
    "mutations": [
     {
      "file": "omni_prod/build_checkpoint.py",
-     "old": "    if ((claim or {}).get('recovery') or {}).get('manual'):\n        return None\n",
-     "new": ""
+     "old": "    said = claim.get('own_codegen_tools') if manual else (claim.get('checkpoint') or {}).get('codegen_tools')\n",
+     "new": "    said = (claim.get('checkpoint') or {}).get('codegen_tools')\n"
     }
    ],
    "targets": [

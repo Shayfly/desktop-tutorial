@@ -1,6 +1,8 @@
 # Tools for the agent that writes the code
 
-Status: written, flag `OMNI_CODEGEN_TOOLS` off. No live build has used it. Written by Claude Code on 2026-12-23.
+Status: written. The code default of `OMNI_CODEGEN_TOOLS` is off; `infra/worker-host/write-env.sh` turns it on for the owner's
+account (the owner, 2026-12-23) from the next deploy of the worker. No live build has used it yet. Written by Claude Code on
+2026-12-23.
 
 ## The problem
 
@@ -61,12 +63,16 @@ and a build whose spend cannot be measured. Each of these is recorded as `NOT_RU
 | Model spend | 3.00 USD, checked before each call with a reserve |
 | Left of the whole build's budget | 5.00 USD and 40 calls, checked before each call with a reserve that counts the retries too |
 
-These numbers are a proposal. The owner decides on them before the flag is turned on.
+The owner approved turning the tools on on 2026-12-23, knowing the limit of 3 USD a build. The other numbers are the author's
+estimates, to be checked against his first real builds.
 
 **When the whole build's budget runs low in the middle of the loop,** the loop stops before the next call and keeps the best
 version, so that 5.00 USD and 40 calls stay for the repair and the reviews. A build that starts this stage with less gets
 no tools and goes on to the gates as today. The 5.00 is an estimate: two repair rounds of up to 10 steps at about 0.13 USD
 each, one call held at its worst case (about 0.80), and the reviews (about 1.00).
+
+A product that is already past the size limit of an edit (8,000,000 characters or 2,000 files, the platform's own files
+included) gets no tools: every edit would be refused.
 
 Each stop is logged and written to the evidence, and the best version is kept.
 
@@ -95,6 +101,13 @@ checkpoint. A worker that continues the build, or starts it over, goes on from t
 the evidence (`earlier_workers`). The call in which a worker died counts at its full reserve, 1.60 USD. The next step needs
 1.60 USD as well, so after a crash inside a step the next worker gets no step at all. It does not run the sandbox either:
 the stage begins only when a run and a step after it fit in the money and in the 900 s. A crash inside a run costs no money.
+
+When the object storage fails, no new checkpoint is written, but the stage's use is still written into the checkpoint the
+build already has (`build_checkpoint.write_used`, one row in the database, the same owner fence). The next worker goes on
+from the older version with the limits that are left. A build that continues another one and has no checkpoint of its own keeps
+the use beside the checkpoint it was given (`resume_from`). The record never says that a version was delivered when the draft
+the build goes on from is an older one (`INTERRUPTED`, `lost_version`). When the database cannot be written either, the use is lost: the
+error is in the log, and in the evidence when the build gets to write it.
 
 **The first run.** Before any run of the build was measured, it is expected to take 700 s. This is a cautious
 estimate: no real run was timed. The one real figure found is a whole build, bld_590d9bc2: 2,610 s for the first round and

@@ -182,6 +182,12 @@ class ALostWorkerOfAContinuedBuild(unittest.TestCase):
             self.assertIs(C.resume_record(got), self.a)
             self.assertEqual((got['checkpoint_build_id'], got['epoch'], got['recovery']['manual']), ('bld_a', 1, True))
 
+    def test_what_its_lost_worker_used_of_the_tools_is_read_from_either_place(self):
+        used = {'used': {'steps': 4}}
+        for own, source in (({'codegen_tools': used}, self.source), (None, {**self.source, 'codegen_tools': used})):      # a save point that cannot be used; none
+            got = claim(epoch=1, own=own, recovery={'decision': 'resume', 'recovery_attempt': 1}, source=source)
+            self.assertEqual(C.codegen_tools_of(got), used)
+
 
 class ARoundThatCannotBeContinuedKeepsTheSpec(unittest.TestCase):
     def test_the_content_route_keeps_its_spec_save_point(self):
