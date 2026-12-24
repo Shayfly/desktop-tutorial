@@ -95,11 +95,14 @@ def timing_report(exports) -> dict:
     groups = {'ready': {}, 'not_ready': {}}
     counts = {'not_recorded': 0, 'partial': 0, 'queue_wait_not_recorded': 0}
     invalid = []
+    left_out = {'ready': 0, 'not_ready': 0}        # shown beside every n, so the sample never looks like every build
     for build_id, export in builds.items():
         state = str(export['build'].get('status')).lower()
         status[state] = status.get(state, 0) + 1
+        group = 'ready' if state == 'ready' else 'not_ready'
         timing = export.get('stage_timing')
         if not isinstance(timing, dict):
+            left_out[group] += 1
             counts['not_recorded'] += 1
             continue
         if _ms(timing.get('queue_wait_ms')):
@@ -108,14 +111,15 @@ def timing_report(exports) -> dict:
             counts['queue_wait_not_recorded'] += 1
         if timing.get('partial') is not False:
             counts['partial'] += 1
+            left_out[group] += 1
             continue
         stages = _stages(timing)
         if stages is None:
             invalid.append(build_id)
+            left_out[group] += 1
             continue
-        group = groups['ready' if state == 'ready' else 'not_ready']
         for stage, ms in stages.items():
-            group.setdefault(stage, []).append(ms)
-    return {'builds': len(builds), 'duplicates': duplicates, 'status': status, **counts, 'invalid': invalid,
-            'queue_wait': summarise(waits),
+            groups[group].setdefault(stage, []).append(ms)
+    return {'builds': len(builds), 'duplicates': duplicates, 'status': status, **counts, 'invalid': invalid, 'left_out': left_out,
+            'queue_wait': {**summarise(waits), 'left_out': len(builds) - len(waits)},
             'stages': {name: {s: summarise(v) for s, v in group.items()} for name, group in groups.items()}}

@@ -13,6 +13,7 @@ secrets). Writing it is best effort: a log failure never changes a build.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 _log = logging.getLogger(__name__)
@@ -229,7 +230,26 @@ class BuildControl:
             self.recorder.on_model(task)
 
 
+QUEUE_WAIT_READ_SECONDS = 2.0      # the longest a build waits for the read of its own queue wait
+
+
 def _queue_wait(jobs, build_id: str) -> tuple[int | None, str | None]:
+    """_read_queue_wait, given up after QUEUE_WAIT_READ_SECONDS. The read runs in its own thread, so nothing it waits for (a
+    pool with no free connection, a slow query, a dead network) can hold the build; a late answer is ignored."""
+    try:
+        answer: list = []
+        reader = threading.Thread(target=lambda: answer.append(_read_queue_wait(jobs, build_id)), daemon=True)
+        reader.start()
+        reader.join(QUEUE_WAIT_READ_SECONDS)
+        if answer:
+            return answer[0]
+        _log.warning('queue wait not read for %s: no answer in %s s', build_id, QUEUE_WAIT_READ_SECONDS)
+        return None, f'not read: no answer in {QUEUE_WAIT_READ_SECONDS:g} s'
+    except Exception as exc:               # a measurement never fails a build
+        return None, f'not read: {type(exc).__name__}'
+
+
+def _read_queue_wait(jobs, build_id: str) -> tuple[int | None, str | None]:
     """(milliseconds from the build's creation to its FIRST start, on the database clock; None) or (None, why it is not
     known). started_at is kept across a recovery requeue, so a recovered build still reads its first wait."""
     pool = getattr(jobs, 'pool', None)
@@ -242,9 +262,9 @@ def _queue_wait(jobs, build_id: str) -> tuple[int | None, str | None]:
         if row is None or row[0] is None:
             return None, 'the build row has no start time'
         return round(float(row[0]) * 1000), None
-    except Exception as exc:               # a measurement never fails a build
+    except Exception as exc:
         _log.warning('queue wait not read for %s', build_id, exc_info=True)
-        return None, f'not read: {type(exc).__name__}'
+        return None, f'not read: {type(exc).__name__} from the database'
 
 
 class StageTimer:
@@ -252,7 +272,7 @@ class StageTimer:
     in the queue. A stage is a phase the worker reports (worker_tasks._report_phase); STARTING is the time from the claim
     to the first one, and the last stage runs until the terminal evidence is written, settlement included.
 
-    It costs a build one primary-key read and a clock read per phase. mark() and evidence() never raise: a stage that
+    It costs a build one primary-key read (given up after QUEUE_WAIT_READ_SECONDS) and a clock read per phase. mark() and evidence() never raise: a stage that
     could not be measured is named in the evidence, and the build goes on."""
 
     def __init__(self, jobs, build_id: str, *, clock=time.monotonic):

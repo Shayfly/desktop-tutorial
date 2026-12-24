@@ -22,6 +22,7 @@
     "test_a_build_its_owner_stopped_has_its_timing",
     "test_a_build_that_raised_keeps_the_time_until_it_stopped",
     "test_a_build_with_infrastructure_and_assets_has_all_five_phases",
+    "test_a_queue_wait_that_does_not_answer_does_not_hold_the_build",
     "test_a_ready_build_has_every_stage_and_its_queue_wait",
     "test_the_workers_own_evidence_reaches_the_report"
    ]
@@ -44,6 +45,7 @@
     "test_a_build_that_raised_keeps_the_time_until_it_stopped",
     "test_a_build_with_infrastructure_and_assets_has_all_five_phases",
     "test_a_queue_wait_that_cannot_be_read_changes_nothing_else",
+    "test_a_queue_wait_that_does_not_answer_does_not_hold_the_build",
     "test_a_ready_build_has_every_stage_and_its_queue_wait",
     "test_the_worker_marks_a_recovered_run_partial",
     "test_the_workers_own_evidence_reaches_the_report"
@@ -68,12 +70,12 @@
   },
   {
    "id": "BT4",
-   "what": "a queue wait that cannot be read fails the build",
+   "what": "a queue wait that could not be read is recorded as 0",
    "mutations": [
     {
      "file": "omni_prod/build_control.py",
-     "old": "        return None, f'not read: {type(exc).__name__}'",
-     "new": "        raise"
+     "old": "        return None, f'not read: {type(exc).__name__} from the database'",
+     "new": "        return 0, None  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -167,14 +169,15 @@
    "mutations": [
     {
      "file": "omni_prod/metrics.py",
-     "old": "groups['ready' if state == 'ready' else 'not_ready']",
-     "new": "groups['ready']"
+     "old": "group = 'ready' if state == 'ready' else 'not_ready'",
+     "new": "group = 'ready'"
     }
    ],
    "targets": [
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_builds_left_out_are_counted_in_their_own_group",
     "test_ready_and_failed_builds_are_apart"
    ]
   },
@@ -192,6 +195,8 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_builds_left_out_are_counted_in_their_own_group",
+    "test_every_line_says_how_many_builds_it_leaves_out",
     "test_what_is_left_out_is_counted"
    ]
   },
@@ -299,6 +304,42 @@
    ],
    "expect_failed": [
     "test_a_finished_build_stores_its_queue_wait_and_its_stages"
+   ]
+  },
+  {
+   "id": "BT17",
+   "what": "a queue-wait read with no answer holds the build",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        reader.join(QUEUE_WAIT_READ_SECONDS)\n",
+     "new": "        reader.join()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_queue_wait_that_does_not_answer_does_not_hold_the_build"
+   ]
+  },
+  {
+   "id": "BT18",
+   "what": "recovered runs are left out without being counted beside n",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "            counts['partial'] += 1\n            left_out[group] += 1\n",
+     "new": "            counts['partial'] += 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_builds_left_out_are_counted_in_their_own_group",
+    "test_every_line_says_how_many_builds_it_leaves_out",
+    "test_what_is_left_out_is_counted"
    ]
   }
  ]

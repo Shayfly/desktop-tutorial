@@ -10,6 +10,8 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -121,8 +123,24 @@ class WorkerRecordsTiming(unittest.TestCase):
         self.assertEqual(final['target'].value, 'ready')
         timing = final['evidence_json']['stage_timing']
         self.assertIsNone(timing['queue_wait_ms'])
-        self.assertEqual(timing['queue_wait_note'], 'not read: OSError')
+        self.assertEqual(timing['queue_wait_note'], 'not read: OSError from the database')
         self.assertEqual(timing['run_ms'], 66500)
+
+    def test_a_queue_wait_that_does_not_answer_does_not_hold_the_build(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        pool = Pool(5)
+        pool.connection = lambda: release.wait(20)          # a pool with no free connection
+        began = time.monotonic()
+        with mock.patch.object(build_control, 'QUEUE_WAIT_READ_SECONDS', 0.1):
+            final, _, raised = build(pool=pool)
+        self.assertLess(time.monotonic() - began, 10)
+        self.assertIsNone(raised)
+        self.assertEqual(final['target'].value, 'ready')
+        timing = final['evidence_json']['stage_timing']
+        self.assertIsNone(timing['queue_wait_ms'])
+        self.assertEqual(timing['queue_wait_note'], 'not read: no answer in 0.1 s')
+        self.assertEqual(ms(final)['GENERATING'], 60500)
 
     def test_the_queue_wait_is_read_once(self):
         pool = Pool(1)
@@ -212,6 +230,12 @@ class Report(unittest.TestCase):
         self.assertEqual((said['not_recorded'], said['partial'], said['invalid']), (1, 1, ['bad', 'nan']))
         self.assertEqual(said['stages']['ready']['GENERATING']['n'], 1)
         self.assertEqual((said['queue_wait']['n'], said['queue_wait_not_recorded']), (3, 1))
+        self.assertEqual(said['queue_wait']['left_out'], 2)
+        self.assertEqual(said['left_out'], {'ready': 4, 'not_ready': 0})
+
+    def test_builds_left_out_are_counted_in_their_own_group(self):
+        said = metrics.timing_report([export('a', 'failed', partial=True, stages={'GENERATING': 1}), export('b', 'cancelled')])
+        self.assertEqual(said['left_out'], {'ready': 0, 'not_ready': 2})
 
     def test_a_build_exported_twice_counts_once_and_its_timing_wins(self):
         old, new = export('a'), export('a', stages={'GENERATING': 7})
@@ -234,7 +258,13 @@ class Script(unittest.TestCase):
         done = self.run_script([export(f'b{i}', stages={'GENERATING': i * 1000}) for i in range(1, 21)])
         self.assertEqual(done.returncode, 0, done.stderr)
         row = next(r for r in done.stdout.splitlines() if 'GENERATING' in r)
-        self.assertEqual(row.split(), 'GENERATING median 10.5 s (n=20) P95 19.0 s (n=20) P99 not enough builds (n=20)'.split())
+        self.assertEqual(row.split(), 'GENERATING median 10.5 s (n=20) P95 19.0 s (n=20) P99 not enough builds (n=20) left out: 0'.split())
+
+    def test_every_line_says_how_many_builds_it_leaves_out(self):
+        done = self.run_script([export('a', stages={'GENERATING': 1}), export('b', partial=True, stages={'GENERATING': 1}), export('c')])
+        rows = {r.split()[0]: r for r in done.stdout.splitlines() if 'left out: ' in r and 'median' in r}
+        self.assertTrue(rows['GENERATING'].endswith('left out: 2'), done.stdout)
+        self.assertTrue(rows['QUEUE'].endswith('left out: 1'), done.stdout)
 
     def test_an_unreadable_file_is_named_and_the_exit_is_not_zero(self):
         done = self.run_script([export('a', stages={'GENERATING': 1})], raw='{')
