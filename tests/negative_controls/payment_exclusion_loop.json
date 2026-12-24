@@ -740,15 +740,27 @@
    "what": "'No emails' crashes the turn: an infrastructure need is looked up as a capability",
    "mutations": [
     {
-     "file": "omni_prod/conversation/chat_removal.py",
-     "old": "    present = [k for k in present if registry.contains(k)]",
-     "new": "    present = [k for k in present if True]"
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "return [k for k in plan_keys if k != key and registry.contains(k) and key in registry.get(k).dependency_keys]",
+     "new": "return [k for k in plan_keys if k != key and key in registry.get(k).dependency_keys]  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
+    "test_a_named_refusal_leaves_out_only_what_it_names",
+    "test_a_newsletter_goes_with_the_mail",
+    "test_a_plain_no_to_the_map_still_ends_the_question",
+    "test_a_second_wish_beside_the_refusal_drops_nothing",
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once",
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
+    "test_later_does_not_excuse_what_they_cannot_do_without",
+    "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay",
+    "test_thanks_and_later_may_stand_beside_a_refusal",
+    "test_what_follows_build_without_it_can_take_it_back",
     "test_a_message_the_product_sends_is_asked_about",
     "test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal",
     "test_giving_up_mail_asks_about_the_message_they_also_wanted"
