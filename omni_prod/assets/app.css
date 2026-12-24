@@ -327,6 +327,8 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #composerMsg{grid-row:4}
 .voiceLine{text-align:center;font-size:.8rem;margin:0 0 .25rem}
 .workspace[data-pane="versions"] .chat>.voiceLine{display:none}
+.chatStatus{margin:.35rem 0}
+.workspace[data-pane="versions"] .chat>.chatStatus{display:none}
 /* four controls beside the text leave a phone one or two words a line: the text takes its own row, the buttons under it */
 @media (max-width:600px){
 .composer:has(#micBtn:not([hidden])):not(.composerExpanded){flex-wrap:wrap}

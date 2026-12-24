@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -3323,6 +3323,20 @@ def v28_conversation_history(project_id: str, request: Request, before: str | No
         return history_page(_conversation_store(), project_id, before=cursor, limit=size, shape=_conversation_message)
     except ValueError as exc:
         raise HTTPException(422, detail={'error': 'invalid_history_page', 'message': str(exc)}) from exc
+
+
+def _turn_call_state(account_id: str, project_id: str, request_key: str) -> str | None:
+    from .conversation.progress import latest_call_state
+    return latest_call_state(_v28_pool, account_id=account_id, project_id=project_id, request_key=request_key)
+
+
+@app.get('/api/v28/projects/{project_id}/conversation/progress')
+def v28_conversation_progress(project_id: str, request: Request, request_key: str = Query(min_length=1, max_length=80)) -> dict:
+    """The stage of a message that is being answered, for the screen's status line. Read only (conversation/progress.py)."""
+    from .conversation.progress import stage
+    account = _discovery_account(request, project_id)
+    return {'stage': stage(_conversation_store().turn_roles(project_id, request_key),
+                           _turn_call_state(account.id, project_id, request_key))}
 
 
 @app.get('/api/v28/projects/{project_id}/memory')

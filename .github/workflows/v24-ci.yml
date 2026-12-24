@@ -467,6 +467,7 @@ jobs:
           node --check tests/ui_languages_browser.cjs
           node --check tests/phone_chat_browser.cjs
           node --check tests/voice_input_browser.cjs
+          node --check tests/chat_progress_browser.cjs
           node --check tests/image_failure_words_browser.cjs
           node --check tests/workspace_guards_browser.cjs
           node --check tests/welcome_on_signin_browser.cjs
@@ -556,6 +557,11 @@ jobs:
       # every error is said; the browser's recognition is the one double, and each fault planted must make it fail
       - run: node tests/voice_input_browser.cjs
         timeout-minutes: 4
+      # what the customer sees between a message and its reply (E06, 2026-12-24), on the real app served by
+      # tests/chat_progress_server.py: a true status line at once, a dropped connection, a refused answer, a second tab;
+      # each fault planted must make it fail
+      - run: node tests/chat_progress_browser.cjs
+        timeout-minutes: 5
       # an image the build never checked must not be reported as one that does not show what was asked (bld_7b541f93)
       - run: node tests/image_failure_words_browser.cjs
         timeout-minutes: 3

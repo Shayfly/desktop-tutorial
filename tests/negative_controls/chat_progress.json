@@ -1,0 +1,5 @@
+{"pr": "e06-chat-progress", "sha256": ["tests/test_chat_progress.py", "tests/chat_progress_browser.cjs", "tests/chat_progress_server.py"], "controls": [
+ {"id": "NC1", "what": "a finished call is called an answer before the answer is stored and checked", "mutations": [{"file": "omni_prod/conversation/progress.py", "old": "B.SETTLED: PREPARING", "new": "B.SETTLED: ANSWERED"}], "targets": ["tests/test_chat_progress.py"], "expect_failed": ["test_every_state_of_a_reservation_has_its_stage", "test_answered_only_when_the_answer_is_stored"]},
+ {"id": "NC2", "what": "a state nobody mapped is guessed", "mutations": [{"file": "omni_prod/conversation/progress.py", "old": "return _CALL_STAGE[call_state] ", "new": "return _CALL_STAGE.get(call_state, PREPARING) "}], "targets": ["tests/test_chat_progress.py"], "expect_failed": ["test_a_state_nobody_mapped_is_loud"]},
+ {"id": "NC3", "what": "the browser check is no longer run in CI", "mutations": [{"file": ".github/workflows/v24-ci.yml", "old": "      - run: node tests/chat_progress_browser.cjs\n", "new": ""}], "targets": ["tests/test_chat_progress.py"], "expect_failed": ["test_the_browser_job_checks_and_runs_it"]}
+]}

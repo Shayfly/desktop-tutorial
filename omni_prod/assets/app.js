@@ -872,6 +872,13 @@ Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still mi
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
+// the status line while a reply is prepared (E06, 2026-12-24): what is happening now, never words of the reply
+Object.assign(T.he, { chatStSending:'שולח…', chatStWaiting:'ממתין לתשובה…', chatStReceived:'ההודעה התקבלה. מכין תשובה…', chatStQueued:'ההודעה התקבלה. ממתין למודל…',
+  chatStAnswering:'המודל קורא וכותב תשובה…', chatStPreparing:'מסיים להכין את התשובה…', chatStRetrying:'החיבור נותק. מנסה שוב…' });
+Object.assign(T.en, { chatStSending:'Sending…', chatStWaiting:'Waiting for the reply…', chatStReceived:'Message received. Preparing a reply…', chatStQueued:'Message received. Waiting for the model…',
+  chatStAnswering:'The model is reading and writing a reply…', chatStPreparing:'Finishing the reply…', chatStRetrying:'The connection dropped. Trying again…' });
+Object.assign(T.ar, { chatStSending:'جارٍ الإرسال…', chatStWaiting:'في انتظار الرد…', chatStReceived:'وصلت الرسالة. جارٍ إعداد الرد…', chatStQueued:'وصلت الرسالة. في انتظار النموذج…',
+  chatStAnswering:'النموذج يقرأ ويكتب الرد…', chatStPreparing:'جارٍ إنهاء إعداد الرد…', chatStRetrying:'انقطع الاتصال. جارٍ المحاولة مرة أخرى…' });
 // speaking instead of typing (the owner, 2026-12-23): the words of the microphone
 Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
   voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
@@ -3058,6 +3065,30 @@ async function restoreConversation() {
   }
 }
 let chatBusy = false;
+// The status line of the message on its way (E06). It is outside the thread (role=log), so a stage never makes a screen reader
+// read the conversation again, and it is written only when its words change. The stages are the server's own records
+// (GET .../conversation/progress); the reply is shown only by applyConversation, whole, after the server checked it.
+const CHAT_PROGRESS_FIRST_MS = 600, CHAT_PROGRESS_EVERY_MS = 1500, CHAT_PROGRESS_MAX = 80;
+const CHAT_STAGES = { received: 'chatStReceived', queued: 'chatStQueued', answering: 'chatStAnswering', preparing: 'chatStPreparing', answered: 'chatStPreparing' };
+function renderChatStatus() {
+  const line = $('chatStatus'), turn = S.inFlight;
+  if (!line) return;
+  const words = turn && turn.stage && turn.project === S.projectId ? t(turn.stage) : '';
+  if (line.textContent === words) return;
+  line.textContent = words; line.hidden = !words;
+}
+function chatStage(turn, key) { turn.stage = key; renderChatStatus(); }
+async function followTurn(turn, url) {
+  for (let n = 0; n < CHAT_PROGRESS_MAX; n++) {
+    await new Promise(r => setTimeout(r, n ? CHAT_PROGRESS_EVERY_MS : CHAT_PROGRESS_FIRST_MS));
+    if (S.inFlight !== turn) return;
+    if (document.visibilityState === 'hidden') continue;
+    let key = 'chatStWaiting';                            // not known right now: only what is certain is said
+    try { key = CHAT_STAGES[(await api(url)).stage] || key; } catch { if (turn.stage === 'chatStRetrying') continue; }
+    if (S.inFlight !== turn) return;
+    chatStage(turn, key);
+  }
+}
 function whenVisible() {
   if (document.visibilityState !== 'hidden') return Promise.resolve();
   return new Promise(r => document.addEventListener('visibilitychange', function f() {
@@ -3070,7 +3101,9 @@ async function sendChat(body, shownText, path) {
   if(!S.chatRetry || S.chatRetry.signature!==retrySignature)S.chatRetry={signature:retrySignature,key:newKey()};
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
   const project = S.projectId;
-  S.inFlight = { project, text: String(body.message || '').trim() };
+  const turn = S.inFlight = { project, text: String(body.message || '').trim() };
+  chatStage(turn, 'chatStSending');
+  followTurn(turn, `${convPath()}/progress?request_key=${encodeURIComponent(S.chatRetry.key)}`);
   voiceStop();
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
   if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
@@ -3085,6 +3118,7 @@ async function sendChat(body, shownText, path) {
       try { view = await api(url, { method: 'POST', body: payload }); break; }
       catch (err) {
         if (err.status !== 0 || err.detail === 'timeout' || attempt >= 3) throw err;
+        chatStage(turn, 'chatStRetrying');
         await whenVisible();
         await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
       }
@@ -3104,7 +3138,7 @@ async function sendChat(body, shownText, path) {
     if (pending) { S.chat.messages = S.chat.messages.filter(m => m !== pending); renderChat(); }
     $('composerMsg').textContent = explain(e);
     return false;
-  } finally { chatBusy = false; S.inFlight = null; $('chatSend').disabled = false; }
+  } finally { chatBusy = false; S.inFlight = null; renderChatStatus(); $('chatSend').disabled = false; }
 }
 async function submitChat(e) {
   if (e) e.preventDefault();
@@ -3813,6 +3847,7 @@ function failureSuperseded(m, build) {
 function ledChat() { return Boolean(S.chat && (S.chat.messages || []).some(m => m && m.led)); }   // the owner's led conversation: the model is the conversation, no mode line
 function renderChat() {
   const box = $('thread'); if (!box) return;
+  renderChatStatus();                                     // the line belongs to one project: another project's screen does not show it
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
   const kids = [];
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)
