@@ -1023,6 +1023,21 @@ class ConversationSupervisor:
                 'כתבו לי כאן מה לשנות בבקשה כדי לוותר על זה, ואני אעדכן אותה.') if he else
                ('It can be built without sign-in: write "no sign-in" here.' if login else
                 'Tell me here what to change in the request to do without it, and I will update it.'))
+        # 2026-12-24: what the customer may remove is said with the exact words that remove it (chat_removal), never "tell me what to change":
+        # the owner wrote "בלי", "לא צריך" and "תעדכן את הבקשה בלי" and found no sentence that worked
+        from .. import capability_dismissal as CD
+        if not login and lang != 'ar' and all(CD.dismissible(k) for k in keys):
+            first = R.display_name(keys[0], lang)
+            nxt = (f'לא ביקשתם את זה? כתבו כאן "תבנה בלי", או "בלי {first}", או לחצו "לא ביקשתי את זה" במסך התוכנית.' if he else
+                   f'Did you not ask for this? Write "build without it" here, or "without {first}", or press "I did not ask for this" on the plan screen.')
+            if 'scheduled_http' in keys:        # the words of the request that ordered it, so the customer can find them
+                from ..product_architect import scheduled_words
+                said = scheduled_words(d.customer_text(row.brief))[:3]
+                if said:        # the item is named, so that with several blockers the words are not blamed for the others (N1)
+                    item, quoted = R.display_name('scheduled_http', lang), ', '.join(f'"{w}"' for w in said)
+                    one = len(said) == 1 and ' ' not in said[0]
+                    nxt = (f'{item} נכנסו לתוכנית בגלל {"המילה" if one else "המילים"} {quoted} בבקשה שלכם. ' if he else
+                           f'{item[:1].upper() + item[1:]} are in the plan because your request says {quoted}. ') + nxt
         return [(f'בלי {names} אי אפשר לבנות את הבקשה הזאת, וזה חלק שעוד לא קיים אצלנו. {nxt}') if he else
                 (f'This request cannot be built without {names}, and that part does not exist in our system yet. {nxt}')]
 
@@ -3372,9 +3387,19 @@ class ConversationSupervisor:
             return None
         blocked = list(dict.fromkeys(k for b in preview.get('blockers') or [] if b.get('code') == 'cost_quote_unknown'
                                      for k in b.get('capability_keys') or []))
-        plan_keys = [c['key'] for c in preview.get('capabilities') or [] if c.get('key')]
+        # 2026-12-24: what is not ready on our side blocks too (the plan screen's "חלק מהאפליקציה עוד לא מוכן: משימות מתוזמנות"), and what only
+        # the request's words asked for can be removed the same way
+        infra = [i['kind'] for i in preview.get('infrastructure') or [] if i.get('kind') and i.get('required')]
+        codes = [str(b.get('code') or '') for b in preview.get('blockers') or []]
+        blocked += [k for k in infra if k not in blocked and any(c.startswith(f'infrastructure_{k}_') for c in codes)]
+        rows = [c for c in preview.get('capabilities') or [] if c.get('key')]
+        plan_keys = [c['key'] for c in rows] + infra
+        own = [c['key'] for c in rows if not (c.get('dependency') or str(c.get('purpose') or '').startswith(CD.DEPENDENCY_PURPOSE))] + infra
         have = CD.dismissed_keys(row.brief)
-        reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have)
+        from ..product_architect import scheduled_words
+        reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own,
+                          causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))},
+                          built=bool((self.context(project_id) or {}).get('latest_version_id')))
         if reading is None or (open_items and not reading.keys):
             return None
         if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised

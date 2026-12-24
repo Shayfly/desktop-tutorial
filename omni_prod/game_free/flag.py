@@ -124,3 +124,13 @@ def phone_play_mode(env=None) -> str:
 def phone_play_enabled(is_owner: bool, env=None) -> bool:
     """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
     return phone_play_mode(env) == 'owner' and bool(is_owner)
+
+
+# OMNI_GAME_CLIPS (the owner 2026-12-24: each action plays as its own short video): beside every picture strip of a motion the build also carries the motion as an MP4 on green
+# (game_motion.cut_clip), and the page plays that (studio.js), the strip being what a phone that cannot play it shows. `off` (default) or `owner`; any other value raises.
+def clips_enabled(is_owner: bool, env=None) -> bool:
+    """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_CLIPS') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_CLIPS must be one of {list(MODES)}, not {raw!r}')
+    return raw == 'owner' and bool(is_owner)
