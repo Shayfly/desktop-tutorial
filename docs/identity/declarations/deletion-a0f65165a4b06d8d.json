@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_dismissal.py",
+ "deleted_sha256": "07570bd2d22f487be8d92bd44ffae2aeb7bd897161eb9475b41a868d3045896f",
+ "reason": "Edited in place, nothing dropped: require_dismissible, is_dismissible, dismissed_keys and row_flags now ask decision()/dismissible() (capabilities and infrastructure kinds) instead of DECISIONS alone; read_from_prompt is split into _line_keys plus read_from_prompt (capabilities) and infrastructure_from_prompt; dependents_in skips keys that are no capability of the registry. Every old behaviour for a capability key is kept (tests/test_capability_dismissal*.py).",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}

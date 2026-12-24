@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "46a0248b4641b8ef1e2f5375b5a5228451f5d748bf1c09823278946391ab8cbe",
+ "reason": "Two lines of _chat_removal rewritten: plan_keys now also holds the plan's infrastructure kinds and CR.read is given own=; the capability rows are read once into 'rows'. Nothing is removed.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}

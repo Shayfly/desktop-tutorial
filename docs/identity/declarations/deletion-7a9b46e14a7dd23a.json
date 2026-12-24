@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/capability_dismissal_browser.cjs",
+ "deleted_sha256": "02f6ac34606b342d6dbdf1dcd48699f1c9327735ff58bb0a50e4ae15dfdb75f8",
+ "reason": "Two lines rewritten so the same run() serves the scheduled-jobs scenario: the mock's first step comes from options.first (default 'before', as it was), and a mutation whose name starts with 'infra:' runs that scenario. The nine existing mutations and both existing scenarios run unchanged; two mutations and one scenario are added.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}

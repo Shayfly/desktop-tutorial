@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "18b253483db81fe4ecfcd5fabe19bdd492ecddcbc0ca7ad140b33d5aad753ee4",
+ "reason": "One line of renderPlan rewritten: the infrastructure row now carries data-infra and, when the server marks it can_dismiss, the 'I did not ask for this' button. The row's name and readiness pill are drawn as before.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}

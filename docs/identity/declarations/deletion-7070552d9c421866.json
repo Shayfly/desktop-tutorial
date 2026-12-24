@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/plan_dismiss_capability.json",
+ "deleted_sha256": "e29a5c24d30be0dbc56b238b19ab8b7ddb8261051fc199a004112781fc13a693",
+ "reason": "Mutations of NC3, NC7, NC15, NC22 and NC31 are re-anchored to the same breakage at its new place: the lines they replace were rewritten when the removal table learned the infrastructure kinds and the chat reader learned what goes together. No expected test was removed; NC15 gained one (test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so). Re-run: 31/31 PASS on this branch.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}

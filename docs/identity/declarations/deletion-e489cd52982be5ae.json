@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "592826f89fd4d4cf8a193d9dcb3752844ddf1077cac145dc4fa65308b57c44b1",
+ "reason": "Two lines of _dismissal_plan_keys rewritten: its docstring, and its return, which now also lists the infrastructure kinds of the compiled contract. Nothing is removed.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/chat_removal.py",
+ "deleted_sha256": "24bb468ef399b00aa721618414e3b1a890806a7d9364e478873f1ab4d896070f",
+ "reason": "Edited in place: _BUILD, WHOLE, STRONG and the named pattern gain the 'and update the request' forms and the glued 'אין צורך ב'; read() keeps infrastructure kinds the table decides, removes blocking capabilities that need each other together and no longer counts a dependency the request asked for by its own words as leaving. The docstring of read() is rewritten for the new argument. No reading that worked before is removed (tests/test_capability_dismissal_chat.py, 24 tests, pass unchanged).",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}

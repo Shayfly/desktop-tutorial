@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/payment_exclusion_loop.json",
+ "deleted_sha256": "7421b31bb1c2cf104ad571b04b098712eb700f61b905a8e9390d041fdf4cd781",
+ "reason": "NC16's mutation is re-anchored, same breakage: the guard that keeps an infrastructure need from being looked up as a capability moved from chat_removal.read ('if registry.contains(k)') to capability_dismissal.dependents_in ('registry.contains(k) and'), so the mutation now removes it there. Its expected set grew from 3 tests to 15 (none removed): the plan's infrastructure kinds are now among the keys, so every plan that has one crashes without the guard. Re-run: 39/39 PASS on this branch.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent passes."
+}
