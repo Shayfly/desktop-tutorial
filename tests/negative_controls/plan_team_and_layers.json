@@ -1,0 +1,182 @@
+{
+ "pr": "e02-team-and-layers",
+ "sha256": [
+  "tests/test_plan_team_and_layers.py",
+  "omni_prod/planning/team.py",
+  "omni_prod/planning/parallel.py",
+  "omni_prod/planning/architect.py",
+  "omni_prod/agent_os/recorder.py"
+ ],
+ "controls": [
+  {
+   "id": "TL1",
+   "what": "every product gets the same team again",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/team.py",
+     "old": "    if rtl:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheTeam::test_products_of_different_kinds_and_complexity_get_different_teams"
+   ],
+   "expect_failed": [
+    "test_products_of_different_kinds_and_complexity_get_different_teams"
+   ]
+  },
+  {
+   "id": "TL2",
+   "what": "complexity no longer changes the team",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/team.py",
+     "old": "    if app and contract.complexity != 'simple':",
+     "new": "    if app:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheTeam::test_products_of_different_kinds_and_complexity_get_different_teams"
+   ],
+   "expect_failed": [
+    "test_products_of_different_kinds_and_complexity_get_different_teams"
+   ]
+  },
+  {
+   "id": "TL3",
+   "what": "the team is added with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/architect.py",
+     "old": "        driven = _drives(account_id) and fam",
+     "new": "        driven = fam"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheTeam::test_with_the_flag_off_or_for_another_account_the_plan_is_mains"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_or_for_another_account_the_plan_is_mains"
+   ]
+  },
+  {
+   "id": "TL4",
+   "what": "independent checks run one after another",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "    return min(declared, MAX_WIDTH), f'",
+     "new": "    return 1, f'"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheLayer::test_independent_checks_run_together_after_the_preview_and_the_review_runs_last"
+   ],
+   "expect_failed": [
+    "test_independent_checks_run_together_after_the_preview_and_the_review_runs_last"
+   ]
+  },
+  {
+   "id": "TL5",
+   "what": "the width is not bounded by what the sandbox says",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "            return 1, 'the sandbox does not say",
+     "new": "            return MAX_WIDTH, 'the sandbox does not say"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheLayer::test_never_more_at_a_time_than_the_sandbox_says_or_the_plan_allows"
+   ],
+   "expect_failed": [
+    "test_never_more_at_a_time_than_the_sandbox_says_or_the_plan_allows"
+   ]
+  },
+  {
+   "id": "TL6",
+   "what": "checks run together whatever the plan says of their order",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "            if not alone and layer == previous:",
+     "new": "            if not alone and previous is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheLayer::test_the_plan_decides_what_is_independent"
+   ],
+   "expect_failed": [
+    "test_the_plan_decides_what_is_independent"
+   ]
+  },
+  {
+   "id": "TL7",
+   "what": "the review runs beside the checks it must hear about",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "            alone = layer is None or getattr(type(stage), 'group_context', False)",
+     "new": "            alone = layer is None"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheLayer::test_the_verdict_is_that_of_the_sequential_run_whatever_failed"
+   ],
+   "expect_failed": [
+    "test_the_verdict_is_that_of_the_sequential_run_whatever_failed"
+   ]
+  },
+  {
+   "id": "TL8",
+   "what": "a stop does not hold back the checks that wait",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "                if stop.is_set():\n                    return\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheLayer::test_a_stop_starts_no_other_check_and_ends_the_build_as_before"
+   ],
+   "expect_failed": [
+    "test_a_stop_starts_no_other_check_and_ends_the_build_as_before"
+   ]
+  },
+  {
+   "id": "TL9",
+   "what": "two checks may be authorized against the same money",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                    self.layers.turn.take()\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::OneBudget::test_two_checks_cannot_spend_the_same_reservation"
+   ],
+   "expect_failed": [
+    "test_two_checks_cannot_spend_the_same_reservation"
+   ]
+  },
+  {
+   "id": "TL10",
+   "what": "a member whose check did not judge says that it passed",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/team.py",
+     "old": "        return (True, 'steps that create and read records passed') if covered == kinds else (None, 'the steps were not run')",
+     "new": "        return True, 'ok'"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_team_and_layers.py::TheTeam::test_what_a_member_says_is_what_its_check_said"
+   ],
+   "expect_failed": [
+    "test_what_a_member_says_is_what_its_check_said"
+   ]
+  }
+ ]
+}

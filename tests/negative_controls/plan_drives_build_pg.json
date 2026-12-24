@@ -1883,6 +1883,46 @@
    "expect_failed": [
     "test_a_version_that_was_not_stored_is_not_said_to_be_delivered"
    ]
+  },
+  {
+   "id": "TL-PG1",
+   "what": "the worker's build runs its checks one after another although the plan drives it",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            self._run_layers(core.executor)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheTeamAndTheLayers::test_the_team_is_the_products_and_independent_checks_run_together"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_team_is_the_products_and_independent_checks_run_together"
+   ]
+  },
+  {
+   "id": "TL-PG2",
+   "what": "what a member's check found is not written on its task",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "        for stage in ('app_states', 'data'):          #",
+     "new": "        for stage in ():          #"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheTeamAndTheLayers::test_the_team_is_the_products_and_independent_checks_run_together"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_team_is_the_products_and_independent_checks_run_together"
+   ]
   }
  ]
 }
