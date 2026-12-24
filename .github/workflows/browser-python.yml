@@ -461,7 +461,7 @@ jobs:
       # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and keeps the old step's limit of 22 minutes.
       - name: Free game tests
         timeout-minutes: 22
-        run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_motion_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py tests/test_game_clips_browser.py
+        run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_clips_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_motion_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -488,6 +488,14 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_motion
+      - name: Motion clips controls
+        if: always()
+        timeout-minutes: 6
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_clips
 
   game-free-controls-a:
     runs-on: ubuntu-latest

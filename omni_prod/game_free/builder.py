@@ -454,8 +454,8 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
                        shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero'), consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
                        before_asking=lambda: _name_the_game(state),
                        collect_only=collect_only,
-                       chars_limit=_repo_chars(state),
-                       clips=clips_enabled(state.owner))
+                       clips=clips_enabled(state.owner),
+                       chars_limit=_repo_chars(state))
     except Exception as exc:                  # noqa: BLE001 -- clips already paid for and cut are on state.art; a failure of the step never takes the build with it, and is on the report
         from ..verification_verdict import reraise_control
         reraise_control(exc)                  # the owner's stop and the build's time limit are the build's, not the step's

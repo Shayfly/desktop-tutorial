@@ -491,12 +491,14 @@
       var m = motionOf(role, st); if (!m) return false;
       var e = m.e, d = e.d, i = (d.loop || !m.own) ? (d.pp ? (function (j) { return j < d.frames ? j : 2 * (d.frames - 1) - j; })(Math.floor(g.time * d.fps) % Math.max(1, 2 * (d.frames - 1))) : Math.floor(g.time * d.fps) % d.frames) : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
       var hh = h * d.src_h / (d.ref_h || motionRef(role)), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
-      var left = -dw * (d.ax == null ? 0.5 : d.ax), film = d.clip && m.own ? clipFrame(role, d, tr, k, tr.t0) : null;
+      var film = d.clip && m.own ? clipFrame(role, d, tr, k, tr.t0) : null;
+      if (film) {          // the motion's own video, over the same box as its strip
+        var bx = d.clip.box, left = -dw * (d.ax == null ? 0.5 : d.ax);
+        c.save(); c.translate(x, y + oy); c.scale(face, 1);
+        try { film.__motionRole = role; c.drawImage(film, left + bx[0] * dw, -hh + bx[1] * hh, bx[2] * dw, bx[3] * hh); } finally { c.restore(); }
+        use(role).animated += 1; return true; }
       c.save(); c.translate(x, y + oy); c.scale(face, 1);
-      try {
-        if (film) { var b = d.clip.box; film.__motionRole = role; c.drawImage(film, left + b[0] * dw, -hh + b[1] * hh, b[2] * dw, b[3] * hh); }
-        else c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, left, -hh, dw, hh);
-      } finally { c.restore(); }
+      try { c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, -dw * (d.ax == null ? 0.5 : d.ax), -hh, dw, hh); } finally { c.restore(); }
       use(role).animated += 1; return true; }
     // What a motion is, for a game that times itself by it: { frames, fps, seconds, loop, hit (the frame of a strike's contact, or null), hitAt (seconds after the motion began), own } or null
     g.motionInfo = function (role, state) { var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };

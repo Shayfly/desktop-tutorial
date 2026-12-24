@@ -932,7 +932,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         reason = value.clip_missing
         if value.clip is not None:
             out = [j for j in jobs if j not in absorbed]
-            free = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3) - worst_case_chars(sum(j[0] == 'motion' for j in out), sum(j[0] == 'live' for j in out))
+            free = room_chars(art, limit) - (held_chars + REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)) - worst_case_chars(sum(j[0] == 'motion' for j in out), sum(j[0] == 'live' for j in out))
             need = -(-len(value.clip) * 4 // 3) + 120
             if need <= free:
                 path = CLIP_PATH.format(role=key, motion=extra)

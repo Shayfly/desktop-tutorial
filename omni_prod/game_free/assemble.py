@@ -164,8 +164,10 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         raise ValueError('the game code is refused: ' + '; '.join(problems))
     direction = 'ltr' if lang == 'en' else 'rtl'
     t = html.escape(title)
-    CSP = globals()['CSP']                      # the page's own policy: the same as the module's, and with live background videos or motion clips only, its media wall opens to the page's own files (nothing else)
-    if any(video.get('live') or ()) or any(d.get('clip') for by in (video.get('motions') or {}).values() for d in by.values()):
+    CSP = globals()['CSP']                      # the page's own policy: the same as the module's, and with live background videos only, its media wall opens to the page's own files (nothing else)
+    if any(video.get('live') or ()):
+        CSP = CSP.replace("media-src 'none'", "media-src 'self'")
+    if any(d.get('clip') for by in (video.get('motions') or {}).values() for d in by.values()):      # the motion clips are the page's own files too
         CSP = CSP.replace("media-src 'none'", "media-src 'self'")
     return (
         '<!doctype html>\n'

@@ -1,0 +1,69 @@
+{
+ "pr": "game-video-playback",
+ "sha256": [
+  "tests/test_game_clips.py",
+  "tests/test_game_clips_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "GCL1",
+   "what": "the clips are asked for every account, not the owner's alone",
+   "mutations": [{"file": "omni_prod/game_free/flag.py", "old": "    return raw == 'owner' and bool(is_owner)", "new": "    return raw == 'owner'"}],
+   "targets": ["tests/test_game_clips.py::test_the_flag_is_the_owners_alone_and_off_by_default"],
+   "expect_failed": ["test_the_flag_is_the_owners_alone_and_off_by_default"]
+  },
+  {
+   "id": "GCL2",
+   "what": "the build asks for clips whatever the flag says",
+   "mutations": [{"file": "omni_prod/game_free/builder.py", "old": "clips=clips_enabled(state.owner),", "new": "clips=True,"}],
+   "targets": ["tests/test_game_clips.py::test_the_build_asks_for_clips_only_for_the_owner_with_the_flag"],
+   "expect_failed": ["test_the_build_asks_for_clips_only_for_the_owner_with_the_flag[False-owner-False]", "test_the_build_asks_for_clips_only_for_the_owner_with_the_flag[True-off-False]"]
+  },
+  {
+   "id": "GCL3",
+   "what": "a clip is carried although the game has no room for it",
+   "mutations": [{"file": "omni_prod/game_motion.py", "old": "            if need <= free:", "new": "            if True:"}],
+   "targets": ["tests/test_game_clips.py::test_a_clip_that_has_no_room_is_left_out_with_the_reason_and_the_strips_stay"],
+   "expect_failed": ["test_a_clip_that_has_no_room_is_left_out_with_the_reason_and_the_strips_stay"]
+  },
+  {
+   "id": "GCL4",
+   "what": "the page's policy blocks its own motion videos",
+   "mutations": [{"file": "omni_prod/game_free/assemble.py", "old": "    if any(d.get('clip') for by in (video.get('motions') or {}).values() for d in by.values()):", "new": "    if False:"}],
+   "targets": ["tests/test_game_clips.py::test_a_build_with_clips_carries_them_and_the_page_and_a_later_build_keep_them"],
+   "expect_failed": ["test_a_build_with_clips_carries_them_and_the_page_and_a_later_build_keep_them"]
+  },
+  {
+   "id": "GCB1",
+   "what": "the page draws the strip although the video is there",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "var film = d.clip && m.own ?", "new": "var film = null && d.clip && m.own ?"}],
+   "targets": ["tests/test_game_clips_browser.py::EveryMotionPlaysAsItsOwnVideo::test_the_walk_loops_the_strike_starts_at_once_plays_once_and_both_fighters_play_together_with_the_green_gone"],
+   "expect_failed": ["test_the_walk_loops_the_strike_starts_at_once_plays_once_and_both_fighters_play_together_with_the_green_gone"]
+  },
+  {
+   "id": "GCB2",
+   "what": "a touch does not start the videos a phone refused",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "['pointerdown', 'touchend', 'keydown'].forEach", "new": "[].forEach"}],
+   "targets": ["tests/test_game_clips_browser.py::APhoneThatRefusesToStartAVideoByItself::test_the_strip_until_the_touch_and_the_video_after_it"],
+   "expect_failed": ["test_the_strip_until_the_touch_and_the_video_after_it"]
+  },
+  {
+   "id": "GCB3",
+   "what": "a video that cannot play falls back without saying so",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (clipsSaid || !document.body) return;", "new": "return;"}],
+   "targets": ["tests/test_game_clips_browser.py::EveryMotionPlaysAsItsOwnVideo::test_a_video_that_cannot_play_leaves_the_strip_and_the_screen_says_so"],
+   "expect_failed": ["test_a_video_that_cannot_play_leaves_the_strip_and_the_screen_says_so"]
+  },
+  {
+   "id": "GCB4",
+   "what": "the probe's frozen game plays the videos, and two replays differ",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "c.dead || frozen || passive", "new": "c.dead"}],
+   "targets": ["tests/test_game_clips_browser.py::EveryMotionPlaysAsItsOwnVideo::test_the_probes_frozen_game_draws_the_strip"],
+   "expect_failed": ["test_the_probes_frozen_game_draws_the_strip"]
+  }
+ ]
+}
