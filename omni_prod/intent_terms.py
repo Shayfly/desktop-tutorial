@@ -94,15 +94,17 @@ def mobile_intent(text: str) -> bool:
     Owner decision 2026-12-07: the bare word "app" / Hebrew "אפליקציה" no longer adds an
     Android target. It used to, and a Hebrew-letters web app for first graders was blocked
     on "Android source target" the customer never asked for. Explicit words only:
-    android / ios / iphone / ipad / mobile, Hebrew "אנדרואיד" / "מובייל", an app store, or an
+    android / ios / iphone / ipad, Hebrew "אנדרואיד", an app store, or an
     explicit "<kind> app" phrase (MOBILE_APP_PHRASE: "אפליקציה לנייד", "smartphone app",
     "native app", "Flutter app" ...). Intake classification does not use these.
     """
     low = " ".join(str(text).lower().split())
     if _MOBILE_APP_PHRASE.search(low):
         return True
-    return has_term(low, "android", "ios", "iphone", "ipad", "mobile", "app store", "play store",
-                    "אנדרואיד", "מובייל", "חנות אפליקציות")
+    # 2026-12-24, the owner: "mobile" / "מובייל" alone is how people say "played on a phone" ("a mobile fighting game"). It
+    # ordered an Android target and locked his build. Only the explicit app phrases above make those words mean an app.
+    return has_term(low, "android", "ios", "iphone", "ipad", "app store", "play store",
+                    "אנדרואיד", "חנות אפליקציות")
 
 
 # Human roles that use the word "agent" ("travel-agent users", "real estate agents").

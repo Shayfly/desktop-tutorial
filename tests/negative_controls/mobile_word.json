@@ -1,0 +1,26 @@
+{
+ "pr": "mobile-word-web",
+ "sha256": [
+  "omni_prod/intent_terms.py",
+  "tests/test_m5_planner_target_detection.py"
+ ],
+ "controls": [
+  {
+   "id": "MBW1",
+   "what": "the word mobile alone orders an Android app again",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "\"ipad\", \"app store\"",
+     "new": "\"ipad\", \"mobile\", \"app store\""
+    }
+   ],
+   "targets": [
+    "tests/test_m5_planner_target_detection.py::MobileDetectionTests::test_the_word_mobile_alone_orders_no_android_app"
+   ],
+   "expect_failed": [
+    "test_the_word_mobile_alone_orders_no_android_app"
+   ]
+  }
+ ]
+}

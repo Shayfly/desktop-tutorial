@@ -46,6 +46,18 @@ class MobileDetectionTests(unittest.TestCase):
                 self.assertFalse(mobile_intent(prompt))
                 self.assertEqual(targets(prompt), ("web",))
 
+    # 2026-12-24, the owner: "Build a small mobile fighting game" was locked on an Android app nobody asked for
+    MOBILE_IS_NOT_AN_APP = ("Build a small mobile fighting game: one hero against one opponent.",
+                            "Build a mobile football (soccer) game", "a mobile website for a cafe", "a mobile-friendly site",
+                            "אתר מובייל לבית קפה")
+
+    def test_the_word_mobile_alone_orders_no_android_app(self):
+        for prompt in self.MOBILE_IS_NOT_AN_APP:
+            with self.subTest(prompt=prompt):
+                self.assertFalse(mobile_intent(prompt))
+                self.assertNotIn("android", targets(prompt))
+                self.assertNotIn("target.android.source", capability_keys(prompt))
+
     def test_ios_still_adds_ios_target(self):
         self.assertIn("ios", targets("iOS application"))
         self.assertNotIn("ios", targets("appointments CRM"))
