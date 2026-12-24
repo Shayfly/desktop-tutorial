@@ -271,26 +271,25 @@ def key_pose(data: bytes, reference: bytes) -> bytes:
     if h > POSE_MAX_SIDE:
         im = im.resize((max(1, round(w * POSE_MAX_SIDE / h)), POSE_MAX_SIDE), Image.LANCZOS)
         w, h = im.size
-    raw = im.convert('RGB').tobytes()
-    px = list(zip(raw[0::3], raw[1::3], raw[2::3]))
-    out, cleared, kept = [], 0, 0
-    for r, g, b in px:
-        dom, a = g - max(r, b), 255
-        if g > 90 and dom > 36:
-            a = round(255 * min(1.0, max(0.0, 1 - (dom - 36) / 70)))
-        if 0 < a < 255 or dom > 14:
-            g = min(g, max(r, b) + 8)
-        out.append((r, g, b, a))
-        cleared += a == 0
-        kept += a > 40
-    ring = [i for i in range(w * h) if i % w < 2 or i % w >= w - 2 or i // w < 2 or i // w >= h - 2]
-    share = sum(1 for i in ring if out[i][3] == 0) / max(1, len(ring))
+    # the whole picture at once (numpy): a loop over the pixels took about 90% of the time of cutting a clip, and one video is keyed frame by frame. The rule per pixel is unchanged, to the
+    # last bit: the alpha of each green dominance is taken from a table made with the same formula (test: tests/test_game_roster.py, every dominance and random pictures against the loop)
+    import numpy as np
+    rgb = np.frombuffer(im.convert('RGB').tobytes(), dtype=np.uint8).reshape(h, w, 3).astype(np.int16)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    most = np.maximum(r, b)
+    dom = g - most
+    soft = np.array([round(255 * min(1.0, max(0.0, 1 - (d - 36) / 70))) for d in range(256)], dtype=np.int16)
+    a = np.where((g > 90) & (dom > 36), soft[np.clip(dom, 0, 255)], 255)
+    g = np.where(((a > 0) & (a < 255)) | (dom > 14), np.minimum(g, most + 8), g)
+    cleared, kept = int((a == 0).sum()), int((a > 40).sum())
+    ring = np.ones((h, w), dtype=bool)
+    ring[2:h - 2, 2:w - 2] = False
+    share = int((a[ring] == 0).sum()) / max(1, int(ring.sum()))
     if share < POSE_MIN_BORDER_KEYED:
         raise ArtError(f'the pose has no flat green background: only {share:.0%} of its outer ring was cleared by the key (at least {POSE_MIN_BORDER_KEYED:.0%})')
     if cleared / (w * h) < POSE_MIN_CLEAR or kept / (w * h) < POSE_MIN_FIGURE:
         raise ArtError(f'after the key the pose is {cleared / (w * h):.0%} clear and {kept / (w * h):.0%} character: not a character on a green ground')
-    keyed = Image.new('RGBA', (w, h))
-    keyed.putdata(out)
+    keyed = Image.frombytes('RGBA', (w, h), np.stack([r, g, b, a], axis=-1).astype(np.uint8).tobytes())
     buf = io.BytesIO()
     keyed.save(buf, format='PNG')
     return buf.getvalue()
@@ -584,6 +583,7 @@ class ArtResult:
     video_done: set = field(default_factory=set)     # (role, motion) and ('stage', n) already asked in this build (game_motion): never asked again
     video_seconds: float = 0.0                       # the video time this build has used, over all its rounds (game_motion.draw_videos' budget_s is for all of them)
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
+    roster: bool = False                             # a fighting game with a roster (game_roster): its fighters are of kind 'hero' beside the cartoon of the customer's photo
     look: str | None = None                          # the look of every picture of this game (game_look), None: STYLE
     english: str = ''                                # the game's description in English, translated once
     extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
@@ -1093,7 +1093,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
                 rep['failed'].append({'role': role, 'reason': why})
                 _role(art, role, kind, reason=why)
                 continue
-        if kind == 'hero' and art.hero:
+        if kind == 'hero' and art.hero and not (art.roster and role != 'hero'):
             art.decided.add(role)
             _role(art, role, kind, reason='the hero is the cartoon of the customer\'s photo (g.hero()): no second hero is asked')
             continue
