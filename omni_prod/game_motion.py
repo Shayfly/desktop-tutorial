@@ -970,7 +970,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             path = MOTION_PATH.format(role=key, motion=extra)
             art.files[path] = (value.strip, MOTION_MIME)
             art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, 'ax': value.ax, 'ref_h': value.ref_h, **({'pp': True} if value.pp else {}), **({'hit': value.hit} if value.hit is not None else {})}
-            rep['motions'].append({**value.report, 'path': path, **facts, **carry_clip(key, extra, value)})
+            rep['motions'].append({**value.report, 'path': path, **facts, **(carry_clip(key, extra, value) if clips else {})})
         else:
             path = LIVE_PATH.format(n=key)
             art.files[path] = (value.mp4, 'video/mp4')
