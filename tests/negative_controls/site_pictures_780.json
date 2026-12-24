@@ -1,0 +1,99 @@
+{
+ "pr": "site-pictures-780",
+ "sha256": [
+  "omni_prod/web_rendition.py",
+  "omni_prod/generated_images.py",
+  "omni_prod/site_art.py",
+  "tests/test_picture_short_side.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the place's long side alone sizes a picture again (no floor before encoding)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    side = max(PLACE_SIDE[place], _floor_side(img.size, min_short))\n",
+     "new": "    side = PLACE_SIDE[place]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_short_side_is_kept"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "over the byte budget the steps shrink past the floor again",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "if floor else rungs:\n",
+     "new": "if 0 else rungs:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_over_budget_the_quality_drops_first_and_the_size_stops_at_780",
+    "test_site_art_still_holds_its_byte_bound",
+    "test_the_page_fit_keeps_the_floor"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the page fit makes a picture again without its floor",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "                      min_short=img.rendition.get('min_short', 0))",
+     "new": "                      min_short=0)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_page_fit_keeps_the_floor"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a generated picture is collected without the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                          min_short=0 if _kind(purposes.get(rid, 'image')) == 'icon' else MIN_SHORT_SIDE)",
+     "new": "                          min_short=0)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_a_collected_picture_has_the_floor_and_a_logo_does_not[hero/brand visual-source2-want2]"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a site art picture is made without the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    floor = 0 if place == 'icon' else MIN_SHORT_SIDE\n",
+     "new": "    floor = 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_site_art_keeps_the_floor_and_leaves_the_symbol_small",
+    "test_site_art_still_holds_its_byte_bound"
+   ]
+  }
+ ]
+}

@@ -506,12 +506,18 @@ def _collected(provider, handle, role: str) -> tuple[bytes, str]:
 
 def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, str, int, int]:
     """The picture as the page carries it: re-encoded without metadata within MAX_IMAGE_BYTES (web_rendition), then game_kit.art.check_image."""
-    from .game_kit.art import check_image
-    from .web_rendition import RenditionError, rendition
+    from .game_kit.art import MAX_SIDE as MAX_ART_SIDE, check_image
+    from .web_rendition import MIN_SHORT_SIDE, RenditionError, rendition
     if mime not in ('image/png', 'image/jpeg', 'image/webp'):
         raise SiteArtError(f'{role}: a picture of type {mime!r} cannot be carried')
     try:
-        r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}')
+        floor = 0 if place == 'icon' else MIN_SHORT_SIDE
+        r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=floor)
+        if floor and (r['over_budget'] or max(r['width'], r['height']) > MAX_ART_SIDE):
+            # check_image's bounds stand: a picture that cannot keep the floor inside them is made smaller, and it is said
+            _LOG.warning('SITE_ART_UNDER_MIN_SHORT role=%s bytes=%s size=%sx%s: made again without the %s px floor',
+                         role, r['bytes'], r['width'], r['height'], floor)
+            r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}')
     except (RenditionError, ValueError, OSError) as exc:
         raise SiteArtError(f'{role} is not an image that can be used: {type(exc).__name__}') from exc
     if r.get('over_budget'):

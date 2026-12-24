@@ -64,6 +64,10 @@ THRESHOLD = 0.98                # SSIM on luma that the converted image must kee
 # The largest the page shows each place at, long side in px, a phone counted at 2x (the docstring, point 3).
 PLACE_SIDE = {'hero': 1600, 'story': 1280, 'products': 1024, 'gallery': 1024, 'icon': 512}
 MAX_SIDE = PLACE_SIDE['hero']
+# A generated website picture (the owner, 2026-12-24: at least 780p): its short side is never taken below this, nor
+# below the source's own short side when that is smaller. Over its byte budget it loses quality before size. Opt-in
+# (rendition(min_short=...)): never for an icon or logo; uploads and games do not ask for it.
+MIN_SHORT_SIDE = 780
 QUALITY_FLOOR = 60              # the lowest quality a search may choose (SSIM is blind below it: the docstring, point 4)
 MAX_SEARCH_ENCODES = 7          # per format: a binary search over [QUALITY_FLOOR, 100] needs 6
 LOSSLESS_COLOURS = 16_384       # at most this many colours: a lossless WebP is a candidate too
@@ -311,14 +315,29 @@ def _search(img, fmt: str, tried: _Tried):
     return best, top
 
 
+def _floor_side(size, min_short: int) -> int:
+    """The smallest long side at which the short side is still min(min_short, the short side now); 0: no floor."""
+    long, short = max(size), min(size)
+    return math.ceil(long * min(short, min_short) / short) if min_short else 0
+
+
+def _floored(rungs, long: int, floor: int):
+    """The (long side, quality) rungs for a picture with a floor: every quality of STEPS at the full size first, then the
+    sides of STEPS at QUALITY_FLOOR, never under the floor."""
+    full = [(long, q) for q in sorted({q for _, q in rungs}, reverse=True)]
+    sides = sorted({max(floor, side) for side, _ in rungs}, reverse=True)
+    return full + [(side, QUALITY_FLOOR) for side in sides if side < long]
+
+
 def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = BUDGET_BYTES,
-              keep_mime: str | None = None, search: bool = True, label: str = 'image') -> dict:
+              keep_mime: str | None = None, search: bool = True, label: str = 'image', min_short: int = 0) -> dict:
     """The page's copy of one image. {'data', 'mime', 'width', 'height', 'sha256', 'changed' (always True: nothing is
     carried as uploaded), 'original_sha256', 'original_bytes', 'original_mime', 'original_size', 'place', 'side',
     'format', 'quality', 'similarity', 'threshold', 'threshold_met', 'max_bytes', 'over_budget', 'step' (None, or
     [side, quality] of STEPS when the budget needed one), 'removed', 'icc', 'candidates', 'encodes', 'ms', 'bytes'}.
     `keep_mime` keeps the output type (the page fit: the same file). `search` False goes straight to STEPS (the page
-    fit, which already knows the threshold result is over its share). Raises RenditionError, never for weight."""
+    fit, which already knows the threshold result is over its share). Raises RenditionError, never for weight. `min_short` > 0: the
+    short side stays at least that (or the source's own, never enlarged), past the place's long side and the budget."""
     if place not in PLACE_SIDE:
         raise ValueError(f'unknown place {place!r}: one of {sorted(PLACE_SIDE)}')
     if keep_mime is not None and keep_mime not in OUTPUT_MIMES:
@@ -330,7 +349,7 @@ def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = B
     started = time.perf_counter()
     img = _open(data, mime)
     original_size, facts = list(img.size), _facts(img)
-    side = PLACE_SIDE[place]
+    side = max(PLACE_SIDE[place], _floor_side(img.size, min_short))
     sized, icc_note = _source(img, side)
     tried = _Tried()
     lossy = 'jpeg' if keep_mime == 'image/jpeg' else 'webp'
@@ -352,9 +371,12 @@ def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = B
     if chosen is None or chosen['bytes'] > max_bytes:
         fmt = 'jpeg' if (chosen['format'] if chosen else lossy) == 'jpeg' else 'webp'
         last = None
+        long, floor, rungs = max(sized.size), _floor_side(sized.size, min_short), []
         for scale, q in STEPS:
+            rungs.append((max(1, round(long * scale)), q))
+        for long_side, q in _floored(rungs, long, floor) if floor else rungs:
             smaller = sized.copy()
-            smaller.thumbnail(_scaled(sized.size, max(1, round(max(sized.size) * scale))),
+            smaller.thumbnail(_scaled(sized.size, long_side),
                               _pil().Resampling.LANCZOS)
             last = (smaller, tried.candidate(smaller, fmt, q), [max(smaller.size), q])
             if last[1]['bytes'] <= max_bytes:
@@ -364,7 +386,8 @@ def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = B
     r = {'data': body, 'mime': _mime(chosen['format']), 'width': carried.width, 'height': carried.height,
          'sha256': hashlib.sha256(body).hexdigest(), 'bytes': len(body), 'changed': True,
          'original_sha256': hashlib.sha256(data).hexdigest(), 'original_bytes': len(data), 'original_mime': mime,
-         'original_size': original_size, 'place': place, 'side': side, 'format': chosen['format'],
+         'original_size': original_size, 'place': place, 'side': side,
+         'min_short': min_short, 'format': chosen['format'],
          'quality': chosen['quality'], 'similarity': chosen['similarity'], 'threshold': THRESHOLD,
          'threshold_met': chosen['score'] >= THRESHOLD, 'max_bytes': max_bytes, 'over_budget': len(body) > max_bytes,
          'step': step, 'removed': facts, 'icc': icc_note, 'candidates': tried.rows, 'encodes': tried.encodes,
@@ -438,7 +461,8 @@ def fit_page(images, *, budget: int, places: dict | None = None) -> dict:
         made_for(img)
         data, mime = img.source
         r = rendition(data, mime, place=place, max_bytes=max_bytes, keep_mime=img.mime, search=search,
-                      label=f'{img.marker} ({why})')
+                      label=f'{img.marker} ({why})',
+                      min_short=img.rendition.get('min_short', 0))
         img.refit(r)
         done.append({'marker': img.marker, 'why': why, 'place': place, 'bytes_before': before[img.marker],
                      'bytes': r['bytes'], 'sha256': r['sha256'], 'size': [r['width'], r['height']],
