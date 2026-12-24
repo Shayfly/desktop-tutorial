@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "70c18fb7b78851167e893e79a9240293e71e959665b69f3af0cbb54d6c2af27d",
+ "reason": "three lines extended: the clips are loaded and released with their strips, swept after each frame",
+ "pr": "game-video-playback",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: not signed"
+}
