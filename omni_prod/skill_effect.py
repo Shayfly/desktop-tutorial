@@ -1,15 +1,17 @@
 """What a skill really did in a build (law 4): derived from the build's own review rounds, never from the registry.
 
-`skills_runtime.applied_skills()` lists every skill whose guidance exists. This module reads the stored evidence
+`skills_runtime.registered_skills()` lists every skill whose guidance exists. This module reads the stored evidence
 (`product_review[].skill_execution` and `.findings`) and says, per skill, one of:
 
   NOT_RUN             no review round recorded the skill (the review never ran, or ran before the record existed)
   GUIDANCE_ONLY       the review recorded it, but it has no executable check: it is prompt text, nothing was run
   CHECKS_RAN_CLEAN    its static checks completed in every round and found nothing
-  FINDING_CLEARED     a check found something in an earlier round and the LAST recorded round has no static finding of
-                      that skill (the repair loop acted; the build shows the effect, not that the skill's text caused
-                      it). A finding that moved to another file is not cleared: the skill still has a finding.
-  FINDING_OPEN        the skill still has a static finding in the last recorded round
+  FINDING_CLEARED     a check found something in an earlier round, and in the LAST round that completed the skill's
+                      checks the same check ran again and the skill has no static finding (the repair loop acted; the
+                      build shows the effect, not that the skill's text caused it). A finding that moved to another
+                      file is not cleared: the skill still has a finding.
+  FINDING_OPEN        the skill has a static finding in the last round that completed its checks, or the check that found
+                      it did not run again: a check that did not run clears nothing
 
 Only FINDING_CLEARED says the delivered result changed after a skill's finding. FINDING_OPEN says its check ran and
 the finding is still in the result: the skill ran, but nothing shows it changed what was delivered. CHECKS_RAN_CLEAN
@@ -23,6 +25,31 @@ from typing import Iterable
 NOT_RUN, GUIDANCE_ONLY, CHECKS_RAN_CLEAN, FINDING_CLEARED, FINDING_OPEN = (
     'NOT_RUN', 'GUIDANCE_ONLY', 'CHECKS_RAN_CLEAN', 'FINDING_CLEARED', 'FINDING_OPEN')
 EXECUTED = (CHECKS_RAN_CLEAN, FINDING_CLEARED, FINDING_OPEN)
+# A registry may call a skill CONNECTED only from stored builds: its checks completed in this many, and at least one of
+# them cleared a finding (docs/design/agents-skills-single-source.md, section 4.2; the owner may change the number).
+CONNECTED_MIN_BUILDS = 3
+
+
+def completed(record: dict) -> bool:
+    """Did this round really run the skill's checks? The one definition of "ran" for the review, the build and the registry."""
+    return record.get('status') == 'STATIC_CHECKS_COMPLETED'
+
+
+def _judged(record: dict) -> set:
+    return {c.get('probe') for c in record.get('checks') or () if c.get('status') in ('FINDINGS', 'NO_FINDINGS')}
+
+
+def connected_skills(builds: Iterable[tuple]) -> set[str]:
+    """The skills that stored builds show running and changing a result. `builds` are the rows of
+    scripts/skill_effect_aggregate.py: (kind, skill, status, number of builds)."""
+    ran: dict[str, int] = {}
+    cleared = set()
+    for _kind, skill, status, count in builds:
+        if status in EXECUTED and count > 0:
+            ran[skill] = ran.get(skill, 0) + count
+            if status == FINDING_CLEARED:
+                cleared.add(skill)
+    return {skill for skill in cleared if ran[skill] >= CONNECTED_MIN_BUILDS}
 
 
 def skill_effects(reviews: Iterable[dict], skills: Iterable[dict]) -> dict[str, str]:
@@ -31,19 +58,20 @@ def skill_effects(reviews: Iterable[dict], skills: Iterable[dict]) -> dict[str, 
     out: dict[str, str] = {}
     for skill in skills:
         key = skill['key']
-        records = [rec for r in rounds for rec in (r.get('skill_execution') or ()) if rec.get('key') == key]
+        records = [(rec, r) for r in rounds for rec in (r.get('skill_execution') or ()) if rec.get('key') == key]
         if not records:
             out[key] = NOT_RUN
             continue
-        if not any(rec.get('status') == 'STATIC_CHECKS_COMPLETED' for rec in records):
+        ran = [(rec, r) for rec, r in records if completed(rec)]
+        if not ran:
             out[key] = GUIDANCE_ONLY
             continue
-        per_round = [[f for f in (r.get('findings') or ())
-                      if f.get('skill') == key and f.get('source') == 'static'] for r in rounds
-                     if any(rec.get('key') == key for rec in (r.get('skill_execution') or ()))]
+        per_round = [[f for f in (r.get('findings') or ()) if f.get('skill') == key and f.get('source') == 'static']
+                     for _rec, r in ran]
+        found_by = {f['probe'] for found in per_round for f in found if f.get('probe')}
         if not any(per_round):
             out[key] = CHECKS_RAN_CLEAN
-        elif per_round[-1]:
+        elif per_round[-1] or not found_by <= _judged(ran[-1][0]):
             out[key] = FINDING_OPEN
         else:
             out[key] = FINDING_CLEARED

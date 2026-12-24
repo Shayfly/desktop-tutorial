@@ -129,6 +129,49 @@ class DirectiveCatalogTests(unittest.TestCase):
                                                               'skill.target.ios', 'skill.target.game'))], partial)
 
 
+class RuntimeSkillStatus(unittest.TestCase):
+    """Law 4: a runtime prompt skill is CONNECTED only from what stored builds recorded."""
+
+    @staticmethod
+    def status(builds=(), lock=None):
+        return {r[0].split('@')[0]: r[2] for r in ra.skill_rows(lock or {}, builds)}
+
+    @staticmethod
+    def stored_builds(count):
+        """`count` builds through the real review (a bad page, then a repaired one), counted as the aggregate script does."""
+        from collections import Counter
+        from omni_prod.product_review import ProductReviewExecutor
+        from omni_prod.worker_tasks import _skills_evidence
+        from tests.test_skills_runtime_and_review import BAD, CLEAN, _Inner, _spec
+        seen = Counter()
+        for _ in range(count):
+            review = ProductReviewExecutor(_Inner())
+            review.execute(repository=BAD, spec=_spec())
+            review.execute(repository=CLEAN, spec=_spec())
+            seen.update(_skills_evidence(review.reviews)['skills_effect'].items())
+        return [('web', key, status, n) for (key, status), n in seen.items()]
+
+    def test_no_stored_build_means_no_connected_skill(self):
+        self.assertEqual({k for k, v in self.status().items() if v in (ra.CONNECTED, ra.VERIFIED)}, set())
+
+    def test_connected_exactly_where_real_rounds_cleared_a_finding(self):
+        builds = self.stored_builds(3)
+        cleared = {k for _, k, status, _ in builds if status == 'FINDING_CLEARED'}
+        never_ran = {k for _, k, status, _ in builds if status == 'GUIDANCE_ONLY'}
+        got = {k for k, v in self.status(builds).items() if v == ra.CONNECTED}
+        self.assertTrue(cleared and never_ran)
+        self.assertEqual(got, cleared)
+        self.assertFalse(got & never_ran)
+        self.assertNotIn(ra.CONNECTED, self.status(self.stored_builds(2)).values())
+
+    def test_fresh_live_evidence_alone_is_not_verified(self):
+        path = 'omni_prod/skills_runtime.py'
+        lock = {f'{commit}|{rel}': ra._current_digest(path) for commit, rel in ra.evidence_files() if rel == path}
+        key = 'skill.request_fidelity'
+        self.assertEqual(self.status((), lock)[key], ra.IMPLEMENTED)
+        self.assertEqual(self.status([('web', key, 'FINDING_CLEARED', 3)], lock)[key], ra.VERIFIED)
+
+
 class ReportTests(unittest.TestCase):
     def test_committed_status_document_is_current(self):
         path = Path(__file__).resolve().parents[1] / 'docs' / 'AGENT_SKILL_STATUS.md'

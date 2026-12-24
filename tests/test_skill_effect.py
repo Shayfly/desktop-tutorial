@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from omni_prod import skill_effect as E
 from omni_prod.product_review import ProductReviewExecutor
-from omni_prod.skills_runtime import WEB_SKILLS, applied_skills
+from omni_prod.skills_runtime import WEB_SKILLS, applied_skills, registered_skills
 from omni_prod.worker_tasks import _skills_evidence
 from tests.test_skills_runtime_and_review import BAD, CLEAN, _Inner, _Reviewer, _spec
 
@@ -44,7 +44,7 @@ class ProductionShape(unittest.TestCase):
         ev = _skills_evidence([])
         self.assertEqual(ev['skills_applied'], [])
         self.assertEqual({s['status'] for s in ev['skills_not_executed']}, {E.NOT_RUN})
-        self.assertEqual(len(ev['skills_not_executed']), len(applied_skills()))
+        self.assertEqual(len(ev['skills_not_executed']), len(registered_skills()))
 
 
 class Effect(unittest.TestCase):
@@ -68,8 +68,46 @@ class Effect(unittest.TestCase):
         llm = {'skill': self.K, 'file': 'a.html', 'source': 'llm'}
         self.assertEqual(self.eff(_round(self.DONE, [llm]), _round(self.DONE)), E.CHECKS_RAN_CLEAN)
 
+    def test_a_check_that_did_not_run_again_clears_nothing(self):
+        found = _round(self.DONE, [_f(self.K, 'a.html:3')])
+        self.assertEqual(self.eff(found, _round({self.K: 'NO_STATIC_CHECKS'})), E.FINDING_OPEN)
+
+    def test_another_check_of_the_same_skill_clears_nothing(self):
+        def round_(first, findings=()):
+            return {'findings': list(findings), 'skill_execution': [{'key': self.K, 'status': 'STATIC_CHECKS_COMPLETED', 'checks': [
+                {'probe': 'one', 'status': first}, {'probe': 'two', 'status': 'NO_FINDINGS'}]}]}
+        found = round_('FINDINGS', [{**_f(self.K, 'a.html:3'), 'probe': 'one'}])
+        self.assertEqual(self.eff(found, round_('NOT_RUN')), E.FINDING_OPEN)
+        self.assertEqual(self.eff(found, round_('NO_FINDINGS')), E.FINDING_CLEARED)
+
     def test_guidance_only_never_counts(self):
         self.assertEqual(self.eff(_round({self.K: 'NO_STATIC_CHECKS'})), E.GUIDANCE_ONLY)
+
+
+class Applied(unittest.TestCase):
+    def test_the_production_round_applied_seven_of_twenty(self):
+        self.assertEqual(len(applied_skills(_round(PRODUCTION_STATUS)['skill_execution'])), 7)
+        self.assertEqual(applied_skills([]), [])
+
+
+class Connected(unittest.TestCase):
+    """What stored builds must show before a registry may say CONNECTED. Rows as scripts/skill_effect_aggregate.py gives them."""
+    K = 'skill.form_validation'
+
+    def rows(self, **statuses):
+        return [('web', self.K, status, n) for status, n in statuses.items()]
+
+    def test_three_builds_and_one_cleared_finding(self):
+        self.assertEqual(E.connected_skills(self.rows(FINDING_CLEARED=1, CHECKS_RAN_CLEAN=2)), {self.K})
+        self.assertEqual(E.connected_skills([('web', self.K, E.FINDING_CLEARED, 1), ('game', self.K, E.FINDING_OPEN, 2)]), {self.K})
+
+    def test_too_few_builds(self):
+        self.assertEqual(E.connected_skills(self.rows(FINDING_CLEARED=2)), set())
+        self.assertEqual(E.connected_skills(self.rows(FINDING_CLEARED=2, NOT_RUN=50, GUIDANCE_ONLY=50)), set())
+
+    def test_ran_without_an_effect(self):
+        self.assertEqual(E.connected_skills(self.rows(CHECKS_RAN_CLEAN=90, FINDING_OPEN=90)), set())
+        self.assertEqual(E.connected_skills([]), set())
 
 
 class RealReview(unittest.TestCase):
@@ -119,6 +157,7 @@ class ProductionCallSite(unittest.TestCase):
         self.assertLess(len(evidence['skills_applied']), len(WEB_SKILLS))
         self.assertEqual({s['key'] for s in evidence['skills_not_executed']}, {s.key for s in WEB_SKILLS} - executed)
         self.assertEqual(set(evidence['skills_effect']), {s.key for s in WEB_SKILLS})
+        self.assertEqual({s['key'] for s in evidence['product_review'][0]['skills']}, executed)   # what the build stores
 
 
 class Branches(unittest.TestCase):

@@ -1605,5 +1605,7 @@ def registered_skills() -> list[dict]:
     return [s.ref() for s in WEB_SKILLS]
 
 
-def applied_skills() -> list[dict]:
-    return [s.ref() for s in WEB_SKILLS]
+def applied_skills(execution: list[dict]) -> list[dict]:
+    """The skills one review round ran (law 4): the round's own `skill_execution` records whose checks completed."""
+    from .skill_effect import completed
+    return [{'key': r['key'], 'version': r['version']} for r in execution if completed(r)]
