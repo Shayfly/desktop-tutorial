@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/index.html",
+ "deleted_sha256": "5d97ec87a2dc4d4790faab974db57771213ac732daa4ad48ad55a28f7cb9da79",
+ "reason": "The microphone's status line moves from below the form into it, as #voiceBar with a clock and a try-again button.",
+ "pr": "none yet (branch claude/mic-server-transcribe)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "NOT SIGNED, waiting for the owner: written by Claude Code. The date is the day it was written, not a review; the signer replaces reviewer, date and this note."
+}

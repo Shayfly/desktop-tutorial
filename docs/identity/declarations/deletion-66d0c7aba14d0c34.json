@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "dce44656fb20415140b07834d000a060896128510a893b89aff200bd48f1b922",
+ "reason": "Microphone section only: the message moves from #composerMsg, which the phone keyboard hid, to the line beside the microphone; the wording lines gain new states in three languages; the browser's own recognition stays as the fallback.",
+ "pr": "none yet (branch claude/mic-server-transcribe)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "NOT SIGNED, waiting for the owner: written by Claude Code. The date is the day it was written, not a review; the signer replaces reviewer, date and this note."
+}
