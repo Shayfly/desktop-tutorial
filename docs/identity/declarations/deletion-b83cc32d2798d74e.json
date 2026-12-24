@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/verification_group.py",
+ "deleted_sha256": "1405c2b3ab75bd6be57ce08e71259134379045686dc89c0dc3da9af3f36d6827",
+ "reason": "the call that runs one post-build check moves under the plan's runner; without a runner it is the same call in the same order",
+ "pr": "claude/e02-agent-runtime",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "not signed: waits for the owner"
+}
