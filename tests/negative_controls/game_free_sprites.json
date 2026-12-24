@@ -1,0 +1,559 @@
+{
+ "pr": "google-draws-all",
+ "sha256": [
+  "tests/test_game_free_sprites.py",
+  "tests/test_game_free_sprites_browser.py",
+  "tests/test_game_free_sprites_cap_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "S1",
+   "what": "the cap of 40 pictures per build is not checked before a request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if role not in used and len(used) + art.extra >= MAX_IMAGES:\n            return False",
+     "new": "        if False:\n            return False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
+   ],
+   "expect_failed": [
+    "test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
+   ]
+  },
+  {
+   "id": "S2",
+   "what": "the cap is 41, not the owner's 40",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "MAX_IMAGES = 40\n",
+     "new": "MAX_IMAGES = 41\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
+   ],
+   "expect_failed": [
+    "test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
+   ]
+  },
+  {
+   "id": "S3",
+   "what": "the external-spend kill switch of the Google connector is bypassed",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        if not external_spend_enabled(self.env):\n            raise ModelPolicyViolation(SPEND_DISABLED)\n        for index",
+     "new": "        if False:\n            raise ModelPolicyViolation(SPEND_DISABLED)\n        for index"
+    },
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "    def _generate(self, prompt, ratio, *, transparent=False, reference=None):\n        if not external_spend_enabled(self.env):",
+     "new": "    def _generate(self, prompt, ratio, *, transparent=False, reference=None):\n        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_with_the_external_spend_switch_closed_nothing_is_sent_and_every_role_falls_back"
+   ],
+   "expect_failed": [
+    "test_with_the_external_spend_switch_closed_nothing_is_sent_and_every_role_falls_back"
+   ]
+  },
+  {
+   "id": "S4",
+   "what": "a repair round asks again for a role the build already decided",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if role in art.decided or any(t['role'] == role for t in todo):",
+     "new": "        if any(t['role'] == role for t in todo):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_a_repair_round_asks_nothing_again_and_a_new_role_once",
+    "tests/test_game_free_sprites.py::test_a_repair_round_reuses_every_sprite_and_pays_nothing_again"
+   ],
+   "expect_failed": [
+    "test_a_repair_round_asks_nothing_again_and_a_new_role_once",
+    "test_a_repair_round_reuses_every_sprite_and_pays_nothing_again"
+   ]
+  },
+  {
+   "id": "S5",
+   "what": "the idempotency key is not the build and the role (a resumed build pays again)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        handle = provider.submit(req, idempotency_key=art_prefix(build_id) + (key_role or role))",
+     "new": "        handle = provider.submit(req, idempotency_key=art_prefix(build_id) + role + str(id(spend)))"
+    },
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        handle = handle or (stored(art_prefix(build_id) + name) if callable(stored) else None)",
+     "new": "        handle = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_a_resumed_build_gets_the_stored_pictures_and_pays_nothing"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_gets_the_stored_pictures_and_pays_nothing"
+   ]
+  },
+  {
+   "id": "S6",
+   "what": "a sprite is asked as an opaque picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        constraints['background'] = 'transparent'               #",
+     "new": "        pass                                                    #"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_every_named_sprite_is_asked_as_a_transparent_picture_and_lands_in_the_report"
+   ],
+   "expect_failed": [
+    "test_every_named_sprite_is_asked_as_a_transparent_picture_and_lands_in_the_report"
+   ]
+  },
+  {
+   "id": "S7",
+   "what": "a picture that fails game_kit.art.check_image is used anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            why = check_image('item', data, mime)",
+     "new": "            why = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_check_image_is_the_net_for_any_provider"
+   ],
+   "expect_failed": [
+    "test_check_image_is_the_net_for_any_provider"
+   ]
+  },
+  {
+   "id": "S8",
+   "what": "a sprite is asked without the game's style anchor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    lines = [style_anchor(english, art_look),\n",
+     "new": "    lines = [\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_one_style_every_prompt_of_the_game_starts_with_the_same_anchor_and_the_hero_is_asked_first"
+   ],
+   "expect_failed": [
+    "test_one_style_every_prompt_of_the_game_starts_with_the_same_anchor_and_the_hero_is_asked_first"
+   ]
+  },
+  {
+   "id": "S9",
+   "what": "the code may draw a role its answer does not name",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if undeclared:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_code_may_draw_only_the_roles_its_answer_names"
+   ],
+   "expect_failed": [
+    "test_the_code_may_draw_only_the_roles_its_answer_names"
+   ]
+  },
+  {
+   "id": "S10",
+   "what": "the build evidence does not name the roles that fell back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "                                      art_fallbacks=GA.fallbacks({'roles': rows}))",
+     "new": "                                      art_fallbacks=[])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_a_role_drawn_in_code_that_nobody_asked_is_named_in_art_json_and_in_the_build_evidence"
+   ],
+   "expect_failed": [
+    "test_a_role_drawn_in_code_that_nobody_asked_is_named_in_art_json_and_in_the_build_evidence"
+   ]
+  },
+  {
+   "id": "S11",
+   "what": "a role past the cap falls back with no reason",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    over_cap = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'",
+     "new": "    over_cap = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
+   ],
+   "expect_failed": [
+    "test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
+   ]
+  },
+  {
+   "id": "S12",
+   "what": "the cap goes back to the in-memory count of one attempt (the review of #842, S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    journal, prefix = _journal(provider), art_prefix(build_id)",
+     "new": "    journal, prefix = None, art_prefix(build_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_s1_the_cap_is_per_build_two_attempts_sharing_the_journal_stop_at_the_cap",
+    "tests/test_game_free_sprites.py::test_s1_a_zombie_first_worker_cannot_push_the_count_past_the_cap"
+   ],
+   "expect_failed": [
+    "test_s1_the_cap_is_per_build_two_attempts_sharing_the_journal_stop_at_the_cap",
+    "test_s1_a_zombie_first_worker_cannot_push_the_count_past_the_cap"
+   ]
+  },
+  {
+   "id": "S13",
+   "what": "the capped journal lets the 21st key of a build through",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "        if idempotency_key.startswith(self.prefix):\n            return self.inner.begin_capped(",
+     "new": "        if False:\n            return self.inner.begin_capped("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_s1_the_capped_journal_refuses_the_21st_key_of_a_build_in_one_step_even_when_both_workers_checked_first"
+   ],
+   "expect_failed": [
+    "test_s1_the_capped_journal_refuses_the_21st_key_of_a_build_in_one_step_even_when_both_workers_checked_first"
+   ]
+  },
+  {
+   "id": "S14",
+   "what": "a resumed build whose prompt changed does not reuse the paid picture (the review, S2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        handle = handle or (stored(art_prefix(build_id) + name) if callable(stored) else None)",
+     "new": "        handle = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_s2_a_resumed_build_whose_prompt_changed_reuses_the_paid_picture_with_no_call"
+   ],
+   "expect_failed": [
+    "test_s2_a_resumed_build_whose_prompt_changed_reuses_the_paid_picture_with_no_call"
+   ]
+  },
+  {
+   "id": "S15",
+   "what": "a role with a trailing newline passes (match with $ instead of fullmatch; the review, S3)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "not ROLE_RE.fullmatch(role)",
+     "new": "not re.match(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$', role)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_s3_a_role_with_a_trailing_newline_is_refused_before_any_request"
+   ],
+   "expect_failed": [
+    "test_s3_a_role_with_a_trailing_newline_is_refused_before_any_request"
+   ]
+  },
+  {
+   "id": "S16",
+   "what": "a request that left and failed frees its slot (the review, S4)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    note['requested'] = True                                     # from here the request may reach the provider: it counts against MAX_IMAGES\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_s4_requests_that_fail_after_they_left_still_count_and_stop_at_the_cap"
+   ],
+   "expect_failed": [
+    "test_s4_requests_that_fail_after_they_left_still_count_and_stop_at_the_cap"
+   ]
+  },
+  {
+   "id": "S17",
+   "what": "more than four requests at a time (the review, S7)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-art')",
+     "new": "        pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix='game-art')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_s7_at_most_four_requests_at_a_time_and_all_of_them_drawn"
+   ],
+   "expect_failed": [
+    "test_s7_at_most_four_requests_at_a_time_and_all_of_them_drawn"
+   ]
+  },
+  {
+   "id": "S18",
+   "what": "the art waits past its budget (the review, S7)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            waited(left, min(time.monotonic() + drain_s, hard_end))",
+     "new": "            waited(left, time.monotonic() + 1e9)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_s7_a_round_past_its_budget_falls_back_in_code_and_the_build_goes_on",
+    "tests/test_game_free_sprites.py::test_s7_a_picture_that_landed_after_the_budget_is_reused_by_the_next_round_for_free"
+   ],
+   "expect_failed": [
+    "test_s7_a_round_past_its_budget_falls_back_in_code_and_the_build_goes_on",
+    "test_s7_a_picture_that_landed_after_the_budget_is_reused_by_the_next_round_for_free"
+   ]
+  },
+  {
+   "id": "S19",
+   "what": "with the flag off the answer is checked for sprites (not as on main; the review, S5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if sprites_known is not None:\n",
+     "new": "    if True:\n        sprites_known = sprites_known or set()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_with_no_art_plan_the_answer_is_parsed_exactly_as_on_main"
+   ],
+   "expect_failed": [
+    "test_with_no_art_plan_the_answer_is_parsed_exactly_as_on_main"
+   ]
+  },
+  {
+   "id": "S20",
+   "what": "a repair answer must name again the roles the build already decided (the review, S6)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "{x['role'] for x in sprites} - set(sprites_known))",
+     "new": "{x['role'] for x in sprites})"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_code_may_draw_only_the_roles_its_answer_names"
+   ],
+   "expect_failed": [
+    "test_the_code_may_draw_only_the_roles_its_answer_names"
+   ]
+  },
+  {
+   "id": "S21",
+   "what": "the build evidence and .omni/art.json list different roles (the review, N1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        rows = art_rows(self.state) if art is not None else []",
+     "new": "        rows = [dict(r) for r in art.report.get('roles', [])] if art is not None else []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_n1_art_json_and_the_evidence_list_the_same_roles"
+   ],
+   "expect_failed": [
+    "test_n1_art_json_and_the_evidence_list_the_same_roles"
+   ]
+  },
+  {
+   "id": "S22",
+   "what": "a resumed build that reuses the stored hero reports the photo as not sent (the re-review of #842, item 1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if ph is not None:\n                rep['photo']['sent'] = True",
+     "new": "            if ph is not None and not note.get('stored'):\n                rep['photo']['sent'] = True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_r1_a_resumed_build_that_reuses_the_stored_hero_still_says_the_photo_was_sent"
+   ],
+   "expect_failed": [
+    "test_r1_a_resumed_build_that_reuses_the_stored_hero_still_says_the_photo_was_sent"
+   ]
+  },
+  {
+   "id": "S23",
+   "what": "the worker hands the free game a bare journal, not the capped one (the re-review, item 3)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            journal = CappedJournal(rows, prefix=GA.art_prefix(pictures), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))",
+     "new": "            journal = rows"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_r3_the_worker_counts_the_cap_in_a_capped_journal_of_the_build",
+    "tests/test_game_free_sprites.py::test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_one_less_than_the_cap"
+   ],
+   "expect_failed": [
+    "test_r3_the_worker_counts_the_cap_in_a_capped_journal_of_the_build",
+    "test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_one_less_than_the_cap"
+   ]
+  },
+  {
+   "id": "S24",
+   "what": "a role whose late request is still in flight is asked again (nit of the re-review)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if f'sprite-{role}' in art.pending:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_nit_a_role_whose_late_request_is_still_in_flight_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_nit_a_role_whose_late_request_is_still_in_flight_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "SB1",
+   "what": "the code-drawn fallback is drawn too when the role has its picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (im) return window.StudioArt.sprite(c, im, x, y, h, o);",
+     "new": "      if (im) window.StudioArt.sprite(c, im, x, y, h, o);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_browser.py::GoogleDrawsTheSprites"
+   ],
+   "expect_failed": [
+    "test_the_canvas_shows_the_generated_picture_of_a_role_and_never_its_fallback"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SB2",
+   "what": "the generated sprite is never drawn, only the fallback",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "    g.sprite = function (role) { var pm = poseMark(role), im = spriteImgs[pm ? pm[2] : role]; return ready(im) ? im : null; };",
+     "new": "    g.sprite = function (role) { return null; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_browser.py::GoogleDrawsTheSprites"
+   ],
+   "expect_failed": [
+    "test_the_canvas_shows_the_generated_picture_of_a_role_and_never_its_fallback",
+    "test_nothing_is_drawn_for_the_role_that_fell_back_while_generated_art_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SB3",
+   "what": "a game that never draws a generated sprite passes the probe",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if spr['declared'] and spr['loaded'] == spr['declared'] and spr['drawn'] == 0:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_browser.py::TheProbeReadsTheSprites"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_draws_a_generated_sprite_is_reported"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SB4",
+   "what": "a sprite that does not load is not reported",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if spr['declared'] and spr['loaded'] < spr['declared']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_browser.py::TheProbeReadsTheSprites"
+   ],
+   "expect_failed": [
+    "test_a_sprite_that_does_not_load_is_reported"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SP1",
+   "what": "the Postgres journal lets the 21st key of a build through (one more than the cap)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "                        if cur.fetchone()[0] >= cap:",
+     "new": "                        if cur.fetchone()[0] >= cap + 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_cap_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_twenty_first_key_of_a_build_is_refused_and_writes_nothing",
+    "test_workers_racing_for_the_last_slots_never_pass_the_cap",
+    "test_two_workers_paused_between_the_count_and_the_insert_still_take_one_slot"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "SP2",
+   "what": "the Postgres journal counts and inserts without the advisory lock (the re-review, item 2)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "                    cur.execute(\"SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))\", (prefix,))",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_cap_pg.py::TheLockIsWhatHoldsTheCap"
+   ],
+   "expect_failed": [
+    "test_two_workers_paused_between_the_count_and_the_insert_still_take_one_slot"
+   ],
+   "envs": [
+    "pg"
+   ]
+  }
+ ]
+}

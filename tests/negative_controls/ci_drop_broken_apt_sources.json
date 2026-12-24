@@ -1,0 +1,265 @@
+{
+ "pr": "ci-drop-broken-apt-sources",
+ "sha256": [
+  "tests/test_ci_drop_broken_apt_sources.py",
+  "scripts/ci_drop_broken_apt_sources.sh"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the A2 install step stops dropping the broken apt source: one bad source fails apt-get update and the install again",
+   "mutations": [
+    {
+     "file": ".github/workflows/a2-offline.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the browser step of v24-ci drops the source only after the install has started",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright install --with-deps chromium; then\n",
+     "new": "          for attempt in 1 2 3; do\n            if timeout 160 npx playwright install --with-deps chromium; then\n              sudo bash scripts/ci_drop_broken_apt_sources.sh\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the neon bootstrap runs apt-get update without dropping the broken source first",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-bootstrap-ci.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the script deletes every source file, not only the Microsoft one",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "  if [ \"$rc\" -eq 0 ]; then\n",
+     "new": "  if true; then\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_it_deletes_only_the_files_that_name_the_microsoft_source_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the script fails when there is nothing to drop: the second step of a job would break",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "echo \"apt sources dropped: $dropped\"\n",
+     "new": "echo \"apt sources dropped: $dropped\"\n[ \"$dropped\" -gt 0 ]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_a_second_run_and_an_empty_directory_change_nothing_and_succeed"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a directory that does not exist reads as nothing to drop: a typo would hide the failure",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "is not a directory\" >&2\n  exit 2\n",
+     "new": "is not a directory\" >&2\n  exit 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_a_directory_that_does_not_exist_is_an_error_not_nothing_to_drop"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the default directory is a typo: a call without an argument drops nothing and says nothing",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "dir=\"${1:-/etc/apt/sources.list.d}\"",
+     "new": "dir=\"${1:-/etc/apt/sources.list.dd}\""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_the_default_directory_is_the_real_apt_directory"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the call in the A2 step gets a directory argument that is not the apt directory: it becomes a no-op",
+   "mutations": [
+    {
+     "file": ".github/workflows/a2-offline.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n",
+     "new": "          sudo bash scripts/ci_drop_broken_apt_sources.sh /tmp\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the call in the v24-ci browser step is commented out",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright",
+     "new": "          # sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the call in the neon bootstrap is behind `true ||`: it never runs",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-bootstrap-ci.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n",
+     "new": "          true || sudo bash scripts/ci_drop_broken_apt_sources.sh\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a source that stays in APT_ROOT is not warned about: the miss is silent again",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "if [ -n \"$left\" ]; then",
+     "new": "if false; then"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_it_deletes_only_the_files_that_name_the_microsoft_source_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a grep that cannot read a file reads as no match",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "  if [ \"$rc\" -gt 1 ]; then\n    echo \"::error title=apt sources::grep could not read $f",
+     "new": "  if [ \"$rc\" -gt 9 ]; then\n    echo \"::error title=apt sources::grep could not read $f"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_a_grep_that_cannot_read_a_file_is_an_error_not_no_match"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the final search is limited to DIR: a source left beside it (/etc/apt/sources.list) is no longer warned about",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "grep -rl 'packages\\.microsoft\\.com' \"$root\")",
+     "new": "grep -rl 'packages\\.microsoft\\.com' \"$dir\")"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_a_search_root_that_cannot_be_searched_is_an_error_not_no_match",
+    "test_it_deletes_only_the_files_that_name_the_microsoft_source_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a search root that cannot be searched reads as nothing left",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "if [ \"$rc\" -gt 1 ]; then\n  echo \"::error title=apt sources::grep could not search",
+     "new": "if [ \"$rc\" -gt 9 ]; then\n  echo \"::error title=apt sources::grep could not search"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_a_search_root_that_cannot_be_searched_is_an_error_not_no_match"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the v24-ci install is split over two lines with the call after the real install: the check read only the first line",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright install --with-deps chromium; then\n",
+     "new": "          for attempt in 1 2 3; do\n            if timeout 160 npx playwright \\\n                install --with-deps chromium; then\n              sudo bash scripts/ci_drop_broken_apt_sources.sh\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  }
+ ]
+}

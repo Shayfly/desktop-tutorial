@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/generated_images.py",
+ "deleted_sha256": "6d08c9c009109e2c68eb325d16a4f1520d6672d025c5beffbfd32a0e59cda06e",
+ "reason": "the one-line website advice 'e.g. mimetypes.guess_type' (which returns None for .webp on python:3.11-slim) is rewritten in place: the fixed ASSET_TYPES map is looked up first and mimetypes.guess_type stays only as the fallback for any other file, with the reason; nothing else was removed",
+ "pr": "871",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 6eb2b572 (2026-12-21)."
+}

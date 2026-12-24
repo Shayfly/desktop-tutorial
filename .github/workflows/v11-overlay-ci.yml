@@ -44,6 +44,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - name: Install dependencies
         run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       # C31 (founder 2026-10-21): the registry enforces itself in this required check (C16). R4 compares with the
@@ -104,6 +108,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - name: Install dependencies
         run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       # C34 (owner + Matt 2026-10-21): the unit tests run with NO network at the operating-system level (a network

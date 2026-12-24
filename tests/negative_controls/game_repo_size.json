@@ -1,0 +1,166 @@
+{
+ "pr": "claude/owner-game-size",
+ "sha256": [
+  "tests/test_game_repo_size.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "every account gets the 20 million characters, not only the owner",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "return OWNER_REPO_CHARS if raw == 'owner' and is_owner else AutonomousProductEngine.max_repo_chars",
+     "new": "return OWNER_REPO_CHARS if raw == 'owner' else AutonomousProductEngine.max_repo_chars"
+    }
+   ],
+   "targets": [
+    "tests/test_game_repo_size.py::TheCeiling",
+    "tests/test_game_repo_size.py::TheBuild",
+    "tests/test_game_repo_size.py::TheChange"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_gets_20_million_and_a_bad_value_raises",
+    "test_the_same_game_is_refused_for_another_account_as_before",
+    "test_another_accounts_change_keeps_8_million"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an unknown flag value is taken silently",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    if raw not in MODES:\n        raise ValueError(f'OMNI_GAME_REPO_CHARS",
+     "new": "    if False:\n        raise ValueError(f'OMNI_GAME_REPO_CHARS"
+    }
+   ],
+   "targets": [
+    "tests/test_game_repo_size.py::TheCeiling"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_gets_20_million_and_a_bad_value_raises"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the ceiling of every build is raised to 20 million",
+   "mutations": [
+    {
+     "file": "omni_prod/repository_patch.py",
+     "old": "max_total_chars: int = 8_000_000",
+     "new": "max_total_chars: int = 20_000_000"
+    }
+   ],
+   "targets": [
+    "tests/test_game_repo_size.py::TheCeiling",
+    "tests/test_game_repo_size.py::TheBuild",
+    "tests/test_game_repo_size.py::TheChange"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_gets_20_million_and_a_bad_value_raises",
+    "test_every_other_build_keeps_8_million",
+    "test_the_same_game_is_refused_for_another_account_as_before",
+    "test_another_accounts_change_keeps_8_million",
+    "test_the_flag_off_returns_the_owner_to_8_million"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the owner is allowed more than the sandbox takes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "OWNER_REPO_CHARS = 20_000_000",
+     "new": "OWNER_REPO_CHARS = 30_000_000"
+    }
+   ],
+   "targets": [
+    "tests/test_game_repo_size.py::TheCeiling",
+    "tests/test_game_repo_size.py::TheBuild"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_gets_20_million_and_a_bad_value_raises",
+    "test_the_ceiling_leaves_room_under_the_sandboxs_own",
+    "test_over_20_million_is_refused_for_the_owner_too"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the build of a free game does not take the ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    engine.max_repo_chars = repo_chars(state.owner)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_repo_size.py::TheBuild"
+   ],
+   "expect_failed": [
+    "test_a_game_with_every_picture_is_built_for_the_owner_and_reaches_the_sandbox",
+    "test_a_game_close_to_20_million_passes_the_sandboxs_own_limits",
+    "test_a_full_game_that_failed_its_play_is_repaired"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the change of a free game does not take the ceiling: a full game can never be changed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "        engine.max_repo_chars = repo_chars(state.owner)\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "        if state.owner:          # a game of his",
+     "new": "        if False:          # a game of his"
+    }
+   ],
+   "targets": [
+    "tests/test_game_repo_size.py::TheChange"
+   ],
+   "expect_failed": [
+    "test_the_owners_full_game_can_be_changed"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the first patch of a build ignores the ceiling of its engine",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "apply_patch({}, initial, max_total_chars=self.max_repo_chars)",
+     "new": "apply_patch({}, initial)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_repo_size.py::TheBuild"
+   ],
+   "expect_failed": [
+    "test_a_game_with_every_picture_is_built_for_the_owner_and_reaches_the_sandbox",
+    "test_a_game_close_to_20_million_passes_the_sandboxs_own_limits",
+    "test_a_full_game_that_failed_its_play_is_repaired"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a repair round ignores the ceiling of its engine: a full game that failed once can never be repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "candidate = apply_patch(repo, patch, max_total_chars=self.max_repo_chars)",
+     "new": "candidate = apply_patch(repo, patch)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_repo_size.py::TheBuild"
+   ],
+   "expect_failed": [
+    "test_a_full_game_that_failed_its_play_is_repaired"
+   ]
+  }
+ ]
+}

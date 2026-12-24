@@ -146,6 +146,15 @@ def transparent_price(env) -> Decimal | None:
                   'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': env.get('OMNI_GOOGLE_IMAGE_PRICE_SOURCE', '')})
 
 
+def api_key(env) -> str:
+    """The key as it is sent, for pictures and video. A secret saved with a line end is cleaned; a key with a character no header can carry
+    is refused here, without its text: Python's own error would print the whole key."""
+    key = str(env.get('GEMINI_API_KEY', '')).strip()
+    if not key or not all('!' <= c <= '~' for c in key):
+        raise ValueError('GEMINI_API_KEY is empty or holds a character that cannot be sent; nothing was sent')
+    return key
+
+
 def readiness(env):
     model = str(env.get('OMNI_GOOGLE_IMAGE_MODEL', '')).strip()
     missing = [name for name in ('GEMINI_API_KEY',) if not str(env.get(name, '')).strip()]
@@ -298,9 +307,13 @@ class GoogleImageProvider:
         if reference is not None:       # (data, mime, sha256) from _reference: the image after the text, as Google's example
             parts.append({'inlineData': {'mimeType': reference[1], 'data': reference[0]}})
         body = {'contents': [{'role': 'user', 'parts': parts}], 'generationConfig': config}
+        try:
+            key = api_key(self.env)
+        except ValueError as exc:
+            raise GoogleImageRefused(str(exc), definite=True) from None
         req = request.Request('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
                               data=json.dumps(body).encode(), method='POST',
-                              headers={'Content-Type': 'application/json', 'x-goog-api-key': self.env['GEMINI_API_KEY'],
+                              headers={'Content-Type': 'application/json', 'x-goog-api-key': key,
                                        'User-Agent': '148AI-google-image/1'})
         attempt, waited = 0, 0.0
         while True:
@@ -429,6 +442,17 @@ class GoogleImageProvider:
             manifest['reference_consent'] = str(requirement.constraints.get('reference_consent'))[:300]
         self.store.put_bytes(manifest_key, json.dumps(manifest).encode())
         return ProviderTaskHandle(self.name, task, requirement.id, idempotency_key)
+
+    def stored(self, idempotency_key: str):
+        """The handle of the picture this idempotency key already holds (its manifest is stored), WHATEVER request made it; None when
+        it holds none. Reading it sends nothing and costs nothing: a resumed build whose prompt changed (a new translation, a new
+        look) gets the picture an earlier attempt paid for, instead of submit's refusal of a key reused for another request."""
+        if self.store is None or not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            return None
+        task = hashlib.sha256((self.name + '\0' + idempotency_key).encode()).hexdigest()
+        if not self._get('provider-results/google-image/' + task + '/manifest.json'):
+            return None
+        return ProviderTaskHandle(self.name, task, 'stored', idempotency_key)
 
     def _check_handle(self, handle):
         expected = hashlib.sha256((self.name + '\0' + handle.idempotency_key).encode()).hexdigest()

@@ -769,6 +769,23 @@
       "expect_failed": [
         "test_the_rights_source_says_whose_the_trademarks_are"
       ]
+    },
+    {
+      "id": "NC44",
+      "what": "the customer is told to ask for the missing picture in a change request, which makes no picture",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "אפשר לבקש אותה שוב בבנייה חדשה.",
+          "new": "אפשר לבקש אותה שוב בבקשת שינוי."
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_left_out_line_says_the_real_reason_under_node"
+      ]
     }
   ]
 }

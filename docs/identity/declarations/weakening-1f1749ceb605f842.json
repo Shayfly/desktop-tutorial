@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_free_rotate_zoom_browser.py",
+ "line_sha256": "854ede7fc84410d891ef77c8c48b6f7b3a346749a8cb2ccb3aefab614f906507",
+ "count": 2,
+ "reason": "the browser test is skipped on a machine with no Chromium, as the other test_game_free_*_browser.py files are; browser-python's free-game step fails on any skip, so it cannot be skipped where it matters",
+ "pr": "875",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 849017d9 (2026-12-21)."
+}

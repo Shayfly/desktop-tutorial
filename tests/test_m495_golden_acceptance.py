@@ -108,7 +108,7 @@ def _catalog() -> ProviderPriceCatalog:
 
 class M495GoldenAcceptanceTests(unittest.TestCase):
     def test_3d_game_prompt_executes_verified_multimodal_vertical_slice_without_fake_commercial_claim(self):
-        prompt = 'Build a 3D delivery racing game in Unreal with original environment, textures, sound effects and adaptive music'
+        prompt = 'Build a 3D delivery city scene in Unreal with original environment, textures, sound effects and adaptive music' # the owner, 2026-12-20: games are 2D for now; a 3D scene (no game) keeps the 3D pipeline
         unified = UnifiedPromptPlanner().plan(prompt)
         creative = CreativeDirector().plan(prompt, targets=unified.targets)
         plan = CapabilityPlanner(CapabilityRegistry()).plan(prompt=prompt, unified_plan=unified, creative_plan=creative)

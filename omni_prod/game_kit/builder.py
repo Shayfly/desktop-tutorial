@@ -23,6 +23,7 @@ import os
 import re
 
 from ..autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
+from ..game_serve import SERVER_APP
 from ..output_continuation import customer_text
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
@@ -103,10 +104,7 @@ if __name__ == '__main__':
 def _files(definition: dict, images: dict, report: ART.ArtReport, design: dict | None = None) -> dict[str, str]:
     from ..repository_assets import envelope
     html = build_html(definition)
-    server = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n'
-              '    def log_message(self, *a):\n        pass\n\n\n'
-              'os.chdir(os.path.dirname(os.path.abspath(__file__)))\n'
-              "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
+    server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000,
                 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'],
@@ -308,9 +306,35 @@ class GameGenerator:
         return _patch(self.state, defn, theme)
 
 
+def resume_request(engine, prompt: str) -> None:
+    """A game that continues from its checkpoint skips the architect, which is where the request is kept for the checks that read it (a joystick,
+    a save) and for the picture reviewer. The same words again; anything that is not a game is left alone."""
+    state = vars(getattr(engine, 'core', engine)).get('game_state')
+    if state is not None:
+        state.request = prompt.strip()
+
+
 class GameRepairer:
     def __init__(self, gateway, state: GameState):
         self.gateway, self.state = gateway, state
+
+    def restore(self, repository: dict) -> None:
+        """A build that continues: the model's own definition (version 1) read back from the stored version. Its theme is not stored, so with an art source
+        the pictures already made are read by their keys, whatever words asked for them (ProviderImageSource.reuse_stored): none is paid for twice."""
+        if self.state.definition is not None:
+            return
+        try:
+            full = json.loads(repository[DEFINITION_FILE])
+            self.state.definition = builder_validate({**{k: v for k, v in full.items() if k not in ('art', 'polish')}, 'schema': SCHEMA})
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:      # InvalidGame is a ValueError
+            _LOG.warning('GAME_STATE_NOT_RESTORED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
+            return
+        if self.state.art_source is not None:
+            self.state.art_source.reuse_stored = True
+
+    def can_repair(self) -> bool:
+        """False when there is no definition to repair: a build that continues, from a version whose definition could not be read back (restore)."""
+        return self.state.definition is not None
 
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         if self.state.definition is None:
@@ -323,7 +347,7 @@ class GameRepairer:
         # the request hash, and a new theme made every role's idempotency key 'reused for a different request', so a repair
         # round dropped all the paid art to procedural (review of #751, S1). Procedural art keeps main's behaviour.
         if self.state.art_source is not None:
-            theme = self.state.theme
+            theme = self.state.theme or theme      # '' only after restore(): the stored version does not name its theme
         return _patch(self.state, defn, theme or self.state.theme)
 
 

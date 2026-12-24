@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "51dc7f19f764e9f2324df4af046e2d5cfb1bb0ad0a2fcc0e0b1ad00d52fe65b2",
+ "reason": "41 deleted lines, each rewritten, none dropped without a replacement, after the independent review of #887 (the build of the owner account now stops without a hero and asks no other picture): the install() helper no longer swallows SiteArtHeroFailed, so 14 tests that call it for a build without a hero now call stopped(), which asserts the stop and returns the same report; their out == PROMPT assertions are removed because install() returns no prompt when it raises (the tests keep every report assertion); test_a_failed_hero_keeps_todays_hero_and_the_rest_is_made (old behaviour: a failed hero, the other pictures still made) is replaced by test_a_hero_that_is_paid_and_then_refused_stops_the_build_and_no_other_picture_is_asked (new behaviour); test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build is renamed ..._and_the_owner_build_stops; the earlier-attempt-may-have-paid test now expects no request (was 2: symbol and share) and an upper bound of 0.125 (was 0.365); the one-paid-request-per-role and p16 tests call stopped() for the attempt whose hero fails. The behaviour change is the reviewers blocking finding, not a loosened check.",
+ "pr": "887",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e47814d (2026-12-22)."
+}

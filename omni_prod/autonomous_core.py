@@ -1,5 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
+import dataclasses
 import hashlib
 import json
 import re
@@ -7,6 +8,7 @@ from typing import Protocol
 from .product_spec import ProductSpec
 from .repository_patch import apply_patch
 from .secret_redaction import redact as redact_secrets
+from .stage_routing import begin_repair_round
 
 @dataclass(frozen=True)
 class AcceptanceFailure:
@@ -65,11 +67,12 @@ class AutonomousResult:
 
 # S4.2 (plan v3; the owner chose to continue, 2026-11-26 10:13 UTC): a build whose worker dies continues from its last
 # checkpoint. The engine hands every checkpoint to `checkpoint_hook` (the worker stores it: omni_prod/build_checkpoint)
-# and continues from a ResumePoint the worker loaded and verified. Three stages, in build order:
+# and continues from a ResumePoint the worker loaded and verified. The stages, in build order:
 #   spec      after the architect: the spec exists; code generation and everything after it still run
+#   code      only when a plan drives the build: the generated repository, before its first verification
 #   round     after round 0 and after every repair round: the verified repository and the repair loop's whole state
 #   finished  after the loop: its result, returned as it was
-RESUME_STAGES = ('spec', 'round', 'finished')
+RESUME_STAGES = ('spec', 'code', 'round', 'finished')     # 'code': written only when a plan drives the build
 LOOP_STATE_VERSION = 2          # 2: the best version, its full failures, discarded signatures (#541)
 
 
@@ -84,10 +87,17 @@ class ResumePoint:
     repository: dict | None = None
     loop: dict | None = None
     best_repository: dict | None = None     # #541: the best version, when it is not the current one
+    draft: bool = False                     # 'code' only: kept while its writer was still working on it (keep_draft)
+    verify_again: bool = False              # other code wrote the checkpoint: a report that passed is not believed, the checks run again
+    fresh_rounds: bool = False              # a new, approved build continues a build whose loop ended FAILED: its best version, new repair rounds
 
     def __post_init__(self):
         if self.stage not in RESUME_STAGES:
             raise ValueError(f'unknown resume stage {self.stage!r} (one of {RESUME_STAGES})')
+        if self.stage == 'code':
+            if not isinstance(self.repository, dict):
+                raise ValueError("a 'code' resume needs the generated repository")
+            return
         if self.stage != 'spec' and (not isinstance(self.repository, dict) or not isinstance(self.loop, dict)):
             raise ValueError(f'a {self.stage!r} resume needs the verified repository and the loop state')
         if self.stage != 'spec' and self.loop.get('version') != LOOP_STATE_VERSION:
@@ -267,6 +277,8 @@ def _other_failures_first(failures: list[dict], strat: dict) -> list[dict]:
 
 
 class AutonomousProductEngine:
+    max_repo_chars = apply_patch.__kwdefaults__['max_total_chars']      # 8,000,000: every patch of the build is held to it; only a free game on the owner's account raises it (game_free/flag.repo_chars)
+
     def __init__(self, *, architect, generator, repairer, executor: Executor,
                  max_repair_rounds: int = 3, repair_ceiling: int = 3):
         if isinstance(max_repair_rounds, bool) or not isinstance(max_repair_rounds, int) or max_repair_rounds < 0:
@@ -359,6 +371,24 @@ class AutonomousProductEngine:
     # build needs to continue from that point ({'spec'} or {'spec', 'repository', 'loop'}). The worker stores it
     # durably (omni_prod/build_checkpoint.CheckpointWriter); None = no checkpoints (tests, the rehearsal).
     checkpoint_hook = None
+    # OMNI_PLAN_DRIVEN=owner: the plan's recorder (agent_os.recorder.PlanBoundRecorder), told each output and each failed
+    # check as it happens; it checks, records, and raises PlanViolation. None on every other build: nothing below runs.
+    task_hook = None
+
+    def keep_draft(self, spec, patch=None, *, repository: dict | None = None) -> bool:
+        """For a writer that goes on working after its first draft (tools around `generator`): the draft (its patch, or the
+        `repository` it makes, or a better version since), which is paid for, is
+        kept as a 'code' checkpoint. A worker lost during that work continues from the draft: the draft is verified as it is,
+        and neither it nor the work on it is paid for again. Only when a plan drives the build: False says nothing was kept."""
+        if self.task_hook is None:
+            return False
+        repo = repository
+        if repo is None:
+            repo = apply_patch({}, patch, max_total_chars=self.max_repo_chars)
+            if getattr(self, 'repository_transform', None):
+                repo = self.repository_transform(repo)
+        self._checkpoint('code', {'spec': spec, 'repository': repo, 'draft': True})
+        return True
 
     def _checkpoint(self, stage: str, payload: dict) -> None:
         if self.checkpoint_hook is None:
@@ -434,6 +464,7 @@ class AutonomousProductEngine:
                     failure = {k: transform.redact_text(v) if isinstance(v, str) else v for k, v in failure.items()}
                 said = str(failure.get('message') or '')[:300]      # after redaction: what was wrong, for the record
                 try:
+                    begin_repair_round(self.repairer, round_index)      # a pre-flight fix uses up no round
                     patch = self.repairer.repair(spec=spec, repo_summary=self._repair_summary(repo, [failure]),
                                                  failures=[failure])
                 except Exception:   # the cheap fix is optional; the real round still runs
@@ -444,7 +475,7 @@ class AutonomousProductEngine:
                 if not narrow:
                     outcome = 'patch_outside_the_allowed_files'
                     break
-                candidate = apply_patch(repo, narrow)
+                candidate = apply_patch(repo, narrow, max_total_chars=self.max_repo_chars)
                 if transform is not None:
                     candidate = transform(candidate)
                 if kind == 'preflight_marker_test':
@@ -603,17 +634,28 @@ class AutonomousProductEngine:
         from .repair_contracts import _TEST_FILE
         if resume is None:
             spec = self.architect.create_spec(prompt)
+            if self.task_hook is not None:
+                self.task_hook.on_output('architecture', spec=spec)
             self._checkpoint('spec', {'spec': spec})
         else:
             spec = resume.spec
-            self.resumed_from = {'stage': resume.stage, 'round': None if resume.stage == 'spec' else resume.round}
+            self.resumed_from = {'stage': resume.stage, 'round': None if resume.stage in ('spec', 'code') else resume.round}
         loop = resume.loop if resume is not None and resume.stage != 'spec' else None
+        fresh = False
         if loop is None:
-            initial = self.generator.generate(spec)
-            repo = apply_patch({}, initial)
-            if getattr(self,'repository_transform',None):
-                repo = self.repository_transform(repo)
-            repo = self._preflight(repo, spec, 0)
+            if resume is not None and resume.stage == 'code':
+                repo = dict(resume.repository)          # generated and paid for by the lost worker, not verified yet
+                if resume.draft:                        # kept before the pre-flight; a finished version has been through it
+                    repo = self._preflight(repo, spec, 0)
+            else:
+                initial = self.generator.generate(spec)
+                repo = apply_patch({}, initial, max_total_chars=self.max_repo_chars)
+                if getattr(self,'repository_transform',None):
+                    repo = self.repository_transform(repo)
+                repo = self._preflight(repo, spec, 0)
+            if self.task_hook is not None:
+                self.task_hook.on_output('codegen', repository=repo, spec=spec)
+                self._checkpoint('code', {'spec': spec, 'repository': repo})
             report = self.executor.execute(repository=repo, spec=spec)
             observed = self._observed_failures(report)        # the round's full list, read right after its own execute
             self._taxonomy_rounds = [(0, observed)]
@@ -652,8 +694,96 @@ class AutonomousProductEngine:
             best_failures = [failure_from_dict(f) for f in best['failures']]
             discarded_signatures = {frozenset(self._failure_key(str(a), str(m)) for a, m in pairs): int(n)
                                     for pairs, n in loop['discarded_signatures']}
-            # the same budgets: never more rounds than the build had when it started
-            self.max_repair_rounds = min(self.max_repair_rounds, int(loop['max_repair_rounds']))
+            fresh = resume.stage == 'finished' and resume.fresh_rounds and not report.passed
+            if fresh:
+                # The owner 2026-12-23: a failed build can be continued. The loop had used its rounds, so its stored result alone would return the same
+                # failure; the build that continues it is a new one, with its own approval, reservation and round cap. It starts from the best
+                # version, and what the old rounds counted (rounds, seen states, discards, notes, chances) ends with them. The plan's floor and the
+                # test-edit ledger stay: they guard the product, not the rounds. A value already fixed twice escalates when it is touched again.
+                repo, report = best_repo, best_report
+                rounds, seen, discarded_signatures = 0, {self._fingerprint(repo)}, {}
+                stop_reason, self.trace, self._preflight_events, self._round0_passed = 'max_repair_rounds', [], [], False
+                self._taxonomy_rounds, self.round_failures = [(0, best_failures)], {0: list(best_failures)}
+                loop = {**loop, 'notes': {}, 'chances': int(getattr(self, 'no_progress_retries', 0) or 0),
+                        'test_edits': {**loop['test_edits'], 'escalate': ''}, 'needs_input': [], 'repair_model_error': None}
+                self.resumed_from = {**self.resumed_from, 'fresh_rounds': True}
+            else:
+                # the same budgets: never more rounds than the build had when it started
+                self.max_repair_rounds = min(self.max_repair_rounds, int(loop['max_repair_rounds']))
+            # a game's repairer works from the code (or the definition) in its worker's memory: a build that continues reads it from the stored version
+            restore = getattr(self.repairer, 'restore', None)
+            if callable(restore) and (resume.verify_again or not report.passed):
+                restore(repo)
+            # a game's page holds the kit of the code that wrote it: other code makes the page again (no model call) before it checks it
+            reassemble = getattr(self.repairer, 'reassemble', None)
+            if resume.verify_again and callable(reassemble):
+                newer = reassemble(repo)
+                if newer != repo:
+                    if getattr(self, 'repository_transform', None):
+                        newer = self.repository_transform(newer)
+                    if best_repo == repo:
+                        best_repo = newer
+                    repo = newer
+            # a stored failure is not repaired before it is checked again when other code found it, or when its check did not run
+            recheck = fresh and (resume.verify_again or any(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in best_failures))
+            if (resume.verify_again and report.passed) or recheck:
+                # the whole chain, on the stored bytes, by the code that will ship them. A version it no longer passes is a failed round
+                # like any other: the loop goes on repairing it, within the same rounds and the same time. Two cases end here, failed, with the
+                # stored version in the result: a check that did not run (it refused nothing, so nothing is repaired) and an engine that lost
+                # what a repair needs with the worker that died (a game's code and pictures)
+                try:
+                    report = self.executor.execute(repository=repo, spec=spec)
+                except Exception as exc:
+                    from .verification_verdict import reraise_control, unverified
+                    reraise_control(exc)               # the owner's stop, the build's time, the budget
+                    report = unverified('RESUME', f'{type(exc).__name__}: {exc}')
+                observed = self._observed_failures(report)
+                self._taxonomy_rounds.append((rounds, observed))
+                self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)
+                best_repo, best_report, best_failures = repo, report, observed
+                discarded_signatures = {}
+                can_repair = getattr(self.repairer, 'can_repair', None)
+                repairable = not callable(can_repair) or can_repair()
+                # a check that had nothing to try (_NO_CHECKS) is work for the repairer; where nothing can be repaired it is a check that did not run
+                not_run = ('_UNVERIFIED', '_EXCEPTION') + (() if repairable else ('_NO_CHECKS',))
+                if not report.passed and all(f.acceptance_id.endswith(not_run) for f in observed or report.failures):
+                    stop_reason = 'resumed_check_not_run'
+                elif not report.passed and not repairable:
+                    stop_reason = 'resumed_not_repairable'
+                elif not report.passed:
+                    stop_reason, resume = 'max_repair_rounds', dataclasses.replace(resume, stage='round')
+                elif fresh:
+                    stop_reason = 'passed'
+            elif fresh:
+                can_repair = getattr(self.repairer, 'can_repair', None)
+                if callable(can_repair) and not can_repair():
+                    stop_reason = 'resumed_not_repairable'
+                else:
+                    resume = dataclasses.replace(resume, stage='round')
+            elif resume.stage == 'round' and resume.verify_again and not report.passed:
+                # Stopped between repairs, continued by other code (2026-12-23): the failure may have been the old check's own fault. The checks run once,
+                # with no model call: a version that passes is delivered as it is; one that fails is repaired for what it fails now; a check
+                # that did not run changes nothing, the stored failure is repaired as before.
+                try:
+                    now = self.executor.execute(repository=repo, spec=spec)
+                except Exception as exc:
+                    from .verification_verdict import reraise_control, unverified
+                    reraise_control(exc)       # a stop, the time, the budget
+                    now = unverified('RESUME', f'{type(exc).__name__}: {exc}')
+                observed = self._observed_failures(now)
+                # the same failures as the stored ones: nothing is recorded and the stored failure is repaired, as an uninterrupted build does
+                # compared by id and words (every probe finding shares one id), against the stored full list of the version that is checked
+                stored = best_failures if loop['best']['same_as_current'] or not self._taxonomy_rounds else self._taxonomy_rounds[-1][1]
+                changed = sorted((f.acceptance_id, f.message) for f in observed) != sorted((f.acceptance_id, f.message) for f in stored)
+                if now.passed or (changed and not all(f.acceptance_id.endswith(('_UNVERIFIED', '_EXCEPTION')) for f in observed or now.failures)):
+                    report = now
+                    self._taxonomy_rounds.append((rounds, observed))
+                    self._snapshot(rounds, repo, report, 'passed' if report.passed else 'initial', observed)
+                    if report.passed or loop['best']['same_as_current']:
+                        best_repo, best_report, best_failures = repo, report, observed
+                        discarded_signatures = {}
+                    if report.passed:
+                        stop_reason = 'passed'
         notes = (loop or {}).get('notes') or {}
         discarded_note = notes.get('discarded')
         # The plan verified in round 0 is a floor for every repair round (plan_floor, founder 2026-11-02).
@@ -717,7 +847,7 @@ class AutonomousProductEngine:
                 self.repair_model_error = loop['repair_model_error']
             return AutonomousResult('ready' if report.passed else 'failed', spec, repo, rounds, report, stop_reason,
                                     () if report.passed else tuple(best_failures))
-        if loop is None:
+        if loop is None or fresh:
             self._checkpoint('round', payload())
         checkpointed = rounds
 
@@ -776,6 +906,9 @@ class AutonomousProductEngine:
             if transform is not None and hasattr(transform, 'redact_text'):
                 failures = [{k: transform.redact_text(v) if isinstance(v, str) else v
                              for k, v in f.items()} for f in failures]
+            begin_repair_round(self.repairer, rounds)
+            if self.task_hook is not None:
+                self.task_hook.on_return(rounds, report.failures)
             try:
                 patch = self.repairer.repair(
                     spec=spec,
@@ -815,7 +948,7 @@ class AutonomousProductEngine:
                 if second_chance(stop_reason):
                     continue
                 break
-            candidate = apply_patch(repo, patch)
+            candidate = apply_patch(repo, patch, max_total_chars=self.max_repo_chars)
             if getattr(self,'repository_transform',None):
                 candidate = self.repository_transform(candidate)
             candidate, refused_tests = self.test_edits.review(repo, candidate)
@@ -887,6 +1020,8 @@ class AutonomousProductEngine:
             if plan_lost:
                 self.trace[-1]['plan_restored'] = plan_lost
                 plan_note = plan_floor.note(plan_lost)
+            if self.task_hook is not None:
+                self.task_hook.on_output('repair', repository=candidate, spec=spec)
             new_report = self.executor.execute(repository=candidate, spec=spec)
             observed = self._observed_failures(new_report)
             self._taxonomy_rounds.append((rounds, observed))
@@ -936,6 +1071,8 @@ class AutonomousProductEngine:
                 stop_reason = 'max_repair_rounds'
         if not report.passed:
             repo, report = best_repo, best_report
+        if self.task_hook is not None:
+            self.task_hook.on_kept(repo)
         # S4.2: the loop's result -- a worker that dies after this (gates, version, settlement) repeats no model call
         self._checkpoint('finished', payload())
         return AutonomousResult(                     # build()'s finally refreshes the taxonomy with this result

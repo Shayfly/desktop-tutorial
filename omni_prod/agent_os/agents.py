@@ -38,11 +38,11 @@ _SPECS = [
     ('discovery_agent', 'Discovery Agent', 'management', 'professional discovery conversation',
      'asks only what is missing, records delegated choices and contradictions',
      ('intent_classification', 'ambiguity_detection', 'smart_question_generation', 'safe_default_selection'),
-     'requirements_traceability', ('omni_prod.discovery:start', 'omni_prod.discovery:answer'), (PAID,), {}),
+     'behavioral_acceptance_agent', ('omni_prod.discovery:start', 'omni_prod.discovery:answer'), (PAID,), {}),
     ('requirements_agent', 'Requirements Agent', 'management', 'turn the brief into binding requirements',
      'writes the requirements block and acceptance criteria the build is held to',
      ('requirement_extraction', 'functional_requirement_generation', 'acceptance_criteria_generation', 'scope_detection'),
-     'requirements_traceability', ('omni_prod.discovery:requirements_text', 'omni_prod.product_architect:ProductArchitect'),
+     'behavioral_acceptance_agent', ('omni_prod.discovery:requirements_text', 'omni_prod.product_architect:ProductArchitect'),
      (PAID, REHEARSAL_ACCEPT), {}),
     # Wave A (2026-10-11): the conversational intake and the Chief Architect
     # are their own agents with their own code; unit/integration evidence only
@@ -140,7 +140,7 @@ _SPECS = [
     ('localization_rtl_agent', 'Localization / RTL Agent', 'quality', 'Hebrew/RTL and locale formats', 'language, direction, dates',
      ('hebrew_localization', 'rtl_layout', 'locale_date'), 'qa_agent', ('omni_prod.skills_runtime:TEXT_LOCALE',), (PAID,), {}),
     ('seo_web_quality_agent', 'SEO / Web Quality Agent', 'quality', 'metadata and web quality', 'titles, descriptions, sitemaps', ('metadata_generation', 'sitemap_generation', 'seo_validation'), 'qa_agent', (), (), {'gap': 'not implemented'}),
-    ('analytics_agent', 'Analytics Agent', 'platform', 'product analytics', 'event schema with consent', ('event_schema_generation', 'event_tracking', 'usage_metric'), 'privacy_reviewer', (), (), {'gap': 'not implemented'}),
+    ('analytics_agent', 'Analytics Agent', 'platform', 'product analytics', 'event schema with consent', ('event_schema_generation', 'event_tracking', 'usage_metric'), 'compliance_ip_agent', (), (), {'gap': 'not implemented'}),
     ('product_evolution_agent', 'Product Evolution Agent', 'software', 'change an existing product', 'classifies and applies a natural-language change, keeps the rest',
      ('file_modify',), 'qa_agent', ('omni_prod.modification_engine:CandidateModificationEngine', 'omni_prod.autonomous_agents:ChangeClassifierAgent'),
      (Evidence('live', 'mod_c14435dc9baa44bdac784d0c15ed9b85 -> v_0bc82ef7b33b4210', 'founder change accepted 2026-10-08', '3a4d822', 'workspace',
@@ -167,7 +167,7 @@ _SPECS = [
     # ---- support ------------------------------------------------------------------------
     ('diagnostic_agent', 'Diagnostic Agent', 'platform', 'diagnose failures', 'collects logs/evidence for a failed run',
      ('failure_trace', 'execution_trace'), 'sre_reliability_agent', ('path:.github/workflows/worker-diagnostics.yml', 'path:.github/workflows/build-evidence.yml'), (DEPLOY,), {}),
-    ('support_agent', 'Support Agent', 'platform', 'answer customers', 'explains failures and next steps', ('incident_creation',), 'customer_success', (), (), {'gap': 'not implemented'}),
+    ('support_agent', 'Support Agent', 'platform', 'answer customers', 'explains failures and next steps', ('incident_creation',), 'sre_reliability_agent', (), (), {'gap': 'not implemented'}),
     # ---- meta agents that verify 148AI itself (§8) ---------------------------------------
     ('platform_capability_auditor', 'Platform Capability Auditor', 'meta', 'claims vs reality',
      'computes every agent/skill status from code, configuration and fresh evidence; downgrades stale claims', ('regression_test',),
@@ -189,8 +189,21 @@ _SPECS = [
      ('security_release_gate', 'release_gate'), '', ('omni_prod.agent_os.meta:quality_gate',), (U('tests/test_agent_os.py'),), {}),
 ]
 
-# Roles referenced as verifiers that live in the older catalog (directive 2026-10-09 §8).
-_EXTRA_VERIFIERS = {'requirements_traceability', 'privacy_reviewer', 'customer_success'}
+# The verifier names that lived outside AGENTS until V10 step 2 (docs/design/agents-skills-single-source.md):
+# directive 2026-10-09 §8 named three roles of the older catalog as verifiers (agent_catalog.py keys
+# requirements_traceability_auditor, privacy_ip_steward, customer_success_handover), and `audit.inflation_findings`
+# accepted the short names by a hard-coded set. Each is now an existing agent, so a verifier is an `agent_key` and
+# nothing else; no agent was added. Kept as the record of the mapping, read only by the tests:
+#   requirements_traceability -> behavioral_acceptance_agent: it holds `requirement_traceability_test` and runs in
+#                                builds (agent_os/recorder.py writes its task);
+#   privacy_reviewer          -> compliance_ip_agent: it checks rights and commercial terms, NOT privacy. No agent
+#                                checks privacy today; the gap stays open in department D11 (departments.py, missing
+#                                role privacy_reviewer);
+#   customer_success          -> sre_reliability_agent: support_agent's one skill, `incident_creation`, is already
+#                                verified by it. (An empty verifier would mean the owner.)
+ABSORBED_VERIFIERS = {'requirements_traceability': 'behavioral_acceptance_agent',
+                      'privacy_reviewer': 'compliance_ip_agent',
+                      'customer_success': 'sre_reliability_agent'}
 
 
 def _contract(spec) -> AgentContract:
@@ -218,6 +231,45 @@ def _contract(spec) -> AgentContract:
         implementation_location=tuple(impl), config=tuple(extra.get('config', ())), blocked_by=extra.get('blocked_by', ''),
         evidence=tuple(evidence),
     )
+
+
+# V10 step 4 (docs/design/agents-skills-single-source.md): each MASTER agent (agents_registry.py, 27) -> the Agent OS
+# agents that do its work, with the code symbol that ties them (an implementation_location of one of those agents).
+# `audit.master_findings` checks every MASTER status word against the rule on these agents' statuses: a word ABOVE
+# the rule fails; a word below it is a held raise, listed, never applied without run evidence.
+MASTER_AGENT_ALIASES: dict[str, tuple[tuple[str, ...], str]] = {
+    'agent.chief_orchestrator': (('executive_orchestrator',), 'omni_prod.autonomous_core:AutonomousProductEngine'),
+    'agent.venice': (('requirements_agent', 'architecture_agent'), 'omni_prod.product_architect:ProductArchitect'),
+    'agent.clarification': (('discovery_agent',), 'omni_prod.discovery:start'),
+    'agent.cost_planner': (('product_planner',), 'omni_prod.build_cost_plan:build_economics_quote'),
+    'agent.design_director': (('ux_ui_design_agent',), 'omni_prod.skills_runtime:VISUAL_DESIGN'),
+    'agent.code': (('coding_agent',), 'omni_prod.autonomous_agents:GeneratorAgent'),
+    'agent.backend': (('backend_agent', 'database_agent'), 'omni_prod.autonomous_agents:GeneratorAgent'),
+    'agent.infrastructure': (('infrastructure_agent',), 'omni_prod.maintenance:run_once'),
+    'agent.integration': (('integration_agent',), ''),
+    'agent.asset_director': (('media_orchestrator',), 'omni_prod.media_pipeline:CreativeDirector'),
+    'agent.game_director': (('game_designer_2d_agent',), ''),
+    'agent.world_builder': (('level_designer_2d_agent',), ''),
+    'agent.audio_director': (('audio_music_agent', 'voice_speech_agent'), ''),
+    'agent.qa': (('qa_agent',), 'omni_prod.remote_sandbox:RemoteSandboxRepositoryExecutor'),
+    'agent.playtester': (('game_qa_2d_agent',), ''),
+    'agent.visual_qa': (('browser_rehearsal_agent',), 'omni_prod.browser_probe:BrowserFlowExecutor'),
+    'agent.performance': (('performance_agent',), ''),
+    'agent.security': (('security_agent',), 'omni_prod.security_testing:hostile_repository_scan'),
+    'agent.compliance': (('compliance_ip_agent',), 'omni_prod.rights_ip:RightsEngine'),
+    'agent.repair': (('repair_agent',), 'omni_prod.autonomous_agents:RepairAgent'),
+    'agent.deployment': (('deployment_agent',), 'omni_prod.preview_runtime:DockerPreviewProvider'),
+    'agent.cost_auditor': (('cost_economics_agent',), 'omni_prod.worker_tasks:resolve_m5_billing'),
+}
+# '' as symbol: both sides have no code (the Agent OS agent is NOT_IMPLEMENTED or BLOCKED with none).
+MASTER_AGENT_NO_ALIAS: dict[str, str] = {
+    'agent.plan_verifier': 'its code (intake/plan_verifier.py) is cited by no Agent OS agent; keeps its word',
+    'agent.capability_planner': 'its code (capability_planner.CapabilityPlanner) is cited by no Agent OS agent '
+                                '(V10 step 2 finding); keeps its word',
+    'agent.three_d': 'no Agent OS agent does 3D',
+    'agent.mission_designer': 'no Agent OS agent designs missions',
+    'agent.animation': 'no Agent OS agent rigs or animates',
+}
 
 
 AGENTS: tuple[AgentContract, ...] = tuple(_contract(s) for s in _SPECS)

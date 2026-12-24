@@ -137,18 +137,17 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
         _LOG.error('BUILD_FAILED_NOT_ANNOUNCED build=%s: the job request has no project or account', build_id)
         return False
     evidence = witness.failed.get('evidence_json') or {}
-    from .build_checkpoint import usable
-    resume_available = usable(evidence.get('checkpoint'))[0]
+    from .build_checkpoint import continue_from
+    source = continue_from(evidence, build_id=build_id, status=BuildStatus.FAILED, error_code=witness.failed.get('error_code'))
     from . import gate_words
     keys, unworded = gate_words.collect(gate_words.verification_failures(evidence),
                                         error_code=witness.failed.get('error_code'),
                                         error_message=witness.failed.get('error_message'))
     for reason in unworded:                   # D1: each one loud; the worded findings are still said
         _LOG.error('BUILD_FINDING_UNWORDED build=%s: %s -- not said', build_id, reason)
-    checkpoint_build_id = evidence.get('checkpoint_build_id') or build_id
     msg = message_for(build_id=build_id, error_code=witness.failed.get('error_code'),
                       billing=evidence.get('billing'), lang=str(request.get('lang') or 'he'), findings=keys,
-                      resume_available=resume_available, resume_from_build_id=checkpoint_build_id)
+                      resume_available=source is not None, resume_from_build_id=source)
     # the checks that failed, each counted once (F5 of the review of #755: worded keys were de-duplicated and unworded
     # reasons were not, so one check failing twice counted twice and the count was wrong both ways)
     checks = len({str(f.get('acceptance_id')) for f in gate_words.verification_failures(evidence) or ()

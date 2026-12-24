@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_hud_browser.py",
+ "deleted_sha256": "84e6ab352311cd9c93a0c74691024a58b3f5293a3fe3842ca4e4cbbaad27712f",
+ "reason": "#855 (follow-up of #839): the English 'stays' case is replaced by a longer one that also keeps 'With the keyboard warrior gone', 'On the keyboard of the old piano', 'Keyboard-Cat', 'Keyboard-smashing goblins' and 'From the keyboard, a melody rises'",
+ "pr": "855",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 4ea84c4d (2026-12-21)."
+}

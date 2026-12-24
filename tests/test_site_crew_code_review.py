@@ -366,6 +366,7 @@ class AFixIsReturnedAndEveryGateRunsAgain(unittest.TestCase):
         self.assertEqual((ev['status'], ev['result'], len(ev['returns']), ev['calls']), ('returns_exhausted', 'replaced', 2, 3))
         self.assertEqual(version(committed(h)['index.html']), 'V3')
         self.assertEqual(len(Provider.reviews), 1)            # the fourth scripted answer was never asked for
+        self.assertEqual(h.gateway.repair_round, 2)          # each return is a repair round of its own (stage_routing)
 
     def test_a_revision_that_fails_a_gate_is_not_adopted(self):
         h, _, outcome, sandbox = run_worker(reviews=(review('fix', [FINDING]),), repairs=(BROKEN,))
@@ -626,6 +627,11 @@ class NothingWithoutTheFlag(unittest.TestCase):
 class TheResumedBuild(unittest.TestCase):
     """Acceptance 7: the worker's real resume path (its claim, the real CheckpointWriter record and loader)."""
 
+    def setUp(self):       # the deploy names its commit: both workers run the same code, so what the checks said is believed (build_checkpoint.same_code)
+        patcher = mock.patch.dict(os.environ, {'OMNI_SOURCE_COMMIT': 'c' * 40})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_a_build_resumed_after_its_loop_ended_makes_no_reviewer_call(self):
         _, first, _, _ = run_worker(reviews=(review('fix', [FINDING]), review()), repairs=(PAGE_V2,))
         resume_from = checkpoint(first, 'finished')
@@ -734,6 +740,17 @@ class TheReturnPathGuards(unittest.TestCase):
 
     def setUp(self):
         Provider.reset()
+
+    def test_a_return_tells_the_router_the_round_its_evidence_records(self):
+        """The result says one repair round was done, so this return is round 2 for the evidence and for the router alike,
+        whatever the router counted itself (here: nothing)."""
+        gateway = routed_gateway()
+        developer = Developer({'index.html': PAGE_V2})
+        developer.gateway = TaskTaggedGateway(gateway, 'repair')
+        stage = CR.ReviewStage(gateway)
+        stage.record.update(returns=[])
+        stage._return(core_for(developer), None, plan_repo(), review('fix', [FINDING]), SimpleNamespace(repair_rounds=1))
+        self.assertEqual((stage.record['returns'][0]['round_index'], gateway.repair_round), (2, 2))
 
     def test_the_plan_floor_holds_after_the_pre_flight(self):
         """S1: the pre-flight may edit the plan (round_preflight PLAN_PATH); the floor is enforced again after it."""

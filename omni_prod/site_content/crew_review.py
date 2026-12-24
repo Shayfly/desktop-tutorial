@@ -53,6 +53,7 @@ from decimal import Decimal
 
 from . import page_reviewer as PR
 from .agents import _complete, attempt_cost
+from ..stage_routing import begin_repair_round
 
 _LOG = logging.getLogger(__name__)
 SCHEMA = '148ai.design_review_shots/1'
@@ -419,6 +420,8 @@ def failures_for(verdict: dict) -> list:
 
 
 class ReviewStage:
+    failures_for = staticmethod(failures_for)          # what a finding says to the developer; the free game's returns (game_free/picture_returns.py) say it for a game
+
     def __init__(self, gateway):
         from ..attempt_ledger import TaskTaggedGateway
         self.routed = gateway
@@ -534,6 +537,10 @@ class ReviewStage:
         out.repository, out.report = repo, report
         return out
 
+    def no_room_for_the_chain(self, core) -> str:
+        """Why the build has no time left to verify the revision the developer just wrote; '' = verify it. The site crew has no such rule."""
+        return ''
+
     def _return(self, core, spec, repo: dict, verdict: dict, result):
         """One return to the developer: (adopted, candidate, its report). The candidate passes the whole chain or is not
         adopted. Raises ReturnFailed when the developer or the chain raises (a control exception propagates).
@@ -554,13 +561,14 @@ class ReviewStage:
         index = int(getattr(result, 'repair_rounds', 0) or 0) + n     # the round index of its snapshot (round evidence)
         seen = self.__dict__.setdefault('verified', set())             # fingerprints of the versions verified so far
         seen.add(_fingerprint(repo))
-        failures = [f.__dict__ for f in failures_for(verdict)]
+        failures = [f.__dict__ for f in self.failures_for(verdict)]
         transform = getattr(core, 'repository_transform', None)
         if transform is not None and hasattr(transform, 'redact_text'):
             failures = [{k: transform.redact_text(v) if isinstance(v, str) else v for k, v in f.items()} for f in failures]
         entry = {'return': n, 'round_index': index, 'findings_sent': len(failures), 'from_sha256': _sha(repo)}
         self.record['returns'].append(entry)
         mark = self._ledger_mark()
+        begin_repair_round(core.repairer, index)    # a round of its own after the engine's: the router counts the round the evidence records
         try:
             patch = core.repairer.repair(spec=spec, repo_summary=core._repair_summary(repo, failures), failures=failures)
         except Exception as exc:
@@ -570,7 +578,12 @@ class ReviewStage:
         if not patch:
             entry.update(rejected='the developer returned no change', spent=self._ledger_since(mark))
             return False, None, None
-        candidate = apply_patch(repo, patch)
+        try:
+            candidate = apply_patch(repo, patch, max_total_chars=core.max_repo_chars)     # the build's own ceiling, as in the engine: a free game of the owner may pass 8,000,000 (#905)
+        except Exception as exc:                    # the answer was paid: its cost is in the return's report
+            reraise_control(exc)
+            entry.update(spent=self._ledger_since(mark))
+            raise ReturnFailed('developer_error', f'{type(exc).__name__}: {exc}'[:300]) from exc
         if transform is not None:
             candidate = transform(candidate)
         ledger = getattr(core, 'test_edits', None)
@@ -594,6 +607,10 @@ class ReviewStage:
         if fingerprint in seen:
             entry.update(rejected='the revision is a version already verified in this build (a cycle): not verified '
                                   'again', spent=self._ledger_since(mark))
+            return False, None, None
+        late = self.no_room_for_the_chain(core)
+        if late:
+            entry.update(rejected=late[:300], spent=self._ledger_since(mark))
             return False, None, None
         seen.add(fingerprint)
         state = _chain_state(core.executor)

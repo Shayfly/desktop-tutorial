@@ -3,7 +3,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN useradd --create-home --uid 10001 omni
 COPY requirements-production.txt /app/requirements-production.txt
+COPY requirements-video.txt /app/requirements-video.txt
 RUN python -m pip install --no-cache-dir -r /app/requirements-production.txt
+RUN python -m pip install --no-cache-dir -r /app/requirements-video.txt && python -c "import imageio_ffmpeg, subprocess; subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-version'], check=True)"
 COPY . /app
 RUN chown -R omni:omni /app
 USER 10001:10001

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "064216024a76a2cc71bebd0dc22173902c55c7e9fba9380621725a2dc864b916",
+ "reason": "The 'Free game tests' step and the 'generated art' browser controls step each gain one name (tests/test_game_free_sprites_browser.py; the spec game_free_sprites). After main da62d1be (the HUD layer added tests/test_game_free_hud_browser.py and raised the step to 22 minutes), the two replaced lines are main's current commands with that one name appended; main's timeout and its HUD test are kept.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5bd6cbe0 (2026-12-20)."
+}

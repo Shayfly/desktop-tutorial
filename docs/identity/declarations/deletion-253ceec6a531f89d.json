@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/creator_plan.py",
+ "deleted_sha256": "55c0666b636d744300c2ec932be076912c7c4d5888fcee6c2d953bccee3c8a1f",
+ "reason": "plan-contract-race: lines rewritten for the bounded retry on a lost contract-revision race (409 plan_busy instead of 500); the same behaviour is kept for every other path",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 60b87b54 (2026-12-21)."
+}

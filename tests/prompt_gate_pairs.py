@@ -981,6 +981,8 @@ EXEMPT = {
     'omni_prod.autonomous_agents': 'five code-generation prompts judged by the sandbox, not by a validator of the answer: no gate to pair yet',
     'omni_prod.design_review': 'a vision review whose answer is read by its own parser; no pair registered yet (follow-up)',
     'omni_prod.g_apple.reviewers': 'reviewer prompts whose answers are read by g_apple.static; no pair registered yet (follow-up)',
+    'omni_prod.game_free.picture_returns': 'the picture reviewer asked for the kinds a developer can fix (owner account, own flag, off by default): its answer is read by its own parser (ReturnsReviewer._read) and never fails a build; no pair registered yet (follow-up)',
+    'omni_prod.game_free.playtest_review': 'the playtest picture review (information only, owner account, own flag): its answer is read by its own parser and never gates a build, a finding or a repair round, so there is no gate to pair',
     'omni_prod.image_match': 'a vision prompt whose answer is a yes/no read by its own parser; no pair registered yet (follow-up)',
     'omni_prod.intake.free_conversation': 'free conversation text: no validator judges its content; the numeric contract is audited in limits',
     'omni_prod.intake.interpreter': 'the intake interpreter: judged by its own parser; no pair registered yet (follow-up)',
@@ -1032,3 +1034,96 @@ IMAGE_READING = Pair(
                     'the voice of the crowd as speech bubbles', 'a superhero in a red cape'))),
                reading_accepted, 'a description in the shape the prompt asks for passes description_of')))
 PAIRS = PAIRS + (IMAGE_READING,)
+
+
+# The owner's site art (2026-12-20, #843): the business-type prompt and the gate that judges its answer (site_art.valid_type: plain words,
+# at most MAX_TYPE_WORDS, every word in the closed vocabulary). Every example the prompt quotes must pass the gate, and the word limit it
+# states is the one the gate holds.
+def _sa():
+    from omni_prod import site_art as SA
+    return SA
+
+
+def type_accepted(answer) -> list:
+    return [] if _sa().valid_type(answer, '') == answer else [f'valid_type refuses {answer!r}']
+
+
+def type_words_accepted(n: int) -> bool:
+    return _sa().valid_type(' '.join(['studio'] * n), '') is not None and _sa().valid_type(' '.join(['studio'] * (n + 1)), '') is None
+
+
+SITE_ART_TYPE = Pair(
+    key='site_art_type',
+    name='the site art business-type prompt (site_art.TYPE_SYSTEM) vs site_art.valid_type',
+    modules=('omni_prod.site_art',),
+    prompts={'TYPE_SYSTEM': lambda: _sa().TYPE_SYSTEM},
+    gate='site_art.valid_type',
+    checks=(
+        Max('TYPE_SYSTEM', r'at most (\d+) plain English words', type_words_accepted, 'the words a business type may have'),
+        Examples('TYPE_SYSTEM', lambda text: re.findall(r'"([a-z ]+)"', text), type_accepted, 5, 'the example types the prompt quotes')))
+PAIRS = PAIRS + (SITE_ART_TYPE,)
+
+
+# The code writer's tools (OMNI_CODEGEN_TOOLS): the step prompt against the schema that decodes it and the two edit doors, and the look
+# prompt against the gate that refuses an answer that did not come from the pictures (codegen_tools.look_verdict).
+def _ct():
+    from omni_prod import codegen_tools as CT
+    return CT
+
+
+def tool_actions_and_keys_match_the_schema(text: str) -> None:
+    schema = _ct().TOOLS_SCHEMA
+    said, decoded = set(re.findall(r'"action": "(\w+)"', text)), {b['properties']['action']['enum'][0] for b in schema['anyOf']}
+    if said != decoded:
+        raise AssertionError(f'the prompt offers actions {sorted(said)}, the schema decodes {sorted(decoded)}')
+    keys = set(re.findall(r'"(\w+)":', text))
+    if keys != _schema_keys(schema):
+        raise AssertionError(f'the prompt names keys {sorted(keys)}, the schema has {sorted(_schema_keys(schema))}')
+
+
+def tool_action_examples(text: str) -> list:
+    extra = {'run': {}, 'look': {'question': 'is the menu readable?'}}
+    return [{'action': a, **{**_ACTION_EXAMPLES, **extra}[a]} for a in sorted(set(re.findall(r'"action": "(\w+)"', text)))]
+
+
+def tool_action_accepted(doc) -> list:
+    from jsonschema import Draft202012Validator
+    return [e.message for e in Draft202012Validator(_ct().TOOLS_SCHEMA).iter_errors(doc)]
+
+
+def look_answer(seen=1, findings=1) -> dict:
+    finding = {'picture': 'desktop', 'visible_text': 'fresh bread', 'problem': 'the text is cut', 'change': 'wrap the line'}
+    return {'seen': {'desktop': ['fresh bread'] * seen}, 'findings': [finding] * findings, 'answer': 'no'}
+
+
+def look_problems(doc) -> list:
+    try:
+        _ct().look_verdict(doc, pictures=['desktop'], source=' fresh bread every morning ', sent=' a bakery ')
+    except _ct().LookRefused as exc:
+        return [str(exc)]
+    return []
+
+
+def look_keys_taught(text: str) -> None:
+    keys = set(re.findall(r'"(\w+)":', text))
+    wanted = set(look_answer()) | set(look_answer()['findings'][0])
+    if keys != wanted:
+        raise AssertionError(f'the look prompt names keys {sorted(keys)}, the gate reads {sorted(wanted)}')
+
+
+CODEGEN_TOOLS = Pair(
+    key='codegen_tools',
+    name="the code writer's tools (codegen_tools.TOOLS_SYSTEM, LOOK_SYSTEM) vs TOOLS_SCHEMA, the edit door and look_verdict",
+    modules=('omni_prod.codegen_tools',),
+    prompts={'TOOLS_SYSTEM': lambda: _ct().TOOLS_SYSTEM, 'LOOK_SYSTEM': lambda: _ct().LOOK_SYSTEM},
+    gate='codegen_tools.TOOLS_SCHEMA, AgenticRepairAgent._proposed, codegen_tools.look_verdict',
+    checks=(
+        Custom('TOOLS_SYSTEM', tool_actions_and_keys_match_the_schema, 'the actions and keys the prompt offers are the schema\'s'),
+        Examples('TOOLS_SYSTEM', tool_action_examples, tool_action_accepted, 6, 'an example of each action the prompt offers'),
+        Number('TOOLS_SYSTEM', r'over (\d+) characters is never sent whole', lambda: _ar().WHOLE_FILE_MAX_CHARS,
+               'the size over which a file is never sent whole'),
+        Custom('LOOK_SYSTEM', look_keys_taught, 'the keys the look prompt teaches are the keys the gate reads'),
+        Max('LOOK_SYSTEM', r'with 1 to (\d+) short texts', lambda n: not look_problems(look_answer(seen=n)), 'the texts read per picture'),
+        Max('LOOK_SYSTEM', r'At most (\d+) findings', lambda n: not look_problems(look_answer(findings=n)), 'the findings of one look'),
+        Corpus((look_answer(), look_answer(findings=0)), look_problems, 'an ordinary look, and one with no finding, pass the gate')))
+PAIRS = PAIRS + (CODEGEN_TOOLS,)
