@@ -13,42 +13,45 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the bare word \"תזמון\" orders scheduled jobs again: hit timing in a fighting game blocks the build",
+   "what": "the bare word \"תזמון\" is taken out of the words that order scheduled work (the first fix): real requests are dropped silently",
    "mutations": [
     {
      "file": "omni_prod/vocabulary.py",
-     "old": "    'תזכורת', 'תזכורות', 'להזכיר', 'יזכיר', 'משימה מתוזמנת',\n",
-     "new": "    'תזכורת', 'תזכורות', 'להזכיר', 'יזכיר', 'משימה מתוזמנת', 'תזמון', 'מתוזמנת',\n"
+     "old": "'יזכיר', 'תזמון', 'מתוזמן',",
+     "new": "'יזכיר', 'מתוזמן',"
     }
    ],
    "targets": [
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not",
-    "test_a_game_that_speaks_of_timing_orders_no_scheduled_work",
-    "test_the_fighting_game_reaches_its_summary_with_nothing_blocking",
-    "test_the_words_that_ordered_it_are_found_and_a_refusal_has_none"
+    "test_a_game_that_also_asks_for_a_weekly_report_is_blocked_and_named",
+    "test_a_game_that_speaks_of_timing_gets_it_and_the_word_is_found_to_be_quoted",
+    "test_a_game_with_the_word_timing_gets_the_item_named_and_quoted",
+    "test_a_real_request_for_scheduling_is_blocked_and_named_not_dropped",
+    "test_a_request_of_several_lines_is_quoted_and_one_cause_does_not_take_the_other",
+    "test_a_request_of_several_lines_is_read_as_compile_reads_it",
+    "test_every_row_the_wide_rule_dropped_is_blocked_and_named_in_the_chat",
+    "test_one_sentence_or_the_button_releases_the_game_and_the_way_back_works",
+    "test_the_words_that_ordered_it_are_found_and_a_refusal_has_none",
+    "test_whatever_ordered_scheduled_work_on_main_orders_it_here"
    ]
   },
   {
    "id": "NC2",
-   "what": "the bare words \"תזמון\" / \"מתוזמן\" are not read at all: \"גיבוי מתוזמן\" and \"תזמון קמפיינים\" are dropped and the build is approvable",
+   "what": "\"מתוזמן\", \"מתוזמנת\", \"מתוזמנות\" are taken out: \"סנכרון מתוזמן\" orders nothing",
    "mutations": [
     {
      "file": "omni_prod/vocabulary.py",
-     "old": "    for m in _compiled(SCHEDULE_TIMING_WORDS).finditer(text):",
-     "new": "    for m in ():  # NEGATIVE CONTROL"
+     "old": "'תזמון', 'מתוזמן', 'מתוזמנת', 'מתוזמנות', 'משימה מתוזמנת',",
+     "new": "'תזמון', 'משימה מתוזמנת',"
     }
    ],
    "targets": [
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not",
-    "test_a_real_request_for_scheduling_is_blocked_and_named_not_dropped",
-    "test_every_row_the_wide_rule_dropped_is_blocked_and_named_in_the_chat",
-    "test_the_bare_word_still_orders_scheduled_work_wherever_it_is_not_the_timing_of_a_move"
+    "test_whatever_ordered_scheduled_work_on_main_orders_it_here"
    ]
   },
   {
@@ -65,6 +68,7 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
+    "test_a_request_of_several_lines_is_read_as_compile_reads_it",
     "test_what_the_customer_refuses_is_not_a_request"
    ]
   },
@@ -82,12 +86,15 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
+    "test_a_game_with_the_word_timing_gets_the_item_named_and_quoted",
     "test_a_kind_that_is_not_in_the_plan_is_refused",
+    "test_a_request_of_several_lines_is_quoted_and_one_cause_does_not_take_the_other",
     "test_a_word_that_is_not_in_the_request_is_not_called_one_of_its_causes",
     "test_every_infrastructure_kind_is_decided_once_and_only_scheduled_work_may_go",
     "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start",
     "test_naming_one_word_does_not_take_the_item_the_customer_wrote_by_its_name",
     "test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which",
+    "test_one_sentence_or_the_button_releases_the_game_and_the_way_back_works",
     "test_the_blocked_answer_names_the_item_quotes_the_words_and_gives_the_sentence_that_removes_it",
     "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
     "test_the_chat_and_the_button_write_the_same_record_and_share_the_way_back",
@@ -135,6 +142,7 @@
    "expect_failed": [
     "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start",
     "test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which",
+    "test_one_sentence_or_the_button_releases_the_game_and_the_way_back_works",
     "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
     "test_the_chat_and_the_button_write_the_same_record_and_share_the_way_back",
     "test_the_planner_is_given_capabilities_only_and_the_architect_the_kinds",
@@ -308,6 +316,8 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
+    "test_a_game_with_the_word_timing_gets_the_item_named_and_quoted",
+    "test_a_request_of_several_lines_is_quoted_and_one_cause_does_not_take_the_other",
     "test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which",
     "test_the_blocked_answer_names_the_item_quotes_the_words_and_gives_the_sentence_that_removes_it",
     "test_the_quoted_words_remove_it_when_they_are_its_only_cause"
@@ -327,6 +337,8 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
+    "test_a_game_with_the_word_timing_gets_the_item_named_and_quoted",
+    "test_a_request_of_several_lines_is_quoted_and_one_cause_does_not_take_the_other",
     "test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which",
     "test_the_blocked_answer_names_the_item_quotes_the_words_and_gives_the_sentence_that_removes_it",
     "test_the_quoted_words_remove_it_when_they_are_its_only_cause"
@@ -380,6 +392,7 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
+    "test_one_sentence_or_the_button_releases_the_game_and_the_way_back_works",
     "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
     "test_the_chat_and_the_button_write_the_same_record_and_share_the_way_back"
    ]
@@ -403,22 +416,23 @@
   },
   {
    "id": "NC21",
-   "what": "the timing of a move in a game is read as scheduling: the closed shapes are not looked at",
+   "what": "an exemption is back: \"תזמון\" is left out when a move of a game stands in the text",
    "mutations": [
     {
      "file": "omni_prod/vocabulary.py",
-     "old": "        if word == 'תזמון' and _game_timing(text, m.start(), m.end()):\n            continue\n",
-     "new": "        if False:  # NEGATIVE CONTROL\n            continue\n"
+     "old": "    return list(dict.fromkeys(_bare(m.group(0), SCHEDULE_WORDS) for m in _compiled(SCHEDULE_WORDS).finditer(text or '')))",
+     "new": "    return list(dict.fromkeys(_bare(m.group(0), SCHEDULE_WORDS) for m in _compiled(SCHEDULE_WORDS).finditer(text or '') if not (m.group(0).endswith('תזמון') and re.search(r'מכות|קומבו|בעיטות|אגרופים', text or ''))))"
     }
    ],
    "targets": [
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not",
-    "test_a_game_that_speaks_of_timing_orders_no_scheduled_work",
-    "test_the_fighting_game_reaches_its_summary_with_nothing_blocking",
-    "test_the_words_that_ordered_it_are_found_and_a_refusal_has_none"
+    "test_a_game_that_speaks_of_timing_gets_it_and_the_word_is_found_to_be_quoted",
+    "test_a_game_with_the_word_timing_gets_the_item_named_and_quoted",
+    "test_one_sentence_or_the_button_releases_the_game_and_the_way_back_works",
+    "test_the_words_that_ordered_it_are_found_and_a_refusal_has_none",
+    "test_whatever_ordered_scheduled_work_on_main_orders_it_here"
    ]
   },
   {
@@ -453,6 +467,7 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
+    "test_any_run_of_attached_letters_is_read_as_on_main",
     "test_combos_are_not_a_lobby",
     "test_quotation_marks_a_maqaf_and_the_plural_do_not_hide_it"
    ]
@@ -472,6 +487,7 @@
    ],
    "expect_failed": [
     "test_a_lobby_is_still_a_lobby",
+    "test_any_run_of_attached_letters_is_read_as_on_main",
     "test_quotation_marks_a_maqaf_and_the_plural_do_not_hide_it"
    ]
   },
@@ -489,6 +505,7 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
+    "test_a_request_of_several_lines_is_quoted_and_one_cause_does_not_take_the_other",
     "test_a_word_that_is_not_in_the_request_is_not_called_one_of_its_causes",
     "test_naming_one_word_does_not_take_the_item_the_customer_wrote_by_its_name",
     "test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which"
@@ -527,6 +544,7 @@
    ],
    "expect_failed": [
     "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start",
+    "test_one_sentence_or_the_button_releases_the_game_and_the_way_back_works",
     "test_the_english_label_of_the_button_removes_it"
    ]
   },
@@ -613,7 +631,6 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_game_that_speaks_of_timing_orders_no_scheduled_work",
     "test_a_word_that_is_not_in_the_request_is_not_called_one_of_its_causes",
     "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start",
     "test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which",
@@ -636,6 +653,7 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
+    "test_a_request_of_several_lines_is_quoted_and_one_cause_does_not_take_the_other",
     "test_a_word_that_is_not_in_the_request_is_not_called_one_of_its_causes",
     "test_naming_one_word_does_not_take_the_item_the_customer_wrote_by_its_name",
     "test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which",
@@ -644,111 +662,101 @@
   },
   {
    "id": "NC34",
-   "what": "the wide rule is back: a timing word is left out when a word like \"קצב\" or \"חסימה\" stands near it",
+   "what": "an exemption is back: \"תזמון\" is left out when the request speaks of a game",
    "mutations": [
     {
      "file": "omni_prod/vocabulary.py",
-     "old": "    if any(m.start() <= start and end <= m.end() for m in _MOVE_TIMING.finditer(text)):\n        return True\n",
-     "new": "    if re.search(r'קצב|מושלם|חסימה|התקפות|לחיצ|אגרוף|מכות', text):  # NEGATIVE CONTROL\n        return True\n"
+     "old": "    return list(dict.fromkeys(_bare(m.group(0), SCHEDULE_WORDS) for m in _compiled(SCHEDULE_WORDS).finditer(text or '')))",
+     "new": "    return list(dict.fromkeys(_bare(m.group(0), SCHEDULE_WORDS) for m in _compiled(SCHEDULE_WORDS).finditer(text or '') if not (m.group(0).endswith('תזמון') and re.search(r'משחק', text or ''))))"
     }
    ],
    "targets": [
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not",
-    "test_a_game_that_speaks_of_timing_orders_no_scheduled_work",
-    "test_every_row_the_wide_rule_dropped_is_blocked_and_named_in_the_chat"
+    "test_a_game_that_also_asks_for_a_weekly_report_is_blocked_and_named",
+    "test_a_game_that_speaks_of_timing_gets_it_and_the_word_is_found_to_be_quoted",
+    "test_a_game_with_the_word_timing_gets_the_item_named_and_quoted",
+    "test_a_request_of_several_lines_is_quoted_and_one_cause_does_not_take_the_other",
+    "test_a_request_of_several_lines_is_read_as_compile_reads_it",
+    "test_one_sentence_or_the_button_releases_the_game_and_the_way_back_works",
+    "test_the_words_that_ordered_it_are_found_and_a_refusal_has_none",
+    "test_whatever_ordered_scheduled_work_on_main_orders_it_here"
    ]
   },
   {
    "id": "NC35",
-   "what": "\"חסימה\" and \"התקפות\" count as moves of a game: \"תזמון התקפות סייבר\" is dropped",
+   "what": "the chat reads a request of several lines line by line while compile() reads it as one",
    "mutations": [
     {
-     "file": "omni_prod/vocabulary.py",
-     "old": "_MOVE = r'(?:מכה|מכות|",
-     "new": "_MOVE = r'(?:התקפות|חסימה|מכה|מכות|"
+     "file": "omni_prod/product_architect.py",
+     "old": "strip_negated(' '.join((text or '').split())).casefold())",
+     "new": "strip_negated(text or '').casefold())"
     }
    ],
    "targets": [
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not",
-    "test_every_row_the_wide_rule_dropped_is_blocked_and_named_in_the_chat"
+    "test_a_request_of_several_lines_is_read_as_compile_reads_it"
    ]
   },
   {
    "id": "NC36",
-   "what": "\"תזמון מושלם\" is the timing of a move outside a game too: a real request is dropped",
+   "what": "only one attached letter is read before a whole word: \"ומהלובי\" is not a lobby",
    "mutations": [
     {
-     "file": "omni_prod/vocabulary.py",
-     "old": " or not has_any(text, GAME_WORDS):",
-     "new": "  or False:  # NEGATIVE CONTROL"
+     "file": "omni_prod/intent_terms.py",
+     "old": "_HE_PREFIX = r\"[משהוכלב]{0,4}\"",
+     "new": "_HE_PREFIX = r\"[משהוכלב]{0,1}\""
     }
    ],
    "targets": [
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not"
+    "test_a_lobby_is_still_a_lobby",
+    "test_any_run_of_attached_letters_is_read_as_on_main"
    ]
   },
   {
    "id": "NC37",
-   "what": "\"תזמון מושלם\" in a game is left out even when its clause names what is scheduled",
+   "what": "a letter that does not attach counts as a prefix: \"שילובי\" is a lobby again",
    "mutations": [
     {
-     "file": "omni_prod/vocabulary.py",
-     "old": "    return not has_any(text[left:min(stops) if stops else len(text)], SCHEDULABLE_WORDS)",
-     "new": "    return True  # NEGATIVE CONTROL"
+     "file": "omni_prod/intent_terms.py",
+     "old": "_HE_PREFIX = r\"[משהוכלב]{0,4}\"",
+     "new": "_HE_PREFIX = r\"[משהוכלבי]{0,4}\""
     }
    ],
    "targets": [
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not"
+    "test_any_run_of_attached_letters_is_read_as_on_main",
+    "test_combos_are_not_a_lobby",
+    "test_quotation_marks_a_maqaf_and_the_plural_do_not_hide_it"
    ]
   },
   {
    "id": "NC38",
-   "what": "\"תזמון מושלם של ...\" is left out although it governs what is scheduled",
+   "what": "naming scheduled work when none is in the plan is answered with the plan summary",
    "mutations": [
     {
-     "file": "omni_prod/vocabulary.py",
-     "old": "{_HOW}{_END}(?!\\s+של{_END})')",
-     "new": "{_HOW}{_END}')"
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    if not named and _names_what_is_not_there(text, present):",
+     "new": "    if False:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not"
+    "test_naming_scheduled_work_when_none_is_in_the_plan_says_there_is_nothing_to_remove"
    ]
   },
   {
    "id": "NC39",
-   "what": "\"מתוזמן/ת/ים/ות\" are left out like the noun when the text has a move near them",
-   "mutations": [
-    {
-     "file": "omni_prod/vocabulary.py",
-     "old": "        if word == 'תזמון' and _game_timing(text, m.start(), m.end()):",
-     "new": "        if re.search(r'מכות|קומבו|חסימה', text) or (word == 'תזמון' and _game_timing(text, m.start(), m.end())):"
-    }
-   ],
-   "targets": [
-    "tests/test_unasked_scheduled_work.py"
-   ],
-   "expect_failed": [
-    "test_a_doubtful_phrase_orders_scheduled_work_and_only_the_timing_of_a_move_does_not"
-   ]
-  },
-  {
-   "id": "NC40",
    "what": "the item written by its own name is not a cause of its own: one other word removes it",
    "mutations": [
     {
@@ -766,7 +774,7 @@
    ]
   },
   {
-   "id": "NC41",
+   "id": "NC40",
    "what": "quotation marks and a maqaf of the Hebrew block count as part of a word: ״לובי״ is not a lobby",
    "mutations": [
     {
@@ -783,7 +791,7 @@
    ]
   },
   {
-   "id": "NC42",
+   "id": "NC41",
    "what": "the plural of the lobby is not read",
    "mutations": [
     {
@@ -800,7 +808,7 @@
    ]
   },
   {
-   "id": "NC43",
+   "id": "NC42",
    "what": "the English label of the button, \"I did not ask for this\", removes nothing",
    "mutations": [
     {
@@ -817,7 +825,7 @@
    ]
   },
   {
-   "id": "NC44",
+   "id": "NC43",
    "what": "a word that is not in the request is called one of its causes (\"also because of\")",
    "mutations": [
     {

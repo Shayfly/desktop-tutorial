@@ -329,7 +329,7 @@ def scheduled_words(text: str | None) -> list[str]:
     """The customer's own words that ask for scheduled work, read as compile() reads the request: what they said to build without is not
     a request. [] when nothing asks. The blocked message quotes them, and the chat removes the item by them."""
     from .intake.contract import strip_negated
-    return _schedule_words(strip_negated(text or '').casefold())
+    return _schedule_words(strip_negated(' '.join((text or '').split())).casefold())       # one line, as compile() reads it
 
 
 def read_customer_exclusions(full_prompt: str) -> list[dict]:

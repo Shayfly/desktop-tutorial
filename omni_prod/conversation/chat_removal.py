@@ -100,6 +100,11 @@ def _by_its_words(text: str, causes) -> tuple[list[str], bool] | None:
     return [c for c in mine if c not in covered], bool(covered)
 
 
+def _names_what_is_not_there(text: str, present) -> bool:
+    m = _WHAT.fullmatch(text)
+    return bool(m and any(k not in present and re.fullmatch(r'ה?(?:' + rx + r')', m.group('what'), re.I) for k, rx in WORDS.items()))
+
+
 def candidate(message: str) -> bool:
     """A cheap look at the words alone, before any plan is computed (review of #878, S8): can this message be a removal or a way back?"""
     text = (message or '').strip()
@@ -185,6 +190,8 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
             return Reading('nothing', also=its[0], named_found=its[1])
         if its is not None:
             named = ['scheduled_http']
+    if not named and _names_what_is_not_there(text, present):
+        return Reading('nothing')       # "I did not ask for scheduled jobs" with none in the plan: said, never answered with the plan summary
     if named:
         left, still = unresolved(named)
         return Reading('remove', named, left, still)
