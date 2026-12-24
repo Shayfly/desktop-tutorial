@@ -156,7 +156,7 @@ class PG(unittest.TestCase):
         self.assertEqual(self.rows()[0][0], 'RELEASED')
 
     def test_the_projects_budget_stops_the_next_recording(self):
-        with mock.patch.object(V, 'PROJECT_USD', Decimal('0.05')):
+        with mock.patch.object(V, 'PROJECT_USD', V.quote().amount_usd):
             self.say()
             self.fails('cap', data=self.data + b'x')
         self.assertEqual(len(self.calls), 1)

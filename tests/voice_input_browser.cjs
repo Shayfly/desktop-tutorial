@@ -207,15 +207,18 @@ const REC = { recorder: {} };
 const spoken = async page => { await tap(page); await settle(page); await tap(page); await settle(page); };   // start, stop, answer
 
 const CHECKS = {
-  seenOnPhone: { async run(page) {              // his layout: Chrome on an iPhone, a browser that exposes recognition and refuses it
-    for (const height of [664, 334]) {          // the keyboard closed, then open
-      await page.setViewportSize({ width: 390, height });
-      if (height === 334) await page.locator('#chatInput').focus();
+  // the owner's own screen (his screenshot of 2026-12-24: about 462x1000), a long conversation, the tab bar under it
+  seenOnPhone: { make: () => ({ api: async (p, req) => /\/conversation$/.test(p) && req.method() === 'GET'
+    ? { body: { messages: Array.from({ length: 24 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `הודעה ${i} על האתר של המאפייה בחיפה` })), turn: { actions: [] } } } : null }),
+  async run(page) {              // Chrome on an iPhone, a browser that exposes recognition and refuses it
+    for (const [width, height] of [[462, 1000], [462, 560], [390, 664], [390, 334]]) {          // the keyboard closed, then open
+      await page.setViewportSize({ width, height });
+      if (height === 334 || height === 560) await page.locator('#chatInput').focus();
       await page.clock.runFor(300); await tap(page);
-      if (!await seen(page, 'voiceBar') || !await seen(page, 'micBtn')) return `at ${height}px high "recording" is not on the screen`;
+      if (!await seen(page, 'voiceBar') || !await seen(page, 'micBtn')) return `at ${width}x${height}px high "recording" is not on the screen`;
       await page.evaluate(() => { const r = window.__recs[window.__recs.length - 1]; r.onerror({ error: 'service-not-allowed' }); r.onend(); });
       await page.clock.runFor(100);
-      for (const id of ['voiceBar', 'micBtn', 'chatSend', 'chatInput']) if (!await seen(page, id)) return `at ${height}px high, with the failure shown, #${id} is not on the screen`;
+      for (const id of ['voiceBar', 'micBtn', 'chatSend', 'chatInput']) if (!await seen(page, id)) return `at ${width}x${height}px high, with the failure shown, #${id} is not on the screen`;
       if (!/המיקרופון שבמקלדת/.test(await msg(page))) return `the failure does not name the way that works ("${await msg(page)}")`;
       const gap = await page.evaluate(() => document.getElementById('micBtn').getBoundingClientRect().top - document.getElementById('voiceBar').getBoundingClientRect().bottom);
       if (gap < 0 || gap > 20) return `the line is ${gap}px from the microphone`;

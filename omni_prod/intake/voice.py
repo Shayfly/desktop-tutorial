@@ -31,6 +31,7 @@ MODES = ('off', 'owner')
 NO_PROJECT = 'new-conversation'         # words dictated before the project exists have a budget scope of their own
 MAX_BYTES = 4_000_000                   # a Vercel function takes a body of 4.5 MB
 MAX_SECONDS = 600                       # ten minutes of speech: about 1,300 spoken words
+MAX_CALLS = 2                           # with the language hint, and once without it when OpenAI refuses the hint
 QUOTED_SECONDS = MAX_SECONDS + 60       # the recorder stops at the bound; a file a little longer is still covered
 PROJECT_USD = Decimal('2')              # about seven hours of speech in one project
 AUDIO_TTL, TEXT_TTL, PIECE = 300, 300, 512 * 1024
@@ -88,10 +89,10 @@ def cost(seconds) -> Decimal:
 
 def quote() -> B.Quote:
     try:
-        amount = cost(QUOTED_SECONDS)
+        amount = cost(QUOTED_SECONDS) * MAX_CALLS
     except LookupError as exc:
         raise B.QuoteUnavailable(str(exc)) from exc
-    return B.Quote(amount, {'task': TASK, 'max_calls': 1, 'provider': 'openai', 'allowed_models': [MODEL],
+    return B.Quote(amount, {'task': TASK, 'max_calls': MAX_CALLS, 'provider': 'openai', 'allowed_models': [MODEL],
                             'seconds_bound': QUOTED_SECONDS,
                             'ceiling_basis': 'the longest recording the screen makes; longer reported audio is recorded as an overrun'})
 
@@ -225,11 +226,13 @@ def _form(fields: list[tuple[str, str]], name: str, mime: str, data: bytes) -> t
 
 
 def call(data: bytes, lang: str, api_key: str, *, post=None, clock=time.monotonic) -> dict:
-    """One transcription: {'text', 'seconds'} or {'error'}. The languages are a hint. OpenAI refuses a code it does not take, and whether
+    """One transcription: {'text', 'seconds'} or {'error'}, and in both 'calls' and the 'hint' of the last one. The languages are a hint. OpenAI refuses a code it does not take, and whether
     it takes Hebrew could not be read from its documentation, so a refused hint is dropped and the request is made once without it."""
     post, end = post or _post, clock() + CALL_SECONDS
     mime = sniff_audio(data)
-    for hint in (tuple(dict.fromkeys((lang, 'en'))), ()):       # a Hebrew brief is full of English names
+    hints = (tuple(dict.fromkeys((lang, 'en'))), ())            # a Hebrew brief is full of English names
+    for calls, hint in enumerate(hints, 1):
+        form = {'calls': calls, 'hint': ','.join(hint) or 'none'}
         fields = [('model', MODEL), ('response_format', 'json')] + [('languages[]', code) for code in hint]
         kind, body = _form(fields, NAMES[mime], mime, data)
         status, answer = post(URL, {'Authorization': f'Bearer {api_key}', 'Content-Type': kind}, body, max(1.0, end - clock()))
@@ -238,14 +241,14 @@ def call(data: bytes, lang: str, api_key: str, *, post=None, clock=time.monotoni
             usage = answer.get('usage') if isinstance(answer.get('usage'), dict) else {}
             seconds = usage.get('seconds') if usage.get('type') == 'duration' else None
             good = isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and seconds >= 0
-            return {'text': answer['text'].strip(), 'seconds': seconds if good else None}
+            return {'text': answer['text'].strip(), 'seconds': seconds if good else None, **form}
         error = answer.get('error') if isinstance(answer.get('error'), dict) else {}
         # the code and the parameter only: the provider's sentence could quote what it was given
         said = f'HTTP {status} {str(error.get("code"))[:60]} {str(error.get("param"))[:60]}'
         if not (hint and status == 400 and str(error.get('param')).startswith('language')):
             break
         _LOG.warning('VOICE_LANGUAGE_HINT_REFUSED %s', ','.join(hint))
-    return {'error': said}
+    return {'error': said, **form}
 
 
 def execute(svc, r, payload: dict, *, store: Store | None = None, post=None) -> dict:
@@ -291,7 +294,8 @@ def execute(svc, r, payload: dict, *, store: Store | None = None, post=None) -> 
                              failure_reason=error or (None if known else 'the provider reported no duration'),
                              provider='openai', model=MODEL,
                              result={'ok': error is None, 'error': error, 'chars': len(out.get('text') or '')},
-                             metering={'contacted': True, 'call_id': r.id, 'seconds': seconds, 'bytes': len(data)})
+                             metering={'contacted': True, 'call_id': r.id, 'seconds': seconds, 'bytes': len(data),
+                                       'calls': out.get('calls'), 'hint': out.get('hint')})     # which form OpenAI took
         return {'ok': error is None, 'state': settled.state, 'cost_state': settled.cost_state}
     finally:
         _drop(store, r.id)

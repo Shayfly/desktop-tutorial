@@ -54,7 +54,7 @@ class TheCall(unittest.TestCase):
 
     def test_the_request_names_the_model_the_format_and_the_languages(self):
         out = V.call(MP4, 'he', 'k', post=self.post(GOOD))
-        self.assertEqual(out, {'text': 'אתר למאפייה', 'seconds': 90})
+        self.assertEqual(out, {'text': 'אתר למאפייה', 'seconds': 90, 'calls': 1, 'hint': 'he,en'})
         url, headers, body, timeout = self.sent[0]
         self.assertEqual(url, 'https://api.openai.com/v1/audio/transcriptions')
         self.assertEqual(headers['Authorization'], 'Bearer k')
@@ -67,14 +67,15 @@ class TheCall(unittest.TestCase):
 
     def test_a_refused_language_hint_is_dropped_once(self):
         refused = (400, {'error': {'code': 'invalid_value', 'param': 'languages[0]', 'message': 'x'}})
-        self.assertEqual(V.call(MP4, 'he', 'k', post=self.post(refused, GOOD))['text'], 'אתר למאפייה')
+        out = V.call(MP4, 'he', 'k', post=self.post(refused, GOOD))
+        self.assertEqual((out['text'], out['calls'], out['hint']), ('אתר למאפייה', 2, 'none'))
         self.assertNotIn(b'languages', self.sent[1][2])
         self.assertIn('error', V.call(MP4, 'he', 'k', post=self.post(refused, refused)))
 
     def test_another_refusal_is_not_repeated_and_quotes_nothing(self):
         out = V.call(MP4, 'he', 'k', post=self.post((400, {'error': {'code': 'bad', 'param': 'file', 'message': 'מה שנאמר'}})))
         self.assertEqual(len(self.sent), 1)
-        self.assertEqual(out, {'error': 'HTTP 400 bad file'})
+        self.assertEqual(out, {'error': 'HTTP 400 bad file', 'calls': 1, 'hint': 'he,en'})
 
     def test_no_duration_is_an_unknown_cost_never_zero(self):
         for usage in (None, {'type': 'tokens', 'seconds': 3}, {'type': 'duration'}):
@@ -82,7 +83,7 @@ class TheCall(unittest.TestCase):
 
     def test_the_price_is_the_tables_rate(self):
         self.assertEqual(V.cost(60), Decimal('0.0045'))
-        self.assertEqual(V.quote().amount_usd, Decimal('0.0495'))
+        self.assertEqual(V.quote().amount_usd, Decimal('0.0990'))      # both forms of the longest recording
 
 
 class TheRoute(unittest.TestCase):
