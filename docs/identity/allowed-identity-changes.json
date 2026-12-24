@@ -1443,33 +1443,6 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-23",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a build resumed by another worker no longer starts the code writer's tools with a new money limit when the checkpoint could not be stored; the flag is off by default in code and this pull request turns it on (OMNI_CODEGEN_TOOLS=owner) for the owner's account only, as he approved."
-  },
-  {
-    "id": "plan-team-by-product-source-only",
-    "kind": "source_only",
-    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
-    "to_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
-    "added": [
-      "omni_prod/planning/team.py"
-    ],
-    "removed": [],
-    "changed": [
-      "omni_prod/agent_os/recorder.py",
-      "omni_prod/planning/architect.py",
-      "omni_prod/planning/contracts.py"
-    ],
-    "data_changed": [],
-    "content": {
-      "omni_prod/agent_os/recorder.py": "f1243f523fa1b2d5029d2db9005c56ccfc0910225a26612611a84b19768de53a",
-      "omni_prod/planning/architect.py": "d1c8e9c97796421f30e09d1dbc5024a7694d47a936b2b91dbaf086c1e712c716",
-      "omni_prod/planning/contracts.py": "0a97aa259114b5444b271252e9501ee2556c8b91c67d7250aa1677ee212b6ca8",
-      "omni_prod/planning/team.py": "3fff199648b2d589104f33c89f27002d9516c6dcd52f2447e1be23c916dd4bac"
-    },
-    "reason": "OMNI_PLAN_DRIVEN=owner (off by default): the plan of a web build gets the agents its product needs beside main's fifteen tasks. With the flag off the plans of 486 contracts are identical to main's and the pipeline digest is equal.",
-    "author": "claude",
-    "reviewer": "pending",
-    "reviewed_at": "2026-12-24",
-    "signature_note": "not signed: waits for the owner"
   }
  ]
 }
