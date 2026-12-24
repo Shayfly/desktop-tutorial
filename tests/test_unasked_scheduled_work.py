@@ -214,6 +214,11 @@ class TheLobby(unittest.TestCase):
             self.assertEqual(game_keys(f'אתר לקהילת שחקנים: {phrase}, חדרים ודירוג.'), ['game.matchmaking', 'game.multiplayer'], phrase)
         self.assertEqual(game_keys('אתר לקהילת שחקנים: שילוביים של צבעים, חדרים ודירוג.'), [])
 
+    def test_an_underscore_is_not_part_of_the_word(self):
+        """Round 4, S2: \\w holds the underscore, so "_לובי_" (emphasis) and "לובי_המתנה" lost the lobby they have on main."""
+        for phrase in ('מסך _לובי_ שבו ממתינים', 'לובי_המתנה לשחקנים', '_הלובי_'):
+            self.assertEqual(game_keys(f'אתר לקהילת שחקנים: {phrase}, חדרים ודירוג.'), ['game.matchmaking', 'game.multiplayer'], phrase)
+
     def test_any_run_of_attached_letters_is_read_as_on_main(self):
         """Round 3, B4: a list of prefix pairs lost "ומהלובי", "ושבלובי", "שמהלובי", which main read. Any run of מ ש ה ו כ ל ב, up to four."""
         for word in ('ומהלובי', 'ושבלובי', 'שמהלובי', 'וכשבלובי', 'מהלובי'):
@@ -418,6 +423,39 @@ class ScheduledWorkInTheChat(Chat):
             turn = self.say(text, lang)
             self.assertIn(said, turn.reply, text)
             self.assertEqual(self.dismissed(), ['game.matchmaking'])
+
+    def test_on_a_built_product_removing_what_is_not_in_the_plan_is_a_change_to_the_product(self):
+        """Round 4, S1: the hotel dismissed the false matchmaking item, built, and later wants the lobby section gone. As on main: modify."""
+        for text, lang in (('תוריד את הלובי', 'he'), ('remove the lobby', 'en'), ('תוריד את האונליין', 'he')):
+            with self.subTest(text=text):
+                self.setUp()
+                self.start(WEB_HE)
+                self.say('בלי לובי')
+                self.h.enter_context(patch.object(investor_app, '_project_context', return_value=lambda pid: {'latest_version_id': 'ver_1'}))
+                turn = self.say(text, lang)
+                self.assertEqual(turn.intent, 'modify')
+                self.assertIn('confirm_modification', [a['type'] for a in turn.actions])
+                self.assertNotIn('אין כרגע מה להסיר', turn.reply)
+                self.assertNotIn('nothing to remove', turn.reply)
+        turn = self.say('בלי משימות מתוזמנות')                       # built, and scheduled work is not in the plan: not this reader's answer
+        self.assertNotIn('אין כרגע מה להסיר', turn.reply)
+
+    def test_a_capability_named_when_it_is_not_in_the_plan_is_not_answered_by_this_reader(self):
+        self.start(WEB_HE)
+        self.say('בלי לובי')
+        turn = self.say('תוריד את הלובי')                            # not built, nothing blocked: only scheduled work gets "nothing to remove"
+        self.assertNotIn('אין כרגע מה להסיר', turn.reply)
+
+    def test_naming_what_is_not_there_while_something_blocks_does_not_say_nothing_is_blocked(self):
+        self.blocked_start()
+        turn = self.say('בלי לובי')
+        self.assertNotIn('שום דבר בתוכנית לא חסום', turn.reply)
+        self.assertEqual(self.dismissed(), [])
+        self.setUp()
+        self.start(BOTH)                                              # multiplayer blocks; scheduled work is not in the plan
+        self.assertFalse(self.plan()['can_build'])
+        turn = self.say('בלי משימות מתוזמנות')
+        self.assertNotIn('שום דבר בתוכנית לא חסום', turn.reply)
 
     def test_the_english_label_of_the_button_removes_it(self):
         for text in ('I did not ask for this', "I didn't ask for this", 'I did not ask for it', 'I did not ask for scheduled jobs'):

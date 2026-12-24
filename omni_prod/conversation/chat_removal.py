@@ -100,9 +100,10 @@ def _by_its_words(text: str, causes) -> tuple[list[str], bool] | None:
     return [c for c in mine if c not in covered], bool(covered)
 
 
-def _names_what_is_not_there(text: str, present) -> bool:
+def _names_scheduled_work_that_is_not_there(text: str, present) -> bool:
+    """Scheduled work only: a capability named when it is not in the plan ("תוריד את הלובי" on a built site) is a change to the product."""
     m = _WHAT.fullmatch(text)
-    return bool(m and any(k not in present and re.fullmatch(r'ה?(?:' + rx + r')', m.group('what'), re.I) for k, rx in WORDS.items()))
+    return bool(m and 'scheduled_http' not in present and re.fullmatch(r'ה?(?:' + WORDS['scheduled_http'] + r')', m.group('what'), re.I))
 
 
 def candidate(message: str) -> bool:
@@ -139,12 +140,12 @@ def _with_dependents(registry, present, key, candidates) -> list[str]:
 
 
 def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: list[str], own: list[str] | None = None,
-         causes: dict[str, list[str]] | None = None) -> Reading | None:
+         causes: dict[str, list[str]] | None = None, built: bool = False) -> Reading | None:
     """What the customer's message means for the plan, or None when it is not this kind of sentence (it then goes on as it always did).
     `plan_keys`: every capability and infrastructure kind of the plan now; `blocked`: those that block it (no price, or not ready on our side);
     `dismissed`: what the customer already removed; `own`: the keys the request's own words asked for (the others are in the plan only because
     another capability needs them, and leave with it). None: nothing is known, every dependency is taken to leave with its capability.
-    `causes`: for a key, the request's own words that ordered it (scheduled work only)."""
+    `causes`: for a key, the request's own words that ordered it (scheduled work only). `built`: a version of the product exists."""
     from ..capability_registry import CapabilityRegistry
     text = (message or '').strip()
     if not text or len(text) > MAX_CHARS or '?' in text or '؟' in text:
@@ -190,8 +191,10 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
             return Reading('nothing', also=its[0], named_found=its[1])
         if its is not None:
             named = ['scheduled_http']
-    if not named and _names_what_is_not_there(text, present):
-        return Reading('nothing')       # "I did not ask for scheduled jobs" with none in the plan: said, never answered with the plan summary
+    if not named and not built and not blocked and _names_scheduled_work_that_is_not_there(text, present):
+        # "I did not ask for scheduled jobs" with none in the plan: said, never answered with the plan summary. Not once a version is built
+        # (the sentence is then a change to the product), and not while something blocks (the answer says nothing is blocked)
+        return Reading('nothing')
     if named:
         left, still = unresolved(named)
         return Reading('remove', named, left, still)

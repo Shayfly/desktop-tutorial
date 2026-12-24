@@ -63,7 +63,7 @@ def has_term(text: str, *terms: str) -> bool:
 _HE_PREFIX = r"[משהוכלב]{0,4}"      # any run of the attached letters ("ומהלובי", "ושבלובי"): the pairs are not listed one by one
 # What ends a word: a letter, a digit or a vowel point on the other side. Quotation marks do not: the owner writes ״לובי״ (gershayim,
 # U+05F4), and "לובי־המתנה" joins two words with a maqaf (U+05BE); both are in the Hebrew block and neither is part of a word.
-_HE_INSIDE = r"[\w\u0591-\u05bd\u05bf-\u05c7]"
+_HE_INSIDE = r"(?:[^\W_]|[\u0591-\u05bd\u05bf-\u05c7])"      # the underscore is not a letter: "_לובי_" (emphasis) is a lobby, as on main
 
 
 @lru_cache(maxsize=256)

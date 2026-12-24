@@ -3398,7 +3398,8 @@ class ConversationSupervisor:
         have = CD.dismissed_keys(row.brief)
         from ..product_architect import scheduled_words
         reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own,
-                          causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))})
+                          causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))},
+                          built=bool((self.context(project_id) or {}).get('latest_version_id')))
         if reading is None or (open_items and not reading.keys):
             return None
         if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised
