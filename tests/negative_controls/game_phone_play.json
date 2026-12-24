@@ -791,6 +791,26 @@
    "expect_failed": [
     "test_a_return_of_the_picture_reviewer_is_not_refused_for_the_size_alone"
    ]
+  },
+  {
+   "id": "PP45",
+   "what": "the cards of the fighters lie under the stick and the buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "Math.max(0, (g.safe.right || 0) - m)",
+     "new": "0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheChoosingScreenOfFighters::test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each"
+   ],
+   "expect_failed": [
+    "test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

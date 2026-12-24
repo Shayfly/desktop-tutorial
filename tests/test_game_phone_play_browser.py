@@ -242,6 +242,34 @@ def picture(size, box=None):
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheChoosingScreenOfFighters(unittest.TestCase):
+    def test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each(self):
+        from tests import test_game_roster_browser as RT
+        for n in (8, 12):
+            roles = [f'fighter-{i + 1}' for i in range(n)]
+            with mock.patch.object(RT, 'COLORS', RT.COLORS + RT.COLORS[:4]):
+                art, files = RT.make_art(roles)
+            js = RT.code([{'role': r, 'name': f'F {i + 1}'} for i, r in enumerate(roles)], easy=True)
+            for size in ((844, 390), (667, 375)):
+                with self.subTest(fighters=n, size=size), RT.opened(assemble.build_page(js, title='t', lang='en', art=art, phone=True), files, size=size, phone=True) as (page, errors, _asked):
+                    page.tap('#screen-btn')
+                    RT.until(page, 'choose')
+                    page.wait_for_timeout(450)
+                    boxes, controls_ = page.evaluate("""() => { const k = window.__studio.stats().scale;
+                      return [window.__studio.roster().screen.boxes.map((b) => ({ x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k })),
+                              [...document.querySelectorAll('#touch .tb.act, .stick')].map((e) => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; })]; }""")
+                    self.assertEqual((len(boxes), len(controls_)), (n + 1, 3))
+                    for b in boxes:
+                        self.assertGreaterEqual(round(min(b["w"], b["h"]), 1), 48)
+                        for t in controls_:
+                            self.assertFalse(b['x'] < t['x'] + t['w'] and t['x'] < b['x'] + b['w'] and b['y'] < t['y'] + t['h'] and t['y'] < b['y'] + b['h'], (b, t))
+                    last = boxes[n - 1]
+                    page.touchscreen.tap(last['x'] + last['w'] / 2, last['y'] + last['h'] / 2)
+                    page.wait_for_timeout(200)
+                    self.assertEqual((RT.state(page)['screen']['at'], errors), (roles[-1], []))
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class StandingOnTheGround(unittest.TestCase):
     """The owner's recording of 2026-12-24: the hero stood above the path. A stage picture asks for its path from 67% to 95% of its height; a still picture of 100 x 200 has 40 empty rows under and 40 above the figure."""
 
