@@ -28,3 +28,103 @@ def derive_tokens(project_seed: str) -> DesignTokens:
 
 def anti_template_fingerprint(tokens: DesignTokens) -> str:
     return sha256(repr(tokens).encode()).hexdigest()[:16]
+
+
+# ---- the design language of one project (track E08, 2026-12-24) ------------------------------------------------------
+# Until now two sites differed in their colours and two fonts only: the type scale, the spacing, the corners, the way a surface
+# is drawn and the motion were the same constants on every page (g_apple/contract.py). A design brief may now carry a
+# `language`: one named choice on each of the five axes below. The art director chooses from the customer's words; the design
+# contract writes the choice as the VALUES of the tokens it always had (the names are steps: --text-56 is "the hero's step",
+# whatever its size), so the section library, the page developer, its css_guard and the code builder follow without a change.
+#
+# Bounds that keep a page that passes today passing (tests/test_design_language.py):
+#   - a size or a space larger than the contract's own is a clamp() that starts at the contract's value and grows only on a wide
+#     screen, so a phone and a tablet never get a larger one than before; the steps that hold body text (12 to 24) never move
+#     (a smaller step could cross the "large text" line of the contrast check);
+#   - every space is on the 4px half step; --space-64 stays above the 48px circle the library draws in it;
+#   - no motion is longer than the contract's own 250ms: the checks photograph the page right after it loads;
+#   - no axis can fail a build: a choice that is missing or unknown is filled from the brief's direction, and said (settle()).
+LANGUAGE_AXES = ('type', 'density', 'corners', 'surface', 'motion')
+LANGUAGE = {
+    'type': {
+        'quiet': ('close steps, small headings: the text leads', {'--text-32': '28px', '--text-40': '32px', '--text-56': '44px', '--text-72': '56px'}),
+        'balanced': ('even steps', {}),
+        'dramatic': ('far steps, very large headings on a wide screen', {
+            '--text-32': 'clamp(32px, 2.8vw, 40px)', '--text-40': 'clamp(40px, 3.9vw, 56px)', '--text-56': 'clamp(56px, 5.6vw, 80px)',
+            '--text-72': 'clamp(72px, 6.2vw, 88px)'})},
+    'density': {
+        'compact': ('sections close together, much on one screen', {
+            '--space-24': '20px', '--space-32': '24px', '--space-48': '40px', '--space-64': '56px', '--space-96': '64px'}),
+        'regular': ('even spacing', {}),
+        'airy': ('wide empty space around every section', {
+            '--space-24': 'clamp(24px, 2.3vw, 32px)', '--space-32': 'clamp(32px, 2.8vw, 40px)', '--space-48': 'clamp(48px, 4.5vw, 64px)',
+            '--space-64': 'clamp(64px, 5.6vw, 80px)', '--space-96': 'clamp(96px, 10vw, 144px)'})},
+    'corners': {
+        'square': ('sharp corners', {'--radius': '0px'}),
+        'soft': ('slightly rounded corners', {}),
+        'round': ('clearly rounded corners', {'--radius': '20px'})},
+    'surface': {
+        'flat': ('no box around a block: no visible border and no shadow', {}),
+        'outlined': ('a block is drawn with a thin dark line, no shadow', {}),
+        'raised': ('a block has no line and rests on one soft shadow', {})},
+    'motion': {
+        'still': ('barely moves, answers at once', {'--motion-fast': '80ms', '--motion-base': '120ms'}),
+        'gentle': ('settles softly', {}),
+        'lively': ('a small spring when it answers', {'--motion-ease': 'cubic-bezier(0.34, 1.3, 0.64, 1)'})},
+}
+# what an axis is when the art director left it out or named something else: the brief's own direction decides
+LANGUAGE_BY_DIRECTION = {
+    'formal': {'type': 'quiet', 'density': 'regular', 'corners': 'square', 'surface': 'outlined', 'motion': 'still'},
+    'warm': {'type': 'balanced', 'density': 'airy', 'corners': 'round', 'surface': 'raised', 'motion': 'gentle'},
+    'bold': {'type': 'dramatic', 'density': 'compact', 'corners': 'soft', 'surface': 'flat', 'motion': 'lively'},
+    'elegant': {'type': 'dramatic', 'density': 'airy', 'corners': 'square', 'surface': 'flat', 'motion': 'gentle'},
+}
+_PLAIN = {'type': 'balanced', 'density': 'regular', 'corners': 'soft', 'surface': 'outlined', 'motion': 'gentle'}
+# the blocks the section library draws as boxes; the page's own rule for them, after the base layer and before the crew's design layer
+_BOXES = '.card,.facts,.quote,.member,.form'
+SURFACE_CSS = {
+    'flat': _BOXES + '{border-color:transparent}',
+    'outlined': _BOXES + '{border-color:var(--color-text)}',
+    'raised': _BOXES + '{border-color:transparent;box-shadow:0 var(--space-8) var(--space-32) color-mix(in srgb,var(--color-text) 14%,transparent)}',
+}
+LANGUAGE_RULE = (
+    'Also write `language`, the design language of THIS project: exactly one name from choices.language for each of type, '
+    'density, corners, surface and motion. Each is chosen for a reason that comes from the idea and the customer\'s words, as the '
+    'colours and the fonts are; two businesses with different ideas do not get the same five.')
+
+
+def settle_language(brief: dict) -> tuple[dict, dict]:
+    """(the five choices, {axis: 'art_director' | 'direction'}) of a design brief: a choice the brief names stays; one that is
+    missing or unknown is the direction's. Never raises, whatever the brief holds: a design language adds no way to fail."""
+    given = brief.get('language') if isinstance(brief, dict) else None
+    given = given if isinstance(given, dict) else {}
+    direction = brief.get('direction') if isinstance(brief, dict) else None
+    base = LANGUAGE_BY_DIRECTION.get(direction, _PLAIN) if isinstance(direction, str) else _PLAIN
+    picks, source = {}, {}
+    for axis in LANGUAGE_AXES:
+        named = given.get(axis)
+        ok = isinstance(named, str) and named in LANGUAGE[axis]
+        picks[axis], source[axis] = (named, 'art_director') if ok else (base[axis], 'direction')
+    return picks, source
+
+
+def language_tokens(language: dict) -> dict[str, str]:
+    """{token: value} the five choices change in the design contract; {} when every choice is the contract's own."""
+    if set(language) != set(LANGUAGE_AXES):
+        raise ValueError(f'a design language names exactly {LANGUAGE_AXES}, not {sorted(language)}')
+    out: dict[str, str] = {}
+    for axis in LANGUAGE_AXES:
+        out.update(LANGUAGE[axis][language[axis]][1])
+    return out
+
+
+def language_lines(language: dict) -> list[str]:
+    """The five choices in words, for whoever writes the page's CSS."""
+    return [f'{axis}: {language[axis]} ({LANGUAGE[axis][language[axis]][0]})' for axis in LANGUAGE_AXES]
+
+
+def ask_language(payload: dict) -> dict:
+    """The art director's payload with the question of the design language (the system prompt is not touched)."""
+    return {**payload, 'language_rule': LANGUAGE_RULE,
+            'choices': {**payload['choices'], 'language': {a: {k: v[0] for k, v in LANGUAGE[a].items()} for a in LANGUAGE_AXES}},
+            'shape': {**payload['shape'], 'language': {a: f'one of choices.language.{a}' for a in LANGUAGE_AXES}}}

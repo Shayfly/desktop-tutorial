@@ -309,6 +309,9 @@ class PageDeveloper:
         # the design skills of this group (skills_runtime.Skill.kinds): data in the call, so SYSTEM stays one text for every call
         from ..skills_runtime import ROLE_PAGE_DEVELOPER, crew_guidance
         guidance, loaded = crew_guidance(ROLE_PAGE_DEVELOPER, group)
+        if 'language' in brief:                   # the project's design language, in words: the token names do not say their values
+            from ..design_system import language_lines
+            body['design_language'] = language_lines(brief['language'])
         if loaded:
             body['design_skills'] = guidance.strip()
         self.skill_loads.append({'group': group, 'skills': [x['key'] for x in loaded]})

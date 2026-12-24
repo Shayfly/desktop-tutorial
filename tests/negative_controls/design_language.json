@@ -1,0 +1,311 @@
+{
+ "pr": "e08-design-language",
+ "sha256": [
+  "tests/test_design_language.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the language is recorded and never reaches the tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/contract.py",
+     "old": "        tokens.update(language_tokens(language))",
+     "new": "        language_tokens(language)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only",
+    "test_the_three_pages_carry_three_different_languages"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the page does not carry the surface of its language",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "DS.SURFACE_CSS[language['surface']] if language else ''",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_three_pages_carry_three_different_languages"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unknown choice is kept instead of filled from the direction",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "ok = isinstance(named, str) and named in LANGUAGE[axis]",
+     "new": "ok = named is not None"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "every missing language is the same one, whatever the direction",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "base = LANGUAGE_BY_DIRECTION.get(direction, _PLAIN) if isinstance(direction, str) else _PLAIN",
+     "new": "base = _PLAIN"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_no_language_at_all_builds",
+    "test_a_brief_with_no_language_costs_no_correction",
+    "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the evidence credits the director with a filled choice",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "else (base[axis], 'direction')",
+     "new": "else (base[axis], 'art_director')"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_turn_a_filled_choice_into_the_directors",
+    "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a correction shows the director the filled choices as its own",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "'your_brief': said",
+     "new": "'your_brief': brief"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_turn_a_filled_choice_into_the_directors"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a larger size also grows on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'--text-56': 'clamp(56px, 5.6vw, 80px)'",
+     "new": "'--text-56': '80px'"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_and_a_tablet_never_get_a_larger_step_than_before",
+    "test_the_steps_keep_their_order_at_every_width"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a language moves a step that holds body text",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'quiet': ('close steps, small headings: the text leads', {",
+     "new": "'quiet': ('close steps, small headings: the text leads', {'--text-16': '14px', "
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_body_text_and_the_grid_stay",
+    "test_the_steps_keep_their_order_at_every_width"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the static gate does not know the values of the language",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/static.py",
+     "old": "    allowed_px |= C.language_px(contract)",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the static gate refuses the corner of the language",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/static.py",
+     "old": ", contract['tokens'].get('--radius'))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_passes_today_passes_with_every_language",
+    "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the platform's own shadow is counted against the page",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/static.py",
+     "old": "5 + ((contract.get('language') or {}).get('surface') == 'raised')",
+     "new": "5"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_shadow_of_the_language_is_not_counted_against_the_page"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the language is on for the crew with the flag off (library)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "TaskTaggedGateway(gateway, 'architecture'),\n                                                                    language=language)",
+     "new": "TaskTaggedGateway(gateway, 'architecture'),\n                                                                    language=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only",
+    "test_on_main_only_colours_and_fonts_differed",
+    "test_the_contracts_are_mains_and_nobody_is_asked"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "an unknown value of the flag is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in DESIGN_LANGUAGE_MODES:\n        raise ValueError(",
+     "new": "    if value not in DESIGN_LANGUAGE_MODES:\n        return 'off'\n        raise ValueError("
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_for_the_crews_builds_and_touches_no_other"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a stored brief's language is refused when the flag is off (library)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "language=restored is not None or director.language",
+     "new": "language=director.language"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_brief_in_the_spec_restores_the_same_contract_with_no_call_even_with_the_flag_off"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a stored brief's language is refused on resume (code builder)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "                           language=True)",
+     "new": "                           language=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_keeps_it_with_the_flag_off"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the code builder is never asked for a language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    director.language = design_language_mode() == 'owner'",
+     "new": "    director.language = False"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_no_language_costs_no_correction",
+    "test_a_resumed_build_keeps_it_with_the_flag_off",
+    "test_the_code_builder_gets_the_language_in_its_contract"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the page developer is not told the language in words",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "        if 'language' in brief:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_art_director_is_asked_and_the_developer_is_told"
+   ]
+  }
+ ]
+}

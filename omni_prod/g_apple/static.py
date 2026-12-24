@@ -127,6 +127,10 @@ def check(html: str, contract: dict) -> list[dict]:
         found.append({'code': code, 'where': str(where)[:120], 'why': str(why)[:200]})
     rules = rules_of(html)
     allowed_px = set(C.TYPE_PX) | set(C.SPACE_PX) | set(C.HAIRLINE_PX) | {C.RADIUS_PX}
+    allowed_px |= C.language_px(contract)                      # a project's design language widens the scale, never narrows it
+    corners = ('0', '0px', '50%', f'{C.RADIUS_PX}px', contract['tokens'].get('--radius'))
+    # a raised design language draws one shadow rule of its own (design_system.SURFACE_CSS): it is not one of the page's
+    shadow_limit = 5 + ((contract.get('language') or {}).get('surface') == 'raised')
     token_names = set(contract['tokens'])
     root_ok = False
     weights, radii, shadows, centred, aligned = set(), set(), 0, 0, 0
@@ -170,7 +174,7 @@ def check(html: str, contract: dict) -> list[dict]:
             if prop.endswith('radius'):
                 for part in value.replace('/', ' ').split():
                     part = contract['tokens'].get(re.sub(r'var\((--[\w-]+)\)', r'\1', part), part)
-                    if part not in ('0', '0px', '50%', f'{C.RADIUS_PX}px'):
+                    if part not in corners:
                         radii.add(part)
             if prop == 'box-shadow' and value.lower() != 'none':
                 shadows += 1
@@ -201,7 +205,7 @@ def check(html: str, contract: dict) -> list[dict]:
         if any(r.startswith('24') for r in radii) and len(rules) and sum(
                 1 for _, d in rules for p, v in d if p.endswith('radius') and v.startswith('24')) >= 4:
             add('RADIUS_24_EVERYWHERE', 'border-radius', '24px corners on everything')
-    if shadows >= 5:
+    if shadows >= shadow_limit:
         add('SHADOW_EVERYWHERE', 'box-shadow', f'{shadows} rules cast a shadow')
     if aligned >= 4 and centred / aligned > 0.6:
         add('CENTER_EVERYWHERE', 'text-align', f'{centred} of {aligned} alignment rules centre the text')

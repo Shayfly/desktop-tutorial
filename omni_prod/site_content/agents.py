@@ -763,7 +763,8 @@ class ContentSiteGenerator:
         fixed = list(route.order) if route.order else None
 
         def check(candidate):
-            return DB.validate(candidate, sheet=sheet, offered=offered, script=route.script, fixed_order=fixed, locked=locked)
+            return DB.validate(candidate, sheet=sheet, offered=offered, script=route.script, fixed_order=fixed, locked=locked,
+                               language=restored is not None or director.language)
         crew = report['crew'] = {'schema': DB.SCHEMA, 'locked_colours': locked, 'rounds': director.rounds}
         if restored is not None:
             # a build resumed from its spec checkpoint: the brief the spec carries is the one, never a second call (a second
@@ -814,6 +815,8 @@ class ContentSiteGenerator:
         self.core.site_brief = brief
         crew.update(calls=director.calls, brief=brief, fingerprint=DB.fingerprint(brief), contract=contract['fingerprint'],
                     order_applied=order_applied, gate_relocked=relocked, replaced=before)
+        if director.language_source is not None:
+            crew['language_source'] = director.language_source
         _LOG.info('SITE_CREW brief=%s contract=%s order=%s relocked=%s', crew['fingerprint'], contract['fingerprint'],
                   order_applied, relocked)
         return brief

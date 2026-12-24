@@ -243,11 +243,13 @@ class ArtDirector:
     draws the page; SYSTEM), design_brief.CODE (the code builder writes it; CODE_SYSTEM) or design_brief.GAME (the game
     builder; GAME_SYSTEM). Any other value raises."""
 
-    def __init__(self, gateway, profile: str = DB.LIBRARY):
+    def __init__(self, gateway, profile: str = DB.LIBRARY, *, language: bool = False):
         if profile not in _SYSTEMS:
             raise ValueError(f'profile must be one of {tuple(_SYSTEMS)}, not {profile!r}')
         self.profile = profile
         self.system = _SYSTEMS[profile]
+        self.language = language                  # also asks for the project's design language (OMNI_SITE_DESIGN_LANGUAGE)
+        self.language_source: dict | None = None  # {axis: who chose it}, for the evidence
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'architecture')
         self.calls = 0
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
@@ -258,19 +260,32 @@ class ArtDirector:
         return _complete(self.gateway, system=self.system, user=user, max_tokens=MAX_TOKENS, guard=brief_shape_guard,
                          usage=self.usage, role=role, exact_cap=True)
 
+    def _settled(self, brief: dict) -> dict:
+        """The brief with its design language complete: a choice left out or unknown is filled, never a problem to correct."""
+        if not self.language:
+            return brief
+        from ..design_system import settle_language
+        picks, self.language_source = settle_language(brief)
+        return {**brief, 'language': picks}
+
     def direct(self, payload: dict, *, check) -> dict:
         """The validated brief. `check(brief)` is design_brief.validate bound to the build's sheet, sections and colours:
         [] when the brief is valid."""
-        brief = self._ask(json.dumps(payload, ensure_ascii=False), 'art_director')
+        if self.language:
+            from ..design_system import ask_language
+            payload = ask_language(payload)
+        said = self._ask(json.dumps(payload, ensure_ascii=False), 'art_director')
+        brief = self._settled(said)
         problems = check(brief)
         for _ in range(MAX_CORRECTIONS):
             if not problems:
                 return brief
             self.rounds.append({'round': len(self.rounds) + 1, 'asked': [{'path': p['path'], 'code': p['code']} for p in problems]})
             _LOG.info('DESIGN_BRIEF_CORRECTION problems=%s', len(problems))
-            user = json.dumps({**payload, 'instruction': CORRECTION, 'your_brief': brief, 'problems': problems},
+            user = json.dumps({**payload, 'instruction': CORRECTION, 'your_brief': said, 'problems': problems},
                               ensure_ascii=False)
-            brief = self._ask(user, 'art_director_correction')
+            said = self._ask(user, 'art_director_correction')
+            brief = self._settled(said)
             problems = check(brief)
         if problems:
             raise DesignBriefInvalid(f'{len(problems)} problem(s) after {MAX_CORRECTIONS} correction: '

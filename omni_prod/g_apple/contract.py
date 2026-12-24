@@ -113,14 +113,18 @@ def _text_primary(primary: str, bg: str, minimum: float) -> str:
 _FONTS_KEYS = {'pair', 'script', 'body', 'display'}
 
 
-def build(prompt: str, fonts: dict | None = None) -> dict:
+def build(prompt: str, fonts: dict | None = None, language: dict | None = None) -> dict:
     """The contract for this build, from the approved brief's Design line. Raises ContractError when the brief has
     no Design line with a four-colour palette (a raw request has none: there is nothing to lock).
 
     `fonts` (warehouse 126; the content route, omni_prod/typography.contract_fonts) locks a font pair from the library
     instead of the Design line's one font: the body and display tokens are the pair's, and the contract records the
     pair, its script and the font the brief named (`fonts`), so the fingerprint binds the pair. Without it the
-    contract is exactly what it was (same tokens, same fingerprint)."""
+    contract is exactly what it was (same tokens, same fingerprint).
+
+    `language` (design_system.settle_language; the website crew's design brief) is the project's design language: it changes the
+    VALUES of the type, space, corner and motion tokens, never their names, and is recorded in the contract, so the fingerprint
+    binds it. Without it the contract is exactly what it was."""
     if fonts is not None and set(fonts) != _FONTS_KEYS:
         raise ContractError(f'fonts must name exactly {sorted(_FONTS_KEYS)}, not {sorted(fonts)}')
     block = (prompt or '').rsplit('--- Approved project brief', 1)
@@ -159,6 +163,9 @@ def build(prompt: str, fonts: dict | None = None) -> dict:
         '--radius': f'{RADIUS_PX}px',
         **MOTION,
     }
+    if language is not None:
+        from ..design_system import language_tokens
+        tokens.update(language_tokens(language))
     pairs = {'text on bg': (text, bg, MIN_TEXT_CONTRAST), 'muted on bg': (muted, bg, MIN_TEXT_CONTRAST),
              'text on surface': (text, surface, MIN_TEXT_CONTRAST),
              'on-primary on primary': (on_primary, primary, MIN_TEXT_CONTRAST),
@@ -174,8 +181,27 @@ def build(prompt: str, fonts: dict | None = None) -> dict:
         body['adjusted'] = adjusted      # absent when nothing moved: an untouched palette keeps its fingerprint
     if fonts is not None:
         body['fonts'] = {'pair': fonts['pair'], 'script': fonts['script'], 'brief_font': brief_font}
+    if language is not None:
+        body['language'] = dict(language)
     return {**body, 'css': css,
             'fingerprint': hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]}
+
+
+def language_px(contract: dict) -> set[float]:
+    """Every px value the contract's design language wrote into its type, space and corner tokens (both ends of a clamp()): on the
+    scale for this contract, beside the constants above. Empty for a contract with no language."""
+    if not contract.get('language'):
+        return set()
+    return {float(n) for k, v in contract['tokens'].items() if k.startswith(('--text-', '--space-', '--radius'))
+            for n in re.findall(r'(\d+(?:\.\d+)?)px', v)}
+
+
+def _language_rules(contract: dict) -> list[str]:
+    if not contract.get('language'):
+        return []
+    from ..design_system import language_lines
+    return ['- The design language of this project (a token\'s name is its step; its value above is this project\'s own): '
+            + '; '.join(language_lines(contract['language'])) + '. Draw every card, panel, form and quote this one way.']
 
 
 def rules(contract: dict) -> str:
@@ -210,4 +236,5 @@ def rules(contract: dict) -> str:
         '- The top area (hero): on a wide screen its content fills the width it is given -- either the text block is '
         'centred as a block with a max-width, or the second half holds real content (an image, the opening hours, '
         'the call button). Never text in one half and an empty half beside it.',
+        *_language_rules(contract),
     ])
