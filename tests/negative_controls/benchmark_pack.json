@@ -22,7 +22,8 @@
     "test_every_check_can_pass_and_can_fail",
     "test_a_known_failure_is_a_failure_in_the_score_and_never_a_pass",
     "test_only_exactly_the_recorded_failure_is_excused",
-    "test_the_excuse_ends_when_the_fix_is_in_the_product"
+    "test_the_excuse_ends_when_the_fix_is_in_the_product",
+    "test_a_new_failure_is_not_lost_beside_a_known_one"
    ]
   },
   {
@@ -73,7 +74,8 @@
     "tests/test_benchmark_pack.py"
    ],
    "expect_failed": [
-    "test_a_known_failure_is_a_failure_in_the_score_and_never_a_pass"
+    "test_a_known_failure_is_a_failure_in_the_score_and_never_a_pass",
+    "test_the_excuse_ends_when_the_fix_is_in_the_product"
    ]
   },
   {
@@ -165,6 +167,23 @@
   },
   {
    "id": "NC10",
+   "what": "the name of the fix is enough to end the excuse",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    return json.loads(json.dumps(call(*until['args']))) == until['returns']\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_the_excuse_ends_when_the_fix_is_in_the_product"
+   ]
+  },
+  {
+   "id": "NC11",
    "what": "a brief that cannot be planned leaves no error",
    "mutations": [
     {

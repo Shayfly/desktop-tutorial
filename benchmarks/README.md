@@ -11,7 +11,8 @@ A brief here is an input. **Nothing in this folder says that a build of it succe
 | **Build check** | Does the finished product do what the brief asked? | real builds, paid | designed in each case under `build`, **never run**; only the owner runs it |
 
 The planning check takes the product's own path without a model: discovery in "you decide" mode, the prompt a build
-starts from, and `ProductArchitect().compile`. It does not cover the model's reading of the brief, the conversation
+starts from, and `ProductArchitect().compile`. The brief is also compiled as it was pasted, without discovery's
+decisions; those facts are named `raw.*`. It does not cover the model's reading of the brief, the conversation
 with the customer, the price of the build or the product itself.
 
 The pack measures. It is not a gate: no workflow runs it, and CI tests only the instrument
@@ -35,6 +36,7 @@ The pack measures. It is not a gate: no workflow runs it, and CI tests only the 
 
 A check that fails today for a known reason carries `known_failure`: the exact wrong values, the main they were seen on,
 and the cause. It counts as a failure in the score, and the case is `known_failure`, never `pass`. Any other wrong value
-is a new failure. `until` names the code of the fix: once that code is in the product, the excuse ends.
+is a new failure. `until` says how the fixed product behaves (a call, its arguments, what it returns): once it
+behaves so, the excuse ends.
 
 `briefs/arena-of-champions.he.md` is the owner's own brief of 2026-12-24, word for word: never edited.

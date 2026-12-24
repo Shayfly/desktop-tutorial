@@ -2,6 +2,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass, asdict
 from pathlib import Path
+import functools
 import hashlib
 import importlib
 import json
@@ -116,6 +117,9 @@ PLANNING_FLAGS = {'OMNI_OUTPUT_GAME': 'owner'}
 OPS = ('equals', 'includes', 'excludes')
 FACTS = ('family', 'status', 'capabilities', 'infrastructure', 'roles', 'data', 'integrations', 'persistence', 'login',
          'screens', 'fighting_game', 'fighters', 'selection_screen')
+# The same brief pasted straight into a build, without discovery's decisions: `raw.<fact>` of the contract alone.
+CONTRACT_FACTS = ('status', 'capabilities', 'infrastructure', 'roles', 'data', 'integrations', 'persistence')
+FACTS += tuple(f'raw.{f}' for f in CONTRACT_FACTS)
 
 
 class PackError(ValueError):
@@ -147,6 +151,8 @@ def load_case(path: str | Path) -> dict:
         need(type(c.get('must', True)) is bool, f'check {c["id"]}: must is true or false')
         known = c.get('known_failure')
         need(known is None or all(k in known for k in ('observed', 'recorded_on', 'cause')), f'check {c["id"]}: the known failure is not complete')
+        until = (known or {}).get('until')
+        need(until is None or set(until) == {'call', 'args', 'returns'}, f'check {c["id"]}: until is a call, its args and what it returns')
     flipped = set()
     for counter in plan['counter_briefs']:
         need(set(counter['flips']) <= set(ids), f'counter-brief {counter["id"]} flips an unknown check')
@@ -194,26 +200,28 @@ def _planning_flags():
                 os.environ[k] = v
 
 
+def _contract_facts(contract) -> dict:
+    return dict(zip(CONTRACT_FACTS, (
+        contract.status.value, [r.key for r in contract.capability_plan.requirements], [r.kind for r in contract.infrastructure],
+        list(contract.user_roles), list(contract.data_requirements), list(contract.required_integrations), contract.persistence)))
+
+
 def planning_facts(text: str) -> dict:
-    """What the platform understands and plans from a brief, by the product's own path without a model: discovery in
-    "you decide" mode, the prompt a build starts from, and the contract compiled from it."""
+    """What the platform understands and plans from a brief, by the product's own two paths without a model: discovery in
+    "you decide" mode with the prompt a build starts from, and the brief as it was pasted (`raw.*`)."""
     from . import discovery, game_roster
     from .intake.families import brief_family
     from .product_architect import ProductArchitect
     with _planning_flags():
         brief = discovery.start(text, discovery.RECOMMEND)
-        contract = ProductArchitect().compile(discovery.build_prompt(brief)[0], project_id='benchmark-planning', contract_version=1)
+        planned, raw = (_contract_facts(ProductArchitect().compile(p, project_id='benchmark-planning', contract_version=1))
+                        for p in (discovery.build_prompt(brief)[0], text))
         fight = game_roster.is_fight(text)
         values = brief.values()
         return {
             'family': brief_family(brief),
-            'status': contract.status.value,
-            'capabilities': [r.key for r in contract.capability_plan.requirements],
-            'infrastructure': [r.kind for r in contract.infrastructure],
-            'roles': list(contract.user_roles),
-            'data': list(contract.data_requirements),
-            'integrations': list(contract.required_integrations),
-            'persistence': contract.persistence,
+            **planned,
+            **{f'raw.{k}': v for k, v in raw.items()},
             'login': values.get('login', ''),
             'screens': values.get('screens', ''),
             'fighting_game': fight,
@@ -235,17 +243,19 @@ def wrong(check: dict, facts: dict):
     return {'unwanted': out} if out else None
 
 
-def _in_product(marker: str) -> bool:
-    module, _, name = marker.partition(':')
+def _in_product(until: dict) -> bool:
+    """Does the product behave as the fix does: "module:name" called with `args` returns `returns`. A name alone proves nothing."""
+    module, _, name = until['call'].partition(':')
     try:
-        return hasattr(importlib.import_module(module), name)
-    except ModuleNotFoundError:
-        return False
+        call = functools.reduce(getattr, name.split('.'), importlib.import_module(module))
+    except (ModuleNotFoundError, AttributeError):
+        return False                                               # the fix is not in this version
+    return json.loads(json.dumps(call(*until['args']))) == until['returns']
 
 
 def check_row(check: dict, facts: dict) -> dict:
     """pass | fail | known_failure. A known failure is excused only while it is exactly the recorded one, and, when the
-    record names the code that fixes it (`until`), only until that code is in the product."""
+    record says how the fixed product behaves (`until`), only until the product behaves so."""
     found, known = wrong(check, facts), check.get('known_failure')
     row = {'id': check['id'], 'what': check['what'], 'must': check.get('must', True), 'status': 'fail' if found else 'pass', 'wrong': found}
     if known and not found:

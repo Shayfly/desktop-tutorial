@@ -83,7 +83,7 @@ def test_a_known_failure_is_a_failure_in_the_score_and_never_a_pass(pack):
     case['planning']['checks'][1]['known_failure'].pop('until')
     case['planning']['pass_score'] = 0.5
     got = B.score_case(case, {**right_facts(case), 'capabilities': LOBBY['unwanted']})
-    assert (got['outcome'], got['score'], got['label']) == ('known_failure', 0.875, 'planning check')
+    assert (got['outcome'], got['score'], got['label']) == ('known_failure', 0.9167, 'planning check')
 
 
 def test_only_exactly_the_recorded_failure_is_excused(pack):
@@ -96,9 +96,10 @@ def test_only_exactly_the_recorded_failure_is_excused(pack):
 def test_the_excuse_ends_when_the_fix_is_in_the_product(pack):
     case = copy.deepcopy(pack['arena-of-champions'])
     known, facts = case['planning']['checks'][1]['known_failure'], {**right_facts(case), 'capabilities': LOBBY['unwanted']}
-    for until, outcome in (('omni_prod.benchmark_suite:not_there_yet', 'known_failure'), ('omni_prod.no_such_module:x', 'known_failure'),
-                           ('omni_prod.benchmark_suite:load_pack', 'fail')):
-        known['until'] = until
+    for call, returns, outcome in (('omni_prod.intent_terms:not_there_yet', True, 'known_failure'), ('omni_prod.no_such_module:x', True, 'known_failure'),
+                                   ('omni_prod.intent_terms:has_term', False, 'known_failure'),      # the name is there, the behaviour is not
+                                   ('omni_prod.intent_terms:has_term', True, 'fail')):
+        known['until'] = {'call': call, 'args': ['a lobby', 'lobby'], 'returns': returns}
         assert B.score_case(case, facts)['outcome'] == outcome
 
 
@@ -137,9 +138,10 @@ def test_the_layer_runs_every_brief_through_the_products_compile(pack, monkeypat
     monkeypatch.setenv('OMNI_OUTPUT_GAME', 'off')
     out = B.run_planning_check(list(pack.values()), prove=False)
     assert os.environ['OMNI_OUTPUT_GAME'] == 'off'              # the flag is put back
-    assert len(seen) == len(pack) == out['cases'] == len(out['results'])
-    for case, (prompt, flag, model) in zip(pack.values(), seen):
-        assert prompt.startswith(case['text'].strip()[:200]) and flag == 'owner' and model is None
+    assert len(seen) == 2 * len(pack) == 2 * out['cases'] == 2 * len(out['results'])
+    for case, (through, *_), (raw, *_) in zip(pack.values(), seen[::2], seen[1::2]):
+        assert through.startswith(case['text'].strip()[:200]) and 'binding; fingerprint' in through and raw == case['text']
+    assert {(flag, model) for _, flag, model in seen} == {('owner', None)}
     assert out['label'] == 'planning check' and 'not a build result' in out['note']
 
 

@@ -8,7 +8,8 @@
    "text": "A game for one player against the computer, in the browser",
    "planning": [
     "game",
-    "single-player"
+    "single-player",
+    "raw-single-player"
    ]
   },
   {
@@ -28,7 +29,10 @@
    "text": "Nothing the brief did not ask for: no scheduled work, no payment",
    "planning": [
     "no-scheduled-work",
-    "no-payment"
+    "no-payment",
+    "raw-no-scheduled-work",
+    "raw-no-drivers",
+    "raw-no-driver-role"
    ]
   },
   {
@@ -77,7 +81,14 @@
      },
      "recorded_on": "4ea58453",
      "cause": "\"שילובי\" contains the letters of \"לובי\": omni_prod/capability_planner.py:800. Fixed by #946.",
-     "until": "omni_prod.intent_terms:has_hebrew_word"
+     "until": {
+      "call": "omni_prod.intent_terms:has_hebrew_word",
+      "args": [
+       "שילובי מכות",
+       "לובי"
+      ],
+      "returns": false
+     }
     }
    },
    {
@@ -131,16 +142,121 @@
     "op": "equals",
     "value": "READY",
     "must": false
+   },
+   {
+    "id": "raw-single-player",
+    "what": "pasted straight into a build: no multiplayer and no matchmaking",
+    "fact": "raw.capabilities",
+    "op": "excludes",
+    "value": [
+     "game.multiplayer",
+     "game.matchmaking"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "game.multiplayer",
+       "game.matchmaking"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"שילובי\" contains the letters of \"לובי\": omni_prod/capability_planner.py:800. Fixed by #946.",
+     "until": {
+      "call": "omni_prod.intent_terms:has_hebrew_word",
+      "args": [
+       "שילובי מכות",
+       "לובי"
+      ],
+      "returns": false
+     }
+    }
+   },
+   {
+    "id": "raw-no-scheduled-work",
+    "what": "pasted straight into a build: no scheduled work",
+    "fact": "raw.infrastructure",
+    "op": "excludes",
+    "value": [
+     "scheduled_http"
+    ],
+    "must": true
+   },
+   {
+    "id": "raw-no-drivers",
+    "what": "pasted straight into a build: no drivers are planned",
+    "fact": "raw.data",
+    "op": "excludes",
+    "value": [
+     "drivers"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "drivers"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:825",
+     "until": {
+      "call": "omni_prod.product_architect:ProductArchitect._infer_data_requirements",
+      "args": [
+       "התנהגות",
+       []
+      ],
+      "returns": []
+     }
+    }
+   },
+   {
+    "id": "raw-no-driver-role",
+    "what": "pasted straight into a build: no driver role",
+    "fact": "raw.roles",
+    "op": "excludes",
+    "value": [
+     "driver"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "driver"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/product_architect.py:797",
+     "until": {
+      "call": "omni_prod.product_architect:ProductArchitect._infer_roles",
+      "args": [
+       "התנהגות"
+      ],
+      "returns": [
+       [
+        "admin",
+        "member"
+       ],
+       [
+        "default_admin_role",
+        "default_member_role"
+       ]
+      ]
+     }
+    }
    }
   ],
   "counter_briefs": [
    {
     "id": "online-paid",
-    "append": "\nהמשחק מרובה משתתפים אונליין, עם לובי לשידוך שחקנים. כל יום בשעה 20:00 נשלחת תזכורת לטורניר. קונים דמויות בתשלום באשראי.\n",
+    "append": "\nהמשחק מרובה משתתפים אונליין, עם לובי לשידוך שחקנים. כל יום בשעה 20:00 נשלחת תזכורת לטורניר. קונים דמויות בתשלום באשראי. יש כניסה לנהגים.\n",
     "flips": [
      "single-player",
      "no-scheduled-work",
-     "no-payment"
+     "no-payment",
+     "raw-single-player",
+     "raw-no-scheduled-work",
+     "raw-no-drivers",
+     "raw-no-driver-role"
     ]
    },
    {

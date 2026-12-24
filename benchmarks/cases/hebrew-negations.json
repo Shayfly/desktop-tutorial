@@ -164,7 +164,14 @@
      },
      "recorded_on": "4ea58453",
      "cause": "\"שילובי\" contains the letters of \"לובי\": omni_prod/capability_planner.py:800. Fixed by #946.",
-     "until": "omni_prod.intent_terms:has_hebrew_word"
+     "until": {
+      "call": "omni_prod.intent_terms:has_hebrew_word",
+      "args": [
+       "שילובי מכות",
+       "לובי"
+      ],
+      "returns": false
+     }
     }
    },
    {
@@ -183,7 +190,15 @@
       ]
      },
      "recorded_on": "4ea58453",
-     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:825"
+     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:825",
+     "until": {
+      "call": "omni_prod.product_architect:ProductArchitect._infer_data_requirements",
+      "args": [
+       "התנהגות",
+       []
+      ],
+      "returns": []
+     }
     }
    }
   ],
