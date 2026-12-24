@@ -370,12 +370,12 @@
     function wantMotions(role, names) {
       var by = motionImgs[role]; if (!by || !ROSTER || !ROSTER[role] || frozen) return;
       ROSTER[role].drawn = g.frames;
-      (names || Object.keys(by)).forEach(function (m) { var e = by[m]; if (!e || e.im) return; e.im = new Image(); e.im.__motionRole = role; e.im.src = e.d.path; if (e.im.decode) e.im.decode().catch(function () {}); }); }
+      (names || Object.keys(by)).forEach(function (m) { var e = by[m]; if (!e || e.im) return; e.im = new Image(); e.im.__motionRole = role; e.im.src = e.d.path; if (e.d.clip) clipMake(e.d); if (e.im.decode) e.im.decode().catch(function () {}); }); }
     function rosterHeld() { return Object.keys(ROSTER || {}).filter(function (r) { var by = motionImgs[r] || {}; return Object.keys(by).some(function (m) { return !!by[m].im; }); }); }
     function rosterSweep() {
       if (!ROSTER || frozen) return; var held2 = rosterHeld(); if (held2.length <= 2) return;
       held2.sort(function (a, b) { return ROSTER[a].drawn - ROSTER[b].drawn; }).slice(0, held2.length - 2).forEach(function (r) { if (g.frames - ROSTER[r].drawn < ROSTER_KEEP_FRAMES) return;
-        Object.keys(motionImgs[r]).forEach(function (m) { var e = motionImgs[r][m]; if (e.im) { e.im.removeAttribute('src'); e.im = null; } }); }); }
+        Object.keys(motionImgs[r]).forEach(function (m) { var e = motionImgs[r][m]; clipDrop(e.d); if (e.im) { e.im.removeAttribute('src'); e.im = null; } }); }); }
     function rosterFreeze() { if (ROSTER) Object.keys(motionImgs).forEach(function (r) { Object.keys(motionImgs[r]).forEach(function (m) { var e = motionImgs[r][m]; e.kept = ready(e.im); }); }); }
     function rosterReady(role) { var by = motionImgs[role] || {}; return Object.keys(by).every(function (m) { var im = by[m].im; return !!im && im.complete; }); }      // complete, also when a file is broken: a fight never waits for a file that will not come
     g.roster = function (list, o) {
@@ -387,6 +387,7 @@
     Object.keys(ART.motions || {}).forEach(function (r) { motionImgs[r] = {}; Object.keys(ART.motions[r]).forEach(function (m) {
       var d = ART.motions[r][m]; if (ROSTER && ROSTER[r]) { motionImgs[r][m] = { im: null, d: d, kept: false }; return; }
       var im = new Image(); im.__motionRole = r; im.src = d.path; motionImgs[r][m] = { im: im, d: d }; }); });
+    var clipsWaiting = !ROSTER && VIDEO_ON;       // the clips of a game without a roster are made once the page has its body (the first frame)
     function motionOf(role, state) {
       var by = motionImgs[role]; if (!by) return null;
       var want = state === 'action' ? (by['strike-a'] ? 'strike-a' : 'attack') : state;
@@ -394,6 +395,88 @@
       if (by[want] && ready(by[want].im)) return { e: by[want], own: true };
       return by.idle && ready(by.idle.im) ? { e: by.idle, own: false } : null; }
     function motionRef(role) { var by = motionImgs[role], e = by && (by.idle || by.walk); if (e) return e.d.src_h; var k = Object.keys(by || {})[0]; return k ? by[k].d.src_h : 1; }
+    // Each motion as its own short video (game_motion.cut_clip; ART.motions[role][motion].clip = {path, box, s}): the MP4 on Google's green, the green keyed out HERE, every frame, at the
+    // video's own pace. One <video> per motion, loaded with the fighter's strips and left paused on its FIRST frame, so a press shows it at once; it is started by the state the game says and put
+    // back on frame 0 when it stops being drawn. The strip is still carried and is what is drawn when the video cannot: not loaded yet, a phone that refuses or cannot decode it (said on the
+    // screen), the probe's frozen game (two replays give one picture), a second character of the same role in another phase. box: where the clip lies over a strip frame, in frames.
+    var clips = {}, clipsFailed = 0, clipsSaid = false, glKey = null, CLIP_STALL = 45, CLIP_STILL = 6, CLIP_DRIFT = 0.25;
+    function keyGl() {
+      if (glKey !== null) return glKey;
+      glKey = false;
+      try {
+        var cv = document.createElement('canvas'), gl = cv.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: false }); if (!gl) return glKey;
+        var sh = function (type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+        var pr = gl.createProgram();
+        gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2((p.x+1.0)/2.0,(1.0-p.y)/2.0);gl_Position=vec4(p,0.0,1.0);}'));
+        gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float;uniform sampler2D t;varying vec2 v;void main(){vec4 c=texture2D(t,v);float g=c.g,mx=max(c.r,c.b),dom=g-mx,a=1.0;' +      // the key of keyOut above, the same numbers
+          'if(g>0.3529&&dom>0.1412)a=clamp(1.0-(dom-0.1412)/0.2745,0.0,1.0);if((a>0.0&&a<1.0)||dom>0.0549)g=min(g,mx+0.0314);gl_FragColor=vec4(c.r*a,g*a,c.b*a,a);}'));
+        gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link'); gl.useProgram(pr);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        var loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+        [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); });
+        cv.addEventListener('webglcontextlost', function () { glKey = null; });          // a phone takes the context back: a new one is made at the next frame
+        glKey = { cv: cv, gl: gl };
+      } catch (e) { glKey = false; }
+      return glKey; }
+    function keyVideo(c) {      // the video's current frame, keyed, into the clip's own canvas
+      var v = c.v, w = v.videoWidth, h = v.videoHeight, cv = c.cv, x = c.cx, k = keyGl();
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      x.clearRect(0, 0, w, h);
+      if (k && !k.gl.isContextLost()) {
+        var gl = k.gl; if (k.cv.width !== w || k.cv.height !== h) { k.cv.width = w; k.cv.height = h; }
+        gl.viewport(0, 0, w, h); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); x.drawImage(k.cv, 0, 0); return; }
+      x.drawImage(v, 0, 0, w, h);       // no WebGL: the same key, pixel by pixel
+      var d = x.getImageData(0, 0, w, h), p = d.data;
+      for (var i = 0; i < p.length; i += 4) { var r = p[i], gr = p[i + 1], b = p[i + 2], dom = gr - Math.max(r, b), a = 255; if (gr > 90 && dom > 36) a = Math.round(255 * clamp(1 - (dom - 36) / 70, 0, 1)); if (a > 0 && a < 255 || dom > 14) p[i + 1] = Math.min(gr, Math.max(r, b) + 8); p[i + 3] = a; }
+      x.putImageData(d, 0, 0); }
+    function clipFail(c) {
+      if (c.dead) return; c.dead = true; clipsFailed += 1; try { c.v.pause(); } catch (e) { /* already stopped */ }
+      if (clipsSaid || !document.body) return; clipsSaid = true;
+      var lang = (document.documentElement.lang || 'he').slice(0, 2), n = document.createElement('div'); n.id = 'clipnote';
+      n.textContent = { en: 'The motion videos cannot play on this device: still pictures are shown.', ar: 'مقاطع الحركة لا تعمل على هذا الجهاز: تُعرض الصور.' }[lang] || 'סרטוני התנועה לא רצים במכשיר הזה: מוצגות תמונות.';
+      n.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);max-width:86vw;padding:6px 12px;border-radius:10px;background:rgba(10,14,30,.82);color:#fff;font:13px system-ui,sans-serif;text-align:center;pointer-events:none;z-index:9';
+      document.body.appendChild(n); setTimeout(function () { n.remove(); }, 6000); }
+    function clipPlay(c) {
+      var p; try { p = c.v.play(); } catch (e) { clipFail(c); return; }
+      if (p && p.catch) p.catch(function (e) { if (e && e.name === 'NotAllowedError') c.blocked = true; else if (e && e.name !== 'AbortError') clipFail(c); });      // AbortError: we paused it ourselves
+    }
+    function clipMake(d) {
+      var path = d.clip.path; if (clips[path] || typeof document === 'undefined' || !document.body) return;
+      var v = document.createElement('video'); v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto'; v.loop = !!d.loop;
+      ['muted', 'playsinline', 'webkit-playsinline', 'aria-hidden'].forEach(function (a) { v.setAttribute(a, a === 'aria-hidden' ? 'true' : ''); });
+      v.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none';
+      var cv = document.createElement('canvas'), c = { v: v, cv: cv, cx: cv.getContext('2d', { willReadFrequently: false }), dead: false, blocked: false, owner: null, t0: null, used: -9, at: -1, keyed: false, stall: 0, still: 0, gt: null };
+      v.addEventListener('error', function () { clipFail(c); });
+      v.src = path; document.body.appendChild(v); v.load(); clips[path] = c; }
+    function clipDrop(d) { var c = d && d.clip && clips[d.clip.path]; if (!c) return; delete clips[d.clip.path]; try { c.v.pause(); c.v.removeAttribute('src'); c.v.load(); c.v.remove(); } catch (e) { /* gone */ } }
+    function clipUnlock() {      // a touch or a key: a phone that would not start a video by itself (low power mode) now may
+      Object.keys(clips).forEach(function (k) { var c = clips[k]; if (c.dead || !c.blocked) return; c.blocked = false; var p = c.v.play(); if (p && p.then) p.then(function () { if (c.used < g.frames - 1) { c.v.pause(); c.v.currentTime = 0; } }, function (e) { if (e && e.name === 'NotAllowedError') c.blocked = true; }); }); }
+    if (VIDEO_ON && typeof window.addEventListener === 'function') ['pointerdown', 'touchend', 'keydown'].forEach(function (n) { window.addEventListener(n, clipUnlock, { capture: true, passive: true }); });
+    function clipFrame(role, d, tr, key, t0) {      // the keyed canvas to draw for this character, or null: draw the strip
+      var c = d.clip && clips[d.clip.path]; if (!c || c.dead || frozen || passive) return null;
+      if (c.owner !== key && c.used >= g.frames - 1) return null;           // another character of this role holds it this frame: it shows its strip
+      var v = c.v, dur = d.clip.s, since = Math.max(0, g.time - t0), want = d.loop ? since % dur : Math.min(since, dur);
+      var fresh = c.owner !== key || c.t0 !== t0 || c.used < g.frames - 1;
+      c.owner = key; c.used = g.frames; c.role = role;
+      if (fresh) { c.t0 = t0; c.stall = 0; c.still = 0; c.at = -1; if (v.readyState && Math.abs(v.currentTime - want) > 0.08) { v.currentTime = want; c.keyed = false; } if (d.loop || want < dur) clipPlay(c); }
+      if (c.gt === g.time) c.still += 1; else { c.still = 0; c.gt = g.time; }
+      var over = !d.loop && since >= dur;
+      if (c.still > CLIP_STILL) { if (!v.paused) v.pause(); }                        // the game stands still (a pause, a hit that freezes it): so does the video
+      else if (!over && v.paused && !c.blocked && !fresh) clipPlay(c);
+      if (v.readyState >= 2 && !v.seeking) {
+        var off = Math.abs(v.currentTime - want); if (d.loop) off = Math.min(off, dur - off);
+        if (!over && off > CLIP_DRIFT) v.currentTime = want;                         // the game's clock and the video's parted (a slow phone, slow motion): the game's is the true one
+        if (v.currentTime !== c.at || !c.keyed) {
+          try { keyVideo(c); } catch (e) { clipFail(c); return null; }
+          c.at = v.currentTime; c.keyed = true; c.stall = 0;
+        } else if (!v.paused && !v.ended && c.still === 0 && ++c.stall > CLIP_STALL) { clipFail(c); return null; }      // it says it plays and no frame comes
+      }
+      if (c.blocked) return null;
+      return c.keyed ? c.cv : null; }
+    function clipSweep() {      // after a frame is drawn: a video nobody drew stops and goes back to its first frame, ready for the next press
+      Object.keys(clips).forEach(function (k) { var c = clips[k]; if (c.used >= g.frames - 1 || c.owner === null || frozen) return; c.owner = null; try { if (!c.v.paused) c.v.pause(); if (c.v.readyState) c.v.currentTime = 0; } catch (e) { /* not loaded yet */ } c.keyed = false; }); }
     function drawMotion(c, role, state, x, y, h, o) {
       var k = role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
       if (!tr) { tr = { x: x, y: y, moved: -9, face: 1, step: g.steps, state: state, t0: g.time }; if (!passive) motionTrack[k] = tr; }
@@ -408,8 +491,12 @@
       var m = motionOf(role, st); if (!m) return false;
       var e = m.e, d = e.d, i = (d.loop || !m.own) ? (d.pp ? (function (j) { return j < d.frames ? j : 2 * (d.frames - 1) - j; })(Math.floor(g.time * d.fps) % Math.max(1, 2 * (d.frames - 1))) : Math.floor(g.time * d.fps) % d.frames) : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
       var hh = h * d.src_h / (d.ref_h || motionRef(role)), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
+      var left = -dw * (d.ax == null ? 0.5 : d.ax), film = d.clip && m.own ? clipFrame(role, d, tr, k, tr.t0) : null;
       c.save(); c.translate(x, y + oy); c.scale(face, 1);
-      try { c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, -dw * (d.ax == null ? 0.5 : d.ax), -hh, dw, hh); } finally { c.restore(); }
+      try {
+        if (film) { var b = d.clip.box; film.__motionRole = role; c.drawImage(film, left + b[0] * dw, -hh + b[1] * hh, b[2] * dw, b[3] * hh); }
+        else c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, left, -hh, dw, hh);
+      } finally { c.restore(); }
       use(role).animated += 1; return true; }
     // What a motion is, for a game that times itself by it: { frames, fps, seconds, loop, hit (the frame of a strike's contact, or null), hitAt (seconds after the motion began), own } or null
     g.motionInfo = function (role, state) { var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
@@ -829,6 +916,7 @@
     g.toScreen = function (c) { if (c === c2 && screenM) c.setTransform(screenM); };
     function render() {
       codeDrawing = false; callIdx = {}; warmBodies(); rosterSweep();
+      if (clipsWaiting && document.body) { clipsWaiting = false; Object.keys(motionImgs).forEach(function (r) { Object.keys(motionImgs[r]).forEach(function (m) { if (motionImgs[r][m].d.clip) clipMake(motionImgs[r][m].d); }); }); }
       drawnArcs = []; drawnTexts = []; readTopInset();
       var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
@@ -855,7 +943,7 @@
       acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
       if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
       while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
-      g.frames += 1; passive = frozen; try { render(); } finally { passive = false; } requestAnimationFrame(frame);
+      g.frames += 1; passive = frozen; try { render(); } finally { passive = false; } clipSweep(); requestAnimationFrame(frame);
     }
 
     // ---- what the probe may read and drive (read-only state, a deterministic stepper)
@@ -881,6 +969,8 @@
       // a fighting game: the screen it is on, the fighters whose strips are held now and the memory their pixels take (width x height x 4)
       roster: function () { if (!ROSTER) return null; var bytes = 0, strips = 0; rosterHeld().forEach(function (r) { Object.keys(motionImgs[r]).forEach(function (m) { var im = motionImgs[r][m].im; if (im) { strips += 1; bytes += im.naturalWidth * im.naturalHeight * 4; } }); });
         return { fighters: ART.roster.length, held: rosterHeld(), strips: strips, bytes: bytes, arenas: Object.keys(liveVids).length, screen: rosterNow ? rosterNow.state() : null }; },
+      // each motion's own video: how many there are, how many are ready, playing, refused by this device
+      clips: function () { var all = Object.keys(clips).map(function (k) { return clips[k]; }); return { total: all.length, ready: all.filter(function (c) { return c.v.readyState >= 2; }).length, playing: all.filter(function (c) { return !c.v.paused; }).map(function (c) { return { src: c.v.getAttribute('src'), at: c.v.currentTime }; }), failed: clipsFailed }; },
       // what the game declared (g.play, g.track) and what it draws that looks like a control, read now
       declared: function () { return declaredNow(); },
       drawnControls: function () { return drawnNow.slice(); },

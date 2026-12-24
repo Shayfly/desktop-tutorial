@@ -76,6 +76,16 @@ SPRITE_PATH = re.compile(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.
 
 MOTION_PATH = re.compile(r'^assets/148ai-motion-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(idle|walk|strike-a|strike-b|jump|hit|win|attack|special|fall|block)\.webp$')
 LIVE_PATH = re.compile(r'^assets/148ai-live-[0-9]+\.mp4$')
+CLIP_PATH = re.compile(r'^assets/148ai-clip-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(idle|walk|strike-a|strike-b|jump|hit|win|attack|special|fall|block)\.mp4$')
+
+
+def _clip_ok(d, role: str, motion: str, roster) -> bool:
+    """A motion's `clip` (game_motion.cut_clip): its own role and motion (a fighter's refused strike may play his other one), a box of four numbers and a length."""
+    if not (isinstance(d, dict) and set(d) == {'path', 'box', 's'} and isinstance(d['path'], str)):
+        return False
+    m, num = CLIP_PATH.match(d['path']), lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and -10 < v < 10
+    return bool(m and m[1] == role and (m[2] == motion or roster is not None and {m[2], motion} <= set(STRIKES)) and isinstance(d['box'], list) and len(d['box']) == 4
+                and all(num(v) for v in d['box']) and d['box'][2] > 0 and d['box'][3] > 0 and num(d['s']) and d['s'] > 0)
 
 
 def _check_video_art(art: dict) -> None:
@@ -96,8 +106,8 @@ def _check_video_art(art: dict) -> None:
             raise ValueError(f'art motions of {role!r} are {{motion: {{...}}}}')
         for motion, d in by.items():
             m = MOTION_PATH.match(d.get('path', '') if isinstance(d, dict) else '')
-            ok = isinstance(d, dict) and set(d) - {'hit', 'ax', 'ref_h', 'pp'} == {'path', 'frames', 'fw', 'fh', 'fps', 'loop', 'src_h'} and m and m[1] == role and (m[2] == motion or roster is not None and {m[2], motion} <= set(STRIKES))      # a fighter's refused strike may play his other strike (game_motion.AFTER_REFUSAL)
-            nums = ok and all(isinstance(d[k], int) and not isinstance(d[k], bool) and d[k] > 0 for k in ('frames', 'fw', 'fh', 'fps', 'src_h')) and isinstance(d['loop'], bool) and (d.get('ax') is None or (isinstance(d['ax'], (int, float)) and not isinstance(d['ax'], bool) and 0 <= d['ax'] <= 1)) and (d.get('pp') is None or d['pp'] is True) and (d.get('ref_h') is None or (isinstance(d['ref_h'], int) and not isinstance(d['ref_h'], bool) and d['ref_h'] > 0)) and (d.get('hit') is None or (isinstance(d['hit'], int) and not isinstance(d['hit'], bool) and 0 <= d['hit'] < d['frames']))
+            ok = isinstance(d, dict) and set(d) - {'hit', 'ax', 'ref_h', 'pp', 'clip'} == {'path', 'frames', 'fw', 'fh', 'fps', 'loop', 'src_h'} and m and m[1] == role and (m[2] == motion or roster is not None and {m[2], motion} <= set(STRIKES))      # a fighter's refused strike may play his other strike (game_motion.AFTER_REFUSAL)
+            nums = ok and all(isinstance(d[k], int) and not isinstance(d[k], bool) and d[k] > 0 for k in ('frames', 'fw', 'fh', 'fps', 'src_h')) and isinstance(d['loop'], bool) and (d.get('ax') is None or (isinstance(d['ax'], (int, float)) and not isinstance(d['ax'], bool) and 0 <= d['ax'] <= 1)) and (d.get('clip') is None or _clip_ok(d['clip'], role, motion, roster)) and (d.get('pp') is None or d['pp'] is True) and (d.get('ref_h') is None or (isinstance(d['ref_h'], int) and not isinstance(d['ref_h'], bool) and d['ref_h'] > 0)) and (d.get('hit') is None or (isinstance(d['hit'], int) and not isinstance(d['hit'], bool) and 0 <= d['hit'] < d['frames']))
             if not nums:
                 raise ValueError(f'a generated motion is {{path: assets/148ai-motion-<role>-<motion>.webp of its own role and motion, frames, fw, fh, fps, src_h: whole numbers, loop: true|false}}, not {role!r} {motion!r}: {d!r}')
     for n, p in enumerate(live):
@@ -154,8 +164,8 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         raise ValueError('the game code is refused: ' + '; '.join(problems))
     direction = 'ltr' if lang == 'en' else 'rtl'
     t = html.escape(title)
-    CSP = globals()['CSP']                      # the page's own policy: the same as the module's, and with live background videos only, its media wall opens to the page's own files (nothing else)
-    if any(video.get('live') or ()):
+    CSP = globals()['CSP']                      # the page's own policy: the same as the module's, and with live background videos or motion clips only, its media wall opens to the page's own files (nothing else)
+    if any(video.get('live') or ()) or any(d.get('clip') for by in (video.get('motions') or {}).values() for d in by.values()):
         CSP = CSP.replace("media-src 'none'", "media-src 'self'")
     return (
         '<!doctype html>\n'
