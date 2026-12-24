@@ -22,18 +22,22 @@ from .. import capability_dismissal as CD
 _CUE = (r'(?:בלי|ללא|בלעדי(?:ו|ה)|תוותרו על|תוותר על|וותרו על|ויתרו על|תורידו את|תוריד את|לא צריך(?: את)?|אין צורך ב|'
         r'לא חייבים|without|skip|drop|remove|no need for)')
 _YES = r'(?:(?:כן|ok|okay|yes)[,.! ]+)?'
-_BUILD = r'(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)'
+_BUILD = r'(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|תעדכ(?:ן|נו)\s+את\s+הבקשה|go|build)'
+# 2026-12-24, the owner's own sentences: "תבנה בלי ותעדכן", "תעדכן את הבקשה בלי". "and update (the request)" adds nothing to the removal.
+_AND_UPDATE = r'(?:\s*,?\s*ו?תעדכ(?:ן|נו)(?:\s+את\s+הבקשה)?|\s+and\s+update(?:\s+(?:it|the\s+request))?)?'
 _OBJECT = r'(?:זה|זאת|אותו|אותה|הכל|it|that)'
 # the customer's WHOLE message must be the removal (review of #878, S1): a message with more in it ("תבנה בלי ותוסיף גלריה") is not
 # swallowed, it goes the normal way. A weak cue ("skip", "remove", "תוריד את זה") counts only when something is blocked.
-WHOLE = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _CUE + r'(?:\s+' + _OBJECT + r')?[,.!\s]*', re.I)
-STRONG = re.compile(_YES + r'(?:(?P<b>' + _BUILD + r')\s+)?(?:בלי|ללא|without)(?:\s+(?P<o>' + _OBJECT + r'))?[,.!\s]*', re.I)
+WHOLE = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _CUE + r'(?:\s+' + _OBJECT + r')?' + _AND_UPDATE + r'[,.!\s]*', re.I)
+STRONG = re.compile(_YES + r'(?:(?P<b>' + _BUILD + r')\s+)?(?:בלי|ללא|without)(?:\s+(?P<o>' + _OBJECT + r'))?' + _AND_UPDATE + r'[,.!\s]*', re.I)
 _BACK = re.compile(r'(?:תחזיר(?:ו)?|החזר(?:ו)?|תחזירו|bring back|put back|restore|add back)\s+(?:את\s+|the\s+)?(?P<what>.+?)\s*[.!]*', re.I)
 
 # the words the customer uses for a capability the planner finds by keyword; what has none here is found by its customer-language name
 WORDS: dict[str, str] = {
     'game.matchmaking': r'לובי|שידוך(?: שחקנים)?|מאצ\'?מייקינג|matchmaking|match making|lobby',
     'game.multiplayer': r'מרובה משתתפים|רב[- ]משתתפים|רב[- ]שחקנים|מרובה שחקנים|אונליין|multi-?player|online play',
+    # the product's own name for it first (build_readiness.NAMES): the plan screen says "משימות מתוזמנות", and that is what the customer types back
+    'scheduled_http': r'משימות מתוזמנות|משימה מתוזמנת|משימות ברקע|תזמון משימות|תזמון|תזכורות|תזכורת|scheduled (?:jobs?|tasks?|work)|scheduling|reminders?|cron(?: jobs?)?',
 }
 MAX_CHARS = 120
 
@@ -55,7 +59,9 @@ def _words(key: str) -> str:
 def _named(text: str, candidates) -> list[str]:
     out = []
     for key in candidates:
-        rx = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _CUE + r'\s+(?:את\s+|על\s+|ה|the\s+)?(?:' + _words(key) + r')[,.!\s]*', re.I)
+        # "אין צורך ב" is glued to its word ("אין צורך במשימות מתוזמנות"); every other cue is followed by a space
+        rx = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _CUE + r'(?:(?<=צורך ב)|\s+)(?:את\s+|על\s+|ה|the\s+)?(?:' + _words(key) + r')'
+                        + _AND_UPDATE + r'[,.!\s]*', re.I)
         if rx.fullmatch(text):
             out.append(key)
     return out
@@ -69,9 +75,36 @@ def candidate(message: str) -> bool:
     return bool(_BACK.fullmatch(text) or re.match(_YES + r'(?:' + _BUILD + r'\s+)?' + _CUE, text, re.I))
 
 
-def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: list[str]) -> Reading | None:
+def _together(registry, present, keys) -> list[str]:
+    """Of `keys`, those that can go when they all go together: one that another part of the plan needs stays, unless that part goes with it.
+    (2026-12-24: multiplayer and its lobby both blocked; "תבנה בלי" removed the lobby alone, promised the approval, and the same paragraph came back.)"""
+    keep = list(keys)
+    for _ in range(len(keep) + 1):
+        out = [k for k in keep if all(x in keep for x in CD.dependents_in(registry, present, k))]
+        if out == keep:
+            break
+        keep = out
+    return keep
+
+
+def _with_dependents(registry, present, key, candidates) -> list[str]:
+    """`key` and what exists in the plan only on top of it ("בלי מרובה משתתפים" takes the lobby of that multiplayer with it); [] when one of
+    those cannot be removed, and then `key` stays too."""
+    out = [key]
+    for k in out:                       # grows only by keys of `present`, each once
+        for x in CD.dependents_in(registry, present, k):
+            if x not in candidates:
+                return []
+            if x not in out:
+                out.append(x)
+    return out
+
+
+def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: list[str], own: list[str] | None = None) -> Reading | None:
     """What the customer's message means for the plan, or None when it is not this kind of sentence (it then goes on as it always did).
-    `plan_keys`: every capability of the plan now; `blocked`: those with no price; `dismissed`: what the customer already removed."""
+    `plan_keys`: every capability and infrastructure kind of the plan now; `blocked`: those that block it (no price, or not ready on our side);
+    `dismissed`: what the customer already removed; `own`: the keys the request's own words asked for (the others are in the plan only because
+    another capability needs them, and leave with it). None: nothing is known, every dependency is taken to leave with its capability."""
     from ..capability_registry import CapabilityRegistry
     text = (message or '').strip()
     if not text or len(text) > MAX_CHARS or '?' in text or '؟' in text:
@@ -83,17 +116,27 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
         wanted = [k for k in dismissed if re.search(_words(k), back.group('what'), re.I)]
         return Reading('restore', wanted) if wanted else None
     present = list(dict.fromkeys(plan_keys + blocked))
-    present = [k for k in present if registry.contains(k)]      # an infrastructure need ("outbound") is blocked too, and is no capability: "no emails" crashed the turn (#753)
-    removable = [k for k in present if k in CD.DECISIONS and CD.DECISIONS[k][0] and k not in dismissed
-                 and not CD.dependents_in(registry, present, k)]
-    named = _named(text, [k for k in removable])
+    # an infrastructure need ("outbound", "scheduled_http") is blocked too, and is no capability of the registry: "no emails" crashed the turn (#753)
+    present = [k for k in present if registry.contains(k) or k in CD.INFRASTRUCTURE]
+    candidates = [k for k in present if CD.dismissible(k) and k not in dismissed]
+    removable = [k for k in candidates if not CD.dependents_in(registry, present, k)]
+    named = list(dict.fromkeys(x for k in _named(text, candidates) for x in _with_dependents(registry, present, k, candidates)))
+
+    def closure(keys):                  # what leaves the plan with these: their dependencies, unless the request's own words asked for them too
+        caps = tuple(k for k in keys if registry.contains(k))
+        return {k for k in (registry.dependency_closure(caps) if caps else ()) if own is None or k not in own}
+
+    def can_go(keys, among):            # of these blocking keys, the ones the request itself asked for that can leave the plan together
+        if own is None:                 # what is a dependency is not known: only what nothing else needs
+            return [k for k in keys if k in removable]
+        return _together(registry, among, [k for k in keys if k in candidates and k in own])
 
     def unresolved(removed):            # what still blocks after these go: (cannot be removed, could be removed)
-        gone = set(removed) | (set(registry.dependency_closure(tuple(removed))) if removed else set())
+        gone = set(removed) | closure(removed)
         rest = [k for k in blocked if k not in gone]
-        could = [k for k in rest if k in removable]
-        held = set(registry.dependency_closure(tuple(could))) if could else set()      # goes with them: not "must stay" (N1 of the review of #878)
-        return [k for k in rest if k not in removable and k not in held], could
+        could = can_go(rest, [k for k in present if k not in gone])
+        held = closure(could)           # goes with them: not "must stay" (N1 of the review of #878)
+        return [k for k in rest if k not in could and k not in held], could
     if named:
         left, still = unresolved(named)
         return Reading('remove', named, left, still)
@@ -102,7 +145,7 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
     if strong or WHOLE.fullmatch(text):
         if not blocked:
             return Reading('nothing') if strong else None     # "skip", "remove": with nothing blocked it is not for this to answer
-        roots = [k for k in blocked if k in removable]
+        roots = can_go(blocked, present)
         left, _ = unresolved(roots)
         return Reading('remove', roots, left) if roots else Reading('nothing', [], left)
     return None

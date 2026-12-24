@@ -1,0 +1,395 @@
+{
+ "pr": "unasked-scheduled-work",
+ "sha256": [
+  "tests/test_unasked_scheduled_work.py",
+  "omni_prod/vocabulary.py",
+  "omni_prod/capability_dismissal.py",
+  "omni_prod/conversation/chat_removal.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the bare word \"תזמון\" orders scheduled jobs again: hit timing in a fighting game blocks the build",
+   "mutations": [
+    {
+     "file": "omni_prod/vocabulary.py",
+     "old": "    'תזכורת', 'תזכורות', 'להזכיר', 'יזכיר', 'משימה מתוזמנת',\n",
+     "new": "    'תזכורת', 'תזכורות', 'להזכיר', 'יזכיר', 'משימה מתוזמנת', 'תזמון', 'מתוזמנת',\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_speaks_of_timing_orders_no_scheduled_work",
+    "test_the_fighting_game_reaches_its_summary_with_nothing_blocking",
+    "test_the_words_that_ordered_it_are_found_and_a_refusal_has_none"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "scheduling with its object is no longer a request: \"תזמון פוסטים\" and \"הודעות מתוזמנות\" get no scheduled work",
+   "mutations": [
+    {
+     "file": "omni_prod/vocabulary.py",
+     "old": "    'פוסט מתוזמן', 'פוסטים מתוזמנים', 'שליחה מתוזמנת',",
+     "new": "    'פוסט מתוזמן', 'פוסטים מתוזמנים',"
+    },
+    {
+     "file": "omni_prod/vocabulary.py",
+     "old": "'הודעה מתוזמנת', 'הודעות מתוזמנות',\n",
+     "new": "\n"
+    },
+    {
+     "file": "omni_prod/vocabulary.py",
+     "old": "'תזמון פוסטים', 'תזמון הפוסטים',\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_a_real_request_for_scheduled_work_still_gets_it"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "what the customer refuses is read as a request: the negation is not taken out before the detectors read",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        intent = strip_negated(intent) or intent\n",
+     "new": "        intent = intent  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_what_the_customer_refuses_is_not_a_request"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "scheduled work is decided \"must stay\": neither the chat nor the button can remove it",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "'scheduled_http': (_D, 'words_only')",
+     "new": "'scheduled_http': (_P, 'words_only')"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_a_kind_that_is_not_in_the_plan_is_refused",
+    "test_every_infrastructure_kind_is_decided_once_and_only_scheduled_work_may_go",
+    "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start",
+    "test_the_blocked_answer_names_the_item_quotes_the_words_and_gives_the_sentence_that_removes_it",
+    "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
+    "test_the_chat_and_the_button_write_the_same_record_and_share_the_way_back",
+    "test_the_planner_is_given_capabilities_only_and_the_architect_the_kinds",
+    "test_the_removal_holds_on_a_later_edit_of_the_request",
+    "test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is",
+    "test_when_it_has_a_price_and_is_only_not_ready_on_our_side_the_sentence_still_removes_it"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "sending out is opened to removal together with scheduled work",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "'outbound': (_P, 'outbound'),\n}",
+     "new": "'outbound': (_D, 'outbound'),\n}"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_every_infrastructure_kind_is_decided_once_and_only_scheduled_work_may_go",
+    "test_sending_out_is_not_opened_to_removal",
+    "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
+    "test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the architect does not read the removal: the kind comes back on the next plan",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "wants(_SCHEDULE_TERMS) and \"scheduled_http\" not in dismissed",
+     "new": "wants(_SCHEDULE_TERMS)"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start",
+    "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
+    "test_the_chat_and_the_button_write_the_same_record_and_share_the_way_back",
+    "test_the_planner_is_given_capabilities_only_and_the_architect_the_kinds",
+    "test_the_removal_holds_on_a_later_edit_of_the_request"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the chat does not count what is only \"not ready on our side\" as blocking",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        blocked += [k for k in infra if k not in blocked and any(c.startswith(f'infrastructure_{k}_') for c in codes)]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_when_it_has_a_price_and_is_only_not_ready_on_our_side_the_sentence_still_removes_it"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "\"and update (the request)\" after the removal is not read: \"תבנה בלי ותעדכן\" falls through",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "_AND_UPDATE = r'(?:\\s*,?\\s*ו?תעדכ(?:ן|נו)(?:\\s+את\\s+הבקשה)?|\\s+and\\s+update(?:\\s+(?:it|the\\s+request))?)?'",
+     "new": "_AND_UPDATE = r''"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_build_without_it_removes_both_and_the_answer_names_nothing_that_blocks",
+    "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "\"תעדכן את הבקשה בלי\" is not read as a removal",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "|תעדכ(?:ן|נו)\\s+את\\s+הבקשה|go|build)'",
+     "new": "|go|build)'"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_build_without_it_removes_both_and_the_answer_names_nothing_that_blocks",
+    "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "\"אין צורך במשימות מתוזמנות\": the cue glued to its word is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "_CUE + r'(?:(?<=צורך ב)|\\s+)(?:את",
+     "new": "_CUE + r'\\s+(?:את"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "of two blocking capabilities where one needs the other, \"build without it\" removes one and leaves the other blocking",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        return _together(registry, among, [k for k in keys if k in candidates and k in own])",
+     "new": "        return [k for k in keys if k in removable]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_build_without_it_removes_both_and_the_answer_names_nothing_that_blocks",
+    "test_naming_one_of_the_pair_says_exactly_what_still_blocks_and_promises_no_approval"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a capability that is in the plan only as a dependency is written into the record of what the customer removed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        own = [c['key'] for c in rows if not (c.get('dependency') or str(c.get('purpose') or '').startswith(CD.DEPENDENCY_PURPOSE))] + infra\n",
+     "new": "        own = plan_keys  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py",
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_a_dependency_nobody_asked_for_is_never_written_into_the_record",
+    "test_a_later_edit_in_the_chat_keeps_what_was_removed_and_the_spec_says_it",
+    "test_a_payment_is_given_up_by_the_answer_to_its_own_question_never_by_the_removal",
+    "test_a_question_about_the_way_back_does_not_bring_anything_back",
+    "test_build_without_it_removes_what_blocks_and_the_price_appears",
+    "test_chat_and_button_share_one_record_and_one_way_back",
+    "test_chat_and_button_write_exactly_the_same_record",
+    "test_the_same_in_english_and_latin_script",
+    "test_the_way_back_brings_back_only_what_was_named",
+    "test_the_way_back_in_the_chat",
+    "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
+    "test_without_a_name_it_removes_exactly_what_blocks_now"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "naming multiplayer does not take its lobby: the sentence is not read and both keep blocking",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    named = list(dict.fromkeys(x for k in _named(text, candidates) for x in _with_dependents(registry, present, k, candidates)))",
+     "new": "    named = _named(text, removable)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_naming_multiplayer_takes_its_lobby_with_it"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "what the request itself asked for is taken to leave with the capability that needs it: the answer promises an approval while it still blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "if own is None or k not in own}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_naming_one_of_the_pair_says_exactly_what_still_blocks_and_promises_no_approval"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the blocked answer does not give the sentence that removes the item",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not login and lang != 'ar' and all(CD.dismissible(k) for k in keys):",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_the_blocked_answer_names_the_item_quotes_the_words_and_gives_the_sentence_that_removes_it"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the blocked answer does not quote the words of the request that ordered the item",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                said = scheduled_words(d.customer_text(row.brief))",
+     "new": "                said = None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_the_blocked_answer_names_the_item_quotes_the_words_and_gives_the_sentence_that_removes_it"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the plan screen is given no button for the scheduled-jobs row",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))",
+     "new": "        i['can_dismiss'] = False  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "every infrastructure row gets the button, storage and sending included",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))",
+     "new": "        i['can_dismiss'] = bool(i.get('required'))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the button is refused: the plan check does not know the infrastructure kinds of the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return [r.key for r in contract.capability_plan.requirements] + [r.kind for r in contract.infrastructure]",
+     "new": "    return [r.key for r in contract.capability_plan.requirements]"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
+    "test_the_chat_and_the_button_write_the_same_record_and_share_the_way_back"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the planner is handed an infrastructure kind as if it were a capability",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "for k in _line_keys(full_prompt) if k in DECISIONS]",
+     "new": "for k in _line_keys(full_prompt)]"
+    }
+   ],
+   "targets": [
+    "tests/test_unasked_scheduled_work.py"
+   ],
+   "expect_failed": [
+    "test_the_planner_is_given_capabilities_only_and_the_architect_the_kinds"
+   ]
+  }
+ ]
+}

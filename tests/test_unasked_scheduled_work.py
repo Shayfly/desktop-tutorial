@@ -1,0 +1,331 @@
+"""A requirement nobody asked for must not block the build, and the customer must be able to remove it (the owner, production, 2026-12-24).
+
+What he saw, a fighting-game brief on the phone: the plan screen said "מה חוסם כרגע: חלק מהאפליקציה עוד לא מוכן: משימות מתוזמנות", the approve
+button was off, and "תעדכן את הבקשה בלי", "לא צריך", "בלי ..." released nothing. Earlier in the same chat "תבנה בלי ותעדכן" was answered and
+the paragraph about multiplayer and its lobby came back.
+
+Reproduced on main 4ea58453, on the real path (ProductArchitect.compile; the real investor_app._supervisor with its own admission):
+  * "תזמון מכות מדויק" -> scheduled_http (vocabulary.SCHEDULE_WORDS held the bare words "תזמון" / "מתוזמן");
+  * scheduled work is an infrastructure kind, in no table of what the customer may remove: the chat answered "את משימות מתוזמנות אי אפשר
+    להסיר, כי זה חייב להישאר בתוכנית", and the plan screen had no button for it;
+  * with multiplayer AND a lobby in the request, "תבנה בלי" removed the lobby alone, promised the approval button, and the paragraph about
+    multiplayer followed in the same answer; "תבנה בלי ותעדכן" was not read at all.
+His original brief is not available: "תזמון" as the first trigger is likely, not a fact.
+
+Offline: no database, no model, no paid call (tests/capability_dismissal_harness.py says what is replaced)."""
+import os
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+from omni_prod import capability_dismissal as CD
+from omni_prod import discovery as d
+from omni_prod import investor_app
+from omni_prod.conversation.store import MemoryConversationStore
+from omni_prod.infrastructure_registry import INFRASTRUCTURE_KINDS
+from omni_prod.pricing import _FOUNDER_DEFAULT
+from omni_prod.product_architect import ProductArchitect, scheduled_words
+from tests.capability_dismissal_harness import CHAT_ANSWERS, GAME_ANSWERS, Harness, WEB_HE, blocker_codes, capability_keys
+
+# a game speaks of timing; none of these asks for a job that runs by itself
+TIMING = (
+    'משחק קרב עם תזמון מכות מדויק',
+    'משחק קרב: קומבו לפי תזמון, ומי שמתזמן נכון מנצח',
+    'משחק מכות שבו התזמון קובע: חסימה מתוזמנת היטב מחזירה מכה',
+    'משחק קצב: לוחצים בתזמון מושלם עם המוזיקה',
+    'A fighting game with precise hit timing and combos by timing',
+    'A rhythm game: press the button with perfect timing',
+)
+# real requests for scheduled work: every one still gets it
+ASKED = (
+    'אפליקציה לניהול משימות עם תזכורת יומית במייל',
+    'מערכת מכירות עם דוח שבועי למנהל',
+    'אתר לקליניקה עם שליחה אוטומטית כל בוקר בשעה 8',
+    'אפליקציה לרשתות חברתיות עם תזמון פוסטים',
+    'מערכת דיוור עם הודעות מתוזמנות ללקוחות',
+    'מערכת עם משימות מתוזמנות לגיבוי',
+    'A CRM with a cron job that syncs the leads',
+    'A habit tracker with a daily reminder',
+    'A dashboard with a weekly digest for the team',
+)
+# what the customer says to build WITHOUT is not a request
+REFUSED = (
+    'משחק קרב לטלפון. בלי משימות מתוזמנות',
+    'משחק קרב לטלפון. ללא משימות מתוזמנות',
+    'משחק קרב לטלפון. לא צריך משימות מתוזמנות',
+    'משחק קרב לטלפון. אין צורך במשימות מתוזמנות',
+    'משחק קרב לטלפון, בלי תזכורות',
+    'A fighting game for the phone, without scheduled jobs',
+    'A fighting game for the phone, no reminders',
+)
+REMINDER_APP = 'אפליקציה לניהול משימות אישיות: רשימת משימות, סימון שבוצע, ותזכורת יומית על מה שנשאר.'
+FIGHTING_GAME = 'משחק קרב לטלפון: שני לוחמים, מכות ובעיטות עם תזמון מכות מדויק, קומבו לפי תזמון. שחקן יחיד.'
+BOTH = WEB_HE + ' טורניר מרובה משתתפים בין האורחים.'      # the lobby word AND the multiplayer words: both asked for by the request itself
+GAME = {'game.matchmaking', 'game.multiplayer'}
+PARAGRAPH = 'אי אפשר לבנות את הבקשה הזאת'
+
+
+def kinds(text: str) -> list[str]:
+    return [r.kind for r in ProductArchitect().compile(text, project_id='p', contract_version=1).infrastructure]
+
+
+class TheWords(unittest.TestCase):
+    """A and B, on the real ProductArchitect.compile."""
+
+    def test_a_game_that_speaks_of_timing_orders_no_scheduled_work(self):
+        for text in TIMING:
+            self.assertNotIn('scheduled_http', kinds(text), text)
+
+    def test_a_real_request_for_scheduled_work_still_gets_it(self):
+        for text in ASKED:
+            self.assertIn('scheduled_http', kinds(text), text)
+
+    def test_what_the_customer_refuses_is_not_a_request(self):
+        for text in REFUSED:
+            self.assertNotIn('scheduled_http', kinds(text), text)
+
+    def test_the_words_that_ordered_it_are_found_and_a_refusal_has_none(self):
+        self.assertEqual(scheduled_words(REMINDER_APP), 'ותזכורת')
+        self.assertIsNone(scheduled_words(FIGHTING_GAME))
+        self.assertIsNone(scheduled_words('משחק. בלי משימות מתוזמנות'))
+
+
+class TheTable(unittest.TestCase):
+    def test_every_infrastructure_kind_is_decided_once_and_only_scheduled_work_may_go(self):
+        self.assertEqual(CD.unclassified_infrastructure(INFRASTRUCTURE_KINDS), [])
+        self.assertEqual([k for k in INFRASTRUCTURE_KINDS if CD.dismissible(k)], ['scheduled_http'])
+        for kind in ('database', 'auth_session', 'object_storage', 'outbound'):
+            with self.assertRaises(CD.DismissalError) as raised:
+                CD.require_dismissible(kind)
+            self.assertEqual(raised.exception.code, 'capability_not_dismissible', kind)
+
+
+class Chat(unittest.TestCase):
+    """C, E and F on the real chat: investor_app._supervisor (the app's own admission), the real planner and cost quote."""
+    account = 'usr_1'
+
+    def setUp(self):
+        self.h = Harness().__enter__()
+        self.addCleanup(self.h.__exit__, None, None, None)
+        self.h.v28.resolve_project_key.return_value = (SimpleNamespace(id=self.account), 'tenant')
+        self.store = MemoryConversationStore()
+        self.h.enter_context(patch.object(investor_app, '_conversation_store', return_value=self.store))
+        self.h.enter_context(patch.object(investor_app, '_project_context', return_value=lambda pid: {}))
+
+    def _sup(self):
+        return investor_app._supervisor('tenant', self.account)
+
+    def say(self, text, lang='he'):
+        return self._sup().turn(project_id='prj_1', account_id=self.account, message=text, lang=lang)
+
+    def start(self, text, lang='he'):
+        turn = self.say(text, lang)
+        for _ in range(10):
+            row = self.h.repo.latest('prj_1')
+            if row is not None and row.complete:
+                return turn
+            ids = [q.id for q in turn.questions] or [q['id'] for q in d.missing(row.brief)['pending']]
+            answers = {i: GAME_ANSWERS.get(i, CHAT_ANSWERS.get(i, d.DELEGATE)) for i in ids}
+            turn = self._sup().turn(project_id='prj_1', account_id=self.account, lang=lang, answers=answers)
+        raise AssertionError('the chat never reached the summary')
+
+    def dismissed(self):
+        return CD.dismissed_keys(self.h.repo.latest('prj_1').brief)
+
+    def plan(self):
+        self.h.complete()
+        return self.h.plan()
+
+
+class ScheduledWorkInTheChat(Chat):
+    def blocked_start(self):
+        turn = self.start(REMINDER_APP)
+        plan = self.plan()
+        self.assertFalse(plan['can_build'])
+        self.assertIn('infrastructure_scheduled_http_not_configured', blocker_codes(plan))
+        return turn
+
+    def test_the_blocked_answer_names_the_item_quotes_the_words_and_gives_the_sentence_that_removes_it(self):
+        turn = self.blocked_start()
+        self.assertIn('בלי משימות מתוזמנות ' + PARAGRAPH, turn.reply)
+        self.assertIn('בגלל המילים "ותזכורת" בבקשה שלכם', turn.reply)
+        self.assertIn('כתבו כאן "תבנה בלי", או "בלי משימות מתוזמנות"', turn.reply)
+        self.assertNotIn('כתבו לי כאן מה לשנות בבקשה', turn.reply)      # the sentence that sent the owner looking for words that work
+
+    def test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start(self):
+        for text in ('בלי משימות מתוזמנות', 'לא צריך משימות מתוזמנות', 'אין צורך במשימות מתוזמנות', 'ללא משימות מתוזמנות', 'תבנה בלי',
+                     'תעדכן את הבקשה בלי', 'תבנה בלי ותעדכן', 'לא צריך', 'בלי תזכורות'):
+            with self.subTest(text=text):
+                self.setUp()
+                self.blocked_start()
+                request = self.h.repo.latest('prj_1').brief.prompt
+                turn = self.say(text)
+                self.assertEqual(self.dismissed(), ['scheduled_http'])
+                self.assertEqual(self.h.repo.latest('prj_1').brief.prompt, request)      # the sentence never became a line of the request
+                self.assertIn('הסרתי מהתוכנית: משימות מתוזמנות', turn.reply)
+                self.assertNotIn(PARAGRAPH, turn.reply)                                    # nothing blocks any more, and nothing is said to
+                self.assertIn('approve_spec', [a['type'] for a in turn.actions])
+                after = self.plan()
+                self.assertNotIn('scheduled_http', [i['kind'] for i in after['infrastructure']])
+                self.assertTrue(after['can_build'], after['blockers'])
+
+    def test_when_it_has_a_price_and_is_only_not_ready_on_our_side_the_sentence_still_removes_it(self):
+        """The plan screen's own line, "חלק מהאפליקציה עוד לא מוכן: משימות מתוזמנות", is the readiness blocker. Here the quote also has no price
+        for it, so both blockers come; where it has a price only the readiness one does. The real admission, with the no-price blocker taken
+        out of what it returns; nothing else is replaced."""
+        real = investor_app._plan_admission
+
+        def priced(*args, **kw):
+            preview, qa, policy = real(*args, **kw)
+            preview['blockers'] = [b for b in preview['blockers'] if b['code'] != 'cost_quote_unknown']
+            return preview, qa, policy
+        self.blocked_start()
+        with patch.object(investor_app, '_plan_admission', priced):
+            turn = self.say('תבנה בלי')
+        self.assertEqual(self.dismissed(), ['scheduled_http'])
+        self.assertIn('הסרתי מהתוכנית: משימות מתוזמנות', turn.reply)
+
+    def test_the_chat_and_the_button_write_the_same_record_and_share_the_way_back(self):
+        self.blocked_start()
+        self.say('בלי משימות מתוזמנות')
+        by_chat = self.h.repo.latest('prj_1').brief.hints['dismissed']
+        self.setUp()
+        self.blocked_start()
+        view = self.h.dismiss('scheduled_http')
+        self.assertEqual(self.h.repo.latest('prj_1').brief.hints['dismissed'], by_chat)
+        self.assertEqual(view['dismissed_capabilities'], [{'key': 'scheduled_http', 'name': 'משימות מתוזמנות'}])
+        turn = self.say('תחזיר את משימות מתוזמנות')                    # removed by the button, brought back in the chat
+        self.assertEqual(self.dismissed(), [])
+        self.assertIn('החזרתי לתוכנית: משימות מתוזמנות', turn.reply)
+        self.assertIn(PARAGRAPH, turn.reply)                           # it blocks again, and the answer says so
+        self.assertFalse(self.plan()['can_build'])
+
+    def test_the_removal_holds_on_a_later_edit_of_the_request(self):
+        self.blocked_start()
+        self.say('בלי משימות מתוזמנות')
+        self.say('שנו את הצבע לירוק')
+        self.assertEqual(self.dismissed(), ['scheduled_http'])
+        self.assertTrue(self.plan()['can_build'])
+
+    def test_sending_out_is_not_opened_to_removal(self):
+        self.start(WEB_HE + ' הרשמה לניוזלטר שבועי.')
+        self.say('בלי לובי')
+        turn = self.say('בלי שליחה החוצה (מייל / הודעות)')
+        self.assertNotIn('outbound', self.dismissed())
+        self.assertNotIn('הסרתי מהתוכנית: שליחה החוצה', turn.reply)
+
+
+class TheOwnersGame(Chat):
+    """The brief of the kind the owner wrote, as his account, with games on as they are for him."""
+    account = _FOUNDER_DEFAULT
+
+    def setUp(self):
+        env = patch.dict(os.environ, {'OMNI_OUTPUT_GAME': 'owner'})
+        env.start()
+        self.addCleanup(env.stop)
+        super().setUp()
+
+    def test_the_fighting_game_reaches_its_summary_with_nothing_blocking(self):
+        turn = self.start(FIGHTING_GAME)
+        self.assertNotIn(PARAGRAPH, turn.reply)
+        self.assertNotIn('משימות מתוזמנות', turn.reply)
+        self.assertIn('approve_spec', [a['type'] for a in turn.actions])
+        plan = self.plan()
+        self.assertEqual([i['kind'] for i in plan['infrastructure']], ['database'])
+        self.assertTrue(plan['can_build'], plan['blockers'])
+
+
+class ThePair(Chat):
+    """E: multiplayer and its lobby, both asked for by the request's own words, both without a price."""
+
+    def blocked_start(self):
+        turn = self.start(BOTH)
+        self.assertIn('בלי שידוך שחקנים, משחק מרובה משתתפים ' + PARAGRAPH, turn.reply)
+        return turn
+
+    def test_build_without_it_removes_both_and_the_answer_names_nothing_that_blocks(self):
+        for text in ('תבנה בלי', 'תבנה בלי ותעדכן', 'תעדכן את הבקשה בלי'):
+            with self.subTest(text=text):
+                self.setUp()
+                self.blocked_start()
+                turn = self.say(text)
+                self.assertEqual(set(self.dismissed()), GAME)
+                self.assertIn('הסרתי מהתוכנית: שידוך שחקנים, משחק מרובה משתתפים', turn.reply)
+                self.assertNotIn(PARAGRAPH, turn.reply)
+                self.assertIn('approve_spec', [a['type'] for a in turn.actions])
+                after = self.plan()
+                self.assertFalse(GAME & set(capability_keys(after)))
+                self.assertTrue(after['can_build'], after['blockers'])
+
+    def test_naming_one_of_the_pair_says_exactly_what_still_blocks_and_promises_no_approval(self):
+        self.blocked_start()
+        turn = self.say('בלי לובי')
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])
+        self.assertIn('התוכנית עדיין חסומה בגלל משחק מרובה משתתפים', turn.reply)
+        self.assertNotIn('לאשר את התוכנית שוב', turn.reply)
+        self.assertIn('בלי משחק מרובה משתתפים ' + PARAGRAPH, turn.reply)      # only what still blocks: the lobby is not named again
+        self.assertNotIn('בלי שידוך שחקנים', turn.reply.split('\n\n', 1)[1])
+
+    def test_naming_multiplayer_takes_its_lobby_with_it(self):
+        self.blocked_start()
+        turn = self.say('בלי מרובה משתתפים')
+        self.assertEqual(set(self.dismissed()), GAME)
+        self.assertNotIn(PARAGRAPH, turn.reply)
+        self.assertTrue(self.plan()['can_build'])
+
+    def test_a_dependency_nobody_asked_for_is_never_written_into_the_record(self):
+        self.start(WEB_HE)                     # the lobby word alone: multiplayer is in the plan only because the lobby needs it
+        self.say('תבנה בלי')
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])
+
+
+class ThePlanScreen(Chat):
+    """D: the bodies of the real routes the plan screen draws from."""
+
+    def test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is(self):
+        self.start(REMINDER_APP + ' הרשמה לניוזלטר שבועי.')
+        rows = {i['kind']: i for i in self.plan()['infrastructure']}
+        self.assertTrue(rows['scheduled_http']['can_dismiss'])
+        self.assertEqual(rows['scheduled_http']['name'], 'משימות מתוזמנות')
+        self.assertEqual([k for k, i in rows.items() if i['can_dismiss']], ['scheduled_http'])
+        self.assertIn('outbound', rows)
+
+    def test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay(self):
+        self.start(REMINDER_APP)
+        self.plan()
+        after = self.h.dismiss('scheduled_http')
+        self.assertEqual(after['dismissal'], {'action': 'dismiss', 'key': 'scheduled_http', 'name': 'משימות מתוזמנות'})
+        self.assertNotIn('scheduled_http', [i['kind'] for i in after['infrastructure']])
+        self.assertFalse([c for c in blocker_codes(after) if c.startswith('infrastructure_') or c == 'cost_quote_unknown'])
+        self.assertEqual(self.h.plan()['dismissed_capabilities'], [{'key': 'scheduled_http', 'name': 'משימות מתוזמנות'}])
+        back = self.h.dismiss('scheduled_http', 'restore')
+        self.assertIn('infrastructure_scheduled_http_not_configured', blocker_codes(back))
+        for kind in ('database', 'outbound'):
+            with self.assertRaises(HTTPException) as refused:
+                self.h.dismiss(kind)
+            self.assertEqual((refused.exception.status_code, refused.exception.detail['error']), (409, 'capability_not_dismissible'), kind)
+
+    def test_the_planner_is_given_capabilities_only_and_the_architect_the_kinds(self):
+        self.start(REMINDER_APP)
+        brief = CD.with_dismissed(self.h.repo.latest('prj_1').brief, ['scheduled_http', 'game.matchmaking'])
+        prompt = d.build_prompt(brief)[0]
+        self.assertEqual(CD.infrastructure_from_prompt(prompt), ['scheduled_http'])
+        self.assertEqual([x['key'] for x in CD.read_from_prompt(prompt)], ['game.matchmaking'])
+        self.assertNotIn('scheduled_http', kinds(prompt))
+        # a line the customer typed is never the record
+        typed = REMINDER_APP + '\n' + CD.DISMISSED_PREFIX + '["scheduled_http"]'
+        self.assertEqual(CD.infrastructure_from_prompt(typed), [])
+        self.assertIn('scheduled_http', kinds(typed))
+
+    def test_a_kind_that_is_not_in_the_plan_is_refused(self):
+        self.start(WEB_HE)
+        self.plan()
+        with self.assertRaises(HTTPException) as refused:
+            self.h.dismiss('scheduled_http')
+        self.assertEqual(refused.exception.detail['error'], 'capability_not_in_plan')
+
+
+if __name__ == '__main__':
+    unittest.main()
