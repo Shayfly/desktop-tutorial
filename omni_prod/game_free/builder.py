@@ -31,7 +31,7 @@ from .. import game_studio_art as GA
 from .. import game_motion as GM
 from .. import game_moves as MV
 from .. import game_roster as R
-from ..game_lines import customer_lines
+from ..game_lines import VIDEO_LIVE, customer_lines, outcome_sentence, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
@@ -441,10 +441,23 @@ def _progress_of(gateway):
 
 def _video_limits(gateway) -> dict:
     """What holds the video step inside the build: its stop check and the time it may take (set on the gateway by build_control.install)."""
-    return {'time_left': getattr(gateway, 'optional_time_left', None), 'stop': getattr(gateway, 'stop_check', None)}
+    limits = {'time_left': getattr(gateway, 'optional_time_left', None), 'stop': getattr(gateway, 'stop_check', None)}
+    note = getattr(gateway, 'on_note', None)          # the live log, when the build has one
+    return {**limits, 'note': note} if callable(note) else limits
 
 
-def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None, collect_only=None):
+def _say_videos(state: 'FreeState', note) -> None:
+    """The video step's outcome in the live log, once per change."""
+    outcome = video_outcome(state.art, getattr(state, 'backgrounds_asked', ()))
+    if not outcome or not callable(note):
+        return
+    line = video_live_line(outcome, state.lang if state.lang in VIDEO_LIVE else 'en')
+    if line != getattr(state, 'video_said', None):
+        state.video_said = line
+        note('info', line)
+
+
+def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None, collect_only=None, note=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
@@ -468,6 +481,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
         import logging
         logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
         state.art.report.setdefault('video', {})['error'] = f'{type(exc).__name__}: {str(exc)[:300]}'
+    _say_videos(state, note)
 
 
 def _check_flags(state: 'FreeState') -> None:
@@ -789,6 +803,8 @@ def _art_warning(state) -> str:
         parts.append(str(photo['reason'])[:160])
     text = ('GENERATED ART WARNING: the game was built without some of its generated art (' + '; '.join(parts) + ').') if parts else ''
     video = rep.get('video') or {}
+    missing = outcome_sentence(video_outcome(art, getattr(state, 'backgrounds_asked', ())))
+    text = ' '.join(x for x in (text, missing) if x)
     notes = [str(video[k])[:240] for k in ('blocked', 'error', 'not_asked_reason') if video.get(k)]
     failed = len(rep.get('motions_failed', [])) + len(rep.get('live_failed', []))
     caps = [str(x.get('reason')) for x in rep.get('motions_failed', []) + rep.get('live_failed', []) if str(x.get('reason')).startswith('cap')]
@@ -877,6 +893,9 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
         lines = customer_lines(art, lang=self.state.lang, code=self.state.code, backgrounds=self.state.backgrounds_asked) if art is not None else []
+        outcome = video_outcome(art, self.state.backgrounds_asked) if art is not None else None
+        if self.last_behavior and outcome:
+            self.last_behavior = dict(self.last_behavior, video_outcome=outcome)          # asked, received, failed and not asked, each with its reason: the build's evidence
         if self.last_behavior and art is not None and self.state.fight_choice is not None:
             self.last_behavior = dict(self.last_behavior, roster_choice=dict(self.state.fight_choice))          # with the quoted words of the request: the build's evidence only, never a file of the game
         if self.last_behavior and lines:

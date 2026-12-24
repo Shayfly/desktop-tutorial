@@ -707,6 +707,7 @@ def _role_name(*parts) -> str:
 
 RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the same role again, nothing is paid twice
 RETRIES = 2
+RATE_WAIT_S = 20.0                  # a request refused by the rate limit charged nothing: it is asked again after this long, then twice this (an estimate)
 OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
@@ -905,6 +906,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             except ProviderError as exc:
                 if exc.code in RETRY_CODES and attempt < RETRIES and not collect:
                     continue
+                if exc.code == 'rate_limited' and attempt < RETRIES and not collect and until - time.monotonic() > floor + RATE_WAIT_S * (attempt + 1) and not stopped():
+                    time.sleep(RATE_WAIT_S * (attempt + 1))
+                    continue
                 raise
 
     def one(job):
@@ -940,7 +944,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             if exc.code == 'cap':
                 with lock:
                     capped['cap'] = f'{exc.code}: {exc.reason}'
-            return job, {'cap': 'cap', 'held': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
+            return job, {'cap': 'cap', 'held': 'skipped', 'rate_limited': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 

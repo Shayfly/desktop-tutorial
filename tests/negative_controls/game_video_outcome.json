@@ -1,0 +1,11 @@
+{
+  "pr": "957",
+  "controls": [
+    {"id": "VO1", "what": "a rate limit ends the clip for good", "mutations": [{"file": "omni_prod/game_motion.py", "old": "'held': 'skipped', 'rate_limited': 'skipped',", "new": "'held': 'skipped',"}],
+     "targets": ["tests/test_game_video_outcome.py::test_a_walk_the_limit_never_let_through_is_asked_again_later_and_said"], "expect_failed": ["test_a_walk_the_limit_never_let_through_is_asked_again_later_and_said"]},
+    {"id": "VO2", "what": "a rate limit is not waited out", "mutations": [{"file": "omni_prod/game_motion.py", "old": "time.sleep(RATE_WAIT_S * (attempt + 1))\n                    continue", "new": "time.sleep(RATE_WAIT_S * (attempt + 1))\n                    raise"}],
+     "targets": ["tests/test_game_video_outcome.py::test_a_rate_limit_is_waited_out_and_the_walk_is_bought"], "expect_failed": ["test_a_rate_limit_is_waited_out_and_the_walk_is_bought"]},
+    {"id": "VO3", "what": "a crashed video step leaves no reason", "mutations": [{"file": "omni_prod/game_lines.py", "old": "str(video.get('error') or video.get('blocked') or 'no reason was recorded')", "new": "str(video.get('blocked') or 'no reason was recorded')"}],
+     "targets": ["tests/test_game_video_outcome.py::test_a_step_that_broke_says_so_for_every_clip_it_owed"], "expect_failed": ["test_a_step_that_broke_says_so_for_every_clip_it_owed"]}
+  ]
+}

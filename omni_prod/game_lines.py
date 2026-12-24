@@ -73,6 +73,50 @@ def looks_broken(art, lang: str, code: str) -> list:
     return ([words['slides']] if MV.slides(art) else []) + ([words['dead_button']] if MV.dead_button(art, code) else [])
 
 
+def video_outcome(art, backgrounds=()) -> dict | None:
+    """What the video step of this build gave: {planned, received, failed: [{clip, reason}], not_asked: [{clip, reason}]}, counted from what the game holds. None when the build asked for no video."""
+    video = (getattr(art, 'report', None) or {}).get('video')
+    if not video:
+        return None
+    genre = video.get('genre') or ('fight' if art.roster else 'action')
+    kinds = {r['role']: r.get('kind') for r in art.report.get('roles') or ()} | ({'hero': 'hero'} if art.hero else {})
+    planned = [(role, m, m in art.motions.get(role, {})) for role in sorted(R.pictured(art)) for m in MV.wanted(art.report, role, kinds.get(role), genre)]
+    planned += [('stage', n, n in art.live) for n, what in enumerate(backgrounds or ()) if what and n < len(art.stages)]
+    why = {(x.get('role', 'stage'), x.get('motion', x.get('stage'))): (str(x.get('reason')), x.get('asked', True)) for x in (*art.report.get('motions_failed', ()), *art.report.get('live_failed', ()))}
+    left = {(x.get('role', 'stage'), x.get('motion', x.get('stage'))): str(x.get('reason') or video.get('not_asked_reason')) for x in video.get('not_asked') or ()}
+    failed, not_asked = [], []
+    for role, what, there in planned:
+        if there:
+            continue
+        clip = f'{role} {what}'
+        if (role, what) in why:
+            reason, asked = why[(role, what)]
+        elif (role, what) in left:
+            reason, asked = left[(role, what)], False
+        else:
+            reason, asked = str(video.get('error') or video.get('blocked') or 'no reason was recorded'), False
+        (failed if asked else not_asked).append({'clip': clip, 'reason': reason[:200]})
+    return {'planned': len(planned), 'received': sum(there for *_, there in planned), 'failed': failed, 'not_asked': not_asked}
+
+
+def outcome_sentence(outcome) -> str:
+    """The technical line of an outcome with something missing; '' when nothing is."""
+    if not outcome or outcome['received'] == outcome['planned']:
+        return ''
+    parts = [f"{word}: " + '; '.join(f"{x['clip']}: {x['reason'][:120]}" for x in outcome[key][:12]) + (f' (+{len(outcome[key]) - 12} more)' if len(outcome[key]) > 12 else '')
+             for key, word in (('failed', 'failed'), ('not_asked', 'not asked')) if outcome[key]]
+    return f"VIDEO OUTCOME: {outcome['received']} of {outcome['planned']} videos are in the game. " + '. '.join(parts) + '.'
+
+
+VIDEO_LIVE = {'he': 'סרטוני תנועה: {received} מתוך {planned} נמצאים במשחק. {failed} נכשלו, {not_asked} לא התבקשו.',
+              'en': 'Motion videos: {received} of {planned} are in the game. {failed} failed, {not_asked} were not asked.',
+              'ar': 'مقاطع الحركة: {received} من {planned} في اللعبة. فشل {failed}، ولم يُطلب {not_asked}.'}
+
+
+def video_live_line(outcome, lang: str) -> str:
+    return VIDEO_LIVE[lang].format(received=outcome['received'], planned=outcome['planned'], failed=len(outcome['failed']), not_asked=len(outcome['not_asked']))
+
+
 def customer_lines(art, *, lang: str, backgrounds=(), code: str = '') -> list:
     """The lines of this game, in its language; [] when nothing is missing. `backgrounds`: what the game was to have moving in each stage (FreeState.backgrounds_asked)."""
     return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds)
