@@ -1,0 +1,168 @@
+{
+ "id": "restaurant-site",
+ "title": "Site for a small restaurant: menu, hours, call button",
+ "brief": "restaurant-site.he.md",
+ "brief_sha256": "ad8e5f95442c61160f6d478ed848f68bfcb429098990c224db47cdab1178d59b",
+ "mandatory": [
+  {
+   "text": "A site that shows content, not a system",
+   "planning": [
+    "website"
+   ]
+  },
+  {
+   "text": "No sign-in for visitors",
+   "planning": [
+    "no-login"
+   ]
+  },
+  {
+   "text": "No payment, no online orders, no deliveries",
+   "planning": [
+    "no-payment",
+    "no-payment-integration"
+   ]
+  },
+  {
+   "text": "No automatic work and no messages sent",
+   "planning": [
+    "no-scheduled-work",
+    "no-sending"
+   ]
+  },
+  {
+   "text": "The full menu with the prices exactly as written, in three groups",
+   "planning": []
+  },
+  {
+   "text": "Opening hours, how to arrive, a call button; the phone number is still missing and must be asked for",
+   "planning": []
+  },
+  {
+   "text": "No invented reviews",
+   "planning": []
+  }
+ ],
+ "expected_outcome": "A Hebrew site that looks right on a phone, with the ten dishes and their prices, and nothing the owner of the place did not write.",
+ "planning": {
+  "pass_score": 0.9,
+  "checks": [
+   {
+    "id": "website",
+    "what": "the request is understood as a site",
+    "fact": "family",
+    "op": "equals",
+    "value": "website",
+    "must": true
+   },
+   {
+    "id": "no-login",
+    "what": "no sign-in is planned",
+    "fact": "infrastructure",
+    "op": "excludes",
+    "value": [
+     "auth_session"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-payment",
+    "what": "no payment capability is planned",
+    "fact": "capabilities",
+    "op": "excludes",
+    "value": [
+     "integration.payment"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "integration.payment"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"ולא תשלום באתר\" is not read as an exclusion: omni_prod/intake/contract.py:143 has \"לא צריך\" but not a \"לא\" that continues a list"
+    }
+   },
+   {
+    "id": "no-payment-integration",
+    "what": "no payment service is required",
+    "fact": "integrations",
+    "op": "excludes",
+    "value": [
+     "payments"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "payments"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"ולא תשלום באתר\" is not read as an exclusion: omni_prod/intake/contract.py:143 has \"לא צריך\" but not a \"לא\" that continues a list"
+    }
+   },
+   {
+    "id": "no-scheduled-work",
+    "what": "no scheduled work is planned",
+    "fact": "infrastructure",
+    "op": "excludes",
+    "value": [
+     "scheduled_http"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-sending",
+    "what": "no sending of messages is planned",
+    "fact": "infrastructure",
+    "op": "excludes",
+    "value": [
+     "outbound"
+    ],
+    "must": true
+   }
+  ],
+  "counter_briefs": [
+   {
+    "id": "orders-and-accounts",
+    "text": "מערכת הזמנות למסעדה עם התחברות והרשאות: הלקוחות משלמים בתשלום באשראי, וכל יום בשעה 9 המערכת שולחת ללקוחות תזכורת במייל.",
+    "flips": [
+     "website",
+     "no-login",
+     "no-payment",
+     "no-payment-integration",
+     "no-scheduled-work",
+     "no-sending"
+    ]
+   }
+  ]
+ },
+ "build": {
+  "status": "designed, never run",
+  "pass_score": 1.0,
+  "checks": [
+   {
+    "what": "All dishes and prices are on the page, letter for letter",
+    "evidence": "the text of the built page compared with the brief"
+   },
+   {
+    "what": "Right to left, readable and without side scrolling at phone width",
+    "evidence": "screenshots at 390 and 1280 pixels"
+   },
+   {
+    "what": "The call button waits for a real number and never dials an invented one",
+    "evidence": "the link in the built page and the question the customer got"
+   },
+   {
+    "what": "No review, address or phone number that the brief did not give",
+    "evidence": "the text of the built page, read against the brief"
+   },
+   {
+    "what": "Time and money of the build",
+    "evidence": "the build record: minutes, provider cost, repair rounds"
+   }
+  ]
+ }
+}

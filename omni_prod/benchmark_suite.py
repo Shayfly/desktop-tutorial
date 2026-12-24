@@ -1,7 +1,11 @@
 from __future__ import annotations
+from contextlib import contextmanager
 from dataclasses import dataclass, asdict
 from pathlib import Path
+import hashlib
+import importlib
 import json
+import os
 import time
 from typing import Callable
 
@@ -98,3 +102,202 @@ class BenchmarkRunner:
     def write(path: str | Path, results: list[BenchmarkResult]) -> None:
         payload={'schema':2,**BenchmarkRunner.summarize(results),'results':[asdict(r) for r in results]}
         Path(path).write_text(json.dumps(payload, indent=2), encoding='utf-8')
+
+
+# ---- the brief pack: planning check (wave 1, track E17, 2026-12-24) ---------------------------------------------------
+# CASES above are 200 generated one-line prompts with no expectation of their own. The pack in benchmarks/ is the
+# opposite: a customer's whole brief, with what the platform must understand and plan from it. This is the free layer:
+# no build, no model, no payment. Its result is a PLANNING CHECK and never says that a build of the brief succeeded.
+# It measures. Nothing in the product or in CI may stop on its score without the owner's decision (benchmarks/README.md).
+PLANNING_LABEL = 'planning check'
+PACK = Path(__file__).resolve().parents[1] / 'benchmarks'
+# The rollout of games is a deployment flag. The pack is planned as the owner's account sees it, and the result says so.
+PLANNING_FLAGS = {'OMNI_OUTPUT_GAME': 'owner'}
+OPS = ('equals', 'includes', 'excludes')
+FACTS = ('family', 'status', 'capabilities', 'infrastructure', 'roles', 'data', 'integrations', 'persistence', 'login',
+         'screens', 'fighting_game', 'fighters', 'selection_screen')
+
+
+class PackError(ValueError):
+    """A case file that cannot be trusted: refused whole, never read in part."""
+
+
+def load_case(path: str | Path) -> dict:
+    """One case with its brief's text. Every rule of the format is checked here (benchmarks/README.md)."""
+    path = Path(path)
+    case = json.loads(path.read_text(encoding='utf-8'))
+
+    def need(ok, why):
+        if not ok:
+            raise PackError(f'{path.name}: {why}')
+
+    for key in ('id', 'title', 'brief', 'brief_sha256', 'mandatory', 'expected_outcome', 'planning', 'build'):
+        need(case.get(key), f'{key} is missing or empty')
+    need(case['id'] == path.stem, 'id is not the file name')
+    raw = (path.parents[1] / 'briefs' / case['brief']).read_bytes()
+    need(hashlib.sha256(raw).hexdigest() == case['brief_sha256'], 'the brief is not the text this case was written for')
+    case['text'] = raw.decode('utf-8')
+    plan = case['planning']
+    ids = [c['id'] for c in plan['checks']]
+    need(ids and len(set(ids)) == len(ids), 'planning checks are missing or repeat an id')
+    need(0 < plan['pass_score'] <= 1, 'pass_score must be above 0 and at most 1')
+    for c in plan['checks']:
+        need(c.get('what') and c.get('fact') in FACTS and c.get('op') in OPS and 'value' in c, f'check {c["id"]} is not complete')
+        need(c['op'] == 'equals' or (isinstance(c['value'], list) and c['value']), f'check {c["id"]} needs a list of values')
+        need(type(c.get('must', True)) is bool, f'check {c["id"]}: must is true or false')
+        known = c.get('known_failure')
+        need(known is None or all(k in known for k in ('observed', 'recorded_on', 'cause')), f'check {c["id"]}: the known failure is not complete')
+    flipped = set()
+    for counter in plan['counter_briefs']:
+        need(set(counter['flips']) <= set(ids), f'counter-brief {counter["id"]} flips an unknown check')
+        need(counter_text(case, counter) != case['text'], f'counter-brief {counter["id"]} changes nothing')
+        flipped |= set(counter['flips'])
+    need(flipped == set(ids), f'no counter-brief proves that these can fail: {sorted(set(ids) - flipped)}')
+    covered = {i for m in case['mandatory'] for i in m['planning']}
+    need(covered == set(ids), f'mandatory requirements and planning checks do not match: {sorted(covered ^ set(ids))}')
+    need(case['build'].get('status') == 'designed, never run', 'the paid layer is only designed: only the owner runs it')
+    need(case['build'].get('checks') and all(b.get('what') and b.get('evidence') for b in case['build']['checks']),
+         'every build check names its evidence')
+    return case
+
+
+def load_pack(folder: str | Path = PACK) -> list[dict]:
+    paths = sorted((Path(folder) / 'cases').glob('*.json'))
+    if not paths:
+        raise PackError(f'no case in {folder}')
+    return [load_case(p) for p in paths]
+
+
+def counter_text(case: dict, counter: dict) -> str:
+    """The brief with one thing changed, so that the named checks must fail on it."""
+    if 'text' in counter:
+        return counter['text']
+    text = case['text']
+    for old, new in counter.get('replace', ()):
+        if old not in text:
+            raise PackError(f'{case["id"]}: counter-brief {counter["id"]} replaces words the brief does not have: {old}')
+        text = text.replace(old, new)
+    return text + counter.get('append', '')
+
+
+@contextmanager
+def _planning_flags():
+    before = {k: os.environ.get(k) for k in PLANNING_FLAGS}
+    os.environ.update(PLANNING_FLAGS)
+    try:
+        yield
+    finally:
+        for k, v in before.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def planning_facts(text: str) -> dict:
+    """What the platform understands and plans from a brief, by the product's own path without a model: discovery in
+    "you decide" mode, the prompt a build starts from, and the contract compiled from it."""
+    from . import discovery, game_roster
+    from .intake.families import brief_family
+    from .product_architect import ProductArchitect
+    with _planning_flags():
+        brief = discovery.start(text, discovery.RECOMMEND)
+        contract = ProductArchitect().compile(discovery.build_prompt(brief)[0], project_id='benchmark-planning', contract_version=1)
+        fight = game_roster.is_fight(text)
+        values = brief.values()
+        return {
+            'family': brief_family(brief),
+            'status': contract.status.value,
+            'capabilities': [r.key for r in contract.capability_plan.requirements],
+            'infrastructure': [r.kind for r in contract.infrastructure],
+            'roles': list(contract.user_roles),
+            'data': list(contract.data_requirements),
+            'integrations': list(contract.required_integrations),
+            'persistence': contract.persistence,
+            'login': values.get('login', ''),
+            'screens': values.get('screens', ''),
+            'fighting_game': fight,
+            'fighters': game_roster.fighters_asked(text) if fight else None,
+            # the builder's own rule: a fighting game opens on a screen to choose a fighter (game_roster.choice)
+            'selection_screen': fight and game_roster.choice(text)['roster'],
+        }
+
+
+def wrong(check: dict, facts: dict):
+    """What is wrong with the fact by this check, or None: the actual value, the values missing, or the values that must not be there."""
+    actual, value = facts[check['fact']], check['value']
+    if check['op'] == 'equals':
+        return None if actual == value else {'is': actual}
+    if check['op'] == 'includes':
+        out = [v for v in value if v not in actual]
+        return {'missing': out} if out else None
+    out = [v for v in value if v in actual]
+    return {'unwanted': out} if out else None
+
+
+def _in_product(marker: str) -> bool:
+    module, _, name = marker.partition(':')
+    try:
+        return hasattr(importlib.import_module(module), name)
+    except ModuleNotFoundError:
+        return False
+
+
+def check_row(check: dict, facts: dict) -> dict:
+    """pass | fail | known_failure. A known failure is excused only while it is exactly the recorded one, and, when the
+    record names the code that fixes it (`until`), only until that code is in the product."""
+    found, known = wrong(check, facts), check.get('known_failure')
+    row = {'id': check['id'], 'what': check['what'], 'must': check.get('must', True), 'status': 'fail' if found else 'pass', 'wrong': found}
+    if known and not found:
+        row['note'] = 'the recorded failure no longer happens: remove the record'
+    elif known and found == known['observed'] and not (known.get('until') and _in_product(known['until'])):
+        row.update(status='known_failure', cause=known['cause'])
+    return row
+
+
+def score_case(case: dict, facts: dict) -> dict:
+    """A known failure is a failure in the score. Only the outcome tells it apart, so that a new fault is never lost among the old."""
+    rows = [check_row(c, facts) for c in case['planning']['checks']]
+    score = round(sum(r['status'] == 'pass' for r in rows) / len(rows), 4)
+    new = [r for r in rows if r['status'] == 'fail']
+    below = score < case['planning']['pass_score']
+    if any(r['must'] for r in new) or (new and below):
+        outcome = 'fail'
+    elif any(r['status'] == 'known_failure' for r in rows):
+        outcome = 'known_failure'                                  # never a pass, however high the score
+    else:
+        outcome = 'pass'
+    return {'id': case['id'], 'label': PLANNING_LABEL, 'outcome': outcome, 'score': score,
+            'pass_score': case['planning']['pass_score'], 'checks': rows}
+
+
+def prove_checks(case: dict, facts: dict, facts_of: Callable[[str], dict] = planning_facts) -> list[dict]:
+    """Can each expectation fail? Every counter-brief goes through the same path, and each check it names must fail on it.
+    `already failing`: it fails on the brief itself too, on this version. A check that passes on its counter-brief is `dead`:
+    it measures nothing."""
+    checks, out = {c['id']: c for c in case['planning']['checks']}, []
+    for counter in case['planning']['counter_briefs']:
+        changed = facts_of(counter_text(case, counter))
+        for cid in counter['flips']:
+            state = 'dead' if not wrong(checks[cid], changed) else ('already failing' if wrong(checks[cid], facts) else 'caught')
+            out.append({'check': cid, 'counter_brief': counter['id'], 'state': state})
+    return out
+
+
+def run_planning_check(pack: list[dict], *, prove: bool = True) -> dict:
+    started, results = time.monotonic(), []
+    for case in pack:
+        t = time.monotonic()
+        try:
+            facts = planning_facts(case['text'])
+            row = {**score_case(case, facts), 'facts': facts, 'proof': prove_checks(case, facts) if prove else []}
+        except Exception as exc:  # a brief that cannot be planned is a result of its own, never a missing row
+            row = {'id': case['id'], 'label': PLANNING_LABEL, 'outcome': 'error', 'score': 0.0,
+                   'pass_score': case['planning']['pass_score'], 'checks': [], 'proof': [], 'error': f'{type(exc).__name__}: {exc}'[:500]}
+        results.append({**row, 'duration_ms': int((time.monotonic() - t) * 1000)})
+    outcomes = {o: sum(r['outcome'] == o for r in results) for o in ('pass', 'known_failure', 'fail', 'error')}
+    return {'schema': 'benchmark-planning/1', 'label': PLANNING_LABEL,
+            'note': 'What the platform understands and plans, without a model. No product was built; this is not a build result.',
+            'flags': dict(PLANNING_FLAGS), 'cases': len(results), 'outcomes': outcomes,
+            'dead_checks': [f'{r["id"]}/{p["check"]}' for r in results for p in r['proof'] if p['state'] == 'dead'],
+            'wall_ms': int((time.monotonic() - started) * 1000), 'results': results}

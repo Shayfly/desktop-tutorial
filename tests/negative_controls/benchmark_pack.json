@@ -1,0 +1,184 @@
+{
+ "pr": "benchmark-pack",
+ "sha256": [
+  "tests/test_benchmark_pack.py",
+  "omni_prod/benchmark_suite.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a refused capability that was planned is not a failure",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    return {'unwanted': out} if out else None\n",
+     "new": "    return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_every_check_can_pass_and_can_fail",
+    "test_a_known_failure_is_a_failure_in_the_score_and_never_a_pass",
+    "test_only_exactly_the_recorded_failure_is_excused",
+    "test_the_excuse_ends_when_the_fix_is_in_the_product"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "any wrong value is excused by a known failure",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    elif known and found == known['observed'] and not",
+     "new": "    elif known and not"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_only_exactly_the_recorded_failure_is_excused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the excuse outlives the fix",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": " and not (known.get('until') and _in_product(known['until'])):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_the_excuse_ends_when_the_fix_is_in_the_product"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a known failure above the threshold is a pass",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    elif any(r['status'] == 'known_failure' for r in rows):\n",
+     "new": "    elif below and any(r['status'] == 'known_failure' for r in rows):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_known_failure_is_a_failure_in_the_score_and_never_a_pass"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a new failure is lost beside a known one",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    if any(r['must'] for r in new) or (new and below):\n",
+     "new": "    if len(new) > 1:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_only_exactly_the_recorded_failure_is_excused",
+    "test_the_excuse_ends_when_the_fix_is_in_the_product",
+    "test_a_new_failure_is_not_lost_beside_a_known_one"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "an edited brief is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    need(hashlib.sha256(raw).hexdigest() == case['brief_sha256'], 'the brief is not the text this case was written for')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_case_that_breaks_the_format_is_refused[edited-brief]"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a check that nothing proves is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    need(flipped == set(ids), f'no counter-brief proves that these can fail: {sorted(set(ids) - flipped)}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_case_that_breaks_the_format_is_refused[unproved-check]"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a check already failing hides a counter-brief that proves nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "            state = 'dead' if not wrong(checks[cid], changed) else ('already failing' if wrong(checks[cid], facts) else 'caught')\n",
+     "new": "            state = 'already failing' if wrong(checks[cid], facts) else ('caught' if wrong(checks[cid], changed) else 'dead')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_check_that_no_counter_brief_moves_is_dead"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the rollout flag is not pinned",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    os.environ.update(PLANNING_FLAGS)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_the_layer_runs_every_brief_through_the_products_compile"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a brief that cannot be planned leaves no error",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "            row = {'id': case['id'], 'label': PLANNING_LABEL, 'outcome': 'error', 'score': 0.0,",
+     "new": "            row = {'id': case['id'], 'label': PLANNING_LABEL, 'outcome': 'pass', 'score': 0.0,"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_cannot_be_planned_is_a_row"
+   ]
+  }
+ ]
+}
