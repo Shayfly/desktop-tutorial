@@ -199,7 +199,8 @@ OUTSIDE_PLAN = frozenset({'general'})
 # Release-policy check that decides each verification stage (platform-owned).
 STAGE_CHECK = {'preview': 'preview_starts', 'behavior': 'behavioural_acceptance', 'browser': 'browser_flow',
                'visual': 'visual_layout_desktop_mobile', 'security': 'static_security_scan',
-               'review': 'qa_review_blocking_findings'}
+               'review': 'qa_review_blocking_findings',
+               'rtl': 'rtl_verification'}            # a member of the team of a right-to-left product (planning/team.py)
 
 
 class PlanViolation(RuntimeError):
@@ -295,6 +296,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.preflight_calls = 0
         self.writer_looks = 0
         self.engine_started = False              # materials (pictures and their check) are prepared before it
+        self.layers = None                       # planning.parallel.PlanLayers: independent checks of one layer run together
         self.rounds: list[dict] = []
         self.returns: list[dict] = []
         self.outside_plan: dict[str, str] = {}
@@ -346,6 +348,15 @@ class PlanBoundRecorder(BuildAgentRecorder):
             engine.max_repair_rounds = min(int(engine.max_repair_rounds), self.max_repair_rounds)
             self.max_repair_rounds = engine.max_repair_rounds
         recorder = getattr(gateway, 'recorder', None)
+        before = getattr(gateway, 'before_call', None)
+        if callable(before) and not hasattr(before, 'one_at_a_time'):
+            # checks of one layer run together and the build has one budget: the turn is taken before the call is authorized
+            def in_turn(task):
+                if self.layers is not None:
+                    self.layers.turn.take()
+                before(task)
+            in_turn.one_at_a_time = True
+            gateway.before_call = in_turn
 
         def spent_by_task():
             out: dict[str, Decimal] = {}
@@ -479,8 +490,20 @@ class PlanBoundRecorder(BuildAgentRecorder):
         installed: a gate added later would sit outside, and a version it refuses would be recorded as passed."""
         core = getattr(engine, 'core', engine)
         if self.enforce and getattr(core, 'executor', None) is not None and not isinstance(core.executor, PlanAdmittedExecutor):
+            self._run_layers(core.executor)
             core.executor = PlanAdmittedExecutor(core.executor, self)
             self.guarded = True
+
+    def _run_layers(self, chain) -> None:
+        """The post-build checks of this chain follow the plan's layers. A chain without the group (a game's, a test's) runs as
+        it is."""
+        from ..behavior_acceptance import find_in_chain
+        from ..planning.graph import ExecutionGraph
+        from ..planning.parallel import PlanLayers
+        from ..verification_group import VerificationGroup
+        group = find_in_chain(chain, VerificationGroup)
+        if group is not None:
+            self.layers = group.stage_runner = PlanLayers(ExecutionGraph.from_dict(self.plan), group._threshold)
 
     def _charge(self) -> None:
         """Charge new spend (metered, or the authorized worst case while unknown) to its plan task."""
@@ -642,12 +665,21 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
                             'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
                             'passed': passed, 'failed_checks': sorted(set(failures))[:20],
-                            'layers': sorted({layer_of(a) for a in failures}),
+                            'layers': sorted({layer_of(a) for a in failures}), **self._how_checks_ran(),
                             **({'checked_again': True} if self.check_again else {})})
         self.check_again = False
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
         self._verdict(passed, (getattr(found[0], 'message', '') if found else '') or
                       ('all checks passed' if passed else 'the chain failed and named no failure'))
+
+    def _how_checks_ran(self) -> dict:
+        """Which checks of this run ran together, with their times. {} when none ran (the threshold failed)."""
+        from ..planning.parallel import at_once
+        ran = self.layers.last if self.layers is not None else None
+        if not ran:
+            return {}
+        self.layers.last = None
+        return {'post_build': {**ran, 'most_at_once': at_once(ran['checks'])}}
 
     def on_run_ended(self, exc: Exception) -> None:
         """A verification run that ended without an answer (the sandbox failed, the build was stopped): written down on T05,
@@ -657,7 +689,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         from ..secret_redaction import redact
         self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
                             'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
-                            'passed': None, 'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300],
+                            'passed': None, 'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300], **self._how_checks_ran(),
                             **({'checked_again': True} if self.check_again else {})})
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
 
@@ -1106,6 +1138,12 @@ class PlanBoundRecorder(BuildAgentRecorder):
             res = checks.get(check)
             if res in ('PASS', 'FAIL'):
                 self._close(stage, res == 'PASS', {'release_check': check, 'status': res, **self._decided(stage, res == 'PASS')})
+        for stage in ('app_states', 'data'):          # members of the team (planning/team.py): their check's own result
+            if stage in self.by_stage:
+                from ..planning.team import checked
+                ok, said = checked(stage, ev)
+                if ok is not None:
+                    self._close(stage, ok, {'said': said[:300], **self._decided(stage, ok, said)})
         settlement = ev.get('economics_settlement') or {}
         if settlement:
             basis = (settlement.get('cost_basis') or {}).get('llm') or ''
@@ -1130,7 +1168,10 @@ class PlanBoundRecorder(BuildAgentRecorder):
         for stage, tid in self.by_stage.items():
             st = self._last_state(tid)
             if st in ('PENDING', 'READY'):
-                self._move(tid, 'CANCELLED', {'note': 'not needed' if stage == 'repair' else f'not reached (build {status})'})
+                note = 'not needed' if stage == 'repair' else f'not reached (build {status})'
+                if ready and stage in ('rtl', 'app_states', 'data'):      # a member of the team: nothing waits for its check
+                    note = 'its check did not judge this version'
+                self._move(tid, 'CANCELLED', {'note': note})
             elif st == 'BLOCKED':
                 self._move(tid, 'CANCELLED', {'note': f'blocked; build {status}'})
             elif st in ('RUNNING', 'REPAIRING', 'VERIFYING'):

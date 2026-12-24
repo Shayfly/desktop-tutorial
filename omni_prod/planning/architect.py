@@ -17,6 +17,7 @@ non-executable and a feasibility verdict that blocks approval.
 """
 from __future__ import annotations
 
+import logging
 import re
 from decimal import Decimal
 
@@ -25,9 +26,23 @@ from ..intake.families import EXECUTABLE
 from . import feasibility as F
 from .graph import ExecutionGraph, PlanTask
 from .router import AgentSkillRouter
+from .team import members
 
 SCHEMA = 'architecture-plan/1'
 D = Decimal
+WEB_FAMILIES = ('web_app', 'website')      # a game has its own builder: the plan does not drive it
+_log = logging.getLogger(__name__)
+
+
+def _drives(account_id) -> bool:
+    """Whether a plan made now will drive its build. A value of the flag nobody knows is an error the worker says by name before
+    anything is paid for; here the customer is in a conversation, so the plan is main's and the log says why."""
+    from ..feature_flags import plan_driven
+    try:
+        return plan_driven(account_id)
+    except ValueError as exc:
+        _log.error('the plan is made without a team: %s', exc)
+        return False
 
 
 def _t(task_id, task_type, agent, skills, deps, stage, *, outputs, accept, verify, model_task=None, est='0', cap='0',
@@ -68,8 +83,28 @@ def _permissions(t) -> list[str]:
     return out
 
 
-def web_graph(contract, *, budget_usd: D) -> ExecutionGraph:
-    """The executable web plan: every task maps to a real stage of the existing engine."""
+def _member_tasks(contract) -> list[PlanTask]:
+    """The tasks of the agents this product needs beyond the build itself (planning/team.py). Each is the result of a check the
+    platform already runs; it costs nothing and nothing waits for it."""
+    of = {
+        'rtl': ('T16', 'right_to_left', ('rtl_layout', 'hebrew_localization'), ('T07',), 'right-to-left findings per page',
+                'no page breaks the right-to-left rules', 'measured in Chromium (platform:rtl_verify)'),
+        'app_states': ('T17', 'screen_states', ('empty_state_design', 'error_state_design'), ('T07',), 'findings per data screen',
+                       'every data screen has loading, empty and error states', 'static check of the version that ran (APP_STATES)'),
+        'data': ('T18', 'data_kept', ('data_integrity_validation',), ('T08',), 'result of the steps that write and read records',
+                 'the steps that create and read records passed', 'read from the behavioural acceptance result'),
+    }
+    out = []
+    for m in members(contract):
+        task_id, task_type, skills, deps, output, accept, verify = of[m['stage']]
+        out.append(_t(task_id, task_type, m['agent'], skills, deps, m['stage'], outputs=(output,), accept=(accept,),
+                      verify=verify, complexity='low', failure='continue_advisory'))
+    return out
+
+
+def web_graph(contract, *, budget_usd: D, team: bool = False) -> ExecutionGraph:
+    """The executable web plan: every task maps to a real stage of the existing engine. `team`: with the agents this product
+    needs (a plan that will drive its build); without it, the same fifteen tasks for every product."""
     complex_ = contract.complexity == 'complex'
     tasks = [
         _t('T01', 'requirements', 'requirements_agent', ('requirement_extraction', 'acceptance_criteria_generation'), (),
@@ -124,7 +159,7 @@ def web_graph(contract, *, budget_usd: D) -> ExecutionGraph:
            outputs=('settlement at metered usage',), accept=('ledger sum == settlement; unknown cost reported as exposure',),
            verify='attempt ledger reconciliation', failure='continue_advisory', complexity='low'),
     ]
-    return ExecutionGraph(tuple(tasks), budget_usd)
+    return ExecutionGraph(tuple(tasks + (_member_tasks(contract) if team else [])), budget_usd)
 
 
 def _gap_graph(contract, budget_usd: D) -> ExecutionGraph:
@@ -164,7 +199,9 @@ class ChiefArchitect:
         fam = contract.product_family
         from ..output_profile import executable_for      # lazy: output_profile imports planning.feasibility
         buildable = executable_for(account_id)        # the same rollout answer A0 uses, per account
-        graph = web_graph(contract, budget_usd=budget_usd) if fam in buildable else _gap_graph(contract, budget_usd)
+        driven = _drives(account_id) and fam in buildable and fam in WEB_FAMILIES
+        graph = (web_graph(contract, budget_usd=budget_usd, team=driven) if fam in buildable
+                 else _gap_graph(contract, budget_usd))
         from . import registry_view as R
         problems = graph.problems(agents=R.allowed_skills() if R.snapshot()['loaded'] else None,
                                   skills=R.skill_keys() if R.snapshot()['loaded'] else None)
@@ -232,4 +269,10 @@ class ChiefArchitect:
                                'not_yet': 'tasks run in the engine order (no parallel dispatch); a crashed build '
                                           'restarts under a new run (no resume from a task checkpoint)'},
         }
+        if driven:
+            chosen = members(contract)
+            plan['team'] = {'product_family': fam, 'complexity': contract.complexity,
+                            'agents': plan['agent_requirements'], 'members': chosen}
+            plan['execution_mode']['not_yet'] = ('independent post-build checks run together only where the sandbox says it can; '
+                                                 'the other tasks run in the engine order')
         return plan
