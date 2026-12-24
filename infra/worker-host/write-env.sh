@@ -182,6 +182,9 @@ grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
 # WORKER_ENV or a secret wins; OMNI_GAME_VIDEO=off in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_VIDEO=.' .env || echo "OMNI_GAME_VIDEO=owner" >> .env
 grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=google_video" >> .env
+# The owner 2026-12-24: the game's clips are asked in 360p (about a third of the 720p price, an estimate; a clip is carried at 384 px at most). A value from
+# WORKER_ENV or a secret wins; OMNI_GAME_VIDEO_RESOLUTION=720p in WORKER_ENV_OVERRIDES and a redeploy goes back.
+grep -q '^OMNI_GAME_VIDEO_RESOLUTION=.' .env || echo "OMNI_GAME_VIDEO_RESOLUTION=360p" >> .env
 # The owner 2026-12-24 (the game's motions were jumpy on his iPhone; each action as its own short video): the clips Google already made are also carried as MP4 and played
 # (OMNI_GAME_CLIPS=owner: HIS account only; the code default is off and an unknown value raises). No new request and no new cost. A value from WORKER_ENV or a secret wins;
 # OMNI_GAME_CLIPS=off in WORKER_ENV_OVERRIDES and a redeploy turns it off.
