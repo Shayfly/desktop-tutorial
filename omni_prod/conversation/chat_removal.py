@@ -106,12 +106,25 @@ def _names_scheduled_work_that_is_not_there(text: str, present) -> bool:
     return bool(m and 'scheduled_http' not in present and re.fullmatch(r'ה?(?:' + WORDS['scheduled_http'] + r')', m.group('what'), re.I))
 
 
+# The owner, 2026-12-24: "אם בצ'אט אני אומר לו לשחרר, אז הוא משחרר את הבעיה הזאת והוא בונה בלי זה". A release names nothing: it means
+# whatever blocks now. Read only while something blocks (read() below); with nothing blocked these words go on as they always did.
+_STUCK = r'(?:מה\s+ש(?:תוקע|חוסם|תקוע|מפריע|עוצר|מעכב)(?:\s+(?:אותנו|אותי|את\s+הבנייה))?|ה?חסימה|ה?בעיה(?:\s+הזאת)?|ה?תקיעה)'
+RELEASE = re.compile(
+    _YES + r'(?:'
+    r'(?:ת?שחרר(?:ו|י)?|ת?בטל(?:ו|י)?|תעיף|תזרוק|דלג(?:ו)?|תדלג(?:ו)?)(?:\s+על)?(?:\s+את)?(?:\s+(?:' + _OBJECT + r'|' + _STUCK + r'))?'
+    r'|(?:' + _BUILD + r'\s+)?(?:בלי|ללא)\s+(?:את\s+)?' + _STUCK +
+    r'|(?:release|unblock|drop|skip|cancel|remove)(?:\s+(?:it|this|that|the\s+block(?:er)?|what(?:ever)?\s+(?:is\s+)?(?:blocks|blocking|stuck)(?:\s+(?:it|us))?))?'
+    r'|(?:build|go(?:\s+on)?|continue)\s+without\s+(?:what(?:ever)?\s+(?:is\s+)?(?:blocks|blocking|stuck)|the\s+block(?:er)?)'
+    r'|(?:حرّ?ر(?:ه|ها|وا)?|أ?لغ[ِي]?(?:ه|ها)?|تخطّ?[َى]?(?:ه|ها)?|ابن[ِي]?\s+(?:بدونه|بدونها|من\s+دونه)|بدونه|بدونها|لا\s+حاجة)(?:\s+ما\s+(?:يعيق|يمنع|يعطّ?ل)(?:\s+البناء)?)?'
+    r')' + _AND_UPDATE + r'[,.!\s]*', re.I)
+
+
 def candidate(message: str) -> bool:
     """A cheap look at the words alone, before any plan is computed (review of #878, S8): can this message be a removal or a way back?"""
     text = (message or '').strip()
     if not text or len(text) > MAX_CHARS or '?' in text or '؟' in text:
         return False
-    return bool(_BACK.fullmatch(text) or re.match(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE, text, re.I))
+    return bool(_BACK.fullmatch(text) or RELEASE.fullmatch(text) or re.match(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE, text, re.I))
 
 
 def _together(registry, present, keys) -> list[str]:
@@ -200,7 +213,8 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
         return Reading('remove', named, left, still)
     strong = STRONG.fullmatch(text)
     strong = bool(strong and (strong.group('b') or strong.group('o'))) or bool(NOT_ASKED.fullmatch(text))
-    if strong or WHOLE.fullmatch(text):
+    release = bool(blocked) and bool(RELEASE.fullmatch(text))
+    if strong or release or WHOLE.fullmatch(text):
         if not blocked:
             return Reading('nothing') if strong else None     # "skip", "remove": with nothing blocked it is not for this to answer
         roots = can_go(blocked, present)
