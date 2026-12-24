@@ -253,7 +253,7 @@ Skills in the §9 catalog (137): VERIFIED 5, STALE 31, TESTED 17, IMPLEMENTED 7,
 
 ## Runtime prompt skills (web)
 
-CONNECTED needs stored builds that show the skill ran and changed the result: its checks completed in 3 builds or more and at least one finding was cleared. This document is generated without a record of builds, so no skill here is CONNECTED.
+CONNECTED needs stored builds that show the skill ran and changed the result: its checks completed in 3 builds or more and at least one finding was cleared (docs/design/agents-skills-single-source.md, section 4.2). With fewer builds the row stays IMPLEMENTED, or STALE where an older run id exists, whatever those builds cleared. This document is generated without a record of builds, so no skill here is CONNECTED: not proven, not broken.
 
 | Skill | Kind | Status | Wiring | Verification | Evidence | Remaining gap |
 |---|---|---|---|---|---|---|

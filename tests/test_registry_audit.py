@@ -162,7 +162,8 @@ class RuntimeSkillStatus(unittest.TestCase):
         self.assertTrue(cleared and never_ran)
         self.assertEqual(got, cleared)
         self.assertFalse(got & never_ran)
-        self.assertNotIn(ra.CONNECTED, self.status(self.stored_builds(2)).values())
+        for few in (1, 2):                      # below the threshold the status is what it is with no build at all
+            self.assertEqual(self.status(self.stored_builds(few)), self.status())
 
     def test_fresh_live_evidence_alone_is_not_verified(self):
         path = 'omni_prod/skills_runtime.py'
