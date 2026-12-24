@@ -188,7 +188,7 @@ class TheThreeDesignLanguages(unittest.TestCase):
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:  # pragma: no cover
-            raise unittest.SkipTest('playwright is required to open the page')
+            raise unittest.SkipTest('playwright is required to measure the three pages')
         from tests import design_language_briefs as B
         from tests.test_design_language import build as language_build
         pages = {name: language_build(name, flag=flag)[2][R.PAGE] for name in B.REQUESTS}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "9720edf8aa5276601e98d958a98c7a0c36a6214a80024a85def6bca0d75c4977",
+ "reason": "the brief check accepts the language key when it was asked for or restored from the spec",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}
