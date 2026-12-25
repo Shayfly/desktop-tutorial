@@ -815,8 +815,8 @@
    "mutations": [
     {
      "file": ".github/workflows/neon-preview-branches.yml",
-     "old": "      - name: prune (dispatch) / report and alert (daily)\n        if: ${{ !cancelled() && (",
-     "new": "      - name: prune (dispatch) / report and alert (daily)\n        if: ${{ ("
+     "old": "      - name: prune (dispatch and daily) and alert\n        if: ${{ !cancelled() && (",
+     "new": "      - name: prune (dispatch and daily) and alert\n        if: ${{ ("
     }
    ],
    "targets": [
@@ -866,8 +866,8 @@
    "mutations": [
     {
      "file": ".github/workflows/neon-preview-branches.yml",
-     "old": "      - name: prune (dispatch) / report and alert (daily)\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'",
-     "new": "      - name: prune (dispatch) / report and alert (daily)\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'pull_request_target'"
+     "old": "      - name: prune (dispatch and daily) and alert\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'",
+     "new": "      - name: prune (dispatch and daily) and alert\n        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'pull_request_target'"
     }
    ],
    "targets": [
