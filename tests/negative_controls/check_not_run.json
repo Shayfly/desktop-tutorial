@@ -78,40 +78,6 @@
    ]
   },
   {
-   "id": "NR5",
-   "what": "a check that never ran stands before a real failure",
-   "mutations": [
-    {
-     "file": "omni_prod/verification_group.py",
-     "old": "key=lambda t: (never_ran(t[2]), *_rank_key(t))",
-     "new": "key=_rank_key"
-    }
-   ],
-   "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_real_failure_goes_to_repair_first_and_whatever_was_busy_beside_it"
-   ],
-   "expect_failed": [
-    "test_a_real_failure_goes_to_repair_first_and_whatever_was_busy_beside_it"
-   ]
-  },
-  {
-   "id": "NR6",
-   "what": "a real failure beside a busy check is not repaired",
-   "mutations": [
-    {
-     "file": "omni_prod/verification_group.py",
-     "old": "    first = next(iter(getattr(report, 'failures', None) or ()), None)",
-     "new": "    first = next((f for f in report.failures if 'ALSO' not in f.acceptance_id and NEVER_RAN in f.message or 'ALSO' in f.acceptance_id), None)\n    if first is not None and 'ALSO' in first.acceptance_id:\n        return NEVER_RAN[:20] in first.message"
-    }
-   ],
-   "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_real_failure_goes_to_repair_first_and_whatever_was_busy_beside_it"
-   ],
-   "expect_failed": [
-    "test_a_real_failure_goes_to_repair_first_and_whatever_was_busy_beside_it"
-   ]
-  },
-  {
    "id": "NR7",
    "what": "the repaired version is thrown away because a check did not run",
    "mutations": [
@@ -126,91 +92,6 @@
    ],
    "expect_failed": [
     "test_after_the_real_failure_is_repaired_the_repaired_version_is_the_one_that_is_kept"
-   ]
-  },
-  {
-   "id": "NR8",
-   "what": "words of the product count as a busy runner",
-   "mutations": [
-    {
-     "file": "omni_prod/verification_group.py",
-     "old": "mine is None or mine.gave_up == before or not _only_busy(r)",
-     "new": "mine is None or not _only_busy(r)"
-    }
-   ],
-   "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_words_of_the_product_are_never_read_as_a_busy_runner"
-   ],
-   "expect_failed": [
-    "test_words_of_the_product_are_never_read_as_a_busy_runner"
-   ]
-  },
-  {
-   "id": "NR9",
-   "what": "the checks after one that ran again may pass the end of the build",
-   "mutations": [
-    {
-     "file": "omni_prod/verification_group.py",
-     "old": "                mine.until = self._round_ends\n",
-     "new": "                mine.until = float('inf') if not again else self._round_ends\n"
-    }
-   ],
-   "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_running_again_never_keeps_a_build_longer_than_it_would_have_taken_or_than_its_own_end"
-   ],
-   "expect_failed": [
-    "test_running_again_never_keeps_a_build_longer_than_it_would_have_taken_or_than_its_own_end"
-   ]
-  },
-  {
-   "id": "NR10",
-   "what": "it runs again whatever time is left",
-   "mutations": [
-    {
-     "file": "omni_prod/verification_group.py",
-     "old": "left < client.config.timeout_seconds + ROOM_AFTER_SECONDS",
-     "new": "left < 0"
-    }
-   ],
-   "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_without_the_time_for_a_whole_call_it_does_not_run_again"
-   ],
-   "expect_failed": [
-    "test_without_the_time_for_a_whole_call_it_does_not_run_again"
-   ]
-  },
-  {
-   "id": "NR11",
-   "what": "a stop is not heard",
-   "mutations": [
-    {
-     "file": "omni_prod/build_control.py",
-     "old": "        self.checkpoint()\n        window",
-     "new": "        window"
-    }
-   ],
-   "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_stop_is_heard_before_a_check_runs_again"
-   ],
-   "expect_failed": [
-    "test_a_stop_is_heard_before_a_check_runs_again"
-   ]
-  },
-  {
-   "id": "NR12",
-   "what": "waiting uses up the window without progress",
-   "mutations": [
-    {
-     "file": "omni_prod/build_control.py",
-     "old": "return min(self.time_left(), float('inf') if window is None else window - self.since_progress())",
-     "new": "return self.time_left()"
-    }
-   ],
-   "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_owners_window_without_progress_is_not_used_up_by_waiting"
-   ],
-   "expect_failed": [
-    "test_the_owners_window_without_progress_is_not_used_up_by_waiting"
    ]
   },
   {
@@ -245,6 +126,210 @@
    ],
    "expect_failed": [
     "test_unless_the_owner_switched_it_on_such_a_build_goes_to_repair_as_it_always_did"
+   ]
+  },
+  {
+   "id": "NR5",
+   "what": "a check that never ran stands before a real failure",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "key=lambda t: (never_ran(t[2]), *_rank_key(t))",
+     "new": "key=_rank_key"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_real_failure_goes_to_repair_first_and_whatever_was_busy_beside_it"
+   ],
+   "expect_failed": [
+    "test_a_real_failure_goes_to_repair_first_and_whatever_was_busy_beside_it"
+   ]
+  },
+  {
+   "id": "NR6",
+   "what": "a failure from outside the group is hidden by a busy check",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "NEVER_RAN}\" for f in failures)",
+     "new": "NEVER_RAN}\" for f in failures[:1])"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_failure_that_a_gate_outside_the_group_adds_is_repaired"
+   ],
+   "expect_failed": [
+    "test_a_failure_that_a_gate_outside_the_group_adds_is_repaired"
+   ]
+  },
+  {
+   "id": "NR8",
+   "what": "words of the product count as a busy runner",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "mine.gave_up == before or not _only_busy(r)",
+     "new": "not _only_busy(r)"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_words_of_the_product_are_never_read_as_a_busy_runner"
+   ],
+   "expect_failed": [
+    "test_words_of_the_product_are_never_read_as_a_busy_runner"
+   ]
+  },
+  {
+   "id": "NR9",
+   "what": "the checks after one that ran again may pass the end of the build",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "mine.gave_up, None, self._round_ends",
+     "new": "mine.gave_up, None, self._round_ends if again else float('inf')"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_running_again_never_keeps_a_build_longer_than_it_would_have_taken_or_than_its_own_end"
+   ],
+   "expect_failed": [
+    "test_running_again_never_keeps_a_build_longer_than_it_would_have_taken_or_than_its_own_end"
+   ]
+  },
+  {
+   "id": "NR10",
+   "what": "it runs again whatever time is left",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "left < room",
+     "new": "left < 0"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_without_the_time_for_a_whole_call_it_does_not_run_again"
+   ],
+   "expect_failed": [
+    "test_without_the_time_for_a_whole_call_it_does_not_run_again"
+   ]
+  },
+  {
+   "id": "NR11",
+   "what": "a stop is not heard",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        self._stopped_by_its_owner()\n        self.progress()\n",
+     "new": "        self.progress()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_stop_is_heard_before_a_check_runs_again"
+   ],
+   "expect_failed": [
+    "test_a_stop_is_heard_before_a_check_runs_again"
+   ]
+  },
+  {
+   "id": "NR12",
+   "what": "the time ends a round in its middle",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        self._stopped_by_its_owner()\n        self.progress()\n",
+     "new": "        self.checkpoint()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_running_again_in_the_owners_long_round_ends_nothing_and_cuts_no_other_check"
+   ],
+   "expect_failed": [
+    "test_running_again_in_the_owners_long_round_ends_nothing_and_cuts_no_other_check"
+   ]
+  },
+  {
+   "id": "NR15",
+   "what": "one viewport that was busy hides the reason of the other",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "BUSY_WORDS in part for f in report.failures for part in (f.message or '').split('; ')",
+     "new": "BUSY_WORDS in f.message for f in report.failures"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_viewport_that_failed_by_itself_beside_a_busy_one_keeps_its_own_reason"
+   ],
+   "expect_failed": [
+    "test_a_viewport_that_failed_by_itself_beside_a_busy_one_keeps_its_own_reason"
+   ]
+  },
+  {
+   "id": "NR16",
+   "what": "a place that came late is a broken connection",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "_timed_out(exc.__cause__):",
+     "new": "False:"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_place_that_came_too_late_for_the_run_is_a_busy_runner_not_a_broken_connection"
+   ],
+   "expect_failed": [
+    "test_a_place_that_came_too_late_for_the_run_is_a_busy_runner_not_a_broken_connection"
+   ]
+  },
+  {
+   "id": "NR17",
+   "what": "the limit of a round stays on the thread",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "                mine.until = float('inf')\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_limit_of_one_round_is_gone_after_it"
+   ],
+   "expect_failed": [
+    "test_the_limit_of_one_round_is_gone_after_it"
+   ]
+  },
+  {
+   "id": "NR18",
+   "what": "the limit of a round is kept for the next",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "        self.group_failures, self._round_ends = (), float('inf')\n",
+     "new": "        self.group_failures, self._round_ends = (), getattr(self, '_round_ends', float('inf')) if '_round_ends' in self.__dict__ else float('inf')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_limit_of_one_round_is_gone_after_it"
+   ],
+   "expect_failed": [
+    "test_the_limit_of_one_round_is_gone_after_it"
+   ]
+  },
+  {
+   "id": "NR19",
+   "what": "no room is left for the end of the build",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "ROOM_AFTER_SECONDS = 90 ",
+     "new": "ROOM_AFTER_SECONDS = 0 "
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_end_of_the_build_keeps_its_ninety_seconds"
+   ],
+   "expect_failed": [
+    "test_the_end_of_the_build_keeps_its_ninety_seconds"
    ]
   }
  ]

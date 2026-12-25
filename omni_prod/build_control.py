@@ -156,11 +156,12 @@ class BuildControl:
         return self._clock() - self._started
 
     def seconds_to_run_again(self) -> float:
-        """Before a check that found the sandbox runner busy runs again: a stop is heard, then the seconds to the build's own end
-        (the owner's build also ends after a time with no progress, and waiting for a runner is not progress)."""
-        self.checkpoint()
-        window = self.progress_window_seconds
-        return min(self.time_left(), float('inf') if window is None else window - self.since_progress())
+        """Around a check that runs again because the sandbox runner was busy: the owner's stop is heard, and the seconds to the build's own
+        end. It counts as progress (at most two a check, all inside the build's stop time): the window without progress is for a build
+        that hangs, and the round goes on after this. The time itself ends nothing here, a round is never cut in its middle."""
+        self._stopped_by_its_owner()
+        self.progress()
+        return self.time_left()
 
     def out_of_repair_time(self) -> bool:
         """True once no new repair round may start (the engine asks before each round)."""

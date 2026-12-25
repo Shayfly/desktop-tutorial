@@ -13,6 +13,7 @@ from omni_prod import build_control, investor_app
 from omni_prod import remote_sandbox as R
 from omni_prod import verification_group as G
 from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport, ResumePoint
+from omni_prod.preview_smoke import PreviewReadyExecutor
 from omni_prod.repository_patch import FilePatch
 from omni_prod.verification_verdict import unverified
 from tests.test_verification_group import (BEHAVIOUR_PASS, BROWSER_DEAD_FORM, BROWSER_OK, MANIFEST, SPEC, VISUAL_OK,
@@ -164,7 +165,7 @@ class ACheckThatDidNotRun(unittest.TestCase):
 
     def test_words_of_the_product_are_never_read_as_a_busy_runner(self):
         said = json.loads(BROWSER_DEAD_FORM.split(' ', 1)[1])
-        said['findings'][0]['message'] = f'{R.BUSY_WORDS}; {G.NEVER_RAN}'
+        said['findings'][0]['message'] = R.BUSY_WORDS
         runner = Runner(answers={'browser-probe': 'OMNI_BROWSER_PROBE ' + json.dumps(said)})
         self.build(runner, rounds=1)
         self.assertIn(R.BUSY_WORDS, self.repairer.messages[0]['BROWSER'])
@@ -186,7 +187,7 @@ class ACheckThatDidNotRun(unittest.TestCase):
                         with mock.patch.object(G, 'RUNS_AGAIN', again):
                             try:
                                 self.build(runner, used=used, rounds=0)
-                            except (R.RemoteSandboxError, build_control.BuildDeadline):
+                            except R.SandboxBusy:
                                 pass
                         ends.append(max(runner.ends))
                     with self.subTest(busy=busy, takes=takes, used=used):
@@ -211,11 +212,77 @@ class ACheckThatDidNotRun(unittest.TestCase):
             self.build(runner)
         self.assertEqual(runner.asked.count('preview-smoke'), ONE_CALL)
 
-    def test_the_owners_window_without_progress_is_not_used_up_by_waiting(self):
-        runner = Runner(busy={'preview-smoke': FOREVER})
-        result = self.build(runner, control=lambda jobs: build_control.BuildControl(
-            jobs, 'b1', repair_until_seconds=4500, stop_at_seconds=5400, progress_window_seconds=600, clock=lambda: runner.now))
-        self.assertEqual((result.stop_reason, runner.asked.count('preview-smoke')), ('check_not_run', 2 * ONE_CALL))
+    def owners(self, runner):
+        return lambda jobs: build_control.BuildControl(jobs, 'b1', repair_until_seconds=4500, stop_at_seconds=5400, progress_window_seconds=900,
+                                                       clock=lambda: runner.now)
+
+    def test_running_again_in_the_owners_long_round_ends_nothing_and_cuts_no_other_check(self):
+        for busy in ({'visual-mobile': FOREVER}, {'preview-smoke': ONE_CALL}, {'preview-smoke': 2 * ONE_CALL}):
+            for dead_form in (True, False):
+                runner = Runner(busy=dict(busy), takes=180, answers={'browser-probe': [BROWSER_DEAD_FORM, BROWSER_OK] if dead_form else BROWSER_OK})
+                with self.subTest(busy=busy, dead_form=dead_form):
+                    result = self.build(runner, control=self.owners(runner))
+                    self.assertEqual([r[0] for r in self.repairer.received], ['BROWSER'] if dead_form else [])
+                    self.assertEqual(result.stop_reason, 'check_not_run' if FOREVER in busy.values() else 'passed')
+
+    def test_a_place_that_came_too_late_for_the_run_is_a_busy_runner_not_a_broken_connection(self):
+        runner = Runner(busy={'browser-probe': ONE_CALL - 1}, takes=90)
+        self.assertEqual((self.build(runner).status, self.repairer.received), ('ready', []))
+
+    def test_a_check_with_its_own_client_is_run_again_too(self):
+        real = PreviewReadyExecutor.check
+
+        def with_its_own(this, *, repository, spec, report):               # as a game's probe: another client of the same runner
+            other = R.RemoteSandboxRepositoryExecutor(R.RemoteSandboxConfig('http://sandbox.invalid', 'x' * 40))
+            with mock.patch.object(this, '_inner', other):
+                return real(this, repository=repository, spec=spec, report=report)
+        runner = Runner(busy={'preview-smoke': ONE_CALL})
+        with mock.patch.object(PreviewReadyExecutor, 'check', with_its_own):
+            self.assertEqual((self.build(runner).status, self.repairer.received), ('ready', []))
+
+    def test_a_failure_that_a_gate_outside_the_group_adds_is_repaired(self):
+        class Gate:
+            def __init__(self, inner):
+                self._inner = inner
+
+            def execute(self, **kw):
+                r = self._inner.execute(**kw)
+                return ExecutionReport(False, (*r.failures, AcceptanceFailure('asset-marker', 'a marker was left in the page')), r.build_log)
+        real = investor_app._verification_executor
+        with mock.patch.object(investor_app, '_verification_executor', lambda gateway: Gate(real(gateway))):
+            result = self.build(Runner(busy={'preview-smoke': FOREVER}), rounds=1)
+        self.assertEqual(self.repairer.received, [['PREVIEW_UNVERIFIED', 'asset-marker']])
+        self.assertNotEqual(result.stop_reason, 'check_not_run')
+
+    def test_a_viewport_that_failed_by_itself_beside_a_busy_one_keeps_its_own_reason(self):
+        runner = Runner(busy={'visual-mobile': FOREVER}, answers={'visual-desktop': 'nothing'})
+        self.build(runner, rounds=1)
+        self.assertEqual(self.repairer.received, [['VISUAL_UNVERIFIED']])
+        self.assertIn('desktop: no visual report', self.repairer.messages[0]['VISUAL_UNVERIFIED'])
+
+    def test_the_end_of_the_build_keeps_its_ninety_seconds(self):
+        for used in range(0, 700, 20):
+            runner = Runner(busy={n: FOREVER for n in CHECKS})
+            again = Runner(busy={n: FOREVER for n in CHECKS})
+            self.build(runner, used=used, rounds=0)
+            with mock.patch.object(G, 'RUNS_AGAIN', 0):
+                self.build(again, used=used, rounds=0)
+            self.assertLessEqual(max(runner.ends), max(STOP - 90, max(again.ends)))
+
+    def test_the_limit_of_one_round_is_gone_after_it(self):
+        runner = Runner(busy={'preview-smoke': ONE_CALL}, answers={'browser-probe': [BROWSER_DEAD_FORM, BROWSER_OK]})
+        ends, real = [], G.VerificationGroup.execute
+
+        def execute(this, **kw):
+            ends.append(R.this_check().until)
+            r = real(this, **kw)
+            ends.append((R.this_check().until, this._round_ends))
+            return r
+        with mock.patch.object(G.VerificationGroup, 'execute', execute):
+            self.assertEqual(self.build(runner).status, 'ready')
+        inf = float('inf')
+        self.assertEqual((ends[0], ends[1][0], ends[2], ends[3]), (inf, inf, inf, (inf, inf)))
+        self.assertLess(ends[1][1], STOP)
 
     def test_without_a_build_that_knows_its_time_nothing_runs_again(self):
         runner = Runner(busy={'preview-smoke': FOREVER})

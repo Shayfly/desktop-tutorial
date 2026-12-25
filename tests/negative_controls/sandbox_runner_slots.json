@@ -218,8 +218,8 @@
    "mutations": [
     {
      "file": "omni_prod/remote_sandbox.py",
-     "old": "raise SandboxBusy(BUSY_WORDS) from exc",
-     "new": "raise SandboxBusy(f'{BUSY_WORDS} {time.monotonic()}') from exc"
+     "old": "                    raise SandboxBusy(BUSY_WORDS) from exc\n                time.sleep",
+     "new": "                    raise SandboxBusy(f'{BUSY_WORDS} {time.monotonic()}') from exc\n                time.sleep"
     }
    ],
    "targets": [

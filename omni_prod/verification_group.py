@@ -96,21 +96,23 @@ def _run_stage(stage, *, repository, spec, base, others_failed):
 
 def _only_busy(report) -> bool:
     from .remote_sandbox import BUSY_WORDS
-    return not report.passed and bool(report.failures) and all(BUSY_WORDS in (f.message or '') for f in report.failures)
+    return not report.passed and bool(report.failures) and all(
+        BUSY_WORDS in part for f in report.failures for part in (f.message or '').split('; '))      # each viewport of the visual check is a part
 
 
 RUNS_AGAIN = 2              # a check that found the sandbox runner busy to the end of its call runs this many times more
 ROOM_AFTER_SECONDS = 90     # what is left for the end of the build after the last of them (visual_qa.MOTION_MARGIN_S)
-NEVER_RAN = 'the sandbox runner was busy each time; the check never ran, so the product was not judged by it'
+NEVER_RAN = 'the sandbox runner had no place for it in the time this build had; the check never ran to its end, so it did not judge the product'
 
 
 def never_ran(report) -> bool:
-    """No check of this round refused the product: every one that did not pass found the runner busy and never ran. The group puts
-    such a check after every real failure, so the first failure speaks for the round. The whole sentence is compared: words
-    of a product inside another failure are never read as this one."""
-    first = next(iter(getattr(report, 'failures', None) or ()), None)
-    return first is not None and not report.passed and first.acceptance_id.endswith('_UNVERIFIED') and first.message == (
-        f"{first.acceptance_id.removesuffix('_UNVERIFIED').lower()} check could not verify the product: {NEVER_RAN}")
+    """No check of this round refused the product: every one that did not pass is one that never ran. The group puts such a check after
+    every real failure, so with one of them first its ALSO_FAILING line names only others like it; a failure that a gate outside
+    the group adds is a real one. The whole sentence is compared: words of a product inside a failure are never read as this one."""
+    failures = [f for f in getattr(report, 'failures', None) or () if f.acceptance_id != SUMMARY_FAILURE_ID]
+    return bool(failures) and not report.passed and report.failures[0] is failures[0] and all(
+        f.acceptance_id.endswith('_UNVERIFIED') and f.message ==
+        f"{f.acceptance_id.removesuffix('_UNVERIFIED').lower()} check could not verify the product: {NEVER_RAN}" for f in failures)
 
 
 class VerificationGroup:
@@ -133,25 +135,24 @@ class VerificationGroup:
         it: a check with a busy sandbox ends before its critic. It runs again only with room for a whole call before the
         build's own end, and from then on no call of the round may pass that: the checks after it would otherwise start
         later than without this and could be running when the queue kills the job. In the end it is a check that never ran: not a pass, and nothing to repair."""
-        from .remote_sandbox import SandboxBusy
+        from .remote_sandbox import SandboxBusy, this_check
         from .verification_verdict import unverified
+        mine = this_check()
         client = getattr(getattr(self._threshold, '_run', None), '__self__', None)
-        mine = client._mine() if hasattr(client, '_mine') else None
+        room = getattr(getattr(client, 'config', None), 'timeout_seconds', 240.0) + ROOM_AFTER_SECONDS
+        time_left = self.seconds_to_run_again if callable(self.seconds_to_run_again) else lambda: 0.0
         for again in range(RUNS_AGAIN + 1):
-            before, busy = getattr(mine, 'gave_up', 0), None
-            if mine is not None:
-                mine.until = self._round_ends
+            before, busy, mine.until = mine.gave_up, None, self._round_ends
             try:
                 r = check()
             except SandboxBusy as exc:                                   # the threshold's own; a stage's is in its report
                 r, busy = None, exc
             finally:
-                if mine is not None:
-                    mine.until = float('inf')
-            if busy is None and (mine is None or mine.gave_up == before or not _only_busy(r)):
+                mine.until = float('inf')
+            left = time_left() if again or busy or mine.gave_up > before else 0.0
+            if busy is None and (mine.gave_up == before or not _only_busy(r)):
                 return r
-            left = self.seconds_to_run_again() if callable(self.seconds_to_run_again) and again < RUNS_AGAIN else 0
-            if mine is None or left < client.config.timeout_seconds + ROOM_AFTER_SECONDS:
+            if again == RUNS_AGAIN or left < room:
                 break
             log.warning('the sandbox runner was busy: %s runs again (%d of %d)', layer_id(stage) if stage else 'the build check', again + 1, RUNS_AGAIN)
             self._round_ends = min(self._round_ends, time.monotonic() + left - ROOM_AFTER_SECONDS)

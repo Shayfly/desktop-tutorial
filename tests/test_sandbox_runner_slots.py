@@ -180,7 +180,7 @@ class TheRunner(unittest.TestCase):
                     client._run({'a.py': 'x = 1\n'}, ('python', 'a.py'), name)
                 self.assertLess(time.monotonic() - began, 6)
                 said.append(str(stop.exception))
-        self.assertEqual(said, ['the sandbox runner stayed busy; this command did not run'] * 2)      # one failure, not two
+        self.assertEqual(said, ['the sandbox runner was busy and this command did not run to its end'] * 2)      # one failure, not two
         self.assertEqual((self.ran, len(log.output)), (['b1'], 2))
 
     def test_asking_again_gives_only_the_time_that_is_left(self):

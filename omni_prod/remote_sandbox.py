@@ -17,7 +17,7 @@ LOG = logging.getLogger(__name__)
 
 class RemoteSandboxError(RuntimeError): pass
 
-BUSY_WORDS = 'the sandbox runner stayed busy; this command did not run'       # the same each time
+BUSY_WORDS = 'the sandbox runner was busy and this command did not run to its end'       # the same each time; no ';'
 
 class SandboxBusy(RemoteSandboxError):
     """Every slot of the runner stayed taken: nothing ran, and nothing is known about the product."""
@@ -41,6 +41,21 @@ def parallel_runs_from_env(env=None) -> int:
     if not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= MOST_PARALLEL_RUNS):
         raise ValueError(f'OMNI_SANDBOX_PARALLEL_RUNS must be a whole number from 1 to {MOST_PARALLEL_RUNS}, not {raw[:20]!r}')
     return int(raw)
+
+def _timed_out(cause) -> bool:
+    return isinstance(cause,TimeoutError) or isinstance(getattr(cause,'reason',None),TimeoutError)
+
+
+_THREAD = threading.local()
+
+
+def this_check():
+    """What belongs to the check running in this thread, whichever client it uses (a game's probe has its own): how many of its commands
+    a busy runner kept from ending, and when it must be over (VerificationGroup, when it runs a check again)."""
+    if not hasattr(_THREAD, 'gave_up'):
+        _THREAD.gave_up, _THREAD.until = 0, float('inf')
+    return _THREAD
+
 
 @dataclass(frozen=True)
 class RemoteSandboxConfig:
@@ -97,37 +112,32 @@ def remote_executor_from_env(env=None):
 
 class RemoteSandboxRepositoryExecutor:
     def __init__(self, config: RemoteSandboxConfig, *, urlopen=None):
-        self.config=config; self._urlopen=urlopen or request.urlopen; self._thread=threading.local()
+        self.config=config; self._urlopen=urlopen or request.urlopen
         self.parallel_runs=parallel_runs_from_env()
     def _run(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str='default') -> dict:
         """One command in the sandbox. A runner that is busy is asked again while the call's own time lasts."""
         began=time.monotonic()
-        ends=self._mine().until-began
+        ends=this_check().until-began
         limit=min(self.config.timeout_seconds,ends)
         if ends<LEAST_LEFT_SECONDS:
-            self._gave_up()
+            this_check().gave_up+=1
             raise SandboxBusy(BUSY_WORDS)
         left=limit                          # the first request gets all of it, as before
         while True:
             try:
                 return self._run_once(repository,argv,build_id,profile,left)
-            except SandboxBusy as exc:
+            except RemoteSandboxError as exc:
+                if not isinstance(exc,SandboxBusy):
+                    if left<self.config.timeout_seconds and _timed_out(exc.__cause__):    # it got its place late: the wait took the time, not the command
+                        this_check().gave_up+=1
+                        raise SandboxBusy(BUSY_WORDS) from exc
+                    raise
                 if limit-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:
                     LOG.warning('sandbox runner busy for %.0f s: %s did not run',time.monotonic()-began,build_id)
-                    self._gave_up()
+                    this_check().gave_up+=1
                     raise SandboxBusy(BUSY_WORDS) from exc
                 time.sleep(BUSY_PAUSE_SECONDS)
                 left=limit-(time.monotonic()-began)
-    def _mine(self):
-        """What belongs to the check running in this thread: how many of its commands found the runner busy to the end, and when it
-        must be over (VerificationGroup, when it runs a check again)."""
-        if not hasattr(self._thread,'gave_up'):
-            self._thread.gave_up,self._thread.until=0,float('inf')
-        return self._thread
-
-    def _gave_up(self) -> None:
-        self._mine().gave_up+=1
-
     def _run_once(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str, seconds: float) -> dict:
         validate_snapshot(repository)
         validate_command(argv, build_id=build_id, profile=profile, repository=repository)
