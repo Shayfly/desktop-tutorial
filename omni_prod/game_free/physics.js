@@ -91,7 +91,7 @@
     // a new round, a respawn: standing at (x, y), nothing begun, nothing kept
     a.place = function (x, y, face) {
       a.x = number(x, 'x', -Infinity); a.y = number(y, 'y', -Infinity); a.vx = a.vy = a.lift = rise = 0; if (face !== undefined && face !== 1 && face !== -1) no('face is 1 or -1');
-      a.face = face || a.face || 1; a.state = gait = 'idle'; a.busy = a.down = a.air = false; act = want = held = airSince = null; still = STILL; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; };
+      a.face = face || a.face || 1; a.state = gait = 'idle'; a.busy = a.down = a.air = false; act = want = held = airSince = null; still = STILL; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; ends = (ends + 1) % TRACKS; };          // another track of the kit's: a strike he was in is not played on
     a.place(C.x, C.y, C.face);
 
     // the motion a word plays on this character: { state, own, seconds, hitAt }. Without one he is shown standing, or in the still pose of a game that has no videos (`pose`)

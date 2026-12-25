@@ -394,6 +394,74 @@
    "expect_failed": [
     "test_a_body_of_the_games_own_that_lands_straight_down_does_not_walk"
    ]
+  },
+  {
+   "id": "GA24",
+   "what": "who is above or below his limits is thrown in",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "Math.min(C.top, a.y), Math.max(C.bottom, a.y)",
+     "new": "C.top, C.bottom"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_the_other_edges_and_a_push_leave_him_outside_too"
+   ],
+   "expect_failed": [
+    "test_the_other_edges_and_a_push_leave_him_outside_too"
+   ]
+  },
+  {
+   "id": "GA25",
+   "what": "a push throws him to the edge",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "a.x = clamp(a.x + pushX * dt, Math.min(C.left, a.x), Math.max(C.right, a.x));",
+     "new": "a.x = clamp(a.x + pushX * dt, C.left, C.right);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_the_other_edges_and_a_push_leave_him_outside_too"
+   ],
+   "expect_failed": [
+    "test_the_other_edges_and_a_push_leave_him_outside_too"
+   ]
+  },
+  {
+   "id": "GA26",
+   "what": "a new round plays the old strike on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "lastY = a.y; ends = (ends + 1) % TRACKS; };",
+     "new": "lastY = a.y; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_a_new_round_in_the_middle_of_a_strike_does_not_play_it_on"
+   ],
+   "expect_failed": [
+    "test_a_new_round_in_the_middle_of_a_strike_does_not_play_it_on"
+   ]
+  },
+  {
+   "id": "GA27",
+   "what": "he guards in the air",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(!held.now || a.air || a.lift > 0)",
+     "new": "(!held.now || a.lift > 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_a_body_of_the_games_own_in_the_air_does_not_guard"
+   ],
+   "expect_failed": [
+    "test_a_body_of_the_games_own_in_the_air_does_not_guard"
+   ]
   }
  ]
 }

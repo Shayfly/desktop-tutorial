@@ -202,6 +202,19 @@ class WhatTheReviewFound(unittest.TestCase):
         r = node("""const g = world(M), a = A(g, 'foe', { x: 900, y: 0, right: 760 }); step(g, a, b => b.go(1)); out.stays = a.x; step(g, a, b => b.go(-1)); out.first = a.x > 890; for (let i = 0; i < 120; i++) step(g, a, b => b.go(-1)); out.inside = a.x < 760; for (let i = 0; i < 200; i++) step(g, a, b => b.go(1)); out.edge = a.x;""")
         self.assertEqual(r, {'stays': 900, 'first': True, 'inside': True, 'edge': 760})
 
+    def test_the_other_edges_and_a_push_leave_him_outside_too(self):
+        r = node("""const g = world(M), at = (x, y, o) => A(g, 'foe', Object.assign({ x, y, left: 40, right: 760, top: 100, bottom: 400 }, o)); out.left = (a => (step(g, a, b => b.go(-1)), a.x))(at(-90, 200)); out.top = (a => (step(g, a, b => b.go(0, -1)), a.y))(at(200, 10));
+          out.bottom = (a => (step(g, a, b => b.go(0, 1)), a.y))(at(200, 900)); const p = at(900, 200); p.hurt({ dir: 1, push: 300 }); for (let i = 0; i < 40; i++) step(g, p); out.out = p.x; const q = at(900, 200); q.hurt({ dir: -1, push: 300 }); step(g, q); out.in = q.x > 890 && q.x < 900;""")
+        self.assertEqual(r, {'left': -90, 'top': 10, 'bottom': 900, 'out': 900, 'in': True})
+
+    def test_a_new_round_in_the_middle_of_a_strike_does_not_play_it_on(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }), id = () => (a.draw(null, 100, {}, () => {}), g.drawn.o.id); a.act('punch'); for (let i = 0; i < 4; i++) step(g, a); const strike = id(); a.place(5, 0); step(g, a); out.other = id() !== strike; out.state = a.pose().state;""")
+        self.assertEqual(r, {'other': True, 'state': 'idle'})
+
+    def test_a_body_of_the_games_own_in_the_air_does_not_guard(self):
+        r = node("""const g = world(Object.assign({ jump: [8, 8, false, null], block: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 0, y: 0 }); a.air = true; step(g, a, b => b.hold('block')); out.air = a.state; a.air = false; step(g, a, b => b.hold('block')); out.ground = a.state;""")
+        self.assertEqual(r, {'air': 'jump', 'ground': 'block'})
+
     def test_nobody_crouches_in_the_air_and_a_jump_is_not_begun_in_a_strike_or_a_guard(self):
         r = node("""const g = world(Object.assign({ jump: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 0, y: 0 }); a.act('punch'); out.strike = a.jump(); for (let i = 0; i < 60; i++) step(g, a); a.hold('block'); out.guard = a.jump(); step(g, a); step(g, a); a.jump(); step(g, a, b => b.hold('crouch')); out.state = a.state; a.place(0, 0); out.lift = a.lift;""")
         self.assertEqual(r, {'strike': False, 'guard': False, 'state': 'jump', 'lift': 0})
