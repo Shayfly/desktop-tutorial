@@ -33,6 +33,7 @@ from .. import game_roster as R
 from ..game_lines import customer_lines
 from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
+from . import kept_answer
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
 
@@ -700,15 +701,24 @@ class FreeGenerator:
     def __init__(self, gateway, state: FreeState):
         self.gateway, self.state = gateway, state
 
+    def continue_with(self, written: dict) -> bool:
+        return kept_answer.continue_with(self, written)
+
     def generate(self, spec: ProductSpec) -> tuple:
         _check_flags(self.state)
         _ensure_art(self.state)
         _progress_of(self.gateway)()          # the pictures are drawn: something moved (the progress window of the owner's build is 900 s)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
+        kept_answer.keep(self, spec)          # before the pictures and the clips: a build that is stopped there goes on with this code
         _watched(self.state, self.gateway)
         _ensure_sprites(self.state)
         _progress_of(self.gateway)()
+        try:
+            _stop_on_art_failure(self.state)
+        except GameArtFailed:
+            kept_answer.let_go(self, spec)
+            raise
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
         return _patch(self.state, got)
@@ -1074,6 +1084,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     engine.game_state = state
     engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
+    kept_answer.install(engine)
     if executor.review_gateway is not None:
         from .flag import playtest_returns_enabled, playtest_returns_mode
         if playtest_returns_enabled(owner):             # an unknown value raises here, before anything is paid for

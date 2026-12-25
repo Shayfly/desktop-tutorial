@@ -1,0 +1,103 @@
+{
+ "pr": "game-kept-answer",
+ "sha256": [
+  "tests/test_game_kept_answer.py"
+ ],
+ "controls": [
+  {
+   "id": "KA1",
+   "what": "the accepted answer is not kept before the pictures (main before the fix)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        kept_answer.keep(self, spec) ",
+     "new": "        # NEGATIVE CONTROL "
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_kept_answer_that_todays_checker_refuses_goes_back_to_the_model_with_what_is_wrong",
+    "test_a_kept_answer_whose_bytes_changed_is_not_used",
+    "test_a_picture_that_failed_is_asked_again_without_writing_the_game_again_and_only_once",
+    "test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
+    "test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
+    "test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
+    "test_what_the_first_build_settled_about_a_fighting_game_is_kept_with_the_answer"
+   ]
+  },
+  {
+   "id": "KA2",
+   "what": "the engine does not hand the kept answer to the writer",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                    self.generator.continue_with(resume.written)\n",
+     "new": "                    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_kept_answer_that_todays_checker_refuses_goes_back_to_the_model_with_what_is_wrong",
+    "test_a_picture_that_failed_is_asked_again_without_writing_the_game_again_and_only_once",
+    "test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
+    "test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
+    "test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought"
+   ]
+  },
+  {
+   "id": "KA3",
+   "what": "an answer whose picture failed twice is kept for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "        generator.save_point({'spec': spec})\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_failed_is_asked_again_without_writing_the_game_again_and_only_once"
+   ]
+  },
+  {
+   "id": "KA4",
+   "what": "the roster decision is not read back with the answer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "bool(kept.get('fight_said')), bool(kept.get('fight_denied'))",
+     "new": "False, False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py"
+   ],
+   "expect_failed": [
+    "test_what_the_first_build_settled_about_a_fighting_game_is_kept_with_the_answer"
+   ]
+  },
+  {
+   "id": "KA5",
+   "what": "a kept answer under another build's key is read",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        if not str(ref.get('key')).startswith(prefix) or any(p in ('', '.', '..') for p in str(ref.get('key')).split('/')):\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_kept_answer_whose_bytes_changed_is_not_used"
+   ]
+  }
+ ]
+}

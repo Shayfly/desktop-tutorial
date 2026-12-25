@@ -91,6 +91,7 @@ class ResumePoint:
     draft: bool = False                     # 'code' only: kept while its writer was still working on it (keep_draft)
     verify_again: bool = False              # other code wrote the checkpoint: a report that passed is not believed, the checks run again
     fresh_rounds: bool = False              # a new, approved build continues a build whose loop ended FAILED: its best version, new repair rounds
+    written: dict | None = None             # 'spec' only: what the generator kept of its own work before it was done (game_free/kept_answer.py)
 
     def __post_init__(self):
         if self.stage not in RESUME_STAGES:
@@ -659,6 +660,8 @@ class AutonomousProductEngine:
                 if resume.draft:                        # kept before the pre-flight; a finished version has been through it
                     repo = self._preflight(repo, spec, 0)
             else:
+                if resume is not None and resume.written is not None and callable(getattr(self.generator, 'continue_with', None)):
+                    self.generator.continue_with(resume.written)
                 initial = self.generator.generate(spec)
                 repo = apply_patch({}, initial, max_total_chars=self.max_repo_chars)
                 if getattr(self,'repository_transform',None):
