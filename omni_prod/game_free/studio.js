@@ -689,7 +689,8 @@
     var vox = 0, voy = 0;
     function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
     var turned = false;
-    function isTouchScreen() { return (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
+    // the MAIN pointer is a finger: a laptop with a touch screen has touch support too, and nobody can turn its screen
+    function isTouchScreen() { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
     function turnBody(on, vw, vh) {
       if (on === false && !turned) return;
       turned = on; var st = document.body.style; document.body.classList.toggle('rot', on);

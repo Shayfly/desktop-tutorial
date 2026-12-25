@@ -113,6 +113,21 @@ class TurningThePhone(unittest.TestCase):
             self.assertAlmostEqual(f['x'] / w['W'], 0.75, places=2)
             self.assertAlmostEqual(f['y'] / w['H'], 0.4, places=2)
 
+    def test_a_laptop_with_a_touch_screen_is_not_turned_in_a_tall_window(self):
+        with sync_playwright() as p:
+            browser = P._launch(p)
+            try:
+                page = browser.new_context(viewport={'width': 900, 'height': 1000}).new_page()
+                page.add_init_script("Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 10 }); window.ontouchstart = null;")
+                page.goto('about:blank')          # an init script runs on a navigation, not on set_content
+                with mock.patch.object(assemble, 'check_code', lambda c: []):
+                    page.set_content(assemble.build_page(game(), title='t', lang='en'))
+                page.wait_for_function('() => window.__studio')
+                self.assertEqual(page.evaluate("() => [navigator.maxTouchPoints > 0, matchMedia('(pointer: coarse)').matches]"), [True, False])
+                self.assertEqual(page.evaluate("() => document.body.style.transform"), '')
+            finally:
+                browser.close()
+
     def test_a_running_play_keeps_its_world_when_the_screen_turns(self):
         with opened(game(), touch=False) as page:
             w0 = world(page)
