@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_weakening_declared.py",
+ "deleted_sha256": "303604fc76388127627c7ee796d66b7c4661318dc3c43c97d5a6ea0fb00473cb",
+ "reason": "the count of spellings goes from 48 to 59: eleven spellings are added and none is removed",
+ "pr": "e16-law5-gaps",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
