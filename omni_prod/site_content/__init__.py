@@ -305,6 +305,9 @@ class Route:
             out['no_line_art'] = True
         if self.menu_accordion:         # 2026-12-25: the build's evidence says the menu was folded (no key at all for any other build)
             out['menu_accordion'] = True
+            from ..site_art import menu_folds
+            if not menu_folds(self.palette_category):      # the owner's art, a price list left open (not a food business)
+                out['menu_fold'] = False
         return out
 
 

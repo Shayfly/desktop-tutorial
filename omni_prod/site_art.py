@@ -1082,6 +1082,12 @@ def item_prompt(business: str, item: str, exclusions: tuple = ()) -> str:
 FOOD_CATEGORIES = ('restaurants', 'cafes', 'bakeries', 'delis', 'butcher', 'catering')
 
 
+def menu_folds(palette_category) -> bool:
+    """The owner's menu folds by group only for a food business (the orchestrator, 2026-12-25: the owner's words were about a restaurant's menu;
+    a salon's or a lawyer's price list stays open). The small line that repeats a title is left out for every owner business all the same."""
+    return palette_category in FOOD_CATEGORIES
+
+
 def item_list(doc: dict, *, dishes_first: bool = False) -> list:
     """[(kind, place, title)] of the second pass, in the order of priority when there are more items than pictures (the owner, 2026-12-22): the
     services in the customer's order (up to MAX_SERVICE_PICTURES), then the dishes of the price list in the customer's order, then the process steps

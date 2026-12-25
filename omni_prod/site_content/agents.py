@@ -630,6 +630,9 @@ def _pack(route) -> dict:
     out = {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
     if getattr(route, 'menu_accordion', False) is True:      # the owner's restaurant menu as an accordion (OMNI_SITE_ART=owner; 2026-12-25)
         out['menu_accordion'] = True
+        from ..site_art import menu_folds
+        if not menu_folds(getattr(route, 'palette_category', None)):      # not a food business: the small lines go, the price list stays open
+            out['menu_fold'] = False
     return out
 
 

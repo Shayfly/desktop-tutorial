@@ -903,7 +903,7 @@ def layout_for(c: dict) -> dict:
     bad = {k: v for k, v in given.items() if k not in LAYOUTS or v not in LAYOUTS[k]}
     if bad:
         raise ValueError(f'unknown layout {bad!r}; the library has {LAYOUTS!r}')
-    seed = hashlib.sha256(str(c['name']).encode('utf-8')).digest()
+    seed = hashlib.sha256(str(c.get('layout_seed') or c['name']).encode('utf-8')).digest()     # layout_seed: the name as typed, quotes and all
     out = {k: given.get(k) or opts[seed[i] % len(opts)] for i, (k, opts) in enumerate(LAYOUTS.items())}
     if c['direction'] == 'elegant':
         out['hero'] = 'split'       # elegant's hero is its centred block; a banner would undo the direction

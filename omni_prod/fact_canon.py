@@ -55,6 +55,13 @@ def unwrap_name(name: str) -> str:
     return s
 
 
+def declared_name(source_ref: str) -> str | None:
+    """The declared name exactly as main read it, quotes and all, from a name fact's raw span (Fact.source_ref): the seed of the page's layout, so
+    that unwrapping the quotes (unwrap_name) does not reshuffle the layout of a customer's existing site on a rebuild (the review of #999, N3)."""
+    m = _NAME.search(source_ref or '')
+    return m.group(1).strip() if m else None
+
+
 # ---- normalisation (Michael 2026-11-10: pure functions, a reason on failure, Hebrew/Arabic edge cases) ----
 _INVISIBLE = re.compile('[\u00A0\u2007\u202F\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C\u0640\uFEFF]')
 _DASHES = re.compile('[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]')

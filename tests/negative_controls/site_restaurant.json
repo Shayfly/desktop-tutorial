@@ -173,7 +173,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/render.py",
-     "old": "motion_pack=motion_pack, menu_accordion=menu_accordion)\n    try:\n        return L.page",
+     "old": "motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)\n    try:\n        return L.page",
      "new": "motion_pack=motion_pack)\n    try:\n        return L.page"
     }
    ],
@@ -182,6 +182,7 @@
    ],
    "expect_failed": [
     "test_a_price_list_of_one_group_is_not_folded",
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
     "test_every_group_folds_and_only_the_first_is_open",
     "test_every_render_path_of_a_build_folds_the_menu",
     "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
@@ -227,8 +228,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/render.py",
-     "old": "    if menu_accordion:              # 2026-12-25",
-     "new": "    if True:              # 2026-12-25"
+     "old": "    if menu_accordion and menu_fold:     # 2026-12-25",
+     "new": "    if True:     # 2026-12-25"
     }
    ],
    "targets": [
@@ -236,6 +237,7 @@
    ],
    "expect_failed": [
     "test_a_price_list_of_one_group_is_not_folded",
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
     "test_every_render_path_of_a_build_folds_the_menu",
     "test_without_the_flag_the_page_is_what_main_builds"
    ]
@@ -325,7 +327,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/render.py",
-     "old": "design_css=design_css, motion_pack=motion_pack, menu_accordion=menu_accordion)\n        return Rendered(html, skipped)",
+     "old": "design_css=design_css, motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)\n        return Rendered(html, skipped)",
      "new": "design_css=design_css, motion_pack=motion_pack)\n        return Rendered(html, skipped)"
     }
    ],
@@ -333,6 +335,7 @@
     "tests/test_site_restaurant.py::TheMenuAccordion"
    ],
    "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
     "test_every_render_path_of_a_build_folds_the_menu"
    ]
   },
@@ -342,7 +345,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/render.py",
-     "old": "motion_pack=motion_pack, menu_accordion=menu_accordion)\n    try:\n        plan = SP.resolve",
+     "old": "motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)\n    try:\n        plan = SP.resolve",
      "new": "motion_pack=motion_pack)\n    try:\n        plan = SP.resolve"
     }
    ],
@@ -368,6 +371,7 @@
     "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
    ],
    "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
     "test_every_render_path_of_a_build_folds_the_menu",
     "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
    ]
@@ -395,8 +399,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/__init__.py",
-     "old": "            out['menu_accordion'] = True\n        return out",
-     "new": "            pass\n        return out"
+     "old": "            out['menu_accordion'] = True\n            from ..site_art import menu_folds",
+     "new": "            pass\n            from ..site_art import menu_folds"
     }
    ],
    "targets": [
@@ -605,6 +609,7 @@
     "tests/test_site_restaurant.py::TheMenuAccordion"
    ],
    "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
     "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
    ]
   },
@@ -696,7 +701,8 @@
     "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
    ],
    "expect_failed": [
-    "test_every_food_category_is_a_catalogue_category_and_a_restaurant_brief_takes_one"
+    "test_every_food_category_is_a_catalogue_category_and_a_restaurant_brief_takes_one",
+    "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
    ]
   },
   {
@@ -731,6 +737,60 @@
    ],
    "expect_failed": [
     "test_a_small_line_is_the_title_again_only_when_its_words_are_the_title_s"
+   ]
+  },
+  {
+   "id": "SR41",
+   "what": "a salon's (or a lawyer's) price list folds like a restaurant's menu again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return palette_category in FOOD_CATEGORIES\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion",
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
+    "test_the_build_evidence_says_the_menu_was_folded",
+    "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
+   ]
+  },
+  {
+   "id": "SR42",
+   "what": "a business whose menu does not fold keeps the small lines that repeat a title (they go only with the folding)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if menu_accordion:      # the owner's account (OMNI_SITE_ART=owner): a small line",
+     "new": "    if menu_accordion and menu_fold:      # the owner's account (OMNI_SITE_ART=owner): a small line"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go"
+   ]
+  },
+  {
+   "id": "SR43",
+   "what": "the layout is seeded by the shown name, so a quoted name reshuffles a customer's existing layout on a rebuild",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    seed = hashlib.sha256(str(c.get('layout_seed') or c['name']).encode('utf-8')).digest()",
+     "new": "    seed = hashlib.sha256(str(c['name']).encode('utf-8')).digest()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_quoted_name_keeps_main_s_layout_and_shows_without_its_quotes"
    ]
   }
  ]

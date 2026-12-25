@@ -291,10 +291,43 @@ class TheMenuAccordion(unittest.TestCase):
                 if kind == 'restaurant':
                     self.assertGreater(len(on.pages or {}), 1)
         route = types.SimpleNamespace(contract=ct, contract_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER,
-                                      windows=(), domain=None, placement=None, hero_art=None, motion_pack=False, site_kind=None, menu_accordion=True)
+                                      windows=(), domain=None, placement=None, hero_art=None, motion_pack=False, site_kind=None, menu_accordion=True,
+                                      palette_category='restaurants')
         self.assertTrue(groups_of(A._render_site(fish_doc(), fish_sheet(), route).html))
         route.menu_accordion = False
         self.assertFalse(groups_of(A._render_site(fish_doc(), fish_sheet(), route).html))
+
+    def test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go(self):
+        # the orchestrator, 2026-12-25: folding is for a food business only (site_art.menu_folds); the repeated small line goes for every owner business
+        import types
+        ct = contract()
+        for category, folds in (('hair_salons', False), ('lawyers', False), (None, False), ('restaurants', True), ('cafes', True)):
+            with self.subTest(category=category):
+                route = types.SimpleNamespace(contract=ct, contract_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES,
+                                              order=ORDER, windows=(), domain=None, placement=None, hero_art=None, motion_pack=False, site_kind=None,
+                                              menu_accordion=True, palette_category=category)
+                html = A._render_site(fish_doc(), fish_sheet(), route).html
+                self.assertEqual(bool(groups_of(html)), folds)
+                self.assertEqual('price-group--cards' in html or 'price-group--fold' in html, folds)
+                self.assertNotRegex(html, r'<p class="eyebrow">([^<]*)</p>\s*<h2[^>]*>\1</h2>')     # the small lines that repeat a title: gone
+                self.assertEqual(len(re.findall(r'<h4>', html)), len(re.findall(r'<h4>', self.flat)))
+        self.assertEqual(A._pack(types.SimpleNamespace(menu_accordion=True, palette_category='hair_salons')), {'menu_accordion': True, 'menu_fold': False})
+        self.assertEqual(A._pack(types.SimpleNamespace(menu_accordion=True, palette_category='restaurants')), {'menu_accordion': True})
+
+    def test_a_quoted_name_keeps_main_s_layout_and_shows_without_its_quotes(self):
+        # the review of #999 (N3): the layout is seeded by the name; main read the name with its quotes, so a rebuild must not reshuffle the page
+        from omni_prod import section_library as L
+        sheet = fish_sheet()
+        self.assertEqual((sheet.name, sheet.name_as_typed), ('מלח ורשת', '"מלח ורשת"'))
+        for accordion in (False, True):
+            with self.subTest(accordion=accordion):
+                c = R.to_library(fish_doc(), sheet, direction='warm', year='2026', outline_titles=TITLES, order=ORDER, menu_accordion=accordion)
+                self.assertEqual(c['name'], 'מלח ורשת')
+                self.assertEqual(L.layout_for(c), L.layout_for({'name': '"מלח ורשת"', 'direction': 'warm'}))     # main's seed: the name as main read it
+                self.assertNotEqual(L.layout_for(c), L.layout_for({'name': 'מלח ורשת', 'direction': 'warm'}))   # (the two seeds differ for this name)
+        plain = Fx.fact_sheet(FISH.replace('"מלח ורשת"', 'מלח ורשת'))
+        self.assertEqual((plain.name, plain.name_as_typed), ('מלח ורשת', 'מלח ורשת'))
+        self.assertNotIn('layout_seed', R.to_library(fish_doc(), plain, direction='warm', year='2026', outline_titles=TITLES, order=ORDER))
 
     def test_with_the_motion_pack_the_folded_groups_still_stagger(self):
         ct = contract()
@@ -310,6 +343,9 @@ class TheMenuAccordion(unittest.TestCase):
         self.assertNotIn('menu_accordion', r.to_dict())
         r.menu_accordion = True
         self.assertIs(r.to_dict()['menu_accordion'], True)
+        self.assertIs(r.to_dict()['menu_fold'], False)              # no palette category: not a food business, the menu stays open
+        r.palette_category = 'restaurants'
+        self.assertNotIn('menu_fold', r.to_dict())
 
     def test_it_passes_every_worker_gate(self):
         from omni_prod.skill_units.gate import WORKER_GATES, check as gate_check
@@ -323,9 +359,13 @@ class TheRouteDecidesByAccount(unittest.TestCase):
     def test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it(self):
         from omni_prod.site_content import Route
         r = Route('section_library', 'x')
+        r.palette_category = 'restaurants'
         self.assertEqual(A._pack(r), {})
         r.menu_accordion = True
         self.assertEqual(A._pack(r), {'menu_accordion': True})
+        r.palette_category = 'hair_salons'
+        self.assertEqual(A._pack(r), {'menu_accordion': True, 'menu_fold': False})     # the small lines go, the price list stays open
+        r.palette_category = 'restaurants'
         r.menu_accordion = 'yes'
         self.assertEqual(A._pack(r), {})
 
