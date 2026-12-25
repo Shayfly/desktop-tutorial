@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_free/studio.js",
  "deleted_sha256": "6574fca67815a4d5478b789b28ab90c7359e9151d4b85c4311f90201d744b5e9",
- "reason": "The page code of motions: new state names and role moves, punch/kick mapped to the strikes, a state with no video stands instead of throwing when videos are on (a misspelled state too), a motion that plays once is latched.",
+ "reason": "The page code of motions: new state names and role moves, punch and kick mapped to the strikes, run and walk stand in for each other, each player has its own id. A strike, hit, attack, special, get-up or move named once is held: standing it plays to its end, once walking it is left after 0.35 s; jump, crouch, fall and win are not held. With videos on a state with no clip stands instead of throwing, a misspelled state too.",
  "pr": "957",
  "author": "claude",
  "reviewer": "pending",
