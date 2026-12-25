@@ -23,6 +23,11 @@ DIR = path.resolve(DIR);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.jpg': 'image/jpeg' };
 const checks = [];
 const mutation = { active: null };       // [old, new]: a fault planted in the page the server sends (see MUTATIONS)
+// Chromium may paint a document it has parsed only in part, and what is on the screen moves when the rest comes: on a loaded machine 18 of 160 loads
+// shifted (0.00004-0.078, on the pack page and on the control alike). With `active` the server adds the standard <link rel="expect" blocking="render">,
+// which holds the first paint until the end of the document is parsed (0 of 160 loads), so the layout-shift loads measure what the whole page does.
+// A shift after the first paint is still measured (the planted fault below). The shift of a half-arrived page is a fault of the page, not measured here.
+const wholePage = { active: false };
 const check = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail }); };
 const near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 const mat = (s) => (s === 'none' ? [1, 0, 0, 1, 0, 0] : s.replace(/matrix\(|\)/g, '').split(',').map(Number));
@@ -51,6 +56,10 @@ const INIT = () => {
 
 async function open(browser, url, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'he-IL', ...opts });
+  // The pages link Google Fonts with font-display: swap: files that arrive after the first paint move the text, by an amount that depends on the
+  // order in which they arrive (measured 2026-12-25: up to 0.00102, and different on the pack page and on the control). An empty stylesheet keeps
+  // the fallback font, so the arrival of the fonts takes no part in what is measured here.
+  await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
@@ -166,6 +175,7 @@ async function main() {
     res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
     let body = fs.readFileSync(f);
     if (mutation.active && path.extname(f) === '.html') body = Buffer.from(body.toString('utf8').replace(mutation.active[0], mutation.active[1]));
+    if (wholePage.active && path.extname(f) === '.html') body = Buffer.from(body.toString('utf8').replace('<head>', '<head><link rel="expect" href="#page-end" blocking="render">').replace('</body>', '<i id="page-end" hidden></i></body>'));
     res.end(body);
   }).listen(0);
   const base = 'http://127.0.0.1:' + server.address().port + '/';
@@ -270,6 +280,7 @@ async function main() {
   }
 
   // ---- control: the same page without the pack ----
+  wholePage.active = true;
   {
     const { ctx, page, errors } = await open(browser, base + 'plain.html');
     const P = out.plain = {};
@@ -289,7 +300,17 @@ async function main() {
     check('the visible text of the pack page, once settled, is the control page\'s text exactly', txt === P.bodyText, out.textDiff || { chars: txt.length });
     out.layoutShift = { pack: await pack2.page.evaluate(() => window.__mp.cls), plain: P.cls };
     check('no layout shift from the pack (CLS 0 and not above the control)', out.layoutShift.pack <= out.layoutShift.plain + 0.001 && out.layoutShift.pack < 0.01, out.layoutShift);
+    check('no layout shift at all, on the pack page or on the control (exactly 0)', out.layoutShift.pack === 0 && out.layoutShift.plain === 0, out.layoutShift);
     await pack2.ctx.close();
+    // 0 proves nothing unless the measurement can see a shift: 40 px pushed in above the pack page's content after the first paint must be counted
+    mutation.active = ['</body>', '<script>setTimeout(function(){var d=document.createElement("div");d.style.height="40px";document.body.prepend(d)},1000)</script></body>'];
+    const shifted = await open(browser, base + 'pack.html');
+    await shifted.page.waitForTimeout(2500);
+    mutation.active = null;
+    out.layoutShift.planted = await shifted.page.evaluate(() => window.__mp.cls);
+    check('planted fault: 40 px pushed in above the content -> the layout-shift measurement must see it', out.layoutShift.planted > 0.01, out.layoutShift.planted);
+    await shifted.ctx.close();
+    wholePage.active = false;
   }
 
   // ---- A2. a number on the first screen is done at once and never counts; visual_qa's own audit sees the same page as without the pack ----
