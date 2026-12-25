@@ -15,14 +15,21 @@ SAID = [
     'Use c (the 2D context) for save/restore, transforms and globalAlpha around the pictures.',
     'THE PICTURES. Every person, animal, object, background and piece of ground the player sees in this game is a picture made for it, never a drawing of yours. The input says which pictures there '
     'are and the call that draws each. What has no picture is left out of the game.',
+    'The health, energy or rounds of each player are words in the HUD: g.hud.line(\'p1\', \'Dan 80\'), written again when they change. An aim line and a mark around what is chosen may be lines of yours.',
     '  draw each with c.drawImage where the request asks for it, and never leave one unused.',
     ' - LOOK: the pictures are the look. Fill the screen with the background of the stage, stand the characters on its floor at a size that reads on a phone, keep everything alive in motion, and put',
-    '   no shape painted by code in that world. Text and effects (g.burst, g.floatText, g.flash) use a few chosen colours that suit them.']
+    '   no ground, sky, building, plant or character painted by code in it. Text and effects (g.burst, g.floatText, g.flash) use a few chosen colours that suit them.']
 
 
 def test_the_prompt_for_pictures_is_the_prompt_without_the_words_about_drawing_in_code():
     """Line by line: what was taken out is exactly the parts that teach drawing in code, what was put in is exactly SAID and two lines that lost half a sentence; every other line is there, in its order."""
     off, on = PR.SYSTEM.split('\n'), PR.SYSTEM_PICTURES.split('\n')
+    actor = [n for n, x in enumerate(off) if x.startswith('  in draw: s.p.draw(c, ')]                        # the two lines of an actor lose the man drawn in code, and nothing else
+    assert len(actor) == 1
+    said = next(x for x in on if x.startswith('  in draw: s.p.draw(c, '))
+    was = '\n'.join(off[actor[0]:actor[0] + 2])
+    assert said == was[:was.index(', {}, function (c) { A.character(')] + ').' + was[was.index('  read: s.p.x, y, face, state'):]
+    off[actor[0]:actor[0] + 2] = [said]
     out, new = [x for x in off if x not in on], [x for x in on if x not in off]
     half = {'no </script': ('The pictures are already drawn: your code places and moves them.', 'Pictures are drawn with code: paths, gradients, shapes, glow, particles.'),
             'THE BAR.': ('The game is judged against', 'A game that uses the art library and the physics is judged against')}
@@ -64,7 +71,8 @@ def test_the_input_of_a_build_with_pictures_teaches_no_drawing_in_code():
     two = ((PHOTO[0], PHOTO[1], 'a boy'), (png('blue', (60, 60)), 'image/png', 'a dog'))
     from omni_prod import game_studio_art as GA
     on = json.loads(first_call(GA.ArtPlan(photo_provider(PhotoTransport()), lambda x: x, PHOTO, CONSENT), photos=two)['user'])
-    assert 'Studio.art.sprite(c, g.photo(0)' in on['customer_photos'][0]['use'] and 'Studio.art.character' not in json.dumps(on)
+    use = on['customer_photos'][0]['use']
+    assert 'c.arc(x, y, r, 0, 7); c.clip(); c.drawImage(g.photo(0), x - r, y - r, 2 * r, 2 * r); c.restore()' in use and 'Studio.art.character' not in json.dumps(on)          # a whole photo, never a rectangle standing in the world
 
 
 def test_a_build_with_no_pictures_reads_what_it_always_did():
@@ -84,4 +92,56 @@ def test_a_change_of_a_game_with_pictures_reads_the_same_prompt_and_of_a_game_wi
     s.request = 'x'
     plain = E.Gateway(E.answer(E.CHANGED))
     E.propose(plain, repo={f.path: f.content for f in B._patch(s, ('t', 'en', 'old notes', E.MINIMAL))})
-    assert plain.calls and {c['system'] for c in plain.calls} == {PR.SYSTEM}
+    assert plain.calls and {c['system'] for c in plain.calls} == {PR.SYSTEM} and PR.KEEP not in plain.calls[0]['user']
+
+
+FAILED = [{'acceptance_id': 'GAME-PLAYS', 'message': 'the picture does not change'}]
+
+
+def _repair(state, code=GAME):
+    gw = E.Gateway(answer(code=code))
+    r = B.FreeRepairer(gw, state)
+    r.repair(spec=None, repo_summary={}, failures=FAILED)
+    (call,) = gw.calls
+    return call
+
+
+def test_a_repair_round_reads_the_prompt_of_its_build_with_pictures_and_without():
+    state, _, _ = built(Transport())
+    call = _repair(state)
+    assert call['system'] == PR.SYSTEM_PICTURES and PR.KEEP not in json.loads(call['user'])['instruction']
+    state, _, _ = built(Transport(), answers=[answer(sprites_=[])], plan=False)
+    call = _repair(state)
+    assert call['system'] == PR.SYSTEM and json.loads(call['user'])['instruction'].startswith(PR.FIX) and PR.KEEP not in call['user']
+
+
+def test_a_build_that_continues_with_its_pictures_reads_it_though_the_flag_went_off_and_keeps_what_it_draws():
+    _, _, files = built(Transport())
+    state = B.FreeState(build_id='b9')
+    state.request, state.owner = 'a space courier game', True
+    B.FreeRepairer(None, state).restore(files)
+    assert state.art_plan is None and state.art.sprites
+    call = _repair(state)
+    assert call['system'] == PR.SYSTEM_PICTURES and PR.KEEP in json.loads(call['user'])['instruction']
+
+
+def test_a_build_with_googles_videos_reads_it_too():
+    from types import SimpleNamespace
+    state, _, _ = built(Transport())
+    state.art_plan.video = SimpleNamespace()
+    assert B._system(state) == PR.SYSTEM_PICTURES
+
+
+def test_a_change_of_a_game_with_any_one_kind_of_picture_keeps_what_its_code_draws_in_its_repair_too():
+    for kind, path in [('hero', 'assets/148ai-hero-1.png'), ('stages', 'assets/148ai-stage-1.png'), ('sprites', 'assets/148ai-sprite-bat.png')]:
+        repo = {p: c for p, c in E.version().items() if not p.startswith('assets/')}
+        repo[path] = E.BAT
+        if kind != 'sprites':
+            repo[B.ART_FILE] = json.dumps({'schema': '148ai.free-game-art/1', 'roles': [], 'fallbacks': []})
+        assert [k for k in ('hero', 'stages', 'sprites') if B.art_paths(repo)[k]] == [kind]
+        plays = iter([{'ok': False, 'findings': [{'kind': 'static', 'where': 'computer', 'message': 'nothing moves'}], 'measures': {}}])
+        gw = E.Gateway(E.answer(E.CHANGED), E.answer(E.CHANGED.replace("lose: 'l'", "lose: 'lost'")))
+        E.propose(gw, lambda page, files=None: next(plays, E.OK_PROBE), repo=repo)
+        assert len(gw.calls) == 2 and {c['system'] for c in gw.calls} == {PR.SYSTEM_PICTURES}
+        first, repair = (json.loads(c['user']) for c in gw.calls)
+        assert 'findings' not in first and 'findings' in repair and PR.KEEP in first['instruction'] and PR.KEEP in repair['instruction']

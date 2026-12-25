@@ -26,7 +26,7 @@ from ..repository_patch import parse_patch
 from .. import game_studio_art as GA
 from . import builder as B
 from .assemble import build_page
-from .prompt import FIX, SYSTEM
+from .prompt import FIX, KEEP, SYSTEM
 
 KIND = 'game_edit'
 HISTORY_ENTRIES, HISTORY_CHARS = 10, 2000
@@ -111,7 +111,7 @@ class FreeEditGenerator:
 
     def generate(self, spec: ProductSpec) -> tuple:
         got = B._model(self.gateway, self.state, {'customer_request': self.state.request, 'change_request': self.followup, 'current_code': self.state.code,
-                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'instruction': EDIT + B.shorten_note(self.state.code, B.limits_for(self.state.owner)[0])})
+                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'instruction': EDIT + (KEEP if self.state.has_pictures else '') + B.shorten_note(self.state.code, B.limits_for(self.state.owner)[0])})
         return _patch(self.state, self.base, got, whole=True)
 
 
@@ -125,7 +125,7 @@ class FreeEditRepairer:
             findings.insert(0, {'id': 'GAME_CODE_REFUSED', 'message': ('the checker refused your game code: ' + '; '.join(self.state.rejection))[:1400]})
         got = B._model(self.gateway, self.state, {'customer_request': self.state.request, 'change_request': self.followup, 'current_code': self.state.code,
                                                   'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'findings': findings,
-                                                  'instruction': FIX + ' This is still the one change in change_request: keep the rest of the game as it is. '
+                                                  'instruction': FIX + ' This is still the one change in change_request: keep the rest of the game as it is.' + (KEEP if self.state.has_pictures else '') + ' '
                                                   + B.shorten_note(self.state.code, B.limits_for(self.state.owner)[0])})
         return _patch(self.state, self.base, got, whole=False)
 

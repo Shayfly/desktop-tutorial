@@ -446,6 +446,14 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
         page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
         self.assertIn('photo_unused', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': PHOTO}, passes=('computer',), bot=False)))
 
+    def test_with_a_picture_of_google_the_unused_photo_is_not_sent_to_a_person_drawn_in_code(self):
+        def says(*lines):
+            page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];' + ''.join(lines) + '</script>')
+            r = P.probe_html(page, files={'assets/148ai-photo-1.png': PHOTO, 'assets/148ai-hero-1.png': PHOTO}, passes=('computer',), bot=False)
+            return next(f['message'] for f in r['findings'] if f['kind'] == 'photo_unused')
+        self.assertTrue(says().endswith("use g.photo(i) (for example as Studio.art.character's head)"))
+        self.assertTrue(says('window.__art = {hero: "assets/148ai-hero-1.png"};').endswith('use g.photo(i)'))
+
     def test_a_picture_that_is_not_an_image_is_photo_not_loaded(self):
         page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
         self.assertIn('photo_not_loaded', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': b'not an image'}, passes=('computer',), bot=False)))

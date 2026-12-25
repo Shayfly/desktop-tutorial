@@ -35,7 +35,7 @@ from ..game_lines import VIDEO_LIVE, customer_lines, outcome_sentence, video_liv
 from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
-from .prompt import FIX, SYSTEM
+from .prompt import FIX, KEEP, SYSTEM
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
 # The stage's layer in the verification group is the behaviour layer, as the four-kind game stage's is. Registered here and not in
@@ -224,7 +224,12 @@ def _fight(state: FreeState, data=None) -> dict | None:
 def _system(state: FreeState) -> str:
     """The system prompt of every call that writes this game: with Google's pictures (a plan for them, or a change of a game that has them) the one that never teaches drawing in code; else SYSTEM, unchanged."""
     from .prompt import SYSTEM_PICTURES
-    return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) else SYSTEM
+    return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) or _drawn(state) else SYSTEM
+
+
+def _drawn(state: FreeState) -> bool:
+    """True when this build holds a picture of Google (one that continues after the flag of the pictures went off has no plan, and has them)."""
+    return state.art is not None and bool(state.art.hero or state.art.stages or state.art.sprites)
 
 
 def _take_sprites(state: FreeState, data) -> None:
@@ -659,15 +664,15 @@ def _user(state: FreeState, base: dict) -> dict:
         several = ' One picture became the cartoon hero; the other picture(s) listed here are the customer\'s own and are also available as g.photo(i): use them too.'
     else:
         several = ' The customer gave more than one picture, so none was made into a cartoon hero (which of them shows the person is not known); each is available as g.photo(i).' if (state.art_plan is not None and len(state.photos) > 1) else ''
-    return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': ('g.photo(%d) is an Image (null until loaded): Studio.art.sprite(c, g.photo(%d), x, feetY, height, {face}) '
-                                         'draws it standing in the world, or draw it with c.drawImage' if state.art_plan is not None else
+    return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': ('g.photo(%d) is an Image (null until loaded): it is a whole photo with its background, so show it cut round: '
+                                         'c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); c.drawImage(g.photo(%d), x - r, y - r, 2 * r, 2 * r); c.restore()' if state.art_plan is not None else
                                          'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
                                          'puts it on a hero, or draw it yourself with c.drawImage') % (i, i)} for i, (_d, _m, what) in enumerate(kept)],
                 photo_rule='The customer gave these pictures to be IN the game (a child as the hero, a pet, a logo). Use every one, prominently, and keep the game playable if a picture has not loaded yet.' + several)
 
 
 def _sprite_note(state: FreeState) -> dict:
-    """What the model is told about the sprites Google draws for it (only with an art plan: the system prompt stays the same for every build)."""
+    """What the model is told about the sprites Google draws for it (only with an art plan)."""
     used = GA.counted(state.art, state.art_plan.provider, state.picture_build_id) if state.art else 0
     left = max(0, GA.MAX_IMAGES - used)
     made = [{'role': r['role'], 'kind': r.get('kind'), 'source': r['source']} for r in (state.art.report.get('roles', []) if state.art else [])
@@ -755,6 +760,7 @@ class FreeRepairer:
             return
         try:
             restore_state(self.state, repository)
+            self.state.continued = True
         except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError) as exc:
             logging.getLogger(__name__).warning('GAME_STATE_NOT_RESTORED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
 
@@ -789,7 +795,7 @@ class FreeRepairer:
         dropped_before = list(self.state.dropped)
         got = _model(self.gateway, self.state, _user(self.state, {
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
-            'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])}))
+            'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0]) + (KEEP if getattr(self.state, 'continued', False) and _drawn(self.state) else '')}))
         if self.state.picture_return:         # a return of the picture reviewer (picture_returns.py): no picture is bought
             from .picture_returns import refuse_new_pictures
             refuse_new_pictures(self.state, dropped_before)
