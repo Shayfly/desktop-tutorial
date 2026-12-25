@@ -5,7 +5,7 @@
  "reason": "Video step: person motions and their words, the get-up cut, job order with the moving backgrounds, the bounded rate-limit wait and outcome flags, and the text that tells the model the states.",
  "pr": "957",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 8 declarations of #957 and push them, he answered \"כן, מאשר לחתום ולהעלות את #957\" (this one: #957)"
 }
