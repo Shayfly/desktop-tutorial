@@ -398,6 +398,7 @@ const CHECKS = {
   },
 };
 
+const TIMED = ['waiting', 'pace'];
 async function check(browser, base, name, f) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'he-IL', serviceWorkers: 'block' });
   await ctx.addInitScript(() => { try { localStorage.setItem('148ai_lang', 'he'); } catch (e) { /* */ } });
@@ -420,23 +421,29 @@ async function measure(browser, base, dir) {
 }
 
 (async () => {
-  const { child, base } = await startServer();
+  const servers = [await startServer()];
   const browser = await chromium.launch(browserOptions);
   let failed = 0;
   try {
     const at = process.argv.indexOf('--measure');
-    if (at > 0) return await measure(browser, base, process.argv[at + 1] || ASSETS);
-    for (const name of Object.keys(CHECKS)) {
-      const why = await check(browser, base, name, files());
-      console.log(why ? `FAIL ${name}: ${why}` : `ok   ${name}`);
-      if (why) failed += 1;
-    }
-    for (const fault of FAULTS) {
-      const why = await check(browser, base, fault.check, files(fault));
+    if (at > 0) return await measure(browser, servers[0].base, process.argv[at + 1] || ASSETS);
+    const jobs = [...Object.keys(CHECKS).map(name => ({ name })), ...FAULTS.map(fault => ({ name: fault.check, fault }))];
+    const run = async (job, base) => {
+      const why = await check(browser, base, job.name, files(job.fault));
       const caught = why && !why.startsWith('error:');                                // a script that broke proves nothing
-      console.log(caught ? `ok   fault ${fault.id} caught: ${why}` : `FAIL fault ${fault.id} was NOT caught by ${fault.check}${why ? ` (${why})` : ''}`);
-      if (!caught) failed += 1;
-    }
-  } finally { await browser.close(); child.removeAllListeners('exit'); child.stdin.end(); child.kill(); }
+      if (!job.fault) console.log(why ? `FAIL ${job.name}: ${why}` : `ok   ${job.name}`);
+      else console.log(caught ? `ok   fault ${job.fault.id} caught: ${why}` : `FAIL fault ${job.fault.id} was NOT caught by ${job.name}${why ? ` (${why})` : ''}`);
+      if (job.fault ? !caught : why) failed += 1;
+    };
+    // The checks that time the screen run first and alone. The others run two at a time, each with its own server:
+    // a server holds one project's state, so two checks never share one.
+    for (const job of jobs.filter(j => TIMED.includes(j.name))) await run(job, servers[0].base);
+    const rest = jobs.filter(j => !TIMED.includes(j.name));
+    servers.push(await startServer());
+    await Promise.all(servers.map(async ({ base }) => { for (let job; (job = rest.shift());) await run(job, base); }));
+  } finally {
+    await browser.close();
+    for (const { child } of servers) { child.removeAllListeners('exit'); child.stdin.end(); child.kill(); }
+  }
   if (failed) { console.error(`${failed} check(s) failed`); process.exit(1); }
 })().catch(e => { console.error(e); process.exit(1); });
