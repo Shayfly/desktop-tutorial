@@ -1,0 +1,9 @@
+{
+ "_": "Measured wall seconds on the 2-vCPU runners, for the browser control steps that two jobs share by NC_SHARD (game-kit and visual-motion in browser-python.yml), from the green main run 51761795429 (jobs 160018507109 and 160018507522): the time between the RESULT lines of each spec. game_kit*: NC_JOBS=2. visual_motion: NC_JOBS=1, its six browser controls. Read through NC_COSTS by scripts/run_negative_controls.py cost(). A file of its own, because scripts/nc_browser_costs.json is in the units of the old 4-vCPU runner. A spec that is not listed is planned at 1.41 s a control and still runs.",
+ "costs": {
+  "game_kit.json": 346,
+  "game_kit_g0_determinism.json": 137,
+  "game_kit_solver.json": 49,
+  "visual_motion.json": 606
+ }
+}
