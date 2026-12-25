@@ -5,15 +5,15 @@ merged alone, in any order the "waits for" column allows, and reverted alone.
 
 ## What is there today
 
-Measured on main 6a6a0e8 with #951 and step 0 on top.
+Measured on main 6a6a0e8 with #951. The controls of step 0 are not counted.
 
 | Fact | Number |
 |---|---|
 | Lines in the file; top-level functions and classes | 3,637; 104 |
-| Lines in `_run_live_build_job`; names it assigns | 778; 97 |
+| Lines in `_run_live_build_job`; names it assigns | 778; over 90 |
 | Negative controls that change this file; specs that hold them | 261; 92 |
-| Test files that read the file's source text | 40 |
-| Commits that touched it since 2026-11-25 | 18 |
+| Test files that read the file's source text | about 40 |
+| Commits that touched it since 2026-11-25 | at least 18 |
 
 The size is not the hard part. **The controls and the source-reading tests are tied to the text and to the path**, so a move
 that changes the text of a function breaks them, and a move that keeps the text only changes a path. That gives the rule of every step.
@@ -29,7 +29,13 @@ that changes the text of a function breaks them, and a move that keeps the text 
    and after is equal.
 5. **Proof in the PR:** the moved text equals the old text (a script compares the two), the suite, the controls of the moved
    functions, and the deletion declarations, unsigned.
-6. **No open PR touches the moved lines.** Checked on the day, because a move turns every other edit of those lines into a conflict.
+6. **The registry follows the function.** The capability registry names functions by module (`omni_prod.worker_tasks:resolve_m5_billing`,
+   `:metered_llm_cost`, `:evaluate_release_gates` in `agent_os/`), and an evidence is stale when that module's file changes. After a move the
+   old name still imports, but a later change in the new file would make nothing stale. So the target names, `registry_evidence_lock.json` and
+   `LAYER_RULES` (`agent_os/meta.py`, which asks for the queue, real-server and golden layers) change in the same PR.
+7. **The queue's names stay.** Jobs are enqueued by the text `omni_prod.worker_tasks.<function>`; that path must keep working, also for jobs
+   already waiting during a deploy.
+8. **No open PR touches the moved lines.** Checked on the day, because a move turns every other edit of those lines into a conflict.
 
 ## The steps
 
@@ -37,7 +43,7 @@ Lines and controls are of what moves. "Patches" is the number of test files that
 
 | Step | What moves | Lines | Controls | Patches | Waits for |
 |---|---|---|---|---|---|
-| 0 | Nothing. The stages get names and times (`build_stages.py`) | - | 9 new | - | #951 |
+| 0 | Nothing. The stages get names and times (`build_stages.py`) | - | 11 new | - | #951 |
 | 1 | Preview launch and stop, to `preview_jobs.py` | 297 | 1 | 3 | - |
 | 2 | Changes to an existing product, to `modification_job.py` | 385 | 37 | 4 | - |
 | 3 | Money: budget binding, metering, settlement, to `build_billing.py` | 504 | 17 | 3 | - |
@@ -50,10 +56,11 @@ Steps 1 to 5 move about 1,870 lines, half of the file, and do not touch `_run_li
 controls and nothing to do with a build, so it tests the method at the lowest risk. Step 3 is money: moved alone, never with another step.
 
 **Step 6** is the first that changes code. The four `except` branches repeat the same settlement and nearly the same evidence, but not
-quite: a cancelled build may carry `escalation`, a blocked picture stage merges its own evidence and returns the plan's, only the general one
-has `site_art`. Before the change, a test records the exact final write of each branch; after it, the writes must be equal key by key.
+quite. Seen so far: only the cancelled one may carry `escalation`, leaves out the version and returns where the others raise; only the infrastructure
+one has `infrastructure`; the picture stage merges its own evidence; that one and the general one carry the plan's; only the general one has
+`site_route`, `site_art` and `request_cut`; two of the four leave out the budget binding. Before the change, a test records the exact final write of each branch; after it, the writes must be equal key by key.
 
-**Step 7** turns each stage into a function. The 97 names are the obstacle: a stage reads what earlier stages assigned, and the failure
+**Step 7** turns each stage into a function. The names it assigns are the obstacle: a stage reads what earlier stages assigned, and the failure
 exits read whatever was assigned until then. So first one PR introduces a `BuildRun` object that holds the names the exits read, with the code
 still in place. Then the stages leave one at a time, from the last to the first, because a late stage is read by the fewest others:
 
@@ -76,7 +83,8 @@ VERIFYING has no control on its own lines, so its PR adds some before it moves a
   and their order are pinned to the source, so a stage that is lost, doubled or moved fails there. A step that moves a stage has to
   carry that check to the new place.
 - **After the deploy:** `scripts/build_timing_report.py` shows each stage's time. A step that moved code should leave the median of its
-  stage where it was. This needs enough builds: with fewer than 20 there is no P95, and a handful of builds shows only a gross change.
+  stage where it was. Builds are compared only with builds that have the same stages: #951 and step 0 must reach production in one
+  release, or builds between the two hold a GENERATING that also covers checks and repairs. This needs enough builds: with fewer than 20 there is no P95, and a handful of builds shows only a gross change.
 
 ## Not in this plan
 

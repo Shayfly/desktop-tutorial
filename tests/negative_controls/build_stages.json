@@ -49,8 +49,8 @@
    "mutations": [
     {
      "file": "omni_prod/build_stages.py",
-     "old": "                    after = 'REPAIRING'\n",
-     "new": "                    pass  # NEGATIVE CONTROL\n"
+     "old": "timer.mark('REPAIRING' if repairs else before)",
+     "new": "timer.mark(before)"
     }
    ],
    "targets": [
@@ -66,8 +66,8 @@
    "mutations": [
     {
      "file": "omni_prod/build_stages.py",
-     "old": "                timer.mark(after)\n",
-     "new": "                pass  # NEGATIVE CONTROL\n"
+     "old": "            timer.mark('REPAIRING' if repairs else before)\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -75,8 +75,6 @@
    ],
    "expect_failed": [
     "test_a_failed_check_outside_the_loop_starts_no_repair",
-    "test_a_stop_during_a_round_of_checks_keeps_its_time",
-    "test_the_arguments_the_report_and_the_error_pass_through",
     "test_writing_checking_and_repairing_are_apart"
    ]
   },
@@ -143,7 +141,7 @@
    "mutations": [
     {
      "file": "omni_prod/build_stages.py",
-     "old": "before == 'GENERATING' and ",
+     "old": "before != 'REVIEWING' and ",
      "new": ""
     }
    ],
@@ -160,8 +158,8 @@
    "mutations": [
     {
      "file": "omni_prod/build_stages.py",
-     "old": "                return report\n",
-     "new": "                return None\n"
+     "old": "            return report\n",
+     "new": "            return None\n"
     }
    ],
    "targets": [
@@ -173,6 +171,40 @@
     "test_the_arguments_the_report_and_the_error_pass_through",
     "test_the_customer_sees_the_same_phases",
     "test_writing_checking_and_repairing_are_apart"
+   ]
+  },
+  {
+   "id": "BS10",
+   "what": "the code writer's tools run the build's own paid chain",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        vars(copy).pop('execute', None) ",
+     "new": "        pass  # NEGATIVE CONTROL "
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_the_code_writers_tools_run_their_own_chain_and_not_the_builds"
+   ]
+  },
+  {
+   "id": "BS11",
+   "what": "an error the crew review survives leaves the build in CHECKING",
+   "mutations": [
+    {
+     "file": "omni_prod/build_stages.py",
+     "old": "                if before == 'REVIEWING':\n",
+     "new": "                if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_an_error_the_crew_review_survives_goes_back_to_it"
    ]
   }
  ]

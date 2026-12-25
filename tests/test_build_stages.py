@@ -113,7 +113,8 @@ class StagesOfARealBuild(unittest.TestCase):
         final, _, _, _, _ = real_build(error=BuildCancelled('stopped'))
         self.assertEqual(final['target'].value, 'cancelled')
         self.assertEqual(ms(final)['CHECKING'], CHECK * 1000)
-        self.assertEqual(final['evidence_json']['stage_timing']['ended_in'], 'GENERATING')
+        self.assertEqual(ms(final)['GENERATING'], WRITE * 1000)
+        self.assertEqual(final['evidence_json']['stage_timing']['ended_in'], 'CHECKING')
 
     def test_the_customer_sees_the_same_phases(self):
         _, jobs, _, _, _ = real_build()
@@ -185,7 +186,42 @@ class TimeChecks(unittest.TestCase):
         with self.assertRaises(KeyError) as said:
             engine.executor.execute(repository={}, spec=1)
         self.assertIs(said.exception, boom)
-        self.assertEqual(timer.current(), 'GENERATING')
+        self.assertEqual(timer.current(), 'CHECKING')            # where the build stopped
+
+    def test_an_error_the_crew_review_survives_goes_back_to_it(self):
+        def fails(**kwargs):
+            raise KeyError('boom')
+        engine, timer = SimpleNamespace(executor=SimpleNamespace(execute=fails)), self.timer('REVIEWING')
+        time_checks(engine, timer)
+        with self.assertRaises(KeyError):
+            engine.executor.execute(repository={}, spec=1)
+        self.assertEqual(timer.current(), 'REVIEWING')
+
+    def test_the_code_writers_tools_run_their_own_chain_and_not_the_builds(self):
+        """codegen_tools._on_top copies the build's gates over a fresh chain, with what each instance holds. The timing sits on the
+        outermost gate's instance: carried into the copy, a run of the tools would run the build's own chain, paid reviews included."""
+        from omni_prod import codegen_tools
+        from omni_prod.a4 import AssetPlanExecutor
+        ran = []
+
+        class Chain:
+            def __init__(self, name):
+                self.name = name
+
+            def execute(self, *, repository, spec):
+                ran.append(self.name)
+                return ExecutionReport(passed=False, failures=(AcceptanceFailure('A', 'm', 'e'),), build_log='')
+        gate = object.__new__(AssetPlanExecutor)
+        vars(gate).update(_inner=Chain('build'), mode='block', last_check=None, slots=(), images={})
+        engine, timer = SimpleNamespace(executor=gate), self.timer()
+        time_checks(engine, timer)
+        tools, copies, _ = codegen_tools._on_top(engine.executor, Chain('tools'))
+        self.assertEqual(len(copies), 1)
+        tools.execute(repository={}, spec=1)
+        self.assertEqual(ran, ['tools'])
+        self.assertEqual(timer.current(), 'GENERATING')          # a run of the tools is part of the writing
+        engine.executor.execute(repository={}, spec=1)
+        self.assertEqual(ran, ['tools', 'build'])
 
     def test_a_failed_check_outside_the_loop_starts_no_repair(self):
         timer = self.timer('REVIEWING')

@@ -13,19 +13,19 @@ import logging
 _log = logging.getLogger(__name__)
 
 STAGES = {
-    'STARTING': 'the claim, the contract check, the preflight and the recovery record',
+    'STARTING': 'from the claim: the contract check, the preflight and the recovery record',
     'PLANNING': 'the build contract and the project memory',
     'INFRASTRUCTURE': "the generated app's own infrastructure (contract-bound builds only)",
     'ASSEMBLING': 'the product decisions, the rights check, the engine with what is installed on it, the budget, the save point read back',
-    'ASSETS': "the plan's required pictures and media",
-    'PREPARING': 'the pictures matched and placed in the request, the final request, the gates installed',
-    'GENERATING': 'the specification and the first version of the code, until the first round of checks',
-    'CHECKING': 'every round of checks: the whole chain, the sandbox and the reviewers in it',
+    'ASSETS': "the plan's required pictures and media (the owner's site pictures are drawn in PREPARING)",
+    'PREPARING': "the pictures matched (one may be made again) and placed, the final request, the gates installed; the owner's site pictures are drawn here",
+    'GENERATING': "the specification and the first version of the code, with the code writer's own tool runs, until the first round of checks",
+    'CHECKING': "the build's rounds of checks: the whole chain, the sandbox and the reviewers in it",
     'REPAIRING': 'from a failed round of checks to the next round',
     'REVIEWING': 'what may still improve a finished product: the crew review, the game picture reviewer, clips already paid for',
     'VERIFYING': 'the quality, security, rights and release gates',
     'SAVING': 'the repository files, the saved version, the motion pass and the evidence',
-    'SETTLING': "billing and the gates' reports, until the final state is written",
+    'SETTLING': "billing and the gates' reports, until the final state is written; a build that raised is settled inside the stage it stopped in",
 }
 CUSTOMER_PHASES = ('PLANNING', 'INFRASTRUCTURE', 'ASSETS', 'GENERATING', 'VERIFYING')
 
@@ -33,10 +33,14 @@ CUSTOMER_PHASES = ('PLANNING', 'INFRASTRUCTURE', 'ASSETS', 'GENERATING', 'VERIFY
 def time_checks(engine, timer) -> None:
     """Split GENERATING: the engine's rounds of checks are timed as CHECKING and what follows a failed one as REPAIRING.
 
-    The outermost executor's own `execute` is timed in place, on that one object. Nothing is added to the chain, so everything
-    that walks it (checkpoints, reviews, gates) meets the same objects. Called after the last gate is installed, right before
-    the engine runs; a gate installed later would be outside the timing. The arguments, the report and any exception pass
-    through unchanged. A chain that cannot be timed is logged, and its time stays under GENERATING."""
+    The outermost executor's own `execute` is timed in place, on that one object: no object is added to the chain, so what walks
+    it meets the same ones. The object now holds `execute` among its own attributes, so code that copies a gate's attributes must
+    leave that one out (codegen_tools._on_top does). Called after the last gate is installed, right before the engine runs; a gate
+    installed later would be outside the timing. The arguments, the report and any exception pass through unchanged. A chain that
+    cannot be timed is logged, and its time stays under GENERATING.
+
+    A round that raised leaves the build in CHECKING, where it stopped; only REVIEWING survives such an error and is gone back to.
+    A resumed build (`partial`, out of the percentiles) may start with a repair, which is then under GENERATING."""
     try:
         executor = getattr(getattr(engine, 'core', engine), 'executor', None)
         run = getattr(executor, 'execute', None)
@@ -44,15 +48,17 @@ def time_checks(engine, timer) -> None:
             return
 
         def execute(*args, **kwargs):
-            before = after = timer.current()
+            before = timer.current()
             timer.mark('CHECKING')
             try:
                 report = run(*args, **kwargs)
-                if before == 'GENERATING' and not getattr(report, 'passed', False):
-                    after = 'REPAIRING'
-                return report
-            finally:
-                timer.mark(after)
+            except BaseException:
+                if before == 'REVIEWING':
+                    timer.mark(before)
+                raise
+            repairs = before != 'REVIEWING' and not getattr(report, 'passed', False)
+            timer.mark('REPAIRING' if repairs else before)
+            return report
         executor.execute = execute
     except Exception:                                  # a measurement never fails a build
         _log.warning('the rounds of checks are not timed apart', exc_info=True)
