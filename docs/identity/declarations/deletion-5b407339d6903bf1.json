@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/visual-edit.js",
+ "deleted_sha256": "16bd5ac0796cb6d3a8bbcf66c22b94576588aee06477d2591604aa41aeee3b3f",
+ "reason": "clearPending takes the ids that were sent and removes only those pictures; without ids it still removes all of them, as before.",
+ "pr": "claude/chat-confirm-fixes",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "NOT SIGNED: draft pull request. The owner's signature is still needed; the date is the day the record was written."
+}
