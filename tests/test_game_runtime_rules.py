@@ -21,7 +21,9 @@ class ThePort(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('_second_process', test_game_runtime.__file__)
         second = importlib.util.module_from_spec(spec)
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as held:
+            held.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # the browser cases may just have served on it (TIME_WAIT)
             held.bind(('127.0.0.1', test_game_runtime.PORT))
+            held.listen(1)
             spec.loader.exec_module(second)
         self.assertNotEqual(second.PORT, test_game_runtime.PORT)
         self.assertIn(f'"port": {second.PORT}', second.MANIFEST)
