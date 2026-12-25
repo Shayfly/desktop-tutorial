@@ -336,7 +336,7 @@
    "mutations": [
     {
      "file": "omni_prod/web_rendition.py",
-     "old": "    if total > budget and not any(getattr(img, 'source', None) for img in images):",
+     "old": "    if total > budget and all(str(getattr(i, 'requirement_id', '')).startswith('site-art-') and not i.source for i in images):",
      "new": "    if False:"
     }
    ],

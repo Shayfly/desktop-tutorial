@@ -491,7 +491,7 @@ def fit_page(images, *, budget: int, places: dict | None = None) -> dict:
         raise ValueError(f'unknown place(s) {bad}: one of {sorted(PLACE_SIDE)}')
     before = {img.marker: len(img.data) for img in images}
     total = sum(before.values())
-    if total > budget and not any(getattr(img, 'source', None) for img in images):     # site art: nothing to make again from
+    if total > budget and all(str(getattr(i, 'requirement_id', '')).startswith('site-art-') and not i.source for i in images):
         return {'budget': budget, 'bytes_before': total, 'bytes_after': total, 'fits': False, 'images': [],
                 'note': 'not refitted: site pictures are made at their final size',
                 'above_share': sum(1 for n in before.values() if n > budget // len(images))}     # an equal share each
