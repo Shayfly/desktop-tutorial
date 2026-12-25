@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skill_effect.py",
+ "deleted_sha256": "ee47581d8c48bab89d59a5803f8d0869aa135a81ce3a83f5d448dcdba07d6fc5",
+ "reason": "a finding is cleared only when the check that found it ran again; the docstring and the loop are rewritten for it (stricter)",
+ "pr": "claude/e03-skills-truth",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner. Why it may upgrade the system: law 4, a skill is called applied or CONNECTED only when a recorded run shows it"
+}
