@@ -310,10 +310,11 @@ _SIGN_ASKED = re.compile(
     r"|(?<![א-ת])סיסמ(?:ה|א)\s+(?:משלו|משלה|משלהם|משלהן)|משתמשים\s+רשומים|(?<![א-ת])[ובהל]{0,3}אזור\s+אישי"
     r"|(?<![a-z])(?<!a )(?:log[\s\-]?in|logs\s+in|logging\s+in|sign[\s\-]?in|signs\s+in)(?![a-z])(?!\s+language)|password[\s\-]protected"
     r"|(?<![a-z])(?:their\s+own|with\s+a)\s+passwords?(?![a-z])|username\s+and\s+password", re.I)
-_NEGATORS = frozenset("בלי ובלי ללא אין ואין לא ולא שלא אל ואל מבלי מיותר no not never nobody without don't dont doesn't doesnt shouldn't shouldnt won't wont can't cannot איך how".split())
+_NEGATORS = frozenset("בלי ובלי ללא אין ואין לא ולא שלא אל ואל מבלי מיותר להסיר תסירו no not never nobody without remove skip don't dont doesn't doesnt shouldn't shouldnt won't wont can't cannot איך how".split())
 # "... אינה נדרשת": the refusal can follow the words it refuses
 _REFUSED_AFTER = re.compile(r"[^.,;:!?]{0,20}?(?<![א-ת])(?:(?:אינה|אינו|אינם|לא)\s+(?:נדרש|נדרשת|נדרשים|צריך|צריכה|חובה)|אופציונלי[א-ת]*|מיותר[א-ת]*)(?![א-ת])"
-                            r"|[^.,;:!?]{0,20}?(?<![a-z])optional(?![a-z])", re.I)
+                            r"|[^.,;:!?]{0,20}?(?<![a-z])(?:optional|unnecessary)(?![a-z])"
+                            r"|[^.,;:!?]{0,20}?(?<![a-z])(?:not|isn['’]?t)\s+(?:be\s+)?(?:required|needed|necessary)(?![a-z])", re.I)
 
 
 def _own_words(text: str) -> str:
@@ -336,6 +337,17 @@ def asks_sign_in(text: str) -> bool:
                 and not _REFUSED_AFTER.match(said, match.end())):
             return True
     return False
+
+
+_OWNER_ONLY = re.compile(r"(?<![א-ת])ו?(?:רק\s+)?אני\s+(?:נכנס|נכנסת|מתחבר|מתחברת)(?![א-ת])|(?<![a-z])only\s+I\s+(?:log|sign)\s*-?\s*in(?![a-z])", re.I)
+_CONTACT_PAGE = re.compile(r"טופס|לידים|(?<![a-z])(?:contact\s+form|leads)(?![a-z])", re.I)
+
+
+def only_the_owner_signs_in(text: str) -> bool:
+    """A contact page whose leads only the owner opens: the contract's admin-only management sign-in already covers it, and
+    a general sign-in for "all users" would say less about who may read."""
+    said = _own_words(text)
+    return bool(_OWNER_ONLY.search(said) and _CONTACT_PAGE.search(said))
 
 
 def waives_sign_in(text: str) -> bool:

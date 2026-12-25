@@ -536,3 +536,25 @@ def test_card_wording_is_read_as_before_this_change(text):
     # deliberately not read: every rule tried planned a payment some customer had not asked for
     _brief, _full, contract = plan(text)
     assert 'integration.payment' not in keys(contract)
+
+
+# ---- the last review of 2026-12-25 ----------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'Booking website for my salon. Login is not required.',
+    'Booking website for my salon. Login not needed.',
+    'Booking website for my salon. Please skip the login.',
+    'Booking website for my salon. Sign-in is unnecessary.',
+])
+def test_a_sign_in_refused_in_english_is_not_built(text):
+    _brief, full, _contract = plan(text)
+    assert sign_in_line(full).startswith('Sign-in: NONE')
+
+
+@pytest.mark.parametrize('text', [
+    'דף נחיתה עם טופס לידים, הלידים נשמרים ואני נכנסת עם סיסמה לראות אותם',
+    'Landing page with contact form, leads are saved, only I log in to see them',
+])
+def test_leads_only_the_owner_opens_stay_admin_only(text):
+    _brief, _full, contract = plan(text)
+    assert 'auth_session' in kinds(contract)
+    assert 'Admin-only management authentication' in str(contract)

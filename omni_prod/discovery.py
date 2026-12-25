@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
-from .intent_terms import asks_sign_in, readers_need_no_sign_in
+from .intent_terms import asks_sign_in, only_the_owner_signs_in, readers_need_no_sign_in
 
 # the language of the conversation being served (set by the supervisor around a turn): a default that follows the customer's language reads
 # it from here and never from `brief.prompt`, which grows with the platform's own Hebrew lines
@@ -470,7 +470,7 @@ def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
         hints['audience'] = 'both'
     # 2026-12-25: a sign-in the request asks for is never closed as "none": under "you decide" the brief then told the
     # builders to add no sign-in at all. The question is then asked, and _recommended pre-selects "simple".
-    if asks_sign_in(prompt or ''):
+    if asks_sign_in(prompt or '') and not only_the_owner_signs_in(prompt or ''):
         if (known.get('login') or {}).get('value') == 'none':
             del known['login']
     known.update(_game_facts(prompt))
@@ -911,7 +911,7 @@ def _game_screens(prompt: str, limit: int = 300) -> str:
 
 def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
     # read from the request here, not stored as a hint: a stored one changes the fingerprint of every such brief
-    if q.field == 'login' and q.field not in hints and asks_sign_in(brief.prompt):
+    if q.field == 'login' and q.field not in hints and asks_sign_in(brief.prompt) and not only_the_owner_signs_in(brief.prompt):
         return 'simple'
     if q.recommended == '__from_request__':
         if q.field == 'goal':                    # the first business sentence, never a pasted technical line

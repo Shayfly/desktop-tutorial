@@ -576,6 +576,36 @@
    "expect_failed": [
     "test_a_definite_or_arriving_lead_is_a_lead[CRM \\u05dc\\u05e1\\u05d5\\u05db\\u05e0\\u05d5\\u05ea \\u05d1\\u05d9\\u05d8\\u05d5\\u05d7. \\u05db\\u05e9\\u05d4\\u05dc\\u05d9\\u05d3 \\u05e0\\u05e1\\u05d2\\u05e8 \\u05d4\\u05d5\\u05d0 \\u05d4\\u05d5\\u05e4\\u05da \\u05dc\\u05dc\\u05e7\\u05d5\\u05d7]"
    ]
+  },
+  {
+   "id": "NC38",
+   "what": "\"not required\" after a sign-in is not a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "(?:not|isn['’]?t)\\s+(?:be\\s+)?(?:required|needed|necessary)(?![a-z])",
+     "new": "(?!x)x"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "NC39",
+   "what": "the owner's own sign-in replaces the admin-only management",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return bool(_OWNER_ONLY.search(said) and _CONTACT_PAGE.search(said))",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": []
   }
  ]
 }
