@@ -1,0 +1,168 @@
+{
+ "pr": "decision-label-carries-its-question",
+ "sha256": [
+  "tests/test_decision_label_carries_its_question.py",
+  "omni_prod/conversation/supervisor.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the 'one decision' label is checked too (rows 3118/3124 ended with it and nothing after)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            labels = (T['ask_one'],) if turn.questions else (T['ask_one'], T['decide'])",
+     "new": "            labels = (T['ask_one'],)"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_catalogue_question_already_in_the_reply_is_not_repeated",
+    "test_a_label_with_no_question_at_all_is_still_the_loud_bug",
+    "test_a_question_only_begun_in_the_reply_is_still_asked_whole",
+    "test_another_question_never_stands_for_the_decision",
+    "test_no_stored_reply_ends_with_any_label_in_any_language",
+    "test_row_3118_gets_the_access_question_it_recorded_as_asked",
+    "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full",
+    "test_the_first_question_asked_is_the_one_the_label_announces",
+    "test_the_question_follows_in_the_language_of_the_reply",
+    "test_the_question_is_written_once_however_often_the_reply_is_checked"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a question put in words (asked_in_words) is the question the label announces",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if q is None:\n                q = next((d.BY_ID[x] for x in getattr(turn, 'asked_in_words', None) or () if x in d.BY_ID), None)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_label_after_an_unrelated_question_still_gets_its_own",
+    "test_a_picture_note_does_not_hide_a_label_with_no_question",
+    "test_a_question_only_begun_in_the_reply_is_still_asked_whole",
+    "test_another_question_never_stands_for_the_decision",
+    "test_no_stored_reply_ends_with_any_label_in_any_language",
+    "test_row_3118_gets_the_access_question_it_recorded_as_asked",
+    "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error",
+    "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full",
+    "test_the_first_question_asked_is_the_one_the_label_announces",
+    "test_the_question_follows_in_the_language_of_the_reply",
+    "test_the_question_is_written_once_however_often_the_reply_is_checked"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a question already in the reply is not asked twice (row 3122)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if text and text in reply:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_catalogue_question_already_in_the_reply_is_not_repeated",
+    "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the question is in the language of the label's table, not the raw conversation language (ru gets English)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            text = (q.text(key) or '').strip() if q is not None else ''",
+     "new": "            text = (q.text(lang or key) or '').strip() if q is not None else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_another_question_never_stands_for_the_decision",
+    "test_the_question_follows_in_the_language_of_the_reply"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the first question asked is the one the label announces",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                q = next((d.BY_ID[x] for x in getattr(turn, 'asked_in_words', None) or () if x in d.BY_ID), None)",
+     "new": "                q = next((d.BY_ID[x] for x in reversed(list(getattr(turn, 'asked_in_words', None) or ())) if x in d.BY_ID), None)"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_the_first_question_asked_is_the_one_the_label_announces"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "only the whole question counts as asked, not its beginning",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if text and text in reply:",
+     "new": "            if text and text[:30] in reply:"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_question_only_begun_in_the_reply_is_still_asked_whole"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the label is checked only after the picture note, which hides it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            self._label_carries_its_question(turn, lang)          # before the note",
+     "new": "            pass          # before the note"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_note_does_not_hide_a_label_with_no_question"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a question is taken for the decision by one of its words (\"password\")",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if text and text in reply:",
+     "new": "            if text and (text in reply or 'סיסמה' in reply):"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_another_question_never_stands_for_the_decision",
+    "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full",
+    "test_the_question_is_written_once_however_often_the_reply_is_checked"
+   ]
+  }
+ ]
+}

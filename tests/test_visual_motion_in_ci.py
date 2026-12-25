@@ -58,7 +58,7 @@ class TheMotionChecksRunWhereASkipFails(unittest.TestCase):
     def test_the_job_is_small_and_its_steps_fit_inside_it(self):
         self.assertLessEqual(JOB['timeout-minutes'], 26)
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])
-        self.assertTrue(STEPS['Install Chromium (bounded attempts, retried)']['run'].rstrip().endswith('exit 1'))
+        self.assertTrue(STEPS['Install Chromium (bounded attempts, retried)']['run'].rstrip().splitlines()[-1].startswith('bash scripts/ci_install_chromium.sh 100 '))   # exits 1 after 3 failures
 
     def test_browser_python_keeps_its_cap(self):
         self.assertLessEqual(WORKFLOW['jobs']['browser-python']['timeout-minutes'], 34)
