@@ -231,7 +231,7 @@ def _take_sprites(state: FreeState, data) -> None:
     named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
     if getattr(state.art_plan, 'video', None) is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
         state.backgrounds = GM.parse_backgrounds(data.get('backgrounds')) or state.backgrounds
-        state.characters = MV.merge(state.characters, MV.parse_characters(data.get('sprites')))
+        state.characters = MV.merge(state.characters, MV.parse_characters([*(data['sprites'] if isinstance(data.get('sprites'), list) else []), data.get('photo_hero')]))          # photo_hero: game_studio_art.fit_answer
     decided = set(state.art.decided) if state.art else set()
     fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
     used = GA.counted(state.art, state.art_plan.provider, state.picture_build_id) if state.art else None       # the slots the earlier rounds hold: the cap is for the whole build, not for one answer
@@ -465,7 +465,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
     plan = state.art_plan
     state.backgrounds_asked = list(state.backgrounds)
-    declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'human': True, 'moves': ((getattr(state, 'characters', None) or {}).get('hero') or {}).get('moves', [])}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
+    declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'moves': [], **((getattr(state, 'characters', None) or {}).get('hero') or {}), 'human': True}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
     try:
@@ -692,6 +692,8 @@ def _sprite_note(state: FreeState) -> dict:
         note['fighting_game'] = told
         note['poses'] = 'No poses in a fighting game: every fighter has its own video motions.'
         note['video'] = dict(note['video'], use=told['motions'] + ' A fighter you mark "human": true also has "run", "jump", "crouch" and "get-up". A character with motions is drawn by its frames only: no sx, sy, rot or bob on it. A second strike in a row starts again only when you pass {since: g.time of its start} in the options of g.drawSprite.')
+    if state.art and state.art.hero and getattr(state.art_plan, 'video', None) is not None:
+        note['video'] = dict(note['video'], photo_hero='g.hero() is a person and already has a picture: to give it moves of its own add {"role": "hero", "human": true, "moves": [...]} to "sprites", with no "kind" and no "look".')
     note['world_rule'] = ('GENERATED ART IS ON: every thing the player sees in the world is a picture from the art studio, not a drawing of yours. The ground is part of each stage background (g.stage(i): a continuous '
                           f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
                           'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '

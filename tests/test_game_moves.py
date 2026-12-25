@@ -10,6 +10,7 @@ import pytest
 from omni_prod import game_lines as LI
 from omni_prod import game_motion as GM
 from omni_prod import game_moves as MV
+from omni_prod import game_studio_art as GA
 from omni_prod import game_roster as R
 from omni_prod.game_free import assemble, builder as B
 from tests.test_game_motion import FakeVideo, art_of, frame, mp4_of, use, walking
@@ -156,10 +157,11 @@ def test_the_builder_declares_the_cartoon_of_the_customers_photo_a_person(monkey
     art = art_of(stages=0)
     art.hero = 'assets/148ai-hero-1.png'
     monkeypatch.setattr(B.GM, 'draw_videos', lambda *a, **k: None)
-    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={'hero': {'human': True, 'moves': [{'name': 'dive', 'what': 'dives to the side'}]}}, request='a game', backgrounds=[], photos=())
+    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={'hero': {'human': True, 'refused': ['a fourth move'], 'moves': [{'name': 'dive', 'what': 'dives to the side'}]}}, request='a game', backgrounds=[], photos=())
     B._ensure_videos(state)
     assert MV.wanted(art.report, 'hero', 'hero', 'action')[:len(MV.BASE)] == MV.BASE
     assert 'move-dive' in MV.wanted(art.report, 'hero', 'hero', 'action')          # the moves the model declared for the hero are bought
+    assert art.report['characters']['hero']['refused'] == ['a fourth move']          # and what was refused is still told
 
 
 def test_a_repair_answer_keeps_the_moves_already_bought():
@@ -220,3 +222,22 @@ def test_an_animals_attack_is_not_behind_the_moving_background(google):
     asked = [c['role'] for c in google.calls]
     stage = next(i for i, r in enumerate(asked) if r.startswith('stage'))
     assert asked.index('bull-attack') < stage
+
+
+def test_a_person_of_a_kind_that_gets_no_motions_is_said(google):
+    art = football()
+    art.report['roles'].append({'role': 'defender', 'kind': 'obstacle'})
+    art.sprites['defender'] = art.sprites['keeper']
+    art.report['characters']['defender'] = {'human': True, 'moves': []}
+    assert any(x.startswith('defender is declared a person') and 'obstacle' in x for x in MV.gaps(art, ''))
+
+
+def test_the_photo_hero_declares_its_moves_without_a_picture_of_its_own():
+    entry = {'role': 'hero', 'human': True, 'moves': [{'name': 'dive', 'what': 'dives to the side after the ball'}]}
+    data = {'sprites': [entry, {'role': 'ball', 'kind': 'prop', 'look': 'a ball'}], 'code': ''}
+    fitted = GA.fit_answer(data, art=True, photo_hero=True)
+    assert [x['role'] for x in fitted['sprites']] == ['ball'] and not GA.parse_sprites(fitted['sprites'], plan=True)[1]
+    state = SimpleNamespace(art_plan=SimpleNamespace(video='studio'), fight_choice={}, request='a game', backgrounds=[], characters={}, sprites=[], dropped=[], art=None)
+    state.characters = MV.merge(state.characters, MV.parse_characters([*fitted['sprites'], fitted.get('photo_hero')]))
+    assert [m['name'] for m in state.characters['hero']['moves']] == ['dive']
+    assert [x['role'] for x in GA.fit_answer(data, art=True, photo_hero=False)['sprites']] == ['hero', 'ball']          # with no photo nothing is set aside

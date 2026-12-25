@@ -708,7 +708,7 @@ def _role_name(*parts) -> str:
 RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the same role again, nothing is paid twice
 RETRIES = 2
 RATE_WAIT_S = 20.0                  # a request refused by the rate limit charged nothing: it is asked again after this long, then twice this (an estimate)
-RATE_BUDGET_S = 180.0               # the waiting on a rate limit that does not lift (none went through since), over the whole build and its rounds; once a refusal finds it used up, no new clip is asked in that round (an estimate)
+RATE_BUDGET_S = 180.0               # the step's own waiting on a rate limit that does not lift (no new clip went through since), over the rounds of one build run; the provider adapter's own waits before it reports a refusal are not in it. Once a refusal finds it used up, no new clip is asked in that round (an estimate)
 OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
@@ -803,8 +803,6 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
-    if before.get('rate_waited_s'):
-        rep['video']['rate_waited_s'] = before['rate_waited_s']
     if before.get('build_spent_usd') is not None:
         rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
     try:
@@ -914,25 +912,27 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 
     def wait_for_the_limit(seconds: float) -> bool:
         with lock:
-            waited = rep['video'].get('rate_waited_s', 0.0)
+            waited = art.video_rate_waited          # on the art, not on the report: a build continued later starts with the whole allowance
             if waited + seconds > RATE_BUDGET_S:
                 limited.append(True)
                 return False
-            rep['video']['rate_waited_s'] = waited + seconds
+            art.video_rate_waited = waited + seconds
         time.sleep(seconds)
         return True
 
     def ask(**kw):
+        collected = False          # asked again after a timeout or an unusable answer: what comes back was accepted before, it says nothing of the limit
         for attempt in range(RETRIES + 1):
             try:
                 got = make_clip(studio, may_buy=may_buy, wait=not collect, wait_seconds=max(0.0, until - time.monotonic()), tick=tick_of_a_clip, **kw)
-                if attempt:          # the limit lifted: the bound is for a limit that does not, so the waiting before this does not count against it
+                if not collected and not getattr(got, 'reused', False):          # a new clip went through: the limit lifted, and the waiting before it does not count against the bound
                     with lock:
-                        rep['video'].pop('rate_waited_s', None)
+                        art.video_rate_waited = 0.0
                         limited.clear()
                 return got
             except ProviderError as exc:
                 if exc.code in RETRY_CODES and attempt < RETRIES and not collect:
+                    collected = True
                     continue
                 if exc.code == 'rate_limited' and attempt < RETRIES and not collect and until - time.monotonic() > floor + RATE_WAIT_S * (attempt + 1) and not stopped() and wait_for_the_limit(RATE_WAIT_S * (attempt + 1)):
                     continue

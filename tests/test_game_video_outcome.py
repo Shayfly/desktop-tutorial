@@ -111,3 +111,43 @@ def test_a_limit_that_lifts_every_time_never_stops_the_step(monkeypatch):
     art.report['motions_failed'] = [{'role': 'pilot', 'motion': 'jump', 'reason': 'not asked: time', 'asked': False}]
     state = types.SimpleNamespace(art=art, backgrounds_asked=[])
     assert 'were refused or were not asked' in B._art_warning(state)          # the count includes what was never asked, and the sentence says so
+
+
+def _art_with_the_allowance_spent():
+    art = art_of(('pilot', 'hero'), stages=0)
+    art.report['characters'] = {'pilot': {'human': True, 'moves': []}}
+    art.video_rate_waited = GM.RATE_BUDGET_S
+    return art
+
+
+def _third_refused_once(monkeypatch, first_error=None):
+    class Once(People):
+        def __init__(self):
+            super().__init__()
+            self.n, self._up = 0, get_down_and_up()
+
+        def __call__(self, studio, *, role, **kw):
+            self.n += 1
+            if self.n == 1 and first_error:
+                raise GM.ProviderError(first_error, 'slow')
+            if self.n == (3 if first_error is None else 3):
+                raise GM.ProviderError('rate_limited', 'too many requests')
+            return super().__call__(studio, role=role, **kw)
+
+    monkeypatch.setattr(GM, 'make_motion', _quick)
+    monkeypatch.setattr(GM, 'RATE_WAIT_S', 0.001)
+    use(monkeypatch, Once())
+
+
+def test_a_clip_that_goes_through_at_once_frees_the_bound(monkeypatch):
+    _third_refused_once(monkeypatch)
+    art = _art_with_the_allowance_spent()
+    GM.draw_videos(types.SimpleNamespace(), art, looks={'pilot': 'a pilot'}, parallel=1)
+    assert not art.report['motions_failed'] and 'rate_waited_s' not in art.report['video']
+
+
+def test_a_clip_collected_after_a_timeout_does_not_free_the_bound(monkeypatch):
+    _third_refused_once(monkeypatch, first_error='timeout')
+    art = _art_with_the_allowance_spent()
+    GM.draw_videos(types.SimpleNamespace(), art, looks={'pilot': 'a pilot'}, parallel=1)
+    assert any(x['reason'].startswith('rate_limited') for x in art.report['motions_failed'])
