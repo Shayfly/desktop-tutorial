@@ -558,21 +558,32 @@ def share_image(scene: bytes, mark=None, panel: str = '#ffffff') -> bytes:
 
 HEADER_SYMBOL_SIDE = 256                 # the header shows it at 40 px (library.css .brand-logo): 256 px is sharp on a 3x phone screen
 HEADER_SYMBOL_INK = (0.03, 0.85)         # the share of the symbol that is not its white ground: under it the tile is blank, over it a block
-HEADER_SYMBOL_RADIUS = 0.18              # the tile's rounded corners, as a share of its side (transparent corners: a tile on a dark header too)
+HEADER_SYMBOL_GROUND = (205, 245)        # a pixel whose darkest channel is above 245 is the white ground (transparent), below 205 the mark (opaque)
+HEADER_SYMBOL_CONTRAST = 3.0             # the mark against a white page (WCAG's figure for a graphic); every library palette's page is light
+HEADER_SYMBOL_HALO = 2                   # px of white around the mark: invisible on a light header, an outline that keeps it legible on a dark one
 HEADER_SYMBOL_PURPOSE = 'brand logo icon'    # generated_images._kind: 'icon' (a4 places it in the header, next to the business name)
+
+
+def _luminance(rgb) -> float:
+    def ch(c):
+        c = c / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = rgb[:3]
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
 
 
 def header_symbol(symbol: bytes) -> tuple[bytes | None, str | None]:
     """(png, None): the paid symbol as the header's logo beside the name (2026-12-25, the restaurant audit: it reached only the favicons). The
-    name stays real text beside it; nothing is written into the picture. Its white ground becomes a tile with rounded transparent corners, so it
-    reads on a light header (the tile disappears) and on a dark one (a neat tile). (None, reason): it fails its check, and the header shows the
-    name alone, as before."""
-    from PIL import Image, ImageDraw
+    name stays real text beside it; nothing is written into the picture. Its white ground becomes transparent, so the header shows the page's own
+    background behind the mark (a white tile on a cream page looked pasted on: the orchestrator's review of the screenshots, 2026-12-25), and a
+    thin white halo keeps the mark legible on a dark header. (None, reason): it fails a check (unreadable, too little or too much ink, a mark
+    too pale for a light page), and the header shows the name alone, as before."""
+    from PIL import Image, ImageChops, ImageFilter, ImageStat
     try:
         im = _open(symbol).convert('RGBA')
     except Exception as exc:  # noqa: BLE001 -- unreadable: the name alone
         return None, f'the symbol could not be read: {type(exc).__name__}'
-    if im.width != im.height:                        # a square tile, the mark never stretched: the shorter side is padded with white
+    if im.width != im.height:                        # a square picture, the mark never stretched: the shorter side is padded with white
         square = Image.new('RGBA', (max(im.size),) * 2, (255, 255, 255, 255))
         square.paste(im, ((square.width - im.width) // 2, (square.height - im.height) // 2))
         im = square
@@ -582,11 +593,23 @@ def header_symbol(symbol: bytes) -> tuple[bytes | None, str | None]:
     ink = sum(grey.histogram()[:235]) / (side * side)
     if not HEADER_SYMBOL_INK[0] <= ink <= HEADER_SYMBOL_INK[1]:
         return None, f'the symbol is {round(ink * 100)}% ink, outside {round(HEADER_SYMBOL_INK[0] * 100)}-{round(HEADER_SYMBOL_INK[1] * 100)}%: not a readable mark'
-    mask = Image.new('L', (side, side), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, side - 1, side - 1), radius=round(side * HEADER_SYMBOL_RADIUS), fill=255)
-    im.putalpha(Image.composite(im.getchannel('A'), mask, mask))
+    r, g, b, _a = im.split()
+    darkest = ImageChops.darker(ImageChops.darker(r, g), b)            # the white ground is white in every channel
+    lo, hi = HEADER_SYMBOL_GROUND
+    alpha = darkest.point(lambda v: 255 if v <= lo else 0 if v >= hi else round(255 * (hi - v) / (hi - lo)))
+    solid = alpha.point(lambda v: 255 if v == 255 else 0)               # the opaque pixels of the mark: its own colours
+    mean = _luminance(ImageStat.Stat(im.convert('RGB'), mask=solid).mean) if solid.histogram()[255] else 1.0
+    contrast = 1.05 / (mean + 0.05)
+    if contrast < HEADER_SYMBOL_CONTRAST:
+        return None, f'the mark is {contrast:.1f}:1 against a white page, under {HEADER_SYMBOL_CONTRAST}:1: too pale for a light header'
+    halo = alpha.filter(ImageFilter.MaxFilter(2 * HEADER_SYMBOL_HALO + 1))
+    out_im = Image.new('RGBA', (side, side), (255, 255, 255, 0))
+    out_im.putalpha(halo)                                              # white, only around the mark
+    mark = im.copy()
+    mark.putalpha(alpha)
+    out_im = Image.alpha_composite(out_im, mark)
     out = io.BytesIO()
-    im.save(out, 'PNG', optimize=True)
+    out_im.save(out, 'PNG', optimize=True)
     return out.getvalue(), None
 
 

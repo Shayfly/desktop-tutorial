@@ -189,6 +189,20 @@ bdi, .hours-seg { white-space: nowrap; }
 .items li:has(.item-img) .item-head .price { margin-inline-start: auto; }
 .items li:has(.item-img) .item-head h4 { min-width: 0; overflow-wrap: anywhere; }
 .items li:has(.item-img) p { grid-column: 2; }
+/* (after the rows' rules, which have the same weight) from 900 px: the dishes of a folded group as two columns of cards, the picture above, the price right after the name (the owner's review of the
+   2026-12-25 screenshots: one narrow row per dish left ~700 px between the name and the price on a desktop). A phone keeps one column of rows. */
+@media (min-width: 56.25rem) {
+  .price-group--fold > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }
+  .price-group--fold > .items > li { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg);
+    padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-8); }
+  .price-group--fold > .items > li:has(.item-img) { display: flex; align-items: stretch; }      /* a row's align-items: start would shrink the picture to 0 */
+  .price-group--fold > .items > li .item-img { margin: calc(-1 * var(--space-16)) calc(-1 * var(--space-16)) var(--space-8); border-radius: var(--radius) var(--radius) 0 0; }
+  .price-group--fold > .items > li .item-img img { aspect-ratio: 16 / 9; }          /* a card's picture: wide, so a screen shows dishes, not only pictures */
+  .price-group--fold > .items > li .item-head { justify-content: flex-start; flex-wrap: wrap; column-gap: var(--space-16); }
+  .price-group--fold > .items > li .item-head::after { display: none; }
+  .price-group--fold > .items > li .item-head .price { margin-inline-start: 0; }
+  .price-group--fold > .items > li p { margin: 0; }
+}
 
 /* ---------- gallery ---------- */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: var(--space-16); }

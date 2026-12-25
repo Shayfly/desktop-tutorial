@@ -64,19 +64,21 @@
   },
   {
    "id": "SR4",
-   "what": "the tile keeps square white corners (a white block on a dark header)",
+   "what": "the white ground stays (a white square pasted on the page)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    im.putalpha(Image.composite(im.getchannel('A'), mask, mask))\n",
-     "new": ""
+     "old": "    alpha = darkest.point(lambda v: 255 if v <= lo else 0 if v >= hi else round(255 * (hi - v) / (hi - lo)))",
+     "new": "    alpha = darkest.point(lambda v: 255)"
     }
    ],
    "targets": [
     "tests/test_site_restaurant.py::TheHeaderSymbol"
    ],
    "expect_failed": [
-    "test_a_mark_on_white_becomes_a_square_tile_with_rounded_transparent_corners"
+    "test_a_large_symbol_is_brought_down_to_the_header_size",
+    "test_a_symbol_that_is_not_square_is_padded_never_stretched",
+    "test_the_white_ground_becomes_transparent_and_a_white_halo_rings_the_mark"
    ]
   },
   {
@@ -399,6 +401,120 @@
    ],
    "expect_failed": [
     "test_the_build_evidence_says_the_menu_was_folded"
+   ]
+  },
+  {
+   "id": "SR23",
+   "what": "a mark too pale for a light page is used",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if contrast < HEADER_SYMBOL_CONTRAST:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_a_mark_too_pale_for_a_light_page_leaves_the_name_alone"
+   ]
+  },
+  {
+   "id": "SR24",
+   "what": "no halo around the mark (it disappears on a dark header)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    out_im.putalpha(halo)",
+     "new": "    out_im.putalpha(0)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_the_white_ground_becomes_transparent_and_a_white_halo_rings_the_mark"
+   ]
+  },
+  {
+   "id": "SR25",
+   "what": "the desktop menu stays one column of narrow rows",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "  .price-group--fold > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+   ],
+   "expect_failed": [
+    "test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+   ]
+  },
+  {
+   "id": "SR26",
+   "what": "the price is pushed away from the name on a card",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "  .price-group--fold > .items > li .item-head .price { margin-inline-start: 0; }",
+     "new": "  .price-group--fold > .items > li .item-head .price { margin-inline-start: auto; }"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+   ],
+   "expect_failed": [
+    "test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+   ]
+  },
+  {
+   "id": "SR27",
+   "what": "the card picture collapses (the rows' align-items: start)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "li:has(.item-img) { display: flex; align-items: stretch; }",
+     "new": "li:has(.item-img) { display: flex; }"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+   ],
+   "expect_failed": [
+    "test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+   ]
+  },
+  {
+   "id": "SR28",
+   "what": "a menu link lands under the sticky header",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "scroll-padding-block-start: calc(var(--space-64) + var(--space-16)); }",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_a_menu_link_lands_with_the_section_title_below_the_header_at_390_and_1280"
+   ],
+   "expect_failed": [
+    "test_a_menu_link_lands_with_the_section_title_below_the_header_at_390_and_1280"
    ]
   }
  ]

@@ -86,6 +86,12 @@ def fish_page(*, accordion: bool, logo: bytes | None = None, dish_pictures: bool
                     outline_titles=TITLES, order=ORDER, windows=(), menu_accordion=accordion)[0]
 
 
+def _png(im) -> bytes:
+    out = io.BytesIO()
+    im.save(out, 'PNG')
+    return out.getvalue()
+
+
 def a_symbol() -> bytes:
     """What Google answers for the symbol in tests/test_site_art.Transport: a red disc on white."""
     return SA._png_of(png('white', (320, 320), mark=True))
@@ -93,15 +99,32 @@ def a_symbol() -> bytes:
 
 # ---- the header logo: the check --------------------------------------------------------------------------------------------------
 class TheHeaderSymbol(unittest.TestCase):
-    def test_a_mark_on_white_becomes_a_square_tile_with_rounded_transparent_corners(self):
+    def test_the_white_ground_becomes_transparent_and_a_white_halo_rings_the_mark(self):
+        # the orchestrator's review of 2026-12-25: a white square on a cream page looked pasted on; the page's own background shows instead
         logo, why = SA.header_symbol(a_symbol())
         self.assertIsNone(why)
         im = Image.open(io.BytesIO(logo))
         self.assertEqual((im.format, im.mode, im.width == im.height), ('PNG', 'RGBA', True))
         self.assertLessEqual(im.width, SA.HEADER_SYMBOL_SIDE)
-        self.assertEqual(im.getpixel((0, 0))[3], 0)                                  # a corner: transparent (a neat tile on a dark header)
-        self.assertEqual(im.getpixel((im.width // 2, im.height // 2))[3], 255)      # the mark itself: opaque
-        self.assertEqual(im.getpixel((im.width // 2, 3))[3], 255)                    # the edge between corners: opaque white ground
+        c = im.width // 2
+        self.assertEqual(im.getpixel((0, 0))[3], 0)                                   # the ground: transparent, a corner
+        self.assertEqual(im.getpixel((c, 3))[3], 0)                                   # and the edge between corners (it was a white tile)
+        self.assertEqual(im.getpixel((c, c))[3], 255)                                 # the mark: opaque, its own colour
+        self.assertGreater(im.getpixel((c, c))[0], 150)
+        self.assertLess(im.getpixel((c, c))[1], 100)
+        row = [im.getpixel((x, c)) for x in range(im.width)]
+        edge = next(x for x, px in enumerate(row) if px[3] == 255 and px[1] < 100)      # the first pixel of the mark from the left
+        halo = row[edge - SA.HEADER_SYMBOL_HALO]
+        self.assertGreater(halo[3], 0)                                                # just outside it: the white halo
+        self.assertGreater(min(halo[:3]), 230)
+
+    def test_a_mark_too_pale_for_a_light_page_leaves_the_name_alone(self):
+        from PIL import ImageDraw
+        pale = Image.new('RGB', (300, 300), 'white')
+        ImageDraw.Draw(pale).ellipse((100, 100, 200, 200), fill='#f5e88a')          # a pale yellow disc on white
+        logo, why = SA.header_symbol(SA._png_of(_png(pale)))
+        self.assertIsNone(logo)
+        self.assertIn('too pale for a light header', why)
 
     def test_a_large_symbol_is_brought_down_to_the_header_size(self):
         logo, _ = SA.header_symbol(SA._png_of(png('white', (1024, 1024), mark=True)))
@@ -303,6 +326,25 @@ def ltr(html: str) -> str:
     return html.replace('lang="he" dir="rtl"', 'lang="en" dir="ltr"', 1)
 
 
+def served(html: str, tmp: str) -> str:
+    """The page as the site serves it: index.html beside the vendored files it names (menu.js, menu.css, the motion scripts), opened by file URL."""
+    from pathlib import Path
+    from omni_prod.section_library import open_resources as OR
+    root = Path(tmp)
+    files = {'public/index.html': html, **OR.site_files(html)}
+    for path, text in files.items():
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding='utf-8')
+    return (root / 'public' / 'index.html').as_uri()
+
+
+LANDING = """() => { const h = document.querySelector('.site-header').getBoundingClientRect(), t = document.querySelector('#pricelist h2').getBoundingClientRect();
+  const m = document.querySelector('details.menu'), s = document.getElementById('pricelist').getBoundingClientRect();
+  return {header_top: h.top, header_bottom: h.bottom, title_top: t.top, title_bottom: t.bottom, section_top: s.top, vh: innerHeight,
+          menu_open: !!(m && m.open)}; }"""
+
+
 MEASURE = """() => {
   const groups = [...document.querySelectorAll('.price-group--fold')].map(d => ({
     open: d.open,
@@ -362,6 +404,63 @@ class TheRestaurantInARealBrowser(unittest.TestCase):
                     m2 = page.evaluate(MEASURE)
                     self.assertTrue(m2['groups'][1]['open'])
                     self.assertEqual(m2['groups'][1]['shown'], m2['groups'][1]['all'])
+
+    def test_a_menu_link_lands_with_the_section_title_below_the_header_at_390_and_1280(self):
+        # the orchestrator's review of the screenshots: the sticky header seemed to cover "תפריט". The page reserves the header's height
+        # (library.css scroll-padding-block-start); the cut title was the element screenshot's own scroll. This is the visitor's path: the link.
+        # NOT covered here, found on 2026-12-25 and reported apart (main's vendor/motion.js, every account): with the motion scripts on, the
+        # FIRST link click before any scroll stops after 2 px (arm() calls ScrollTrigger.refresh() on the first scroll event, which cancels the
+        # smooth scroll). So the link is walked with reduced motion (the scripts off) and with motion on after the visitor scrolled once.
+        import tempfile
+        for width, height, motion in ((390, 844, False), (1280, 800, False), (390, 844, True), (1280, 800, True)):
+            with self.subTest(width=width, motion=motion), tempfile.TemporaryDirectory() as tmp:
+                ctx = self.browser.new_context(viewport={'width': width, 'height': height}, reduced_motion='no-preference' if motion else 'reduce')
+                self.addCleanup(ctx.close)
+                page = ctx.new_page()
+                page.goto(served(self.rtl, tmp), wait_until='load')
+                before = page.evaluate(LANDING)
+                self.assertEqual(before['header_top'], 0)                                     # no band above the header
+                if motion:
+                    page.mouse.wheel(0, 300)
+                    page.wait_for_timeout(800)
+                    page.evaluate('scrollTo(0, 0)')
+                    page.wait_for_timeout(800)
+                if width < 900:
+                    page.locator('details.menu > summary').click()
+                    page.wait_for_timeout(400)
+                    page.locator('#site-menu a[href="#pricelist"]').click()
+                else:
+                    page.locator('.site-header .nav a[href="#pricelist"]').click()
+                last = None
+                for _ in range(40):                                                           # the smooth scroll ends: two reads 150 ms apart agree
+                    page.wait_for_timeout(150)
+                    m = page.evaluate(LANDING)
+                    if last is not None and page.evaluate('scrollY') > 0 and abs(m['title_top'] - last) < 0.5:
+                        break
+                    last = m['title_top']
+                self.assertFalse(m['menu_open'], m)                                           # the drawer closed on the link
+                self.assertGreaterEqual(m['title_top'], m['header_bottom'], m)                # the title is not under the header
+                if not motion:      # with motion the section is still moved by the reveal (y 24 px), its title is clear all the same
+                    self.assertGreaterEqual(m['section_top'], m['header_bottom'] - 1, m)      # the section itself starts below the header (scroll-padding)
+                self.assertLessEqual(m['title_bottom'], m['vh'] / 2, m)                       # and it is at the top of the screen, where the link went
+
+    def test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name(self):
+        # the orchestrator's review of the 1280 px screenshot: one narrow row per dish left ~700 px between a dish and its price
+        CARDS = """() => [...document.querySelector('.price-group--fold[open]').querySelectorAll(':scope > .items > li')].map(li => {
+          const r = li.getBoundingClientRect(), n = li.querySelector('h4').getBoundingClientRect(), p = li.querySelector('.price').getBoundingClientRect();
+          const f = li.querySelector('.item-img'); const fr = f && f.getBoundingClientRect();
+          return {left: Math.round(r.left), top: Math.round(r.top), width: r.width, gap: Math.max(n.left - p.right, p.left - n.right),
+                  picture: fr ? fr.width : 0}; })"""
+        for width, columns in ((1280, 2), (900, 2), (390, 1), (320, 1)):
+            for direction, html in (('rtl', self.rtl), ('ltr', ltr(self.rtl))):
+                with self.subTest(width=width, direction=direction):
+                    page = self.open(html, width)
+                    cards = page.evaluate(CARDS)
+                    self.assertEqual(len({c['left'] for c in cards}), columns, cards)
+                    self.assertLessEqual(page.evaluate(MEASURE)['overflow'], 0)
+                    if columns == 2:
+                        self.assertTrue(all(c['gap'] <= 48 for c in cards), cards)              # the price right after the name
+                        self.assertTrue(all(c['picture'] >= 0.9 * c['width'] for c in cards), cards)   # the picture across the card
 
     def test_with_no_script_the_menu_still_folds_and_opens(self):
         page = self.open(self.rtl, 390, js=False)
