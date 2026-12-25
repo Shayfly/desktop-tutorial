@@ -72,10 +72,16 @@ WRONG_DIRECTOR = (
     (f'{CLEAR} Actually rounded. Forget it, sharp is better', 'actually rounded'), (f'{CLEAR} Actually rounded. Scratch that', 'actually rounded'),
     (f'{CLEAR} Actually rounded. We open at nine. Let us stay with the square ones', 'actually rounded'), (f'{CLEAR} Actually rounded. Never mind.', 'actually rounded'),
     (f'{CLEAR} Actually rounded. {CLEAR}', 'actually rounded'),
+    # a look they ask for, though a "not" or a "too" is near it
+    *((f'{CLEAR} Actually rounded. {said}', 'actually rounded') for said in ('Not rounded, sharp', 'Why not sharp', 'It is not sharp enough', 'Rounded is too soft, sharp please')),
+    *((f'אתר עם פינות חדות. בעצם עגול. {said}', 'בעצם עגול') for said in ('לא, חד', 'לא עגול, חד', 'זה לא חד מספיק', 'עגול זה רך מדי, תשאירו חד')),
     ('אתר עם פינות חדות. בעצם עגול. לא משנה, תשאירו חד', 'בעצם עגול'), ('אתר עם פינות חדות. לא, עגול. סתם', 'לא, עגול'),
 )
 # ... and what does not change it back: other words, the same look, a "never mind" about something else
-STILL_BACK = ((f'{CLEAR} Actually rounded. We open at nine.', 'actually rounded'), (f'{CLEAR} Actually rounded. We sell round tables.', 'actually rounded'),
+STILL_BACK = (*((f'{CLEAR} Actually rounded. {said}', 'actually rounded') for said in (
+                  'Not sharp', 'No more sharp', "I don't want sharp", 'Without sharp edges', 'Too sharp for us', 'Sharp feels too cold for a bakery', 'Rounded, not sharp')),
+              *((f'אתר עם פינות חדות. בעצם עגול. {said}', 'בעצם עגול') for said in ('לא חד', 'לא רוצה חד', 'בלי חד', 'חד זה קר מדי', 'חד נראה קר מדי')),
+              (f'{CLEAR} Actually rounded. We open at nine.', 'actually rounded'), (f'{CLEAR} Actually rounded. We sell round tables.', 'actually rounded'),
               (f'{CLEAR} Actually rounded. We open at nine. Forget it', 'actually rounded'), ('אתר עם פינות חדות. בעצם עגול. המאפייה נפתחה מחדש, בחדר חדש', 'בעצם עגול'))
 
 BUSINESS = (

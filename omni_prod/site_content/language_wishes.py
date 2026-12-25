@@ -57,6 +57,9 @@ _BACK = tuple((axis, re.compile(rf'{_CHANGED},? {_ASK}(?:{look})(?: please| inst
 # of these right after it. Both only give the clear wish back, never a look of their own. The list is closed: another way to say it stays open.
 _LOOKS = {('round', 'soft'): re.compile(r'\b(?:round(?:ed)?|soft|curved)\b|(?<![א-ת])[ובהל]?(?:עגול|מעוגל|רכות|רך)'),
           ('square',): re.compile(r'\b(?:sharp|square)\b|(?<![א-ת])[ובהל]?(?:חד|ישר)(?:ות|ה|ים)?(?![א-ת])')}
+# a look they refuse ("not sharp", "sharp feels too cold") is no wish for it; "not sharp enough" and "why not sharp" are
+_REFUSED = {side: re.compile(rf"(?<!why )\b(?:not|no|never|don't|without|less|too|לא|בלי|ללא|פחות) (?:(?:more|want|so|too|the|any|רוצה|רוצים|כל כך) ){{0,2}}(?:{look.pattern})(?! enough| ?[א-ת]* מספיק)"
+                             rf"|(?:{look.pattern})[א-ת]*(?: (?:edges|is|are|feels?|looks?|זה|נראה|מרגיש)){{0,2}} (?:too \w+|[א-ת]+ מדי)") for side, look in _LOOKS.items()}
 _NEVER_MIND = re.compile(r"(?:no,? wait|wait,? no|scratch that|forget (?:it|that)|never ?mind|(?:just )?kidding|סתם|לא משנה|תשכחו מזה|עזבו|בעצם לא)")
 
 
@@ -142,8 +145,9 @@ def stated(prompt: str) -> dict:
 def _takes_back(axis: str, wish: dict, prompt: str) -> bool:
     """Whether the customer took back what `stated` read, for the look the director says: a sentence right after the wish (or after another
     change of mind) in their own request, all of it a changed mind (_BACK) for that look, and after it no read wish on this axis, no
-    word of the other look (_LOOKS) and not directly a _NEVER_MIND. Corners only. A later change in words of none of these lists is not
-    seen: then the change before it stands, when the director says so too."""
+    word of the other look (_LOOKS; one they refuse, _REFUSED, does not count) and not directly a _NEVER_MIND. Corners only. A later change in words of none of these lists is not
+    seen: then the change before it stands, when the director says so too. Nor is it seen that a look word is about something else ("open
+    at 9 sharp", "soft drinks"): then the clear wish stands."""
     follows, last = False, None
     for sentence in re.findall(_SENTENCE, Fx.request_text(prompt)):
         sentence = plain(sentence).lstrip('-*• ').strip()
@@ -153,7 +157,7 @@ def _takes_back(axis: str, wish: dict, prompt: str) -> bool:
         if any(a == axis for a, _, _ in _wishes_in(sentence)):
             follows, last = True, None
         elif names is None:
-            if last and (any(last != side and look.search(sentence) for side, look in _LOOKS.items()) or follows and _NEVER_MIND.fullmatch(sentence)):
+            if last and (any(last != side and look.search(_REFUSED[side].sub(' ', sentence)) for side, look in _LOOKS.items()) or follows and _NEVER_MIND.fullmatch(sentence)):
                 last = None
             follows = False
         elif follows:
