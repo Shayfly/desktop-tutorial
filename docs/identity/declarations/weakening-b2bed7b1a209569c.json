@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_free_drawn_browser.py",
+ "line_sha256": "d379c35341a6a2693a9dbded47d2656fff17d32121e8a4d42e46f6bf3d015ab2",
+ "count": 2,
+ "reason": "A new browser test file: its two classes are skipped only on a machine without a browser, as every browser test file here. Its CI job game-drawn fails on any skip.",
+ "pr": "claude/e09-drawn-in-code-return",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
