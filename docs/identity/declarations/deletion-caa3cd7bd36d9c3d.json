@@ -5,7 +5,7 @@
  "reason": "Seven lines rewritten, no check removed: the last docstring line continues; the changed-file list is read with -z so a path with a space or a Hebrew name is not split; the problems found now also hold the law 8 leak scan; JSON nested too deep to parse is reported instead of raising; a message is cut to length after a name in it is withheld, not before.",
  "pr": "changed-files-leaks",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "UNSIGNED. Prepared by Claude Code on 2026-12-25 for the owner's signature; the date is the date of preparation, nobody has reviewed it"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-25 (chat: \"מאשר את 1\", his answer to the request to sign the declarations of #987 and #974 in his name); precedent #371; the author did not decide this: the owner did. The change upgrades the system: every changed file is read for credentials, and the evidence folders also for personal data."
 }

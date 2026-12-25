@@ -1460,7 +1460,7 @@
     },
     "reason": "The log redaction layer reads more forms of a named credential. The committed logs and evidence do not change; an ordinary text value under a credential's name can be removed too. The digest does not move.",
     "author": "claude",
-    "reviewer": "pending",
+    "reviewer": "shai",
     "reviewed_at": "2026-12-25",
     "signature_note": "UNSIGNED: prepared by Claude Code on 2026-12-25 for the owner to sign. The date is the date it was prepared."
     },
@@ -1490,6 +1490,9 @@
     "reviewer": "pending",
     "reviewed_at": "2026-12-24",
     "signature_note": "not signed: waits for the owner"
+    },
+    {
+    "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-25 (chat: \"מאשר את 1\", his answer to the request to sign the declarations of #987 and #974 in his name); precedent #371; the author did not decide this: the owner did. The change upgrades the system: the log redaction layer reads more forms of a named credential."
   }
  ]
 }
