@@ -1963,6 +1963,46 @@
    "expect_failed": [
     "test_the_worker_closes_the_products_team_and_another_agent_verifies_it"
    ]
+  },
+  {
+   "id": "TL-PG1",
+   "what": "the worker's build runs its checks one after another although the plan drives it",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "            self._run_layers(core.executor)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheTeamOfTheProduct::test_independent_checks_run_together_and_the_build_is_that_of_one_at_a_time"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_independent_checks_run_together_and_the_build_is_that_of_one_at_a_time"
+   ]
+  },
+  {
+   "id": "TL-PG6",
+   "what": "a run that was stopped does not say which of its checks ran",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300],\n                            **_how_checks_ran(getattr(self, 'layers', None)),\n                            **({'checked_again'",
+     "new": "'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300],\n                            **({'checked_again'"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheTeamOfTheProduct::test_a_stop_inside_a_layer_ends_the_build_and_what_ran_is_written_down"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_stop_inside_a_layer_ends_the_build_and_what_ran_is_written_down"
+   ]
   }
  ]
 }

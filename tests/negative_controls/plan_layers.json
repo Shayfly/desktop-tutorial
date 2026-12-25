@@ -1,0 +1,266 @@
+{
+ "pr": "e02-parallel-layer",
+ "sha256": [
+  "tests/test_plan_layers.py",
+  "omni_prod/planning/parallel.py",
+  "omni_prod/verification_group.py",
+  "omni_prod/agent_os/recorder.py"
+ ],
+ "controls": [
+  {
+   "id": "TL4",
+   "what": "independent checks run one after another",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "    return min(declared, MAX_WIDTH), f'",
+     "new": "    return 1, f'"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_independent_checks_run_together_after_the_preview_and_the_review_runs_last"
+   ],
+   "expect_failed": [
+    "test_independent_checks_run_together_after_the_preview_and_the_review_runs_last"
+   ]
+  },
+  {
+   "id": "TL5",
+   "what": "the width is not bounded by what the sandbox says",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "            return 1, 'the sandbox does not say",
+     "new": "            return MAX_WIDTH, 'the sandbox does not say"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_never_more_at_a_time_than_the_sandbox_says_or_the_plan_allows"
+   ],
+   "expect_failed": [
+    "test_never_more_at_a_time_than_the_sandbox_says_or_the_plan_allows"
+   ]
+  },
+  {
+   "id": "TL6",
+   "what": "checks run together whatever the plan says of their order",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "            if not alone and layer == previous:",
+     "new": "            if not alone and previous is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_the_plan_decides_what_is_independent"
+   ],
+   "expect_failed": [
+    "test_the_plan_decides_what_is_independent"
+   ]
+  },
+  {
+   "id": "TL7",
+   "what": "the review runs beside the checks it must hear about",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "            alone = layer is None or getattr(type(stage), 'group_context', False)",
+     "new": "            alone = layer is None"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_the_verdict_is_that_of_the_sequential_run_whatever_failed"
+   ],
+   "expect_failed": [
+    "test_the_verdict_is_that_of_the_sequential_run_whatever_failed"
+   ]
+  },
+  {
+   "id": "TL8",
+   "what": "a stop does not hold back the checks that wait",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "                if stop.is_set():\n                    return\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_a_stop_starts_no_other_check_and_ends_the_build_as_before"
+   ],
+   "expect_failed": [
+    "test_a_stop_starts_no_other_check_and_ends_the_build_as_before"
+   ]
+  },
+  {
+   "id": "TL9",
+   "what": "two checks may be authorized against the same money",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                    self.layers.turn.take()\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::OneBudget::test_two_checks_cannot_spend_the_same_reservation"
+   ],
+   "expect_failed": [
+    "test_two_checks_cannot_spend_the_same_reservation"
+   ]
+  },
+  {
+   "id": "TL11",
+   "what": "the build's stop hook is no longer asked before a model call",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                if before is not None:\n                    before(task)\n            in_turn",
+     "new": "            in_turn"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::OneBudget::test_the_builds_own_stop_hook_is_still_asked_before_each_call"
+   ],
+   "expect_failed": [
+    "test_the_builds_own_stop_hook_is_still_asked_before_each_call"
+   ]
+  },
+  {
+   "id": "TL15",
+   "what": "what ended a second check is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "                row['ended_by'] = redact(f'{type(exc).__name__}: {exc}')[:300]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_every_check_that_ended_the_build_is_named_and_a_key_in_its_words_is_not"
+   ],
+   "expect_failed": [
+    "test_every_check_that_ended_the_build_is_named_and_a_key_in_its_words_is_not"
+   ]
+  },
+  {
+   "id": "TL16",
+   "what": "checks of one layer share one set of files",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "repository=dict(repository)",
+     "new": "repository=repository"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_a_check_that_changes_the_files_changes_only_its_own_copy"
+   ],
+   "expect_failed": [
+    "test_a_check_that_changes_the_files_changes_only_its_own_copy"
+   ]
+  },
+  {
+   "id": "TL17",
+   "what": "the queue's time limit waits for the checks that run",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "pool.shutdown(wait=False, cancel_futures=True)",
+     "new": "pool.shutdown()"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_the_queues_time_limit_does_not_wait_for_the_checks_that_run"
+   ],
+   "expect_failed": [
+    "test_the_queues_time_limit_does_not_wait_for_the_checks_that_run"
+   ]
+  },
+  {
+   "id": "TL18",
+   "what": "a check the build has left can still pay",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "                left.set()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_the_queues_time_limit_does_not_wait_for_the_checks_that_run"
+   ],
+   "expect_failed": [
+    "test_the_queues_time_limit_does_not_wait_for_the_checks_that_run"
+   ]
+  },
+  {
+   "id": "TL19",
+   "what": "a check no longer sees the context of the build",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "pool.submit(contextvars.copy_context().run, checked, i)",
+     "new": "pool.submit(checked, i)"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_a_check_sees_the_context_of_the_build"
+   ],
+   "expect_failed": [
+    "test_a_check_sees_the_context_of_the_build"
+   ]
+  },
+  {
+   "id": "TL20",
+   "what": "a later run shows the checks of the one before",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "    layers.last = None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_how_the_checks_ran_is_told_once_and_a_quick_check_counts_itself"
+   ],
+   "expect_failed": [
+    "test_how_the_checks_ran_is_told_once_and_a_quick_check_counts_itself"
+   ]
+  },
+  {
+   "id": "TL21",
+   "what": "the stop is asked before the wait for the turn",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "                if self.layers is not None:\n                    self.layers.turn.take()\n                if before is not None:\n                    before(task)\n",
+     "new": "                if before is not None:\n                    before(task)\n                if self.layers is not None:\n                    self.layers.turn.take()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::OneBudget::test_a_stop_pressed_while_a_check_waits_for_its_turn_is_heard_before_it_pays"
+   ],
+   "expect_failed": [
+    "test_a_stop_pressed_while_a_check_waits_for_its_turn_is_heard_before_it_pays"
+   ]
+  },
+  {
+   "id": "TL22",
+   "what": "a gateway whose turn was replaced still gets checks together",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "        if not self.turn_in_place():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::OneBudget::test_a_gateway_whose_turn_was_replaced_gets_one_check_at_a_time"
+   ],
+   "expect_failed": [
+    "test_a_gateway_whose_turn_was_replaced_gets_one_check_at_a_time"
+   ]
+  }
+ ]
+}

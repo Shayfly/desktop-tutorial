@@ -817,12 +817,15 @@ class TheTeamOfTheProduct(Live):
     stands in is the sandbox: its answers are written here. The
     first version fails its behaviour check. The model is the scripted one, so this is a mocked build and not a product."""
 
+    seen = runs_at_once = None      # who counts the runs that are open together, and how many the sandbox says it can run
+
     def built(self, flag, *, languages=('he',), complexity='standard', api_flag=None, reads='') -> tuple[dict, dict]:
         from omni_prod import attempt_ledger, investor_app
         from omni_prod.intake import contract as C
         from omni_prod.planning.architect import ChiefArchitect
         from tests import test_verification_group as V
         from tests.test_behavior_acceptance_in_build import repository
+        seen, runs_at_once = self.seen, self.runs_at_once
         contract = C.build(complete_brief())
         contract.languages, contract.complexity = list(languages), complexity
         with mock.patch.dict(os.environ, {'OMNI_PLAN_DRIVEN': api_flag or flag or 'off'}):
@@ -843,10 +846,15 @@ class TheTeamOfTheProduct(Live):
                 return held['checks'].execute(repository=repository, spec=spec)
 
             def _run(self, repository, argv, build_id, profile='default'):
+                if seen is not None:
+                    seen.inside(build_id, 0.15)
                 if build_id == 'behavior-acceptance' and 'VERSION = 3' in repository['app.py']:
                     return {'returncode': 0, 'stdout': V.BEHAVIOUR_FAIL, 'stderr': ''}
                 shot = '\nOMNI_VISUAL_SHOT aGk=' if build_id.startswith('visual') else ''
                 return {'returncode': 0, 'stdout': said.get(build_id, V.VISUAL_OK) + shot, 'stderr': ''}
+
+        if runs_at_once is not None:
+            Sandbox.parallel_runs = runs_at_once
 
         def gateway(url):
             held['gateway'] = real_gateway(url)
@@ -862,6 +870,8 @@ class TheTeamOfTheProduct(Live):
             if role == 'architect':
                 return real_answer(role, user)
             if role == 'other':                                # the design critic and the review
+                if seen is not None:
+                    seen.inside('a model call', 0.05)
                 return {'score': 90, 'summary': 'fine', 'findings': []}
             files = repository(False)
             page = ("<!doctype html><html lang='he' dir='rtl'><head><title>Loans</title><style>body{font-family:sans-serif;margin:2rem;"
@@ -911,6 +921,53 @@ class TheTeamOfTheProduct(Live):
         run, plan = self.built('off')
         self.assertEqual((run['status'], run['rounds'], run['calls']), ('ready', 1, driven['calls']), run['error'])
         self.assertEqual((len(run['tasks']), 'team' in plan, 'plan_execution' in run['evidence']), (15, False, False))
+
+    def test_independent_checks_run_together_and_the_build_is_that_of_one_at_a_time(self):
+        from tests.test_plan_layers import Together
+        seen, one = Together(), Together()
+        self.seen, self.runs_at_once = seen, 3
+        run, _ = self.built('owner')
+        self.seen, self.runs_at_once = one, None
+        alone, _ = self.built('owner')                          # a sandbox that does not say how many it can run
+        self.assertEqual((run['status'], run['rounds']), ('ready', 1), run['error'] or run['said'][-3000:])
+        rounds, single = [r['tasks']['T05']['evidence']['rounds'] for r in (run, alone)]
+        for ran in (r['post_build'] for r in rounds):
+            self.assertEqual({c['task'] for c in ran['checks'] if c['batch'] == 1}, {'T08', 'T09', 'T10'})
+            self.assertEqual((ran['width'], ran['most_at_once'], ran['checks'][-1]['task']), (3, 3, 'T15'))
+        self.assertEqual((seen.most, one.most, single[0]['post_build']['width']), (3, 1, 1))
+        # the behaviour check failed, the two beside it still answered, and only that failure went back
+        self.assertEqual([r['failed_checks'] for r in rounds], [['BEHAVIOR'], []])
+        self.assertEqual([r['failed_checks'] for r in single], [['BEHAVIOR'], []])
+        # as many model calls and sandbox runs, and the same states of the tasks
+        self.assertEqual((run['calls'], sorted(seen.order)), (alone['calls'], sorted(one.order)))
+        self.assertEqual({k: t['state'] for k, t in run['tasks'].items()}, {k: t['state'] for k, t in alone['tasks'].items()})
+
+    def test_a_stop_inside_a_layer_ends_the_build_and_what_ran_is_written_down(self):
+        from omni_prod.build_control import BuildCancelled
+        from tests.test_plan_layers import Together
+
+        class Stopped(Together):
+            def inside(self, name, seconds=0.05):
+                super().inside(name, seconds)
+                if name == 'browser-probe':
+                    raise BuildCancelled('stopped by its owner')
+        self.seen, self.runs_at_once = Stopped(), 3
+        run, _ = self.built('owner')
+        self.assertNotEqual(run['status'], 'ready')
+        row = run['tasks']['T05']['evidence']['rounds'][-1]
+        self.assertEqual((row['passed'], row['post_build']['width']), (None, 3), row)
+        self.assertEqual([c['check'] for c in row['post_build']['checks'] if 'stopped by its owner' in c.get('ended_by', '')], ['BROWSER'])
+        self.assertNotIn('REVIEW', [c['check'] for c in row['post_build']['checks']])
+
+    def test_with_the_flag_off_nobody_asks_a_wide_sandbox_for_more_than_one(self):
+        from tests.test_plan_layers import Together
+        seen, one = Together(), Together()
+        self.seen, self.runs_at_once = seen, 3
+        run, _ = self.built('off')
+        self.seen, self.runs_at_once = one, None
+        self.built('owner')
+        self.assertEqual((run['status'], seen.most, seen.order), ('ready', 1, one.order), run['error'])
+        self.assertNotIn('rounds', run['tasks']['T05']['evidence'])
 
 
 class OffIsMain(Live):
