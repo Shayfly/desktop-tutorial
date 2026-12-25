@@ -110,3 +110,59 @@ def test_continuing_a_game_made_without_video_says_that_it_has_none():
     state = SimpleNamespace(art=art_of(('pilot', 'hero'), stages=0), backgrounds_asked=[], lang='en', code='', video_off_by_version=True)
     assert 'made without video' in B._art_warning(state)
     assert L.customer_lines(state.art, lang='en', video_off=True) == [L.LINES['en']['no_videos']]
+
+
+def clipped(data, *, role, motion, loop, **kw):
+    return SimpleNamespace(**{**vars(_quick(data, role=role, motion=motion, loop=loop)), 'strip': b's' * 60_000, 'clip': b'c' * 60_000, 'clip_box': (0.0, 0.0, 1.0, 1.0), 'clip_s': 1.0})
+
+
+def test_the_later_clips_never_take_the_hero_s_video_room(monkeypatch):
+    cast = [('pilot', 'hero'), *((f'foe{i}', 'enemy') for i in range(5)), ('big', 'boss')]
+    later = [(f'npc{i}', 'npc') for i in range(3)]
+    for genre in ('action', 'fight'):
+        hero = []
+        for extra in (later, []):          # with the people of the town and without them: the same MP4s for the hero
+            art = art_of(*cast, *extra, stages=0)
+            monkeypatch.setattr(GM, 'make_motion', clipped)
+            use(monkeypatch, FakeVideo())
+            GM.draw_videos(SimpleNamespace(), art, looks={}, genre=genre, parallel=1, clips=True, chars_limit=GM.RESERVE_CHARS + 6_000_000)
+            hero.append({m for m, v in art.motions['pilot'].items() if 'clip' in v})
+            assert sum(len(d) * 4 // 3 for d, _m in art.files.values()) <= 6_000_000, genre
+        assert hero[0] == hero[1] and hero[0], genre
+        if genre == 'action':          # outside a fight every first-priority motion of the hero has its MP4
+            assert hero[0] == set(art.motions['pilot'])
+
+
+def test_a_clip_that_is_paid_or_cost_nothing_is_not_closed_for_good(monkeypatch):
+    for code in ('unusable', 'refused', 'cap'):
+        art = art_of(('pilot', 'hero'), stages=0)
+        draw(monkeypatch, art, Refuses(code))
+        assert ('pilot', 'walk') not in art.video_done, code
+        row = [x for x in art.report['motions_failed'] if x['motion'] == 'walk']
+        assert row and row[0].get(GM.OPEN), code
+
+
+def test_a_creature_marked_alive_and_nothing_else_still_moves_and_is_not_asked_to_walk_like_a_person(monkeypatch):
+    art = art_of(('pilot', 'hero'), ('car', 'obstacle'), stages=0)
+    art.report['characters'] = MV.parse_characters([{'role': 'car', 'alive': True}])
+    fake = draw(monkeypatch, art)
+    assert set(art.motions['car']) == {'idle', 'walk'}
+    prompt = next(c['prompt'] for c in fake.calls if c['role'] == 'car-walk')
+    assert 'wheels turn' in prompt and 'walks in place' not in prompt
+
+
+def test_a_journal_that_cannot_be_read_after_the_cap_costs_no_other_clip(monkeypatch):
+    art = art_of(('pilot', 'hero'), stages=0)
+
+    def broken(key):
+        raise ConnectionError('pool timeout')
+    studio = SimpleNamespace(build_id='b', provider=SimpleNamespace(journal=SimpleNamespace(priced_at=broken)))
+    monkeypatch.setattr(GM, 'make_motion', _quick)
+    use(monkeypatch, FakeVideo(bad={'strike-b': 'cap'}))
+    GM.draw_videos(studio, art, looks={}, parallel=1)
+    assert {'walk', 'idle', 'strike-a', 'hit'} <= set(art.motions['pilot']) and len(art.report['motions_failed']) == 3
+
+
+def test_continuing_a_game_with_no_generated_art_says_there_is_no_video():
+    state = SimpleNamespace(art=None, video_off_by_version=True)
+    assert 'made without video' in B._art_warning(state)

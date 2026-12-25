@@ -306,7 +306,7 @@ def picture_look(look: str) -> str:
 
 
 # ---- what is bought ----------------------------------------------------------------------------------------------------------------------------------------
-def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid, later=lambda j: False) -> tuple:
+def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid, later=lambda j: False, keep=lambda jobs: 0) -> tuple:
     """(jobs in the order they are asked, jobs left out as [(job, reason)], characters used). `jobs`: ('motion', role, kind, motion) and ('live', n, 'stage', moving), without the ones already made.
     The groups: the seven core rounds, then the arenas one by one, then the three more rounds, then the clips `later` names, one by one. A round is one motion for every fighter that still misses it and is taken WHOLE or not at all; after
     a round that does not fit no later round is taken, so no fighter is ahead of another. `room`: characters left in the repository, `chars(job)` the most a job may take of them. `money`: what is
@@ -325,7 +325,7 @@ def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid, late
         prices = [Decimal('0') if paid(j) else usd(j) for j in group]
         cost = sum((p for p in prices if p is not None), Decimal('0'))
         why = closed if what == 'round' else None
-        if why is None and used + size > room:
+        if why is None and used + size + (keep(kept) if what == 'later' else 0) > room:          # `keep`: the room the clips already taken still need
             why = f'no room in the repository: {size:,} characters are needed and {max(0, room - used):,} are left'
         if why is None and money is not None and cost > max(Decimal('0'), money):          # what is paid costs 0 and is taken also when less than nothing is left
             why = f'the spend cap of the build: {cost} USD are needed and {max(Decimal("0"), money)} USD are left'

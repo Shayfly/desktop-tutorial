@@ -46,7 +46,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_roster.py",
-     "old": "        if why is None and used + size > room:",
+     "old": "        if why is None and used + size + (keep(kept) if what == 'later' else 0) > room:",
      "new": "        if False and used + size > room:"
     }
    ],

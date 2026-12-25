@@ -160,7 +160,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": " + list(left_out)          #",
+     "old": " + [j for j in left_out if not later(j)]          #",
      "new": "          #"
     }
    ],

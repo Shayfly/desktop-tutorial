@@ -27,8 +27,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "    jobs.sort(key=later)          # a stable sort",
-     "new": "    pass          # a stable sort"
+     "old": "        first, last = [j for j in jobs if not later(j)], [j for j in jobs if later(j)]\n",
+     "new": "        first, last = jobs, []\n"
     }
    ],
    "targets": [

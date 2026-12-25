@@ -621,6 +621,7 @@ def restore_state(state: FreeState, repository: dict) -> None:
     state.characters = dict((report or {}).get('characters') or {})
     state.fight_choice = {**choice, 'quote': None} if choice and R.is_fight(state.request) else None          # the quote is only in the evidence of the first build
     state.backgrounds_asked = list(state.backgrounds)
+    state.video_off_by_version = art is None and getattr(state.art_plan, 'video', None) is not None
     if art is None:
         state.art_plan = None
     elif getattr(state.art_plan, 'video', None) is not None and 'video' not in report:
@@ -793,11 +794,14 @@ class FreeRepairer:
         return _patch(self.state, got)
 
 
+NO_VIDEO_VERSION = 'this version was made without video and continuing it adds none: nothing in it moves by video'
+
+
 def _art_warning(state) -> str:
     """One sentence for the build's evidence when generated art was asked for and some of it is missing, or the photo was not used; '' otherwise."""
     art = getattr(state, 'art', None)
     if art is None:
-        return ''
+        return 'VIDEO WARNING: ' + NO_VIDEO_VERSION + '.' if getattr(state, 'video_off_by_version', False) else ''
     rep = art.report or {}
     parts = [f"{f.get('role')}: {str(f.get('reason'))[:120]}" for f in rep.get('failed', [])]
     photo = rep.get('photo') or {}
@@ -822,7 +826,7 @@ def _art_warning(state) -> str:
     elif lost := no_kind(art):
         notes += [f'{role} has a picture and no kind: no video was asked for it' for role in lost[:12]]
     if getattr(state, 'video_off_by_version', False):
-        notes.append('this version was made without video and continuing it adds none: nothing in it moves by video')
+        notes.append(NO_VIDEO_VERSION)
     if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
         text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
     return text

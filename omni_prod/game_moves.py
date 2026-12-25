@@ -34,8 +34,12 @@ def parse_characters(raw) -> dict:
     """{role: {'human': bool, 'alive': True (not a person, moves its own body), 'moves': [{'name', 'what'}], 'refused': [reason]}} from the model's `sprites`: only the sprites that say "human" true or false."""
     out: dict = {}
     for item in raw if isinstance(raw, list) else []:
-        if not isinstance(item, dict) or not isinstance(item.get('role'), str) or not isinstance(item.get('human'), bool):
+        if not isinstance(item, dict) or not isinstance(item.get('role'), str):
             continue
+        if not isinstance(item.get('human'), bool):
+            if item.get('alive') is not True:
+                continue
+            item = {**item, 'human': False}          # "alive" alone says it: it moves and is nobody
         moves, refused, named = [], [], set()
         asked = item.get('moves') if item['human'] else []
         for m in asked if isinstance(asked, list) else []:
