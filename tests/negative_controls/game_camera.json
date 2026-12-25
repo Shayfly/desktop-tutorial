@@ -44,8 +44,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "s = fresh || Math.abs",
-     "new": "s = Math.abs"
+     "old": "s = fresh || first < now",
+     "new": "s = first < now"
     }
    ],
    "targets": [
@@ -112,7 +112,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "fresh || Math.abs(goal - now) > size / 2 ? 1",
+     "old": "fresh || first < now || first > now + size ? 1",
      "new": "fresh ? 1"
     }
    ],

@@ -32,6 +32,18 @@ class TheCameraHasLimits(unittest.TestCase):
         r = node(G + "const g = G({ steps: 400 }); cam(g, 1500, 0, 0.12, land); out.first = g.cam.x; g.steps++; cam(g, 1510, 0, 0.12, land); out.then = Math.round(g.cam.x); g.steps++; cam(g, 2900, 0, 0.12, land); out.put = g.cam.x;")
         self.assertEqual(r, {'first': 1000, 'then': 1001, 'put': 2000})
 
+    def test_the_camera_does_not_leap_when_another_opponent_is_followed(self):
+        r = node(G + "const g = G(), p = { x: 1500, y: 0 }; many(g, 200, () => { g.steps++; cam(g, [p, { x: 2900, y: 0 }], 0, 0.12, land); }); const from = g.cam.x; g.steps++; cam(g, [p, { x: 100, y: 0 }], 0, 0.12, land); out.leap = Math.abs(g.cam.x - from) < 150; many(g, 200, () => { g.steps++; cam(g, [p, { x: 100, y: 0 }], 0, 0.12, land); }); out.there = g.cam.x < from - 500;")
+        self.assertEqual(r, {'leap': True, 'there': True})
+
+    def test_a_new_play_forgets_where_the_camera_was(self):
+        """begin() of studio.js sets g.camAt back; without it a first follow at step 90 after a play that ended at step 80 glided from the corner."""
+        r = node(G + "const g = G({ steps: 90, camAt: undefined }); cam(g, 900, 0, 0.12, land); out.x = g.cam.x;")
+        self.assertEqual(r['x'], 400)
+        kit = (ROOT / 'omni_prod/game_free/studio.js').read_text(encoding='utf-8')
+        begin = kit[kit.index('    function begin() {'):]
+        self.assertLess(begin.index('g.camAt = undefined;'), begin.index('runInit()'))
+
     def test_only_a_top_is_enough_and_a_near_camera_keeps_the_ground(self):
         r = node(G + "const g = G(); cam(g, 1500, 450, 1, { left: 0, right: 3000, top: -400 }); out.ground = g.cam.y; cam(g, 1500, -300, 1, { left: 0, right: 3000, top: -400 }); out.high = g.cam.y; const z = G({ cam: { x: 0, y: 0, zoom: 2 } }); cam(z, 1500, 0, 1, land); out.near = z.cam.y;")
         self.assertEqual(r, {'ground': 0, 'high': -400, 'near': 250})
