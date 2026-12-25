@@ -1,0 +1,315 @@
+{
+ "pr": "site-restaurant-1",
+ "sha256": [
+  "tests/test_site_restaurant.py",
+  "omni_prod/site_art.py",
+  "omni_prod/section_library/__init__.py",
+  "omni_prod/section_library/library.css",
+  "omni_prod/site_content/render.py"
+ ],
+ "controls": [
+  {
+   "id": "SR1",
+   "what": "the paid symbol is not made the header logo",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if made.get('symbol') is not None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderLogoOnTheOwnersSite"
+   ],
+   "expect_failed": [
+    "test_a_symbol_that_fails_its_check_leaves_the_header_as_before_and_says_why",
+    "test_the_paid_symbol_is_placed_in_the_header_slot_and_the_name_stays_text"
+   ]
+  },
+  {
+   "id": "SR2",
+   "what": "the symbol is not handed on from the drawing to the install",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                out['symbol'] = symbol_png ",
+     "new": "                pass  # "
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderLogoOnTheOwnersSite"
+   ],
+   "expect_failed": [
+    "test_a_symbol_that_fails_its_check_leaves_the_header_as_before_and_says_why",
+    "test_the_paid_symbol_is_placed_in_the_header_slot_and_the_name_stays_text"
+   ]
+  },
+  {
+   "id": "SR3",
+   "what": "a blank or a full symbol becomes the header logo (no ink check)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not HEADER_SYMBOL_INK[0] <= ink <= HEADER_SYMBOL_INK[1]:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_a_blank_a_full_or_an_unreadable_symbol_leaves_the_name_alone"
+   ]
+  },
+  {
+   "id": "SR4",
+   "what": "the tile keeps square white corners (a white block on a dark header)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    im.putalpha(Image.composite(im.getchannel('A'), mask, mask))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_a_mark_on_white_becomes_a_square_tile_with_rounded_transparent_corners"
+   ]
+  },
+  {
+   "id": "SR5",
+   "what": "a symbol that is not square is stretched to a square",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if im.width != im.height:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_a_symbol_that_is_not_square_is_padded_never_stretched"
+   ]
+  },
+  {
+   "id": "SR6",
+   "what": "the header logo is read aloud beside the name (an alt instead of a decorative picture)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "alt='', data=logo)",
+     "new": "alt='logo', data=logo)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderLogoOnTheOwnersSite"
+   ],
+   "expect_failed": [
+    "test_the_paid_symbol_is_placed_in_the_header_slot_and_the_name_stays_text"
+   ]
+  },
+  {
+   "id": "SR7",
+   "what": "a symbol that failed its check is not said in the report",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            made['report']['header_logo'] = {'used': False, 'reason': why}",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderLogoOnTheOwnersSite"
+   ],
+   "expect_failed": [
+    "test_a_symbol_that_fails_its_check_leaves_the_header_as_before_and_says_why"
+   ]
+  },
+  {
+   "id": "SR8",
+   "what": "every account gets the folded menu",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    route.menu_accordion = _site_art.site_art_enabled(_account(request))",
+     "new": "    route.menu_accordion = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_the_owner_with_the_flag_and_no_one_else",
+    "test_a_bad_value_fails_the_owners_install_and_not_a_customers"
+   ]
+  },
+  {
+   "id": "SR9",
+   "what": "anything truthy on the route asks for the folded menu",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "    if getattr(route, 'menu_accordion', False) is True:",
+     "new": "    if getattr(route, 'menu_accordion', False):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
+   ]
+  },
+  {
+   "id": "SR10",
+   "what": "the render drops the decision (the one-page site gets the flat menu)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "motion_pack=motion_pack, menu_accordion=menu_accordion)\n    try:\n        return L.page",
+     "new": "motion_pack=motion_pack)\n    try:\n        return L.page"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_every_group_folds_and_only_the_first_is_open"
+   ]
+  },
+  {
+   "id": "SR11",
+   "what": "every group opens (the accordion folds nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "{\" open\" if n == 0 else \"\"}",
+     "new": "{\" open\"}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_every_group_folds_and_only_the_first_is_open"
+   ]
+  },
+  {
+   "id": "SR12",
+   "what": "no group opens (the first category is hidden too)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "{\" open\" if n == 0 else \"\"}",
+     "new": "{\"\"}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_every_group_folds_and_only_the_first_is_open"
+   ]
+  },
+  {
+   "id": "SR13",
+   "what": "the flat page of every other build gets the key",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if menu_accordion:              # 2026-12-25",
+     "new": "    if True:              # 2026-12-25"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_without_the_flag_the_page_is_what_main_builds"
+   ]
+  },
+  {
+   "id": "SR14",
+   "what": "the dishes go after the services again (a big menu loses its pictures to the services)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    for gi, group in enumerate((sec.get('pricelist') or {}).get('groups') or ()):\n        for ii, item in enumerate((group.get('items') if isinstance(group, dict) else None) or ()):\n            if title(item, 'name'):\n                out.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))\n    for n, item in enumerate(((sec.get('services') or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):\n        if title(item, 'title'):\n            out.append(('service', f'service{n + 1}', title(item, 'title')))\n",
+     "new": "    for n, item in enumerate(((sec.get('services') or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):\n        if title(item, 'title'):\n            out.append(('service', f'service{n + 1}', title(item, 'title')))\n    for gi, group in enumerate((sec.get('pricelist') or {}).get('groups') or ()):\n        for ii, item in enumerate((group.get('items') if isinstance(group, dict) else None) or ()):\n            if title(item, 'name'):\n                out.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once",
+    "test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
+    "test_item_list_takes_the_dishes_then_the_services_then_the_first_three_steps_and_skips_an_item_with_no_title"
+   ]
+  },
+  {
+   "id": "SR15",
+   "what": "print hides the closed groups",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "@media print { .price-group--fold::details-content { content-visibility: visible; display: block; } ",
+     "new": "@media print { "
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_print_shows_every_dish"
+   ],
+   "expect_failed": [
+    "test_print_shows_every_dish"
+   ]
+  },
+  {
+   "id": "SR16",
+   "what": "the group heading is a small tap target",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "gap: var(--space-16); min-height: 3rem; padding-block: var(--space-8); }",
+     "new": "gap: var(--space-16); padding-block: 0; }"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ],
+   "expect_failed": [
+    "test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ]
+  },
+  {
+   "id": "SR17",
+   "what": "the chevron is drawn with logical borders (it points sideways in right-to-left)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "border-right: 2px solid currentColor;\n  border-bottom: 2px solid currentColor;",
+     "new": "border-inline-end: 2px solid currentColor;\n  border-block-end: 2px solid currentColor;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ],
+   "expect_failed": [
+    "test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ]
+  }
+ ]
+}

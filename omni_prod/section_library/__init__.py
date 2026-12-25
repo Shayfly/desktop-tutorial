@@ -610,8 +610,12 @@ def pricelist(c: dict, tone: str) -> str:
         desc = f'<p>{e(i["desc"])}</p>' if i.get('desc') else ''
         fig = item_figure([i.get('image')], 0)          # a dish with a picture (the owner's account): the picture first, the name and the price beside it
         return f'<li>{fig}<div class="item-head"><h4>{e(i["name"])}</h4>{price}</div>{desc}</li>'
-    groups = ''.join(f'<div class="price-group"><h3>{e(g["title"])}</h3><ul class="items">'
-                     f'{"".join(row(i) for i in g["items"])}</ul></div>' for g in p['groups'])
+    if c.get('menu_accordion'):      # the owner's restaurant (2026-12-25): each group folds, the first open; no script, every dish stays in the page
+        groups = ''.join(f'<details class="price-group price-group--fold"{" open" if n == 0 else ""}><summary><h3>{e(g["title"])}</h3></summary>'
+                         f'<ul class="items">{"".join(row(i) for i in g["items"])}</ul></details>' for n, g in enumerate(p['groups']))
+    else:
+        groups = ''.join(f'<div class="price-group"><h3>{e(g["title"])}</h3><ul class="items">'
+                         f'{"".join(row(i) for i in g["items"])}</ul></div>' for g in p['groups'])
     return _section('pricelist', tone, f'{_head(p, "pricelist")}<div class="price-groups">{groups}</div>')
 
 

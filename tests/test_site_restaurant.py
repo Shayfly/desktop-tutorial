@@ -1,0 +1,385 @@
+"""The owner's restaurant on his account (2026-12-25, the orchestrator relaying the restaurant audit; OMNI_SITE_ART=owner):
+
+  the header logo:  the paid Google symbol is also the header's logo beside the name, when there is no kit, upload or icon (site_art.header_symbol);
+                    the name stays real text; a symbol that fails its check leaves the name alone, as before;
+  the menu:         the price list's groups fold (<details>), the first open, with no script; every dish stays in the page, and print shows them all;
+  other accounts:   the page is the page main builds (no key, no markup).
+
+The brief is the owner's fish restaurant in Jaffa (tests/test_site_art_route.py). The render is the platform's (site_content.render), the pictures are
+the real site_art code with Google's HTTP call the one fake, and the browser part is a real Chromium at 390 and 320 px, right-to-left and left-to-right.
+Mutations: tests/negative_controls/site_restaurant.json."""
+from __future__ import annotations
+
+import base64
+import copy
+import io
+import os
+import re
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from PIL import Image
+
+from omni_prod import a4
+from omni_prod import site_art as SA
+from omni_prod.site_content import agents as A
+from omni_prod.site_content import facts as Fx
+from omni_prod.site_content import render as R
+from tests.test_site_art import PROMPT as SA_PROMPT, Transport, engine, install, make_provider, png
+from tests.test_site_art_route import FISH, MENU_GROUPS, SERVICES
+
+OWNER = 'usr_GCWlMxENgr9vpwph'
+ORDER = ['hero', 'services', 'about', 'process', 'pricelist', 'contact']
+TITLES = {'services': 'מה אנחנו עושים', 'about': 'הסיפור שלנו', 'process': 'איך זה עובד', 'pricelist': 'תפריט', 'contact': 'צור קשר'}
+DISHES = [n for _g, items in MENU_GROUPS for n, _p in items]
+
+
+def fish_doc() -> dict:
+    """The fish restaurant's copy as the content model writes it: the customer's own dishes, each price a reference to the price the customer gave."""
+    sheet = Fx.fact_sheet(FISH)
+    by_label = {p['label']: p['id'] for p in sheet.prices}
+    return {'schema': '148ai.site_content/1', 'name': 'מלח ורשת', 'tagline': 'מסעדת דגים כשרה · נמל יפו',
+            'description': 'מסעדת דגים כשרה בנמל יפו: דגים טריים על הגחלים, מול הים.',
+            'layout': {'services': 'cards', 'process': 'steps'},
+            'sections': {
+                'hero': {'eyebrow': 'נמל יפו', 'title': 'דגים טריים על הגחלים, מול הים של יפו', 'lead': 'מטבח כשר ופרווה, דג טרי מהסירה לשולחן.',
+                         'cta': 'להזמנת שולחן'},
+                'services': {'title': 'מה אנחנו עושים', 'items': [{'title': t, 'desc': 'מנה מהגחלים, טרייה מהבוקר.'} for t in SERVICES]},
+                'about': {'title': 'הסיפור שלנו', 'paragraphs': ['התחלנו עם דוכן דגים קטן על הרציף. המטבח כולו פרווה, בלי בשר ובלי חלב.']},
+                'process': {'title': 'איך זה עובד', 'steps': [{'title': t, 'desc': 'כך מגיע הדג אליכם.'} for t in
+                                                              ('דג טרי על הקרח', 'גחלים לוהטות', 'שולחן מול הסירות')]},
+                'pricelist': {'title': 'תפריט', 'groups': [{'title': g, 'items': [{'name': n, 'price': by_label[n]} for n, _p in items]}
+                                                           for g, items in MENU_GROUPS]},
+                'contact': {'title': 'צור קשר', 'lead': 'מתקשרים, ושולחן מחכה לכם.'}}}
+
+
+def data_uri(raw: bytes, mime='image/png') -> str:
+    return f'data:{mime};base64,' + base64.b64encode(raw).decode()
+
+
+def fish_sheet(*, logo: bytes | None = None, dish_pictures: bool = False):
+    sheet = Fx.fact_sheet(FISH)
+    if logo is not None:
+        side = Image.open(io.BytesIO(logo)).width
+        sheet.images['icon'] = {'src': data_uri(logo), 'alt': '', 'width': side, 'height': side}
+    if dish_pictures:
+        from PIL import ImageDraw
+        for gi, (_g, items) in enumerate(MENU_GROUPS):
+            for ii, (name, _p) in enumerate(items):
+                im = Image.new('RGB', (480, 360), (40 + 40 * gi, 90 + 12 * ii, 120))
+                ImageDraw.Draw(im).ellipse((140, 90, 340, 270), fill=(235, 225, 200))
+                out = io.BytesIO()
+                im.save(out, 'JPEG', quality=70)
+                sheet.images[f'dish{gi + 1}_{ii + 1}'] = {'src': data_uri(out.getvalue(), 'image/jpeg'), 'alt': name, 'width': 480, 'height': 360}
+    return sheet
+
+
+def contract():
+    from omni_prod import vertical_palettes as VP
+    return R.render_contract(FISH, VP.palette_for('restaurants')[1])[0]
+
+
+def fish_page(*, accordion: bool, logo: bytes | None = None, dish_pictures: bool = False, direction='warm') -> str:
+    ct = contract()
+    return R.render(fish_doc(), fish_sheet(logo=logo, dish_pictures=dish_pictures), ct, expect_fp=ct['fingerprint'], direction=direction, year='2026',
+                    outline_titles=TITLES, order=ORDER, windows=(), menu_accordion=accordion)[0]
+
+
+def a_symbol() -> bytes:
+    """What Google answers for the symbol in tests/test_site_art.Transport: a red disc on white."""
+    return SA._png_of(png('white', (320, 320), mark=True))
+
+
+# ---- the header logo: the check --------------------------------------------------------------------------------------------------
+class TheHeaderSymbol(unittest.TestCase):
+    def test_a_mark_on_white_becomes_a_square_tile_with_rounded_transparent_corners(self):
+        logo, why = SA.header_symbol(a_symbol())
+        self.assertIsNone(why)
+        im = Image.open(io.BytesIO(logo))
+        self.assertEqual((im.format, im.mode, im.width == im.height), ('PNG', 'RGBA', True))
+        self.assertLessEqual(im.width, SA.HEADER_SYMBOL_SIDE)
+        self.assertEqual(im.getpixel((0, 0))[3], 0)                                  # a corner: transparent (a neat tile on a dark header)
+        self.assertEqual(im.getpixel((im.width // 2, im.height // 2))[3], 255)      # the mark itself: opaque
+        self.assertEqual(im.getpixel((im.width // 2, 3))[3], 255)                    # the edge between corners: opaque white ground
+
+    def test_a_large_symbol_is_brought_down_to_the_header_size(self):
+        logo, _ = SA.header_symbol(SA._png_of(png('white', (1024, 1024), mark=True)))
+        self.assertEqual(Image.open(io.BytesIO(logo)).size, (SA.HEADER_SYMBOL_SIDE, SA.HEADER_SYMBOL_SIDE))
+
+    def test_a_symbol_that_is_not_square_is_padded_never_stretched(self):
+        logo, _ = SA.header_symbol(SA._png_of(png('white', (600, 300), mark=True)))
+        im = Image.open(io.BytesIO(logo)).convert('RGBA')
+        side = im.width
+        # the mark of a 600 x 300 picture is an ellipse 200 x 150 (4:3): padded, it keeps 4:3; stretched to a square it would be 2:3
+        red = [(x, y) for y in range(side) for x in range(side) if im.getpixel((x, y))[0] > 150 and im.getpixel((x, y))[1] < 100]
+        xs, ys = [x for x, _ in red], [y for _, y in red]
+        width, height = max(xs) - min(xs), max(ys) - min(ys)
+        self.assertAlmostEqual(width / height, 4 / 3, delta=0.08, msg=(width, height))
+
+    def test_a_blank_a_full_or_an_unreadable_symbol_leaves_the_name_alone(self):
+        for name, raw in (('blank', SA._png_of(png('white', (300, 300)))), ('a block', SA._png_of(png('black', (300, 300)))), ('junk', b'not a picture')):
+            with self.subTest(name):
+                logo, why = SA.header_symbol(raw)
+                self.assertIsNone(logo)
+                self.assertTrue(why)
+
+
+# ---- the header logo: the real install, the plan and the page ------------------------------------------------------------------
+class TheHeaderLogoOnTheOwnersSite(unittest.TestCase):
+    def test_the_paid_symbol_is_placed_in_the_header_slot_and_the_name_stays_text(self):
+        t, eng = Transport(), engine()
+        install(eng, lambda: make_provider(t))
+        rep = eng.core.site_art
+        self.assertEqual(rep['header_logo']['used'], True)
+        self.assertEqual(len(t.bodies), 3)                                            # hero, symbol, share: no extra request for the header logo
+        logo = [i for i in eng.core.generated_images if i.purpose == SA.HEADER_SYMBOL_PURPOSE]
+        self.assertEqual(len(logo), 1)
+        self.assertEqual((logo[0].alt, logo[0].mime, logo[0].width == logo[0].height), ('', 'image/png', True))
+        self.assertEqual(rep['header_logo']['marker'], logo[0].marker)
+        slots = a4.plan((), eng.core.generated_images)
+        self.assertEqual({s['marker']: s['place'] for s in slots}[logo[0].marker], 'icon')
+        placed, problems = Fx._images(slots, eng.core.generated_images)
+        self.assertFalse(problems)
+        sheet = fish_sheet()
+        sheet.images['icon'] = placed['icon']
+        ct = contract()
+        html = R.render(fish_doc(), sheet, ct, expect_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER,
+                        windows=())[0]
+        header = re.search(r'<header class="site-header.*?</header>', html, re.S).group(0)
+        self.assertIn(f'src="{placed["icon"]["src"]}"', header)
+        self.assertRegex(header, r'<img class="brand-logo"[^>]* alt="" aria-hidden="true"')
+        self.assertRegex(header, r'<b>"?מלח ורשת"?</b>')                           # the name: text, beside the picture, never in it
+
+    def test_a_symbol_that_fails_its_check_leaves_the_header_as_before_and_says_why(self):
+        t, eng = Transport(), engine()
+        with mock.patch.object(SA, 'header_symbol', lambda raw: (None, 'the symbol is 0% ink')):
+            install(eng, lambda: make_provider(t))
+        self.assertEqual(eng.core.site_art['header_logo'], {'used': False, 'reason': 'the symbol is 0% ink'})
+        self.assertEqual([i for i in eng.core.generated_images if i.purpose == SA.HEADER_SYMBOL_PURPOSE], [])
+        self.assertNotIn('icon', {s['place'] for s in a4.plan((), eng.core.generated_images)})
+
+    def test_a_site_with_a_logo_already_gets_no_symbol_and_no_second_header_logo(self):
+        from omni_prod.generated_images import GeneratedImage
+        plan_icon = GeneratedImage(index=1, requirement_id='r-icon', purpose='brand logo icon', mime='image/png', width=320, height=320,
+                                   sha256='0' * 64, alt='', data=png('white', (320, 320), mark=True))
+        for name, eng, prompt in (('the plan made the icon', engine(generated_images=[plan_icon]), None),
+                                  ('the customer uploaded a logo', engine(), 'logo: 148ai-asset://logo\n' + SA_PROMPT)):
+            with self.subTest(name):
+                t = Transport()
+                install(eng, lambda: make_provider(t), **({'prompt': prompt} if prompt else {}))
+                rep = eng.core.site_art
+                self.assertEqual(len(t.bodies), len(rep['images']) - (1 if name == 'the plan made the icon' else 0))   # no symbol is asked for
+                self.assertFalse([b for b in t.bodies if 'symbol' in str(b).lower() and 'logo' in str(b).lower()])
+                self.assertNotIn('header_logo', rep)
+                self.assertEqual([i for i in eng.core.generated_images if i.requirement_id == 'site-art-header-logo'], [])
+
+    def test_another_account_gets_nothing(self):
+        t, eng = Transport(), engine()
+        install(eng, lambda: make_provider(t), user='usr_someone_else')
+        self.assertEqual(t.bodies, [])
+        self.assertEqual(eng.core.generated_images, [])
+
+
+# ---- the menu as an accordion ----------------------------------------------------------------------------------------------------
+def groups_of(html: str) -> list:
+    return re.findall(r'<details class="price-group price-group--fold"( open)?><summary><h3>([^<]+)</h3></summary>', html)
+
+
+class TheMenuAccordion(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fold = fish_page(accordion=True)
+        cls.flat = fish_page(accordion=False)
+
+    def test_every_group_folds_and_only_the_first_is_open(self):
+        self.assertEqual(groups_of(self.fold), [(' open' if n == 0 else '', g) for n, (g, _items) in enumerate(MENU_GROUPS)])
+
+    def test_every_dish_and_every_price_stays_in_the_page(self):
+        for page in (self.fold, self.flat):
+            for name in DISHES:
+                self.assertIn(f'<h4>{name}</h4>', page.replace('&#x27;', "'"))
+            for _g, items in MENU_GROUPS:
+                for _n, price in items:
+                    self.assertIn(str(price), page)
+        dishes = re.findall(r'<h4>', self.fold)
+        self.assertEqual(len(dishes), len(re.findall(r'<h4>', self.flat)))
+
+    def test_the_text_of_the_page_is_the_text_without_the_accordion(self):
+        from tests.test_site_content_render import visible
+        self.assertEqual(visible(self.fold), visible(self.flat))
+
+    def test_it_needs_no_script(self):
+        body = self.fold.split('id="pricelist"', 1)[1].split('</section>', 1)[0]
+        self.assertNotIn('<script', body)
+        self.assertNotIn('onclick', body)
+
+    def test_without_the_flag_the_page_is_what_main_builds(self):
+        ct = contract()
+        args = dict(expect_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER, windows=())
+        sheet = fish_sheet()
+        self.assertEqual(R.render(fish_doc(), sheet, ct, **args)[0], self.flat)
+        self.assertNotIn('price-group--fold', self.flat)
+        self.assertNotIn('menu_accordion', R.to_library(fish_doc(), sheet, direction='warm', year='2026', outline_titles=TITLES, order=ORDER))
+
+    def test_it_passes_every_worker_gate(self):
+        from omni_prod.skill_units.gate import WORKER_GATES, check as gate_check
+        flat_failed = {g for g in WORKER_GATES if gate_check(g, {R.PAGE: self.flat})['status'] != 'pass'}
+        failed = {g: gate_check(g, {R.PAGE: self.fold})['failures'] for g in WORKER_GATES}
+        failed = {g: f for g, f in failed.items() if f and g not in flat_failed}
+        self.assertEqual(failed, {})
+
+
+class TheRouteDecidesByAccount(unittest.TestCase):
+    def test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it(self):
+        from omni_prod.site_content import Route
+        r = Route('section_library', 'x')
+        self.assertEqual(A._pack(r), {})
+        r.menu_accordion = True
+        self.assertEqual(A._pack(r), {'menu_accordion': True})
+        r.menu_accordion = 'yes'
+        self.assertEqual(A._pack(r), {})
+
+    def test_the_owner_with_the_flag_and_no_one_else(self):
+        from tests.test_site_motion import install_for
+        for user, flag, expect in ((OWNER, 'owner', True), (OWNER, 'off', False), ('usr_customer', 'owner', False)):
+            with self.subTest(user=user, flag=flag):
+                self.assertIs(install_for(user, OMNI_SITE_ART=flag).menu_accordion, expect)
+
+    def test_a_bad_value_fails_the_owners_install_and_not_a_customers(self):
+        from tests.test_site_motion import install_for
+        with self.assertRaises(ValueError):
+            install_for(OWNER, OMNI_SITE_ART='typo')
+        self.assertIs(install_for('usr_customer', OMNI_SITE_ART='typo').menu_accordion, False)
+
+
+# ---- a real Chromium: 390 and 320 px, right-to-left and left-to-right -----------------------------------------------------------
+def chromium():
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None
+    path = os.environ.get('OMNI_CHROMIUM') or ('/opt/pw-browsers/chromium' if os.path.exists('/opt/pw-browsers/chromium') else None)
+    return sync_playwright, path          # None: Playwright's own Chromium (`playwright install` on a CI runner)
+
+
+def ltr(html: str) -> str:
+    return html.replace('lang="he" dir="rtl"', 'lang="en" dir="ltr"', 1)
+
+
+MEASURE = """() => {
+  const groups = [...document.querySelectorAll('.price-group--fold')].map(d => ({
+    open: d.open,
+    shown: [...d.querySelectorAll('h4')].filter(h => h.checkVisibility() && h.getBoundingClientRect().height > 0).length,   // a closed group's rows keep a box: checkVisibility says they are not drawn
+    all: d.querySelectorAll('h4').length,
+    summary: d.querySelector('summary').getBoundingClientRect().height,
+    chevron: (s => [s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle, s.borderTopStyle].join(' '))(getComputedStyle(d.querySelector('summary'), '::after')) }));
+  const logo = document.querySelector('.site-header .brand-logo'), name = document.querySelector('.site-header .brand b');
+  const lb = logo && logo.getBoundingClientRect(), nb = name.getBoundingClientRect();
+  return { groups, overflow: document.documentElement.scrollWidth - innerWidth,
+           logo: logo && { w: lb.width, h: lb.height, left: lb.left, right: lb.right, complete: logo.complete && logo.naturalWidth > 0 },
+           name: { w: nb.width, h: nb.height, left: nb.left, right: nb.right, text: name.textContent, vw: innerWidth } };
+}"""
+
+
+@unittest.skipIf(os.environ.get('OMNI_M4_ACCEPTANCE_W_NESTED') == '1', 'real browser: run once in the main suite')
+@unittest.skipIf(os.environ.get('OMNI_TESTS_NO_BROWSER') == '1', 'NOT_RUN: OMNI_TESTS_NO_BROWSER=1 (a control outside the browser job)')
+class TheRestaurantInARealBrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        got = chromium()
+        if got is None:
+            raise unittest.SkipTest('NOT_RUN: no Python Playwright')
+        sync_playwright, path = got
+        cls._pw = sync_playwright().start()
+        cls.browser = cls._pw.chromium.launch(**({'executable_path': path} if path else {}))
+        logo, _ = SA.header_symbol(a_symbol())
+        cls.logo = logo
+        cls.rtl = fish_page(accordion=True, logo=logo, dish_pictures=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls._pw.stop()
+
+    def open(self, html, width, *, js=True, height=844):
+        ctx = self.browser.new_context(viewport={'width': width, 'height': height}, java_script_enabled=js)
+        self.addCleanup(ctx.close)
+        page = ctx.new_page()
+        page.set_content(html, wait_until='load')
+        return page
+
+    def test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap(self):
+        for direction, html in (('rtl', self.rtl), ('ltr', ltr(self.rtl))):
+            for width in (390, 320):
+                with self.subTest(direction=direction, width=width):
+                    page = self.open(html, width)
+                    m = page.evaluate(MEASURE)
+                    self.assertLessEqual(m['overflow'], 0, m)
+                    self.assertEqual([g['open'] for g in m['groups']], [True] + [False] * (len(MENU_GROUPS) - 1))
+                    self.assertEqual(m['groups'][0]['shown'], m['groups'][0]['all'])
+                    self.assertTrue(all(g['shown'] == 0 for g in m['groups'][1:]), m['groups'])
+                    self.assertTrue(all(g['summary'] >= 44 for g in m['groups']), m['groups'])       # a tap target of at least 44 px
+                    # the chevron is drawn by the right and bottom borders whatever the page's direction: it points down when closed, up when open
+                    self.assertEqual({g['chevron'] for g in m['groups']}, {'solid solid none none'}, m['groups'])
+                    page.locator('.price-group--fold summary').nth(1).click()
+                    m2 = page.evaluate(MEASURE)
+                    self.assertTrue(m2['groups'][1]['open'])
+                    self.assertEqual(m2['groups'][1]['shown'], m2['groups'][1]['all'])
+
+    def test_with_no_script_the_menu_still_folds_and_opens(self):
+        page = self.open(self.rtl, 390, js=False)
+        m = page.evaluate(MEASURE)
+        self.assertEqual([g['open'] for g in m['groups']], [True] + [False] * (len(MENU_GROUPS) - 1))
+        page.locator('.price-group--fold summary').nth(2).click()
+        self.assertTrue(page.evaluate(MEASURE)['groups'][2]['open'])
+
+    def test_print_shows_every_dish(self):
+        page = self.open(self.rtl, 390)
+        page.emulate_media(media='print')
+        m = page.evaluate(MEASURE)
+        self.assertEqual([g['shown'] for g in m['groups']], [g['all'] for g in m['groups']])
+
+    def test_the_header_logo_is_drawn_beside_the_name_and_both_fit_at_390_and_320(self):
+        for direction, html in (('rtl', self.rtl), ('ltr', ltr(self.rtl))):
+            for width in (390, 320):
+                with self.subTest(direction=direction, width=width):
+                    m = self.open(html, width).evaluate(MEASURE)
+                    logo, name = m['logo'], m['name']
+                    self.assertTrue(logo and logo['complete'], m)
+                    self.assertGreaterEqual(logo['h'], 32)
+                    self.assertIn('מלח ורשת', name['text'])
+                    self.assertGreater(name['w'], 0)
+                    self.assertTrue(logo['right'] <= name['left'] + 1 or name['right'] <= logo['left'] + 1, m)   # beside it, never on it
+                    self.assertTrue(0 <= min(logo['left'], name['left']) and max(logo['right'], name['right']) <= name['vw'], m)
+
+    def test_the_flow_gate_finds_nothing_new_on_the_folded_menu(self):
+        """The click-through gate (click_flow, the real probe in a real sandbox request) walks the folded page and the flat one: the group
+        headings it may press add no finding."""
+        from unittest import mock as _mock
+        from omni_prod import click_flow as CF
+        from tests.test_click_flow import BRIEF, CRITERIA, HAVE_BROWSER, product, walk
+        if not HAVE_BROWSER:
+            self.skipTest('NOT_RUN: no Chromium for the click-through probe')
+        views = {'phone': (390, 844, True), 'narrow': (320, 640, True)}
+        found = {}
+        for name, accordion in (('flat', False), ('fold', True)):
+            with _mock.patch.object(CF, 'VIEWPORTS', views):
+                gate = walk(product(fish_page(accordion=accordion)), 'warn', brief=BRIEF, criteria=CRITERIA)[0]
+            found[name] = {(f['code'], f.get('where')) for f in gate.last_check['findings']}
+        self.assertLessEqual(found['fold'], found['flat'], found)
+
+    def test_the_logo_reads_on_a_light_and_on_a_dark_header(self):
+        for ground, rgb in (('light', (255, 255, 255)), ('dark', (17, 24, 39))):
+            with self.subTest(ground):
+                page = self.open(self.rtl, 390)
+                page.add_style_tag(content=f'.site-header {{ background: rgb{rgb} !important; }}')
+                shot = page.locator('.site-header .brand-logo').screenshot()
+                im = Image.open(io.BytesIO(shot)).convert('RGB')
+                px = list(im.getdata())
+                differs = sum(1 for p in px if sum(abs(a - b) for a, b in zip(p, rgb)) > 120) / len(px)
+                self.assertGreater(differs, 0.05, ground)                   # the mark (and on a dark header its tile) stands out from the header
+
+
+if __name__ == '__main__':
+    unittest.main()

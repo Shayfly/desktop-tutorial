@@ -627,7 +627,10 @@ def _site_kind(route) -> str | None:
 def _pack(route) -> dict:
     """The motion pack's keyword for a render: {'motion_pack': True} on the owner's flagged build, {} for every other build (the render call is then
     exactly the one main makes)."""
-    return {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
+    out = {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
+    if getattr(route, 'menu_accordion', False) is True:      # the owner's restaurant menu as an accordion (OMNI_SITE_ART=owner; 2026-12-25)
+        out['menu_accordion'] = True
+    return out
 
 
 def _render_site(doc, sheet, route, design_css=None):

@@ -196,7 +196,7 @@ def test_a_business_no_type_could_name_still_gets_the_pictures_of_its_items_and_
     assert 'Roses' in json.dumps(t.bodies[0]) and SA.GENERIC_SUBJECT in json.dumps(t.bodies[0])
 
 
-def test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title():
+def test_item_list_takes_the_dishes_then_the_services_then_the_first_three_steps_and_skips_an_item_with_no_title():
     doc = {'sections': {'process': {'steps': [{'title': 'a'}, {'title': ' '}, {'desc': 'x'}, {'title': 'd'}]}, 'services': {'items': []}}}
     assert SA.item_list(doc) == [('step', 'step1', 'a')]
     assert SA.item_list({}) == [] and len(SA.item_list(DOC)) == 7
@@ -204,8 +204,9 @@ def test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps
                         'pricelist': {'groups': [{'items': [{'name': 'x'}, {'name': ' '}]}, {'items': [{'name': 'y'}]}]},
                         'process': {'steps': [{'title': 'a'}]}}}
     got = SA.item_list(big)
-    assert [p for _k, p, _t in got][:24] == [f'service{n}' for n in range(1, 25)]            # up to 24 services, in the customer's order
-    assert [(k, p) for k, p, _t in got][24:] == [('service', 'dish1_1'), ('service', 'dish2_1'), ('step', 'step1')]   # then the dishes, then the steps
+    assert [(k, p) for k, p, _t in got][:2] == [('service', 'dish1_1'), ('service', 'dish2_1')]   # the dishes first (2026-12-25), in the customer's order
+    assert [p for _k, p, _t in got][2:26] == [f'service{n}' for n in range(1, 25)]           # then up to 24 services, in the customer's order
+    assert [(k, p) for k, p, _t in got][26:] == [('step', 'step1')]                           # then the steps
 
 
 # ---- the price record and the running total ---------------------------------------------------------------------------------------
@@ -649,20 +650,21 @@ def test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once():
     assert r.sheet.images['service1']['src'] == r.sheet.images['dish1_1']['src']
     assert r.sheet.images['dish1_1']['alt'] == 'Grilled sea bass' and r.sheet.images['dish1_2']['alt'] == 'Tuna steak'
     assert r.rep['items_summary'] == {'items': 4, 'pictures': 3, 'drawn': 4, 'not_drawn': []}
-    assert [i for i in r.rep['images'] if i.get('places')][0]['places'] == ['service1', 'dish1_1']
+    assert [i for i in r.rep['images'] if i.get('places')][0]['places'] == ['dish1_1', 'service1']      # the dish first (2026-12-25), one picture for both
 
 
-def test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said():
+def test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said():
     services = [f'Service {n}' for n in range(1, 31)]                                         # a page lists at most 24 services
     dishes = [f'Dish {n}' for n in range(1, 15)]
     r = run(doc=with_menu(services, dishes))
     drawn = sorted(r.sheet.images)
-    assert [p for p in drawn if p.startswith('service')] == sorted(f'service{n}' for n in range(1, 25))
+    assert [p for p in drawn if p.startswith('dish')] == sorted(f'dish1_{n}' for n in range(1, 15))      # every dish first (2026-12-25)
+    assert [p for p in drawn if p.startswith('service')] == sorted(f'service{n}' for n in range(1, 23))   # then the services the pool still holds: 36 - 14
     asked = len(r.t.bodies)
     assert asked == 40                                                                        # the cap of the module: 4 first-pass pictures + 36
     summary = r.rep['items_summary']
     assert summary['drawn'] == len(r.sheet.images) and summary['not_drawn'] == [p for p in summary['not_drawn'] if p not in r.sheet.images]
-    assert 'step1' in summary['not_drawn'] and 'service1' not in summary['not_drawn']         # what is left out is the lowest priority, and it is written down
+    assert 'step1' in summary['not_drawn'] and 'service23' in summary['not_drawn'] and 'dish1_1' not in summary['not_drawn']    # the lowest priority is left out, and said
     assert any('cap of the build' in f['reason'] for f in r.rep['fallbacks'])
 
 
@@ -926,3 +928,26 @@ def test_a_dish_named_by_its_form_but_made_of_fish_or_plants_is_still_forbidden_
         assert 'meat' not in SA.item_exclusions(general, title), title
     assert 'poultry' not in SA.item_exclusions(general, 'שווארמה עוף') and 'poultry' not in SA.item_exclusions(general, 'שניצל')
 
+
+
+def test_without_dishes_at_most_twenty_four_services_are_drawn_and_the_rest_is_said():
+    # 2026-12-25: the dishes come first, so a menu of 14 dishes leaves 22 of the pool to the services and the 24-service ceiling does not bind there;
+    # a site with no menu is where it binds: 30 services, 24 drawn (the pool holds 36), the six after them said
+    r = run(doc=with_menu([f'Service {n}' for n in range(1, 31)], [], steps=()))
+    assert sorted(p for p in r.sheet.images if p.startswith('service')) == sorted(f'service{n}' for n in range(1, 25))
+    assert len(r.t.bodies) == 4 + 24
+    assert r.rep['items_summary']['not_drawn'] == []                                         # the six past the ceiling are not items of the pass at all
+    assert [p for _k, p, _t in SA.item_list(with_menu([f'Service {n}' for n in range(1, 31)], [], steps=()))] == [f'service{n}' for n in range(1, 25)]
+
+
+def test_more_dishes_than_pictures_each_drawn_dish_shows_its_own_and_the_rest_keep_a_plain_row():
+    # 2026-12-25 (the orchestrator, relaying the owner's restaurant ask): dishes first in the same pool and caps; a dish past the pool has no picture,
+    # and a picture is never another dish's (each drawn dish's alt is its own name).
+    dishes = [f'Dish {n}' for n in range(1, 41)]
+    r = run(doc=with_menu([], dishes, steps=()))
+    assert len(r.t.bodies) == 40                                                              # the same cap: 4 first-pass pictures + 36 dishes
+    drawn = {p: v for p, v in r.sheet.images.items() if p.startswith('dish')}
+    assert sorted(drawn, key=lambda p: int(p.split('_')[1])) == [f'dish1_{n}' for n in range(1, 37)]
+    assert all(v['alt'] == f'Dish {int(p.split("_")[1])}' for p, v in drawn.items())
+    assert len({v['src'] for v in drawn.values()}) == 36                                       # 36 different pictures, one per dish
+    assert [p for p in r.rep['items_summary']['not_drawn']] == [f'dish1_{n}' for n in range(37, 41)]
