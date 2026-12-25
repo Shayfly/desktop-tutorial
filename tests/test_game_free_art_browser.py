@@ -207,7 +207,27 @@ class TheGeneratedArt(unittest.TestCase):
         self.assertEqual(self.warned(cases, {**FILES, name: holed((0, 0, 160, 180))}), list(cases))
 
     def test_nothing_is_counted_while_the_picture_is_on_its_way(self):
-        """The first frames of every game: the fill is there for a moment before its picture is. A probe of the whole game, from its first frame."""
-        code = game('').replace(FILL, FILL + PIC).replace('input.dx || 0', 'input.pointer.dx')
-        m = P.probe_html(assemble.build_page(declared(code), title='t', lang='en', art=ART), files=FILES, passes=('computer',))['measures']['computer']
-        self.assertEqual((m.get('art_warnings') or [], m['world_code']['big_rects']), ([], 0))
+        """The first frames of every game: the fill is there for a moment before its picture is. The server keeps the pictures back until many frames were drawn, so that it does not hang on how fast this machine loads them."""
+        from playwright.sync_api import sync_playwright
+        code = declared(game('').replace(FILL, FILL + PIC)).replace('input.dx || 0', 'input.pointer.dx')
+        html, late = assemble.build_page(code, title='t', lang='en', art=ART), []
+
+        def serve(route):
+            name = route.request.url.split('game.test/', 1)[1]
+            late.append((route, name)) if name in FILES else route.fulfill(body=html, content_type='text/html') if not name else route.fulfill(status=404, body='')
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            page = b.new_page(viewport={'width': 1280, 'height': 720})
+            page.route('**/*', serve)
+            page.goto('http://game.test/', wait_until='commit')
+            frames = "n => { const s = window.__studio && window.__studio.stats(); return s && s.frames > n; }"
+            page.wait_for_function(frames, arg=20)
+            waiting = page.evaluate('() => window.__studio.worldCode().big_rects')
+            self.assertTrue(late)          # they were asked for, and are still on their way
+            for route, name in late:
+                route.fulfill(body=FILES[name], content_type='image/png')
+            page.wait_for_function("() => window.__studio.worldCode && performance.getEntriesByType('navigation')[0].loadEventEnd > 0")
+            page.wait_for_function(frames, arg=page.evaluate('() => window.__studio.stats().frames') + 20)
+            there = page.evaluate('() => window.__studio.worldCode().big_rects')
+            b.close()
+        self.assertEqual((waiting, there), (0, 0))
