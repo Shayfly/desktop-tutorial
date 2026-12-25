@@ -183,8 +183,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "if genre_of(request) not in ('fight', 'sport'):",
-     "new": "if False:"
+     "old": "    if not _on_legs(request):",
+     "new": "    if False:"
     }
    ],
    "targets": [
@@ -209,6 +209,23 @@
    ],
    "expect_failed": [
     "test_a_picture_repair_is_kept_when_he_was_off_the_kit_before_it_too"
+   ]
+  },
+  {
+   "id": "GK13",
+   "what": "in a game of ships the count throws a good repair away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": " if not k.startswith(KIT) or _on_legs(self.stage.state.request or ''))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::OneRepairIsAskedForAndNothingIsBlocked::test_in_a_game_of_ships_the_count_throws_no_repair_away"
+   ],
+   "expect_failed": [
+    "test_in_a_game_of_ships_the_count_throws_no_repair_away"
    ]
   }
  ]
