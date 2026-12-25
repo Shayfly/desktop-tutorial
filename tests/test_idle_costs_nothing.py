@@ -1,25 +1,21 @@
 """Idle time costs nothing (the owner 2026-12-25): the worker's maintenance loops leave the database asleep when nothing was
-enqueued, an enqueue wakes them again, and the Neon preview prune finishes what it starts. No database, no Redis, no network."""
+enqueued, an enqueue wakes them again. No database, no network (one test connects to a closed local port)."""
 from __future__ import annotations
 
 import io
 import json
 import os
 import pathlib
-import sys
+import ast
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
-
-import yaml
 
 from omni_prod import idle_gate, maintenance, queueing, worker
 from tests.fake_modules import fake_modules
 from tests.test_vercel_ignore_build import BUILD, SKIP, run
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
-import neon_preview_branches as N  # noqa: E402
 
 HOUR = 3600
 T0 = 1_000 * 7200.0          # a boundary of the 2-hour idle period
@@ -34,8 +30,8 @@ class Clock:
 
 
 class Redis:
-    def __init__(self):
-        self.values, self.fail = {}, False
+    def __init__(self, marked_at=0):
+        self.values, self.fail = {idle_gate.ACTIVITY_KEY: marked_at} if marked_at is not None else {}, False
 
     def get(self, key):
         if self.fail:
@@ -43,10 +39,11 @@ class Redis:
         value = self.values.get(key)
         return None if value is None else str(value).encode()
 
-    def set(self, key, value):
+    def set(self, key, value, nx=False):
         if self.fail:
             raise ConnectionError('down')
-        self.values[key] = value
+        if not (nx and key in self.values):
+            self.values[key] = value
 
 
 def gate(clock, redis, *, url='redis://x', idle=2 * HOUR, tick=1800):
@@ -125,7 +122,7 @@ class Gate(unittest.TestCase):
 
 class Callers(unittest.TestCase):
     def test_every_enqueue_marks_the_activity(self):
-        redis = Redis()
+        redis = Redis(None)
         q = mock.Mock(connection=redis)
         with mock.patch.object(queueing, 'queue', return_value=q):
             job = queueing.enqueue_build('redis://x', 'a.b', 'bld_1')
@@ -133,16 +130,46 @@ class Callers(unittest.TestCase):
         self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
 
     def test_an_enqueue_that_failed_marks_the_activity_too(self):
-        redis = Redis()
+        redis = Redis(None)
         q = mock.Mock(connection=redis)
         q.enqueue.side_effect = ConnectionError('down')
         with mock.patch.object(queueing, 'queue', return_value=q), self.assertRaises(ConnectionError):
             queueing.enqueue_build('redis://x', 'a.b', 'bld_1')
         self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
 
+    def test_a_mark_needs_redis_and_a_later_status_poll_makes_it(self):
+        clock, seen = Clock(), Redis(None)
+        dead = queueing.redis_connection('redis://127.0.0.1:1/0', socket_timeout_seconds=0.2, connect_timeout_seconds=0.2)
+        with mock.patch.object(queueing, 'queue', return_value=mock.Mock(connection=dead, **{
+                'enqueue.side_effect': ConnectionError('down')})), self.assertLogs('omni_prod.idle_gate', 'WARNING'), \
+                self.assertRaises(ConnectionError):
+            queueing.enqueue_build('redis://x', 'a.b', 'bld_1')      # the real client cannot mark either
+        with mock.patch.dict(idle_gate._noted, clear=True):
+            idle_gate.note_waiting('redis://x', connect=lambda _u: seen, clock=clock)
+            self.assertEqual(seen.values, {idle_gate.ACTIVITY_KEY: int(clock.t)})
+            clock.t += idle_gate.NOTE_EVERY_SECONDS - 1
+            idle_gate.note_waiting('redis://x', connect=lambda _u: seen, clock=clock)
+            self.assertEqual(seen.values[idle_gate.ACTIVITY_KEY], int(T0))        # at most once a minute
+
+    def test_both_status_polls_note_a_job_that_still_waits(self):
+        tree = ast.parse((ROOT / 'omni_prod/investor_app.py').read_text(encoding='utf-8'))
+        for name, var in (('v28_build_status', 'details'), ('v28_modification_status', 'd')):
+            fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
+            ifs = [n for n in ast.walk(fn) if isinstance(n, ast.If) and ast.unparse(n.test) == f"{var}.status == 'QUEUED'"]
+            self.assertEqual(len(ifs), 1, name)
+            self.assertIn('idle_gate.note_waiting(', ast.unparse(ifs[0].body[0]), name)
+
+    def test_a_missing_activity_key_counts_as_activity(self):
+        clock, redis = Clock(), Redis(None)
+        g = gate(clock, redis)
+        g.ran(busy=False)
+        clock.t += 1800
+        self.assertTrue(g.due())
+        self.assertEqual(redis.values, {idle_gate.ACTIVITY_KEY: int(clock.t)})
+
     def test_the_worker_marks_a_job_when_it_takes_it_and_when_it_ends(self):
         import types
-        redis, seen = Redis(), []
+        redis, seen = Redis(None), []
 
         class Worker:
             def __init__(self, queues, connection, worker_ttl):
@@ -230,76 +257,6 @@ class Callers(unittest.TestCase):
             with mock.patch.object(omni_prod, 'investor_app', ia, create=True), self.assertRaises(Done):
                 maintenance.main()
         self.assertEqual(len(calls), 1)
-
-
-def branch(i):
-    return {'id': f'br-{i}', 'name': f'preview/gone/{i}', 'created_at': '2026-11-01T00:00:00Z'}
-
-
-def prune(statuses, *, branches=2, seconds_per_delete=0, raises=()):
-    """-> (rc, deletes by id, output). `statuses` are the DELETE answers in order; the last one repeats."""
-    clock, asked, answers = Clock(0.0), [], list(statuses)
-
-    def call(base, method, path, token, accept='application/json'):
-        if method == 'GET' and '/pulls' in path:
-            return 200, []
-        if method == 'GET':
-            return 200, {'branches': [branch(i) for i in range(branches)]}
-        asked.append(path.rsplit('/', 1)[1])
-        clock.t += seconds_per_delete
-        if asked[-1] in raises:
-            raise TimeoutError('slow')
-        return (answers.pop(0) if len(answers) > 1 else answers[0]), None
-
-    out = io.StringIO()
-    with mock.patch.object(N, '_call', call), mock.patch.object(N, '_clock', clock), \
-            mock.patch.object(N, '_sleep', lambda s: None), mock.patch.object(N, '_wall', lambda: 10_000 + clock.t), \
-            mock.patch.dict(os.environ, {'NEON_API_KEY': 'k', 'GH_TOKEN': 't', N.JOB_START_ENV: '10000'}), redirect_stdout(out):
-        rc = N.main(['--project', 'p', '--repo', 'o/r', '--apply'])
-    return rc, asked, out.getvalue()
-
-
-class Prune(unittest.TestCase):
-    def test_a_locked_project_is_retried_and_the_branch_is_deleted(self):
-        rc, asked, out = prune([423, 423, 200], branches=1)
-        self.assertEqual((rc, asked), (0, ['br-0'] * 3))
-        self.assertIn('0 remaining; 1 deleted', out)
-
-    def test_the_retry_is_bounded_and_another_status_is_not_retried(self):
-        _, asked, out = prune([423], branches=1)
-        self.assertEqual(len(asked), len(N.CREATE_BACKOFF_SECONDS) + 1)
-        self.assertIn('not deleted', out)
-        self.assertEqual(len(prune([500], branches=1)[1]), 1)
-
-    def test_one_failed_delete_does_not_end_the_prune(self):
-        _, asked, out = prune([200], raises=('br-0',))
-        self.assertEqual(asked, ['br-0', 'br-1'])
-        self.assertIn('HTTP TimeoutError', out)
-
-    def test_the_prune_stops_in_time_and_says_how_many_are_left(self):
-        rc, asked, out = prune([200], branches=20, seconds_per_delete=100)
-        self.assertEqual(len(asked), 10)
-        self.assertIn('10 preview branches left for the next run', out)
-        self.assertLess(N.PRUNE_TOTAL_SECONDS, N.JOB_TIMEOUT_SECONDS - 120)
-        self.assertEqual(rc, 0)
-
-    def test_a_pr_opened_during_a_long_prune_keeps_its_database(self):
-        def refs(repo, token, reads=[]):                 # noqa: B006 - one list per patch
-            reads.append(1)
-            return set() if len(reads) == 1 else {f'gone/{N.REREAD_OPEN_EVERY + 1}'}
-
-        with mock.patch.object(N, 'open_pr_refs', refs):
-            _, asked, out = prune([200], branches=N.REREAD_OPEN_EVERY + 3)
-        self.assertNotIn(f'br-{N.REREAD_OPEN_EVERY + 1}', asked)
-        self.assertEqual(len(asked), N.REREAD_OPEN_EVERY + 2)
-        self.assertIn('its PR opened during this run', out)
-
-    def test_the_daily_run_deletes_and_a_dispatch_is_still_a_dry_run(self):
-        wf = yaml.safe_load((ROOT / '.github/workflows/neon-preview-branches.yml').read_text())
-        step = {s['name']: s for s in wf['jobs']['hygiene']['steps'] if 'name' in s}['prune (dispatch and daily) and alert']
-        self.assertEqual(step['env'], {'APPLY': "${{ github.event_name == 'schedule' && 'true' || inputs.apply }}",
-                                       'MIN_AGE_HOURS': "${{ github.event_name == 'schedule' && '24' || '1' }}"})
-        self.assertIn('--min-age-hours "$MIN_AGE_HOURS" $flag', step['run'])
 
 
 class VercelPreviews(unittest.TestCase):

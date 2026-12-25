@@ -156,8 +156,8 @@ def enqueue_build(
             failure_ttl=604800,
         )
     finally:
-        # Work exists even when the enqueue failed: its row is in the database, so the maintenance loops sweep at
-        # their normal interval again.
+        # A failed enqueue left a row in the database too, so this also runs then. It only lands if Redis answers;
+        # when it does not, see idle_gate.note_waiting.
         idle_gate.mark(q.connection)
 
 def ping(redis_url: str, **redis_kwargs) -> bool:

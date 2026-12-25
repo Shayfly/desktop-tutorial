@@ -13,7 +13,10 @@ when something is enqueued, so:
     API stopped before it enqueued) is picked up by that pass;
   * ticks are aligned to the wall clock, so both loops wake the database in the same stretch.
 
-A key that cannot be read or parsed means the pass runs, and says so.
+A missing key counts as activity. A key that cannot be read or parsed means the pass runs, and says so.
+
+A mark needs Redis: an enqueue that failed because Redis was down left none. The API marks again while the customer's
+status poll finds the job still QUEUED (`note_waiting`); if nobody polls, the job waits for the idle sweep.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ IDLE_ENV = 'OMNI_IDLE_SWEEP_SECONDS'
 DEFAULT_IDLE_SECONDS = 2 * 3600
 # Longer than the longest thing a sweep watches: the owner's build is stale after queueing.OWNER_STALE_BUILD_MINUTES.
 ACTIVE_WINDOW_SECONDS = 4 * 3600
+NOTE_EVERY_SECONDS = 60
 _LOG = logging.getLogger('omni_prod.idle_gate')
 
 
@@ -46,6 +50,28 @@ def mark(conn, *, clock=time.time) -> None:
         conn.set(ACTIVITY_KEY, int(clock()))
     except Exception as exc:                      # noqa: BLE001 - said, never raised into an enqueue
         _LOG.warning('idle gate: activity not marked (%s: %s); the idle sweep still runs', type(exc).__name__, exc)
+
+
+_noted: dict = {}
+
+
+def note_waiting(redis_url: str, *, connect=None, clock=time.time) -> None:
+    """The API saw a job still waiting to start (a status poll). Mark again, at most once a minute per process: when the
+    enqueue failed because Redis was down, its own mark failed too, and this one lands once Redis is back."""
+    now = clock()
+    if not redis_url or now - _noted.get(redis_url, float('-inf')) < NOTE_EVERY_SECONDS:
+        return
+    _noted[redis_url] = now
+    try:
+        if connect is None:
+            from .queueing import redis_connection
+            conn = redis_connection(redis_url, socket_timeout_seconds=1.0, connect_timeout_seconds=1.0)
+        else:
+            conn = connect(redis_url)
+    except Exception as exc:                      # noqa: BLE001 - said, never raised into a status read
+        _LOG.warning('idle gate: activity not marked (%s: %s); the idle sweep still runs', type(exc).__name__, exc)
+        return
+    mark(conn, clock=clock)
 
 
 class SweepGate:
@@ -74,7 +100,10 @@ class SweepGate:
             return True
         try:
             raw = self._redis().get(ACTIVITY_KEY)
-            return raw is not None and now - float(raw) < ACTIVE_WINDOW_SECONDS
+            if raw is None:                       # flushed or never written: unknown, so it counts as activity
+                self._redis().set(ACTIVITY_KEY, int(now), nx=True)
+                return True
+            return now - float(raw) < ACTIVE_WINDOW_SECONDS
         except Exception as exc:                  # noqa: BLE001 - unknown is work, not idleness
             print(f'idle gate: activity unreadable ({type(exc).__name__}: {exc}); sweeping', flush=True)
             return True
