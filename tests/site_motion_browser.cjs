@@ -51,6 +51,10 @@ const INIT = () => {
 
 async function open(browser, url, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'he-IL', ...opts });
+  // The pages link Google Fonts with font-display: swap. When the files arrive after the first paint the text moves, by an amount that depends on
+  // the order in which they arrive: on 2026-12-25 CI measured 0.00255 for the pack page and 0.00085 for the control in one run. An empty stylesheet
+  // keeps the fallback font from the first frame to the last, so a layout shift measured here comes from the page and never from the network.
+  await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
@@ -289,7 +293,16 @@ async function main() {
     check('the visible text of the pack page, once settled, is the control page\'s text exactly', txt === P.bodyText, out.textDiff || { chars: txt.length });
     out.layoutShift = { pack: await pack2.page.evaluate(() => window.__mp.cls), plain: P.cls };
     check('no layout shift from the pack (CLS 0 and not above the control)', out.layoutShift.pack <= out.layoutShift.plain + 0.001 && out.layoutShift.pack < 0.01, out.layoutShift);
+    check('no layout shift at all, on the pack page or on the control (exactly 0: the fonts do not swap here)', out.layoutShift.pack === 0 && out.layoutShift.plain === 0, out.layoutShift);
     await pack2.ctx.close();
+    // 0 proves nothing unless the measurement can see a shift: 40 px pushed in above the pack page's content after the first paint must be counted
+    mutation.active = ['</body>', '<script>setTimeout(function(){var d=document.createElement("div");d.style.height="40px";document.body.prepend(d)},1000)</script></body>'];
+    const shifted = await open(browser, base + 'pack.html');
+    mutation.active = null;
+    await shifted.page.waitForTimeout(2500);
+    out.layoutShift.planted = await shifted.page.evaluate(() => window.__mp.cls);
+    check('planted fault: 40 px pushed in above the content -> the layout-shift measurement must see it', out.layoutShift.planted > 0.01, out.layoutShift.planted);
+    await shifted.ctx.close();
   }
 
   // ---- A2. a number on the first screen is done at once and never counts; visual_qa's own audit sees the same page as without the pack ----
