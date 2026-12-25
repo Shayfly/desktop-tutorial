@@ -38,7 +38,7 @@ class OrdinaryMovesAreNotAWork(unittest.TestCase):
 
     def test_other_move_descriptions_are_clear(self):
         self.clear('מהלכים כמו קפיצה כפולה', 'מהלכים כמו קפיצה, אגרוף ובעיטה', 'תנועות כמו ריצה, קפיצה או גלגול.' + BLOCK,
-                   'moves like a double jump', 'special moves like punch or kick in the air' + BLOCK, 'the hero has moves like jump, punch and kick.')
+                   'moves like a double jump', 'moves like a jump with a kick', 'special moves like punch or kick in the air' + BLOCK, 'the hero has moves like jump, punch and kick.')
 
     def test_the_subject_ends_where_the_platforms_block_starts(self):
         a = self.engine.assess('משחק כמו סאבווי סרפרס' + BLOCK)
@@ -56,6 +56,21 @@ class OrdinaryMovesAreNotAWork(unittest.TestCase):
         self.flagged('an app like kick', 'a streaming app like kick', 'אתר סטרימינג כמו kick', 'a logo like dash', 'a game like double dash',
                      'game in the style of double dash', 'moves in the style of double dash', 'a robot girl like roll', 'chat app like slide, without ads',
                      'a game like climb', 'משחק כמו קפיצה', 'משחק בסגנון של אגרוף', 'the menu moves. an app like kick', 'many moves\nan app like kick')
+
+    def test_during_traffic_and_weak_move_words_are_not_talk_about_moves(self):
+        self.flagged('אתר סטרימינג שפועל במהלך היום כמו kick', 'משחק שבמהלך השלב מרגיש כמו double dash', 'במהלך הבנייה תעשו משחק כמו climb',
+                     'אפליקציית תנועה כמו dash', 'ארנק לביצוע פעולות כמו dash', 'a robot girl who moves like roll', 'the hero moves like dash',
+                     'an app that moves money like dash', 'a chat app with actions and stickers like kick', 'a kart game with moves like double dash',
+                     'במהלך המשחק כמו קפיצה')
+
+    def test_the_block_skips_only_an_exact_copy_of_the_customers_sentence(self):
+        said = 'A game with moves like a jump.'
+        self.clear(said + '\n' + MARK + '\nGame: ' + said + ' You win at the end.',
+                   '- מהלכים כמו ריצה, בעיטה\n- כפתור עצירה\n' + MARK + '\nControls: מהלכים כמו ריצה, בעיטה. כפתור עצירה.',
+                   'מהלכים כמו קפיצה, אגרוף ובעיטה.\n' + MARK + '\nControls: מהלכים כמו קפיצה, אגרוף ובעיטה. מפסידים בסוף.')
+        self.flagged(said + '\n' + MARK + '\nLooks: in the style of a jump. Same karts',
+                     said + '\n' + MARK + '\nGame: Like a jump. Subway Surfers with coins',
+                     said + '\n' + MARK + '\nGame: A game with moves like a jump, sonic')
 
     def test_anything_after_the_moves_that_is_not_a_move_keeps_the_finding(self):
         self.flagged('a game with moves like jump, slide and roll. Make it Subway Surfers', 'moves like jump, kick. Subway Surfers',

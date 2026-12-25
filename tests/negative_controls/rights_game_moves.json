@@ -38,6 +38,7 @@
    ],
    "expect_failed": [
     "test_other_move_descriptions_are_clear",
+    "test_the_block_skips_only_an_exact_copy_of_the_customers_sentence",
     "test_the_failed_builds_sentence_is_clear_with_and_without_the_brief_block",
     "test_the_sentence_the_platform_copies_into_its_block_is_clear"
    ]
@@ -73,7 +74,8 @@
     "tests/test_rights_game_moves.py"
    ],
    "expect_failed": [
-    "test_a_move_word_that_is_not_talked_about_as_a_move_may_be_a_brand"
+    "test_a_move_word_that_is_not_talked_about_as_a_move_may_be_a_brand",
+    "test_during_traffic_and_weak_move_words_are_not_talk_about_moves"
    ]
   },
   {
@@ -92,7 +94,8 @@
    "expect_failed": [
     "test_a_different_reference_inside_the_block_is_not_a_copy",
     "test_a_named_work_next_to_the_moves_still_stops_the_build",
-    "test_anything_after_the_moves_that_is_not_a_move_keeps_the_finding"
+    "test_anything_after_the_moves_that_is_not_a_move_keeps_the_finding",
+    "test_the_block_skips_only_an_exact_copy_of_the_customers_sentence"
    ]
   },
   {
@@ -101,7 +104,7 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "                            moves.add(phrase)\n",
+     "old": "                            said.add(_customer_sentence(clean, match.start(), breaks))\n",
      "new": "                            pass\n"
     }
    ],
@@ -109,7 +112,43 @@
     "tests/test_rights_game_moves.py"
    ],
    "expect_failed": [
+    "test_the_block_skips_only_an_exact_copy_of_the_customers_sentence",
     "test_the_sentence_the_platform_copies_into_its_block_is_clear"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a weak move word alone is a move: a name (dash, roll) after \"moves like\" is cleared",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        return False                                     # \"moves like dash\", \"moves like double dash\": may be the name itself\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_during_traffic_and_weak_move_words_are_not_talk_about_moves"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "any line of the block that holds the phrase is skipped, not only an exact copy",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    return any(at >= offset and clean.startswith(sentence, at - offset) and clean[at - offset + len(sentence):].lstrip()[:1] in ('', '.')\n               for sentence, offset in said)\n",
+     "new": "    return bool(said)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_different_reference_inside_the_block_is_not_a_copy",
+    "test_the_block_skips_only_an_exact_copy_of_the_customers_sentence"
    ]
   }
  ]
