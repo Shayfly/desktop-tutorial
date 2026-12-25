@@ -16,6 +16,8 @@ from PIL import Image, ImageDraw
 
 from omni_prod.game_free import assemble
 from omni_prod.game_free import drawn as D
+from omni_prod.game_free import drawn_return as DR
+from omni_prod.game_moves import PEOPLE_KINDS
 from tests import test_game_roster_browser as RB
 from tests.test_game_free_browser import HAVE_BROWSER
 
@@ -228,6 +230,53 @@ class TheTable(unittest.TestCase):
         out = measured(game(CLEAN + "for (var i = 0; i < 12; i++) { c.fillStyle = '#28c'; g.gfx.rrect(c, W * 0.2 + (i % 4) * W * 0.16, H * 0.15 + Math.floor(i / 4) * H * 0.25, W * 0.13, H * 0.21, 12); c.fill(); }"))
         self.assertEqual((out['world'], out['character']), (None, None))
         self.assertGreater(out['pieces'], 0.3)
+
+
+FOE_PICTURE = 'assets/148ai-sprite-foe.png'
+FOE = {'stages': [STAGE], 'sprites': {'man': MAN_PICTURE, 'foe': FOE_PICTURE}, 'kinds': {'man': 'hero', 'foe': 'enemy'}}
+HERO_LEFT = "g.drawSprite(c, 'man', W * 0.2 + s.x * 0.05, H * 0.9, H * 0.3, {}); "
+WALKS = "x = W * (0.6 + 0.25 * Math.sin(s.t)); " + MAN          # a man of shapes who walks to and fro beside the hero
+SWORD = ("[['#222', 0, -30, 8, 40], ['#a62', -14, -36, 36, 8], ['#ccd', -4, -150, 16, 114], ['#eef', 0, -150, 6, 114], ['#fd0', 0, 10, 8, 8]].forEach(function (p) { c.fillStyle = p[0]; c.fillRect(x + p[1], y + p[2], p[3], p[4]); });")
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class BesideTheHero(unittest.TestCase):
+    """A man of shapes beside a hero that is a picture: what is recorded, and by which signs."""
+    def one(self, draw, update='', art=FOE):
+        out = measured(game(STAGED + draw, '', update), art, {**files(), FOE_PICTURE: files()[MAN_PICTURE]})
+        self.assertFalse((out['character'] or {}).get('sure'), out)          # never sure, so never sent back
+        return DR.would_return(out), out
+
+    def test_an_enemy_of_shapes_whose_picture_was_never_drawn(self):
+        (row,), out = self.one(HERO_LEFT + WALKS)
+        self.assertEqual((row['roles'], row['sent_back']), (['foe'], False))
+        self.assertGreater(row['seconds'], 20, out)
+
+    def test_each_sign_is_needed(self):
+        cam = "g.cam.x = 150 * Math.sin(s.t); "
+        for name, draw, update in (
+                ('his picture is drawn too', HERO_LEFT + WALKS + "if (s.t > 20) g.drawSprite(c, 'foe', W * 0.5, H * 0.9, H * 0.3, {}); ", ''),
+                ('he is there for a moment', HERO_LEFT + "if (s.t < 8) { " + WALKS + " }", ''),
+                ('he is far smaller than the hero', "g.drawSprite(c, 'man', W * 0.2, H * 0.95, H * 0.6, {}); " + WALKS, ''),
+                ('he stands still', HERO_LEFT + "x = W * 0.7; " + MAN, ''),
+                ('a flag of the world while the camera moves', HERO_LEFT + "x = W * 0.7; " + MAN, cam),
+                ('a button that stays on the screen while the camera moves', HERO_LEFT + "x = g.cam.x + W * 0.7; " + MAN, cam),
+                ('a sword that goes with the hero', "var h = W * (0.5 + 0.3 * Math.sin(s.t)); g.drawSprite(c, 'man', h, H * 0.9, H * 0.3, {}); x = h + 70 + 20 * Math.sin(s.t * 5); " + SWORD, '')):
+            with self.subTest(name):
+                self.assertEqual(self.one(draw, update)[0], [])
+
+    def test_known_missed_an_enemy_without_a_picture(self):
+        rows, out = self.one(HERO_LEFT + WALKS, art={'stages': [STAGE], 'sprites': {'man': MAN_PICTURE}, 'kinds': {'man': 'hero'}})
+        self.assertEqual((rows, out['never_drawn'], out['beside']['moves']), ([], [], True))
+
+    def test_known_wrong_a_boss_who_comes_later_while_something_else_moves(self):
+        """The reason this is recorded and not sent back: the boss has a picture, the play ends before he comes, and a thing of a man's size moves meanwhile."""
+        boss = dict(FOE, kinds={'man': 'hero', 'foe': 'boss'})
+        (row,), _ = self.one(HERO_LEFT + WALKS + "if (s.t > 100) g.drawSprite(c, 'foe', W * 0.5, H * 0.9, H * 0.3, {}); ", art=boss)
+        self.assertEqual(row['roles'], ['foe'])
+
+    def test_the_kinds_that_are_people_are_the_repositorys(self):
+        self.assertEqual(D.PEOPLE, PEOPLE_KINDS)
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

@@ -4,6 +4,7 @@ owner's account, off by default). What is seen as drawn is measured in a play of
   * The return is the picture reviewer's own road (picture_returns._one_return: the repairer, the guards of a repair round, the whole chain, _not_a_gain). Only what is looked at
     differs: a measure instead of a model's look, so what is paid is the repair's answer (asked once more when the checker refuses it).
   * ONE return, only when the build has a repair round left, and only for something the game HAS a picture for: no picture is bought here (state.picture_return).
+  * A fighter of shapes beside a hero that is a picture is only RECORDED, with the role whose picture was never drawn (would_return in the evidence).
   * Only what the measure is SURE of is sent back. What it found and cannot name is written in the evidence, and such a game is never said to be clean.
   * A revision is taken only when it passed everything and a returned finding is gone and none was added. Otherwise the version that passed is delivered.
   * It never stops a build. What is still drawn with code when it is delivered is said to the customer (game_lines.drawn_lines) and kept in the evidence; so is a play that could not be measured."""
@@ -67,6 +68,13 @@ def left_over(before: dict, after: dict) -> set:
     return out
 
 
+def would_return(seen: dict) -> list[dict]:
+    """RECORDED ONLY: the figure of shapes beside the hero that would be sent back, and the roles whose picture was never drawn while it was there. No repair, no money, no word to the customer: it is
+    here so that false alarms can be counted on real builds before anybody decides to send it back."""
+    b, roles = seen.get('beside'), seen.get('never_drawn') or []
+    return [{'kind': 'character', 'picture': PICTURE, 'roles': list(roles), 'seconds': b['seconds'], 'looks': b['looks'], 'tall': b['tall'], 'moved': b['moved'], 'sent_back': False}] if b and b['moves'] and roles else []
+
+
 def not_sure(seen: dict) -> list[dict]:
     """What the measure sees and cannot name. Never sent back; it is in the evidence, and a game that has it is not said to be clean."""
     one, out = seen.get('single'), []
@@ -128,7 +136,7 @@ class DrawnReturn(X.PictureReturns):
             seen = {'status': 'NOT_RUN', 'reason': X.R._redacted(f'{type(exc).__name__}: {exc}')[:300]}
         ok = seen.get('status') == 'measured'
         look = {'status': 'REVIEWED' if ok else 'NOT_RUN', 'reason': str(seen.get('reason') or ''), 'findings': findings(seen, B.art_paths(repo)) if ok else [], 'not_sure': not_sure(seen) if ok else []}
-        self.record['looks'].append({'purpose': purpose, 'repository_sha256': sha, 'measure': seen, 'not_sure': look['not_sure']})
+        self.record['looks'].append({'purpose': purpose, 'repository_sha256': sha, 'measure': seen, 'not_sure': look['not_sure'], 'would_return': would_return(seen) if ok else []})
         return look
 
     def _return(self, core, spec, repo, verdict, result):

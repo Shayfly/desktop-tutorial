@@ -165,6 +165,13 @@ class OneRepair(Case):
         self.assertEqual((self.ev['still_drawn'], self.lines), ([], []))
         self.ships(self.build([seen(character=MAN), seen(character=sword)]), 1, 'revision_rejected')          # as many as before: it is the same one
 
+    def test_a_fighter_beside_the_hero_is_recorded_and_nothing_is_sent_back(self):
+        beside = {'looks': 80, 'seconds': 40.0, 'shapes': 6, 'tall': 0.3, 'moves': True, 'moved': {'screen': 0.4, 'world': 0.4, 'hero': 2.1}}
+        self.ships(self.build([seen(character=dict(MAN, sure=False), beside=beside, never_drawn=['foe'])]), 1, 'not_sure')
+        (row,) = self.ev['looks'][0]['would_return']
+        self.assertEqual((row['roles'], row['seconds'], row['looks'], row['sent_back']), (['foe'], 40.0, 80, False))
+        self.assertEqual((self.ev['returns'], self.lines), ([], []))
+
     def test_a_new_world_is_never_taken_for_one_that_was_hidden(self):
         first = V1.replace('// version 1', 'function old(c) { c.fillRect(0, 0, 9, 9); }\n// version 1')
         self.ships(self.build([seen(character=MAN), seen(WORLD)], first=first), 1, 'revision_rejected')

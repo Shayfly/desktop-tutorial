@@ -665,6 +665,146 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "DR34",
+   "what": "a role whose picture was drawn is named",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " and not u['draws'] and not u['animated'])",
+     "new": " )"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::BesideTheHero::test_each_sign_is_needed"
+   ],
+   "expect_failed": [
+    "test_each_sign_is_needed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR35",
+   "what": "a figure of a moment is a fighter",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (!half(rows.length)) return null;",
+     "new": "if (!rows.length) return null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::BesideTheHero::test_each_sign_is_needed"
+   ],
+   "expect_failed": [
+    "test_each_sign_is_needed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR36",
+   "what": "the size beside the hero is not asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "g.y1 - g.y0 >= BESIDE_LOW * hero.h && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::BesideTheHero::test_each_sign_is_needed"
+   ],
+   "expect_failed": [
+    "test_each_sign_is_needed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR37",
+   "what": "a flag of the world is a fighter",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "far.world >= MOVES && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::BesideTheHero::test_each_sign_is_needed"
+   ],
+   "expect_failed": [
+    "test_each_sign_is_needed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR38",
+   "what": "a button that stays on the screen is a fighter",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "moves: far.screen >= MOVES && ",
+     "new": "moves: "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::BesideTheHero::test_each_sign_is_needed"
+   ],
+   "expect_failed": [
+    "test_each_sign_is_needed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR39",
+   "what": "a sword that goes with the hero is a fighter",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " && far.hero >= 1 }",
+     "new": " }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::BesideTheHero::test_each_sign_is_needed"
+   ],
+   "expect_failed": [
+    "test_each_sign_is_needed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR40",
+   "what": "the seconds are looks",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "out['beside']['looks'] * every / 60",
+     "new": "out['beside']['looks'] / 60"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::BesideTheHero::test_an_enemy_of_shapes_whose_picture_was_never_drawn"
+   ],
+   "expect_failed": [
+    "test_an_enemy_of_shapes_whose_picture_was_never_drawn"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

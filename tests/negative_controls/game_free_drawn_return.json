@@ -394,6 +394,23 @@
    "expect_failed": [
     "test_a_character_that_became_one_shape_is_still_said_of_the_version_that_ships"
    ]
+  },
+  {
+   "id": "DN24",
+   "what": "the record is not written",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "would_return(seen) if ok else []})",
+     "new": "[]})"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_fighter_beside_the_hero_is_recorded_and_nothing_is_sent_back"
+   ],
+   "expect_failed": [
+    "test_a_fighter_beside_the_hero_is_recorded_and_nothing_is_sent_back"
+   ]
   }
  ]
 }
