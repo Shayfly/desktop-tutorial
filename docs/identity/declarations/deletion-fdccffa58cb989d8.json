@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "b466361ba463fa65e9e411e337b55816ff1058da9593da9eec946a605951e75d",
+ "reason": "Merge of landscape-only (#965) and phone play (#942): the deleted lines of both together. Motion patterns and art keys rewritten; build_page takes the phone play value. Nothing is removed.",
+ "pr": "942-on-965",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waits for the owner"
+}

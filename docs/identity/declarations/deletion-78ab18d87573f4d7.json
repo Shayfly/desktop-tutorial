@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "8c3e8e1ea144a08a56f4af72bfe87eb9369f04c8d650fc9b0f8a6a01c7dccb6f",
+ "reason": "Merge of #965 and #942: turned page on an upright touch screen, motion set, and the phone play paths (stick, camera, world size, start and frame loop) rewritten.",
+ "pr": "942-on-965",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waits for the owner"
+}
