@@ -519,7 +519,8 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_every_name_the_chat_shows_is_read_back"
+    "test_every_name_the_chat_shows_is_read_back",
+    "test_the_whole_name_of_one_part_brings_back_that_part_alone"
    ]
   },
   {
