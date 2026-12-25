@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "a1610f29427a192f08dad4490379fe39b378fe14a8699486ed4ac2d5624098e3",
+ "reason": "The two clip checks are replaced by versions that also accept a move clip stored under another move name of the same role (a renamed move). Every other condition of both checks stands.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}

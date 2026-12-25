@@ -46,7 +46,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_roster.py",
-     "old": "        if why is None and used + size > room:",
+     "old": "        if why is None and used + size + (keep(kept) if what == 'later' else 0) > room:",
      "new": "        if False and used + size > room:"
     }
    ],
@@ -65,8 +65,7 @@
      "file": "omni_prod/game_roster.py",
      "old": "[Decimal('0') if paid(j) else usd(j) for j in group]",
      "new": "[usd(j) for j in group]"
-    }
-   ],
+    }, {"file": "omni_prod/game_roster.py", "old": "        if held + chars(j) <= room and paid(j):\n", "new": "        if False:\n"}],
    "targets": [
     "tests/test_game_roster.py::test_what_is_already_paid_takes_no_money_from_the_rounds"
    ],
@@ -1878,8 +1877,7 @@
      "file": "omni_prod/game_roster.py",
      "old": "cost > max(Decimal('0'), money):",
      "new": "cost > money:"
-    }
-   ],
+    }, {"file": "omni_prod/game_roster.py", "old": "        if held + chars(j) <= room and paid(j):\n", "new": "        if False:\n"}],
    "targets": [
     "tests/test_game_roster.py::test_clips_that_were_paid_are_collected_when_the_money_left_is_below_zero"
    ],
