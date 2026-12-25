@@ -55,6 +55,24 @@
    "expect_failed": [
     "test_its_direction_has_every_key_a_palette_of_the_section_library_has"
    ]
+  },
+  {
+   "id": "NP4",
+   "what": "the proposal's dark variant takes counsel's dark navy and gold (the review of #1007: it passed as 'no navy')",
+   "mutations": [
+    {
+     "file": "omni_prod/palette_proposals.json",
+     "old": "\"dark\": {\"primary\": \"#9fb3a8\", \"accent\": \"#c2ab97\"",
+     "new": "\"dark\": {\"primary\": \"#7e8ea3\", \"accent\": \"#c77e46\""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_neutral_proposal.py"
+   ],
+   "expect_failed": [
+    "test_it_is_no_navy_and_gold_in_any_variant",
+    "test_no_colour_of_it_is_counsel_s_colour_in_the_same_variant"
+   ]
   }
  ]
 }

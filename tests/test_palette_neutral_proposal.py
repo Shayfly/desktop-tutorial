@@ -24,12 +24,12 @@ def hsl(colour: str) -> tuple:
 
 def is_navy(colour: str) -> bool:
     h, s, l = hsl(colour)
-    return 195 <= h <= 250 and s >= 0.3 and l <= 0.45
+    return 195 <= h <= 250 and s >= 0.15 and l <= 0.65     # counsel's dark primary is a light slate blue (s 0.17, l 0.57)
 
 
 def is_gold(colour: str) -> bool:
     h, s, l = hsl(colour)
-    return 20 <= h <= 55 and s >= 0.55
+    return 20 <= h <= 55 and s >= 0.5                       # counsel's dark accent is a softer gold (s 0.54)
 
 
 
@@ -40,10 +40,20 @@ class TheNeutralProposal(unittest.TestCase):
         VP.check(data, [])                                                    # the shape, the variants and WCAG AA, as vertical_palettes.json
         self.assertEqual(VP.contrast_findings('neutral', p), {})
 
-    def test_the_navy_and_gold_test_knows_counsel(self):
+    def test_the_navy_and_gold_test_knows_counsel_in_every_variant(self):
         counsel = VP.load()['palettes']['counsel']
-        self.assertTrue(is_navy(counsel['primary']))
-        self.assertTrue(is_gold(counsel['accent']))
+        for variant in (counsel, counsel['dark'], counsel['light']):
+            with self.subTest(variant=variant['primary']):
+                self.assertTrue(is_navy(variant['primary']))
+                self.assertTrue(is_gold(variant['accent']))
+        self.assertTrue(is_navy('#2c3e50'))                   # a slate navy (s 0.29) is navy too
+
+    def test_no_colour_of_it_is_counsel_s_colour_in_the_same_variant(self):
+        counsel, p = VP.load()['palettes']['counsel'], PROPOSALS['neutral']
+        for mine, theirs in ((p, counsel), (p['dark'], counsel['dark']), (p['light'], counsel['light'])):
+            for role in VP.ROLES:
+                with self.subTest(role=role):
+                    self.assertNotEqual(mine[role].lower(), theirs[role].lower())
 
     def test_it_is_no_navy_and_gold_in_any_variant(self):
         p = PROPOSALS['neutral']
