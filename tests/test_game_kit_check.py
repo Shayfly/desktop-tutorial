@@ -33,6 +33,10 @@ class TheKitCountsWhoMoves(unittest.TestCase):
           g.status = 'title'; for (let i = 0; i < 20; i++) { next(); at('shown', i * 3); } out.r = movers();""")['r']
         self.assertEqual({k: v['game'] for k, v in r.items()}, {'breath': 0, 'jump': 0, 'pair': 0})
 
+    def test_a_role_may_be_called_anything(self):
+        r = node(WATCH + "for (let i = 0; i < 10; i++) { next(); at('constructor', i * 3); } out.n = movers().constructor.game;")
+        self.assertEqual(r['n'], 9)
+
     def test_steps_that_were_not_drawn_do_not_make_him_fast(self):
         r = node(WATCH + """for (let i = 0; i < 10; i++) { next(30); at('foe', i * 90); } out.r = movers();""")['r']
         self.assertEqual(r['foe']['game'], 9, r)
@@ -84,6 +88,20 @@ class OneRepairIsAskedForAndNothingIsBlocked(Case):
         self.ships(self.build(model, Play({1: MEASURED, 2: MEASURED})), 3, 'repaired')
         kinds = [[f['kind'] for f in r['findings']] for r in self.ev['returns']]
         self.assertEqual(kinds, [['wrong_facing'], [X.KIT]])
+
+    def test_a_ship_a_car_or_a_bird_is_not_taught_to_walk(self):
+        for request in ('a space shooter with a ship and aliens', 'a car race', ''):
+            self.assertEqual(X.kit_finding(MEASURED, request), [], request)
+        for request in ('a football game', 'משחק כדורגל', 'a fighting game where I choose my fighter'):
+            self.assertEqual(len(X.kit_finding(MEASURED, request)), 1, request)
+
+    def test_a_picture_repair_is_kept_when_he_was_off_the_kit_before_it_too(self):
+        """The fourth review of 2026-12-25: one screen more on which the count crossed its line threw a good repair away."""
+        both = {**MEASURED, 'phone': {'kit_info': [LINE]}}
+        self.assertEqual(X.advice(both) - X.advice(MEASURED), X.Counter())
+        other = {'computer': {'kit_info': [LINE.replace('hero (', 'foe (moved in 9 drawings, 9 of them drawn standing), hero (')]}}
+        self.assertEqual(dict(X.advice(other) - X.advice(MEASURED)), {('play', X.KIT + ' foe'): 1})
+        self.ships(self.build(Model([look(FACING), look(FACING), CLEAN, CLEAN], [V2, V3]), Play({1: MEASURED, 2: both})), 3, 'repaired')
 
     def test_a_picture_repair_that_takes_him_off_the_kit_is_not_a_gain(self):
         self.ships(self.build(Model([look(BALLS), look(BALLS), CLEAN], [V2]), Play({2: MEASURED})), 1, 'revision_rejected')

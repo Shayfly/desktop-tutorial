@@ -112,7 +112,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "else kit_finding(measures)\n",
+     "old": "else self._kit()\n",
      "new": "else []\n"
     }
    ],
@@ -129,7 +129,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "not (kit_finding(self._measures()) if f['kind'] == KIT else still_seen(f, look))",
+     "old": "not (self._kit() if f['kind'] == KIT else still_seen(f, look))",
      "new": "not still_seen(f, look)"
     }
    ],
@@ -146,8 +146,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": "'art_info', 'kit_info')",
-     "new": "'art_info')"
+     "old": "            out['play', f'{KIT} {role}'] = 1",
+     "new": "            pass"
     }
    ],
    "targets": [
@@ -175,6 +175,40 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "GK11",
+   "what": "a ship is sent back to learn to walk",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "if genre_of(request) not in ('fight', 'sport'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::OneRepairIsAskedForAndNothingIsBlocked::test_a_ship_a_car_or_a_bird_is_not_taught_to_walk"
+   ],
+   "expect_failed": [
+    "test_a_ship_a_car_or_a_bird_is_not_taught_to_walk"
+   ]
+  },
+  {
+   "id": "GK12",
+   "what": "a good repair of a picture is thrown away for one screen more",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "out['play', f'{KIT} {role}'] = 1",
+     "new": "out[where, f'{KIT} {role}'] = 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::OneRepairIsAskedForAndNothingIsBlocked::test_a_picture_repair_is_kept_when_he_was_off_the_kit_before_it_too"
+   ],
+   "expect_failed": [
+    "test_a_picture_repair_is_kept_when_he_was_off_the_kit_before_it_too"
    ]
   }
  ]

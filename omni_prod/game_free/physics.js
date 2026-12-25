@@ -91,7 +91,7 @@
     var C = Object.assign({}, ACTOR, o || {}); ['x', 'y'].concat(Object.keys(ACTOR)).forEach(function (k) { number(C[k], k, ['x', 'y', 'left', 'right', 'top', 'bottom'].indexOf(k) < 0 ? 0 : -Infinity); });
     if (C.tall && (!o || o.jump === undefined)) C.jump = Math.sqrt(2 * C.gravity * JUMP * C.tall);
     if (C.left > C.right || C.top > C.bottom) no('left must not be beyond right, nor top beyond bottom');
-    var a = { role: role, limits: C, strikes: 0, blows: 0 }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
+    var a = { role: role, limits: C, strikes: 0, blows: 0, wall: 0 }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
 
     // a new round, a respawn: standing at (x, y), nothing begun, nothing kept
     a.place = function (x, y, face) {
@@ -139,11 +139,11 @@
     function tall(where) { if (!(C.tall > 0)) no(where + ' needs the option tall: how tall he is drawn, in units'); return C.tall; }
     // where he can be hit: a box around him, lower while he crouches, higher in a jump; null on the ground and while he gets up
     a.body = function () { var t = tall('body'), h = a.state === 'crouch' ? t * LOW : t; return a.down ? null : { x: a.x - BODY * t, y: a.y - a.lift - h, w: 2 * BODY * t, h: h }; };
-    // seen from above: how far the target's place on the ground is, in the half circle he heads to; what is at his feet is reached whichever way he heads
+    // seen from above: how far the target's place on the ground is, ahead of him or beside him; what lies behind him only at his feet
     function ground(target, b, ball, reach, near) {
       var r = ball ? b.r : typeof target.body === 'function' ? BODY * target.limits.tall : 0, x = ball ? b.x : r ? target.x : clamp(a.x, b.x, b.x + b.w), y = ball ? b.y : r ? target.y : clamp(a.y, b.y, b.y + b.h), dx = x - a.x, dy = y - a.y, d = Math.hypot(dx, dy);
-      if (d >= reach + r || dx * a.dir.x + dy * a.dir.y < 0 && d >= near + r) return null; var k = d ? Math.max(0, d - r) / d : 0;
-      return { x: a.x + dx * k, y: a.y + dy * k, blocked: target.state === 'block' && target.dir.x * dx + target.dir.y * dy < 0 }; }
+      if (d >= reach + r || dx * a.dir.x + dy * a.dir.y < -near - r) return null; var k = d ? Math.max(0, d - r) / d : 0;
+      return { x: a.x + dx * k, y: a.y + dy * k, blocked: target.state === 'block' && target.dir.x * dx + target.dir.y * dy <= 0 }; }
     // does this strike reach the target (an actor, a box {x, y, w, h} from its top-left corner, or a ball {x, y, r})? Asked on the step of ev.contact. null, or { x, y: where they meet, blocked }
     a.hits = function (target, p) {
       p = p || {}; options(p, ['word', 'reach', 'low', 'high'], 'hits'); var word = p.word || act && act.word, t = tall('hits'); if (!word) no('hits is asked on the step of ev.contact, or with {word}'); known(word); if (NOT_A_STRIKE.indexOf(word) >= 0) no('hits: ' + word + ' is not a strike');
@@ -171,6 +171,7 @@
       if (want && !act) { strike(want); act.said = true; ev.began = want.word; want = null; } else if (want && (want.left -= dt) <= 0) want = null;
       if (held && (!held.now || a.air || a.lift > 0)) held = null;          // nobody crouches or guards in the air
       var share = act ? (act.kind === 'strike' ? act.moving : 0) : held ? 0 : 1, top = (fast && C.run ? C.run : C.walk) * share, k = (goX || goY) && share ? C.accel : C.friction;
+      if (a.wall && goX * a.wall > 0) goX = 0; a.wall = 0;          // somebody stands there: he does not walk on the spot against him
       var steered = !went && !a.vx && !a.vy, dx = a.x - lastX, dy = a.y - lastY;          // steered: the game moves him itself (a body of Studio.platformer, a team-mate): the ground since the last step
       if (steered) { if (Math.hypot(dx, dy) > JUMP_CUT) dx = dy = 0; if (airSince !== null) dy = 0; }                      // put somewhere else, not walked there
       else { a.vx = approach(a.vx, goX * top, k * dt); a.vy = approach(a.vy, goY * top, k * dt); dx = a.x; dy = a.y;
@@ -263,28 +264,31 @@
   window.StudioPhysics.team = team;
   // The camera with limits (2026-12-25): g.camFollow(who, y, smoothing, world). It never shows what is beyond the world; a world smaller than the screen stands in the middle. who: an x, or a list of those who
   // must be seen, the player first: the camera takes the middle of them, and when they are too far apart for one screen it is the player who stays in sight. A play begins with the camera in its place, it does not
-  // glide there. The game says where its world ends; nothing is guessed. Tests: tests/test_game_camera.py.
+  // glide there, and it does not glide across the world to a player who was put elsewhere. The game says where its world ends; nothing is guessed. Tests: tests/test_game_camera.py.
   var SIGHT = 0.12;          // the player is never nearer to the edge of the screen than this share of it, unless the world ends there
   function camera(g, who, y, k, world) {
     function no(m) { throw new Error('g.camFollow: ' + m); }
     function num(v, name) { if (typeof v !== 'number' || v !== v) no(name + ' must be a number'); return v; }
     var w = Object.assign({ left: -Infinity, right: Infinity, top: 0, bottom: 0 }, world || {}), z = g.cam.zoom, W = g.W / z, H = g.H / z, list = Array.isArray(who) ? who : typeof who === 'object' && who ? [who] : null;
     Object.keys(w).forEach(function (n) { if (['left', 'right', 'top', 'bottom'].indexOf(n) < 0) no('unknown limit ' + n + '; limits: left, right, top, bottom'); num(w[n], n); });
-    if (!world || world.top === undefined && world.bottom === undefined) { w.top = 0; w.bottom = g.H; } if (w.left >= w.right || w.top >= w.bottom) no('left must be before right, and top above bottom');
-    if (list && !list.length) no('the list of those who must be seen is empty'); if (list) list.forEach(function (a) { if (!a) no('who must have x and y'); num(a.x, 'who.x'); num(a.y, 'who.y'); });
+    var flat = !world || world.top === undefined && world.bottom === undefined; if (!world || world.bottom === undefined) w.bottom = Math.max(g.H, w.top + g.H); if (w.left >= w.right || w.top >= w.bottom) no('left must be before right, and top above bottom');
+    if (list && !list[0]) no('the list of those who must be seen begins with the player'); if (list) list = list.filter(Boolean); if (list) list.forEach(function (a) { num(a.x, 'who.x'); num(a.y, 'who.y'); });
+    var share = k === undefined ? 0.12 : num(k, 'smoothing'); if (share < 0 || share > 1) no('smoothing is 0 to 1');
+    // in its place at once: the first step it follows (also after a choosing screen), and when the player was put somewhere else; else it glides
+    var fresh = g.steps <= 1 || g.camAt === undefined || g.steps < g.camAt || g.steps > g.camAt + 30; g.camAt = g.steps;
     function mid(n) { var v = list.map(function (a) { return a[n]; }); return (Math.min.apply(null, v) + Math.max.apply(null, v)) / 2; }
     function axis(at, first, size, from, to, now) {
       if (to - from <= size) return (from + to - size) / 2;
-      var goal = Math.max(from, Math.min(to - size, Math.max(first - size * (1 - SIGHT), Math.min(first - size * SIGHT, at - size / 2)))), s = g.steps <= 1 ? 1 : k === undefined ? 0.12 : num(k, 'smoothing');
+      var goal = Math.max(from, Math.min(to - size, Math.max(first - size * (1 - SIGHT), Math.min(first - size * SIGHT, at - size / 2)))), s = fresh || Math.abs(goal - now) > size / 2 ? 1 : share;
       now += (goal - now) * s; now = Math.max(first - size * (1 - SIGHT / 2), Math.min(first - size * SIGHT / 2, now)); return Math.max(from, Math.min(to - size, now)); }
-    var x = list ? mid('x') : num(who, 'x'), v = list ? mid('y') : num(y, 'y');
+    var x = list ? mid('x') : num(who, 'x'), v = list ? mid('y') : flat ? g.H : num(y, 'y');          // only sideways: the ground, at the foot of the screen, stays in sight also when the camera is near
     g.cam.x = axis(x, list ? list[0].x : x, W, w.left, w.right, g.cam.x); g.cam.y = axis(v, list ? list[0].y : v, H, w.top, w.bottom, g.cam.y); }
   window.StudioPhysics.camera = camera;
   // Who moves the characters (2026-12-25): every g.drawSprite of a role is compared with where that role was drawn a moment before. A figure that covers ground is counted as moved by an actor or by the
   // game's own code, and there also when it was drawn standing (it slides). It only counts: the probe reads it (__studio.movers) and says it as information. Tests: tests/test_game_kit_check.py.
   var MOVES = [20, 1600], WATCHED = 40;      // units a second: slower is a breath or a shake, faster is a new place; at most this many figures of one role
   function watch(g) {
-    var seen = {}, draw = g.drawSprite;
+    var seen = Object.create(null), draw = g.drawSprite;          // a role may be called anything, `constructor` too
     g.drawSprite = function (c, role, x, y) {
       var word = String(role).split('@'), pose = /^(.+)-(walk-a|walk-b|jump|action)$/.exec(word[0]), base = pose ? pose[1] : word[0], stands = !pose && (!word[1] || word[1] === 'idle');
       if (g.status === 'playing' && isFinite(x + y)) {
@@ -301,7 +305,7 @@
   // ---- the opponents the game plays (2026-12-25): each a Studio.actor. They come near, stand off out of reach, strike one after the other and step back; those who wait stand apart, unless a wall leaves them no room. It only decides:
   // the actor moves and strikes, and the game asks foe.hits(target) on ev.contact as it does for the player. Its chance is g.rand, so a play can be played again. Seen from the side only.
   // The numbers are choices, not measured on real players. Tests: tests/test_game_foes.py. Mutations: tests/negative_controls/game_foes.json.
-  var FOES = { turns: 1, windup: 0.45, rest: 0.7, back: 0.55, hold: 1.1, guard: 0.25, answer: 3 }, FLINCH = 0.15, GIVE_UP = 3, SPACE = 0.45, SLACK = 0.12;
+  var FOES = { turns: 1, windup: 0.45, rest: 0.7, back: 0.55, hold: 1.1, guard: 0.25, answer: 3 }, FLINCH = 0.15, APART = 900, GIVE_UP = 3, SPACE = 0.45, SLACK = 0.12;
   function foes(g, o) {
     function no(m) { throw new Error('Studio.foes: ' + m); }
     if (!g || typeof g.rand !== 'function') no('call Studio.foes(g, {turns, windup, rest, back, hold, guard, answer, words})');
@@ -311,17 +315,18 @@
     if (C.turns < 1 || C.turns % 1) no('turns must be a whole number from 1'); if (!Array.isArray(C.words) || !C.words.length) no('words must be a list of strikes');
     C.words.forEach(function (w) { if (typeof w !== 'string' || !w || NOT_A_STRIKE.indexOf(w) >= 0) no('words: ' + w + ' is not a strike'); });
     function anyWord() { return C.words[Math.floor(g.rand() * C.words.length)]; }
-    // nobody stands inside the one he fights: the opponent gives way, and at the edge of his place the other one does. In a jump he goes over
-    function apart(a, target) {
-      var room = BODY * (a.limits.tall + target.limits.tall), far = Math.abs(a.x - target.x), away = a.x === target.x ? -a.face : a.x > target.x ? 1 : -1, L = a.limits, T = target.limits, x = a.x;
-      if (a.down || target.down || far >= room || Math.abs(a.lift - target.lift) > room) return;
-      a.x = away > 0 ? Math.max(a.x, Math.min(L.right, target.x + room)) : Math.min(a.x, Math.max(L.left, target.x - room)); far += Math.abs(a.x - x);
-      if (far < room - 1e-6) target.x = away > 0 ? Math.min(target.x, Math.max(T.left, a.x - room)) : Math.max(target.x, Math.min(T.right, a.x + room)); }
+    // nobody stands inside the one he fights: the opponent gives way, and at the edge of his place or in his own strike the other one is stopped. In a jump he goes over
+    function apart(a, target, most) {
+      var room = BODY * (a.limits.tall + target.limits.tall), far = Math.abs(a.x - target.x), away = a.x === target.x ? -a.face : a.x > target.x ? 1 : -1, L = a.limits, T = target.limits, x = a.x, firm = a.state === 'strike';
+      if (a.down || target.down || far >= room + 1 || Math.abs(a.lift - target.lift) > room) return;
+      if (firm || (away > 0 ? a.x >= L.right : a.x <= L.left)) target.wall = away; if (far >= room) return;
+      if (!firm) { a.x = away > 0 ? Math.max(a.x, Math.min(L.right, target.x + room, a.x + most)) : Math.min(a.x, Math.max(L.left, target.x - room, a.x - most)); far += Math.abs(a.x - x); }          // a little in each step: nobody jumps aside in one picture
+      if (far < room - 1e-6 && (firm || (away > 0 ? a.x >= L.right : a.x <= L.left))) target.x = away > 0 ? Math.min(target.x, Math.max(T.left, a.x - room, target.x - most)) : Math.max(target.x, Math.min(T.right, a.x + room, target.x + most)); }
     // once in every update, before each foe.update(dt): list is the array of actors still in the fight, target the actor they fight
     function step(dt, list, target) {
       if (typeof dt !== 'number' || !(dt >= 0) || !Array.isArray(list) || !target || typeof target.body !== 'function') no('step(dt, the array of the opponents, the actor they fight)');
       minds = list.map(function (a) { if (!a || typeof a.hits !== 'function') no('an opponent is a Studio.actor'); return minds.filter(function (m) { return m.a === a; })[0] || { a: a, mode: 'wait', t: 0, waited: 0, word: null, guards: false, blows: a.blows, felt: a.blows, since: 0 }; });
-      list.forEach(function (a) { apart(a, target); });
+      list.forEach(function (a) { apart(a, target, APART * dt); });
       var threat = target.state === 'strike', seen = threat && target.strikes !== watched; if (threat) watched = target.strikes;          // each of his strikes is another chance to guard, also when he chains them
       minds.forEach(function (m) {
         var a = m.a; m.t += dt; m.since = a.blows === m.felt ? m.since + dt : 0; m.felt = a.blows;
@@ -339,10 +344,11 @@
       [-1, 1].forEach(function (side) {      // who waits stands in a row on his side, the nearest first
         minds.filter(function (m) { return m.mode === 'wait' && sideOf(m) === side; }).sort(function (p, q) { return Math.abs(p.a.x - target.x) - Math.abs(q.a.x - target.x); }).forEach(function (m, i) { m.row = i; }); });
       function reaches(m) { var a = m.a, L = a.limits; return a.face === (a.x > target.x ? -1 : 1) && a.x >= L.left && a.x <= L.right && !!a.hits(target, { word: m.word }); }      // never from outside his limits, where nobody sees him
+      function free(m) { var on = minds.filter(function (n) { return n !== m && (n.mode === 'come' || n.mode === 'strike'); }); return on.length < C.turns && on.map(sideOf).indexOf(sideOf(m)) < 0; }
       minds.forEach(function (m) {
         var a = m.a, way = a.x > target.x ? -1 : 1, far = Math.abs(a.x - target.x), tall = a.limits.tall; a.lookAt(target.x);
         // hit again and again he would never have his turn, and a player who only walks on and presses would win untouched: after so many blows he strikes through the next one
-        if (C.answer && a.blows - m.blows >= C.answer && m.since >= FLINCH && m.mode !== 'strike' && !a.down && !target.down && minds.filter(function (n) { return n !== m && (n.mode === 'come' || n.mode === 'strike'); }).length < C.turns) {
+        if (C.answer && a.blows - m.blows >= C.answer && m.since >= FLINCH && m.mode !== 'strike' && !a.down && !target.down && free(m)) {
           m.word = m.mode === 'come' && m.word || anyWord();
           if (reaches(m)) { a.act(m.word, { windup: C.windup, firm: true }); m.mode = 'strike'; m.blows = a.blows; return; }
           if (!a.busy && m.mode !== 'come') { m.mode = 'come'; m.t = 0; } }

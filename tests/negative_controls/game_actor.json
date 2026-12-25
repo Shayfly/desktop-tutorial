@@ -639,7 +639,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "dx * a.dir.x + dy * a.dir.y < 0 && d >= near + r",
+     "old": "dx * a.dir.x + dy * a.dir.y < -near - r",
      "new": "false"
     }
    ],
@@ -656,7 +656,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "target.dir.x * dx + target.dir.y * dy < 0 }",
+     "old": "target.dir.x * dx + target.dir.y * dy <= 0 }",
      "new": "true }"
     }
    ],

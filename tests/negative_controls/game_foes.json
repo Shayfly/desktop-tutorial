@@ -202,10 +202,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_foes.py::TheyFightInTurns::test_an_enemy_as_google_draws_him_has_no_guard_and_shows_none"
+    "tests/test_game_foes.py::TheyFightInTurns::test_an_enemy_with_no_guard_motion_shows_none"
    ],
    "expect_failed": [
-    "test_an_enemy_as_google_draws_him_has_no_guard_and_shows_none"
+    "test_an_enemy_with_no_guard_motion_shows_none"
    ]
   },
   {
@@ -265,7 +265,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "list.forEach(function (a) { apart(a, target); });",
+     "old": "list.forEach(function (a) { apart(a, target, APART * dt); });",
      "new": ""
     }
    ],
@@ -308,6 +308,125 @@
    ],
    "expect_failed": [
     "test_nobody_strikes_from_where_he_is_not_seen"
+   ]
+  },
+  {
+   "id": "GO19",
+   "what": "the answer ignores the sides",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": " && on.map(sideOf).indexOf(sideOf(m)) < 0; }",
+     "new": "; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_answer_keeps_the_turns_and_the_sides"
+   ],
+   "expect_failed": [
+    "test_the_answer_keeps_the_turns_and_the_sides"
+   ]
+  },
+  {
+   "id": "GO20",
+   "what": "the answer ignores the turns",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return on.length < C.turns && on.map",
+     "new": "return on.map"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_answer_keeps_the_turns_and_the_sides"
+   ],
+   "expect_failed": [
+    "test_the_answer_keeps_the_turns_and_the_sides"
+   ]
+  },
+  {
+   "id": "GO21",
+   "what": "a knockout does not stop the strike that answers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "!act.landed && !p.down && !p.out) return true;",
+     "new": "!act.landed && !p.down) return true;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_knockout_ends_the_strike_that_answers_and_after_it_landed_a_blow_does_too"
+   ],
+   "expect_failed": [
+    "test_a_knockout_ends_the_strike_that_answers_and_after_it_landed_a_blow_does_too"
+   ]
+  },
+  {
+   "id": "GO22",
+   "what": "a strike that landed still shields him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "act.firm && !act.landed && !p.down",
+     "new": "act.firm && !p.down"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_knockout_ends_the_strike_that_answers_and_after_it_landed_a_blow_does_too"
+   ],
+   "expect_failed": [
+    "test_a_knockout_ends_the_strike_that_answers_and_after_it_landed_a_blow_does_too"
+   ]
+  },
+  {
+   "id": "GO23",
+   "what": "he who is too far to answer stays there",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!a.busy && m.mode !== 'come') { m.mode = 'come'; m.t = 0; }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_answers_one_who_is_down_and_who_is_too_far_comes_nearer"
+   ],
+   "expect_failed": [
+    "test_nobody_answers_one_who_is_down_and_who_is_too_far_comes_nearer"
+   ]
+  },
+  {
+   "id": "GO24",
+   "what": "he jumps aside in one picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "APART = 900,",
+     "new": "APART = 90000,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_is_pushed_aside_keeps_his_limits_and_is_not_moved_in_one_leap"
+   ],
+   "expect_failed": [
+    "test_who_is_pushed_aside_keeps_his_limits_and_is_not_moved_in_one_leap"
+   ]
+  },
+  {
+   "id": "GO25",
+   "what": "the player walks on the spot against him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (a.wall && goX * a.wall > 0) goX = 0;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_walks_against_an_opponent_at_the_wall_stands"
+   ],
+   "expect_failed": [
+    "test_who_walks_against_an_opponent_at_the_wall_stands"
    ]
   }
  ]

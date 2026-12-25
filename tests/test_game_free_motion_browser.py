@@ -315,6 +315,18 @@ class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
         self.assertGreaterEqual(ours, 1, 'the player never reached the opponent')
         self.assertEqual([s['hash'] for s in one], [s['hash'] for s in two])
 
+    def test_the_camera_of_the_kit_with_limits_and_without(self):
+        """g.camFollow in studio.js itself: with limits it never leaves the world, with three arguments it is the plain follow it always was. The camera's x is read as the score, a hundredth of a unit."""
+        def cam(call, n=40):
+            game = ACTOR_GAME.replace("if (p.update(dt).contact === 'punch') g.addScore(1);", "p.update(dt); var was = g.state.cam || 0; " + call + " g.state.cam = Math.round((g.cam.x + 5000) * 100); g.addScore(g.state.cam - was);")
+            self.assertIn(call, game)
+            return [s['score'] / 100 - 5000 for s in stepped([[]] * n, game)]
+        plain = cam("g.camFollow(g.W / 2 + 300, g.H / 2, 0.1);")
+        self.assertAlmostEqual(plain[1] - plain[0], (300 - plain[0]) * 0.1, delta=0.1)
+        self.assertGreater(plain[-1], 290)
+        self.assertLess(plain[-1], 300)
+        self.assertEqual(set(cam("g.camFollow(g.W * 9, 0, 0.1, { left: 0, right: g.W + 200 });", 5)), {200.0})
+
 
 WINDUP, CONTACT, AFTER = (0, 0, 255), (0, 255, 0), (255, 255, 255)
 ACTOR_FILES = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip([IDLE] * 2), 'assets/148ai-motion-hero-walk.webp': strip(WALK),

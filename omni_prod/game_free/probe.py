@@ -57,14 +57,14 @@ from pathlib import Path
 # omni_prod/game_serve.IMAGE_TYPES, and tests/test_game_serve.py keeps the two equal.
 IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
 
-# The kinds of picture a player cannot do without: the hero, the enemies, the boss, the things to collect (collectible, powerup) and the obstacles (a gate, a goal). A prop, an npc, a projectile or a pose that has no picture is only a warning.
 WALKER_KINDS = ('hero', 'enemy', 'boss')
 OUTSIDE_KIT = 'character_outside_kit'
 MIN_MOVES_OUTSIDE = 5              # draws in which the character covered ground; fewer may be a place it was put in
 
 
 def _outside_kit(movers: dict, roles: dict, motions: dict) -> str:
-    """One line naming the walking characters the game's own code moved and no Studio.actor did; '' when there are none. Only a character with a walk of its own counts: a car, a ship or a ball has none."""
+    """One line naming the walking characters the game's own code moved and no Studio.actor did; '' when there are none. Only a character with a walk of its own counts. A ship or a
+    car that is the hero has one too (game_motion.MOTIONS asks it for every hero, enemy and boss), so this is information, and picture_returns asks for a repair only in a game of people on legs."""
     out = []
     for role, n in sorted((movers or {}).items()):
         if (roles.get(role) or {}).get('kind') not in WALKER_KINDS or not ('walk' in (motions.get(role) or {}) or 'walk' in ((roles.get(role) or {}).get('sheets') or [])):
@@ -74,6 +74,7 @@ def _outside_kit(movers: dict, roles: dict, motions: dict) -> str:
     return f'{OUTSIDE_KIT}: {", ".join(out[:8])}: the game moves them with code of its own and not with Studio.actor, so their legs and strikes may not match what they do' if out else ''
 
 
+# The kinds of picture a player cannot do without: the hero, the enemies, the boss, the things to collect (collectible, powerup) and the obstacles (a gate, a goal). A prop, an npc, a projectile or a pose that has no picture is only a warning.
 CRITICAL_ART_KINDS = ('hero', 'enemy', 'boss', 'collectible', 'powerup', 'obstacle')
 
 DESKTOP = {'width': 1280, 'height': 800}
