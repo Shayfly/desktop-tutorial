@@ -66,3 +66,50 @@ def test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size(cut):
     data = webp((37, 23), exif=b'Exif\x00\x00MM')
     assert data[12:16] == b'VP8X'
     assert sniff_image(data[:cut]) == ('image/webp', None, None)
+
+
+@pytest.mark.parametrize('cut', [21, 22, 23, 24])
+def test_a_vp8l_header_cut_inside_its_size_gives_no_size(cut):
+    # W10 (2026-12-21, the coordinator's follow-up of #846): the 0x2f signature is byte 20 and the 28 size bits are bytes 21 to 24, so a
+    # lossless file cut anywhere in them is (None, None), never a struct.error and never a size read from too few bytes.
+    data = webp((37, 23), lossless=True)
+    assert data[12:16] == b'VP8L' and data[20] == 0x2F
+    assert sniff_image(data[:cut]) == ('image/webp', None, None)
+
+
+# ---- one WebP reader for the platform (W10 after #846, 2026-12-21): the upload check and the smoke script read it as the build does ----
+@pytest.mark.parametrize('kw', [{'lossless': False}, {'lossless': True}, {'exif': b'Exif\x00\x00MM'}])
+def test_an_uploaded_webp_is_sized_by_the_provider_reader(kw):
+    from omni_prod.attachments import validate_image
+    assert validate_image(webp((37, 23), **kw)) == ('image/webp', 37, 23)
+
+
+@pytest.mark.parametrize('break_it', ['vp8l_signature', 'vp8_start_code', 'vp8x_cut'])
+def test_a_broken_webp_upload_is_unreadable_not_a_made_up_size(break_it):
+    # Before W10 the upload copy read a size from a wrong VP8L signature, a wrong VP8 start code or a VP8X header cut short.
+    from omni_prod.attachments import AttachmentError, validate_image
+    if break_it == 'vp8l_signature':
+        data = bytearray(webp((37, 23), lossless=True))
+        data[20] = 0x2E
+    elif break_it == 'vp8_start_code':
+        data = bytearray(webp((37, 23), lossless=False))
+        data[24] ^= 0xFF
+    else:
+        data = bytearray(webp((37, 23), exif=b'Exif\x00\x00MM')[:28])
+    with pytest.raises(AttachmentError) as err:
+        validate_image(bytes(data))
+    assert err.value.code == 'unreadable_image'
+
+
+def test_the_smoke_script_reads_a_webp_with_the_provider_reader():
+    import importlib.util
+    import pathlib
+    path = pathlib.Path(__file__).resolve().parents[1] / 'scripts' / 'google_image_smoke.py'
+    spec = importlib.util.spec_from_file_location('google_image_smoke_w10', path)
+    smoke = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(smoke)
+    for kw in ({'lossless': False}, {'lossless': True}, {'exif': b'Exif\x00\x00MM'}):
+        data = webp((37, 23), **kw)
+        assert smoke._webp_dimensions(data) == (37, 23)
+    cut = webp((37, 23), lossless=True)[:24]
+    assert smoke._webp_dimensions(cut) == (None, None) == sniff_image(cut)[1:]
