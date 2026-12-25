@@ -856,7 +856,7 @@ class ProductArchitect:
             if any(term in low for term in terms):
                 result.append(name)
         # Hebrew read as whole words: "ליד" is also "next to", "נהג" stands inside "התנהגות"
-        if has_hebrew_word(low, "לידים", "ליד חדש") or lead_form(low):
+        if has_hebrew_word(low, "לידים", "ליד חדש", "ליד שנכנס") or lead_form(low):
             result.append("leads")
         if has_exact_word(low, "driver"):
             result.append("drivers")

@@ -14,6 +14,11 @@
      "file": "omni_prod/discovery.py",
      "old": "    if asks_sign_in(prompt or ''):\n",
      "new": "    if False:\n"
+    },
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "q.field not in hints and asks_sign_in(brief.prompt):",
+     "new": "q.field not in hints and False:"
     }
    ],
    "targets": [
@@ -51,19 +56,15 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "return bool(_SIGN_ASKED.search(_SIGN_WAIVED.sub(\" . \", _own_words(text))))",
-     "new": "return bool(_SIGN_ASKED.search(_own_words(text)))"
+     "old": "    said = _SIGN_WAIVED.sub(\" . \", _MANDATORY.sub(\" . כניסה עם סיסמה . \", _own_words(text)))",
+     "new": "    said = _own_words(text)"
     }
    ],
    "targets": [
     "tests/test_hebrew_brief_reading.py"
    ],
    "expect_failed": [
-    "test_a_refused_or_unasked_sign_in_stays_out[A menu page, no login and no passwords.]",
-    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d9\\u05ea \\u05e8\\u05e9\\u05d9\\u05de\\u05ea \\u05e7\\u05e0\\u05d9\\u05d5\\u05ea, \\u05d1\\u05dc\\u05d9 \\u05d4\\u05e8\\u05e9\\u05de\\u05d4 \\u05d0\\u05d5 \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea]",
-    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05d5\\u05d2 \\u05e9\\u05dc\\u05d9 \\u05d1\\u05dc\\u05d9 \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05d5\\u05d1\\u05dc\\u05d9 \\u05e1\\u05d9\\u05e1\\u05de\\u05d0\\u05d5\\u05ea]",
-    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e1\\u05e2\\u05d3\\u05d4, \\u05dc\\u05d0 \\u05e6\\u05e8\\u05d9\\u05da \\u05dc\\u05d4\\u05ea\\u05d7\\u05d1\\u05e8]",
-    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d3\\u05e3 \\u05d0\\u05d9\\u05e8\\u05d5\\u05e2. \\u05d0\\u05d9\\u05df \\u05e6\\u05d5\\u05e8\\u05da \\u05d1\\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea.]"
+    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e2\\u05e1\\u05e7 \\u05d1\\u05dc\\u05d9 \\u05d4\\u05e8\\u05e9\\u05de\\u05d4, \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05de\\u05e2\\u05e8\\u05db\\u05ea \\u05d5\\u05e1\\u05d9\\u05e1\\u05de\\u05d0\\u05d5\\u05ea]"
    ]
   },
   {
@@ -72,8 +73,8 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "    return any(not _NEGATED_BEFORE.search(low[max(0, m.start() - 40):m.start()]) for m in _CARD.finditer(low))",
-     "new": "    return False"
+     "old": "               and not _NEGATED_AFTER.match(sentence, m.end()) for m in _CARD.finditer(sentence)):\n            return True\n",
+     "new": "               and not _NEGATED_AFTER.match(sentence, m.end()) for m in _CARD.finditer(sentence)):\n            return False\n"
     }
    ],
    "targets": [
@@ -92,8 +93,8 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "    return _PAY_WORDS.sub(\" \", _NOT_THROUGH_THE_SITE.sub(\" \", sentence))",
-     "new": "    return sentence"
+     "old": "        parts[target] = _PAY_WORDS.sub(\" \", parts[target])\n",
+     "new": "        pass\n"
     }
    ],
    "targets": [
@@ -101,7 +102,7 @@
    ],
    "expect_failed": [
     "test_paying_outside_the_site_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d4\\u05d6\\u05de\\u05e0\\u05ea \\u05e2\\u05d5\\u05d2\\u05d5\\u05ea. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d1\\u05d9\\u05d8 \\u05d0\\u05d5 \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df \\u05d1\\u05e2\\u05ea \\u05d4\\u05d0\\u05d9\\u05e1\\u05d5\\u05e3, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8.]",
-    "test_paying_outside_the_site_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e1\\u05e4\\u05e8\\u05d4. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05de\\u05e1\\u05e4\\u05e8\\u05d4 \\u05d1\\u05dc\\u05d1\\u05d3, \\u05dc\\u05d0 \\u05d1\\u05d0\\u05ea\\u05e8.]"
+    "test_paying_outside_the_site_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e1\\u05e4\\u05e8\\u05d4. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05de\\u05e1\\u05e4\\u05e8\\u05d4 \\u05d1\\u05dc\\u05d1\\u05d3, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8.]"
    ]
   },
   {
@@ -110,15 +111,15 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "or _STILL_PAYS_THERE.search(_NOT_THROUGH_THE_SITE.sub(\" \", sentence)):",
-     "new": ":"
+     "old": "        if _STILL_PAYS_THERE.search(_NOT_THROUGH_THE_SITE.sub(\" \", sentence)):\n",
+     "new": "        if False:\n"
     }
    ],
    "targets": [
     "tests/test_hebrew_brief_reading.py"
    ],
    "expect_failed": [
-    "test_a_payment_asked_next_to_a_refused_one_stays"
+    "test_paying_on_the_site_too_keeps_the_payment"
    ]
   },
   {
@@ -127,8 +128,8 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "_NOT_SENDING.sub(\" \", line))",
-     "new": "line)"
+     "old": "    return _NOT_SENDING.sub(cut, sentence)",
+     "new": "    return sentence"
     }
    ],
    "targets": [
@@ -216,7 +217,7 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "    return bool(_LEAD_FORM.search(\" \".join(str(text).split())))",
+     "old": "    return any(not _NEGATED_BEFORE.search(low[max(0, m.start() - 40):m.start()]) for m in _LEAD_FORM.finditer(low))",
      "new": "    return False"
     }
    ],
@@ -265,6 +266,135 @@
    "expect_failed": [
     "test_a_word_inside_another_word_is_not_that_word[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05e0\\u05d5\\u05ea \\u05de\\u05e9\\u05d7\\u05e7\\u05d9 \\u05e7\\u05d5\\u05e4\\u05e1\\u05d4-matches-forbidden_keys8]",
     "test_a_word_inside_another_word_is_not_that_word[\\u05d7\\u05e0\\u05d5\\u05ea \\u05de\\u05e9\\u05d7\\u05e7\\u05d9 \\u05e7\\u05d5\\u05e4\\u05e1\\u05d4-matches-forbidden_keys9]"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a refusal about something else cuts the payment",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "            if rest.strip(\" .!?ו\") or n < 2:\n                continue",
+     "new": "            if n < 2:\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_refusal_about_something_else_keeps_the_payment[\\u05d7\\u05e0\\u05d5\\u05ea \\u05ea\\u05db\\u05e9\\u05d9\\u05d8\\u05d9\\u05dd \\u05e2\\u05dd \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d1\\u05d9\\u05d8, \\u05d0\\u05d9\\u05e1\\u05d5\\u05e3 \\u05e2\\u05e6\\u05de\\u05d9 \\u05de\\u05d4\\u05e1\\u05d8\\u05d5\\u05d3\\u05d9\\u05d5 \\u05d5\\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8]"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a staff system is told its pages are public",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return any(waives_sign_in(s) and _READERS.search(s) for s in",
+     "new": "    return any(waives_sign_in(s) for s in"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_public_system_whose_staff_have_no_sign_up_is_not_told_its_pages_are_public"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a negator before the sign-in form is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "        if (not _NEGATORS.intersection(",
+     "new": "        if (True or not _NEGATORS.intersection("
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_or_unrelated_sign_in_is_not_added[Visitors should never have to log in]",
+    "test_a_refused_or_unrelated_sign_in_is_not_added[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e6\\u05d9\\u05de\\u05e8, \\u05db\\u05e0\\u05d9\\u05e1\\u05d4 \\u05d3\\u05e8\\u05da \\u05d7\\u05e9\\u05d1\\u05d5\\u05df \\u05d2\\u05d5\\u05d2\\u05dc \\u05d0\\u05d9\\u05e0\\u05d4 \\u05e0\\u05d3\\u05e8\\u05e9\\u05ea]",
+    "test_a_refused_or_unrelated_sign_in_is_not_added[\\u05d0\\u05ea\\u05e8 \\u05ea\\u05d3\\u05de\\u05d9\\u05ea. \\u05d4\\u05e1\\u05d1\\u05e8 \\u05d0\\u05d9\\u05da \\u05dc\\u05d4\\u05ea\\u05d7\\u05d1\\u05e8 \\u05dc\\u05d0\\u05ea\\u05e8 \\u05d4\\u05e8\\u05e9\\u05d5\\u05ea]"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a card refused or taken elsewhere is planned",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "        if elsewhere or _NOT_THE_PRODUCT.search(sentence):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_card_taken_elsewhere_or_only_talked_about_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05e0\\u05d5\\u05ea \\u05d1\\u05d2\\u05d3\\u05d9\\u05dd, \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e9\\u05dc\\u05dd \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9, \\u05d1\\u05d1\\u05d9\\u05d8 \\u05d5\\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df \\u05d1\\u05d7\\u05e0\\u05d5\\u05ea]",
+    "test_a_card_taken_elsewhere_or_only_talked_about_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e2\\u05e1\\u05e7. \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e9\\u05dc\\u05dd \\u05d0\\u05e6\\u05dc\\u05d9 \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9, \\u05dc\\u05d0 \\u05d1\\u05d0\\u05ea\\u05e8]",
+    "test_a_card_taken_elsewhere_or_only_talked_about_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e4\\u05e8\\u05d7\\u05d9\\u05dd. \\u05d4\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea \\u05de\\u05e9\\u05dc\\u05de\\u05d9\\u05dd \\u05dc\\u05e9\\u05dc\\u05d9\\u05d7 \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9 \\u05d0\\u05d5 \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df]",
+    "test_a_card_taken_elsewhere_or_only_talked_about_plans_no_payment[\\u05d3\\u05e3 \\u05e2\\u05dd \\u05de\\u05d0\\u05de\\u05e8: \\u05d0\\u05d9\\u05da \\u05dc\\u05e9\\u05dc\\u05dd \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9 \\u05d1\\u05e6\\u05d5\\u05e8\\u05d4 \\u05d1\\u05d8\\u05d5\\u05d7\\u05d4]"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a conditional refusal removes messaging",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "        return \" \" if opens and not _CONDITION.search(sentence) else match.group()",
+     "new": "        return \" \""
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_condition_on_messages_keeps_messaging[\\u05de\\u05e2\\u05e8\\u05db\\u05ea \\u05ea\\u05d5\\u05e8\\u05d9\\u05dd. \\u05dc\\u05de\\u05d9 \\u05e9\\u05d1\\u05d9\\u05d8\\u05dc \\u05dc\\u05d0 \\u05dc\\u05e9\\u05dc\\u05d5\\u05d7 \\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea.]",
+    "test_a_condition_on_messages_keeps_messaging[\\u05de\\u05e2\\u05e8\\u05db\\u05ea \\u05ea\\u05d6\\u05db\\u05d5\\u05e8\\u05d5\\u05ea \\u05dc\\u05e7\\u05dc\\u05d9\\u05e0\\u05d9\\u05e7\\u05d4: \\u05d0\\u05d7\\u05e8\\u05d9 21:00 \\u05dc\\u05d0 \\u05dc\\u05e9\\u05dc\\u05d5\\u05d7 \\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea.]",
+    "test_a_condition_on_messages_keeps_messaging[\\u05de\\u05e2\\u05e8\\u05db\\u05ea \\u05ea\\u05d6\\u05db\\u05d5\\u05e8\\u05d5\\u05ea. \\u05d1\\u05e9\\u05d1\\u05ea \\u05d5\\u05d1\\u05d7\\u05d2 \\u05dc\\u05d0 \\u05dc\\u05e9\\u05dc\\u05d5\\u05d7 \\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea.]"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a booked business with a shop loses its bookings",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "not (_BOOKABLE.search(str(text)) or has_any(",
+     "new": "not (has_any("
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_booked_business_with_a_shop_keeps_its_bookings[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d5\\u05e1\\u05de\\u05d8\\u05d9\\u05e7\\u05d0\\u05d9\\u05ea \\u05e2\\u05dd \\u05d7\\u05e0\\u05d5\\u05ea \\u05de\\u05d5\\u05e6\\u05e8\\u05d9\\u05dd \\u05d5\\u05e0\\u05d9\\u05d4\\u05d5\\u05dc \\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea \\u05dc\\u05d8\\u05d9\\u05e4\\u05d5\\u05dc\\u05d9\\u05dd]",
+    "test_a_booked_business_with_a_shop_keeps_its_bookings[\\u05de\\u05e1\\u05e4\\u05e8\\u05d4 \\u05e2\\u05dd \\u05de\\u05db\\u05d9\\u05e8\\u05ea \\u05de\\u05d5\\u05e6\\u05e8\\u05d9\\u05dd \\u05d5\\u05e0\\u05d9\\u05d4\\u05d5\\u05dc \\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea]",
+    "test_a_booked_business_with_a_shop_keeps_its_bookings[\\u05e6\\u05d9\\u05de\\u05e8 \\u05e2\\u05dd \\u05d7\\u05e0\\u05d5\\u05ea \\u05d9\\u05d9\\u05df \\u05d5\\u05e0\\u05d9\\u05d4\\u05d5\\u05dc \\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea]"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a refused phone form takes leads",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return any(not _NEGATED_BEFORE.search(low[max(0, m.start() - 40):m.start()]) for m in _LEAD_FORM.finditer(low))",
+     "new": "    return bool(_LEAD_FORM.search(low))"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_or_shown_phone_is_no_leads_form[\\u05d3\\u05e3 \\u05e0\\u05d7\\u05d9\\u05ea\\u05d4 \\u05d1\\u05dc\\u05d9 \\u05dc\\u05d0\\u05e1\\u05d5\\u05e3 \\u05e4\\u05e8\\u05d8\\u05d9\\u05dd. \\u05d4\\u05dc\\u05e7\\u05d5\\u05d7 \\u05dc\\u05d0 \\u05de\\u05e9\\u05d0\\u05d9\\u05e8 \\u05d8\\u05dc\\u05e4\\u05d5\\u05df]",
+    "test_a_refused_or_shown_phone_is_no_leads_form[\\u05d3\\u05e3 \\u05e0\\u05d7\\u05d9\\u05ea\\u05d4. \\u05d4\\u05d2\\u05d5\\u05dc\\u05e9\\u05d9\\u05dd \\u05dc\\u05d0 \\u05de\\u05e9\\u05d0\\u05d9\\u05e8\\u05d9\\u05dd \\u05e4\\u05e8\\u05d8\\u05d9\\u05dd]"
    ]
   }
  ]

@@ -122,6 +122,7 @@ class Binding(unittest.TestCase):
 
 # Michael 2026-11-11 (77 fence): a request WITH the capability decision reaches the contract (Binding above); a request
 # WITHOUT one does not change by a byte. Fingerprints pinned on origin/main before 77.
+# 2026-12-25: the flower shop entry was re-pinned. Its "כפתור להתקשר" no longer plans bookings ("תור" inside "כפתור").
 GOLDEN = {
     # #335 (c), Michael 2026-11-13: call and WhatsApp buttons with no phone -- the approved spec now says to omit
     # them ("Not given by the customer ..."), so this one contract changes (was 65d1b847...)
@@ -132,7 +133,7 @@ GOLDEN = {
         # 2026-11-16: the contract keeps the approved text's line breaks instead of one long line (was 7ad9ea46...)
         # 2026-11-17 DECISIONS 7: a florist is not a catalogue category; its colours now come from the nearest one
         # ("פרחים" is listed near furniture_interior) instead of "choose a palette" (was 0ccf837a...)
-        'sha256:819fa719e42022fb786489e57c6252740e7a88bca72e3594f06c38f3064111e0',
+        'sha256:4063488fafe9abd7a5da6bf9def67351b4efc76857730654dd7425e3250dbb63',
     'אני רוצה מערכת לניהול תורים למספרה שלי, בלי התחברות, הלקוחות ישאירו טלפון':
         # 2026-11-16 warehouse 105: no colour stated -> the business category's palette, not blue (was d2b57978...)
         # 2026-11-16: the contract keeps the approved text's line breaks instead of one long line (was 99a3ccd7...)

@@ -49,6 +49,7 @@ def test_a_sign_in_the_customer_asked_for_is_built(text):
 
 @pytest.mark.parametrize('text', [
     'אתר לחוג שלי בלי התחברות ובלי סיסמאות',
+    'אתר לעסק בלי הרשמה, התחברות למערכת וסיסמאות',
     'דף אירוע. אין צורך בהתחברות.',
     'אתר למסעדה, לא צריך להתחבר',
     'אפליקציית רשימת קניות, בלי הרשמה או התחברות',
@@ -94,7 +95,7 @@ def test_paying_by_card_plans_a_payment(text):
 
 @pytest.mark.parametrize('text', [
     'אתר להזמנת עוגות. התשלום בביט או במזומן בעת האיסוף, לא דרך האתר.',
-    'אתר למספרה. התשלום במספרה בלבד, לא באתר.',
+    'אתר למספרה. התשלום במספרה בלבד, לא דרך האתר.',
     'חנות שבה לא משלמים באשראי, רק במזומן',
     'אתר לצימר. משלמים באשראי בקופה כשמגיעים.',
 ])
@@ -252,3 +253,107 @@ def test_a_board_game_to_play_is_still_a_game():
 def test_a_technician_who_signs_in_is_a_role():
     _brief, _full, contract = plan('מערכת קריאות שירות עם התחברות. הלקוח פותח קריאה והטכנאי מעדכן סטטוס.')
     assert {'customer', 'technician'} <= set(contract.user_roles)
+
+
+# ---- the review of 2026-12-25: what the first version of these readers got wrong -------------------
+@pytest.mark.parametrize('text', [
+    'חנות תכשיטים עם תשלום בביט, איסוף עצמי מהסטודיו ולא דרך האתר',
+    'חנות עם עגלה, תשלום וביקורות, ואת ההחזרות עושים בסניף ולא באתר',
+    'אתר עם תשלום בעת ההזמנה, כאשר ביטולים מתבצעים טלפונית ולא דרך האתר',
+    'אתר לקורס דיגיטלי. ההרשמה והתשלום בפייפאל, השיעורים בזום ולא באתר',
+    'חנות עם תשלום בפייפאל, לא באפליקציה נפרדת',
+    'A yoga studio with booking and payment, classes in person not online',
+])
+def test_a_refusal_about_something_else_keeps_the_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' in keys(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'Patient records system for my clinic. Staff log in with a password, no sign up.',
+    'מערכת לניהול מטופלים. המטפלים נכנסים עם סיסמה, בלי הרשמה עצמית',
+    'מערכת פנימית לתיקי לקוחות. התחברות עם סיסמה. אף אחד לא נכנס בלי סיסמה',
+])
+def test_a_staff_system_is_never_told_its_pages_are_public(text):
+    brief = d.answer(d.start(text, d.RECOMMEND), {'login': 'simple', 'audience': 'internal', 'personal_data': 'yes'})
+    assert 'Access: sign-in is only' not in d.requirements_text(brief)
+
+
+@pytest.mark.parametrize('text', [
+    'אתר קטלוג. אל תוסיפו התחברות',
+    'אתר לעסק, לא תהיה התחברות באתר',
+    'אתר לעסק ופתוח לכולם ולא דורש התחברות',
+    'אתר לעסק בלי אזור אישי',
+    'אתר לעסק, לא צריך מערכת התחברות',
+    'אתר בלי כניסה עם סיסמה',
+    "A catalogue site. Don't add a login",
+    'Visitors should never have to log in',
+    'אתר לעסק עם התחברות לאינסטגרם להצגת הפוסטים',
+    'חנות עם התחברות לוואטסאפ',
+    'דף נחיתה לסדנת התחברות בין אנשים',
+    'אתר יוגה: התחברות לגוף ולנפש',
+    'A page about sign in language teaching',
+    'אתר לצימר, כניסה דרך חשבון גוגל אינה נדרשת',
+    'אתר תדמית. הסבר איך להתחבר לאתר הרשות',
+])
+def test_a_refused_or_unrelated_sign_in_is_not_added(text):
+    _brief, full, contract = plan(text)
+    assert sign_in_line(full).startswith('Sign-in: NONE')
+    assert 'auth_session' not in kinds(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'אתר לעסק, אל תוסיפו סליקה',
+    'אתר לעסק. סליקה לא צריך',
+    'אתר לקליניקה. משלמים באשראי בקליניקה',
+    'אתר למוסך. הלקוחות משלמים באשראי אצלנו במוסך',
+    'אתר לפרחים. הלקוחות משלמים לשליח באשראי או במזומן',
+    'אתר לעסק. אפשר לשלם אצלי באשראי, לא באתר',
+    'אתר השוואת חברות סליקה',
+    'דף עם מאמר: איך לשלם באשראי בצורה בטוחה',
+    'אתר לחנות בגדים, אפשר לשלם באשראי, בביט ובמזומן בחנות',
+])
+def test_a_card_taken_elsewhere_or_only_talked_about_plans_no_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' not in keys(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'מערכת תזכורות לקליניקה: אחרי 21:00 לא לשלוח הודעות.',
+    'מערכת תזכורות. בשבת ובחג לא לשלוח הודעות.',
+    'מערכת תורים. למי שביטל לא לשלוח הודעות.',
+])
+def test_a_condition_on_messages_keeps_messaging(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.messaging' in keys(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'אתר לקוסמטיקאית עם חנות מוצרים וניהול הזמנות לטיפולים',
+    'צימר עם חנות יין וניהול הזמנות',
+    'מספרה עם מכירת מוצרים וניהול הזמנות',
+])
+def test_a_booked_business_with_a_shop_keeps_its_bookings(text):
+    _brief, _full, contract = plan(text)
+    assert 'bookings' in contract.data_requirements
+
+
+@pytest.mark.parametrize('text', [
+    'דף נחיתה. הגולשים לא משאירים פרטים',
+    'דף נחיתה בלי לאסוף פרטים. הלקוח לא משאיר טלפון',
+    'אתר לעסק. הורדת טופס 101 והטלפון שלנו למעלה',
+])
+def test_a_refused_or_shown_phone_is_no_leads_form(text):
+    _brief, _full, contract = plan(text)
+    assert 'leads' not in contract.data_requirements
+
+
+def test_a_public_system_whose_staff_have_no_sign_up_is_not_told_its_pages_are_public():
+    text = 'Booking system for my clinic. Staff log in with a password, no sign up.'
+    brief = d.answer(d.start(text, d.RECOMMEND), {'login': 'simple', 'audience': 'both', 'personal_data': 'yes'})
+    assert 'Access: sign-in is only' not in d.requirements_text(brief)
+
+
+def test_paying_on_the_site_too_keeps_the_payment():
+    _brief, _full, contract = plan('אתר לסדנה. התשלום בפייפאל או במזומן, לא דרך האפליקציה.')
+    assert 'integration.payment' in keys(contract)
