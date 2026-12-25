@@ -140,7 +140,7 @@ def test_the_estimate_follows_the_one_parameter_and_an_unpriced_resolution_raise
     with mock.patch.dict(SV.CLIP, {'seconds': 8, 'ratios': ('16:9', '9:16')}):
         assert SV.estimate_usd() == SV.estimate_usd(8, '720p', ('16:9', '9:16'))
     with pytest.raises(SV.SiteVideoError):
-        SV.estimate_usd(5, '360p')
+        SV.estimate_usd(5, '480p')                      # Google offers no 480p: it has no price (360p has one since #958)
 
 
 def test_the_journal_holds_pictures_and_clips_under_the_one_cap_less_the_planner():
@@ -459,6 +459,31 @@ def test_a_re_queued_build_with_one_clip_paid_asks_only_the_other_and_only_if_it
         core, files = run_install(make, spend_=spend(earlier=Decimal('2.9')), factory=lambda planner: paid_studio({ratios[0]: '0.61'}))
     assert [k['aspect_ratio'] for k in make.calls] == [ratios[0]] and len(files) == 1
     assert any('is made' in f['reason'] for f in core.site_video['failed'])
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('unsure', ['16:9', '9:16'])
+def test_a_request_left_without_an_id_keeps_the_other_paid_clip_and_is_never_asked_again(unsure):
+    from omni_prod.providers.image_provider import AmbiguousSubmission
+    other = '9:16' if unsure == '16:9' else '16:9'
+    studio = paid_studio({other: '0.61'})
+    stored = studio.provider.stored
+
+    def raising(key):
+        if key.endswith(unsure.replace(':', 'x')):
+            raise AmbiguousSubmission('the id is unknown: not sent again')
+        return stored(key)
+    studio.provider.stored = raising
+    make, sp = Make(make_mp4(bar_scene(0))), spend()
+    with mock.patch.dict(SV.CLIP, {'ratios': ('16:9', '9:16')}):
+        core, files = run_install(make, spend_=sp, factory=lambda planner: studio)
+    assert [f.get('ratio') for f in core.site_video['failed'] if f.get('code') == 'unknown_outcome'] == [unsure]
+    assert unsure not in [k['aspect_ratio'] for k in make.calls], 'a request that may have been paid is never sent again'
+    if unsure == '9:16':
+        assert list(files) == ['assets/148ai-video-1.mp4']                       # the paid 16:9 clip is still carried
+        assert sp['quoted'] == Decimal('0.0336') + SV.estimate_usd(ratios=['9:16']) + Decimal('0.40')
+    else:
+        assert files == {} and make.calls == []                                   # no video without the 16:9 clip
 
 
 def test_a_paid_clip_with_no_price_in_its_row_counts_at_the_quote():

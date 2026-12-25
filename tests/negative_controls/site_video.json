@@ -62,7 +62,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "    while ratios and not site_art.build_cap_allows(earlier + reserve, quoted + sum(paid.values(), Decimal('0')), estimate_usd(ratios=ratios)):",
+     "old": "    while ratios and not site_art.build_cap_allows(earlier + reserve, quoted + unsure_usd + sum(paid.values(), Decimal('0')), estimate_usd(ratios=ratios)):",
      "new": "    while False:"
     }
    ],
@@ -462,8 +462,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "paid = {r: p for r in CLIP['ratios'] if (p := paid_usd(studio, build_id, r)) is not None}",
-     "new": "paid = {}"
+     "old": "                    paid[r] = p\n",
+     "new": "                    pass\n"
     }
    ],
    "targets": [
@@ -1290,7 +1290,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "            report['customer_note'] = NO_ROOM_NOTE            # the customer is told, not only the evidence: the site is whole, the video was left out\n",
+     "old": "            report['customer_note'] = NO_ROOM_NOTE            # kept in the evidence; no screen reads it yet: the site is whole, the video was left out\n",
      "new": ""
     }
    ],
@@ -1350,6 +1350,24 @@
    ],
    "expect_failed": [
     "test_the_worker_passes_the_studio_opener_to_site_art_install"
+   ]
+  },
+  {
+   "id": "SV77",
+   "what": "a request left without an id takes the other ratio's paid clip with it: the whole video step is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "            except AmbiguousSubmission as exc:\n",
+     "new": "            except ZeroDivisionError as exc:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py::test_a_request_left_without_an_id_keeps_the_other_paid_clip_and_is_never_asked_again"
+   ],
+   "expect_failed": [
+    "test_a_request_left_without_an_id_keeps_the_other_paid_clip_and_is_never_asked_again[16:9]",
+    "test_a_request_left_without_an_id_keeps_the_other_paid_clip_and_is_never_asked_again[9:16]"
    ]
   }
  ]

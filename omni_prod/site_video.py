@@ -436,11 +436,22 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
         studio = studio_factory(Decimal(planner_usd))
         # A clip an earlier attempt of this build already paid for is read back and costs nothing now, whatever the cap says (`earlier` holds the
         # pictures only: the clips' own prices are in the journal's rows, so they are counted here, once, as quoted when they were paid).
-        paid = {r: p for r in CLIP['ratios'] if (p := paid_usd(studio, build_id, r)) is not None}
-        ratios = [r for r in CLIP['ratios'] if r not in paid]
+        # A request of an earlier attempt that left no id (the worker died while it was sent) may have been charged: that ratio is never asked again, it
+        # stays counted at the quote, and it does not take the other ratio's paid clip with it.
+        from .providers.image_provider import AmbiguousSubmission
+        paid, unsure = {}, []
+        for r in CLIP['ratios']:
+            try:
+                if (p := paid_usd(studio, build_id, r)) is not None:
+                    paid[r] = p
+            except AmbiguousSubmission as exc:
+                unsure.append(r)
+                report['failed'].append({'ratio': r, 'reason': f'{type(exc).__name__}: {str(exc)[:300]}', 'code': 'unknown_outcome'})
+        unsure_usd = estimate_usd(ratios=unsure) if unsure else Decimal('0')
+        ratios = [r for r in CLIP['ratios'] if r not in paid and r not in unsure]
         if getattr(core, 'only_delivering', None) is True:
             ratios = []                     # the build has finished and is only being delivered: nothing new is bought
-        while ratios and not site_art.build_cap_allows(earlier + reserve, quoted + sum(paid.values(), Decimal('0')), estimate_usd(ratios=ratios)):
+        while ratios and not site_art.build_cap_allows(earlier + reserve, quoted + unsure_usd + sum(paid.values(), Decimal('0')), estimate_usd(ratios=ratios)):
             ratios.pop()
         if not ratios and not paid and getattr(core, 'only_delivering', None) is True:
             return refuse('no clip is asked: the build had finished and is only being delivered')
@@ -448,13 +459,16 @@ def install(core, *, hero, spend: dict, stop=None, studio_factory, build_id: str
         while ratios and not room_fits(hero[0], len(ratios) + len(paid), env, **room_kw):          # the repository's room: a site over it dies after the money is spent
             ratios.pop()
             report['failed'].append({'reason': f'the repository has no room for {len(ratios) + len(paid) + 1} clips beside the pictures and the page: {room_text(hero[0], len(ratios) + len(paid) + 1, env, **room_kw)}'})
+        _count(spend, unsure_usd)                             # possibly charged: the item pictures after this step see it
+        if not ratios and not paid and unsure:
+            return refuse('no clip is asked: an earlier request may have been paid for and its id is unknown')
         if not ratios and not paid and report['failed']:
-            report['customer_note'] = NO_ROOM_NOTE            # the customer is told, not only the evidence: the site is whole, the video was left out
+            report['customer_note'] = NO_ROOM_NOTE            # kept in the evidence; no screen reads it yet: the site is whole, the video was left out
             return refuse('no clip is asked: the repository has no room for it, and a video must never cost the site')
         if not ratios and not paid:
             return refuse(f'the cap of {site_art.MAX_BUILD_USD} USD of this build does not fit the clip: {earlier} spent before, {quoted} quoted now, '
                           f'{reserve} kept for the pictures still to come, {estimate_usd(ratios=CLIP["ratios"][:1])} for one clip')
-        if len(ratios) + len(paid) < len(CLIP['ratios']):
+        if len(ratios) + len(paid) + len(unsure) < len(CLIP['ratios']):
             report['failed'].append({'reason': f'the cap does not fit the clips for {CLIP["ratios"]}: only {[r for r in CLIP["ratios"] if r in paid or r in ratios]} is made'})
     except Exception as exc:  # noqa: BLE001 -- anything that stops the price or the provider from being read leaves the picture
         return refuse(f'{type(exc).__name__}: {str(exc)[:200]}')
