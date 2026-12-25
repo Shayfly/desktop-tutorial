@@ -920,7 +920,7 @@
     var topInset = 0;
     function readTopInset() { var cs = getComputedStyle(topProbe); topInset = parseFloat(view.rot ? cs.paddingRight : cs.paddingTop) || 0; }      // a turned page's top edge is the screen's right one
     readTopInset();
-    function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8;       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
+    function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8 - Math.max(0, ((view.ch || 0) - BASE * view.s) / 2);      // only what of the buttons lies over the world: in a letterboxed window they sit in the bar above it       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
       return Math.ceil(Math.max(hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }
     // g.safe is the game's to read, and a game can write it. The kit keeps its own copy of the two bands (kitBands), written only while the kit itself lays the screen out (fit),
     // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.

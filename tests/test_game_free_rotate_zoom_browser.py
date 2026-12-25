@@ -229,6 +229,20 @@ class TurningThePhone(unittest.TestCase):
             self.assertEqual(self._status(page), 'lost')
             self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
 
+    def test_room_for_the_buttons_is_kept_only_where_they_lie_over_the_world(self):
+        for size, over in (((450, 974), False), ((974, 450), True)):
+            with self.subTest(size=size), opened(game(), size, touch=False) as page:
+                w, st = world(page), page.evaluate('() => window.__studio.stats()')
+                buttons = page.evaluate("() => Math.max(...['mute', 'pausebtn'].map(id => document.getElementById(id).getBoundingClientRect().bottom))")
+                hud = st['hud']['box']['y'] + st['hud']['box']['h'] - w['voy']          # the score's own lines, inside the world
+                reserve = st['safe']['top'] * w['s']
+                if over:
+                    self.assertGreaterEqual(w['voy'] + reserve + 0.5, buttons, 'the buttons lie over the world: their room stays')
+                else:
+                    self.assertLessEqual(buttons, w['voy'], 'the buttons sit in the bar above the world')
+                    self.assertLessEqual(reserve, hud * 1.2, 'nothing is kept for them: only the score')
+                    self.assertGreaterEqual(reserve + 0.5, hud)
+
     def test_a_running_play_keeps_its_world_when_the_window_changes_shape(self):
         with opened(game(), (1200, 600), touch=False) as page:
             w0 = world(page)
