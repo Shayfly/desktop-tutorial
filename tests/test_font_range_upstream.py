@@ -10,13 +10,15 @@ from __future__ import annotations
 import copy
 import os
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import yaml
 
 from omni_prod import typography as T
-from tests.test_font_pair_range_live import DRIFT_KEYS, upstream_findings, write_notices
+from tests.test_font_pair_range_live import DRIFT_KEYS, FETCH_WAITS, fetch, upstream_findings, write_notices
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILY = 'Heebo'
@@ -30,6 +32,54 @@ def recorded(family=FAMILY):
 
 def live_as_recorded(family=FAMILY):
     return {k: copy.deepcopy(v) for k, v in recorded(family).items() if k != 'source'}
+
+
+class ABusyServerIsAskedAgain(unittest.TestCase):
+    """The real fetch() against a real local HTTP server that gives the listed answers in turn, the last one for good."""
+
+    def serve(self, *codes):
+        asked = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                code = codes[min(len(asked), len(codes) - 1)]
+                asked.append(code)
+                self.send_response(code)
+                self.end_headers()
+                self.wfile.write(b'the body')
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f'http://127.0.0.1:{server.server_port}/', asked
+
+    def test_a_503_that_passes_is_read(self):
+        for busy in (503, 429):
+            with self.subTest(busy):
+                url, asked = self.serve(busy, busy, 200)
+                self.assertEqual(fetch(url, waits=(0, 0, 0)), 'the body')
+                self.assertEqual(asked, [busy, busy, 200])
+
+    def test_a_server_that_stays_away_fails(self):
+        url, asked = self.serve(503)
+        with self.assertRaisesRegex(AssertionError, 'could not be read .*503.*NOT shown'):
+            fetch(url, waits=(0, 0, 0))
+        self.assertEqual(len(asked), 4)
+
+    def test_an_answer_that_will_not_change_is_asked_for_once(self):
+        url, asked = self.serve(404)
+        self.assertIsNone(fetch(url, absent_ok=True, waits=(0, 0, 0)))
+        with self.assertRaises(AssertionError):
+            fetch(url, waits=(0, 0, 0))
+        self.assertEqual(len(asked), 2)
+
+    def test_the_waits_are_real_and_fit_the_step(self):
+        self.assertTrue(all(w > 0 for w in FETCH_WAITS))
+        self.assertLessEqual(sum(FETCH_WAITS), 20)
 
 
 class WhatBreaksAPageFails(unittest.TestCase):

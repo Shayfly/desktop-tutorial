@@ -25,6 +25,7 @@ upstream difference is written to NOTICES_FILE as a ::notice line, which the job
 import copy
 import os
 import re
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -83,7 +84,33 @@ def write_notices(notes: list[str], path: str = NOTICES_FILE) -> None:
             out.write(f'::notice title=font-range upstream::{note}\n')
 
 
-def fetch(url: str, absent_ok: bool = False) -> str | None:
+# Seconds before the second, third and fourth request for one url. raw.githubusercontent.com answered some of the 62 families with
+# "503 Backend.max_conn reached" and turned font-range red (jobs 159881962322 of #949 and 159907966168 of #928, 2026-12-25).
+FETCH_WAITS = (2, 5, 10)
+
+
+def fetch(url: str, absent_ok: bool = False, waits: tuple = FETCH_WAITS) -> str | None:
+    """The body. A server that is busy or out of order (HTTP 429 and 5xx) and a connection that fails are asked again after each of
+    `waits`; the last answer counts, so a server that stays away still fails."""
+    for wait in waits:
+        try:
+            return fetch_once(url, absent_ok)
+        except Unread as exc:
+            if not exc.passing:
+                raise
+            time.sleep(wait)
+    return fetch_once(url, absent_ok)
+
+
+class Unread(AssertionError):
+    """A url that could not be read. `passing`: the reason is one that may be gone at the next request."""
+
+    def __init__(self, url: str, exc: Exception, passing: bool):
+        super().__init__(f'{url} could not be read ({exc}): it is NOT shown that the allowed list holds')
+        self.passing = passing
+
+
+def fetch_once(url: str, absent_ok: bool) -> str | None:
     """The body, or None when `absent_ok` and the server answers that it has no such resource (HTTP 400/404: a
     family that is gone). Any other failure -- the host cannot be reached -- fails, never a fallback."""
     req = urllib.request.Request(url, headers={'User-Agent': UA})
@@ -93,9 +120,9 @@ def fetch(url: str, absent_ok: bool = False) -> str | None:
     except urllib.error.HTTPError as exc:
         if absent_ok and exc.code in (400, 404):
             return None
-        raise AssertionError(f'{url} could not be read ({exc}): it is NOT shown that the allowed list holds') from exc
+        raise Unread(url, exc, passing=exc.code == 429 or exc.code >= 500) from exc
     except (urllib.error.URLError, OSError) as exc:
-        raise AssertionError(f'{url} could not be read ({exc}): it is NOT shown that the allowed list holds') from exc
+        raise Unread(url, exc, passing=True) from exc
 
 
 def served(family: str, script: str, text: str | None = None) -> list[int]:

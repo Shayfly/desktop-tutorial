@@ -89,6 +89,58 @@
    "expect_failed": [
     "test_the_notices_are_workflow_lines"
    ]
+  },
+  {
+   "id": "NC6",
+   "what": "one busy answer of the font server turns the job red again",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "            if not exc.passing:\n",
+     "new": "            if True:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain"
+   ],
+   "expect_failed": [
+    "test_a_503_that_passes_is_read",
+    "test_a_server_that_stays_away_fails"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a font server that stays away reads as a family that is gone",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "    return fetch_once(url, absent_ok)\n\n\nclass Unread",
+     "new": "    return None  # NEGATIVE CONTROL\n\n\nclass Unread"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain"
+   ],
+   "expect_failed": [
+    "test_a_server_that_stays_away_fails"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an answer that will not change is asked for four times",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "passing=exc.code == 429 or exc.code >= 500",
+     "new": "passing=True"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_will_not_change_is_asked_for_once"
+   ]
   }
  ]
 }
