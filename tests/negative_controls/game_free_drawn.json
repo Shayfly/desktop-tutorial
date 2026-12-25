@@ -665,6 +665,46 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "DR42",
+   "what": "the count of figures stops at four",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "n: people.total,",
+     "new": "n: people.length,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_every_figure_is_counted"
+   ],
+   "expect_failed": [
+    "test_every_figure_is_counted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR43",
+   "what": "letters on a strip are not said",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "words: half(worlds.filter(function (w) { return w.words; }).length)",
+     "new": "words: false"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_letters_on_a_strip_are_said"
+   ],
+   "expect_failed": [
+    "test_letters_on_a_strip_are_said"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

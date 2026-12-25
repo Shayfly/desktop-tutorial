@@ -221,6 +221,15 @@ class TheTable(unittest.TestCase):
         self.assertEqual(out['character']['shapes'], 6)
         self.assertAlmostEqual(out['world']['share'], 0.11, delta=0.02)
 
+    def test_every_figure_is_counted(self):
+        """A repair of one is judged by how many are left: a count that stops at four hides it."""
+        six = "for (var k = 0; k < 6; k++) { x = W * (0.1 + 0.15 * k); " + MAN + " }"
+        self.assertEqual(measured(game(STAGED + six))['character']['count'], 6)
+
+    def test_letters_on_a_strip_are_said(self):
+        strip = STAGED + fill('#446', '0', 'H * 0.82', 'W', 'H * 0.18')
+        self.assertEqual([measured(game(d + HERO))['world']['words'] for d in (strip, strip + words('HP 80', 'W * 0.2', 'H * 0.9'))], [False, True])
+
     def test_a_tree_of_the_library_is_scenery(self):
         self.assertEqual(measured(game(CLEAN + "A.tree(c, W * 0.7, H * 0.9, 3, 0, g.time);"))['scenery'], ['tree'])
 

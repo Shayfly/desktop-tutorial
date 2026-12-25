@@ -394,6 +394,57 @@
    "expect_failed": [
     "test_a_character_that_became_one_shape_is_still_said_of_the_version_that_ships"
    ]
+  },
+  {
+   "id": "DN25",
+   "what": "a floor cut to a strip is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "                self.kinds.append('world')\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told"
+   ],
+   "expect_failed": [
+    "test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "DN26",
+   "what": "a bar with letters is said to be the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "not w.get('words') and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told"
+   ],
+   "expect_failed": [
+    "test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "DN27",
+   "what": "a crowded screen refuses a good repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "had['count'] <= CROWD and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_crowded_screen_refuses_no_repair"
+   ],
+   "expect_failed": [
+    "test_a_crowded_screen_refuses_no_repair"
+   ]
   }
  ]
 }
