@@ -11,7 +11,7 @@
    "mutations": [
     {
      "file": "omni_prod/vertical_palettes.py",
-     "old": "    construct = construct_category(text)",
+     "old": "    construct = _construct_hit(text) if construct_category(text) else None",
      "new": "    construct = None"
     }
    ],
@@ -135,8 +135,8 @@
    "mutations": [
     {
      "file": "omni_prod/vertical_palettes.py",
-     "old": "    if hits:                                       # a related word the data file names: near by declaration\n        return min(hits)[2], 0.9\n    construct = construct_category(text)",
-     "new": "    construct = construct_category(text)\n    if construct:\n        return construct, 0.85\n    if hits:\n        return min(hits)[2], 0.9\n    construct = construct_category(text)"
+     "old": "        first = min(hits + ([construct] if construct else []))",
+     "new": "        first = construct or min(hits)"
     }
    ],
    "targets": [

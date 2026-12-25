@@ -17,7 +17,8 @@ from omni_prod import vertical_palettes as VP
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# (business, palette_category before this change, palette_category now) of "אתר ל<business> בתל אביב". The lawyers' palette is the neutral one
+# (business, palette_category without the construct form, palette_category with it) of "אתר ל<business> בתל אביב" (the near words of #1007
+# move some rows: both columns follow them). The lawyers' palette is the neutral one
 # (VP.NO_SIGNAL): the brief names nothing the catalogue knows. The business itself (identify()['category']) is the same before and after for every row.
 TABLE = [
     ('מסעדת דגים', 'lawyers', 'restaurants'),
@@ -33,13 +34,13 @@ TABLE = [
     ('סוכנות נסיעות', 'lawyers', 'lawyers'),
     ('מוסך', 'renovation', 'renovation'),
     ('חנות פרחים', 'furniture_interior', 'furniture_interior'),
-    ('משתלה', 'lawyers', 'lawyers'),
+    ('משתלה', 'furniture_interior', 'furniture_interior'),
     ('גן ילדים', 'lawyers', 'lawyers'),
     ('צהרון', 'lawyers', 'lawyers'),
     ('בית ספר לנהיגה', 'lawyers', 'lawyers'),
     ('מורה נהיגה', 'lawyers', 'lawyers'),
     ('מכון יופי', 'cosmetics', 'cosmetics'),
-    ('סלון כלות', 'lawyers', 'lawyers'),
+    ('סלון כלות', 'fashion', 'fashion'),
     ('חנות צעצועים', 'lawyers', 'lawyers'),
     ('חנות אופניים', 'lawyers', 'lawyers'),
     ('חנות טלפונים', 'lawyers', 'lawyers'),
@@ -48,9 +49,9 @@ TABLE = [
     ('שמאי רכב', 'lawyers', 'lawyers'),
     ('סוכן ביטוח', 'accountants', 'accountants'),
     ('יועץ משכנתאות', 'lawyers', 'lawyers'),
-    ('יועצת שינה', 'lawyers', 'lawyers'),
-    ('דולה', 'lawyers', 'lawyers'),
-    ('מדריכת הנקה', 'lawyers', 'lawyers'),
+    ('יועצת שינה', 'clinics_physio', 'clinics_physio'),
+    ('דולה', 'clinics_physio', 'clinics_physio'),
+    ('מדריכת הנקה', 'clinics_physio', 'clinics_physio'),
     ('פסיכולוגית', 'clinics_physio', 'clinics_physio'),
     ('קלינאית תקשורת', 'clinics_physio', 'clinics_physio'),
     ('מורה פרטי', 'lawyers', 'lawyers'),
@@ -61,20 +62,20 @@ TABLE = [
     ('גלריה לאמנות', 'design_branding', 'design_branding'),
     ('חנות ספרים', 'lawyers', 'lawyers'),
     ('אופטיקה', 'lawyers', 'lawyers'),
-    ('מכבסה', 'lawyers', 'lawyers'),
+    ('מכבסה', 'renovation', 'renovation'),
     ('ניקיון משרדים', 'renovation', 'renovation'),
     ('גנן', 'renovation', 'renovation'),
     ('הדברה', 'renovation', 'renovation'),
     ('שליחויות', 'lawyers', 'lawyers'),
-    ('חנות חיות', 'lawyers', 'lawyers'),
+    ('חנות חיות', 'vets', 'vets'),
     ('מספרת כלבים', 'vets', 'vets'),
-    ('פיצרייה', 'lawyers', 'lawyers'),
-    ('גלידרייה', 'lawyers', 'lawyers'),
+    ('פיצרייה', 'restaurants', 'restaurants'),
+    ('גלידרייה', 'cafes', 'cafes'),
     ('שווארמה', 'restaurants', 'restaurants'),
     ('פלאפל', 'restaurants', 'restaurants'),
     ('חומוסייה', 'restaurants', 'restaurants'),
-    ('בר יין', 'lawyers', 'lawyers'),
-    ('פאב', 'lawyers', 'lawyers')
+    ('בר יין', 'alcohol', 'alcohol'),
+    ('פאב', 'alcohol', 'alcohol')
 ]
 
 # Briefs where the construct form is a verb, a narrator, a gerund or an abstract noun: the palette is main's (the separate review's probes)
@@ -140,25 +141,17 @@ class TheRule(unittest.TestCase):
 
 class TheTable(unittest.TestCase):
     def test_every_business_of_the_table_takes_the_palette_the_table_says(self):
-        # a row the construct form decides takes its palette; any other row is what the rest of identify() says, construct form or not (the
-        # near words may grow: tests/test_palette_near_families.py)
         for business, _before, now in TABLE:
             with self.subTest(business):
-                if VP.construct_category(brief(business)) and main_identify(brief(business))['found'] == 'none':
-                    self.assertEqual(VP.identify(brief(business))['palette_category'], now)
-                else:
-                    got, main = VP.identify(brief(business)), main_identify(brief(business))
-                    self.assertEqual((got['category'], got['palette_category']), (main['category'], main['palette_category']))
+                self.assertEqual(VP.identify(brief(business))['palette_category'], now)
 
     def test_without_the_construct_form_the_table_is_main_s(self):
         for business, before, _now in TABLE:
-            if VP.construct_category(brief(business)):
-                with self.subTest(business):
-                    self.assertEqual(main_identify(brief(business))['palette_category'], before)
+            with self.subTest(business):
+                self.assertEqual(main_identify(brief(business))['palette_category'], before)
 
     def test_the_construct_forms_fix_the_restaurants_bakeries_and_salons_that_took_the_neutral_look(self):
-        fixed = sorted(b for b, before, _now in TABLE if before == VP.NO_SIGNAL and VP.construct_category(brief(b))
-                       and VP.identify(brief(b))['palette_category'] != VP.NO_SIGNAL)
+        fixed = sorted(b for b, before, _now in TABLE if before == VP.NO_SIGNAL and VP.identify(brief(b))['palette_category'] != VP.NO_SIGNAL)
         self.assertEqual(fixed, sorted(['מסעדת דגים', 'מסעדת שף', 'מסעדת בשרים', 'מאפיית לחם', 'מספרת גברים']))
 
     def test_no_business_of_the_table_is_named_differently(self):
