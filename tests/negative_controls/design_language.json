@@ -565,6 +565,7 @@
    "expect_failed": [
     "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
     "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round",
     "test_only_a_wish_with_the_customers_own_words_counts",
     "test_the_customers_words_win_on_the_code_builder_too",
     "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else",
@@ -755,7 +756,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
-    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
+    "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words",
     "test_only_a_wish_with_the_customers_own_words_counts"
    ],
    "what": "a wish counts without the customer's own words",
@@ -841,16 +842,16 @@
   },
   {
    "id": "NC47",
-   "what": "the sentence the code reads overrides the wish the director quotes",
+   "what": "a wish taken back later in the request still stands",
    "mutations": [
     {
      "file": "omni_prod/site_content/language_wishes.py",
-     "old": "        if both:\n            out[axis] = {'allowed': both,",
-     "new": "        if True:\n            out[axis] = {'allowed': both or wish['allowed'],"
+     "old": "        if both or not _takes_back(axis, out[axis], prompt):",
+     "new": "        if True:"
     }
    ],
    "targets": [
-    "tests/test_design_language.py"
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
    ],
    "expect_failed": [
     "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
@@ -862,15 +863,119 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/language_wishes.py",
-     "old": "        if both:\n            out[axis]",
-     "new": "        if False:\n            out[axis]"
+     "old": "{'allowed': both or wish['allowed'],",
+     "new": "{'allowed': wish['allowed'],"
     }
    ],
    "targets": [
-    "tests/test_design_language.py"
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
    ],
    "expect_failed": [
     "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "any quote of the customer beats a clear wish",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "        if both or not _takes_back(axis, out[axis], prompt):",
+     "new": "        if both:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words",
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "a quote from before the wish takes it back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "    seen = False\n",
+     "new": "    seen = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "a sentence that only begins like a changed mind is enough",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "back.fullmatch(sentence)",
+     "new": "back.match(sentence)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "the look the customer changed to need not be the one the director named",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": " and set(wish['allowed']) <= set(names)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "the labels and values 148AI wrote count as the customer's words",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "'\\n'.join([Fx.request_text(prompt), *(",
+     "new": "'\\n'.join([Fx.customer_text(prompt), *("
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "references 148AI chose count as the customer's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": " if label not in _chosen_for_them(prompt)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
    ]
   }
  ]

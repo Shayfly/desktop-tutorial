@@ -40,9 +40,27 @@ WISHES = (
 NET = {'אתר עם פינות חדות ובלי צללים': {'corners': SHARP, 'surface': NO_SHADOW},
        'A website with rounded corners.': {'corners': ROUND}}
 
-# the code reads the first sentence and does not understand the second: a director who quotes what the customer meant wins; under a
+# the code reads the first sentence and does not understand the second: a director who quotes the words that take it back wins; under a
 # silent one the wish taken back stands (a known limit)
 TAKEN_BACK = 'sharp corners on the site. just kidding, rounded'
+TAKEN_BACK_TOO = (('sharp corners on the site. Actually, make it rounded', 'actually, make it rounded'),
+                  ('A website with sharp corners.\nOn second thought, rounded edges please', 'on second thought, rounded edges'),
+                  ('אתר עם פינות חדות. בעצם עדיף מעוגל', 'בעצם עדיף מעוגל'))
+
+# a clear, final wish for sharp corners and a WRONG director who quotes other words of the same text for round ones: the wish stands
+CLEAR = 'A website with sharp corners.'
+WRONG_DIRECTOR = (
+    (CLEAR, 'a website'), (CLEAR, 'with sharp corners'), (f'We want rounded edges everywhere. No, wait. {CLEAR}', 'rounded edges'),
+    (f'I do not want soft edges. {CLEAR}', 'soft edges'), (f'Our competitor has a soft rounded look. {CLEAR}', 'soft rounded look'),
+    (f'Our site today is all curves and we are tired of it. {CLEAR}', 'all curves'), (f'Actually, rounded edges are for others. {CLEAR}', 'actually, rounded edges'),
+    # after the wish: a competitor, a product, words about something else, a changed mind about something else
+    (f'{CLEAR} Our competitor has a soft rounded look.', 'soft rounded look'), (f'{CLEAR} We sell round tables.', 'round tables'),
+    (f'{CLEAR} Actually we open at nine.', 'actually we open'), (f'{CLEAR} Actually we open at nine. We sell round tables.', 'round tables'),
+    (f'{CLEAR} Actually our competitor has a soft rounded look.', 'soft rounded look'), (f'{CLEAR} We actually sell round tables.', 'round tables'),
+    (f'{CLEAR} Actually rounded edges are for others.', 'actually rounded edges'),
+    (f'{CLEAR} Actually no rounded edges at all.', 'rounded edges'), (f'Actually rounded edges. {CLEAR}', 'actually rounded edges'),
+    (f'{CLEAR} On second thought, sharp.', 'on second thought, sharp'),
+)
 
 BUSINESS = (
     'אריחים. פינות ישרות, ללא צללים. משלוח חינם', 'Glass shelves. Rounded corners and no shadows',

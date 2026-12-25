@@ -4,7 +4,7 @@ style they approved. No model call of its own; design_system.settle_language app
   quoted(brief, prompt)   {axis: {'allowed', 'words'}}: the wishes the art director found, each with the customer's words it rests
                           on; one whose quote does not stand in the customer's text is dropped
   stated(prompt)          the same, read here from the few sentences that have one reading: the net under a director who missed one
-  decided(brief, prompt)  the two together
+  decided(brief, prompt)  the two together: against a sentence of `stated` a quote counts only when it takes that sentence back
   approved_style(prompt)  clean | warm | formal | playful of the approved Design line; None when 148AI chose it for them
 
 Telling a wish from a product ("tables with rounded corners"), a comparison or a dislike takes understanding, so it is the
@@ -19,7 +19,7 @@ import unicodedata
 from ..design_system import LANGUAGE
 from . import facts as Fx
 
-_REFERENCES = 'Visual references'            # the customer's own answer; facts.CUSTOMER_LINES leaves it out (it is not page copy)
+_THEIR_ANSWERS = ('Customer facts', "Page details (the customer's", 'Visual references')
 _DELEGATED = re.compile(r"(?m)^Chosen by 148AI on the user's behalf[^:\n]*: (.+)\.$")
 _STYLE = re.compile(r'(?m)^Design: style ([\w-]+);')
 _MARKS = str.maketrans({**dict.fromkeys('“”„״«»', '"'), **dict.fromkeys('‘’‚׳`', "'"), **dict.fromkeys('\u200e\u200f\u202a\u202b\u202c\u2066\u2067\u2068\u2069')})
@@ -45,15 +45,33 @@ _IN_SITE = re.compile(rf'{_WANT}(?P<list>{_LIST}) (?:(?:on|in|across|throughout)
 # the plural only: a club may be called "Blue Corner"
 _NOUN = {'corners': re.compile(r'corners|פינות'), 'surface': re.compile(r'shadow|צל(?![א-ת])|צלל|הצלל'), 'motion': re.compile(r'animat|אנימצ')}
 
+_SENTENCE = r'[^.!?;\n]+\??'
+# for _takes_back only: a sentence that is nothing but a changed mind and a look of the axis. As with `stated`, one unknown word ("actually
+# our competitor has a soft look", "actually no rounded edges") and it is not read: the clear wish stands. Do not add wordings here.
+_CHANGED = r"(?:just kidding|kidding|actually|on second thought|(?:i|we) changed (?:my|our) minds?|בעצם|סתם|התחרטתי|התחרטנו|במחשבה שנייה)"
+_ASK = (r"(?:(?:please|make (?:it|them|the corners)|(?:i|we) (?:want|prefer|would like)|with|let's have|עדיף|אני רוצה|אנחנו רוצים|תעשו|עם) ){0,2}")
+_BACK = tuple((axis, re.compile(rf'{_CHANGED},? {_ASK}(?:{look})(?: please| instead| בבקשה)?'), names) for axis, look, names in (
+    ('corners', r'(?:rounded|round|soft|curved)(?: (?:corners|edges))?|(?:פינות )?(?:עגולות|מעוגלות|רכות)|עגול|מעוגל', ('round', 'soft')),
+    ('corners', r'(?:sharp|square)(?: (?:corners|edges))?|(?:פינות )?(?:חדות|ישרות)', ('square',)),
+    ('surface', r'shadows|צללים', ('raised',)),
+    ('motion', r'animations?|אנימציות', ('gentle', 'lively'))))
 
 def plain(text: str) -> str:
     """The text as quotes are compared: one kind of quote mark, no direction marks, single spaces, lower case."""
     return ' '.join(unicodedata.normalize('NFC', text).translate(_MARKS).casefold().split())
 
 
+def _chosen_for_them(prompt: str) -> set:
+    """The labels of _THEIR_ANSWERS whose value 148AI chose on their behalf."""
+    m = _DELEGATED.search((prompt or '').partition(Fx.BRIEF_MARKER)[2])
+    return {'Visual references'} if m and 'references' in [k.strip() for k in m.group(1).split(',')] else set()
+
+
 def customer_words(prompt: str) -> str:
-    lines = Fx.approved_lines(prompt, _REFERENCES)
-    return '\n'.join([Fx.customer_text(prompt), *(ln.partition(':')[2].strip() for ln in lines)])
+    """The customer's request, and the answers in the brief that are theirs word for word. Audience, main action, screens and initial
+    content are left out: they are often a label or a value 148AI wrote, and a quote of those would prove nothing."""
+    lines = [ln for label in _THEIR_ANSWERS if label not in _chosen_for_them(prompt) for ln in Fx.approved_lines(prompt, label)]
+    return '\n'.join([Fx.request_text(prompt), *(ln.partition(':')[2].strip() for ln in lines)])
 
 
 def quoted(brief, prompt: str) -> dict:
@@ -96,7 +114,7 @@ def stated(prompt: str) -> dict:
     """{axis: {'allowed', 'words'}} of the sentences with one reading. An axis the customer mentions anywhere else too, or
     contradicts, is left to the director."""
     out, unread = {}, set()
-    for sentence in re.findall(r'[^.!?;\n]+\??', customer_words(prompt)):
+    for sentence in re.findall(_SENTENCE, customer_words(prompt)):
         sentence = plain(sentence).lstrip('-*• ').strip()
         wishes = _wishes_in(sentence)
         for axis, allowed, words in wishes:
@@ -110,17 +128,28 @@ def stated(prompt: str) -> dict:
     return {axis: wish for axis, wish in out.items() if axis not in unread}
 
 
+def _takes_back(axis: str, wish: dict, prompt: str) -> bool:
+    """Whether the director's quote takes back what `stated` read: it stands in a later sentence of the customer's own request, and all
+    of that sentence is a changed mind (_BACK) for a look the director named. Anything less leaves the clear wish."""
+    seen = False
+    for sentence in re.findall(_SENTENCE, Fx.request_text(prompt)):
+        sentence = plain(sentence).lstrip('-*• ').strip()
+        if any(a == axis for a, _, _ in _wishes_in(sentence)):
+            seen = True
+        elif seen and wish['words'] in sentence and any(
+                a == axis and back.fullmatch(sentence) and set(wish['allowed']) <= set(names) for a, back, names in _BACK):
+            return True
+    return False
+
+
 def decided(brief, prompt: str) -> dict:
-    """The director's quoted wishes and the net's. Where the two leave nothing in common the director's stands: it read the whole
-    text ("sharp corners on the site. just kidding, rounded"), the net one sentence of it."""
+    """The director's quoted wishes and the net's. Where the two leave nothing in common the sentence the code read stands, unless the
+    quote takes it back ("sharp corners on the site. just kidding, rounded")."""
     out = quoted(brief, prompt)
     for axis, wish in stated(prompt).items():
-        if axis not in out:
-            out[axis] = wish
-            continue
-        both = [a for a in out[axis]['allowed'] if a in wish['allowed']]
-        if both:
-            out[axis] = {'allowed': both, 'words': wish['words']}
+        both = [a for a in out[axis]['allowed'] if a in wish['allowed']] if axis in out else wish['allowed']
+        if both or not _takes_back(axis, out[axis], prompt):
+            out[axis] = {'allowed': both or wish['allowed'], 'words': wish['words']}
     return out
 
 
