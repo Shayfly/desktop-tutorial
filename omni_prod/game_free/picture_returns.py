@@ -497,19 +497,25 @@ def install(engine, *, gateway, stage) -> None:
 
 def run(engine, result, *, resumed_stage: str | None = None, recovered: bool = False):
     """The worker's call after engine.build. The same object back when the stage is not installed on this build."""
+    from . import drawn_return
+    result = drawn_return.run(engine, result, resumed_stage=resumed_stage, recovered=recovered)        # OMNI_GAME_DRAWN_RETURN: the same object back when it is not installed
     core = getattr(engine, 'core', engine)
     stage = getattr(core, 'game_picture_returns', None)
-    return stage.run(core, result, resumed_stage=resumed_stage, recovered=recovered) if isinstance(stage, PictureReturns) else result
+    result = stage.run(core, result, resumed_stage=resumed_stage, recovered=recovered) if isinstance(stage, PictureReturns) else result
+    drawn_return.say(engine)
+    return result
 
 
 def evidence(engine) -> dict:
     """{'game_picture_returns': ...} for the build's evidence; {} when the stage is not installed, so every other build's evidence is what it was."""
+    from . import drawn_return
+    drawn = drawn_return.evidence(engine)
     stage = getattr(getattr(engine, 'core', engine), 'game_picture_returns', None)
     if not isinstance(stage, PictureReturns):
-        return {}
+        return drawn
     out, reviewer = dict(stage.record), stage.reviewer
     spent = [r.get('spent') or {} for r in out['returns']]
     out['cost'] = {'reviewer_calls': reviewer.calls if reviewer else 0, 'reviewer_usd': str(reviewer.spent) if reviewer else '0',
                    'returns_metered_usd': str(sum((Decimal(s['metered_usd']) for s in spent if s.get('measured')), Decimal('0'))),
                    'returns_measured': all(s.get('measured') for s in spent)}
-    return {'game_picture_returns': out}
+    return {**drawn, 'game_picture_returns': out}

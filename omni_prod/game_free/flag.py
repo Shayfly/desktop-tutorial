@@ -119,3 +119,14 @@ def clips_enabled(is_owner: bool, env=None) -> bool:
     if raw not in MODES:
         raise ValueError(f'OMNI_GAME_CLIPS must be one of {list(MODES)}, not {raw!r}')
     return raw == 'owner' and bool(is_owner)
+
+
+# OMNI_GAME_DRAWN_RETURN (the owner 2026-12-25: characters, arenas, pitches and worlds are pictures, never code): a game whose pictures are Google's and that still draws one of them with
+# code goes back to its repairer ONCE before delivery (game_free/drawn_return.py). `off` (default) or `owner`; any other value raises. It costs one more model answer, so it is
+# turned on only by the owner's word.
+def drawn_return_enabled(is_owner: bool, env=None) -> bool:
+    """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_DRAWN_RETURN') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_DRAWN_RETURN must be one of {list(MODES)}, not {raw!r}')
+    return raw == 'owner' and bool(is_owner)

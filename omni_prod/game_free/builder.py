@@ -1103,6 +1103,11 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     engine.game_state = state
     engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
+    if owner and nightly is False and art_plan is not None:
+        from .flag import drawn_return_enabled
+        if drawn_return_enabled(owner):                 # an unknown value raises here, before anything is paid for
+            from .drawn_return import install as install_drawn_return
+            install_drawn_return(engine, gateway=gateway, stage=executor)
     if executor.review_gateway is not None:
         from .flag import playtest_returns_enabled, playtest_returns_mode
         if playtest_returns_enabled(owner):             # an unknown value raises here, before anything is paid for

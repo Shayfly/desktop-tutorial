@@ -1,0 +1,161 @@
+{
+ "pr": "game-free-drawn-return",
+ "sha256": [
+  "tests/test_game_free_drawn_return.py"
+ ],
+ "controls": [
+  {
+   "id": "DN1",
+   "what": "an unknown value of the flag is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "raise ValueError(f'OMNI_GAME_DRAWN_RETURN must be",
+     "new": "return bool(0) and ValueError(f'OMNI_GAME_DRAWN_RETURN must be"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::TheFlag::test_off_by_default_owner_only_and_a_bad_value_raises"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_and_a_bad_value_raises"
+   ]
+  },
+  {
+   "id": "DN2",
+   "what": "the flag is on by default",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "get('OMNI_GAME_DRAWN_RETURN') or 'off'",
+     "new": "get('OMNI_GAME_DRAWN_RETURN') or 'owner'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::TheFlag::test_without_the_flag_nothing_is_measured_and_the_same_result_comes_back"
+   ],
+   "expect_failed": [
+    "test_without_the_flag_nothing_is_measured_and_the_same_result_comes_back"
+   ]
+  },
+  {
+   "id": "DN3",
+   "what": "a revision that still draws the same with code is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "return '' if entry['fixed'] else 'what was returned is still drawn with code'",
+     "new": "return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_still_there_after_the_repair_is_delivered_as_it_was_and_said"
+   ],
+   "expect_failed": [
+    "test_still_there_after_the_repair_is_delivered_as_it_was_and_said"
+   ]
+  },
+  {
+   "id": "DN4",
+   "what": "a revision that draws something new with code is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "        if now - before:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_repair_that_adds_something_drawn_or_cannot_be_measured_is_not_taken"
+   ],
+   "expect_failed": [
+    "test_a_repair_that_adds_something_drawn_or_cannot_be_measured_is_not_taken"
+   ]
+  },
+  {
+   "id": "DN5",
+   "what": "a repair is paid for when the game has no picture for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "back = [f for f in look['findings'] if f['returnable']]",
+     "new": "back = list(look['findings'])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::NothingToAsk::test_no_repair_is_paid_for_without_a_picture_a_round_or_time"
+   ],
+   "expect_failed": [
+    "test_no_repair_is_paid_for_without_a_picture_a_round_or_time"
+   ]
+  },
+  {
+   "id": "DN6",
+   "what": "the customer is not told what stayed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "        if row and lines:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_one_of_two_repaired_is_taken_and_the_other_is_said"
+   ],
+   "expect_failed": [
+    "test_one_of_two_repaired_is_taken_and_the_other_is_said"
+   ]
+  },
+  {
+   "id": "DN7",
+   "what": "a second repair is asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "            yield adopted[0], adopted[1]\n",
+     "new": "            yield adopted[0], adopted[1]\n            yield from self._versions(core, result, adopted[0], adopted[1])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_one_of_two_repaired_is_taken_and_the_other_is_said"
+   ],
+   "expect_failed": [
+    "test_one_of_two_repaired_is_taken_and_the_other_is_said"
+   ]
+  },
+  {
+   "id": "DN8",
+   "what": "the owner's stop is swallowed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "            if not isinstance(exc, X._tolerated()):\n                reraise_control(exc)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::NothingToAsk::test_the_owners_stop_goes_up"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_goes_up"
+   ]
+  },
+  {
+   "id": "DN9",
+   "what": "the stage is never run by the worker's call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "    result = drawn_return.run(engine, result, resumed_stage=resumed_stage, recovered=recovered)  ",
+     "new": "    result = result  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_world_in_code_goes_back_once_with_the_picture_to_use"
+   ],
+   "expect_failed": [
+    "test_a_world_in_code_goes_back_once_with_the_picture_to_use"
+   ]
+  }
+ ]
+}

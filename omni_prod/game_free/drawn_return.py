@@ -1,0 +1,174 @@
+"""A world or a character that a game with Google's pictures still draws with code goes back to the developer ONCE, after the game passed every check (OMNI_GAME_DRAWN_RETURN, the
+owner's account, off by default). What is seen as drawn is measured in a play of its own (drawn.py): the checks of the build and what they measure stay as they are.
+
+  * The return is the picture reviewer's own road (picture_returns._one_return: the repairer, the guards of a repair round, the whole chain, _not_a_gain). Only what is looked at
+    differs: a measure instead of a model's look, so what is paid is the repair's one answer.
+  * ONE return, only when the build has a repair round left, and only for something the game HAS a picture for: no picture is bought here (state.picture_return).
+  * A revision is taken only when it passed everything and a returned finding is gone and none was added. Otherwise the version that passed is delivered.
+  * It never stops a build. What is still drawn with code when it is delivered is said to the customer (game_lines.drawn_lines) and kept in the evidence; so is a play that could not be measured."""
+from __future__ import annotations
+
+import dataclasses
+import tempfile
+from pathlib import Path
+
+from .. import game_lines
+from . import drawn as D
+from . import picture_returns as X
+
+ACCEPTANCE_ID = 'GAME-DRAWN'
+PICTURE = 'computer'
+
+
+def _part(w: dict) -> str:
+    if w['x1'] - w['x0'] >= .7 and w['y1'] - w['y0'] >= .7:
+        return 'the whole background'
+    if w['y0'] >= .4:
+        return 'the lower part of the screen (a floor, a pitch, a road)'
+    return 'the upper part of the screen (a sky, a wall, a stand)' if w['y1'] <= .6 else 'a large part of the screen'
+
+
+def findings(seen: dict, pictures: dict) -> list[dict]:
+    """The measure of drawn.py as findings, each with whether the game has a picture for it (`pictures`: builder.art_paths of the repository)."""
+    out, stages, roles = [], len(pictures['stages']), sorted(pictures['sprites'])
+    if seen.get('world') or seen.get('scenery'):
+        what = f"{_part(seen['world'])}, {seen['world']['share']:.0%} of the screen" if seen.get('world') else 'scenery'
+        names = (' (with Studio.art.' + ', Studio.art.'.join(seen['scenery']) + ')') if seen.get('scenery') else ''
+        out.append({'kind': 'world', 'returnable': stages > 0, 'problem': f"the game's own code draws {what}{names} while the pictures of this game are Google's. "
+                    + (f'The world is the picture: draw Studio.art.backdrop(c, g, g.stage(i)) first (i is 0 to {stages - 1}) and paint nothing of the world over it. The ground, the pitch and the sky are IN '
+                       'that picture: use g.groundY for where its floor is, and delete the code that fills them.' if stages else 'The game has no background picture.')})
+    c = seen.get('character')
+    if c:
+        have = (['g.hero()'] if pictures['hero'] else []) + roles
+        out.append({'kind': 'character', 'returnable': bool(have), 'problem': f"the game's own code draws {'a character with Studio.art.character' if c['library'] else 'a character or an object out of shapes'} "
+                    f"({c['shapes']} shapes, {c['tall']:.0%} of the screen's height). " + (f"Draw it with g.drawSprite and a role that has a picture ({', '.join(have[:12])}), and delete the code that draws the shapes."
+                                                                                        if have else 'The game has no picture of a character.')})
+    return [dict(f, picture=PICTURE, certainty='sure') for f in out]
+
+
+def failures_for(verdict: dict) -> list:
+    from ..autonomous_core import AcceptanceFailure
+    return [AcceptanceFailure(ACCEPTANCE_ID, f"{f['problem']} Fix only this and keep the rules, the levels and the controls. Name no new sprite.", '') for f in verdict['findings']]
+
+
+class DrawnReturn(X.PictureReturns):
+    failures_for = staticmethod(failures_for)
+    measure = staticmethod(D.measure_dir)          # a test puts its own here
+
+    def __init__(self, gateway, stage):
+        super().__init__(gateway, stage)
+        self.kinds: list[str] = []                 # what the version that ships still draws with code
+        self.record = {'status': 'installed', 'flag': 'owner', 'max_returns': 1, 'looks': [], 'returns': [], 'result': 'unchanged'}
+
+    # ---- the measure
+    def _play(self, repo: dict) -> dict:
+        from . import builder as B
+        files = {p: c for p, c in repo.items() if p == B.PAGE_FILE or p.startswith('assets/')}
+        sandbox = self.stage._sandbox
+        if sandbox is not None:
+            from ..browser_probe import BROWSER_PROFILE
+            from ..sandbox_script import staged_script
+            staged, argv = staged_script(files, 'free_game_drawn', D.sandbox_script())
+            done = sandbox._run(staged, argv, 'free-game-drawn', profile=BROWSER_PROFILE)
+            return D.parse(str(done.get('stdout', ''))) or {'status': 'NOT_RUN', 'reason': f"the sandbox returned no measure (exit {done.get('returncode')})"}
+        from ..repository_assets import decode
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in files.items():
+                (Path(d) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(d) / name).write_bytes(text.encode('utf-8') if name == B.PAGE_FILE else decode(name, text))
+            return self.measure(d)
+
+    def _look(self, sha: str, purpose: str, repo: dict | None = None) -> dict:
+        from . import builder as B
+        repo = self.stage_repo if repo is None else repo
+        try:
+            seen = self._play(repo)
+        except Exception as exc:        # noqa: BLE001 -- information about a game that passed
+            from ..verification_verdict import reraise_control
+            if not isinstance(exc, X._tolerated()):
+                reraise_control(exc)
+            seen = {'status': 'NOT_RUN', 'reason': X.R._redacted(f'{type(exc).__name__}: {exc}')[:300]}
+        ok = seen.get('status') == 'measured'
+        look = {'status': 'REVIEWED' if ok else 'NOT_RUN', 'reason': str(seen.get('reason') or ''), 'findings': findings(seen, B.art_paths(repo)) if ok else [], 'not_sure': []}
+        self.record['looks'].append({'purpose': purpose, 'repository_sha256': sha, 'measure': seen})
+        return look
+
+    def _return(self, core, spec, repo, verdict, result):
+        passed, candidate, report = super()._return(core, spec, repo, verdict, result)
+        self.stage_repo = candidate if passed else repo        # what the look after it is of
+        return passed, candidate, report
+
+    def _look_is_not_a_gain(self, look: dict, agreed: list, known: list, entry: dict) -> str:
+        if look['status'] != 'REVIEWED':
+            return f"the revision could not be measured: {look['reason']}"
+        now, before = {f['kind'] for f in look['findings']}, {f['kind'] for f in known}
+        entry['fixed'] = [f['kind'] for f in agreed if f['kind'] not in now]
+        if now - before:
+            return 'the revision draws something new with code: ' + ', '.join(sorted(now - before))
+        return '' if entry['fixed'] else 'what was returned is still drawn with code'
+
+    # ---- the stage
+    def _report_only(self, result, why: str):
+        self.record.update(status='not_run', reason=why)
+        return result
+
+    def run(self, core, result, *, resumed_stage: str | None, recovered: bool = False):
+        out = super().run(core, result, resumed_stage=resumed_stage, recovered=recovered)
+        # the return was a repair round of the build: the picture reviewer that comes after it numbers its own rounds from here
+        return dataclasses.replace(out, repair_rounds=int(out.repair_rounds or 0) + len(self.record['returns'])) if self.record['returns'] else out
+
+    def _versions(self, core, result, repo: dict, report):
+        self.stage_repo = repo
+        look = self._look(X.CR._sha(repo), 'first')
+        if look['status'] != 'REVIEWED':
+            self.record.update(status='stopped', reason=f"the play could not be measured: {look['reason']}")
+            return
+        self._keep(look)
+        back = [f for f in look['findings'] if f['returnable']]
+        why = ('' if back else 'nothing is drawn with code' if not look['findings'] else 'the game has no picture for what it draws with code') or \
+              ('the build used all its repair rounds' if int(result.repair_rounds or 0) >= int(core.max_repair_rounds) else '') or self._no_time(core)
+        if why:
+            self.record.update(status='stopped' if look['findings'] else 'passed', reason=why)
+            return
+        self.record['status'] = 'revision_rejected'
+        adopted = self._one_return(core, result, repo, back, look['findings'], self._measures())
+        if adopted:
+            self._keep(adopted[2])
+            self.record['status'] = 'partly_repaired' if self.kinds else 'repaired'
+            yield adopted[0], adopted[1]
+
+    def _keep(self, look: dict) -> None:
+        self.kinds = [f['kind'] for f in look['findings']]
+        self._open(look)
+
+    def say(self) -> None:
+        """The customer's line about what is still drawn with code, on the behaviour row the "ready" message reads. Called when nothing changes the version any more."""
+        row, state = self.stage.last_behavior, self.stage.state
+        lines = game_lines.drawn_lines(self.kinds, state.lang)
+        if row and lines:
+            self.stage.last_behavior = dict(row, customer_lines=[*(row.get('customer_lines') or []), *(x for x in lines if x not in (row.get('customer_lines') or []))])
+
+
+def install(engine, *, gateway, stage) -> None:
+    getattr(engine, 'core', engine).game_drawn_return = DrawnReturn(gateway, stage)
+
+
+def _stage(engine) -> DrawnReturn | None:
+    stage = getattr(getattr(engine, 'core', engine), 'game_drawn_return', None)
+    return stage if isinstance(stage, DrawnReturn) else None
+
+
+def run(engine, result, *, resumed_stage: str | None = None, recovered: bool = False):
+    stage = _stage(engine)
+    return stage.run(getattr(engine, 'core', engine), result, resumed_stage=resumed_stage, recovered=recovered) if stage else result
+
+
+def say(engine) -> None:
+    stage = _stage(engine)
+    if stage:
+        stage.say()
+
+
+def evidence(engine) -> dict:
+    stage = _stage(engine)
+    return {'game_drawn_return': {**stage.record, 'still_drawn': list(stage.kinds)}} if stage else {}
