@@ -10,7 +10,8 @@ mapfile -t files < <(grep -vE '^\s*(#|$)' tests/fast_suite.txt)
 report=$(mktemp)
 start=$(date +%s%N)
 set +e
-timeout 60 python3 -m pytest -q -p no:cacheprovider --junitxml="$report" "${files[@]}"
+# one walk of tests/ instead of one for each listed file; a listed file that is missing or not collected fails (exit 4)
+PYTHONPATH="scripts${PYTHONPATH:+:$PYTHONPATH}" timeout 60 python3 -m pytest -q -p no:cacheprovider -p fast_suite_plugin --junitxml="$report" tests
 rc=$?
 set -e
 ms=$(( ($(date +%s%N) - start) / 1000000 ))
