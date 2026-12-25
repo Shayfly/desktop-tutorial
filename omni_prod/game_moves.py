@@ -69,16 +69,42 @@ def merge(old: dict, new: dict) -> dict:
         if not was.get('moves'):
             out[role] = rec
             continue
-        moves, refused = list(was['moves']), list(was.get('refused', []))
+        moves, refused, renamed = list(was['moves']), list(was.get('refused', [])), dict(was.get('renamed', {}))
+        said_now = {m['name'] for m in rec.get('moves', [])}
         for m in rec.get('moves', []):
-            if m['name'] in {x['name'] for x in moves}:
+            if m['name'] in {x['name'] for x in moves} | set(renamed):
+                continue
+            same = [x['name'] for x in moves if _same_move(x, m, dropped=x['name'] not in said_now)]
+            if len(same) == 1:          # the same movement under a new name: its clip is not bought again, the page plays it under both names (aliased)
+                renamed[m['name']] = same[0]
                 continue
             if len(moves) < MAX_MOVES:
                 moves.append(m)
             else:
                 refused.append(f'move {m["name"]!r}: added in a later answer, and a character has at most {MAX_MOVES} moves of its own')
         refused = list(dict.fromkeys(refused + rec.get('refused', [])))[:8]
-        out[role] = {'human': True, 'moves': moves, **({'refused': refused} if refused else {})}
+        out[role] = {'human': True, 'moves': moves, **({'renamed': renamed} if renamed else {}), **({'refused': refused} if refused else {})}
+    return out
+
+
+_SMALL = frozenset('a an and at his her its in of on the their to with'.split())
+
+
+def _same_move(old: dict, new: dict, *, dropped: bool) -> bool:
+    """A later answer's move is one the character already has: it is described by the same words, or it takes the place of a move the answer no longer names (`dropped`) and at least
+    half of the words of the two descriptions are shared. Anything else is another movement and gets its own clip."""
+    a, b = (set(re.findall(r'[a-z]+', m['what'].lower())) - _SMALL for m in (old, new))
+    return a == b or dropped and 2 * len(a & b) >= len(a | b)
+
+
+def aliased(motions: dict, report: dict) -> dict:
+    """The motions of the page: a renamed move (merge) is also found under its new name, with the clip that was bought under the old one. The files and the report are not changed."""
+    out = dict(motions)
+    for role, rec in (report.get('characters') or {}).items():
+        for new, old in (rec.get('renamed') or {}).items():
+            by = out.get(role) or {}
+            if MOVE_PREFIX + old in by and MOVE_PREFIX + new not in by:
+                out[role] = {**by, MOVE_PREFIX + new: dict(by[MOVE_PREFIX + old])}
     return out
 
 
@@ -128,7 +154,7 @@ def rank(motion: str) -> int:
 
 def move_names(report: dict) -> list:
     """The names of every role move of the game: the page needs them, so that a move whose video did not come is drawn standing and is never an error."""
-    return sorted({m['name'] for r in (report.get('characters') or {}).values() for m in r.get('moves', [])})
+    return sorted({n for r in (report.get('characters') or {}).values() for n in [*(m['name'] for m in r.get('moves', [])), *(r.get('renamed') or {})]})
 
 
 def said(motion: str) -> str:

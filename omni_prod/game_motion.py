@@ -1143,7 +1143,7 @@ def paths_of(art) -> dict:
     motions = {r: dict(by) for r, by in art.motions.items()}
     if fighters:
         motions = stand_ins(motions, art.report['video'].get('after_refusal', 'stand'))
-    moves = MV.move_names(art.report)
+    motions, moves = MV.aliased(motions, art.report), MV.move_names(art.report)
     return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **fighters}
 
 
@@ -1180,7 +1180,7 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
     fighters = R.on_screen(doc.get('roles'), drawn) if (doc.get('video') or {}).get('genre') == 'fight' else {}
     if fighters:
         motions = stand_ins(motions, doc['video'].get('after_refusal', 'stand'))
-    moves = MV.move_names(doc)
+    motions, moves = MV.aliased(motions, doc), MV.move_names(doc)
     return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **fighters}
 
 

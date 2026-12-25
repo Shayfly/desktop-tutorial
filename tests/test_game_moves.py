@@ -243,3 +243,37 @@ def test_the_photo_hero_declares_its_moves_without_a_picture_of_its_own():
     state.characters = MV.merge(state.characters, MV.parse_characters([*fitted['sprites'], fitted.get('photo_hero')]))
     assert [m['name'] for m in state.characters['hero']['moves']] == ['dive']
     assert [x['role'] for x in GA.fit_answer(data, art=True, photo_hero=False)['sprites']] == ['hero', 'ball']          # with no photo nothing is set aside
+
+
+def moved(fake, *answers):
+    """Each answer of the model goes through the builder's own two steps; returns (state, the roles clips were bought under)."""
+    art = art_of(('striker', 'hero'), ('keeper', 'npc'), stages=0)
+    art.english = 'a football game'
+    plan = SimpleNamespace(video=SimpleNamespace(), photo=None, photos=(), consent=None, provider=None)
+    state = SimpleNamespace(art_plan=plan, art=None, fight_choice=None, request='a football game', backgrounds=[], characters={}, sprites=[], dropped=[], picture_build_id='b', owner=None, lang='en', photos=())
+    for moves in answers:
+        had, state.art = state.art, None
+        B._take_sprites(state, {'sprites': [{'role': 'keeper', 'kind': 'npc', 'human': True, 'moves': [{'name': n, 'what': w} for n, w in moves]}]})
+        state.art = had or art
+        B._ensure_videos(state)
+    return state, [c['role'] for c in fake.calls if '-move-' in c['role']]
+
+
+DIVE = 'dives to the side with both hands to stop the ball'
+
+
+@pytest.mark.parametrize('again', [DIVE, 'leaps to the side with both hands to stop a ball'])
+def test_a_renamed_move_is_not_bought_again_and_the_game_finds_it_under_its_new_name(google, again):
+    state, bought = moved(google, [('dive', DIVE)], [('leap', again)])
+    assert bought == ['keeper-move-dive']
+    page = GM.paths_of(state.art)
+    assert page['motions']['keeper']['move-leap'] == page['motions']['keeper']['move-dive'] and page['moves'] == ['dive', 'leap']
+    assemble._check_video_art(page)          # the page's own guard takes it
+    from_files = GM.paths_from_file(GM.file_entries(state.art), dict(state.art.files))
+    assert from_files['motions']['keeper']['move-leap'] == from_files['motions']['keeper']['move-dive']
+
+
+@pytest.mark.parametrize('moves', [[('smash', 'punches the ball far away with one closed fist')], [('dive', DIVE), ('smash', 'punches the ball far away with one closed fist')]])
+def test_a_truly_different_move_gets_its_own_clip(google, moves):
+    state, bought = moved(google, [('dive', DIVE)], moves)
+    assert bought == ['keeper-move-dive', 'keeper-move-smash'] and 'renamed' not in state.characters['keeper']
