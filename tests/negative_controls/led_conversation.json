@@ -1,0 +1,1016 @@
+{
+ "pr": "led-conversation",
+ "sha256": [
+  "tests/test_led_conversation.py"
+ ],
+ "controls": [
+  {
+   "id": "LC1",
+   "what": "the led flag is set for every account, not the owner's alone (another account would be led)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "== 'owner_led' and bool(owner_account(account_id)))",
+     "new": "== 'owner_led')"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::A_TheFlag::test_a_the_value_is_known_and_led_is_the_owner_only",
+    "tests/test_led_conversation.py::A_TheFlag::test_a_off_unset_owner_and_another_account_are_the_existing_intake_byte_for_byte"
+   ],
+   "expect_failed": [
+    "test_a_the_value_is_known_and_led_is_the_owner_only",
+    "test_a_off_unset_owner_and_another_account_are_the_existing_intake_byte_for_byte"
+   ]
+  },
+  {
+   "id": "LC2",
+   "what": "ready / asks / changes are read outside the led conversation (the existing intake would read keys it never knew)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if led_on:\n        ready, asks, changes = raw.get('ready')",
+     "new": "    if True:  # NEGATIVE CONTROL\n        ready, asks, changes = raw.get('ready')"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::A_TheFlag::test_a_ready_asks_changes_are_unknown_keys_outside_the_led_conversation"
+   ],
+   "expect_failed": [
+    "test_a_ready_asks_changes_are_unknown_keys_outside_the_led_conversation"
+   ]
+  },
+  {
+   "id": "LC3",
+   "what": "the payload of a turn outside the led conversation carries the led rules",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    if _led_on():\n        from . import model_led as ML\n        return ML.system(SYSTEM)",
+     "new": "    if True:  # NEGATIVE CONTROL\n        from . import model_led as ML\n        return ML.system(SYSTEM)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::A_TheFlag::test_a_the_payload_of_a_turn_outside_the_led_conversation_is_unchanged"
+   ],
+   "expect_failed": [
+    "test_a_the_payload_of_a_turn_outside_the_led_conversation_is_unchanged"
+   ]
+  },
+  {
+   "id": "LC4",
+   "what": "a change the customer never wrote enters the request (the quote is not checked against the message)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "if len(norm) < 4 or norm not in said or norm in have",
+     "new": "if len(norm) < 4 or norm in have"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::C_EditingInTheChat::test_c_a_quote_the_message_does_not_hold_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_c_a_quote_the_message_does_not_hold_changes_nothing"
+   ]
+  },
+  {
+   "id": "LC5",
+   "what": "a change after the summary does not issue the summary again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        reissue = shown_fp is not None and fp_changed and progress ",
+     "new": "        reissue = False  # NEGATIVE CONTROL "
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::C_EditingInTheChat::test_c_a_free_change_after_the_summary_updates_the_brief_the_summary_and_says_what_changed"
+   ],
+   "expect_failed": [
+    "test_c_a_free_change_after_the_summary_updates_the_brief_the_summary_and_says_what_changed"
+   ]
+  },
+  {
+   "id": "LC6",
+   "what": "after the summary a message that changes nothing loses the approve button",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        elif will_close or shown_fp is not None:",
+     "new": "        elif will_close:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::C_EditingInTheChat::test_c_a_message_that_changes_nothing_keeps_the_summary_and_carries_the_button",
+    "tests/test_led_conversation.py::E_TheBounds::test_e_a_typed_yes_approves_nothing_and_builds_nothing"
+   ],
+   "expect_failed": [
+    "test_c_a_message_that_changes_nothing_keeps_the_summary_and_carries_the_button",
+    "test_e_a_typed_yes_approves_nothing_and_builds_nothing"
+   ]
+  },
+  {
+   "id": "LC7",
+   "what": "what the platform cannot build is not declared not-included: it holds the approve button",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        pairs = self._led_unbuildable(row, lang)\n        if not pairs:\n            return row\n        tokens",
+     "new": "        pairs = self._led_unbuildable(row, lang)\n        if True:  # NEGATIVE CONTROL\n            return row\n        tokens"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::D_WhatIsNotBuiltNeverBlocksTheButton::test_d_sign_in_payments_and_a_map_are_declared_not_included_and_the_rest_is_approved",
+    "tests/test_led_conversation.py::G_TheAttemptToGetStuck::test_g_a_restaurant_site_with_sign_in_payments_and_a_map"
+   ],
+   "expect_failed": [
+    "test_d_sign_in_payments_and_a_map_are_declared_not_included_and_the_rest_is_approved",
+    "test_g_a_restaurant_site_with_sign_in_payments_and_a_map"
+   ]
+  },
+  {
+   "id": "LC8",
+   "what": "the contract ignores the declared exclusion of an integration: it stays blocked",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "and decided.get(_cap.get(k, '')) != 'not_required' and k not in not_built]",
+     "new": "and decided.get(_cap.get(k, '')) != 'not_required']  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::D_WhatIsNotBuiltNeverBlocksTheButton::test_d_sign_in_payments_and_a_map_are_declared_not_included_and_the_rest_is_approved"
+   ],
+   "expect_failed": [
+    "test_d_sign_in_payments_and_a_map_are_declared_not_included_and_the_rest_is_approved"
+   ]
+  },
+  {
+   "id": "LC23",
+   "what": "an unpriced capability that can be excluded is not declared excluded: the gate asks again with buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        ask = [k for k in keys if R.excludable(k) and k not in declined]\n        if not ask:\n            return row\n        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))\n        brief.hints['unpriced']",
+     "new": "        ask = [k for k in keys if R.excludable(k) and k not in declined]\n        if True:\n            return row\n        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))\n        brief.hints['unpriced']"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::D_WhatIsNotBuiltNeverBlocksTheButton::test_d_an_unpriced_capability_is_declared_not_included_never_asked_with_buttons"
+   ],
+   "expect_failed": [
+    "test_d_an_unpriced_capability_is_declared_not_included_never_asked_with_buttons"
+   ]
+  },
+  {
+   "id": "LC9",
+   "what": "the persistence question of the contract is not settled by a declared default: the unanswerable question blocks again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                elif card is not None and (brief.fields.get(field) or {}).get('source') != 'answer':\n                    keeps =",
+     "new": "                elif False and card is not None and (brief.fields.get(field) or {}).get('source') != 'answer':  # NEGATIVE CONTROL\n                    keeps ="
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::D_WhatIsNotBuiltNeverBlocksTheButton::test_d_a_persistence_question_nothing_can_answer_is_a_declared_default_not_a_loop"
+   ],
+   "expect_failed": [
+    "test_d_a_persistence_question_nothing_can_answer_is_a_declared_default_not_a_loop"
+   ]
+  },
+  {
+   "id": "LC10",
+   "what": "a question is asked as often as the model likes (the ask bound is off)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    over = [f for f in asked if counts.get(f, 0) >= LED_ASK_AT_MOST or f in settled]",
+     "new": "    over = []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::E_TheBounds::test_e_a_question_about_an_item_is_asked_at_most_twice"
+   ],
+   "expect_failed": [
+    "test_e_a_question_about_an_item_is_asked_at_most_twice"
+   ]
+  },
+  {
+   "id": "LC11",
+   "what": "turns without progress never close the conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "LED_NO_PROGRESS_AT_MOST = 3",
+     "new": "LED_NO_PROGRESS_AT_MOST = 99  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::E_TheBounds::test_e_three_turns_without_progress_close_with_declared_defaults_and_show_the_summary"
+   ],
+   "expect_failed": [
+    "test_e_three_turns_without_progress_close_with_declared_defaults_and_show_the_summary"
+   ]
+  },
+  {
+   "id": "LC12",
+   "what": "a reply repeated word for word is let through",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        repeated = bool(reply) and ML.normal(reply) in ML.previous_replies(messages)\n",
+     "new": "        repeated = False  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::E_TheBounds::test_e_a_reply_repeated_word_for_word_closes_instead_of_repeating"
+   ],
+   "expect_failed": [
+    "test_e_a_reply_repeated_word_for_word_closes_instead_of_repeating"
+   ]
+  },
+  {
+   "id": "LC13",
+   "what": "a price or a status word in the model's reply reaches the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        reply, money = ML.drop_money_status(reply)\n",
+     "new": "        reply, money = reply, []  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::E_TheBounds::test_e_a_price_a_duration_or_a_status_in_the_models_words_is_dropped_loudly"
+   ],
+   "expect_failed": [
+    "test_e_a_price_a_duration_or_a_status_in_the_models_words_is_dropped_loudly"
+   ]
+  },
+  {
+   "id": "LC14",
+   "what": "a sign-in the customer never asked for is added by the model's words",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if guessed:\n            reply = ' '.join(",
+     "new": "        if False and guessed:  # NEGATIVE CONTROL\n            reply = ' '.join("
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::E_TheBounds::test_e_a_sign_in_the_customer_never_asked_for_is_not_added_by_the_model"
+   ],
+   "expect_failed": [
+    "test_e_a_sign_in_the_customer_never_asked_for_is_not_added_by_the_model"
+   ]
+  },
+  {
+   "id": "LC15",
+   "what": "the model's promise of a summary that is not shown reaches the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if promise:\n                reply = ' '.join(s for s in ML.sentences(reply) if s not in promise)",
+     "new": "            if False and promise:  # NEGATIVE CONTROL\n                reply = ' '.join(s for s in ML.sentences(reply) if s not in promise)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::E_TheBounds::test_e_a_promise_to_show_the_summary_when_none_is_shown_is_dropped"
+   ],
+   "expect_failed": [
+    "test_e_a_promise_to_show_the_summary_when_none_is_shown_is_dropped"
+   ]
+  },
+  {
+   "id": "LC16",
+   "what": "a summary is shown for a request that names nothing (\"ready\" without a subject)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        will_close = subject and not (current and not fp_changed) and (interp.ready is True",
+     "new": "        will_close = (subject or interp.ready is True) and not (current and not fp_changed) and (interp.ready is True"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::E_TheBounds::test_e_ready_without_a_subject_shows_no_summary"
+   ],
+   "expect_failed": [
+    "test_e_ready_without_a_subject_shows_no_summary"
+   ]
+  },
+  {
+   "id": "LC17",
+   "what": "a sensitive fact the customer never wrote is recorded from the model's proposal",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if (p.field in (previous.get('asks') or ()) or current.get('confidence') == 'declared_default') and current.get('value') != p.value:",
+     "new": "            if current.get('value') != p.value:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::E_TheBounds::test_e_a_proposal_for_the_persistence_decision_nobody_asked_is_not_recorded"
+   ],
+   "expect_failed": [
+    "test_e_a_proposal_for_the_persistence_decision_nobody_asked_is_not_recorded"
+   ]
+  },
+  {
+   "id": "LC18",
+   "what": "the same failure sentence is sent twice in a row (the wordings are not used in turn)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    if unused:\n        return unused[0]\n",
+     "new": "    if True:  # NEGATIVE CONTROL\n        return table[0]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::F_Failures::test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text",
+    "tests/test_led_conversation.py::P_Round4::test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
+   ],
+   "expect_failed": [
+    "test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text",
+    "test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
+   ]
+  },
+  {
+   "id": "LC19",
+   "what": "the conversation cap is not checked before the call",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    led_bound = ML.led_bound(led_messages)\n",
+     "new": "                    led_bound = ML.LED_CALL_MAX_USD  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::H_TheMoney::test_h_the_cap_of_the_conversation_is_checked_before_the_call_and_fails_closed",
+    "tests/test_led_conversation.py::H_TheMoney::test_h_the_number_of_calls_is_bounded_too"
+   ],
+   "expect_failed": [
+    "test_h_the_cap_of_the_conversation_is_checked_before_the_call_and_fails_closed",
+    "test_h_the_number_of_calls_is_bounded_too"
+   ]
+  },
+  {
+   "id": "LC20",
+   "what": "a quote above what is left of the cap is reserved and paid",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "        if self.max_quote_usd is not None and quote.amount_usd > self.max_quote_usd:",
+     "new": "        if False and self.max_quote_usd is not None and quote.amount_usd > self.max_quote_usd:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::H_TheMoney::test_h_a_quote_bound_given_to_the_route_still_refuses_before_anything_is_reserved"
+   ],
+   "expect_failed": [
+    "test_h_a_quote_bound_given_to_the_route_still_refuses_before_anything_is_reserved"
+   ]
+  },
+  {
+   "id": "LC21",
+   "what": "a led call is not recorded against the conversation's cap",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if record:\n            turn.interpretation = {**(turn.interpretation or {}), 'fc_call': record}",
+     "new": "        if False and record:  # NEGATIVE CONTROL\n            turn.interpretation = {**(turn.interpretation or {}), 'fc_call': record}"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::H_TheMoney::test_h_one_reservation_a_turn_with_the_led_prompt_the_turns_own_key_and_the_bound_it_was_told"
+   ],
+   "expect_failed": [
+    "test_h_one_reservation_a_turn_with_the_led_prompt_the_turns_own_key_and_the_bound_it_was_told"
+   ]
+  },
+  {
+   "id": "LC22",
+   "what": "a call of unknown cost is counted at zero, not at its worst case",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        record = {'cost': str(cost if cost is not None else (bound or ML.LED_CALL_MAX_USD))",
+     "new": "        record = {'cost': str(cost if cost is not None else Decimal('0'))"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::H_TheMoney::test_h_a_call_whose_cost_is_unknown_is_counted_at_its_worst_case"
+   ],
+   "expect_failed": [
+    "test_h_a_call_whose_cost_is_unknown_is_counted_at_its_worst_case"
+   ]
+  },
+  {
+   "id": "LC24",
+   "what": "what the customer's own words exclude (sign-in, payments, personal data) is not read from their quote: the model asks it and the summary does not say it is theirs",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        quotes = ML.exclusion_quotes(said)\n        brief = d.Brief.from_dict",
+     "new": "        quotes = {}\n        brief = d.Brief.from_dict"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::J_TheOwnersRestaurantBrief::test_j_summary_price_and_button_within_four_turns_and_no_question_about_what_the_customer_excluded"
+   ],
+   "expect_failed": [
+    "test_j_summary_price_and_button_within_four_turns_and_no_question_about_what_the_customer_excluded"
+   ]
+  },
+  {
+   "id": "LC25",
+   "what": "a question about what the customer excluded in their own words reaches them",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if reply and FC.excluded_topics(customer_said) & FC.sensitive_topics(FC.last_question(reply)):",
+     "new": "        if False and reply and FC.excluded_topics(customer_said) & FC.sensitive_topics(FC.last_question(reply)):"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::J_TheOwnersRestaurantBrief::test_j_even_when_the_model_asks_about_sign_in_the_question_is_dropped"
+   ],
+   "expect_failed": [
+    "test_j_even_when_the_model_asks_about_sign_in_the_question_is_dropped"
+   ]
+  },
+  {
+   "id": "LC26",
+   "what": "an item asked twice is not settled with its declared default: it stays open for a third question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if over or out_now:\n            if over:",
+     "new": "        if False and (over or out_now):\n            if over:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::K_AnItemAskedTwiceIsSettledNowAndEveryTurnIsLogged::test_k_the_item_asked_twice_gets_its_declared_default_and_the_summary_says_so"
+   ],
+   "expect_failed": [
+    "test_k_the_item_asked_twice_gets_its_declared_default_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "LC27",
+   "what": "the one line a turn for the logs of production is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        log.info('INTAKE_PROGRESS turn=",
+     "new": "        log.debug('INTAKE_PROGRESS turn="
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::K_AnItemAskedTwiceIsSettledNowAndEveryTurnIsLogged::test_k_one_log_line_a_turn_without_customer_text"
+   ],
+   "expect_failed": [
+    "test_k_one_log_line_a_turn_without_customer_text"
+   ]
+  },
+  {
+   "id": "LC28",
+   "what": "the led call grows to the model's 64000-token maximum: its worst-case quote on the owner's profile passes the per-call bound",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "LED_MAX_TOKENS = 4000 ",
+     "new": "LED_MAX_TOKENS = 64000 "
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::N_TheQuoteOnTheOwnersProfile::test_n_a_led_call_with_the_owners_brief_quotes_under_the_per_call_bound_on_the_venice_profile"
+   ],
+   "expect_failed": [
+    "test_n_a_led_call_with_the_owners_brief_quotes_under_the_per_call_bound_on_the_venice_profile"
+   ]
+  },
+  {
+   "id": "LC29",
+   "what": "a customer who never answers an open item leaves the brief incomplete (the item is not closed by default)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        brief.open_material, brief.detector = [], True\n        brief.assets[L.KEY] = {**entry, 'closed': closed,",
+     "new": "        brief.detector = True\n        brief.assets[L.KEY] = {**entry, 'closed': closed,"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::M_EveryQuestionOfTheCatalogCanBeClosedByDefault::test_m_every_catalog_question_closes_when_it_is_never_answered"
+   ],
+   "expect_failed": [
+    "test_m_every_catalog_question_closes_when_it_is_never_answered"
+   ]
+  },
+  {
+   "id": "LC30",
+   "what": "a later sentence that says the opposite does not take the exclusion back",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "                out.pop(topic, None)           # said the other way (or not cleanly): the exclusion is not the customer's any more",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_later_wants_a_sign_in_after_excluding_it",
+    "tests/test_led_conversation.py::O_Round3::test_o_a_registration_form_with_name_and_phone_after_excluding_personal_data"
+   ],
+   "expect_failed": [
+    "test_o_later_wants_a_sign_in_after_excluding_it",
+    "test_o_a_registration_form_with_name_and_phone_after_excluding_personal_data"
+   ]
+  },
+  {
+   "id": "LC31",
+   "what": "a sentence with \"but\", \"only\", \"there is\" or a double negation counts as a clean negation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    return not (_UNCLEAN.search(piece) or _DOUBLE_NEG.search(piece))",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_only_a_clean_negation_counts"
+   ],
+   "expect_failed": [
+    "test_o_only_a_clean_negation_counts"
+   ]
+  },
+  {
+   "id": "LC32",
+   "what": "the no-progress bound counts only the turns in which the model asked (it rests on what the model reports)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "        if not rec.get('progress'):               # counted",
+     "new": "        if rec.get('question') and not rec.get('progress'):               # counted"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_polite_model_cannot_keep_the_conversation_open"
+   ],
+   "expect_failed": [
+    "test_o_a_polite_model_cannot_keep_the_conversation_open"
+   ]
+  },
+  {
+   "id": "LC33",
+   "what": "the cost cap ends in the provider-is-busy message again, with no summary",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (limit is not None and limit.get('kind') == 'budget') or over_bound:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_the_cap_closes_with_the_summary_not_a_provider_is_busy_message"
+   ],
+   "expect_failed": [
+    "test_o_the_cap_closes_with_the_summary_not_a_provider_is_busy_message"
+   ]
+  },
+  {
+   "id": "LC34",
+   "what": "a change nobody quoted is answered as if it were done, with the old button",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        asks_change = bool(shown_fp is not None and not will_close",
+     "new": "        asks_change = bool(False and shown_fp is not None and not will_close"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_change_the_model_did_not_quote_is_asked_once_and_the_old_button_is_not_carried"
+   ],
+   "expect_failed": [
+    "test_o_a_change_the_model_did_not_quote_is_asked_once_and_the_old_button_is_not_carried"
+   ]
+  },
+  {
+   "id": "LC35",
+   "what": "a platform word in the model's own reply reaches the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if platform_words:                      # a word",
+     "new": "        if False and platform_words:                      # a word"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_platform_word_in_the_models_reply_is_replaced_by_the_fixed_wording"
+   ],
+   "expect_failed": [
+    "test_o_a_platform_word_in_the_models_reply_is_replaced_by_the_fixed_wording"
+   ]
+  },
+  {
+   "id": "LC36",
+   "what": "the customer's negation is recorded as their own decision (source message) instead of a declared default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    brief.fields[field_] = {'value': value, 'source': 'default', 'question_id': field_, 'confidence': 'declared_default',",
+     "new": "                    brief.fields[field_] = {'value': value, 'source': 'message', 'question_id': field_, 'confidence': 'stated',"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_negation_is_a_declared_default_never_the_customers_decision"
+   ],
+   "expect_failed": [
+    "test_o_a_negation_is_a_declared_default_never_the_customers_decision"
+   ]
+  },
+  {
+   "id": "LC37",
+   "what": "the word price without a number deletes a sentence (\"a prices page\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    return bool(MONEY_STATUS.search(sentence) or (_PRICE_WORD.search(sentence) and re.search(r'\\d', sentence)))",
+     "new": "    return bool(MONEY_STATUS.search(sentence) or _PRICE_WORD.search(sentence))"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_price_page_is_not_a_price_and_a_number_with_a_price_word_is"
+   ],
+   "expect_failed": [
+    "test_o_a_price_page_is_not_a_price_and_a_number_with_a_price_word_is"
+   ]
+  },
+  {
+   "id": "LC39",
+   "what": "a rename after the summary does not reach the business-name line",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                renamed = ML.new_name(quote)",
+     "new": "                renamed = None"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_rename_after_the_summary_shows_the_new_name_in_the_summary"
+   ],
+   "expect_failed": [
+    "test_o_a_rename_after_the_summary_shows_the_new_name_in_the_summary"
+   ]
+  },
+  {
+   "id": "LC40",
+   "what": "a typed answer to the personal-data question is thrown away (the platform then writes \"no\" over the customer's yes)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not awaited or not message:\n            return row, False\n        lines = len(ids)",
+     "new": "        if True:\n            return row, False\n        lines = len(ids)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_typed_answer_to_the_personal_data_question_is_read_like_the_owner_flag_reads_it"
+   ],
+   "expect_failed": [
+    "test_p_a_typed_answer_to_the_personal_data_question_is_read_like_the_owner_flag_reads_it"
+   ]
+  },
+  {
+   "id": "LC41",
+   "what": "a sensitive item the customer's words proposed is closed with the opposite default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if said_so:                         # the customer's own words proposed",
+     "new": "            if False:                         # the customer's own words proposed"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_yes_with_details_never_answered_is_a_default_by_their_words_not_the_opposite"
+   ],
+   "expect_failed": [
+    "test_p_a_yes_with_details_never_answered_is_a_default_by_their_words_not_the_opposite"
+   ]
+  },
+  {
+   "id": "LC42",
+   "what": "a form that collects name and phone is closed with personal data = no",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if collects and (brief.fields.get('personal_data')",
+     "new": "        if False and collects and (brief.fields.get('personal_data')"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_form_that_collects_name_and_phone_is_never_closed_with_no"
+   ],
+   "expect_failed": [
+    "test_p_a_form_that_collects_name_and_phone_is_never_closed_with_no"
+   ]
+  },
+  {
+   "id": "LC43",
+   "what": "what is not included is said only in the bubble the card replaces, not in the card",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if named:         # review of #788, B-2",
+     "new": "    if False and named:         # review of #788, B-2"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_what_is_not_included_is_a_note_of_the_card_the_customer_approves"
+   ],
+   "expect_failed": [
+    "test_p_what_is_not_included_is_a_note_of_the_card_the_customer_approves"
+   ]
+  },
+  {
+   "id": "LC44",
+   "what": "a model that declares changes every turn counts as progress forever",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "(changes and ML.looks_like_a_change(message))",
+     "new": "changes"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_model_that_claims_changes_every_turn_does_not_hold_the_breaker_open"
+   ],
+   "expect_failed": [
+    "test_p_a_model_that_claims_changes_every_turn_does_not_hold_the_breaker_open"
+   ]
+  },
+  {
+   "id": "LC46",
+   "what": "\"there is no problem if there is a sign-in\" is read as a clean negation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "|בעיה|ש?יהיה|ש?תהיה|",
+     "new": "|בעיה|ש?תהיה|"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion"
+   ],
+   "expect_failed": [
+    "test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion"
+   ]
+  },
+  {
+   "id": "LC47",
+   "what": "\"there is no collecting form, but there is a sign-up form with name and phone\" is read as a negation only",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "            elif _POS_PERSONAL.search(sub) and not _SUB_NEG.search(sub):",
+     "new": "            elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::Q_Round5::test_q_a_form_that_collects_after_a_negation_in_the_same_message_is_not_closed_with_no"
+   ],
+   "expect_failed": [
+    "test_q_a_form_that_collects_after_a_negation_in_the_same_message_is_not_closed_with_no"
+   ]
+  },
+  {
+   "id": "LC50",
+   "what": "the contract persistence default says \"stores nothing\" although the customer asked to keep details",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "{'value': 'no' if keeps else 'yes', 'source': 'default'",
+     "new": "{'value': 'yes', 'source': 'default'"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::Q_Round5::test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary"
+   ],
+   "expect_failed": [
+    "test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary"
+   ]
+  },
+  {
+   "id": "LC52",
+   "what": "a typed answer to the access question the conversation put is thrown away (the declared default stays)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            direct['access_scope'] = got['access_scope']",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_one_is_the_internal_link_answer_and_personal_data_stays_yes",
+    "tests/test_led_conversation.py::R_Round6::test_r_three_is_do_not_keep_details_and_personal_data_goes_to_no"
+   ],
+   "expect_failed": [
+    "test_r_one_is_the_internal_link_answer_and_personal_data_stays_yes",
+    "test_r_three_is_do_not_keep_details_and_personal_data_goes_to_no"
+   ]
+  },
+  {
+   "id": "LC53",
+   "what": "the access question shown in the model's own words (no item named) is not taken as asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if 'access_scope' not in ids and access.he[:40] in (last_reply or ''):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_the_question_shown_in_words_is_read_even_when_the_model_named_no_item"
+   ],
+   "expect_failed": [
+    "test_r_the_question_shown_in_words_is_read_even_when_the_model_named_no_item"
+   ]
+  },
+  {
+   "id": "LC55",
+   "what": "the access default on the card says a platform word (the database)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר אצלנו, והאתר",
+     "new": "ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר במסד הנתונים, והאתר"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_the_access_default_on_the_card_has_no_platform_word"
+   ],
+   "expect_failed": [
+    "test_r_the_access_default_on_the_card_has_no_platform_word"
+   ]
+  },
+  {
+   "id": "LC56",
+   "what": "an access answer of a customer who never mentioned a sign-in is dropped by the catalog (login is not \"none\" yet)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if field_ == 'access_scope' and (brief.fields.get('login') or {}).get('source') not in ('answer', 'message'):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::S_Round7::test_s_one_is_the_internal_link_answer_with_no_sign_in_written_first",
+    "tests/test_led_conversation.py::T_Round8Table::test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button"
+   ],
+   "expect_failed": [
+    "test_s_one_is_the_internal_link_answer_with_no_sign_in_written_first",
+    "test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button"
+   ]
+  },
+  {
+   "id": "LC57",
+   "what": "kept details + outside visitors + no decision on who sees the list get no declared default (no Access line in the build)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (vals.get('personal_data') == 'yes' and vals.get('audience')",
+     "new": "        if (False and vals.get('personal_data') == 'yes' and vals.get('audience')"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button",
+    "tests/test_led_conversation.py::Q_Round5::test_q_the_access_default_is_declared_on_the_card_with_its_value"
+   ],
+   "expect_failed": [
+    "test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button",
+    "test_q_the_access_default_is_declared_on_the_card_with_its_value"
+   ]
+  },
+  {
+   "id": "LC58",
+   "what": "an answer nobody can read is replaced by the default without saying what the customer wrote",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            defaults['access_scope'] = ML.access_said(entry.get('access_said') or '')",
+     "new": "            defaults['access_scope'] = dict(ML.ACCESS_SAID)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_an_unreadable_answer_is_quoted_on_the_card_with_the_default_it_got"
+   ],
+   "expect_failed": [
+    "test_t_an_unreadable_answer_is_quoted_on_the_card_with_the_default_it_got"
+   ]
+  },
+  {
+   "id": "LC59",
+   "what": "a sign-in answer (2) that cannot be built blocks the button",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if 'login' in tokens and (brief.fields.get('access_scope') or {}).get('value') == 'add_login':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button",
+    "tests/test_led_conversation.py::S_Round7::test_s_two_is_a_sign_in_that_cannot_be_built_so_it_never_blocks_and_the_card_says_what_was_chosen"
+   ],
+   "expect_failed": [
+    "test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button",
+    "test_s_two_is_a_sign_in_that_cannot_be_built_so_it_never_blocks_and_the_card_says_what_was_chosen"
+   ]
+  },
+  {
+   "id": "LC60",
+   "what": "the answer to the access question changes the audience of the request (it is read as a new request)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                interp.proposals = [p for p in interp.proposals if p.field not in ('audience', 'login')]",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button"
+   ],
+   "expect_failed": [
+    "test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button"
+   ]
+  },
+  {
+   "id": "LC62",
+   "what": "the English access default does not start like main's: the build prompt line is cut wrongly",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    'en': 'declared default: what visitors fill in the form is kept with us",
+     "new": "    'en': 'A declared default: what visitors fill in the form is kept with us"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_the_build_prompt_line_of_the_access_default_is_cut_at_the_same_prefix_as_main"
+   ],
+   "expect_failed": [
+    "test_t_the_build_prompt_line_of_the_access_default_is_cut_at_the_same_prefix_as_main"
+   ]
+  },
+  {
+   "id": "LC54",
+   "what": "the close is not repeated after the exclusion of a sign-in: the summary loses its button (\"one decision the system cannot make\")",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        row = self._led_close(project_id, account_id, row, lang)        # the exclusion of a sign-in can open",
+     "new": "        row = row        # the exclusion of a sign-in can open"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one"
+   ],
+   "expect_failed": [
+    "test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one"
+   ]
+  },
+  {
+   "id": "LC63",
+   "what": "a typed access answer (1 or 3) is not said on the card the customer approves",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if chosen:\n            out.append(chosen)",
+     "new": "        if False:\n            out.append(chosen)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::U_Round9::test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in",
+    "tests/test_led_conversation.py::U_Round9::test_u_three_says_in_so_many_words_that_the_details_are_not_kept"
+   ],
+   "expect_failed": [
+    "test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in",
+    "test_u_three_says_in_so_many_words_that_the_details_are_not_kept"
+   ]
+  },
+  {
+   "id": "LC64",
+   "what": "the sign-in derived as \"none\" by an access answer is not said on the card",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (acc.get('source') == 'answer' or pd.get('source') == 'answer') and lg.get('value') == 'none'",
+     "new": "        if False and (acc.get('source') == 'answer' or pd.get('source') == 'answer') and lg.get('value') == 'none'"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::U_Round9::test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in"
+   ],
+   "expect_failed": [
+    "test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in"
+   ]
+  }
+ ]
+}

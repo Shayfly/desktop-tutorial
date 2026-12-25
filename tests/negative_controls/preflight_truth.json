@@ -19,8 +19,11 @@
     "tests/test_round_preflight.py"
    ],
    "expect_failed": [
+    "test_a_kind_the_contract_requires_is_fixed_in_the_plan_before_the_round_counts",
+    "test_a_rewrite_that_wipes_the_test_is_refused_like_any_test_edit",
     "test_a_syntax_error_is_fixed_before_the_chain_and_costs_no_round",
-    "test_missing_plan_coverage_is_fixed_in_the_plan_before_the_round_counts"
+    "test_missing_plan_coverage_is_fixed_in_the_plan_before_the_round_counts",
+    "test_the_test_is_fixed_before_the_chain_and_costs_no_round"
    ]
   },
   {
@@ -54,8 +57,10 @@
     "tests/test_round_preflight.py"
    ],
    "expect_failed": [
+    "test_a_kind_the_contract_requires_is_fixed_in_the_plan_before_the_round_counts",
     "test_a_syntax_error_is_fixed_before_the_chain_and_costs_no_round",
-    "test_missing_plan_coverage_is_fixed_in_the_plan_before_the_round_counts"
+    "test_missing_plan_coverage_is_fixed_in_the_plan_before_the_round_counts",
+    "test_the_test_is_fixed_before_the_chain_and_costs_no_round"
    ]
   }
  ]

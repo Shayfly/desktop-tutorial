@@ -271,7 +271,7 @@ jobs:
           r = json.loads(line[len('VERIFY_REPLAY '):])
           def note(t, m):
               print(f"::notice title={t}::" + str(m)[:3800].replace("%", "%25").replace("\n", "%0A"))
-          note("verify replay", {k: r.get(k) for k in ("versions", "counts", "policy", "policy_agrees_with_chain")})
+          note("verify replay", {k: r.get(k) for k in ("versions", "counts", "policy", "policy_agrees_with_chain", "float_overlap")})
           note("verify replay results", "\n".join(json.dumps(x, ensure_ascii=False) for x in r["results"]))
           PY
 
@@ -279,21 +279,8 @@ jobs:
         if: (inputs.stage || 'verify-replay') == 'verify-replay'
         run: |
           set -euo pipefail
-          python3 - "$RUNNER_TEMP/verify.txt" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          lines = Path(sys.argv[1]).read_text(encoding='utf-8').splitlines()
-          prefix = 'VERIFY_REPLAY '
-          if len(lines) != 1 or not lines[0].startswith(prefix):
-              raise SystemExit('Expected one verification replay report')
-          results = json.loads(lines[0][len(prefix):])['results']
-          if (not results or not any(row['status'] == 'PASS' for row in results)
-                  or any(row['status'] not in ('PASS', 'FAIL') for row in results)):
-              raise SystemExit('Replay lacks positive version evidence or did not finish')
-          print(f'::notice title=verify replay evidence::{len(results)} versions completed; at least one PASS')
-          PY
+          # READY-at-build-time versions only; no READY version, or none passing, is red and says which (scripts/verify_replay_verdict.py; the job runs in infra/worker-host of the deployed checkout)
+          python3 ../../scripts/verify_replay_verdict.py "$RUNNER_TEMP/verify.txt"
 
       - name: Upload replay screenshots (desktop/mobile)
         if: (inputs.stage || 'verify-replay') == 'verify-replay'

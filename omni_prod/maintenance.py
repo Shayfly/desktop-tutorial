@@ -52,6 +52,16 @@ BUILD_JOB = 'omni_prod.worker_tasks.execute_live_build_job'
 MODIFICATION_JOB = 'omni_prod.worker_tasks.execute_modification_job'
 
 
+def enqueue_job(pool, redis_url: str, func: str, item: str) -> None:
+    """Send a build or a change back to the queue. A build's queue limit follows its account (the owner 2026-12-12:
+    queueing.build_job_timeout_for); a change keeps the queue's default."""
+    from .queueing import build_job_timeout_for, enqueue_build
+    if func == BUILD_JOB:
+        enqueue_build(redis_url, func, item, job_id=item, timeout=build_job_timeout_for(pool, item))
+    else:
+        enqueue_build(redis_url, func, item, job_id=item)
+
+
 def _say(msg: str) -> None:
     print(time.strftime('%H:%M:%S ') + msg, flush=True)
 
@@ -65,12 +75,30 @@ def previews_to_clean(pool, runtime_host: str) -> list[str]:
 
 
 def stale_builds(pool, minutes: int) -> list[str]:
+    """Ids of RUNNING builds older than their age limit (stale_builds_with_limits)."""
+    return [build_id for build_id, _ in stale_builds_with_limits(pool, minutes)]
+
+
+def stale_builds_with_limits(pool, minutes: int) -> list[tuple[str, int]]:
+    """(build id, the limit it passed) of RUNNING builds older than their age limit: `minutes`, or for the owner's account
+    queueing.OWNER_STALE_BUILD_MINUTES (the owner 2026-12-12: his staged builds may run up to the 90-minute ceiling, and the
+    queue's job timeout for his builds is past it; reaping one at 45 minutes would end a working build as worker_lost)."""
+    from .pricing import OWNER_ACCOUNT_ID
+    from .queueing import OWNER_STALE_BUILD_MINUTES
+    # review of #720 (A, N6): an operator's OMNI_STALE_BUILD_MINUTES above the owner's limit never shortens his
+    owner_limit = max(int(OWNER_STALE_BUILD_MINUTES), int(minutes))
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM build_jobs WHERE status = 'running' "
-                        "AND COALESCE(started_at, created_at) < now() - make_interval(mins => %s) ORDER BY id LIMIT 50",
-                        (int(minutes),))
-            return [r[0] for r in cur.fetchall()]
+            # review of #720 (B, should-fix 1): the age is that of the CURRENT run -- the later of the start and the
+            # last heartbeat. started_at survives a resume (job_repository: COALESCE(started_at, NOW())), so aging from
+            # it alone reaped a resumed build that was still working, with a fresh worker and a fresh heartbeat.
+            cur.execute("SELECT j.id, CASE WHEN r.user_id = %s THEN %s ELSE %s END FROM build_jobs j "
+                        "LEFT JOIN build_requests r ON r.build_id = j.id WHERE j.status = 'running' "
+                        "AND GREATEST(COALESCE(j.started_at, j.created_at), COALESCE(j.heartbeat_at, '-infinity')) "
+                        "< now() - make_interval(mins => "
+                        "CASE WHEN r.user_id = %s THEN %s ELSE %s END) ORDER BY j.id LIMIT 50",
+                        (OWNER_ACCOUNT_ID, owner_limit, int(minutes), OWNER_ACCOUNT_ID, owner_limit, int(minutes)))
+            return [(r[0], int(r[1])) for r in cur.fetchall()]
 
 
 def reap_build(jobs, subscriptions, build_id: str, minutes: int) -> bool:
@@ -214,9 +242,12 @@ def recover_lost_running(pool, *, subscriptions, enqueue, busy_ids=lambda: (), m
                     resumable, why, checkpoint = False, 'a change has no checkpoint', None
                     if kind == 'build':
                         from .build_checkpoint import usable
-                        checkpoint = conn.execute("SELECT evidence_json->'checkpoint' FROM build_jobs WHERE id = %s",
-                                                  (item,)).fetchone()[0]
+                        checkpoint, given = conn.execute("SELECT evidence_json->'checkpoint', evidence_json->'resume_from'->'checkpoint' "
+                                                         "FROM build_jobs WHERE id = %s", (item,)).fetchone()
                         resumable, why = usable(checkpoint)
+                        if not resumable and usable(given)[0]:
+                            # a build that continues another one and was lost before its own first save point: the one it was given still stands
+                            checkpoint, resumable, why = given, True, ''
                     from .subscription_store import provider_exposure
                     with conn.cursor() as cur:
                         exposed = provider_exposure(cur, item)
@@ -284,9 +315,9 @@ def run_once(*, pool, preview_repo, jobs, subscriptions, stop_preview, runtime_h
     except Exception as exc:
         out['errors'].append(f'previews_to_clean: {type(exc).__name__}: {exc}')
     try:
-        for bid in stale_builds(pool, STALE_BUILD_MINUTES):
+        for bid, limit in stale_builds_with_limits(pool, STALE_BUILD_MINUTES):
             try:
-                out['reaped'] += reap_build(jobs, subscriptions, bid, STALE_BUILD_MINUTES)
+                out['reaped'] += reap_build(jobs, subscriptions, bid, limit)
             except Exception as exc:
                 out['errors'].append(f'reap {bid}: {type(exc).__name__}: {exc}')
     except Exception as exc:
@@ -337,7 +368,7 @@ def recover_now(minutes: int) -> dict:
         return [w.get_current_job_id() for w in Worker.all(connection=redis_connection(redis_url))
                 if w.get_current_job_id()]
     return recover_lost_running(_v28_pool, subscriptions=_v28.subscriptions,
-                                enqueue=lambda f, i: enqueue_build(redis_url, f, i, job_id=i),
+                                enqueue=lambda f, i: enqueue_job(_v28_pool, redis_url, f, i),
                                 busy_ids=busy, minutes=minutes)
 
 
@@ -358,7 +389,7 @@ def main():
         return list(q.job_ids) + list(StartedJobRegistry(queue=q).get_job_ids())
 
     def enqueue(func, item):
-        enqueue_build(redis_url, func, item, job_id=item)
+        enqueue_job(_v28_pool, redis_url, func, item)
 
     def busy_ids():
         from rq import Worker

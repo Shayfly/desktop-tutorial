@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "4c399bbee87cd194ad5e8b18a2e09b53c195a8b3f147c90195208d4569a67a85",
+ "reason": "lines replaced in #741 (third review of 7538fca1): business_category reads one sure catalogue category, the cap MAX_IMAGES_PER_BUILD=50 (the owner's words in chat 2026-12-13, 'תקרה ל,50 תמונות') covers gallery slots too, the hand-back stem takes 'הכל' only when it is the whole answer, the 2026-11-26 'no image cap' comments are corrected",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops a build from drawing a business the request does not name, keeps a build under the owner's cap of 50 pictures of any kind, and never overwrites a subject the customer wrote."
+}

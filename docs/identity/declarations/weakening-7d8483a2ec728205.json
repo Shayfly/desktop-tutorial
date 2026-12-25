@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_crew_facts_browser.py",
+ "line_sha256": "60457327983a547e8f2ca4a03c8d1d4627b2082b68123d5d34dc5902638d7245",
+ "count": 1,
+ "reason": "The browser test skips when playwright is not installed, as every browser test of the repository does; the CI browser job installs it and runs this file",
+ "pr": "0",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it adds a real-browser check that every fact stays visible under the developer's CSS, and the skip is only for a machine without Chromium."
+}

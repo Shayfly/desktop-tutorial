@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "74b5c8b75ed0d94a2e9a9df7bb379401f121e95a58e8bc3b935de8c8b76462d4",
+ "reason": "Follow-up R2 of #773: the job limit 45 to 50, the studio browser-controls step 15 to 20 minutes, and the comment with the counts of controls and the sum of the step limits; no step or control is removed. (re-bound after the review of #774: the rule of the negation and the comment of the workflow changed again)",
+ "pr": "game-free-negation-inset",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the check on the customer's own words about a joystick judge a negation by a fixed list of negators within its clause, find plurals and spelling variants, and keep room for the joystick above the device's bottom inset; it adds checks and controls and removes none; the studio browser-controls step gets 20 minutes and the job 50 because its worst measured ratio (14:40 of 15) left no room for one more control"
+}

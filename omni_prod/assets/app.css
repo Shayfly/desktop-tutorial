@@ -312,6 +312,27 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .composer.composerExpanded #attachBtn{grid-column:2;grid-row:3}
 .composer.composerExpanded #chatExpand{grid-column:3;grid-row:3}
 .composer.composerExpanded #chatSend{grid-column:4;grid-row:3}
+/* speaking instead of typing: the microphone is one more control on the row (hidden where the browser cannot listen) */
+.micBtn{flex-shrink:0;align-self:center}
+.composer #micBtn{min-width:44px;min-height:44px;background:var(--sunk);border:1px solid var(--rule);color:var(--ink)}
+.composer #micBtn[aria-pressed="true"]{background:var(--v-yellow);border-color:var(--v-yellow-line);color:var(--v-dark)}
+.composer.composerExpanded:has(#micBtn:not([hidden])){grid-template-columns:minmax(0,1fr) repeat(4,44px)}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #attachBtn{grid-column:2;grid-row:5}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #chatExpand{grid-column:3;grid-row:5}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #micBtn{grid-column:4;grid-row:5}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #chatSend{grid-column:5;grid-row:5}
+.composer.composerExpanded:has(#micBtn:not([hidden])){grid-template-rows:minmax(2rem,1fr) auto auto minmax(0,2rem) 44px}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #voiceStatus{grid-column:1 / -1;grid-row:2;margin:0}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #voiceNote{grid-column:1 / -1;grid-row:3;margin:0}
+.composer.composerExpanded:has(#micBtn:not([hidden])) #composerMsg{grid-row:4}
+.voiceLine{text-align:center;font-size:.8rem;margin:0 0 .25rem}
+.workspace[data-pane="versions"] .chat>.voiceLine{display:none}
+/* four controls beside the text leave a phone one or two words a line: the text takes its own row, the buttons under it */
+@media (max-width:600px){
+.composer:has(#micBtn:not([hidden])):not(.composerExpanded){flex-wrap:wrap}
+.composer:has(#micBtn:not([hidden])):not(.composerExpanded) #chatInput{order:-1;flex:1 1 100%}
+.composer:has(#micBtn:not([hidden])):not(.composerExpanded) #chatSend{margin-inline-start:auto}
+}
 .composerHint{text-align:center;font-size:.78rem;margin:.1rem 0 .5rem}
 .chatCount{text-align:center;font-size:.8rem;margin:0 0 .25rem}
 .chatCount.limit{color:var(--bad,#b3261e);font-weight:600}
@@ -1045,3 +1066,8 @@ main:focus{outline:none}
 .sidebar .profileForm h4{color:#fff}
 .sidebar .profileForm input,.sidebar .profileForm select{width:100%;background:var(--v-rail-input);color:#fff;border:1px solid var(--v-rail-input-line);padding-inline:10px}
 .sidebar .profileForm .msg{color:#fff;margin:0}
+
+/* the owner's hero preview card (omni_prod/game_hero_preview.py) */
+.heroCard{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;margin-top:.6rem;padding:.75rem;border:1px solid var(--rule);border-radius:12px;background:var(--sunk)}
+.heroCard img.heroPreview{position:static;float:none;display:block;width:192px;max-width:100%;height:auto;border-radius:8px;background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/16px 16px}
+.heroCard .actions{display:flex;flex-wrap:wrap;gap:.5rem}

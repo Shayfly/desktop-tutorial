@@ -17,6 +17,22 @@ class ModelGatewayError(RuntimeError):
     pass
 
 
+class ModelStreamDeadline(ModelGatewayError):
+    """A streaming answer ran out of the time bound of its call, not out of the provider's patience.
+
+    bld_00440f6f (2026-12-09) and bld_32051f17 (2026-12-10), the owner's builds: Fable wrote the spec in 480 s, the code
+    call to Opus started 720-731 s into a build whose hard stop is 1020 s (queueing.BUILD_STOP_AT_SECONDS), so each read
+    of the stream was bounded by the 289 s and 300 s left (review of #645, S2), not by the 300 s idle timeout. When the
+    stop time came the socket raised "The read operation timed out", the router read it as a provider failure and sent
+    the code to Fable with 1 s left (2.9 s, 5.80 USD authorized). `build_stop` says the bound was the build's stop time;
+    the router then ends the build as build_timeout and contacts no other model (routed_gateway)."""
+
+    def __init__(self, message: str, *, build_stop: bool):
+        super().__init__(message)
+        self.build_stop = build_stop
+        self.served = True                  # after HTTP 200: output may have been generated and billed
+
+
 class ModelJSONRejected(ModelGatewayError):
     """T3 (founder 2026-10-21): the answer was not exactly one JSON object in a known envelope. The raw answer and the
     diagnosis travel with the error, so nothing the model said is thrown away unexplained."""
@@ -25,6 +41,19 @@ class ModelJSONRejected(ModelGatewayError):
         super().__init__(message)
         self.raw = raw
         self.diagnostic = diagnostic
+
+
+class ModelOutputExhausted(ModelGatewayError):
+    """The model spent its whole output allowance (stop_reason=max_tokens) and returned no text at all: with adaptive
+    thinking that is thinking that used the cap (bld_21b7922e, 2026-12-13: Opus 5.5 and Fable 5.2, 128000 output tokens
+    each, no text; the cause is a hypothesis, not proved against the provider). The answer is not "load" and not a
+    broken format, so the build says so (worker_tasks.failure_code: model_output_exhausted)."""
+
+
+class ModelSchemaEnforcementFailed(ModelGatewayError):
+    """HTTP 200 with stop_reason=schema_enforcement_failed (the 5.6 models): the answer does not match the JSON Schema of the
+    request and may be unfinished. It is billed and it is not an answer: it is discarded whole, never parsed, never continued
+    and never retried on the same model. The router's next route is the one bounded retry."""
 
 
 # Provider answers that mean "temporarily unable, nothing was done": the
@@ -124,26 +153,49 @@ def _socket_of(resp):
 
 
 def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monotonic, idle_seconds: float | None = None,
-                           on_read_budget: Callable[[float], None] | None = None) -> dict:
+                           on_read_budget: Callable[[float], None] | None = None, build_stop: bool = False,
+                           on_progress: Callable[[], None] | None = None) -> dict:
     """The response document a non-streaming request would have returned (model, id, content text blocks, stop_reason,
     usage), assembled from the server-sent events of a streaming Messages request. An `error` event raises (HTTP-like
     status where the API names one), a stream that ends before `message_stop` or passes the wall-clock bound raises:
-    a partial answer is never returned as a whole one."""
+    a partial answer is never returned as a whole one.
+
+    A read that times out says which bound ended it: the provider's silence (idle_seconds with no byte) is a
+    ModelGatewayError that names the idle timeout; the call's own bound (`wall_seconds`; `build_stop`: it is the build's
+    stop time) is a ModelStreamDeadline, never reported as the provider's failure (bld_00440f6f, bld_32051f17)."""
     wall = ANTHROPIC_STREAM_WALL_SECONDS if wall_seconds is None else wall_seconds
+    where = "the build's stop time" if build_stop else 'the stream bound'
     started = clock()
     doc: dict = {'content': [], 'usage': {}}
     blocks: dict = {}
     stopped = False
     while True:
         if clock() - started > wall:
-            raise ModelGatewayError(f'model stream passed its {wall:.0f} s bound')
+            raise ModelStreamDeadline(f'model stream passed its {wall:.0f} s bound ({where}) while the model was still '
+                                      'answering', build_stop=build_stop)
+        budget, bounded_by_wall = None, False
         if on_read_budget is not None:
             # Review of #645 (S2): one read may block for the whole socket timeout; it never outlives the stream bound.
             left = max(wall - (clock() - started), 0.001)
-            on_read_budget(left if idle_seconds is None else min(idle_seconds, left))
-        raw = resp.readline()
+            budget = left if idle_seconds is None else min(idle_seconds, left)
+            bounded_by_wall = idle_seconds is None or left < idle_seconds
+            on_read_budget(budget)
+        try:
+            raw = resp.readline()
+        except TimeoutError as exc:          # socket.timeout and ssl's "The read operation timed out" are TimeoutError
+            waited = clock() - started
+            if bounded_by_wall:
+                raise ModelStreamDeadline(
+                    f'model stream reached {where} ({wall:.0f} s) after {waited:.0f} s while the model was still '
+                    f'answering; the last read had {budget:.1f} s, less than the {idle_seconds} s idle timeout, so this '
+                    'is not a provider timeout', build_stop=build_stop) from exc
+            silence = f'{budget:g} s (the idle timeout)' if budget is not None else 'the socket timeout'
+            raise ModelGatewayError(f'model stream sent nothing for {silence} after {waited:.0f} s of streaming: '
+                                    f'{exc}') from exc
         if not raw:
             break
+        if on_progress is not None:
+            on_progress()                  # a byte arrived (a ping too): the model is still answering
         line = raw.decode('utf-8').rstrip('\r\n')
         if not line.startswith('data:'):
             continue                       # `event:` names repeat the data's own type; blank lines end an event
@@ -181,6 +233,27 @@ def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monot
     return doc
 # Models whose default is adaptive thinking and whose documented "thinking off" is between_tools ("disabled" is a 400).
 ANTHROPIC_NO_UPFRONT_THINKING = frozenset({'claude-sonnet-5-5'})
+# `output_config.effort` (the only documented lever for adaptive thinking that can not be turned off): the levels the
+# Messages API takes, and the models this gateway may send it to. A model outside the set is never sent an effort:
+# Sonnet 5.5 is held on thinking between_tools above, and an effort there would change what that route does.
+ANTHROPIC_EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
+# On Opus 5.6 and Sonnet 5.6 thinking can not be turned off at all: "disabled", "between_tools" and budget_tokens are a 400,
+# so they are never in ANTHROPIC_NO_UPFRONT_THINKING and effort is their only lever.
+ANTHROPIC_EFFORT_MODELS = frozenset({'claude-opus-5-5', 'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6'})
+# An answer that is ALL thinking (stop_reason=max_tokens, no text: ModelOutputExhausted) is retried once at this effort,
+# the one documented lever that makes adaptive thinking spend less. Only for a model that takes an effort.
+EXHAUSTED_RETRY_EFFORT = 'low'
+
+
+def validate_effort(effort, *, api_style: str, model: str) -> None:
+    """Raise unless `effort` is a known level AND the model takes it. No silent default and no silent drop."""
+    if effort not in ANTHROPIC_EFFORT_LEVELS:
+        raise ValueError(f'effort must be one of {list(ANTHROPIC_EFFORT_LEVELS)}, not {effort!r}')
+    if api_style != 'anthropic' or str(model) not in ANTHROPIC_EFFORT_MODELS:
+        raise ValueError(f'effort is not supported for {model!r} (api {api_style}); '
+                         f'supported: {sorted(ANTHROPIC_EFFORT_MODELS)}')
+
+
 ANTHROPIC_JSON_ONLY_RULE = ('\n\nOUTPUT FORMAT (mandatory): your whole reply is ONE JSON object in the requested schema. '
                             'The first character of the reply is { and the last is }. No explanation, summary, '
                             'heading or markdown before or after it; put any notes inside the JSON fields the schema has. '
@@ -298,10 +371,14 @@ class ModelEndpoint:
     extra_body: tuple = ()
     # Review of #645 (S3): call with `stream: true` (Anthropic Messages only; ANTHROPIC_STREAM_WALL_SECONDS).
     stream: bool = False
+    # output_config.effort for this endpoint (stage_routing sets it for the owner's codegen stage); None = not sent.
+    effort: str | None = None
 
     def __post_init__(self):
         if not self.name or not self.base_url or not self.model:
             raise ValueError('name, base_url and model are required')
+        if self.effort is not None:
+            validate_effort(self.effort, api_style=self.api_style, model=self.model)
         if not isinstance(self.stream, bool) or (self.stream and self.api_style != 'anthropic'):
             raise ValueError('stream must be true or false, and true only for the anthropic api style')
         if self.api_style not in API_STYLES:
@@ -336,6 +413,9 @@ class OpenAICompatibleGateway:
         # Review of #645 (S2): seconds before the build's hard stop (BuildControl.time_left), set by the router; a streaming
         # call never outlives it (the queue's job timeout must never be what ends a build).
         self.build_time_left: Callable[[], float] | None = None
+        # The owner 2026-12-12: called on every line the stream delivers (a ping included), so his staged build's
+        # progress window (BuildControl.progress) sees a model that is still answering. Set by the router.
+        self.on_stream_progress: Callable[[], None] | None = None
         # M5 Task 8: provider-reported usage of the most recent call (None until a
         # response body is received). Captured before content validation, because
         # a call that returns an unusable body is still a billed call.
@@ -349,9 +429,10 @@ class OpenAICompatibleGateway:
     def _request_once(self, *, system: str, user: str, temperature: float = 0.1,
                       max_tokens: int = 4096, idempotency_key: str | None = None, images: tuple = (),
                       output_schema: dict | None = None, so_far: str | None = None,
-                      cache_breaks: tuple = ()) -> str:
+                      cache_breaks: tuple = (), effort_override: str | None = None) -> str:
         """ONE provider request. `so_far` = the answer already received: the request then carries it as the assistant's
-        turn plus the continue instruction (output_continuation.CONTINUE_USER) -- a continuation of a cut answer."""
+        turn plus the continue instruction (output_continuation.CONTINUE_USER) -- a continuation of a cut answer.
+        `effort_override`: the retry of an answer that was all thinking (complete(), EXHAUSTED_RETRY_EFFORT)."""
         if not 0 <= temperature <= 2:
             raise ValueError('temperature out of range')
         if max_tokens < 1:
@@ -418,6 +499,11 @@ class OpenAICompatibleGateway:
             # spent the whole 16,384-token cap thinking and returned no text. Holds even when the deployed catalog
             # (OMNI_MODEL_CATALOG_JSON) predates the catalog's extra_body.
             body.setdefault('thinking', {'type': 'between_tools'})
+        if self.endpoint.effort is not None:
+            # merged into output_config, never replacing it: the JSON-schema format (repair) keeps its place beside effort
+            body['output_config'] = {**(body.get('output_config') or {}), 'effort': self.endpoint.effort}
+        if effort_override is not None:
+            body['output_config'] = {**(body.get('output_config') or {}), 'effort': effort_override}
         req = request.Request(url, data=json.dumps(body).encode('utf-8'), headers=headers, method='POST')
         self.last_usage = None
         self.last_finish_reason = None
@@ -428,10 +514,13 @@ class OpenAICompatibleGateway:
                 if body.get('stream') is True:
                     try:
                         sock = _socket_of(resp)
+                        wall = stream_wall_seconds(self.build_time_left)
                         payload = _read_anthropic_stream(
-                            resp, wall_seconds=stream_wall_seconds(self.build_time_left),
-                            idle_seconds=self.endpoint.timeout_seconds,
-                            on_read_budget=None if sock is None else sock.settimeout)
+                            resp, wall_seconds=wall, idle_seconds=self.endpoint.timeout_seconds,
+                            on_read_budget=None if sock is None else sock.settimeout,
+                            # the bound is the build's stop time when that comes before the stream's own bound
+                            build_stop=self.build_time_left is not None and wall < ANTHROPIC_STREAM_WALL_SECONDS,
+                            on_progress=self.on_stream_progress)
                     except Exception as stream_exc:
                         # Review of #645 (S1): HTTP 200 was answered, so whatever fails from here (an error event, a cut
                         # stream, the wall bound, a dropped socket) failed AFTER the provider accepted the request: output
@@ -464,8 +553,15 @@ class OpenAICompatibleGateway:
                 # not an answer; it fails as the non-streaming refusal does. last_usage is already set: it is metered.
                 raise ModelGatewayError(f"model refused (stop_reason=refusal) after {len(content)} characters; "
                                         "the partial answer is not used")
+            if payload.get('stop_reason') == 'schema_enforcement_failed':
+                # Before the text is looked at: cut JSON here would otherwise read as "unfinished" and be sent to be
+                # continued, and the stitched answer used. last_usage is already set: it is metered.
+                raise ModelSchemaEnforcementFailed('the answer did not match the requested JSON schema '
+                                                   f'(stop_reason=schema_enforcement_failed) after {len(content)} characters; '
+                                                   'it is discarded')
             if not content.strip():
-                raise ModelGatewayError(f"empty model response (stop_reason={payload.get('stop_reason')})")
+                message = f"empty model response (stop_reason={payload.get('stop_reason')})"
+                raise (ModelOutputExhausted if payload.get('stop_reason') == 'max_tokens' else ModelGatewayError)(message)
             self.last_finish_reason = payload.get('stop_reason')
             return content
         # bld_78e26994 (2026-10-08): gemini-3.8-flash answered after 71 s with
@@ -513,7 +609,18 @@ class OpenAICompatibleGateway:
         kw = dict(system=system, user=user, temperature=temperature, max_tokens=max_tokens, images=images,
                   output_schema=output_schema, cache_breaks=cache_breaks)
         bound = self._continuation_bound()          # a bad bound raises before any paid request
-        text = self._request_once(idempotency_key=idempotency_key, **kw)
+        exhausted = None
+        try:
+            text = self._request_once(idempotency_key=idempotency_key, **kw)
+        except ModelOutputExhausted as exc:
+            # The whole allowance went to thinking: there is no text to continue from, so the only recovery is the
+            # same request again with less thinking, as continuation #1 (same bound, same budget authorization, same
+            # ledger). Nothing to retry with (bound 0, a model that takes no effort, already at that effort): as before.
+            if bound < 1 or self.endpoint.api_style != 'anthropic' or str(self.endpoint.model) not in ANTHROPIC_EFFORT_MODELS \
+                    or self.endpoint.effort == EXHAUSTED_RETRY_EFFORT:
+                raise
+            exhausted, text = exc, ''
+            self.last_finish_reason = 'max_tokens'
         first_usage, reason = self.last_usage, self.last_finish_reason
         self.last_continuations = 0
         model, why = self.endpoint.model, ''
@@ -529,8 +636,10 @@ class OpenAICompatibleGateway:
             ticket = None
             try:
                 if self.continuation_ledger is not None:
-                    ticket = self.continuation_ledger.begin(n, system=system, user=user, so_far=text,
-                                                            max_tokens=max_tokens, images=images)
+                    ticket = self.continuation_ledger.begin(
+                        n, system=system, user=user, so_far=text, max_tokens=max_tokens, images=images,
+                        # what is actually sent is what the attempt row records (the endpoint's own effort may differ)
+                        **({'effort': EXHAUSTED_RETRY_EFFORT} if not text else {}))
             except _OC.ContinuationRefused as refusal:
                 why = f'continuation {n} refused: {refusal}'
                 break
@@ -545,7 +654,8 @@ class OpenAICompatibleGateway:
             started = time.monotonic()
             try:
                 more = self._request_once(
-                    idempotency_key=(f'{idempotency_key}:cont{n}' if idempotency_key else None), so_far=text, **kw)
+                    idempotency_key=(f'{idempotency_key}:cont{n}' if idempotency_key else None), so_far=text,
+                    **({'effort_override': EXHAUSTED_RETRY_EFFORT} if not text else {}), **kw)
             except Exception as exc:
                 if ticket is not None:
                     self.continuation_ledger.end(ticket, self.last_usage, self.last_finish_reason,
@@ -564,6 +674,10 @@ class OpenAICompatibleGateway:
             _OC.log_truncated_final(model, self.last_continuations, bound, len(text), reason, why)
         self.last_usage = first_usage if self.continuation_ledger is not None else total_usage
         self.last_finish_reason = reason
+        if exhausted is not None and not text:
+            # the low-effort retry did not give text either (or was refused): the failure stays loud and keeps its type,
+            # so the router moves to the next route and the build says model_output_exhausted
+            raise ModelOutputExhausted(f'{exhausted} (retry at effort {EXHAUSTED_RETRY_EFFORT} gave no text: {why})') from exhausted
         return text
 
     def complete_json(self, *, system: str, user: str, max_tokens: int = 4096, images: tuple = (),

@@ -140,6 +140,10 @@ bdi, .hours-seg { white-space: nowrap; }
 .card h3 { font-size: var(--text-20); font-weight: var(--weight-bold); line-height: 1.3; margin-block-end: var(--space-8); }
 .card p { color: var(--color-muted); }
 
+/* a picture of one service or one step (site_art, second pass): a fixed frame so the cards stay level */
+.item-img { margin: 0 0 var(--space-16); border-radius: var(--radius); overflow: hidden; }
+.item-img img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+
 /* ---------- about: copy and facts; a single column when there is nothing beside the copy ---------- */
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-64); align-items: start; }
 .split > div:only-child { grid-column: 1 / -1; }
@@ -164,6 +168,14 @@ bdi, .hours-seg { white-space: nowrap; }
 .item-head h4 { order: 0; font-size: var(--text-16); font-weight: var(--weight-bold); }
 .price { order: 2; font-weight: var(--weight-bold); color: var(--color-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .items p { color: var(--color-muted); font-size: var(--text-14); margin-block-start: var(--space-4); }
+/* a dish with a picture: the picture beside the name and the price (the picture keeps its 4:3 box, so the row never jumps while it loads) */
+.items li:has(.item-img) { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); column-gap: var(--space-16); align-items: start; }
+.items li:has(.item-img) .item-img { grid-row: 1 / span 2; margin: 0; }
+.items li:has(.item-img) .item-head { grid-column: 2; flex-wrap: wrap; row-gap: var(--space-4); min-width: 0; }
+.items li:has(.item-img) .item-head::after { display: none; }
+.items li:has(.item-img) .item-head .price { margin-inline-start: auto; }
+.items li:has(.item-img) .item-head h4 { min-width: 0; overflow-wrap: anywhere; }
+.items li:has(.item-img) p { grid-column: 2; }
 
 /* ---------- gallery ---------- */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: var(--space-16); }
@@ -278,6 +290,8 @@ bdi, .hours-seg { white-space: nowrap; }
    bold weight here was drawn as a synthetic bold (found 2026-11-26 by tests/test_font_pair_range_live.py) */
 [data-display-weight="regular"] .brand b { font-weight: var(--weight-regular); }
 
+/* @layer design */
+/* the direction skins below are the library's own design layer: a crew page (page(design_css=...)) carries its own instead */
 /* warm: food, nature -- a light panel, soft cards */
 [data-direction="warm"] .panel { background: color-mix(in srgb, var(--color-primary) 10%, var(--color-bg)); color: var(--color-text); }
 [data-direction="warm"] .panel-art { color: var(--color-primary); opacity: 0.35; }
@@ -318,6 +332,7 @@ bdi, .hours-seg { white-space: nowrap; }
   padding: var(--space-64) 0; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
 [data-direction="elegant"] .band p { margin-inline: auto; }
 [data-direction="elegant"] .band .actions { justify-content: center; }
+/* @layer base */
 .panel-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: var(--space-24);
   margin-block-end: var(--space-32); }
 .panel-stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: center; }
@@ -355,6 +370,8 @@ bdi, .hours-seg { white-space: nowrap; }
   font-size: var(--text-20); color: var(--color-primary); font-variant-numeric: tabular-nums; }
 .svc-list h3 { font-size: var(--text-24); font-weight: var(--weight-bold); line-height: 1.3; }
 .svc-list p { color: var(--color-muted); }
+.svc-list li:has(.item-img) { grid-template-columns: var(--space-64) minmax(0, 9rem) minmax(0, 1fr) minmax(0, 1.4fr); }
+.svc-list .item-img { margin: 0; align-self: start; }
 /* process as a timeline beside its heading; FAQ stacked; one featured testimonial */
 .aside-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--space-64); align-items: start; }
 .aside-layout .section-head { position: sticky; top: calc(4.5rem + var(--space-32)); margin-block-end: 0; }
@@ -446,6 +463,9 @@ bdi, .hours-seg { white-space: nowrap; }
   .price-group h3 { font-size: var(--text-20); }
   .svc-list li { grid-template-columns: var(--space-48) minmax(0, 1fr); }
   .svc-list p { grid-column: 2; }
+  .svc-list li:has(.item-img) { grid-template-columns: var(--space-48) minmax(0, 1fr); }
+  .svc-list .item-img { grid-column: 2; margin-block-end: var(--space-8); }
+  .svc-list li:has(.item-img) h3 { grid-column: 2; }
   .svc-list h3 { font-size: var(--text-20); }
   .hero .wrap { gap: var(--space-32); }
   .panel { padding-block-start: var(--space-32); }

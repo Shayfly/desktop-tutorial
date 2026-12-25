@@ -1,0 +1,570 @@
+{
+ "pr": "free-conversation-loop",
+ "sha256": [
+  "tests/test_free_conversation_loop.py",
+  "tests/test_free_conversation_writer.py"
+ ],
+ "controls": [
+  {
+   "id": "LP1",
+   "what": "a game's own words about progress on the device (\"נשמרת במכשיר\") are read as a storing cue: its persistence decision goes stale and the unanswerable question comes back for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        strong_for_storing = () if _read_output_type(clean) == 'game' else strong",
+     "new": "        strong_for_storing = strong  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::L_TheLoop::test_l_the_build_contract_asks_no_persistence_question_for_a_game_but_still_asks_a_site"
+   ],
+   "expect_failed": [
+    "test_l_the_build_contract_asks_no_persistence_question_for_a_game_but_still_asks_a_site"
+   ]
+  },
+  {
+   "id": "LP2",
+   "what": "the same cue is dropped for every family, a site that stores no longer asks",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        strong_for_storing = () if _read_output_type(clean) == 'game' else strong",
+     "new": "        strong_for_storing = ()  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::L_TheLoop::test_l_the_build_contract_asks_no_persistence_question_for_a_game_but_still_asks_a_site"
+   ],
+   "expect_failed": [
+    "test_l_the_build_contract_asks_no_persistence_question_for_a_game_but_still_asks_a_site"
+   ]
+  },
+  {
+   "id": "LP3",
+   "what": "the game brief with progress on the device never reaches the summary (flag off)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        strong_for_storing = () if _read_output_type(clean) == 'game' else strong",
+     "new": "        strong_for_storing = strong  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::L_TheLoop::test_l_a_game_with_progress_on_the_device_reaches_the_summary_flag_off"
+   ],
+   "expect_failed": [
+    "test_l_a_game_with_progress_on_the_device_reaches_the_summary_flag_off"
+   ]
+  },
+  {
+   "id": "LP4",
+   "what": "the contract's persistence question asked in words is not recorded as asked, so the never-twice rule cannot see it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if contract_q in _PERSISTENCE_ASKS and contract_q not in asking and not turn.questions:",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::B_TheBound::test_b_the_second_ask_closes_loudly_with_the_way_on"
+   ],
+   "expect_failed": [
+    "test_b_the_second_ask_closes_loudly_with_the_way_on"
+   ]
+  },
+  {
+   "id": "LP5",
+   "what": "every contract question in words is recorded as asked (the picture questions with their own bound close too)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if contract_q in _PERSISTENCE_ASKS and contract_q not in asking and not turn.questions:",
+     "new": "        if contract_q and contract_q not in asking and not turn.questions:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::B_TheBound::test_b_another_contract_question_is_untouched"
+   ],
+   "expect_failed": [
+    "test_b_another_contract_question_is_untouched"
+   ]
+  },
+  {
+   "id": "LP6",
+   "what": "the model asks what the customer's own words already answered (\"אין התחברות\")",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if FC.excluded_topics(said_by_customer) & FC.sensitive_topics(FC.last_question(reply)):",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::S_ASettledQuestion::test_s_a_question_about_what_the_customer_excluded_is_not_asked"
+   ],
+   "expect_failed": [
+    "test_s_a_question_about_what_the_customer_excluded_is_not_asked"
+   ]
+  },
+  {
+   "id": "LP7",
+   "what": "a question about a topic the customer did not exclude is dropped too",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "                        if not any(_NEGATOR.match(w) for w in _WORD.findall(clause[:m.start()])[-4:]):\n                            continue",
+     "new": "                        if False:  # NEGATIVE CONTROL\n                            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::S_ASettledQuestion::test_s_a_question_about_something_the_customer_did_not_settle_stays"
+   ],
+   "expect_failed": [
+    "test_s_a_question_about_something_the_customer_did_not_settle_stays"
+   ]
+  },
+  {
+   "id": "LP8",
+   "what": "the model promises a summary or a build the layer is not doing this turn",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if mode != 'lead_in' and not summary_due and promise:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::P_NoPromise::test_p_a_promise_of_a_summary_or_a_build_is_refused_unless_the_layer_shows_it"
+   ],
+   "expect_failed": [
+    "test_p_a_promise_of_a_summary_or_a_build_is_refused_unless_the_layer_shows_it"
+   ]
+  },
+  {
+   "id": "LP9",
+   "what": "a brief that opens with \"משחק:\" and names a table is classified as an app, inside the flag (the owner's real brief)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "if family == 'game' and _opens_with_a_game(t):",
+     "new": "if False and _opens_with_a_game(t):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_inside_the_flag_the_brief_is_a_game_after_a_greeting_a_label_or_quotes_too"
+   ],
+   "expect_failed": [
+    "test_r_inside_the_flag_the_brief_is_a_game_after_a_greeting_a_label_or_quotes_too"
+   ]
+  },
+  {
+   "id": "LP10",
+   "what": "the closed heading of the negated list knows only \"מה אין באתר\"",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "ב(?:אתר|משחק|אפליקציה|מערכת|חנות|דף)(?:\\s*,?\\s*ו?בכוונה)?')",
+     "new": "באתר(?:\\s*,?\\s*ו?בכוונה)?')"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_a_list_under_any_product_noun_is_the_customers_negation"
+   ],
+   "expect_failed": [
+    "test_r_a_list_under_any_product_noun_is_the_customers_negation"
+   ]
+  },
+  {
+   "id": "LP11",
+   "what": "\"אין רכישות בתוך המשחק\" is not a payments template",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "רכישות(?:\\s+בתוך\\s+ה(?:משחק|אפליקציה))?|",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_a_list_under_any_product_noun_is_the_customers_negation"
+   ],
+   "expect_failed": [
+    "test_r_a_list_under_any_product_noun_is_the_customers_negation"
+   ]
+  },
+  {
+   "id": "LP12",
+   "what": "a game that asks for a saved season or a shared table is not told it is not built",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    out = []\n    if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):\n",
+     "new": "    out = []\n    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::B1_AGameThatAsksForAServerIsToldItIsNotBuilt::test_b1_a_shared_table_or_an_account_is_said_not_built_never_silent"
+   ],
+   "expect_failed": [
+    "test_b1_a_shared_table_or_an_account_is_said_not_built_never_silent"
+   ]
+  },
+  {
+   "id": "LP13",
+   "what": "a game that asks for no saving is told it is not built",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    out = []\n    if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):\n",
+     "new": "    out = []\n    if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::B1_AGameThatAsksForAServerIsToldItIsNotBuilt::test_b1_a_game_that_asks_for_no_saving_gets_no_such_line"
+   ],
+   "expect_failed": [
+    "test_b1_a_game_that_asks_for_no_saving_gets_no_such_line"
+   ]
+  },
+  {
+   "id": "LP14",
+   "what": "uncertainty (\"אני לא בטוח אם צריך התחברות\") is read as an exclusion",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "            if _UNSURE_SENTENCE.search(sentence):\n                continue",
+     "new": "            if False:\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::S2_UncertaintyIsNoExclusion::test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it"
+   ],
+   "expect_failed": [
+    "test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it"
+   ]
+  },
+  {
+   "id": "LP15",
+   "what": "\"customers need no sign-in, but I, the manager, do\" is read as a general exclusion",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "if any(rx.search(later) or _TOPIC_STEM[topic].search(later) for later in clauses[n + 1:]):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::S2_UncertaintyIsNoExclusion::test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it"
+   ],
+   "expect_failed": [
+    "test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it"
+   ]
+  },
+  {
+   "id": "LP16",
+   "what": "\"כשנסיים אציג לכם סיכום\" (a promise for later) is refused as a promise of this turn",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if promise and re.search(r'(?:^|[\\s,])(?:כש|כאשר",
+     "new": "    if False and re.search(r'(?:^|[\\s,])(?:כש|כאשר"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::P2_HarmlessWordsAreNotAPromise::test_p2_words_that_only_look_like_one_pass"
+   ],
+   "expect_failed": [
+    "test_p2_words_that_only_look_like_one_pass"
+   ]
+  },
+  {
+   "id": "LP17",
+   "what": "a brief that excluded sign-in in turn one is asked about it by the model in a later turn",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if FC.excluded_topics(said_by_customer) & FC.sensitive_topics(FC.last_question(reply)):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::S2_UncertaintyIsNoExclusion::test_s3_a_brief_that_excluded_a_thing_in_turn_one_and_a_question_about_it_in_a_later_turn"
+   ],
+   "expect_failed": [
+    "test_s3_a_brief_that_excluded_a_thing_in_turn_one_and_a_question_about_it_in_a_later_turn"
+   ]
+  },
+  {
+   "id": "LP18",
+   "what": "the opening-word rule applies with the flag off and to every account",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return _FC.scoped() and bool(_OPENS_WITH_A_GAME.match(t))",
+     "new": "    return True and bool(_OPENS_WITH_A_GAME.match(t))"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_with_the_flag_off_and_for_any_other_account_the_classification_is_main_s"
+   ],
+   "expect_failed": [
+    "test_r_with_the_flag_off_and_for_any_other_account_the_classification_is_main_s"
+   ]
+  },
+  {
+   "id": "LP19",
+   "what": "the opening-word rule reads only a brief that starts with the word (no greeting, label or quote)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "bool(_OPENS_WITH_A_GAME.match(t))",
+     "new": "t.startswith('משחק')"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_inside_the_flag_the_brief_is_a_game_after_a_greeting_a_label_or_quotes_too"
+   ],
+   "expect_failed": [
+    "test_r_inside_the_flag_the_brief_is_a_game_after_a_greeting_a_label_or_quotes_too"
+   ]
+  },
+  {
+   "id": "LP20",
+   "what": "a typed answer to the game question is not read as the answer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if (gq in awaiting or defaulted) and FC.reads_as_a_game_answer(gq, message):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_a_typed_answer_to_the_game_question_is_that_answer"
+   ],
+   "expect_failed": [
+    "test_r_a_typed_answer_to_the_game_question_is_that_answer"
+   ]
+  },
+  {
+   "id": "LP21",
+   "what": "a game question left unanswered is skipped, not closed with a declared default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        elif q.id in FC.GAME_QUESTIONS and d.is_game(brief):",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_a_game_question_left_unanswered_is_closed_with_a_declared_default_and_said"
+   ],
+   "expect_failed": [
+    "test_r_a_game_question_left_unanswered_is_closed_with_a_declared_default_and_said"
+   ]
+  },
+  {
+   "id": "LP22",
+   "what": "a game never reaches the bound that closes a question asked once",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        elif FC.scoped() and message and d.is_game(new_brief) and self._lead_bound(",
+     "new": "        elif False and self._lead_bound("
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_a_game_question_left_unanswered_is_closed_with_a_declared_default_and_said"
+   ],
+   "expect_failed": [
+    "test_r_a_game_question_left_unanswered_is_closed_with_a_declared_default_and_said"
+   ]
+  },
+  {
+   "id": "LP23",
+   "what": "\"after this question I start building\" is let through as a later promise",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "(?:כש|כאשר|ברגע\\s+ש|אחרי\\s+ש|לאחר\\s+ש)",
+     "new": "(?:כש|כאשר|ברגע\\s+ש|אחרי|לאחר)"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::P3_AnnouncedBuilding::test_p3_i_start_building_after_this_question_is_a_promise_of_this_turn"
+   ],
+   "expect_failed": [
+    "test_p3_i_start_building_after_this_question_is_a_promise_of_this_turn"
+   ]
+  },
+  {
+   "id": "LP24",
+   "what": "a game that asks for a shared table or a profile without a word of saving gets no note",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):",
+     "new": "if strong_cues(_beyond_best_score(text)) or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::B1_AGameThatAsksForAServerIsToldItIsNotBuilt::test_b1_the_note_also_covers_what_is_asked_without_a_word_of_saving_and_never_what_was_excluded"
+   ],
+   "expect_failed": [
+    "test_b1_the_note_also_covers_what_is_asked_without_a_word_of_saving_and_never_what_was_excluded"
+   ]
+  },
+  {
+   "id": "LP25",
+   "what": "what the customer excluded (\"אין שחקנים מרובים באינטרנט\") is read as a request",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "_GAME_ONLINE.search(kept)",
+     "new": "_GAME_ONLINE.search(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::B1_AGameThatAsksForAServerIsToldItIsNotBuilt::test_b1_the_note_also_covers_what_is_asked_without_a_word_of_saving_and_never_what_was_excluded"
+   ],
+   "expect_failed": [
+    "test_b1_the_note_also_covers_what_is_asked_without_a_word_of_saving_and_never_what_was_excluded"
+   ]
+  },
+  {
+   "id": "LP26",
+   "what": "the family the rules decided in the turn is not kept on the brief (the approval and build path reads a site)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if classify_family(brief.prompt) == 'game':\n                brief.hints[FAMILY_HINT] = 'game'",
+     "new": "            if classify_family(brief.prompt) == 'game':\n                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_the_family_decided_in_the_turn_is_kept_for_every_reader_outside_it"
+   ],
+   "expect_failed": [
+    "test_r_the_family_decided_in_the_turn_is_kept_for_every_reader_outside_it"
+   ]
+  },
+  {
+   "id": "LP27",
+   "what": "an approve with no summary is answered with the same text for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and d.is_game(row.brief) and d.pending(row.brief)):",
+     "new": "and False):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_b2_an_approve_before_any_summary_reaches_the_summary_in_four_turns_without_repeating_a_text"
+   ],
+   "expect_failed": [
+    "test_b2_an_approve_before_any_summary_reaches_the_summary_in_four_turns_without_repeating_a_text"
+   ]
+  },
+  {
+   "id": "LP28",
+   "what": "a correction after a declared default is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if (gq in awaiting or defaulted) and FC.reads_as_a_game_answer(gq, message):",
+     "new": "if gq in awaiting and FC.reads_as_a_game_answer(gq, message):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone"
+   ],
+   "expect_failed": [
+    "test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone"
+   ]
+  },
+  {
+   "id": "LP29",
+   "what": "the declared default is still said after the customer answered",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (brief.fields.get(_key) or {}).get('source') in ('answer', 'message'):\n            continue            # the customer answered or corrected it since",
+     "new": "        if False:\n            continue            # the customer answered or corrected it since"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone"
+   ],
+   "expect_failed": [
+    "test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone"
+   ]
+  },
+  {
+   "id": "LP30",
+   "what": "a multiplayer request is passed over in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if _GAME_MULTI.search(kept):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_s1_a_multiplayer_request_is_said_not_built_and_an_exclusion_is_not_a_request"
+   ],
+   "expect_failed": [
+    "test_s1_a_multiplayer_request_is_said_not_built_and_an_exclusion_is_not_a_request"
+   ]
+  },
+  {
+   "id": "LP31",
+   "what": "a question is read as the answer to a game question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "if rx is None or '?' in text or '\\u061f' in text or len(text.split()) < 3:",
+     "new": "if rx is None or '\\u061f' in text or len(text.split()) < 3:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_s2_the_two_guards_of_a_typed_game_answer"
+   ],
+   "expect_failed": [
+    "test_s2_the_two_guards_of_a_typed_game_answer"
+   ]
+  },
+  {
+   "id": "LP32",
+   "what": "two words are read as the answer to a game question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "or len(text.split()) < 3:",
+     "new": "or len(text.split()) < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_s2_the_two_guards_of_a_typed_game_answer"
+   ],
+   "expect_failed": [
+    "test_s2_the_two_guards_of_a_typed_game_answer"
+   ]
+  },
+  {
+   "id": "LP33",
+   "what": "a game brief is told about the site",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "chosen_block = chosen_block.replace('האתר', 'המשחק')",
+     "new": "chosen_block = chosen_block.replace('האתר', 'האתר')"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_n1_a_game_brief_is_told_about_the_game_not_the_site_and_the_default_quotes_nothing"
+   ],
+   "expect_failed": [
+    "test_n1_a_game_brief_is_told_about_the_game_not_the_site_and_the_default_quotes_nothing"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_turn_on_upgrades.py",
+ "deleted_sha256": "402db3e86629bee38ce33dc3ca85e06db867294627bdc2e19d69985f8524fa32",
+ "reason": "the UPGRADES dict's last line and the stage-routing assertion rewritten to add OMNI_SITE_CREW; replacement lines are in the same commit",
+ "pr": "site-crew-assembled",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the test now proves the worker writes the crew flag for the owner's account only (controls CREW-1..3)."
+}

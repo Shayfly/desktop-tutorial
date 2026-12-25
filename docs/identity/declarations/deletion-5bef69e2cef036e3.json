@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_prompt.py",
+ "deleted_sha256": "a4c25a4e32f6bf273f12cce16008495ebc02647c47ad495b2b3ab21ab39a9834",
+ "reason": "gateway_translator takes max_tokens and passes a stop or a deadline up before recording a translation failure.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
+}

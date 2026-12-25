@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_google_image_smoke.py",
+ "deleted_sha256": "4cbac83f225d6917aaebe492b3898b1bb17fb793239957b741ee4b186fc356b9",
+ "reason": "the workflow may hold exactly one upload-artifact step, for the sample sheet only (always() and calls == sample_sheet, the sheet folder only, no env): the blanket no-upload assertion is replaced by those exact checks",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
+}

@@ -124,9 +124,12 @@ def release(token) -> None:
 def enabled(account_id=None) -> bool:
     """The flag: '1' on for everyone, '0' or unset off, 'accounts' on only for the accounts in
     OMNI_INTAKE_AGENT_ACCOUNTS (comma separated). Any other value is an error, never a silent default."""
+    from . import free_conversation as FC
     value = os.environ.get(FLAG, '0').strip()
     if value not in ('0', '1', 'accounts'):
         raise ValueError(f'{FLAG} must be 0, 1 or accounts, not {value!r}')
+    if FC.scoped():          # the free-conversation agent is the conversation agent, for the owner's account, with the flag on
+        return True
     if value != 'accounts':
         return value == '1'
     allowed = {a.strip() for a in os.environ.get(ACCOUNTS, '').split(',') if a.strip()}
@@ -525,6 +528,9 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     t = (text or '').strip().lower()
     if not words or not t:
         return None
+    from . import free_conversation as FC
+    if bare and FC.scoped() and question.id in FC.OFFERS and FC.offer_answer(question.id, explicit_yesno(t)):
+        return FC.offer_answer(question.id, explicit_yesno(t))     # the free-conversation agent asked it as an offer: yes / no answers it
     if question.id == 'access_scope':
         return access_scope_choice(t)
     if mixed_signal(question.id, t):
@@ -1170,6 +1176,11 @@ def stated_names(customer_text: str) -> list[str]:
     labels = list(dict.fromkeys(' '.join(m.group(1).split()) for m in _NAME.finditer(text)))
     if labels:
         return labels
+    from . import lead
+    if lead.scoped():                       # V2 WIP-5: the plain label of a brief's first section ("שם: אופק — סטודיו ...")
+        plain = lead.plain_name(text)
+        if plain:
+            return [plain]
     found = sorted((m.start(1), ' '.join(m.group(1).split())) for rx in (_after_the_kind(), _NAMING)
                    for m in rx.finditer(text)
                    if rx is _NAMING or not _PAGE_PART.search(text[m.start():m.start(1)]))   # S4: a page part's text

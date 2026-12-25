@@ -1,0 +1,968 @@
+{
+ "pr": "free-conversation-agent",
+ "sha256": [
+  "tests/test_free_conversation.py",
+  "tests/intake_lead_cases.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the owner check is removed from the turn's scope: every account gets the free conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return _SCOPE.set(os.environ.get(FLAG, 'off').strip() == 'owner' and bool(owner_account(account_id)))",
+     "new": "    return _SCOPE.set(os.environ.get(FLAG, 'off').strip() == 'owner')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_b_other_accounts_get_no_marked_lines",
+    "test_f_off_unset_and_another_account_get_the_existing_intake_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the flag check is removed from the turn's scope: the owner's account gets the free conversation with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return _SCOPE.set(os.environ.get(FLAG, 'off').strip() == 'owner' and bool(owner_account(account_id)))",
+     "new": "    return _SCOPE.set(bool(owner_account(account_id)))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_the_existing_intake_dumps_the_list_on_the_same_lines",
+    "test_a_the_missing_facts_come_one_at_a_time_never_as_a_numbered_list",
+    "test_f_off_unset_and_another_account_get_the_existing_intake_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unknown value of the flag no longer raises",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if raw.strip() not in VALUES:\n        raise ValueError(f'{FLAG} must be one of {VALUES} (or unset), not {raw!r}')",
+     "new": "    if False:  # NEGATIVE CONTROL\n        raise ValueError(f'{FLAG} must be one of {VALUES} (or unset), not {raw!r}')"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_f_the_flag_is_checked_on_every_turn_and_an_unknown_value_raises",
+    "test_k_gate_two_reads_the_same_scope_as_the_turn"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the turn no longer reads the flag first: a bad value is not refused before anything is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            FC.mode()      # the free-conversation flag is read on every turn too: an unknown value raises here, before anything is stored\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_f_the_flag_is_checked_on_every_turn_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the numbered list of questions is built again: the questionnaire dump",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        card_limited = card_limited or FC.scoped()      # the free-conversation agent asks ONE question, never the numbered list\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_one_greeting_and_one_open_question_then_one_question_a_turn",
+    "test_a_the_missing_facts_come_one_at_a_time_never_as_a_numbered_list"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "more than one question is recorded as asked in one reply",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            keep = sorted(dict.fromkeys(asking), key=lambda x: order.get(x, 99))[:FC.MAX_QUESTIONS]",
+     "new": "            keep = list(dict.fromkeys(asking))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_two_questions_in_one_reply_are_recorded_as_one_the_first_in_the_catalogs_order"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the opening has no greeting",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            fixed_reply = (FC.greeting(lang) + ' ' + reply).strip()      # the opening: one greeting and one open question",
+     "new": "            fixed_reply = reply  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_one_greeting_and_one_open_question_then_one_question_a_turn",
+    "test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a question that was already asked is asked again: no closing",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (\n            x in before and not (explain and before.count(x) < 2) and not reopened(x)))]",
+     "new": "        repeats = []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl1_any_earlier_ask_is_a_repeat_not_only_the_previous_reply",
+    "test_r_a_clarification_is_explained_once_and_a_second_time_closes",
+    "test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read",
+    "test_r_a_question_that_would_come_back_closes_the_conversation_loudly",
+    "test_r_a_question_the_brief_closed_is_never_asked_again",
+    "test_r_the_closing_leads_to_the_specification",
+    "test_sfc_an_unrelated_answer_does_not_exempt_a_repeat"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a blocker said before, with nothing changed, is said again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        again = bool(turn.blocked and all(said_blocked.count(b) >= 2 for b in turn.blocked) and turn.brief_row is not None\n                     and turn.brief_row.revision == revision_before)",
+     "new": "        again = False  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_c_no_login_question_and_nothing_is_put_twice"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a closing no longer records the question as the one last asked: the customer's next typed words are not read against it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            turn.questions, turn.asked_in_words = [], ([repeats[0]] if repeats else [])",
+     "new": "            turn.questions, turn.asked_in_words = [], []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read",
+    "test_r_a_question_that_would_come_back_closes_the_conversation_loudly"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a sentence that says sound or 3D cannot be built is kept without a finding of the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            reply, dropped = FC.drop_unfounded_claims(reply, found=FC.topics_found(list(turn.blocked or ()) + [turn.unsupported or '']))",
+     "new": "            reply, dropped = reply, []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_the_model_saying_3d_cannot_be_built_never_reaches_the_customer"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the summary no longer marks what a game brief states as taken from the request",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return [f'{lead}: {names[k]}. {asis}: «{quote}»' for k, quote in game_statements(brief).items()]",
+     "new": "    return []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_b_a_game_brief_gets_one_question_at_most_the_summary_and_the_price"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the free conversation no longer reads the request the way V2 does: explicit sentences are asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    _SCOPE.set(True)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_b_the_studio_brief_reaches_the_summary_and_the_price_with_no_question",
+    "test_c_no_login_question_and_nothing_is_put_twice",
+    "test_r_an_access_question_is_not_asked_again_after_its_declared_default"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a question asked once is closed only on the second ask again: the hard bound is two",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "SHOW_LIMIT = 1 ",
+     "new": "SHOW_LIMIT = 2 "
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_r_a_question_the_brief_holds_open_is_closed_once_it_was_asked",
+    "test_r_an_access_question_is_not_asked_again_after_its_declared_default",
+    "test_sf2_a_request_to_explain_does_not_close_a_question_in_the_bound",
+    "test_sf2_one_reply_closes_one_question_never_two"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "one call more than the conversation's count of calls is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if n >= max_calls:",
+     "new": "    if n > max_calls:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_m_the_cap_of_the_conversation_is_checked_before_the_call_and_fails_closed"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the cost bound of the writer's call is not applied",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if cost > limit:\n        _LOG.error('FC_COST_BOUND",
+     "new": "    if False:  # NEGATIVE CONTROL\n        _LOG.error('FC_COST_BOUND"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_m_the_cost_bound_fails_closed"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a count of calls that cannot be read lets the call through (fails open)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        raise CallBoundExceeded(f'the count of calls cannot be read: {type(exc).__name__}') from exc",
+     "new": "        return  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_m_a_cost_that_cannot_be_read_counts_the_worst_case_and_a_stored_count_that_cannot_be_read_means_no_call"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a writer's words that ask two things are not cut to one question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if question_count(text) > MAX_QUESTIONS:\n        text, cut = keep_one_question(text), True",
+     "new": "    if False:  # NEGATIVE CONTROL\n        text, cut = keep_one_question(text), True"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_two_questions_are_cut_to_one"
+   ],
+   "expect_failed": [
+    "test_n_two_questions_are_cut_to_one"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a reply may carry any number of questions",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if len(spans) <= MAX_QUESTIONS:\n        return text",
+     "new": "    if True:  # NEGATIVE CONTROL\n        return text"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_two_questions_in_one_reply_are_recorded_as_one_the_first_in_the_catalogs_order",
+    "test_bl2_a_model_reply_with_two_questions_is_one_question_on_the_real_route",
+    "test_bl2b_a_same_line_lead_in_and_question",
+    "test_r_one_question_per_reply_is_cut_to_the_last"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a plain yes to the logo offer answers nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if bare and FC.scoped() and question.id in FC.OFFERS and FC.offer_answer(question.id, explicit_yesno(t)):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_a_plain_yes_or_no_answers_the_offer_only_inside_the_flagged_turn"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the conversation agent is not on inside the free conversation's turn",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if FC.scoped():          # the free-conversation agent is the conversation agent, for the owner's account, with the flag on\n        return True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_one_greeting_and_one_open_question_then_one_question_a_turn",
+    "test_m_a_failed_call_is_logged_and_never_breaks_the_turn",
+    "test_m_one_call_a_turn_is_made_and_recorded",
+    "test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are",
+    "test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read",
+    "test_r_a_question_that_would_come_back_closes_the_conversation_loudly",
+    "test_r_a_request_to_explain_is_explained_not_closed",
+    "test_r_the_closing_leads_to_the_specification",
+    "test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the logo offer claims something the catalog does not have",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "'stands_on': ('omni_prod/discovery.py', \"_o('text', 'שם העסק בכתב יפה, במקום לוגו'\")}",
+     "new": "'stands_on': ('omni_prod/discovery.py', \"_o('hologram', 'לוגו תלת מימדי'\")}"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_the_logo_offer_stands_on_the_option_the_catalog_has"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "every reply may end without a next step",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return asks or has_button or bool(re.search(r'(?<![\\w\\u0590-\\u05ff])(?:כתבו|לחצו|ענו|שלחו|פתחו|שאלו|write|press|click|answer|open|tell\\s+me|ask)(?![\\w\\u0590-\\u05ff])', last, re.I))",
+     "new": "    return True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_a_reply_without_a_question_or_a_button_gets_one_clear_step",
+    "test_the_next_step_is_the_last_sentence"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the logo offer is never said: the plain question stands",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        offer = FC.offer_for(q.id, lang) if FC.scoped() else None",
+     "new": "        offer = None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_the_logo_offer_is_what_the_customer_reads_when_the_logo_question_is_asked"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "gate two (approve_spec) does not enter the free conversation's scope",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        fc_scope = FC.enter(kw.get('account_id'))       # the free-conversation agent's scope: gate 1 and gate 2 read the same way",
+     "new": "        fc_scope = FC.enter(None)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_gate_two_reads_the_same_scope_as_the_turn"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a question closed with the declared default is asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    if _fc.scoped() and (brief.fields.get(q.field) or {}).get('confidence') == 'declared_default':",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_r_a_declared_default_settles_the_question_only_inside_the_flags_turn"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a request to explain closes the conversation instead of explaining",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            x in before and not (explain and before.count(x) < 2) and not reopened(x)))]",
+     "new": "            x in before and not (False and before.count(x) < 2) and not reopened(x)))]"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_r_a_clarification_is_explained_once_and_a_second_time_closes",
+    "test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked",
+    "test_sfe_the_reask_after_an_explain_request_happens_once"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a question the brief already closed is asked again without a closing",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (",
+     "new": "        repeats = [x for x in asking if turn.intent != 'missing' and (False or ("
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_r_a_question_the_brief_closed_is_never_asked_again"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a bad OMNI_INTAKE_AGENT value no longer raises inside the flag's scope",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if value not in ('0', '1', 'accounts'):\n        raise ValueError(f'{FLAG} must be 0, 1 or accounts, not {value!r}')\n    if FC.scoped():",
+     "new": "    if FC.scoped():\n        return True\n    if value not in ('0', '1', 'accounts'):\n        raise ValueError(f'{FLAG} must be 0, 1 or accounts, not {value!r}')\n    if FC.scoped():"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_a_bad_agent_value_raises_inside_the_flags_scope_too"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a summary's own words are cut as if they were a model's claim",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not summary:      # a summary says what",
+     "new": "        if True:      # a summary says what"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_a_sentence_that_says_sound_cannot_be_built_is_dropped_unless_the_gate_found_it"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the topics the gate found are not read: its own finding is dropped as a claim",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return tuple(sorted({t for item in (items or ()) for t in _topics(str(item))}))",
+     "new": "    return ()  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_a_sentence_that_says_sound_cannot_be_built_is_dropped_unless_the_gate_found_it"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a call that failed or was refused is not counted against the bound",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        return Composed(call=worst)\n",
+     "new": "        return Composed()  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_m_a_cost_that_cannot_be_read_counts_the_worst_case_and_a_stored_count_that_cannot_be_read_means_no_call",
+    "test_m_a_failed_call_is_logged_and_never_breaks_the_turn"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "the numbered list of page facts is built again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                rest = [] if FC.scoped() else rest",
+     "new": "                rest = rest  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_the_missing_facts_come_one_at_a_time_never_as_a_numbered_list"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "BL-2: a question in the model's own words is not recorded, so the bound cannot see it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                turn.asked_in_words = [mid]",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl2_a_model_reply_with_two_questions_is_one_question_on_the_real_route",
+    "test_bl2_a_question_in_the_models_own_words_is_recorded_and_never_asked_twice",
+    "test_bl4_a_model_question_is_still_recorded_and_a_repeat_closes"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "BL-1: only the previous reply's ask counts as a repeat",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            x in before and not (explain and before.count(x) < 2) and not reopened(x)))]",
+     "new": "            x in before[-1:] and not (explain and before.count(x) < 2) and not reopened(x)))]"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl1_any_earlier_ask_is_a_repeat_not_only_the_previous_reply",
+    "test_sfc_an_unrelated_answer_does_not_exempt_a_repeat"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "BL-1: a question re-opened by the customer's own changed words is closed as a repeat",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            return stated_before is not None and any(stated_now.get(f) != stated_before.get(f) for f in FC.related_fields(x))",
+     "new": "            return False  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl1_any_earlier_ask_is_a_repeat_not_only_the_previous_reply"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "SF-2: a request to explain counts toward the one-time limit and closes the question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                if FC.asks_to_explain(message):\n                    continue",
+     "new": "                if False:  # NEGATIVE CONTROL\n                    continue"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sf2_a_request_to_explain_does_not_close_a_question_in_the_bound",
+    "test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "SF-B: the summary does not say what is built for a closed question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if built:\n                out.append(built)",
+     "new": "            if False:  # NEGATIVE CONTROL\n                out.append(built)"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfb_the_summary_says_what_is_built_for_a_closed_question"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a limit word in one clause and a topic in another read as a claim",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    clauses = [c for c in _CLAUSE.split(sentence) if c.strip()]",
+     "new": "    clauses = [sentence]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_the_claims_second_round"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "N6: the next step is searched in the whole reply, not its last sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    last = (_split(text)[-1] or [''])[-1] if (text or '').strip() else ''",
+     "new": "    last = text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_the_next_step_is_the_last_sentence"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "BL-3: the summary says a default for a question the customer answered since",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):\n                continue",
+     "new": "            if False:  # NEGATIVE CONTROL\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl3_the_summary_never_says_a_default_for_a_question_answered_since",
+    "test_sfe_answered_since_covers_the_customers_words_too"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "BL-2b: a sentence unit runs across a full stop up to the question mark (same-line lead-in merged with the question)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "(?:[^.!?\\u061f\\n;(]|\\([^)\\n]*\\))*[.!?\\u061f]+(?:[ \\t]*",
+     "new": "(?:[^?\\u061f\\n;(]|\\([^)\\n]*\\))*[.!?\\u061f]+(?:[ \\t]*"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl2b_a_same_line_lead_in_and_question",
+    "test_bl4_a_model_question_is_still_recorded_and_a_repeat_closes"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "SF-2: one reply closes every open question at once",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                break                 # ONE question is closed by one reply, never two at once (the next waits for its own turn)",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sf2_one_reply_closes_one_question_never_two"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "SF-2: an explain request is not explained: the layer moves on to the next fact",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if q is not None and before.count(q.id) < 2:\n                from ..intake import conversation_agent as agent",
+     "new": "            if False:  # NEGATIVE CONTROL\n                from ..intake import conversation_agent as agent"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked",
+    "test_sfe_the_reask_after_an_explain_request_happens_once"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "SF-C: any change of anything the customer stated exempts every repeat",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return (_SENSITIVE_GROUP | {question_id}) if question_id in _SENSITIVE_GROUP else frozenset({question_id})",
+     "new": "    return frozenset({'personal_data', 'content_only', 'access_scope', 'login', 'storage_intent', 'audience', 'style', question_id})"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfc_an_unrelated_answer_does_not_exempt_a_repeat"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "SF-D: the what-is-missing list is closed as a repeat",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (",
+     "new": "        repeats = [x for x in asking if (x in closed_before or ("
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfd_the_what_is_missing_list_repeats_nothing"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a limit word standing alone in a short clause does not read the topic of the clause before it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        near = [c] + (clauses[max(0, i - 2):i] if len(c.split()) <= 3 else [])",
+     "new": "        near = [c]"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_the_claims_third_round"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "the future-tense form of a claim (\"מוזיקה לא תהיה\") is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if _FUTURE_NO.search(sentence) and (_topics(sentence) - found):\n        return True",
+     "new": "    if False:  # NEGATIVE CONTROL\n        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_the_claims_third_round"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "BL-4: a summary or a platform text is recorded as a model question (the platform's own fixed texts, a summary)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and getattr(turn, 'fc_model_words', False) and not ready:",
+     "new": "and True:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl4_a_summary_never_records_its_line_as_a_model_question_and_keeps_its_buttons",
+    "test_bl4_the_platforms_own_fixed_texts_are_not_model_questions"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "BL-4: a turn that offers the approval can be closed and loses its buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (repeats or again) and not ready:",
+     "new": "        if (repeats or again):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl4_a_blocker_that_offers_the_buttons_is_never_closed"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "SF-2: the layer moves on and the question just asked is not explained",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if q is not None and q.id not in asking and before.count(q.id) < 2 and q.why(lang):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sf2_when_the_layer_moves_on_the_question_just_asked_is_explained_first"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "SF-E: a third explain request is explained again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if q is not None and q.id not in asking and before.count(q.id) < 2 and q.why(lang):",
+     "new": "            if q is not None and q.id not in asking and q.why(lang):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfe_a_third_explain_request_is_not_explained_again"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "SF-E: the answered-since test reads only the answer button, not the customer's words",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):",
+     "new": "            if (brief.fields.get(qid) or {}).get('source') in ('answer',):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfe_answered_since_covers_the_customers_words_too"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "SF-E: a question mark inside a parenthesis makes a sentence a question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    core = re.sub(r'\\s*\\([^)\\n]*\\)\\.?\\s*$', '', unit).rstrip()\n    return bool(core) and core[-1] in '?\\u061f'",
+     "new": "    return bool(re.search(r'[?\\u061f]', unit))"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfe_a_question_mark_inside_a_parenthesis_does_not_make_a_unit_a_question"
+   ]
+  }
+ ]
+}

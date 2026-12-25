@@ -13,7 +13,7 @@ apply), is shown each generated image with the customer's subject and answers wh
 Blocking, and fail-closed: a mismatch blocks; so does a check that could not run (no vision route, an error, an
 answer that is not the expected JSON) -- "a required check that cannot run cannot pass", said with the reason. One
 call per image, for every image the plan generated: the loop's bound is the plan's own list of images, never a fixed
-number (the owner, 2026-11-26: no image cap; until then more than 8 images failed the build). What this does NOT
+number (the owner, 2026-12-13: a cap of 50 pictures a build, capability_planner.MAX_IMAGES_PER_BUILD; before 2026-11-26 more than 8 failed the build). What this does NOT
 prove: that the model judges correctly. That is the lens's calibration (spec section 8), not a test.
 """
 from __future__ import annotations
@@ -28,12 +28,18 @@ from .intake.budget import BudgetError
 from .model_policy import ModelPolicyViolation
 
 _SYSTEM = (
-    'You check a generated image against what a customer asked to see. You get ONE image and the customer\'s own '
-    'words describing it (often Hebrew). Decide only whether the main subject of the image is what the words '
-    'describe -- not quality, style or taste. A different main subject (mountains for bread, eggs for beef) does '
-    'not match. Answer ONE JSON object: {"matches": true|false, "shows": "<the main subject you see, a few words, '
-    'in the language of the request>", "reason": "<one short sentence>"}.'
+    'You check a generated image against what a customer asked to see. You get ONE image, the customer\'s own '
+    'words describing it (often Hebrew), and -- when known -- the business the page is for, the kind of picture '
+    '(main image, gallery picture, picture of one dish) and the description of the dish. Decide only whether the main '
+    'subject of the image is what the words describe -- not quality, style or taste. A different main subject (mountains '
+    'for bread, eggs for beef, fabric for a restaurant) does not match. When the words are only a generic request '
+    '("a main image", "a picture"), they say nothing about the subject: the image matches only if it is something this '
+    'business would show on its page. Never answer that a generic request matches just because it is generic: an '
+    'image unrelated to the business (fabric, a landscape, an object that has nothing to do with it) does NOT match. '
+    'Answer ONE JSON object: {"matches": true|false, "shows": "<the main subject you see, a few words, in the '
+    'language of the request>", "reason": "<one short sentence>"}.'
 )
+MIN_SUBJECT_LETTERS = 2      # a subject with fewer letters cannot be judged: the check cannot run, so it does not pass
 
 
 class ImageDoesNotMatch(CapabilityStageBlocked):
@@ -62,8 +68,26 @@ def enabled_for(request: dict | None) -> bool:
     return bool(m5_founder_account((request or {}).get('user_id')))
 
 
-def _ask(gateway, image, subject: str) -> dict:
-    payload = json.dumps({'customer_asked_to_see': subject}, ensure_ascii=False)
+def judgeable(subject: str, detail: str = '') -> bool:
+    """Can a picture be judged against these words? The subject and the dish's description together hold at least
+    MIN_SUBJECT_LETTERS letters ("תה" with "תה צמחים" can; "א" alone cannot)."""
+    return len(re.findall(r'[^\W\d_]', f'{subject or ""} {detail or ""}')) >= MIN_SUBJECT_LETTERS
+
+
+def _ask(gateway, image, subject: str, context: dict | None = None) -> dict:
+    """One vision call. `context` (generated_images.judge_context): {'business': the brief's business line, 'kind':
+    'hero'|'gallery'|'dish'|'icon', 'detail': the dish's description}; what is known goes in the question, so a generic
+    request is judged for relevance to the business (production 2026-12-13, bld_85c75f5d: asked "does it show תמונה
+    ראשית", with no business, the judge passed fabric and a canyon). A subject with fewer than MIN_SUBJECT_LETTERS
+    letters is no question: it raises, and every caller says NOT_RUN for it (never a pass)."""
+    if not judgeable(subject, (context or {}).get('detail') or ''):
+        raise ValueError(f'the subject {subject!r} is too short to check a picture against')
+    question = {'customer_asked_to_see': subject}
+    for key in ('business', 'kind', 'detail'):
+        value = str((context or {}).get(key) or '').strip()
+        if value:
+            question[key] = value[:300]
+    payload = json.dumps(question, ensure_ascii=False)
     kwargs = dict(system=_SYSTEM, user=payload, max_tokens=300, images=(image.data,))
     try:
         data = gateway.complete_json(task='review', **kwargs)
@@ -74,7 +98,13 @@ def _ask(gateway, image, subject: str) -> dict:
     return data
 
 
-def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
+def _context(context: dict | None, requirement_id: str) -> dict:
+    """The question's context of one image: the business of the page and what is known of that image."""
+    context = context or {}
+    return {'business': context.get('business'), **((context.get('images') or {}).get(requirement_id) or {})}
+
+
+def check_optional(gateway, images, subjects: dict, context: dict | None = None) -> tuple[list, list[dict]]:
     """The images the customer never asked for (the default hero of DECISIONS 5, the owner 2026-11-17: "one main image
     is generated by default ... Optional: a failed generation never fails the build").
 
@@ -97,7 +127,7 @@ def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
             verdicts.append(row)
             continue
         try:
-            data = _ask(gateway, img, subject)
+            data = _ask(gateway, img, subject, _context(context, img.requirement_id))
         except (BudgetError, ModelPolicyViolation, BuildDeadline):
             raise                          # a limit of the build (money, calls, time) is never an image verdict
         except Exception as exc:
@@ -118,7 +148,7 @@ def check_optional(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
     return keep, verdicts
 
 
-def check_secondary(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
+def check_secondary(gateway, images, subjects: dict, context: dict | None = None) -> tuple[list, list[dict]]:
     """The pictures the customer asked for that are not the page's main picture: an icon, a picture of one item, a second
     take of the main one (the owner, 2026-11-30: "a mismatch on a decorative or secondary asset must not stop the build").
 
@@ -126,7 +156,7 @@ def check_secondary(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
     otherwise it is left out of the page and the verdict says so, with `left_out: True` and `required: True` (they did
     ask for it, so the customer is told, in plain Hebrew, in the build's evidence -- never a silent drop). Nothing is
     raised. The main picture stays with `verify` (it blocks). Returns (images to keep, verdicts)."""
-    keep, verdicts = check_optional(gateway, images, subjects)
+    keep, verdicts = check_optional(gateway, images, subjects, context)
     # what the customer is told it was: the picture's own subject, or -- when none was recorded -- its alt or purpose
     names = {img.requirement_id: (getattr(img, 'alt', '') or getattr(img, 'purpose', '') or img.requirement_id)
              for img in images}
@@ -143,7 +173,7 @@ def check_secondary(gateway, images, subjects: dict) -> tuple[list, list[dict]]:
     return keep, verdicts
 
 
-def verify(gateway, images, subjects: dict) -> list[dict]:
+def verify(gateway, images, subjects: dict, context: dict | None = None) -> list[dict]:
     """One verdict per image, for every image given (the plan's own images: their number is the loop's bound). Raises
     ImageDoesNotMatch on a mismatch, or when the check cannot run (an image without the subject it was made from, no
     vision answer, an answer of the wrong shape)."""
@@ -160,7 +190,7 @@ def verify(gateway, images, subjects: dict) -> list[dict]:
         subject = subjects[img.requirement_id].strip()
         row = {'requirement_id': img.requirement_id, 'sha256': img.sha256, 'subject': subject}
         try:
-            data = _ask(gateway, img, subject)
+            data = _ask(gateway, img, subject, _context(context, img.requirement_id))
         except Exception as exc:          # fail closed, loudly: a check that could not run is not a pass
             logging.getLogger(__name__).error('IMAGE_MATCH_NOT_RUN requirement=%s: %s', img.requirement_id, exc)
             row.update(status='NOT_RUN', reason=str(exc)[:300])

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_prompt.py",
+ "deleted_sha256": "fcce4e00ee21587ef7bb5bb374effdd9a315a478981717e7557a255fc56b33dc",
+ "reason": "the docstring and the one-line raise of gateway_translator are replaced by a version that logs the real cause and marks the error (PR 864)",
+ "pr": "864",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 4d359784 (2026-12-21)."
+}

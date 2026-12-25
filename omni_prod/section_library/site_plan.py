@@ -396,6 +396,8 @@ def teaser(key: str, value, n: int):
     if key not in _TEASER_LIST:
         raise SitePlanError(f'section {key!r} has no teaser')
     cut = {**value, _TEASER_LIST[key]: list(value[_TEASER_LIST[key]])[:n]}
+    if value.get('item_images'):                 # the pictures of the items travel with them (services, process)
+        cut['item_images'] = list(value['item_images'])[:n]
     if key == 'about':
         cut.pop('facts', None)
     return cut
@@ -437,13 +439,15 @@ def page_content(content: dict, plan: dict, page: dict) -> tuple[dict, dict]:
     return c, site
 
 
-def site_pages(content: dict, contract: dict, plan: dict, windows=()) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """({file: html}, {file: what the library left out of that page and why}) of every page of the plan."""
+def site_pages(content: dict, contract: dict, plan: dict, windows=(),
+               design_css: str | None = None) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """({file: html}, {file: what the library left out of that page and why}) of every page of the plan. `design_css`: the
+    website crew's design layer (page()), the same on every page of the site."""
     from . import page as render_page
     pages, skipped = {}, {}
     for p in plan['pages']:
         c, site = page_content(content, plan, p)
-        html, left = render_page(c, contract, order=list(p['sections']), windows=windows, site=site)
+        html, left = render_page(c, contract, order=list(p['sections']), windows=windows, site=site, design_css=design_css)
         pages[p['file']] = html
         # a section that is simply on another page is not "left out": only this page's own sections and the library's notes
         skipped[p['file']] = [s for s in left if ':' in s or s in p['sections']]
@@ -581,6 +585,16 @@ def planned_images(content: dict, plan: dict) -> list[dict]:
     for p in pages:
         if 'about' in p['sections']:
             add((content.get('about') or {}).get('image'), 'about', [p['file']])
+        for key, field, place in (('services', 'items', 'service'), ('process', 'steps', 'step')):
+            if key in p['sections']:
+                shown = list((content.get(key) or {}).get('item_images') or ())
+                for image in shown[:p['teasers'][key]] if key in p['teasers'] else shown:
+                    add(image, place, [p['file']])
+        if 'pricelist' in p['sections'] and content.get('pricelist'):       # the dishes' pictures travel with their rows (the home page's teaser cuts the rows)
+            part = teaser('pricelist', content['pricelist'], p['teasers']['pricelist']) if 'pricelist' in p['teasers'] else content['pricelist']
+            for g in part.get('groups') or ():
+                for item in g.get('items') or ():
+                    add(item.get('image'), 'dish', [p['file']])
         if 'gallery' in p['sections']:
             shown = list((content.get('gallery') or {}).get('images') or ())
             for image in shown[:p['teasers']['gallery']] if 'gallery' in p['teasers'] else shown:

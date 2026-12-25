@@ -30,6 +30,7 @@ on:
       - infra/browser-sandbox/**
       - infra/postgres/**
       - requirements-production.txt
+      - requirements-video.txt
       - Dockerfile
       - .github/workflows/deploy-worker.yml
 
@@ -93,6 +94,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           VENICE_API_KEY1: ${{ secrets.VENICE_API_KEY1 }}
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
           OMNI_DATABASE_URL: ${{ secrets.OMNI_DATABASE_URL }}
           OMNI_REDIS_URL: ${{ secrets.OMNI_REDIS_URL }}
@@ -120,6 +122,12 @@ jobs:
       # (accepted only if 3 code hashes match). Stops nothing; idempotent.
       - name: Snapshot running consumers as rollback images (before the build)
         run: bash infra/worker-host/snapshot-rollback.sh
+
+      # Owner order 2026-12-20: a full disk (100%) failed the deploy. Free the safe set first; the same script runs
+      # again as the last step. Rollback images are tagged and are never touched (scripts/worker_disk_cleanup.sh).
+      - name: Free disk before the build (safe set only)
+        timeout-minutes: 10
+        run: bash scripts/worker_disk_cleanup.sh
 
       - name: Build images
         # Bound image preparation before any worker drain or service replacement.
@@ -193,6 +201,21 @@ jobs:
           print(f"::error title=storage-probe::configured endpoint {configured}; host-only endpoint {alt}; {shape}")
           sys.exit(1)
           PY
+
+      # 2026-12-22 (review of #906): a catalog kept in the worker secret may miss a model of the owner's stage plan, and
+      # then each of his builds fails before its first call. New image + new .env, before the drain; no model is called.
+      - name: Prove the worker catalog serves the owner's stage plan
+        id: stage_catalog
+        working-directory: infra/worker-host
+        run: docker compose run --rm --no-deps -T worker python -m omni_prod.stage_catalog_check
+
+      # 2026-12-23: an unknown OMNI_PLAN_DRIVEN in the worker secret (the old '1' too) would end every build, customers' as well.
+      # New image + new .env, before the drain, so the old workers keep serving. Reads the flag only.
+      # The same step reads the flag of the code writer's tools: an unknown value of it ends every build too.
+      - name: Refuse an unknown value of OMNI_PLAN_DRIVEN
+        id: plan_flag
+        working-directory: infra/worker-host
+        run: docker compose run --rm --no-deps -T worker python -m omni_prod.plan_flag_check
 
       # Directive 2026-10-09 §18: never replace a worker in the middle of a build
       # or change. `docker stop` sends SIGTERM; an RQ worker then makes a warm
@@ -423,3 +446,10 @@ jobs:
           print(f"::notice title=worker-queue-probe::PASS job {job.id} enqueued on omni-builds was executed by "
                 f"worker {job.worker_name} in container {executed_on} on this host")
           PY
+
+      # Owner order 2026-12-20: always clean up after a deploy, whatever its result, so the disk never fills again.
+      # Must stay the LAST step; it fails loudly (no continue-on-error) because the script's commands are guarded.
+      - name: Free disk after the deploy (safe set only)
+        if: always()
+        timeout-minutes: 10
+        run: bash scripts/worker_disk_cleanup.sh

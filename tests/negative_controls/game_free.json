@@ -1,0 +1,2795 @@
+{
+ "pr": "game-free",
+ "sha256": [
+  "tests/test_game_free.py",
+  "tests/test_game_free_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "Math.random is allowed in a game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'Math\\s*\\.\\s*random\\s*\\(', ",
+     "new": "(r'Math\\s*\\.\\s*randomX\\s*\\(', "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_every_forbidden_thing_is_refused_with_its_line"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "fetch (the network) is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'\\bfetch\\s*\\(|",
+     "new": "(r'\\bfetchX\\s*\\(|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_every_forbidden_thing_is_refused_with_its_line",
+    "test_the_bypasses_the_reviewer_found_are_refused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a word inside a text the player reads trips the guard (string bodies are not blanked)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "            out.append(ch + ''.join(blank(c) for c in code[i + 1:j]) + (ch if j < n and code[j] == ch else ''))",
+     "new": "            out.append(ch + code[i + 1:j] + (ch if j < n and code[j] == ch else ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_a_word_inside_a_text_or_a_comment_is_not_code"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a file may call Studio.game any number of times",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "    elif len(re.findall(r'Studio\\s*\\.\\s*game\\s*\\(', code)) != 1:",
+     "new": "    elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_the_kit_call_must_be_there_exactly_once"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the page is assembled from code the guard refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "    problems = check_code(code) if max_chars == MAX_CODE_CHARS else check_code(code, max_chars)",
+     "new": "    problems = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py"
+   ],
+   "expect_failed": [
+    "test_code_the_guard_refuses_fails_before_any_browser",
+    "test_code_the_guard_refuses_is_not_put_in_a_page"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the free builder is on for every account when the switch says owner",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    return owner_account(account_id)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSwitch"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_and_nothing_else_is_a_value"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a refusal of the first answer is not sent back for correction",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    except InvalidFreeGame as first:\n        state.model_calls += 1",
+     "new": "    except KeyError as first:\n        state.model_calls += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBuilder"
+   ],
+   "expect_failed": [
+    "test_every_model_call_asks_for_exactly_16000_tokens",
+    "test_refused_code_gets_one_corrective_call_naming_the_problems",
+    "test_refused_twice_fails_out_loud_and_never_loops"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a page edited by hand passes the probe step",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if core(page_in_repo) is None or core(page_in_repo) != core(page):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheProbeStep"
+   ],
+   "expect_failed": [
+    "test_a_page_edited_by_hand_fails_before_any_browser"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the model is not told about the customer's pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if not state.photos:\n        return base",
+     "new": "    if True:\n        return base"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePhotos"
+   ],
+   "expect_failed": [
+    "test_a_photo_is_a_file_next_to_the_page_and_the_model_is_told_about_it"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "any file path is accepted as a customer picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        if not PHOTO_PATH.match(p):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePhotos"
+   ],
+   "expect_failed": [
+    "test_only_a_file_under_assets_named_like_the_platforms_is_a_photo_path"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the art library loses a call the prompt teaches (A.coin)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "coin: coin, ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptAgreesWithTheKit"
+   ],
+   "expect_failed": [
+    "test_every_art_and_physics_name_the_prompt_teaches_exists_in_the_kit"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the hand-edit check goes back to comparing the whole page, so the platform's share tags make every build fail (a blocker found in review)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if core(page_in_repo) is None or core(page_in_repo) != core(page):",
+     "new": "        if page_in_repo != page:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheProbeStep"
+   ],
+   "expect_failed": [
+    "test_what_the_platform_adds_to_a_page_is_not_a_hand_edit"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the page has no content security policy",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        f'<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">\\n'",
+     "new": "        ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePage"
+   ],
+   "expect_failed": [
+    "test_the_page_carries_its_own_wall_a_content_security_policy_with_no_network"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a template literal is blanked whole, including the code inside its ${ } (the first guard's gap)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "            while j < n and code[j] != '`' and not code.startswith('${', j):",
+     "new": "            while j < n and code[j] != '`':"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_the_bypasses_the_reviewer_found_are_refused"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a pass is reported as 'the game scores and ends'",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            self.last_behavior = dict(row, summary='free_probe played",
+     "new": "            self.last_behavior = dict(row, summary='game_probe played the game: it starts, answers input, scores and ends free_probe played"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheProbeStep"
+   ],
+   "expect_failed": [
+    "test_a_pass_does_not_claim_the_game_scores_and_ends"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the free stage is not the behaviour layer of the verification group",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "_LAYER_IDS['FreeProbeExecutor'] = 'BEHAVIOR'",
+     "new": "_LAYER_IDS['FreeProbeExecutorX'] = 'BEHAVIOR'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheProbeStep"
+   ],
+   "expect_failed": [
+    "test_the_stage_is_the_behaviour_layer_of_the_verification_group"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the game-writing call asks for 1,600,000 tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "json.dumps(user, ensure_ascii=False), max_tokens=tokens)",
+     "new": "json.dumps(user, ensure_ascii=False), max_tokens=tokens * 100)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBuilder::test_every_model_call_asks_for_exactly_16000_tokens"
+   ],
+   "expect_failed": [
+    "test_every_model_call_asks_for_exactly_16000_tokens"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the corrective call asks for 1,600,000 tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "json.dumps(fix, ensure_ascii=False), max_tokens=tokens)",
+     "new": "json.dumps(fix, ensure_ascii=False), max_tokens=tokens * 100)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBuilder::test_every_model_call_asks_for_exactly_16000_tokens"
+   ],
+   "expect_failed": [
+    "test_every_model_call_asks_for_exactly_16000_tokens"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a counter past its own total is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if int(b) >= 1 and int(a) > int(b)]",
+     "new": "if int(b) >= 1 and int(a) > int(b) + 99]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_a_step_past_its_own_total_is_found",
+    "test_the_other_forms_of_a_counter_are_found"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the model is not told that a step never passes its total",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "N never passes M",
+     "new": "N may pass M"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_a_counter_is_one_variable_and_never_past_its_total"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the model is not told the hills are backdrop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "hills are BACKDROP",
+     "new": "hills are scenery"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_hills_are_backdrop_and_the_play_area_stays_clear"
+   ]
+  },
+  {
+   "id": "NCB1",
+   "what": "a game that reads the clock passes (determinism is compared nowhere)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if idle1 != idle2:",
+     "new": "        if False:"
+    },
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if h != h2:\n                bad('nondeterministic', f'the same seed and the same input ({name}) gave two different pictures')",
+     "new": "            if False:\n                bad('nondeterministic', f'the same seed and the same input ({name}) gave two different pictures')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [
+    "test_a_game_that_reads_the_clock_is_not_deterministic"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB2",
+   "what": "a game that ignores every input passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if not changed:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [
+    "test_a_game_that_ignores_every_input_is_input_ignored",
+    "test_a_keyboard_only_game_that_declares_a_pointer_does_not_pass_the_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB3",
+   "what": "a game that draws nothing passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if page.evaluate(_NOT_BLANK) < 4:",
+     "new": "        if page.evaluate(_NOT_BLANK) < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [
+    "test_a_game_that_draws_nothing_is_blank"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB4",
+   "what": "a picture the customer gave may go unused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [
+    "test_a_picture_the_game_never_draws_is_photo_unused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB5",
+   "what": "the real clock keeps stepping the game while the probe replays it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (frozen) acc = 0;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe::test_both_pass_with_no_finding",
+    "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe::test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
+   ],
+   "expect_failed": [
+    "test_both_pass_with_no_finding",
+    "test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB6",
+   "what": "the kit stops counting the drawing of the customer's picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (g.photos.indexOf(im) >= 0) photoDraws += 1; ",
+     "new": "if (false) photoDraws += 1; "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB7",
+   "what": "the hero never shows the customer's picture as the face",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "if (o.head && o.head.complete && o.head.naturalWidth) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe"
+   ],
+   "expect_failed": [
+    "test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB8",
+   "what": "a keyboard-only game passes the phone (any input counts there, not only a finger's)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if usable is not None and name not in usable:\n                continue",
+     "new": "            if False:\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [
+    "test_a_keyboard_only_game_that_declares_a_pointer_does_not_pass_the_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a counter with a zero total is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if int(b) >= 1 and int(a) > int(b)",
+     "new": "if int(b) >= 0 and int(a) > int(b)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_dates_scores_and_a_zero_total_are_not_counters"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "direction marks are read as text, so a marked counter is missed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    clean = _BIDI_MARKS.sub('', text or '')",
+     "new": "    clean = text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_the_other_forms_of_a_counter_are_found"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "what the player sees is ignored: the logical order decides",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])",
+     "new": "left, right = r['a'], r['b']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_what_the_player_sees_decides"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a counter needs no step word: a date or a score is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])' + _STEP_WORD + r'[\\s:.\\-]*(",
+     "new": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])(?:' + _STEP_WORD + r')?[\\s:.\\-]*("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_dates_scores_and_a_zero_total_are_not_counters",
+    "test_honest_words_are_not_findings",
+    "test_what_the_player_sees_decides"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the prompt no longer tells the counter helper",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "Write the two numbers with Studio.counter(n, total): it returns the text \"n / total\" fixed in left-to-right order, because a plain",
+     "new": "Write the two numbers plainly, because a plain"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the prompt loses the one-variable rule",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "N counts from 1, N never passes M, and when the game has no",
+     "new": "N never passes M, and when the game has no"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the prompt loses where the hills are drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "so draw them first (after the sky, before every sprite and before the ground)",
+     "new": "so draw them"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_hills_rule_says_where_to_draw_them"
+   ]
+  },
+  {
+   "id": "NCB9",
+   "what": "the hills are not clamped (crest and amplitude), or not faded out by a fixed height (two mutations, each caught by its own test)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "    amp = clamp(+amp || 0, 0, g.H * 0.12); var span = amp * 1.4;\n    base = clamp(+base || 0, g.H * HILLS_HIGH + span, Math.max(g.H * HILLS_HIGH + span, g.H * HILLS_LOW - span));",
+     "new": "    amp = +amp || 0; var span = amp * 1.4;\n    base = +base || 0;"
+    },
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "fadeEnd = g.H * HILLS_FADE_END,",
+     "new": "fadeEnd = Math.min(g.H + 20, base + g.H * 0.2),"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_flat_and_stacked_hills_fade_out_before_the_play_area",
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen"
+   ],
+   "expect_failed": [
+    "test_flat_and_stacked_hills_fade_out_before_the_play_area",
+    "test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB10",
+   "what": "an end card that says stage 3 of 2 passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for counter in dict.fromkeys(seen + counter_out_of_range(es['title'] + '\\n' + es['text'])):",
+     "new": "for counter in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_an_end_card_that_says_stage_3_of_2_is_found"
+   ],
+   "expect_failed": [
+    "test_an_end_card_that_says_stage_3_of_2_is_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB11",
+   "what": "the kit does not isolate counters (end screen, canvas text, Studio.counter): three mutations, each caught by its own test",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "sTitle.textContent = isolate(title); sText.textContent = isolate(text || '');",
+     "new": "sTitle.textContent = title; sText.textContent = text || '';"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "c2.fillText = function () { return rawFillText.apply(c2, textArgs(arguments)); };",
+     "new": "c2.fillText = function () { return rawFillText.apply(c2, arguments); };"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "counter: function (n, total) { return '\\u2066' + n + ' / ' + total + '\\u2069'; }",
+     "new": "counter: function (n, total) { return n + ' / ' + total; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_counter_drawn_on_the_canvas_is_isolated_and_checked",
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_hebrew_end_card_shows_the_counter_left_to_right",
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_studio_counter_is_the_left_to_right_text"
+   ],
+   "expect_failed": [
+    "test_a_counter_drawn_on_the_canvas_is_isolated_and_checked",
+    "test_a_hebrew_end_card_shows_the_counter_left_to_right",
+    "test_studio_counter_is_the_left_to_right_text"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB12",
+   "what": "a towering hill ask is not capped to a body in the upper part of the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "amp = clamp(+amp || 0, 0, g.H * 0.12);",
+     "new": "amp = clamp(+amp || 0, 0, g.H * 0.3);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "expect_failed": [
+    "test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB13",
+   "what": "the hills are never filled: nothing is drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; c.fill(); }",
+     "new": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "expect_failed": [
+    "test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the prompt loses the sentence that a wrong counter is a bug the customer sees at once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "A screen that says \"stage 3 / 2\" is a bug the customer sees at once.",
+     "new": "(removed)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NCB14",
+   "what": "the probe ignores what the player sees on the end card (the visual read decides nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "seen = visual_counter_out_of_range(page.evaluate(_VISUAL_COUNTERS))",
+     "new": "seen = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_what_is_shown_decides_when_the_kit_could_not_isolate_the_counter"
+   ],
+   "expect_failed": [
+    "test_what_is_shown_decides_when_the_kit_could_not_isolate_the_counter"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB15",
+   "what": "the stat boxes of the end card are not isolated",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "a.textContent = isolate(String(s[0])); b.textContent = isolate(String(s[1]));",
+     "new": "a.textContent = String(s[0]); b.textContent = String(s[1]);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_stat_boxes_of_the_end_card_show_a_counter_left_to_right"
+   ],
+   "expect_failed": [
+    "test_the_stat_boxes_of_the_end_card_show_a_counter_left_to_right"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB16",
+   "what": "strokeText is not isolated or recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "c2.strokeText = function () { return rawStrokeText.apply(c2, textArgs(arguments)); };",
+     "new": "c2.strokeText = function () { return rawStrokeText.apply(c2, arguments); };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_counter_drawn_with_strokeText_alone_is_isolated_and_recorded"
+   ],
+   "expect_failed": [
+    "test_a_counter_drawn_with_strokeText_alone_is_isolated_and_recorded"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB17",
+   "what": "a counter before a full stop is not isolated",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(?![\\d\\/]|\\.\\d)/g",
+     "new": "(?![\\d\\/.])/g"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_counter_before_a_full_stop_is_isolated_and_judged_as_shown"
+   ],
+   "expect_failed": [
+    "test_a_counter_before_a_full_stop_is_isolated_and_judged_as_shown"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB18",
+   "what": "every drawn counter is kept, step word or not",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "&& STEP_RE.test(args[0]) &&",
+     "new": "&&"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_many_counters_are_never_dropped_silently"
+   ],
+   "expect_failed": [
+    "test_many_counters_are_never_dropped_silently"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB19",
+   "what": "a counter past the 60th is dropped silently",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "else counterOverflow = true;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_many_counters_are_never_dropped_silently"
+   ],
+   "expect_failed": [
+    "test_many_counters_are_never_dropped_silently"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB20",
+   "what": "the lowest crest of the hills goes from 58% to 70% of the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "HILLS_LOW = 0.58,",
+     "new": "HILLS_LOW = 0.70,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "expect_failed": [
+    "test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a brief that asks for no joystick is judged for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if not (wants_stick or wants_arrows):\n        return []",
+     "new": "    if False:\n        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a declared stick the child cannot see counts as a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "shown = (c['move'] == 'stick' and c['stick_visible']) or",
+     "new": "shown = c['move'] == 'stick' or"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
+   ],
+   "expect_failed": [
+    "test_what_meets_the_request"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the step never adds the missing movement control to its findings",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if extra:\n            result = dict(",
+     "new": "        if False:\n            result = dict("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ],
+   "expect_failed": [
+    "test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the prompt no longer says how to declare a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "When the customer asks for a joystick, direction buttons or arrows, the game declares controls: { move: 'stick' } (a joystick shown at the bottom left) or { move: 'dpad' } (buttons): a game without one is refused.",
+     "new": "(removed)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules::test_the_prompt_says_how_to_declare_a_joystick"
+   ],
+   "expect_failed": [
+    "test_the_prompt_says_how_to_declare_a_joystick"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a brief that asks for a joystick is not judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    return out\n\n\ndef probe_html(",
+     "new": "    return []\n\n\ndef probe_html("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone"
+   ]
+  },
+  {
+   "id": "NCB21",
+   "what": "the joystick is hidden until a finger touches it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "stickEl.className = 'stick rest';",
+     "new": "stickEl.className = 'stick rest'; stickEl.hidden = true;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_joystick_is_visible_at_rest_on_a_phone_and_floats_under_the_finger"
+   ],
+   "expect_failed": [
+    "test_a_joystick_is_visible_at_rest_on_a_phone_and_floats_under_the_finger"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB22",
+   "what": "the canvas is not fitted when the window size changed without a resize event",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_canvas_covers_the_window_on_a_phone_both_ways_and_after_a_turn_with_no_resize_event"
+   ],
+   "expect_failed": [
+    "test_the_canvas_covers_the_window_on_a_phone_both_ways_and_after_a_turn_with_no_resize_event"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB23",
+   "what": "the probe does not measure the canvas against the window",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if cover < MIN_AREA:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_canvas_that_covers_half_of_the_window_is_a_small_play_area"
+   ],
+   "expect_failed": [
+    "test_a_canvas_that_covers_half_of_the_window_is_a_small_play_area"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB24",
+   "what": "a counter written with of / out of / מתוך is not recorded on the canvas",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(args[0].indexOf(LRI) >= 0 || WORD_COUNTER_RE.test(args[0]))",
+     "new": "(args[0].indexOf(LRI) >= 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_word_counters_on_the_canvas_are_checked_too"
+   ],
+   "expect_failed": [
+    "test_word_counters_on_the_canvas_are_checked_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a negated mention of a joystick is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        negated = _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):])",
+     "new": "        negated = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged",
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or",
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "left/right buttons count as a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "or (not wants_stick and c['move'] == 'lr')",
+     "new": "or c['move'] == 'lr'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
+   ],
+   "expect_failed": [
+    "test_what_meets_the_request"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the word for arrows matches on its own (a look-alike such as an archery game)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(?:\\u05de\\u05e7\\u05e9\\u05d9|\\u05db\\u05e4\\u05ea\\u05d5\\u05e8\\u05d9|\\u05dc\\u05d7\\u05e6\\u05e0\\u05d9)\\s+\\u05d4?(?:",
+     "new": "(?:\\u05de\\u05e7\\u05e9\\u05d9|\\u05db\\u05e4\\u05ea\\u05d5\\u05e8\\u05d9|\\u05dc\\u05d7\\u05e6\\u05e0\\u05d9)?\\s*\\u05d4?(?:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NCB25",
+   "what": "a stick-only game reserves no room at the bottom for the joystick (neither the fixed floor nor the measured top of the stick)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(",
+     "new": "Math.max(padOn ? 124 : 0, 0, controlsCover("
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (stickEl && stickEl.classList.contains('rest')) els.push(stickEl);\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "expect_failed": [
+    "test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the Hebrew words are not anchored on the left (a letter before, such as a look-alike word, is accepted)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_HEB_PRE = rf'(?<![{_HEB}])[",
+     "new": "_HEB_PRE = rf'["
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the Hebrew words are not anchored on the right",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_NOT_HEB_AFTER = rf'(?![{_HEB}])'",
+     "new": "_NOT_HEB_AFTER = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the English words are not anchored on the left",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "rf\"(?<![a-z])(?:joy[\\s-]?sticks?",
+     "new": "rf\"(?:joy[\\s-]?sticks?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a comma or a full stop does not end a negation",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_CLAUSE_BREAK = re.compile(r\"[.!?;:,\\n\\u2014]\")",
+     "new": "_CLAUSE_BREAK = re.compile(r\"[\\n]\")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ],
+   "expect_failed": [
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "a negator anywhere earlier in the clause counts, not only the one right before the word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    return bool(words) and words[-1] in _NEGATOR_WORDS",
+     "new": "    return any(w in _NEGATOR_WORDS for w in words)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ],
+   "expect_failed": [
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "plurals of the joystick are not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7(?:\\u05d9\\u05dd)?{_NOT_HEB_AFTER}",
+     "new": "\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7{_NOT_HEB_AFTER}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_plurals_and_spelling_variants_are_found"
+   ],
+   "expect_failed": [
+    "test_plurals_and_spelling_variants_are_found"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "the apostrophe variants of the joystick are not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_APOS = \"['\\u2019\\u05f3\\u05f4\\u02bc`]?\"",
+     "new": "_APOS = \"[']?\""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_plurals_and_spelling_variants_are_found"
+   ],
+   "expect_failed": [
+    "test_plurals_and_spelling_variants_are_found"
+   ]
+  },
+  {
+   "id": "NCB26",
+   "what": "the joystick reserve ignores the bottom safe-area inset",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.max(18, insetBottom()) + 132",
+     "new": "18 + 132"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "expect_failed": [
+    "test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "\"שום\" is not a filler word: \"בלי שום ג'ויסטיק\" is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05e9\\u05d9\\u05d4\\u05d9\\u05d5 \\u05e9\\u05ea\\u05d4\\u05d9\\u05d4 \\u05e9\\u05d5\\u05dd \\u05d0\\u05e3",
+     "new": "\\u05e9\\u05d9\\u05d4\\u05d9\\u05d5 \\u05e9\\u05ea\\u05d4\\u05d9\\u05d4 \\u05d0\\u05e3"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged",
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "\"ולא\" (and not) is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05dc\\u05d0 \\u05d5\\u05dc\\u05d0 \\u05d1\\u05dc\\u05d9",
+     "new": "\\u05dc\\u05d0 \\u05d1\\u05dc\\u05d9"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a second word joined by \"או\" / \"or\" to a negated one is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if not negated and previous and previous[1] and _CONNECTORS.fullmatch(text[previous[0]:start]):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "any number of filler words may stand between a negator and the word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "while words and skipped < 3 and words[-1] in _FILLER_WORDS:",
+     "new": "while words and words[-1] in _FILLER_WORDS:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ],
+   "expect_failed": [
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a bare comma, \"and\" or \"also\" carries a negation to the next word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_CONNECTORS = re.compile(r\"\\s*(?:\\u05d0\\u05d5|or|nor)\\s+\", re.I)",
+     "new": "_CONNECTORS = re.compile(r\"[\\s,]*(?:(?:\\u05d0\\u05d5|or|and|nor|\\u05d5\\u05d2\\u05dd|\\u05d2\\u05dd|also)[\\s,]+)?\", re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_only_or_and_nor_carry_a_negation_to_the_next_word"
+   ],
+   "expect_failed": [
+    "test_only_or_and_nor_carry_a_negation_to_the_next_word"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "\"cannot\" is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "won't can't cannot",
+     "new": "won't can't"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "\"צורך\" (need) is not a filler word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05e6\\u05d5\\u05e8\\u05da \\u05d7\\u05d9\\u05d9\\u05d1 ",
+     "new": "\\u05d7\\u05d9\\u05d9\\u05d1 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "\"neither\" is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "never nor neither don't",
+     "new": "never nor don't"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "the 64 KB cap is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (whole.length > CAP) return refuse(",
+     "new": "if (whole.length > CAP * 1000) return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_save_over_64_kb_is_refused_loudly_and_never_cut"
+   ],
+   "expect_failed": [
+    "test_a_save_over_64_kb_is_refused_loudly_and_never_cut"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "any key is accepted (the key shape is not checked)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (typeof key !== 'string' || !KEY_RE.test(key) || key === '__proto__') return refuse(",
+     "new": "if (typeof key !== 'string' || key === '__proto__') return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted"
+   ],
+   "expect_failed": [
+    "test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "a value that is undefined or a function is written as if it were JSON",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (typeof text !== 'string') return refuse(",
+     "new": "if (false) return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted"
+   ],
+   "expect_failed": [
+    "test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "every game shares one save entry (the title is not part of the name)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "var name = 'studio-save-' + String(title || '').slice(0, 40)",
+     "new": "var name = 'studio-save-' + String('').slice(0, 40)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_game_never_reads_another_games_entry"
+   ],
+   "expect_failed": [
+    "test_a_game_never_reads_another_games_entry"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a write the browser refuses throws into the game (no private-mode catch)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "try { getStorage().setItem(name, whole); st.ok = true; return true; } catch (e) {",
+     "new": "{ getStorage().setItem(name, whole); st.ok = true; return true; } if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_private_mode_is_a_flag_not_a_crash"
+   ],
+   "expect_failed": [
+    "test_private_mode_is_a_flag_not_a_crash"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "a browser that keeps nothing still says saveOk is true (the read failure does not clear the flag)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "try { raw = getStorage().getItem(name); } catch (e) { st.ok = false; return {}; }",
+     "new": "try { raw = getStorage().getItem(name); } catch (e) { return {}; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_private_mode_is_a_flag_not_a_crash"
+   ],
+   "expect_failed": [
+    "test_private_mode_is_a_flag_not_a_crash"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "the probe's replays write to the device",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "      if (!live) return true;                     // a replay of the probe: it never reaches the device\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state"
+   ],
+   "expect_failed": [
+    "test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a replay does not start from the saved state of its moment",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "replay: function () { if (!live) saved = JSON.parse(snap); },",
+     "new": "replay: function () {},"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state"
+   ],
+   "expect_failed": [
+    "test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a damaged entry is trusted (every stored value is kept)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (KEY_RE.test(k) && k !== '__proto__' && typeof o[k] === 'string') out[k] = o[k];",
+     "new": "out[k] = o[k];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_damaged_entry_is_ignored_not_trusted"
+   ],
+   "expect_failed": [
+    "test_a_damaged_entry_is_ignored_not_trusted"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "the guard no longer refuses localStorage in a game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'\\blocalStorage\\b|",
+     "new": "(r'\\blocalStorageX\\b|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save"
+   ],
+   "expect_failed": [
+    "test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "the guard refusal no longer names the allowed way (g.save)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "progress is g.save(key, value) and g.load(key, fallback))'",
+     "new": "progress is kept for you)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save"
+   ],
+   "expect_failed": [
+    "test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "the prompt does not tell the model the 64 KB limit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "the WHOLE save of the game is at most 64 KB",
+     "new": "the WHOLE save of the game is small"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_prompt_teaches_the_api_and_its_limits"
+   ],
+   "expect_failed": [
+    "test_the_prompt_teaches_the_api_and_its_limits"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "the page is built without save.js (the kit calls an API that is not there)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')",
+     "new": "KIT_FILES = ('art.js', 'physics.js', 'studio.js')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged"
+   ],
+   "expect_failed": [
+    "test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "the best-score key of games built before is renamed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "bestKey = 'studio-best-' + (def.title || '').slice(0, 40)",
+     "new": "bestKey = 'studio-score-' + (def.title || '').slice(0, 40)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged"
+   ],
+   "expect_failed": [
+    "test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "a brief that asks for saved progress is never judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if m is None or not wants_saved_progress(request):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "a game that has the g.save call in its code is refused anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if m['static_save'] or m['calls']['saves']:\n        return []",
+     "new": "if False:\n        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "a negated ask (\"without saving progress\", \"בלי לשמור התקדמות\", Arabic \"بدون\") is judged as an ask",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "                if _negated_save(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]):\n                    continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "\"שומר\" (a guard, a goalkeeper) with no object counts as a word of saving",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(?:שומר|שומרת|שומרים)\\s+את\\s+",
+     "new": "(?:שומר|שומרת|שומרים)\\s+(?:את\\s+)?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "a word of saving alone is an ask (\"save the princess\"): the progress noun is not required",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "rf\"(?<![\\w']){_EN_VERB}\\s+{_EN_DET}{_EN_STRONG}(?![\\w])\",",
+     "new": "rf\"(?<![\\w']){_EN_VERB}\\s+\","
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC72",
+   "what": "the builder's step does not add the save finding",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "extra = extra + P.missing_save(",
+     "new": "extra = extra + (lambda *a: [])("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ],
+   "expect_failed": [
+    "test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "the canvas save() with no argument counts as a g.save call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_SAVE_CALL = re.compile(r'\\.\\s*save\\s*\\(\\s*[^)\\s]')",
+     "new": "_SAVE_CALL = re.compile(r'\\.\\s*save\\s*\\(')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_save_call_is_told_from_the_canvas_save_and_from_words"
+   ],
+   "expect_failed": [
+    "test_a_save_call_is_told_from_the_canvas_save_and_from_words"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "a g.save in a comment or a text counts as a call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    code = re.sub(r'/\\*.*?\\*/', ' ', code, flags=re.S)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_save_call_is_told_from_the_canvas_save_and_from_words"
+   ],
+   "expect_failed": [
+    "test_a_save_call_is_told_from_the_canvas_save_and_from_words"
+   ]
+  },
+  {
+   "id": "NC75",
+   "what": "an old save is not completed from the fallback (the keys it lacks stay missing)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (!Object.prototype.hasOwnProperty.call(v, k)) { out[k] = copy(fb[k]); return; }",
+     "new": "if (!Object.prototype.hasOwnProperty.call(v, k)) { return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_an_old_save_is_completed_from_the_fallback_and_a_save_of_another_kind_is_not_used"
+   ],
+   "expect_failed": [
+    "test_an_old_save_is_completed_from_the_fallback_and_a_save_of_another_kind_is_not_used"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "a saved value of another kind than the fallback is used (a string where the game expects a number)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "return typeof v === typeof fb ? { v: v, ok: true } : { v: copy(fb), ok: false };",
+     "new": "return { v: v, ok: true };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_an_old_save_is_completed_from_the_fallback_and_a_save_of_another_kind_is_not_used"
+   ],
+   "expect_failed": [
+    "test_an_old_save_is_completed_from_the_fallback_and_a_save_of_another_kind_is_not_used"
+   ]
+  },
+  {
+   "id": "NC77",
+   "what": "a saved value that is not a list is used where the fallback is a list",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (!Array.isArray(v)) return { v: copy(fb), ok: false };",
+     "new": "if (!Array.isArray(v)) return { v: v, ok: true };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_an_old_save_is_completed_from_the_fallback_and_a_save_of_another_kind_is_not_used"
+   ],
+   "expect_failed": [
+    "test_an_old_save_is_completed_from_the_fallback_and_a_save_of_another_kind_is_not_used"
+   ]
+  },
+  {
+   "id": "NC78",
+   "what": "the merge hands the game's own fallback object back (a write into the result changes the fallback)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (!Object.prototype.hasOwnProperty.call(v, k)) { out[k] = copy(fb[k]); return; }",
+     "new": "if (!Object.prototype.hasOwnProperty.call(v, k)) { out[k] = fb[k]; return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_an_old_save_is_completed_from_the_fallback_and_a_save_of_another_kind_is_not_used"
+   ],
+   "expect_failed": [
+    "test_an_old_save_is_completed_from_the_fallback_and_a_save_of_another_kind_is_not_used"
+   ]
+  },
+  {
+   "id": "NC79",
+   "what": "a game that starts again from its defaults writes its restart to the device (the old save is lost before the player plays)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "      if (shadow) return false;                   // a game starting again from its defaults: the value is held in memory, it is NOT on the device\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ],
+   "expect_failed": [
+    "test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ]
+  },
+  {
+   "id": "NC80",
+   "what": "the key __proto__ is accepted (and silently dropped)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "|| key === '__proto__') return refuse(",
+     "new": ") return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_key_proto_is_refused_and_a_damaged_entry_is_not_private_mode"
+   ],
+   "expect_failed": [
+    "test_the_key_proto_is_refused_and_a_damaged_entry_is_not_private_mode"
+   ]
+  },
+  {
+   "id": "NC81",
+   "what": "a damaged entry on a working storage turns saveOk off (the \"not saved\" note for nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "} catch (e) { return {}; }                                // a damaged entry",
+     "new": "} catch (e) { st.ok = false; return {}; }                                // a damaged entry"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_key_proto_is_refused_and_a_damaged_entry_is_not_private_mode"
+   ],
+   "expect_failed": [
+    "test_the_key_proto_is_refused_and_a_damaged_entry_is_not_private_mode"
+   ]
+  },
+  {
+   "id": "NC82",
+   "what": "a write the browser refused is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "n.writeFailed += 1; ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_key_proto_is_refused_and_a_damaged_entry_is_not_private_mode"
+   ],
+   "expect_failed": [
+    "test_the_key_proto_is_refused_and_a_damaged_entry_is_not_private_mode"
+   ]
+  },
+  {
+   "id": "NC83",
+   "what": "showing the game a state lets its saves reach the device",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "snap = text; saved = JSON.parse(text); live = false; },",
+     "new": "snap = text; saved = JSON.parse(text); },"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_blank_and_a_saved_start_can_be_shown_to_the_game"
+   ],
+   "expect_failed": [
+    "test_a_blank_and_a_saved_start_can_be_shown_to_the_game"
+   ]
+  },
+  {
+   "id": "NC84",
+   "what": "the guard no longer refuses the name StudioSave in a game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'__studio|\\bStudioSave\\b|",
+     "new": "(r'__studio|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_kit_takes_the_save_module_before_the_game_runs_and_the_page_no_longer_holds_it"
+   ],
+   "expect_failed": [
+    "test_the_kit_takes_the_save_module_before_the_game_runs_and_the_page_no_longer_holds_it"
+   ]
+  },
+  {
+   "id": "NC85",
+   "what": "the kit leaves the save module on the page (a game can wrap it and reach the storage)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "try { delete window.StudioSave; } catch (e) { window.StudioSave = undefined; }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_kit_takes_the_save_module_before_the_game_runs_and_the_page_no_longer_holds_it"
+   ],
+   "expect_failed": [
+    "test_the_kit_takes_the_save_module_before_the_game_runs_and_the_page_no_longer_holds_it"
+   ]
+  },
+  {
+   "id": "NC86",
+   "what": "the prompt does not say that the saved shape can change",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "the FULL current shape as the fallback",
+     "new": "the current shape as the fallback"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_prompt_says_the_shape_can_change"
+   ],
+   "expect_failed": [
+    "test_the_prompt_says_the_shape_can_change"
+   ]
+  },
+  {
+   "id": "NC87",
+   "what": "a brief in Arabic that asks for saved progress is not understood",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "rf\"(?<![\\w])(?:حفظ|يحفظ|تحفظ|احفظ|يُحفظ|تُحفظ)\\s+(?:\\w+\\s+){{0,2}}?{_AR_N}(?![\\w])\",",
+     "new": "rf\"(?<![\\w])(?:XX)\\s+(?:\\w+\\s+){{0,2}}?{_AR_N}(?![\\w])\","
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_the_words_of_a_brief_that_wants_progress_kept"
+   ],
+   "expect_failed": [
+    "test_the_words_of_a_brief_that_wants_progress_kept"
+   ]
+  },
+  {
+   "id": "NC88",
+   "what": "a story (\"save the league\") counts as an ask: the possessive is not required for the weak nouns",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "rf\"(?<![\\w']){_EN_VERB}\\s+{_EN_OWN}(?:\\w+\\s+)?{_EN_WEAK}(?![\\w])\",",
+     "new": "rf\"(?<![\\w']){_EN_VERB}\\s+{_EN_DET}(?:\\w+\\s+)?{_EN_WEAK}(?![\\w])\","
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NCB27",
+   "what": "a game that saves and, after a reload, never loads is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if s2['loads'] == 0:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_saves_and_never_loads_is_found"
+   ],
+   "expect_failed": [
+    "test_a_game_that_saves_and_never_loads_is_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB28",
+   "what": "a game whose load finds nothing it saved is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    elif s2['hits'] == 0:\n",
+     "new": "    elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_loads_another_key_than_it_saved_is_not_restored"
+   ],
+   "expect_failed": [
+    "test_a_game_that_loads_another_key_than_it_saved_is_not_restored"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB29",
+   "what": "the kit's own round trip is not compared (a browser that drops the write passes)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if proof['ok'] and back['value'] != proof['want']:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_browser_that_drops_what_the_kit_writes_is_found_by_the_kits_own_round_trip"
+   ],
+   "expect_failed": [
+    "test_a_browser_that_drops_what_the_kit_writes_is_found_by_the_kits_own_round_trip"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB30",
+   "what": "the probe's replays are not isolated from the device (a game that saves is not deterministic)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        page.evaluate('() => window.__studio.persist(false)')      # the replays start",
+     "new": "        pass      # the replays start"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_season_that_loads_and_saves_passes_and_the_round_trip_is_proven_on_the_real_kit"
+   ],
+   "expect_failed": [
+    "test_a_season_that_loads_and_saves_passes_and_the_round_trip_is_proven_on_the_real_kit"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB31",
+   "what": "a refused save (over 64 KB) is not reported",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if st['rejected']:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_save_over_64_kb_is_a_finding_and_the_game_is_not_cut_off"
+   ],
+   "expect_failed": [
+    "test_a_save_over_64_kb_is_a_finding_and_the_game_is_not_cut_off"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB32",
+   "what": "the saved progress is read only after a start, not when the page opens (the reload does not restore the title screen)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "    saved = read();\n",
+     "new": "    saved = {};\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_the_value_comes_back_after_a_reload_in_the_page_itself"
+   ],
+   "expect_failed": [
+    "test_the_value_comes_back_after_a_reload_in_the_page_itself"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB33",
+   "what": "saved keys that are gone after a reload are not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    elif set(s1['keys']) - {SAVE_PROBE_KEY} - kept:\n",
+     "new": "    elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_saved_keys_that_are_gone_after_a_reload_are_found"
+   ],
+   "expect_failed": [
+    "test_saved_keys_that_are_gone_after_a_reload_are_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB34",
+   "what": "a game that throws away what it loaded is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if on_saved == on_blank:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_throws_away_what_it_loaded_is_found"
+   ],
+   "expect_failed": [
+    "test_a_game_that_throws_away_what_it_loaded_is_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB35",
+   "what": "the page keeps the save module where a game can wrap it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "try { delete window.StudioSave; } catch (e) { window.StudioSave = undefined; }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_the_page_holds_no_save_module_for_a_game_to_wrap"
+   ],
+   "expect_failed": [
+    "test_the_page_holds_no_save_module_for_a_game_to_wrap"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB36",
+   "what": "an init that throws on what it loaded is not started again from defaults",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "catch (e) { if (S.stats().hits === before) throw e; S.recover(true, e && e.message); }",
+     "new": "catch (e) { throw e; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_an_init_that_still_throws_on_what_it_loaded_starts_again_from_defaults_and_the_device_keeps_the_save"
+   ],
+   "expect_failed": [
+    "test_an_init_that_still_throws_on_what_it_loaded_starts_again_from_defaults_and_the_device_keeps_the_save"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB37",
+   "what": "a game updated to read a new key crashes on the save of its older shape (no completion)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (!Object.prototype.hasOwnProperty.call(v, k)) { out[k] = copy(fb[k]); return; }",
+     "new": "if (!Object.prototype.hasOwnProperty.call(v, k)) { return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_an_updated_game_starts_on_the_save_of_its_older_shape"
+   ],
+   "expect_failed": [
+    "test_an_updated_game_starts_on_the_save_of_its_older_shape"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC89",
+   "what": "a saved list of rows is not completed from the first row of the fallback",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (fb.length && plain(fb[0])) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ],
+   "expect_failed": [
+    "test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ]
+  },
+  {
+   "id": "NC90",
+   "what": "the keys __proto__, constructor and prototype are copied by the merge",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "function unsafe(k) { return k === '__proto__' || k === 'constructor' || k === 'prototype'; }",
+     "new": "function unsafe(k) { return false; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ],
+   "expect_failed": [
+    "test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ]
+  },
+  {
+   "id": "NC91",
+   "what": "a load of a key never saved hands back the game's own fallback object",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "return copy(fallback);          // always a copy",
+     "new": "return fallback;          // always a copy"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ],
+   "expect_failed": [
+    "test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ]
+  },
+  {
+   "id": "NC92",
+   "what": "a refused write leaves g.saveError empty",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "st.error = 'g.save: the browser refused the write (private mode or storage full): the progress is kept for this visit only'; ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_refused_write_says_why_in_save_error"
+   ],
+   "expect_failed": [
+    "test_a_refused_write_says_why_in_save_error"
+   ]
+  },
+  {
+   "id": "NC93",
+   "what": "while a game starts again from its defaults g.load still answers the saved value",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (shadow || typeof key !== 'string'",
+     "new": "if (typeof key !== 'string'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ],
+   "expect_failed": [
+    "test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ]
+  },
+  {
+   "id": "NC94",
+   "what": "the first init error is overwritten by the next one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (!n.initError) n.initError = ",
+     "new": "n.initError = "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ],
+   "expect_failed": [
+    "test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ]
+  },
+  {
+   "id": "NC95",
+   "what": "a question the brief answers with \"no\" in its next clause is an ask",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if clause.rstrip().endswith('?') and following and (",
+     "new": "if False and following and ("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC96",
+   "what": "\"save your team\" (relegation) counts as a league to save",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_EN_WEAK = r\"(?:season|league|career|levels?|stages?|(?:league\\s+)?table)\"",
+     "new": "_EN_WEAK = r\"(?:season|league|career|levels?|stages?|(?:league\\s+)?table|team)\""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC97",
+   "what": "\"progress should persist\" and \"carry over between visits\" are not asks",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "persist(?:ed)?|carr(?:y|ied)\\s+over",
+     "new": "persisted"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_the_words_of_a_brief_that_wants_progress_kept"
+   ],
+   "expect_failed": [
+    "test_the_words_of_a_brief_that_wants_progress_kept"
+   ]
+  },
+  {
+   "id": "NC98",
+   "what": "\"ישמור לי את הליגה\" (with \"to me\") is not an ask",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(?:(?:לי|לנו|להם)\\s+)?(?:את\\s+)?{_HEN}",
+     "new": "(?:את\\s+)?{_HEN}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_the_words_of_a_brief_that_wants_progress_kept"
+   ],
+   "expect_failed": [
+    "test_the_words_of_a_brief_that_wants_progress_kept"
+   ]
+  },
+  {
+   "id": "NC99",
+   "what": "\"להמשיך את העונה אחר כך\" is not an ask",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "{_NOT_HEB_AFTER}(?:\\s+[{_HEB}]+){{0,2}}\\s+אחר\\s+כך",
+     "new": "{_NOT_HEB_AFTER}(?:\\s+[{_HEB}]+){{0,2}}\\s+אחרXX"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_the_words_of_a_brief_that_wants_progress_kept"
+   ],
+   "expect_failed": [
+    "test_the_words_of_a_brief_that_wants_progress_kept"
+   ]
+  },
+  {
+   "id": "NCB38",
+   "what": "a game whose saved state is what it saves on a blank device is judged as one that throws it away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        elif shown in blank_saves:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_whose_saved_state_is_what_it_saves_on_a_blank_device_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_game_whose_saved_state_is_what_it_saves_on_a_blank_device_is_not_judged"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB39",
+   "what": "a game that throws away what it loaded still reports a proven round trip",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "                m['save']['round_trip'] = 'failed'\n                bad('save_not_restored', 'the game loads",
+     "new": "                bad('save_not_restored', 'the game loads"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_throws_away_what_it_loaded_does_not_report_a_proven_round_trip"
+   ],
+   "expect_failed": [
+    "test_a_game_that_throws_away_what_it_loaded_does_not_report_a_proven_round_trip"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB40",
+   "what": "an init that throws on the player's saved data is not reported",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if s2['recovered']:\n        m['save']['round_trip'] = 'failed'",
+     "new": "    if False:\n        m['save']['round_trip'] = 'failed'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_an_init_that_throws_on_the_saved_state_is_a_finding_with_the_errors_own_words"
+   ],
+   "expect_failed": [
+    "test_an_init_that_throws_on_the_saved_state_is_a_finding_with_the_errors_own_words"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB41",
+   "what": "the restart from defaults does not hold the saved value back (init throws again on the same data)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "S.recover(true, e && e.message); }",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_an_init_that_still_throws_on_what_it_loaded_starts_again_from_defaults_and_the_device_keeps_the_save"
+   ],
+   "expect_failed": [
+    "test_an_init_that_still_throws_on_what_it_loaded_starts_again_from_defaults_and_the_device_keeps_the_save"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB42",
+   "what": "a saved list of rows is not completed (a fixed version cannot read the season an older one left)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (fb.length && plain(fb[0])) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_fixed_version_reads_the_season_a_failing_version_left_on_the_device"
+   ],
+   "expect_failed": [
+    "test_a_fixed_version_reads_the_season_a_failing_version_left_on_the_device"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC100",
+   "what": "the first restart keeps no backup of the older save",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (live && raw0 && !bakLen) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ]
+  },
+  {
+   "id": "NC101",
+   "what": "a later restart overwrites the backup of the older save",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (live && raw0 && !bakLen) {",
+     "new": "if (live && raw0) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ]
+  },
+  {
+   "id": "NC102",
+   "what": "the backup counts in the game's 64 KB (a 40 KB save is refused after a restart that copied a 40 KB entry)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (whole.length > CAP) return refuse(",
+     "new": "if (whole.length + bakLen > CAP) return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ]
+  },
+  {
+   "id": "NC103",
+   "what": "a save held only in memory during a restart reports that it is on the device",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (shadow) return false; ",
+     "new": "if (shadow) return true; "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ],
+   "expect_failed": [
+    "test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ]
+  },
+  {
+   "id": "NC104",
+   "what": "a saved row that is not an object is swapped for a template row",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "return plain(row) ? r.v : row;",
+     "new": "return r.v;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ],
+   "expect_failed": [
+    "test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ]
+  },
+  {
+   "id": "NCB43",
+   "what": "a game that starts again at round one on every visit is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        elif shown != before_reload and shown in blank_saves:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_starts_again_at_round_one_on_every_visit_is_found_before_it_can_pass_as_not_distinguishable"
+   ],
+   "expect_failed": [
+    "test_a_game_that_starts_again_at_round_one_on_every_visit_is_found_before_it_can_pass_as_not_distinguishable"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB44",
+   "what": "the first restart keeps no backup of the older save (a buggy update costs the player the season at the first save)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (live && raw0 && !bakLen) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_the_first_restart_keeps_a_backup_of_the_older_save_that_the_players_next_save_does_not_replace"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_a_backup_of_the_older_save_that_the_players_next_save_does_not_replace"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB45",
+   "what": "a state that the page did not change and that equals a blank save is judged as an overwrite",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        elif shown != before_reload and shown in blank_saves:\n",
+     "new": "        elif shown in blank_saves:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_whose_saved_state_is_what_it_saves_on_a_blank_device_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_game_whose_saved_state_is_what_it_saves_on_a_blank_device_is_not_judged"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC105",
+   "what": "an entry over the cap gets a copy anyway (or no note that it was skipped)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (raw0.length > CAP) bakSkipped = true;",
+     "new": "if (raw0.length > CAP) { }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ]
+  },
+  {
+   "id": "NC106",
+   "what": "the backup key can be a game entry (it shares the prefix of the save entries)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "bakName = 'studio-backup-' + String(title || '').slice(0, 40)",
+     "new": "bakName = 'studio-save-bak-' + String(title || '').slice(0, 40)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ]
+  },
+  {
+   "id": "NCB46",
+   "what": "a game that resets the season in its first step or in a timer of its first second is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            elif after_start != shown and after_start in blank_saves:\n",
+     "new": "            elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_resets_the_season_right_after_it_started_is_found"
+   ],
+   "expect_failed": [
+    "test_a_game_that_resets_the_season_right_after_it_started_is_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB47",
+   "what": "a game that saves any other value after it started (a higher round) is judged as a reset",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            elif after_start != shown and after_start in blank_saves:\n",
+     "new": "            elif after_start != shown:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_saves_a_higher_value_after_it_started_is_not_judged_for_it"
+   ],
+   "expect_failed": [
+    "test_a_game_that_saves_a_higher_value_after_it_started_is_not_judged_for_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

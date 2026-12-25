@@ -202,10 +202,10 @@ class PostgresBuildRepository:
 
     def resume_checkpoint(self, cur, *, build_id: str, user_id: str, internal_project_id: str,
                           public_project_id: str, build_contract_id: str, contract_fingerprint: str) -> dict:
-        """Return a failed build's trusted checkpoint only for the same account, project and approved contract."""
+        """Return the trusted checkpoint of a build that failed or that its owner stopped, only for the same account, project and approved contract."""
         cur.execute(
             """
-            SELECT br.build_contract_id, bc.contract_fingerprint, bj.status, bj.evidence_json->'checkpoint'
+            SELECT br.build_contract_id, bc.contract_fingerprint, bj.status, bj.evidence_json->'checkpoint', bj.error_code
             FROM build_requests br
             JOIN build_jobs bj ON bj.id = br.build_id AND bj.project_id = br.internal_project_id
             LEFT JOIN m5_build_contracts bc ON bc.id = br.build_contract_id
@@ -218,10 +218,9 @@ class PostgresBuildRepository:
         row = cur.fetchone()
         if not row or row[0] != build_contract_id or row[1] != contract_fingerprint:
             raise ValueError('saved build is not bound to this account, project and approved contract')
-        from .models import BuildStatus
-        if row[2] != BuildStatus.FAILED.value:
-            raise ValueError('only a failed build can be continued')
-        from .build_checkpoint import usable
+        from .build_checkpoint import can_continue, usable
+        if not can_continue(row[2], row[4]):
+            raise ValueError('only a build that failed or that its owner stopped can be continued')
         ok, reason = usable(row[3])
         if not ok:
             raise ValueError(f'saved checkpoint is not usable: {reason}')
@@ -487,15 +486,30 @@ class PostgresBuildRepository:
             with conn.transaction():
                 with conn.cursor() as cur:
                     epoch = getattr(self, '_fences', {}).get(build_id)   # S4.2: only in this worker's epoch
-                    cur.execute("UPDATE build_jobs SET heartbeat_at = now() WHERE id = %s "
+                    # review of #720 (B, should-fix 1): only a RUNNING build takes a heartbeat. A build the janitor
+                    # already ended (worker_lost, its reservation released) must stop its worker, whatever the epoch.
+                    cur.execute("UPDATE build_jobs SET heartbeat_at = now() WHERE id = %s AND status = 'running' "
                                 "AND (%s::int IS NULL OR recovery_attempts = %s::int) "
                                 "RETURNING cancel_requested_at IS NOT NULL", (build_id, epoch, epoch))
                     row = cur.fetchone()
-        if row is None and epoch is not None:
+        if row is None:
             # re-review of 73ed4b7: "not cancelled" would keep a stale worker spending; it is stopped instead
             self._stale(build_id, 'the heartbeat')
             raise StaleWorker(f'build {build_id}: the heartbeat of epoch {epoch} was refused')
-        return bool(row and row[0])
+        return bool(row[0])
+
+    def seconds_since_first_start(self, build_id: str) -> float:
+        """Seconds since the build's FIRST start, on the database clock. started_at is kept across a recovery requeue
+        (transition: COALESCE(started_at, NOW())), so a recovery run reads the time its build has already used (the owner,
+        2026-12-12 evening: the 90-minute ceiling is per build, "2 לכל בניה"). A build with no row or no start raises."""
+        with self.pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT GREATEST(0, EXTRACT(EPOCH FROM (now() - started_at)))::float8 FROM build_jobs "
+                            "WHERE id = %s", (build_id,))
+                row = cur.fetchone()
+        if row is None or row[0] is None:
+            raise LookupError(f'build {build_id} has no start: the time it has used is unknown')
+        return float(row[0])
 
     def cancel_requested(self, build_id: str) -> bool:
         with self.pool.connection() as conn:

@@ -204,12 +204,15 @@ class TheFloorLookupFindsStageOnlyModels(unittest.TestCase):          # N-2
 class TheStagePlanAppliesTheModelFloor(unittest.TestCase):           # N1
     def test_a_staged_task_is_asked_for_at_least_the_planned_models_own_floor(self):
         from omni_prod import stage_routing as S
-        sonnet, opus, fable = 'anthropic-claude-sonnet-5-5', 'anthropic-claude-opus-5-5', 'anthropic-claude-fable-5-2'
+        sonnet, opus, fable = 'anthropic-claude-sonnet-5-5', 'anthropic-claude-opus-5-6', 'anthropic-claude-fable-5-2'
 
         def build(opus_floor):
             cat = (_model(sonnet, 'claude-sonnet-5-5', 92, '10', 64000, style='anthropic'),
-                   _model(opus, 'claude-opus-5-5', 1, '20', 128000, min_out=opus_floor, style='anthropic'),
-                   _model(fable, 'claude-fable-5-2', 1, '40', 64000, style='anthropic'))
+                   _model(opus, 'claude-opus-5-6', 1, '20', 128000, min_out=opus_floor, style='anthropic'),
+                   _model('anthropic-claude-opus-5-5', 'claude-opus-5-5', 1, '20', 128000, style='anthropic'),
+                   _model('anthropic-claude-sonnet-5-6', 'claude-sonnet-5-6', 1, '10', 64000, style='anthropic'),
+                   _model(fable, 'claude-fable-5-2', 1, '40', 64000, style='anthropic'),
+                   _model('gemini-3-8-flash', 'gemini-3.8-flash', 1, '3.75', 32768))
             gw = _gw(cat, budget='5')
             with mock.patch.dict(os.environ, {'OMNI_STAGE_ROUTING': 'owner'}):
                 S.bind(gw, 'usr_GCWlMxENgr9vpwph', {})

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "8f8f9d854201ea07b51e5f67abc06105fe2cfa6e030b2ab0328045d0f725b8ab",
+ "reason": "The owner's first run of the model writer (2026-12-16 17:21): the call that asks the writer for the words gets the opener question and a meaning (the lines are re-wrapped, nothing is dropped); no_subject and the greeting lane inside the flagged turn.",
+ "pr": "free-conversation-opener",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner's own first run of the model writer (a bare greeting, twice) got the platform's fixed failure texts instead of the model's words, and this makes his intake conversation talk freely: a greeting is no longer reported as a model failure, the opener is held open for the writer, and the writer is no longer refused for a natural reply; every changed line only extends a call or a test, no check is removed and each guard keeps its control"
+}

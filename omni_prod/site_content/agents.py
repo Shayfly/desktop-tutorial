@@ -49,6 +49,8 @@ from dataclasses import replace
 from ..autonomous_core import AcceptanceFailure, ExecutionReport, RepairDeclined
 from ..preview_smoke import served_cut
 from ..domain_registry import domain_by_slug
+from ..model_gateway import ModelGatewayError
+from ..model_policy import ModelPolicyViolation
 from ..repository_patch import FilePatch
 from . import facts as Fx
 from . import legal as LG
@@ -71,6 +73,11 @@ MAX_CORRECTIONS = 3
 # JSON per token (not measured on a tokenizer here).
 CHARS_PER_TOKEN_ESTIMATE = 2.5
 _REPO_CATALOG = __import__('pathlib').Path(__file__).resolve().parents[2] / 'infra' / 'worker-host' / 'model-catalog.json'
+
+
+def hero_art_of(route) -> str | None:
+    """The hero drawing the renderer is given: 'none' on the owner's site-art account (no line-art panel), else the brief's choice (None: the direction's)."""
+    return 'none' if getattr(route, 'no_line_art', False) else getattr(route, 'hero_art', None)
 
 
 def output_maximum(gateway) -> int:
@@ -113,6 +120,7 @@ def _measured(gateway, start, role: str, max_tokens: int) -> dict:
         attempts.append({'model': r.model, 'outcome': r.outcome, 'input_tokens': r.input_tokens,
                          'output_tokens': r.output_tokens,
                          'metered_cost_usd': None if r.metered_cost_usd is None else str(r.metered_cost_usd),
+                         'authorized_cost_usd': None if getattr(r, 'authorized_cost_usd', None) is None else str(r.authorized_cost_usd),
                          'max_tokens_sent': sent, 'model_maximum': maximum, 'finish_reason': reason,
                          'truncated_at_model_maximum': at_maximum,
                          'truncated_at_budget_allowance': truncated and not at_maximum})
@@ -121,6 +129,17 @@ def _measured(gateway, start, role: str, max_tokens: int) -> dict:
                        'at=%s', role, r.model, r.output_tokens, sent, maximum,
                        'model_maximum' if at_maximum else 'budget_allowance')
     return {'role': role, 'max_tokens': max_tokens, 'measured': True, 'attempts': attempts}
+
+
+def attempt_cost(attempt: dict):
+    """What one attempt counts against a crew ceiling: its metered cost, and when the provider reported no usage (the gateway
+    then keeps the worst case reserved) the cost the gateway authorized. 0 only when an attempt carries neither number, which
+    no gateway attempt does (_measured writes both keys); a hand-made attempt without them counts nothing."""
+    from decimal import Decimal
+    for key in ('metered_cost_usd', 'authorized_cost_usd'):
+        if attempt.get(key) is not None:
+            return Decimal(str(attempt[key]))
+    return Decimal('0')
 
 
 def usage_summary(calls: list[dict]) -> dict:
@@ -212,10 +231,15 @@ def rewrite_shape_guard(data) -> None:
 
 
 def _complete(gateway, *, system: str, user: str, max_tokens: int, guard, usage: list | None = None,
-              role: str = 'content') -> dict:
+              role: str = 'content', exact_cap: bool = False) -> dict:
+    """One measured JSON call. `exact_cap`: the website crew's stages state their own output cap and the routed gateway keeps it
+    (no stage floor, no widening). A gateway without `accepts_task_tag` (a plain double) takes no routing instruction, so
+    the flag is not sent to it; the cap is then only what that gateway makes of `max_tokens`."""
     kwargs = dict(system=system, user=user, max_tokens=max_tokens)
     if getattr(gateway, 'accepts_task_tag', False):
         kwargs['validate'] = guard
+        if exact_cap:
+            kwargs['exact_cap'] = True
     records = getattr(getattr(gateway, 'recorder', None), 'records', None)
     start = len(records) if isinstance(records, list) else None
     try:
@@ -459,16 +483,42 @@ def attribute(failures: list[dict], doc: dict, sheet) -> tuple[dict[str, list[st
 
 
 # ---- the architect ------------------------------------------------------------------------------------------------------
+BRIEF_REQUIREMENT = 'DESIGN-BRIEF'      # the spec carries the art director's brief (a non-mandatory requirement): a resume reads it
+
+
 class ContentSpecArchitect:
-    """No model call: the content-only floor (ProductArchitect._content_only_spec). Records the build prompt."""
+    """The content-only floor (ProductArchitect._content_only_spec); no model call of its own. Records the build prompt. With
+    the website crew on, the art director's one call runs here first (ContentSiteGenerator.crew_step) and the spec carries
+    its brief and its contract."""
 
     def __init__(self, core, route):
         self.core, self.route = core, route
 
+    generator = None            # set by install(): the website crew's step runs before the spec is written
+
     def create_spec(self, prompt, *args, **kwargs):
         from ..product_architect import ProductArchitect
         self.core.site_prompt = prompt
-        return ProductArchitect._content_only_spec(prompt, self.route.title)
+        brief = None
+        if getattr(self.generator, 'art_director', None) is not None:
+            from ..g_apple import contract as GC
+            before = getattr(self.core, 'design_contract', None)
+            brief = self.generator.crew_step(self.route)
+            now = self.route.contract
+            if before is not None and before['fingerprint'] != now['fingerprint']:
+                # the build prompt carries the table's contract block (g_apple.install); the spec is written from the
+                # contract the page is rendered with, never from the one the brief replaced
+                prompt = prompt.replace(GC.rules(before), GC.rules(now))
+                self.core.site_prompt = prompt
+        spec = ProductArchitect._content_only_spec(prompt, self.route.title)
+        if brief is not None:
+            from ..product_spec import ProductSpec
+            data = spec.to_dict()
+            data['requirements'].append({'id': BRIEF_REQUIREMENT, 'kind': 'quality', 'mandatory': False,
+                                         'text': 'The art director\'s design brief this page is built from (JSON):\n'
+                                                 + json.dumps(brief, ensure_ascii=False, sort_keys=True)})
+            spec = ProductSpec.from_dict(data)
+        return spec
 
 
 # ---- the generator ------------------------------------------------------------------------------------------------------
@@ -488,6 +538,7 @@ def prepass(core, route, html: str, sheet, pages: dict | None = None) -> dict:
     from ..skills_runtime import _invented_contact
     out = {'block': [], 'warn': []}
     every = {R.PAGE: html, **(pages or {})}
+    crew = _developer(core) is not None                  # the website crew: the look's findings are the developer's (owners.py)
     for gate in PREPASS_GATES:
         mode = G.mode(gate)
         if mode == 'off':
@@ -495,14 +546,14 @@ def prepass(core, route, html: str, sheet, pages: dict | None = None) -> dict:
         result = G.check(gate, every)
         for f in result['failures']:
             failure = _gate_failure(gate, f)
-            out['block' if mode == 'block' else 'warn'].append({**failure, 'owner': O.owner_of(failure['acceptance_id'])})
+            out['block' if mode == 'block' else 'warn'].append({**failure, 'owner': O.owner_of(failure['acceptance_id'], crew=crew)})
     apple_mode = G.mode('APPLE')
     if apple_mode != 'off':
         for path, text in every.items():
             for f in S.check(text, route.contract):
                 where = f.get('where') or 'the page'
                 out['block' if apple_mode == 'block' else 'warn'].append(
-                    {'acceptance_id': 'gate-APPLE', 'evidence': '', 'owner': 'platform',
+                    {'acceptance_id': 'gate-APPLE', 'evidence': '', 'owner': O.owner_of('gate-APPLE', crew=crew),
                      'message': f"{f['code']} at {where if path == R.PAGE else f'{where} ({path})'}: {f['why']}"})
     # the truth gate, as the REVIEW stage will run it: on the page as served (the transform's data URIs in, cut at
     # 45,000 characters, preview_smoke) -- and on the whole page, so copy beyond the cut is still checked here
@@ -573,11 +624,26 @@ def _site_kind(route) -> str | None:
     return getattr(route, 'site_kind', None)
 
 
-def _render_site(doc, sheet, route):
+def _pack(route) -> dict:
+    """The motion pack's keyword for a render: {'motion_pack': True} on the owner's flagged build, {} for every other build (the render call is then
+    exactly the one main makes)."""
+    return {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
+
+
+def _render_site(doc, sheet, route, design_css=None):
     return R.render_site(doc, sheet, route.contract, site_kind=_site_kind(route), expect_fp=route.contract_fp,
                          direction=route.direction, year=route.year, outline_titles=route.outline_titles,
                          legal=route.domain is not None, placement=route.placement, order=route.order,
-                         windows=route.windows)
+                         windows=route.windows, hero_art=hero_art_of(route), design_css=design_css,
+                         **_pack(route))
+
+
+def _developer(core):
+    """The website crew's page developer of this build (OMNI_SITE_CREW=owner), else None. Read by type: a double's
+    auto-attribute is never a developer."""
+    from .page_developer import PageDeveloper
+    dev = getattr(getattr(core, 'generator', None), 'developer', None)
+    return dev if isinstance(dev, PageDeveloper) else None
 
 
 def check_structure(core, files: dict, site) -> None:
@@ -611,11 +677,44 @@ def _record_legal(core, produced) -> None:
         core.site_legal_written = {LG.LEGAL_PAGE: hashlib.sha256(produced[LG.LEGAL_PAGE].encode('utf-8')).hexdigest()}
 
 
-class ContentSiteGenerator:
-    def __init__(self, core, agent: ContentAgent, repair_agent: ContentRepairAgent):
-        self.core, self.agent, self.repair_agent = core, agent, repair_agent
+def _plan_has_pages(kind: str) -> bool:
+    from ..section_library import site_plan as SP
+    return bool(SP.DATA['kinds'][kind]['pages'])
 
-    def _payload(self, route, sheet, offered) -> dict:
+
+def _stated_colours(route) -> dict:
+    """{palette role: colour} the customer stated, which the website crew's palette must keep: what the table's page would
+    have kept, colour for colour. A brief that states the whole palette (route.contract_source 'brief') keeps its primary,
+    page and text AS THE CONTRACT USES THEM (the contract moves a primary that fails contrast on that page, so the
+    customer's unmoved colour could never pass); any other brief keeps the roles its colour answer decided
+    (colour_roles.roles: a stated near-white or near-black page, the primary, the accent, the page a "dark"/"light" word
+    picks) and, when it keeps the page too, the primary the contract moved for it. A source of the category's own colours
+    stated nothing."""
+    from .. import vertical_palettes as VP
+    t = route.contract['tokens']
+    if route.contract_source == 'brief':
+        return {'primary': t['--color-primary'], 'background': t['--color-bg'], 'ink': t['--color-text']}
+    if route.contract_source == 'brief-primary+category' or str(route.contract_source).startswith('category+'):
+        _, colours = VP.palette_for(route.palette_category)
+        out = R.stated_roles(route.prompt, colours, VP.variants_for(route.palette))
+        if 'background' in out:
+            out['background'] = t['--color-bg']
+            if 'primary' in out:
+                out['primary'] = t['--color-primary']
+        return out
+    return {}
+
+
+class ContentSiteGenerator:
+    def __init__(self, core, agent: ContentAgent, repair_agent: ContentRepairAgent, art_director=None, developer=None,
+                 reviewer=None):
+        self.core, self.agent, self.repair_agent = core, agent, repair_agent
+        self.reviewer = reviewer                  # the crew's page reviewer: returns the finished page for fixing (page_reviewer.py)
+        self.distinctness = None                  # the distinctness seam (page_reviewer.measure_distinctness when None)
+        self.art_director = art_director          # the website crew's (OMNI_SITE_CREW=owner); None: the table decides, as ever
+        self.developer = developer                # the crew's page developer: writes the page's design layer (page_developer.py)
+
+    def _payload(self, route, sheet, offered, brief=None) -> dict:
         from ..section_library import LAYOUTS
         from ..skill_units import gate as G
         # a generator built without its agent (tests/test_domain_registry builds one with __new__) has no routed
@@ -624,7 +723,7 @@ class ContentSiteGenerator:
         # a palette's name is a trade's ('counsel'): the model is given it only for a business the brief names, so the
         # neutral palette of an unnamed business never reads as "a law firm" (bld_3938e570)
         named = getattr(route, 'category', None) is not None
-        return {'request': sheet.for_model(), 'palette': route.palette if named else None,
+        out = {'request': sheet.for_model(), 'palette': route.palette if named else None,
                 'direction': route.direction, 'voice': route.voice,
                 'trade_words': list(getattr(route, 'domain_words', None) or []),
                 'schema': K.schema_for_model(offered, route.outline_titles, name_given=bool(sheet.name),
@@ -636,26 +735,141 @@ class ContentSiteGenerator:
                     'descriptions first; if a list must still be shorter, keep the customer\'s own items first, never '
                     'leave out a price, and name each list you shortened in "shortened" with how many items it leaves '
                     'out.')}}
+        if brief is not None:
+            # the website crew: the copywriter reads the art director's idea, the job of each section and the voice, and
+            # the list of what this site will not be. The rules above (facts, numbers, no superlatives) are unchanged.
+            # the system prompt is the same with the crew off (byte for byte), so the instruction travels with the brief
+            out['design_brief'] = {'how_to_use': 'the art director\'s brief: write each section toward its goal and in this '
+                                                 'voice, so the page is this one idea; it is never copy to quote and adds no '
+                                                 'fact: every rule above still holds',
+                                   'idea': brief['idea'], 'voice': brief['voice'], 'this_site_will_not_be': brief['not'],
+                                   'signature': brief['signature'],
+                                   'section_goals': {s['key']: s['goal'] for s in brief['sections']}}
+        return out
 
-    def generate(self, spec):
+    def _art_direct(self, route, sheet, offered, restored: dict | None = None) -> dict:
+        """The design brief (art_director, design_brief), applied to the route: its contract replaces the table's (and the
+        G-APPLE gate is re-locked to it), and its direction, voice, placement, hero drawing and, when the customer did not
+        list the page's sections, section order are the route's. The brief's own words and what was done with them go to
+        the evidence (site_route.crew), also when the brief is refused: DesignBriefInvalid propagates, never a fallback to
+        the table. Returns the brief."""
+        from ..g_apple import contract as GC
+        from ..g_apple import relock
+        from ..section_library import placement_for
+        from . import art_director as AD
+        from . import design_brief as DB
+        director, report = self.art_director, self.core.site_report
+        locked = _stated_colours(route)
+        fixed = list(route.order) if route.order else None
+
+        def check(candidate):
+            return DB.validate(candidate, sheet=sheet, offered=offered, script=route.script, fixed_order=fixed, locked=locked)
+        crew = report['crew'] = {'schema': DB.SCHEMA, 'locked_colours': locked, 'rounds': director.rounds}
+        if restored is not None:
+            # a build resumed from its spec checkpoint: the brief the spec carries is the one, never a second call (a second
+            # brief would make the spec name one contract and the page another)
+            problems = check(restored)
+            crew.update(restored_from_spec=True, calls=director.calls)
+            if problems:
+                crew['problems'] = problems
+                raise SiteRenderDefect(f'the design brief stored in the spec no longer validates: {problems[:3]}')
+            brief = restored
+        else:
+            brief = self._ask_director(director, route, sheet, offered, locked, check, crew)
+        try:
+            contract, source = DB.compile_contract(brief, route.prompt)
+        except GC.ContractError as exc:
+            crew.update(calls=director.calls, brief=brief, defect=str(exc)[:500])
+            raise SiteRenderDefect(f'the design brief cannot be locked as a contract: {exc}') from exc
+        return self._apply_brief(route, brief, contract, source, fixed, crew, director)
+
+    @staticmethod
+    def _ask_director(director, route, sheet, offered, locked, check, crew) -> dict:
+        from . import art_director as AD
+        try:
+            return director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check)
+        except Exception as exc:                  # a refused brief, or the gateway's own error: the calls made are recorded
+            crew.update(calls=director.calls, **({'problems': exc.problems} if isinstance(exc, AD.DesignBriefInvalid)
+                                                 else {'error': type(exc).__name__}))
+            raise
+
+    def _apply_brief(self, route, brief, contract, source, fixed, crew, director) -> dict:
+        """The brief, applied to the route and the gate (relock); the evidence says what was replaced."""
+        from ..section_library import placement_for
+        from ..g_apple import relock
+        from . import design_brief as DB
+        before = {'contract': route.contract_fp, 'palette': route.palette, 'direction': route.direction,
+                  'font_pair': route.font_pair, 'order': route.order, 'placement': route.placement}
+        route.contract, route.contract_fp, route.contract_source = contract, contract['fingerprint'], source
+        route.direction, route.voice, route.hero_art = brief['direction'], brief['voice'], brief['hero_art']
+        route.font_pair = f"{source}:{brief['fonts']['display']}+{brief['fonts']['body']}"
+        route.placement = placement_for({'placement': brief['placement']}, Fx.customer_text(route.prompt))
+        if fixed is not None:
+            order_applied = 'customer_outline'              # the customer listed the page: the brief kept that order
+        elif _site_kind(route) is not None and _plan_has_pages(_site_kind(route)):
+            order_applied = 'site_plan'                      # a multi-page site's plan governs its pages' order (a landing page has none)
+        else:
+            route.order, order_applied = [s['key'] for s in brief['sections']], 'brief'
+        relocked = relock(self.core, contract, source)
+        self.core.site_brief = brief
+        crew.update(calls=director.calls, brief=brief, fingerprint=DB.fingerprint(brief), contract=contract['fingerprint'],
+                    order_applied=order_applied, gate_relocked=relocked, replaced=before)
+        _LOG.info('SITE_CREW brief=%s contract=%s order=%s relocked=%s', crew['fingerprint'], contract['fingerprint'],
+                  order_applied, relocked)
+        return brief
+
+
+    @staticmethod
+    def _brief_layout(doc: dict, brief) -> dict:
+        """The document with the art director's five layout switches (the platform's, whatever the copywriter wrote). Without
+        a brief the document is returned as it is."""
+        if brief is None:
+            return doc
+        return {**doc, 'layout': dict(brief['layout'])}
+
+    def _sheet(self, route):
         core = self.core
-        route = core.site_route
         images = list(getattr(core, 'uploaded_images', None) or ()) + list(getattr(core, 'generated_images', None) or ())
         sheet = Fx.fact_sheet(route.prompt, asset_plan=getattr(core, 'asset_plan', None), images=images)
         if sheet.problems:
             raise SiteRenderDefect(f'the fact sheet cannot be rendered on this route: {sheet.problems}')
         if sheet.canon_hash != route.canon_hash:
             raise SiteRenderDefect(f'canon {sheet.canon_hash} is not the route\'s {route.canon_hash}')
+        return sheet
+
+    def crew_step(self, route, sheet=None, spec=None):
+        """The website crew's step, once per build: the art director's brief, applied to the route and the gate. The spec
+        architect runs it BEFORE the spec is written (ContentSpecArchitect.create_spec), so the spec's DESIGN-CONTRACT text names
+        the contract the page is rendered with; generate() runs it only when nothing did (a generator called on its own).
+        A build resumed from its spec checkpoint calls generate(spec) on a fresh worker: the spec carries the brief
+        (BRIEF_REQUIREMENT), which is applied again instead of asking the art director a second time. Returns the brief."""
+        core = self.core
+        if getattr(core, 'site_brief', None) is None:
+            sheet = sheet or self._sheet(route)
+            offered, _ = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
+            stored = None
+            for r in (getattr(spec, 'requirements', None) or ()):
+                if r.id == BRIEF_REQUIREMENT:
+                    stored = json.loads(r.text.split('\n', 1)[1])
+            self._art_direct(route, sheet, offered, restored=stored)
+        return core.site_brief
+
+    def generate(self, spec):
+        core = self.core
+        route = core.site_route
+        sheet = self._sheet(route)
+        brief = self.crew_step(route, sheet, spec) if self.art_director is not None else None
+        offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
         held = getattr(core, 'design_contract', None)
         if held is not None and held.get('fingerprint') != route.contract_fp:
             raise SiteRenderDefect(f"the G-APPLE gate holds contract {held.get('fingerprint')}, the route rendered "
                                    f"{route.contract_fp}")
-        offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
-        payload = self._payload(route, sheet, offered)
+        payload = self._payload(route, sheet, offered, brief)
         report = core.site_report
         rounds: list[dict] = []                            # every corrective call of this generation, in order
         report.update(correction_bound=MAX_CORRECTIONS, correction_rounds=rounds)
-        doc = self.agent.write(payload)
+        doc = self._brief_layout(self.agent.write(payload), brief)
+        design = None                                      # the crew's stylesheet by group, written once per build
         # Bounded: a pass that neither breaks nor raises spends one correction, and at most MAX_CORRECTIONS are spent,
         # so the loop body runs at most MAX_CORRECTIONS + 1 times; the `else` below is unreachable and raises.
         for _ in range(MAX_CORRECTIONS + 1):
@@ -679,11 +893,22 @@ class ContentSiteGenerator:
                                'asked': [{'path': p.path, 'code': p.code} for p in block]})
                 _LOG.info('SITE_CONTENT_CORRECTION round=%s/%s kind=validation problems=%s', len(rounds),
                           MAX_CORRECTIONS, len(block))
-                doc = self.agent.correct(payload, doc, block)
+                doc = self._brief_layout(self.agent.correct(payload, doc, block), brief)
                 continue
+            item_art = getattr(core, 'site_item_art', None)
+            if item_art is not None:
+                # the owner's account only (site_art.ItemArt): a picture for each step and service, from its real title, once the copy stands;
+                # it never raises, and an item without a picture is rendered without one
+                item_art(doc, sheet)
             site = self._render_site(doc, sheet, route)
+            if self.developer is not None:
+                # the website crew: the developer reads the page the platform rendered and writes its design layer (once per
+                # build; a copy correction re-renders the same layer); findings on its look go back to it, at most twice
+                design = design or self._style(site, sheet, route, brief)
+                site, found, design = self._design_rounds(doc, sheet, route, design)
+            else:
+                found = prepass(core, route, site.html, sheet, site.pages)
             html, lib_skipped = site.html, site.skipped
-            found = prepass(core, route, html, sheet, site.pages)
             blocking = found['block']
             if any(f['owner'] != 'content' for f in blocking):
                 report['prepass'] = found
@@ -691,6 +916,11 @@ class ContentSiteGenerator:
                                        + '; '.join(f"{f['acceptance_id']}: {f['message'][:160]}"
                                                    for f in blocking if f['owner'] != 'content')[:1500])
             if not blocking:
+                if self.reviewer is not None and design is not None:
+                    # the website crew: the finished page is judged against the brief, and returned to the developer for
+                    # fixes at most page_reviewer.MAX_RETURNS times (the best page is kept, whatever the reviewer does)
+                    site, found, design = self._review_rounds(doc, sheet, route, brief, design, site, found)
+                    html, lib_skipped = site.html, site.skipped
                 break
             paths, missed = attribute(blocking, doc, sheet)
             if missed:
@@ -732,7 +962,7 @@ class ContentSiteGenerator:
         report['legal'] = LG.summary(domain, produced)             # warehouse 127: the legal page, said in the evidence
         _record_legal(core, produced)
         files = R.repository(doc, sheet, html, spec=spec, contract=route.contract, bound=bound, order_names=names,
-                             legal=produced, site=site)
+                             legal=produced, site=site, design=self._design_state(design))
         check_structure(core, files, site)
         return tuple(FilePatch(path, text) for path, text in sorted(files.items()))
 
@@ -753,16 +983,183 @@ class ContentSiteGenerator:
         _LOG.info('SITE_STRIPPED %s', '; '.join(f"{r['path']} {','.join(r['codes'])}" for r in removed))
         return stripped, check(stripped)
 
-    def _render(self, doc, sheet, route):
+    def _render(self, doc, sheet, route, design_css=None):
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
-                        placement=route.placement, order=route.order, windows=route.windows)
+                        placement=route.placement, hero_art=hero_art_of(route), **_pack(route),
+                        order=route.order, windows=route.windows, design_css=design_css)
 
-    def _render_site(self, doc, sheet, route):
+    def _render_site(self, doc, sheet, route, design_css=None):
         """The site: the one page of _render, or every page of the route's site kind (OMNI_SITE_PAGES=on)."""
         if _site_kind(route) is None:
-            return R.Rendered(*self._render(doc, sheet, route))
-        return _render_site(doc, sheet, route)
+            return R.Rendered(*self._render(doc, sheet, route, design_css))
+        return _render_site(doc, sheet, route, design_css)
+
+    # ---- the website crew's page developer ------------------------------------------------------------------------
+    def _design_payload(self, site, sheet, route, brief) -> dict:
+        return {'brief': brief, 'pages': site.every, 'spans': sheet.spans(), 'tokens': list(route.contract['tokens'])}
+
+    def _style(self, site, sheet, route, brief) -> dict:
+        """The developer's stylesheet by group ({'css': {group: css}}), after one call per group; the evidence says what it
+        was asked and what the guard found (site_route.crew.design), also when it is refused (the error propagates: no
+        fallback to the library's look)."""
+        from . import page_developer as PD
+        developer, crew = self.developer, self.core.site_report.setdefault('crew', {})
+        evidence = crew['design'] = {'schema': PD.SCHEMA, 'groups': PD.present(site.every),
+                                     'bound': {'calls': PD.MAX_CALLS, 'cost_usd': str(developer.max_cost_usd)}}
+        try:
+            design = developer.style(self._design_payload(site, sheet, route, brief))
+        except SiteContentInvalid as exc:
+            evidence.update(calls=developer.calls, rounds=developer.rounds, problems=exc.problems,
+                            skills_loaded=developer.skill_loads)
+            raise
+        evidence.update(calls=developer.calls, rounds=developer.rounds, chars=len(PD.assemble(design['css'])),
+                        skills_loaded=developer.skill_loads)
+        self.core.site_design = design
+        return design
+
+    @staticmethod
+    def _design_css(design) -> str | None:
+        from . import page_developer as PD
+        return PD.assemble(design['css']) if design else None
+
+    def _design_state(self, design) -> dict | None:
+        """What the repository keeps of the crew's stylesheet (content/design.json), so a repair round, or a build resumed
+        after a crash, renders the same layer: None without a developer."""
+        if design is None or self.developer is None:
+            return None
+        brief = getattr(self.core, 'site_brief', None)
+        from . import design_brief as DB
+        return {'css': design['css'], 'revisions': self.developer.revisions,
+                'brief': DB.fingerprint(brief) if brief is not None else None}
+
+    def _design_rounds(self, doc, sheet, route, design):
+        """(site, found, design) with the developer's layer on the page and the pre-sandbox gates run on it. A blocking
+        finding the crew's route gives the developer (owners.DESIGN_OWNED: contrast, focus, right to left, the design gate)
+        goes back to it as edits -- at most page_developer.MAX_REVISIONS rounds in all (the next one raises
+        DesignRoundsExhausted) -- and the page is rendered and checked again."""
+        from . import page_developer as PD
+        core, developer = self.core, self.developer
+        while True:
+            site = self._render_site(doc, sheet, route, PD.assemble(design['css']))
+            found = prepass(core, route, site.html, sheet, site.pages)
+            mine = [f for f in found['block'] if f['owner'] == 'design']
+            if not mine:
+                return site, found, design
+            core.site_report['crew']['design'].setdefault('findings', []).append(
+                [{'id': f['acceptance_id'], 'message': f['message'][:300]} for f in mine])
+            edits = developer.revise(design['css'], mine)
+            css, _ = PD.apply_edits(design['css'], edits)
+            design = {'css': css}
+            core.site_design = design
+            core.site_report['crew']['design'].update(calls=developer.calls, rounds=developer.rounds,
+                                                      revisions=developer.revisions, chars=len(PD.assemble(css)))
+
+    # ---- the website crew's page reviewer ---------------------------------------------------------------------------
+    def _measure(self, site) -> dict:
+        """The distinctness record of this page: the metric's own, or {'status': 'NOT_RUN', 'reason'} -- never a pass by
+        default (page_reviewer's seam)."""
+        from . import page_reviewer as PR
+        measure = self.distinctness or PR.measure_distinctness
+        try:
+            raw = measure(dict(site.every))
+        except PR.DistinctnessUnavailable as exc:
+            _LOG.warning('SITE_CREW_DISTINCTNESS NOT_RUN %s', exc)
+            return {'status': 'NOT_RUN', 'reason': str(exc)[:300]}
+        except Exception as exc:                      # a wired metric that crashed: said, never a pass
+            _LOG.error('SITE_CREW_DISTINCTNESS crashed %s: %s', type(exc).__name__, exc)
+            return {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
+        if not isinstance(raw, dict) or raw.get('status') not in ('pass', 'fail'):
+            return {'status': 'NOT_RUN', 'reason': 'the metric returned no pass/fail status'}
+        return {'status': raw['status'], 'detail': json.dumps(raw.get('detail'), ensure_ascii=False, default=str)[:1500]}
+
+    def _review_rounds(self, doc, sheet, route, brief, design, site, found):
+        """(site, found, design) of the BEST page after the reviewer's looks. Look 1 judges the page the developer finished;
+        a `fix` verdict returns it to the developer (PageDeveloper.revise_review: the CSS layer only), the page is rendered and
+        the same deterministic gates run on it, and the reviewer looks again. At most page_reviewer.MAX_RETURNS returns. The
+        previous best page is kept -- and the reason said in the evidence (crew.review) -- when the reviewer fails (ceiling,
+        model error, malformed or contradictory answer), when the developer cannot make a return the CSS guard accepts, when
+        a gate now blocks the page, or when the reviewer scores the returned page lower than the one before it."""
+        from . import page_developer as PD
+        from . import page_reviewer as PR
+        core, developer, reviewer = self.core, self.developer, self.reviewer
+        ev = core.site_report.setdefault('crew', {})['review'] = {
+            'schema': PR.SCHEMA, 'bound': {'returns': PR.MAX_RETURNS, 'calls': PR.MAX_CALLS, 'cost_usd': str(PR.MAX_COST_USD)},
+            'screenshots': 'none', 'rounds': [], 'outcome': None}
+        groups = PD.present(site.every)
+        best = {'design': design, 'site': site, 'found': found, 'verdict': None}
+        candidate, outcome = None, None
+        for look in range(1, PR.MAX_RETURNS + 2):
+            subject = candidate or best
+            metric = self._measure(subject['site'])
+            entry = {'look': look, 'subject': 'returned' if candidate else 'original', 'distinctness': {k: metric[k] for k in metric if k != 'detail'}}
+            ev['rounds'].append(entry)
+            try:
+                verdict = reviewer.review(PR.build_payload(brief, subject['site'].every, subject['design']['css'], metric, groups),
+                                          groups=groups, distinctness=metric)
+                entry['skills'] = {'loaded': reviewer.skills_loaded, 'measured': reviewer.measures_recorded}
+            except PR.ReviewFailed as exc:
+                entry.update(failed=exc.reason, why=str(exc)[:300])
+                _LOG.error('SITE_CREW_REVIEW look=%s failed %s', look, exc)
+                outcome = 'not_run' if best['verdict'] is None else 'kept_best_review_failed'
+                break
+            entry.update(verdict=verdict['verdict'], scores=verdict['scores'], total=verdict['total'], fixes=len(verdict['fixes']))
+            if candidate is not None:
+                if verdict['total'] < best['verdict']['total']:
+                    entry['result'] = f"rejected: scored {verdict['total']}, the page before scored {best['verdict']['total']}"
+                    outcome = 'kept_best_returned_page_worse'
+                    break
+                best = {**candidate, 'verdict': verdict}
+                entry['result'] = 'accepted'
+                candidate = None
+            else:
+                best['verdict'] = verdict
+            if verdict['verdict'] == 'pass':
+                outcome = 'passed' if look == 1 else 'passed_after_return'
+                break
+            if look > PR.MAX_RETURNS:
+                outcome = 'rounds_exhausted'
+                break
+            left = getattr(getattr(reviewer, 'gateway', None), 'time_left', None)       # the build's own clock (BuildControl.time_left)
+            if callable(left) and left() < PR.ROUND_SECONDS:
+                entry['time_short'] = {'left_s': int(left()), 'round_s': PR.ROUND_SECONDS}
+                _LOG.error('SITE_CREW_REVIEW look=%s %ss left, a round needs %ss: the best page ships', look, int(left()), PR.ROUND_SECONDS)
+                outcome = 'kept_best_time_short'
+                break
+            try:
+                edits = developer.revise_review(best['design']['css'], verdict['fixes'])
+                css, _ = PD.apply_edits(best['design']['css'], edits)
+            # TimeoutError and OSError can only come from an unrouted gateway; the routed one wraps every failure in ModelGatewayError
+            except (SiteContentInvalid, ModelGatewayError, ModelPolicyViolation, TimeoutError, OSError) as exc:
+                # PageDeveloperInvalid, DesignRoundsExhausted, DesignCeiling, or the router failing on the return call (every
+                # route refused, the build's call/money bound, a timeout): the page the reviewer already judged ships. A stop or a
+                # deadline (BuildCancelled, BuildDeadline) is none of these and keeps propagating.
+                entry['return_failed'] = {'type': type(exc).__name__, 'why': str(exc)[:300]}
+                _LOG.error('SITE_CREW_REVIEW look=%s the developer could not make the return: %s', look, exc)
+                outcome = 'kept_best_return_failed'
+                break
+            returned = {'css': css}
+            page = self._render_site(doc, sheet, route, PD.assemble(css))
+            gates = prepass(core, route, page.html, sheet, page.pages)
+            entry['returned'] = {'edits': len(edits), 'chars': len(PD.assemble(css)), 'blocking': len(gates['block'])}
+            if gates['block']:
+                entry['returned']['result'] = 'rejected: ' + '; '.join(f['acceptance_id'] for f in gates['block'][:6])
+                outcome = 'kept_best_return_blocked'
+                break
+            candidate = {'design': returned, 'site': page, 'found': gates}
+        core.site_design = best['design']
+        ev.update(outcome=outcome, calls=reviewer.calls, returns=developer.review_returns,
+                  reviewer_cost_usd=str(reviewer.spent()), developer_calls=developer.calls, developer_rounds=developer.rounds,
+                  final=(best['verdict'] or {}).get('total'), reviewed=best['verdict'] is not None)
+        if best['verdict'] is not None and best['verdict']['verdict'] != 'pass':
+            # the reviewer is still unhappy (rounds used up, a return refused, a failed look): the best page ships and what
+            # the reviewer still asked for is in the evidence, said as it was validated (the owner, 2026-12-13); never a build failure
+            ev['leftover_findings'] = [{'group': f['group'], 'problem': f['problem'], 'change': f['change']}
+                                       for f in best['verdict']['fixes']]
+        core.site_report['crew']['design'].update(calls=developer.calls, rounds=developer.rounds, revisions=developer.revisions,
+                                                  chars=len(PD.assemble(best['design']['css'])))
+        _LOG.info('SITE_CREW_REVIEW outcome=%s looks=%s returns=%s', outcome, len(ev['rounds']), developer.review_returns)
+        return best['site'], best['found'], best['design']
 
 
 # ---- after a failed round -------------------------------------------------------------------------------------------------
@@ -780,7 +1177,7 @@ def _review_source(core, message: str) -> str:
 def classify(core, failure: dict) -> str:
     """The owner of one failure on this route (owners.OWNER; REVIEW per finding). Raises owners.Unowned."""
     aid = str(failure.get('acceptance_id', ''))
-    owner = O.owner_of(aid)
+    owner = O.owner_of(aid, crew=_developer(core) is not None)
     if owner != O.BY_FINDING:
         return owner
     from ..fact_canon import needs_customer_input
@@ -830,7 +1227,7 @@ class ContentSiteRepairer:
                                                          core.site_route.prompt) or ())
             raise RepairDeclined('needs_customer_input', '; '.join(str(f.get('message', ''))[:200]
                                                                    for f in by_owner['customer']))
-        if not by_owner['content']:
+        if not by_owner['content'] and not by_owner['design']:
             raise RepairDeclined('platform_render_defect', 'only advisory findings reached the repairer: the route\'s '
                                                            'advisory filter is not installed')
         # After verified rounds, a refusal never throws the verified work away: every refusal below ends the loop on
@@ -839,31 +1236,48 @@ class ContentSiteRepairer:
         # SiteContentInvalid: nothing has been verified there.
         from ..model_gateway import ModelJSONRejected
         called = self.agent.calls
+        developer = _developer(core)
+        called_design = developer.calls if developer is not None else 0
+        design = None
+
+        def paid() -> bool:
+            return self.agent.calls > called or (developer is not None and developer.calls > called_design)
         try:
             repository = repo_summary.get('_repository') or {}
             stored = json.loads(repository[R.SITE_JSON])
             route, sheet = core.site_route, core.site_sheet
             R.check_binds(stored.get('binds') or {}, R.binds(sheet, route.contract, route.year, _site_kind(route)))
             doc = stored['document']
-            paths, missed = attribute(by_owner['content'], doc, sheet)
-            if missed:
-                detail = '; '.join(str(f.get('message', ''))[:200] for f in missed[:6])
-                self.trace.append({'declined': 'platform_render_defect', 'unattributed': detail[:1500]})
-                raise RepairDeclined('platform_render_defect', 'a copy finding points at no model-written text: '
-                                     + detail)
-            current = dict(V.leaves(doc))
-            changes = self.agent.rewrite(doc, {p: current[p] for p in paths},
-                                         [m for ms in paths.values() for m in ms], sheet)
-            for path, text in changes.items():
-                doc = set_path(doc, path, text)
+            if developer is not None:
+                design = self._stored_design(repository, developer)
+            changes: dict = {}
+            if by_owner['content']:
+                paths, missed = attribute(by_owner['content'], doc, sheet)
+                if missed:
+                    detail = '; '.join(str(f.get('message', ''))[:200] for f in missed[:6])
+                    self.trace.append({'declined': 'platform_render_defect', 'unattributed': detail[:1500]})
+                    raise RepairDeclined('platform_render_defect', 'a copy finding points at no model-written text: '
+                                         + detail)
+                current = dict(V.leaves(doc))
+                changes = self.agent.rewrite(doc, {p: current[p] for p in paths},
+                                             [m for ms in paths.values() for m in ms], sheet)
+                for path, text in changes.items():
+                    doc = set_path(doc, path, text)
+            if by_owner['design']:
+                design = self._revise_design(design, by_owner['design'], developer, doc, sheet, route)
             offered, _ = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
             problems = V.validate(doc, sheet, offered, route.outline_titles)
             if V.blocking(problems):
                 raise SiteContentInvalid('the repair rewrite made the document invalid', problems)
-            site = (_render_site(doc, sheet, route) if _site_kind(route) is not None else R.Rendered(*R.render(
+            item_art = getattr(core, 'site_item_art', None)
+            if item_art is not None:
+                item_art.replace(doc, sheet)          # the owner's item pictures follow their titles into the rewritten copy; a repair asks for no picture
+            design_css = self._design_css(design)
+            site = (_render_site(doc, sheet, route, design_css) if _site_kind(route) is not None else R.Rendered(*R.render(
                 doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                 year=route.year, outline_titles=route.outline_titles, order=route.order,
-                windows=route.windows, legal=route.domain is not None, placement=route.placement)))
+                windows=route.windows, legal=route.domain is not None, placement=route.placement, **_pack(route),
+                hero_art=hero_art_of(route), design_css=design_css)))
             html = site.html
             before = getattr(core, 'site_rendered', None)
             # the pages the build was written with: this run's render, or (a build resumed after a crash holds none) the
@@ -894,22 +1308,76 @@ class ContentSiteRepairer:
                                        **produced}, site)
         except SiteRenderDefect as exc:
             self.trace.append({'declined': 'platform_render_defect', 'why': str(exc)[:1500]})
-            raise RepairDeclined('platform_render_defect', str(exc), paid_call=self.agent.calls > called) from exc
+            raise RepairDeclined('platform_render_defect', str(exc), paid_call=paid()) from exc
         except SiteContentInvalid as exc:
+            ceiling = getattr(exc, 'stop_reason', None)      # the page developer's own ceiling (DesignCeiling): money or calls, never the content
+            if ceiling:
+                self.trace.append({'declined': ceiling, 'why': str(exc)[:1500]})
+                raise RepairDeclined(ceiling, str(exc), paid_call=paid()) from exc
             self.trace.append({'declined': 'site_content_invalid', 'why': str(exc)[:1500], 'problems': exc.problems[:12]})
-            raise RepairDeclined('site_content_invalid', str(exc), paid_call=self.agent.calls > called) from exc
+            raise RepairDeclined('site_content_invalid', str(exc), paid_call=paid()) from exc
         except ModelJSONRejected as exc:                       # a rewrite that is not {"set": {...}} (plain gateway)
             self.trace.append({'declined': 'site_content_invalid', 'why': str(exc)[:1500]})
             raise RepairDeclined('site_content_invalid', str(exc), paid_call=True) from exc
         except (KeyError, ValueError, TypeError) as exc:      # a stored document the platform cannot read back
             self.trace.append({'declined': 'platform_render_defect', 'why': f'{type(exc).__name__}: {exc}'[:1500]})
             raise RepairDeclined('platform_render_defect', f'content/site.json cannot be read back: '
-                                 f'{type(exc).__name__}: {exc}', paid_call=self.agent.calls > called) from exc
-        self.trace.append({'rewrote': sorted(changes)})
+                                 f'{type(exc).__name__}: {exc}', paid_call=paid()) from exc
+        self.trace.append({'rewrote': sorted(changes), **({'design_revisions': developer.revisions} if by_owner['design'] else {})})
         core.site_report['repairs'] = core.site_report.get('repairs', 0) + 1
         core.site_report['content_calls'] = core.site_report.get('content_calls', 0) + 1
-        return (FilePatch(R.SITE_JSON, R.site_json(doc, stored['binds'])), FilePatch(R.PAGE, html),
+        crew_files = ((FilePatch(R.DESIGN_JSON, R.design_json(self._design_record(design, developer))),)
+                      if design is not None else ())
+        return (FilePatch(R.SITE_JSON, R.site_json(doc, stored['binds'])), FilePatch(R.PAGE, html), *crew_files,
                 *(FilePatch(path, text) for path, text in sorted({**site.pages, **produced}.items())))
+
+    # ---- the website crew's stylesheet -----------------------------------------------------------------------------
+    @staticmethod
+    def _design_css(design) -> str | None:
+        from . import page_developer as PD
+        return PD.assemble(design['css']) if design else None
+
+    def _design_record(self, design, developer) -> dict:
+        brief = getattr(self.core, 'site_brief', None)
+        from . import design_brief as DB
+        return {'css': design['css'], 'revisions': developer.revisions,
+                'brief': DB.fingerprint(brief) if brief is not None else None}
+
+    def _stored_design(self, repository, developer) -> dict:
+        """The stylesheet the build was written with: this process's (core.site_design), or -- a build resumed after a crash
+        holds none -- the repository's own content/design.json, whose spent revisions the developer takes back."""
+        held = getattr(self.core, 'site_design', None)
+        if isinstance(held, dict) and isinstance(held.get('css'), dict):
+            return held
+        record = R.read_design(repository.get(R.DESIGN_JSON))
+        developer.revisions = max(developer.revisions, int(record.get('revisions') or 0))
+        self.core.site_design = {'css': record['css']}
+        return self.core.site_design
+
+    def _revise_design(self, design, findings, developer, doc, sheet, route):
+        """The stylesheet after the developer's edits for these findings (the look's, owners.DESIGN_OWNED). Needs the page
+        the developer reads: the document rendered as the build was written. page_developer raises DesignRoundsExhausted
+        after MAX_REVISIONS rounds in all, which ends the loop on its best version (RepairDeclined 'site_content_invalid')."""
+        from . import page_developer as PD
+        if developer is None or design is None:
+            raise RepairDeclined('platform_render_defect', 'a finding on the look reached a build with no page developer')
+        site = _render_site(doc, sheet, route, PD.assemble(design['css']))
+        payload = {'brief': getattr(self.core, 'site_brief'), 'pages': site.every, 'spans': sheet.spans(),
+                   'tokens': list(route.contract['tokens'])}
+        edits = developer.revise(design['css'], findings, payload=payload)
+        css, _ = PD.apply_edits(design['css'], edits)
+        self.core.site_design = {'css': css}
+        reviewed = self.core.site_report.get('crew', {}).get('review')
+        if isinstance(reviewed, dict) and css != design['css'] and reviewed.get('outcome') != 'not_run':
+            # the reviewer judged the CSS BEFORE this repair; no new look is paid for, so the evidence says the verdict is stale
+            # and never reports `passed` for a stylesheet nobody reviewed
+            reviewed.setdefault('reviewed_outcome', reviewed.get('outcome'))
+            reviewed['outcome'] = 'stale_after_repair'
+            reviewed['review_stale_after_repair'] = True
+        crew = self.core.site_report.setdefault('crew', {}).setdefault('design', {})
+        crew.update(calls=developer.calls, rounds=developer.rounds, revisions=developer.revisions,
+                    chars=len(PD.assemble(css)))
+        return self.core.site_design
 
 
 # ---- route-level executors --------------------------------------------------------------------------------------------------

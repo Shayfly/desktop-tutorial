@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "b7a28f655e5b0ce395485500381b2e197868d47734fc5c466c6f7d77da7c5662",
+ "reason": "the table lines that gain model_output_exhausted (the FAIL_STEP map, the generation-step list, NO_REPORT_BEFORE_CHECKS and the Arabic JSON tables) are rewritten with it added; nothing else in them changes",
+ "pr": "codegen-effort",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the changed lines are replaced by their upgraded form, they add the effort lever, the output-exhausted failure code or its test, and no check is lost"
+}

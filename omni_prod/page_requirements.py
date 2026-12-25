@@ -266,6 +266,11 @@ def _fact_has(text: str, fact: str) -> str | None:
     from .site_content.facts import _fact_spans
     clean = decode_entities(text or '')        # a template slot ("[050-0000000]") is not given: the field is asked
     found = [span for key, span in _fact_spans(text or '') if key == fact and not _span_in_slot(clean, span)]
+    if not found and fact == 'address':
+        from .intake import lead
+        if lead.scoped():                   # V2 WIP-5: a labelled address with a house number ("כתובת: הרצל 41, קומה 2, רחובות")
+            plain = lead.plain_address(clean)
+            found = [plain] if plain else []
     return ' '.join(found[0].split()) if found else None
 
 

@@ -1,0 +1,680 @@
+{
+ "pr": "game-free-real-controls",
+ "sha256": [
+  "tests/test_game_free_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NCR1",
+   "what": "the declared playing area is never compared with the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "elif share < MIN_PLAY_AREA and not (",
+     "new": "elif False and not ("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_pitch_a_third_of_the_size_is_play_area_small_on_every_screen"
+   ],
+   "expect_failed": [
+    "test_a_pitch_a_third_of_the_size_is_play_area_small_on_every_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR2",
+   "what": "a game that never declares its playing area passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "bad_for_customer('play_not_declared', ",
+     "new": "(lambda *a: None)('play_not_declared', "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_that_never_declares_the_playing_area_is_play_not_declared"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_declares_the_playing_area_is_play_not_declared"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR3",
+   "what": "a control a real finger cannot move passes (no dead control is reported)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        names = [n for n, k in dead if k == kind]",
+     "new": "        names = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_fake_control_is_named_with_its_place_on_the_screen",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_nothing_is_controls_dead_and_the_customer_is_told_plainly",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_direction_buttons_that_are_not_read_are_controls_dead"
+   ],
+   "expect_failed": [
+    "test_a_fake_control_is_named_with_its_place_on_the_screen",
+    "test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "test_a_stick_that_moves_nothing_is_controls_dead_and_the_customer_is_told_plainly",
+    "test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
+    "test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls",
+    "test_direction_buttons_that_are_not_read_are_controls_dead"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR4",
+   "what": "the joystick answers a real finger with 0",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }",
+     "new": "stick.x = 0; stick.y = 0; moveKnob(); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_button_with_no_reaction_is_warned_about_every_time_and_never_refused",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_an_action_button_with_no_reaction_at_the_start_is_a_warning_not_a_refusal",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed"
+   ],
+   "expect_failed": [
+    "test_a_button_with_no_reaction_is_warned_about_every_time_and_never_refused",
+    "test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead",
+    "test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen",
+    "test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area",
+    "test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused",
+    "test_an_action_button_with_no_reaction_at_the_start_is_a_warning_not_a_refusal",
+    "test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR5",
+   "what": "an on-screen button is not connected to the game's input",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "held[name] = true; b.classList.add('on'); };",
+     "new": "b.classList.add('on'); };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_modifier_button_is_judged_held_together_with_a_move",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed"
+   ],
+   "expect_failed": [
+    "test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "test_a_modifier_button_is_judged_held_together_with_a_move",
+    "test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it",
+    "test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times",
+    "test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR6",
+   "what": "a control drawn on the canvas is never touched",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    for d in drawn[:4]:",
+     "new": "    for d in drawn[:0]:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_fake_control_is_named_with_its_place_on_the_screen",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls"
+   ],
+   "expect_failed": [
+    "test_a_fake_control_is_named_with_its_place_on_the_screen",
+    "test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR7",
+   "what": "g.track records nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (!tracked.some(function (t) { return t.o === obj; })) tracked.push({ o: obj, f: f.slice() });",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_button_with_no_reaction_is_warned_about_every_time_and_never_refused",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_fake_control_is_named_with_its_place_on_the_screen",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_joystick_drawn_and_read_through_the_pointer_is_a_real_control",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_modifier_button_is_judged_held_together_with_a_move",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_nothing_is_controls_dead_and_the_customer_is_told_plainly",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_an_action_button_with_no_reaction_at_the_start_is_a_warning_not_a_refusal",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_direction_buttons_that_are_not_read_are_controls_dead",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_the_action_button_is_not_on_top_of_the_joystick",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_two_circles_that_move_are_a_wheel_not_a_joystick"
+   ],
+   "expect_failed": [
+    "test_a_button_with_no_reaction_is_warned_about_every_time_and_never_refused",
+    "test_a_fake_control_is_named_with_its_place_on_the_screen",
+    "test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead",
+    "test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "test_a_joystick_drawn_and_read_through_the_pointer_is_a_real_control",
+    "test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "test_a_modifier_button_is_judged_held_together_with_a_move",
+    "test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen",
+    "test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it",
+    "test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times",
+    "test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area",
+    "test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused",
+    "test_a_stick_that_moves_nothing_is_controls_dead_and_the_customer_is_told_plainly",
+    "test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
+    "test_an_action_button_with_no_reaction_at_the_start_is_a_warning_not_a_refusal",
+    "test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed",
+    "test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls",
+    "test_direction_buttons_that_are_not_read_are_controls_dead",
+    "test_the_action_button_is_not_on_top_of_the_joystick",
+    "test_two_circles_that_move_are_a_wheel_not_a_joystick"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR8",
+   "what": "the action button sits on the joystick again (a lone right side is put on the left)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".padside.right{margin-left:auto}",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_button_with_no_reaction_is_warned_about_every_time_and_never_refused",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_an_action_button_with_no_reaction_at_the_start_is_a_warning_not_a_refusal",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_the_action_button_is_not_on_top_of_the_joystick"
+   ],
+   "expect_failed": [
+    "test_a_button_with_no_reaction_is_warned_about_every_time_and_never_refused",
+    "test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead",
+    "test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen",
+    "test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area",
+    "test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused",
+    "test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
+    "test_an_action_button_with_no_reaction_at_the_start_is_a_warning_not_a_refusal",
+    "test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed",
+    "test_the_action_button_is_not_on_top_of_the_joystick"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR9",
+   "what": "a button that only changes the picture is called dead",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if picture and _picture_differs(run, base):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed"
+   ],
+   "expect_failed": [
+    "test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR10",
+   "what": "one direction button that does nothing makes the whole group dead",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if max(moved) < thr:",
+     "new": "if min(moved) < thr:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it"
+   ],
+   "expect_failed": [
+    "test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR11",
+   "what": "a square board that spans the screen is refused for its area",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "share >= SQUARE_MIN_AREA and BOARD_RATIO",
+     "new": "False and BOARD_RATIO"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area"
+   ],
+   "expect_failed": [
+    "test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR12",
+   "what": "circles that move are read as a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "drawn = _same_place(drawn_before, page.evaluate('() => window.__studio.drawnControls()'))",
+     "new": "drawn = drawn_before"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_two_circles_that_move_are_a_wheel_not_a_joystick"
+   ],
+   "expect_failed": [
+    "test_two_circles_that_move_are_a_wheel_not_a_joystick"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR13",
+   "what": "a control is judged on the short try only (no second, longer try)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for long in (False, True):",
+     "new": "for long in (False,):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead"
+   ],
+   "expect_failed": [
+    "test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR14",
+   "what": "a stick that moves the player by a hair counts as moving it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "thr = max(MIN_MOVE_UNITS, 0.015 * min(W, H))",
+     "new": "thr = 0.0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_direction_buttons_that_are_not_read_are_controls_dead"
+   ],
+   "expect_failed": [
+    "test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
+    "test_direction_buttons_that_are_not_read_are_controls_dead"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR15",
+   "what": "a strip across the screen is taken for a board",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "BOARD_RATIO[0] <= pl['w'] / pl['h'] <= BOARD_RATIO[1] and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_strip_across_the_screen_is_not_a_board"
+   ],
+   "expect_failed": [
+    "test_a_strip_across_the_screen_is_not_a_board"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR16",
+   "what": "a board under the HUD must span 85% of a side",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "SPANS = 0.75 ",
+     "new": "SPANS = 0.85 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused"
+   ],
+   "expect_failed": [
+    "test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR17",
+   "what": "the pictures of two runs are compared at the last step only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    return any(a['pictures'][s] != b['pictures'][s] for s in a['pictures'].keys() & b['pictures'].keys())",
+     "new": "    last = max(a['pictures'].keys() & b['pictures'].keys()); return a['pictures'][last] != b['pictures'][last]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times"
+   ],
+   "expect_failed": [
+    "test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR18",
+   "what": "the steps right after a touch are read one in three, not one by one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        _touch(page, cdp, 'touchStart', [f[0] for f in fingers])\n        adv(DENSE, 1)",
+     "new": "        _touch(page, cdp, 'touchStart', [f[0] for f in fingers])\n        adv(DENSE)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times"
+   ],
+   "expect_failed": [
+    "test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR19",
+   "what": "a press that stops the steering is no longer seen (the comparison with the threshold is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "                    if both < thr:",
+     "new": "                    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal",
+    "test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR20",
+   "what": "the second finger is not put on the button (the stick or the direction button is held alone twice)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "[steer[1], [(b['x'], b['y'])]]), idle(False))",
+     "new": "[steer[1]]), idle(False))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal",
+    "test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR21",
+   "what": "a stick that moves nothing is tried with the button anyway and the button is blamed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if alone < 2 * thr:  # the movement alone must be clear",
+     "new": "            if False:  # the movement alone must be clear"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dead_dpad_is_controls_dead_and_is_not_also_blamed_on_the_button"
+   ],
+   "expect_failed": [
+    "test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button",
+    "test_a_dead_dpad_is_controls_dead_and_is_not_also_blamed_on_the_button"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR22",
+   "what": "the simultaneous-touch warning becomes a finding (a refusal and a repair round)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "otherwise let the movement go on while the button is pressed\")\n",
+     "new": "otherwise let the movement go on while the button is pressed\")\n                        bad('controls_not_simultaneous', 'NEGATIVE CONTROL: a finding', 'x')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal",
+    "test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR23",
+   "what": "the reason the two-finger try was not made is no longer recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        m['simultaneous_skipped'] = skipped",
+     "new": "        m['simultaneous_skipped_off'] = skipped"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_with_no_action_button_has_nothing_to_hold_together",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dead_dpad_is_controls_dead_and_is_not_also_blamed_on_the_button",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_played_by_pointer_only_is_not_tried_with_two_fingers"
+   ],
+   "expect_failed": [
+    "test_a_game_with_no_action_button_has_nothing_to_hold_together",
+    "test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button",
+    "test_a_dead_dpad_is_controls_dead_and_is_not_also_blamed_on_the_button",
+    "test_a_game_played_by_pointer_only_is_not_tried_with_two_fingers"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR24",
+   "what": "the d-pad phase is skipped: a game with direction buttons is never held with an action button",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    elif dirs:\n        steer = (f\"direction button",
+     "new": "    elif False:\n        steer = (f\"direction button"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dpad_game_whose_button_jumps_while_moving_is_not_warned_about",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dead_dpad_is_controls_dead_and_is_not_also_blamed_on_the_button"
+   ],
+   "expect_failed": [
+    "test_a_dpad_game_whose_button_jumps_while_moving_is_not_warned_about",
+    "test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal",
+    "test_a_dead_dpad_is_controls_dead_and_is_not_also_blamed_on_the_button"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR25",
+   "what": "the fix of the d-pad layout is reverted: four direction buttons in a row push the action button off a 390 px phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".padside.dpad{display:grid;",
+     "new": ".padside.dpad_reverted{display:grid;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_dpad_and_an_action_button_both_fit_on_a_phone_held_upright"
+   ],
+   "expect_failed": [
+    "test_a_dpad_and_an_action_button_both_fit_on_a_phone_held_upright"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR26",
+   "what": "g.safe.bottom goes back to the fixed 124 px: the d-pad cross rises above the safe line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": ", controlsCover(ch, H * view.s)) / view.s)",
+     "new": ") / view.s)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_every_control_is_on_the_screen_and_under_the_safe_line"
+   ],
+   "expect_failed": [
+    "test_every_control_is_on_the_screen_and_under_the_safe_line"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR27",
+   "what": "the direction button held with the action button is always the first of the row, not the one that moved",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        best = max(dirs, key=lambda b: moved[dirs.index(b)])",
+     "new": "        best = dirs[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_the_direction_button_held_is_the_one_that_moved_not_the_first"
+   ],
+   "expect_failed": [
+    "test_the_direction_button_held_is_the_one_that_moved_not_the_first"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR28",
+   "what": "two action buttons beside direction buttons are no longer stacked on a phone held upright: one goes off the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "@media (max-width:480px){.padside:not(.right)~.padside.right{",
+     "new": "@media (max-width:1px){.padside:not(.right)~.padside.right{"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_every_control_is_on_the_screen_and_under_the_safe_line"
+   ],
+   "expect_failed": [
+    "test_every_control_is_on_the_screen_and_under_the_safe_line"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

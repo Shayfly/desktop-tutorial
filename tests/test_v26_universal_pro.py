@@ -29,7 +29,7 @@ class AccountTenantTests(unittest.TestCase):
 
 class CreativeBrainTests(unittest.TestCase):
     def test_game_prompt_plans_3d_audio_music(self):
-        plan=CreativeDirector().plan('Build a 3D football game in Unreal with crowd sound and music',targets=('web','game3d'))
+        plan=CreativeDirector().plan('Build a 3D football stadium scene in Unreal with crowd sound and music',targets=('web','game3d')) # the owner, 2026-12-20: games are 2D for now; a 3D scene (no game) keeps the 3D pipeline
         kinds={x.kind for x in plan.requests}
         self.assertIn(AssetKind.MODEL3D,kinds); self.assertIn(AssetKind.AUDIO,kinds); self.assertIn(AssetKind.MUSIC,kinds)
         self.assertTrue(plan.rights_policy['original_or_licensed_only'])
@@ -56,7 +56,7 @@ class V26HttpTests(unittest.TestCase):
     def test_full_creator_flow_and_cross_user_denial(self):
         t1=self._register('v26-one@example.com'); t2=self._register('v26-two@example.com')
         p=self.c.post('/api/v26/projects',headers=self._auth(t1),json={'title':'World App'}).json(); pid=p['id']
-        build=self.c.post(f'/api/v26/projects/{pid}/build',headers=self._auth(t1),json={'prompt':'Build a multilingual 3D football game with Android app, realtime scores, music and voice'} )
+        build=self.c.post(f'/api/v26/projects/{pid}/build',headers=self._auth(t1),json={'prompt':'Build a multilingual 3D football stadium experience with Android app, realtime scores, music and voice'} ) # the owner, 2026-12-20: games are 2D for now; a 3D scene (no game) keeps the 3D pipeline
         self.assertEqual(build.status_code,200,build.text); data=build.json()
         self.assertEqual(data['status'],'READY'); self.assertGreaterEqual(data['creative_assets']['planned'],5)
         self.assertEqual(data['creative_assets']['materialized'],0)

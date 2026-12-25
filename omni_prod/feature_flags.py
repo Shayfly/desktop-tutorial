@@ -48,3 +48,49 @@ def output_rollout(kind: str, account_id=None) -> bool:
         from .pricing import owner_account
         return owner_account(account_id)
     return False
+
+
+# ---- the approved plan drives the build ------------------------------------------------------------------------------
+# OMNI_PLAN_DRIVEN = off | owner, default off. `owner` is the owner's account only (pricing.owner_account). Any other value
+# raises, the old '1' included: it made every account's build obey the plan, and a value that changes scope is never guessed.
+def plan_driven(account_id=None) -> bool:
+    mode = (os.getenv('OMNI_PLAN_DRIVEN') or 'off').strip().lower()
+    if mode not in ('off', 'owner'):
+        raise ValueError(f"OMNI_PLAN_DRIVEN must be 'off' or 'owner', not {mode!r}")
+    if mode == 'off':
+        return False
+    from .pricing import owner_account
+    return owner_account(account_id)
+
+
+# ---- web-app quality contract (the owner, 2026-12-12; docs/work/web-app-quality-audit.md) --------------------------------
+# OMNI_WEBAPP_QUALITY = off | owner | all, default off. On, a web-app build is checked by the APP_DESIGN gate
+# (omni_prod/app_design) and its generator is told the design-and-code contract. Off, nothing is installed and the spec and
+# the build evidence are byte for byte what they were. `owner` is the owner's account only (pricing.owner_account, as
+# OMNI_OUTPUT_GAME). Any other value raises -- a mistyped rollout is never read as `off` or as `all`.
+def webapp_quality_mode() -> str:
+    mode = (os.getenv('OMNI_WEBAPP_QUALITY') or 'off').strip().lower()
+    if mode in OUTPUT_ROLLOUTS:
+        return mode
+    raise ValueError(f'OMNI_WEBAPP_QUALITY must be one of {list(OUTPUT_ROLLOUTS)}, not {mode!r}')
+
+
+def webapp_quality(account_id=None) -> bool:
+    mode = webapp_quality_mode()
+    if mode == 'all':
+        return True
+    if mode == 'owner':
+        from .pricing import owner_account as _is_the_owner
+        return _is_the_owner(account_id)
+    return False
+
+
+# ---- skill focus in repair rounds (skill selection stage B; designed, NOT switched on) -------------------------------------
+# OMNI_SKILL_FOCUS = off | on, default off. On, a repair round whose failures are ALL review findings of named skills gets
+# the guidance of those skills plus a fixed core, instead of every skill of the role (omni_prod/skill_selection). Off, the
+# repair prompt is byte for byte what it was. Any other value raises: a mistyped switch is never read as off or as on.
+def skill_focus_on() -> bool:
+    value = (os.getenv('OMNI_SKILL_FOCUS') or 'off').strip().lower()
+    if value in ('off', 'on'):
+        return value == 'on'
+    raise ValueError(f"OMNI_SKILL_FOCUS must be 'off' or 'on', not {value!r}")

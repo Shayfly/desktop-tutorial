@@ -24,10 +24,12 @@ BUILD_JOB_PATH = "omni_prod.worker_tasks.execute_live_build_job"
 def relay_once(pool, redis_url: str, *, older_than_seconds: int = 30, limit: int = 100, enqueue=None) -> list[str]:
     from .job_repository import PostgresBuildRepository
     if enqueue is None:
-        from .queueing import enqueue_build
+        from .queueing import build_job_timeout_for, enqueue_build
 
         def enqueue(build_id: str) -> None:
-            enqueue_build(redis_url, BUILD_JOB_PATH, build_id, job_id=build_id)
+            # the owner 2026-12-12: the queue limit follows the build's account (queueing.build_job_timeout)
+            enqueue_build(redis_url, BUILD_JOB_PATH, build_id, job_id=build_id,
+                          timeout=build_job_timeout_for(pool, build_id))
 
     return PostgresBuildRepository(pool).dispatch_pending_outbox(
         enqueue, older_than_seconds=older_than_seconds, limit=limit)

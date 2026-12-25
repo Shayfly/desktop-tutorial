@@ -1,0 +1,1081 @@
+{
+ "pr": "crew-design-skills-2a",
+ "sha256": [
+  "tests/test_crew_design_skills.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "micro interactions load for a kind it does not name (every group)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "kinds=('frame', 'contact', 'review'),",
+     "new": "kinds=('frame', 'opening', 'offer', 'proof', 'contact', 'review'),"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_each_group_loads_only_its_own_skills",
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them",
+    "test_a_refused_design_still_records_what_each_group_loaded"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "color theory no longer loads for the proof group",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "kinds=('opening', 'offer', 'proof', 'review'),",
+     "new": "kinds=('opening', 'offer', 'review'),"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_each_group_loads_only_its_own_skills",
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "visual consistency no longer loads for the contact group",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "kinds=('frame', 'opening', 'offer', 'proof', 'contact', 'review'),\n    guidance=(\n        'Visual consistency.",
+     "new": "kinds=('frame', 'opening', 'offer', 'proof', 'review'),\n    guidance=(\n        'Visual consistency."
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_each_group_loads_only_its_own_skills",
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "motion with no reduced-motion rule anywhere is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    if not _REDUCED.search(_base_css() + css):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_micro_interactions_ask_the_page_not_the_design_layer_for_the_reduced_motion_rule",
+    "test_only_a_reduce_rule_is_a_guard",
+    "test_animation_name_and_keyframes_are_motion"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "only the design layer is asked for the reduced-motion rule, not the page (the library's base carries the global reset)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    if not _REDUCED.search(_base_css() + css):",
+     "new": "    if not _REDUCED.search(css):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
+    "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not",
+    "test_a_selector_list_names_each_of_its_members",
+    "test_animation_name_and_keyframes_are_motion",
+    "test_every_way_to_animate_every_property_is_flagged",
+    "test_micro_interactions_ask_the_page_not_the_design_layer_for_the_reduced_motion_rule",
+    "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two",
+    "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision",
+    "test_the_standard_reset_and_a_named_property_are_not_violations",
+    "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "any @media counts as a reduced-motion guard",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "_REDUCED = re.compile(r'prefers-reduced-motion\\s*:\\s*reduce', re.I)",
+     "new": "_REDUCED = re.compile(r'prefers-reduced-motion|@media', re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_only_a_reduce_rule_is_a_guard"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "`all` is only found when it is first in a transition list",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "if re.search(r'(?:^|[\\s,])all(?:[\\s,]|$)', v) or (prop",
+     "new": "if re.match(r'all(?:[\\s,]|$)', v) or (prop"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_every_way_to_animate_every_property_is_flagged"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a transition shorthand with no property name is not flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "or (prop == 'transition' and _transition_parts_without_property(v))",
+     "new": "or False"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_every_way_to_animate_every_property_is_flagged"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a transition-duration with no transition-property is not flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "if duration is not None and not _no_motion(duration) and any(not any(_names_for(n, sel) for n in named) for sel in _split_top(r['selector'], ',')):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
+    "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not",
+    "test_a_selector_list_names_each_of_its_members",
+    "test_every_way_to_animate_every_property_is_flagged",
+    "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two",
+    "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision",
+    "test_the_standard_reset_and_a_named_property_are_not_violations",
+    "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a zero duration counts as motion",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    return bool(times) and all(float(n) == 0 for n, _u in times)",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_reset_or_a_zero_duration_is_no_motion"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "animation-name is not motion",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "'transition-duration', 'animation', 'animation-name', 'animation-duration')",
+     "new": "'transition-duration', 'animation', 'animation-duration')"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_animation_name_and_keyframes_are_motion"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "transition-duration is not motion",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "('transition', 'transition-property', 'transition-duration', 'animation',",
+     "new": "('transition', 'transition-property', 'animation',"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_every_way_to_animate_every_property_is_flagged",
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a measure that crashes crashes the build",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "            except Exception as exc:          # a measure that crashed is said",
+     "new": "            except ZeroDivisionError as exc:          # a measure that crashed is said"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_crashed_measure_is_not_run_and_the_others_still_measure",
+    "test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a measure that crashes is recorded as MET",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "out.append({**s.ref(), 'status': NOT_RUN, 'detail':",
+     "new": "out.append({**s.ref(), 'status': MET, 'detail':"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_crashed_measure_is_not_run_and_the_others_still_measure",
+    "test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the accent share is rounded before it is compared",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    share = accent / len(coloured)\n    if share <= 0.4:",
+     "new": "    share = round(accent / len(coloured), 2)\n    if share <= 0.4:"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_share_is_compared_before_it_is_rounded"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a color-mix tint counts as the accent",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "if any(_PRIMARY.search(v) and 'color-mix' not in v for _p, v in uses):",
+     "new": "if any(_PRIMARY.search(v) for _p, v in uses):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_what_is_not_the_accent_is_not_counted_as_it",
+    "test_the_libraries_own_stylesheets_are_not_flagged"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a focus rule counts as the accent",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if focus:\n            continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_what_is_not_the_accent_is_not_counted_as_it"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "an outline counts as a colour rule of the accent",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "and not p.startswith('outline')]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_what_is_not_the_accent_is_not_counted_as_it"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "--color-primary-soft counts as the accent (prefix match)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "_PRIMARY = re.compile(r'var\\(--color-primary(?![\\w-])')",
+     "new": "_PRIMARY = re.compile(r'var\\(--color-primary')"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_what_is_not_the_accent_is_not_counted_as_it"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "only a background counts as the accent",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "if any(_PRIMARY.search(v) and 'color-mix' not in v for _p, v in uses):",
+     "new": "if any(_p == 'background' and _PRIMARY.search(v) and 'color-mix' not in v for _p, v in uses):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_every_property_that_names_the_accent_counts"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "keyframe steps count as colour rules of the page",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if r['context'] == 'keyframes':\n            continue\n        focus",
+     "new": "        focus"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_color_theory"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "color theory judges a sheet with a single colour rule",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    if len(coloured) < 8:",
+     "new": "    if len(coloured) < 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_color_theory"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the accent may be on every colour rule",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    if share <= 0.4:",
+     "new": "    if share <= 1.0:"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_color_theory",
+    "test_every_property_that_names_the_accent_counts",
+    "test_the_share_is_compared_before_it_is_rounded",
+    "test_a_rule_that_names_the_accent_counts_once_whatever_else_it_names"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "raw lengths are not sizes: a sheet of raw sizes is a pass",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if _LENGTH.match(word) and float(",
+     "new": "        if False and float("
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_raw_sizes_count_and_are_never_a_pass_by_silence",
+    "test_spacing_is_read_from_padding_margin_and_every_gap"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the font shorthand is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "            elif prop == 'font':",
+     "new": "            elif prop == 'font-shorthand-not-read':"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_raw_sizes_count_and_are_never_a_pass_by_silence"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the size limit is 6, under the library's own 8",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "_SIZE_STEPS_MAX = 8",
+     "new": "_SIZE_STEPS_MAX = 6"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_libraries_own_stylesheets_are_not_flagged",
+    "test_visual_consistency",
+    "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the size limit is 80: any sheet passes",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "_SIZE_STEPS_MAX = 8",
+     "new": "_SIZE_STEPS_MAX = 80"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_visual_consistency",
+    "test_raw_sizes_count_and_are_never_a_pass_by_silence",
+    "test_spacing_is_read_from_padding_margin_and_every_gap",
+    "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "rules inside a reduced-motion query are judged as if they were the design",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    rules = [r for r in _design_rules(css) if not _REDUCED.search(r['context'])]",
+     "new": "    rules = _design_rules(css)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a transition shorthand that names its property does not name it",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if names_by_shorthand or names_by_property:",
+     "new": "        if names_by_property:"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a pseudo-element is the same thing as its element for what a transition names",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    return n_elements == s_elements and n_rest <= s_rest",
+     "new": "    return n_rest <= s_rest"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two",
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "keywords of a transition are read in the case they were written",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        where = (_split_top(r['selector'], ',') or [''])[0]\n        decls = {p: v.strip().lower() for p, v in r['declarations']}",
+     "new": "        where = (_split_top(r['selector'], ',') or [''])[0]\n        decls = {p: v.strip() for p, v in r['declarations']}"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_keywords_are_read_in_any_case"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a gap is not spacing",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "elif prop.startswith(('padding', 'margin', 'gap', 'row-gap', 'column-gap')):",
+     "new": "elif prop.startswith(('padding', 'margin', 'row-gap', 'column-gap')):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_spacing_is_read_from_padding_margin_and_every_gap"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a margin is not spacing",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "elif prop.startswith(('padding', 'margin', 'gap', 'row-gap', 'column-gap')):",
+     "new": "elif prop.startswith(('padding', 'gap', 'row-gap', 'column-gap')):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_spacing_is_read_from_padding_margin_and_every_gap"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a row-gap and a column-gap are not spacing",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "elif prop.startswith(('padding', 'margin', 'gap', 'row-gap', 'column-gap')):",
+     "new": "elif prop.startswith(('padding', 'margin', 'gap')):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_spacing_is_read_from_padding_margin_and_every_gap"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the skill text still says six",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "(at most eight across the page)",
+     "new": "(at most six across the page)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the checklist names another limit than the measure",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "checklist=('At most 8 type sizes and 8 spacing sizes in the design layer.'",
+     "new": "checklist=('At most 6 type sizes and 6 spacing sizes in the design layer.'"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a property named for `.btn:not(.x)` names `.btn` too (the subset runs the wrong way)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    return n_elements == s_elements and n_rest <= s_rest",
+     "new": "    return n_elements == s_elements and s_rest <= n_rest"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
+    "test_a_selector_list_names_each_of_its_members",
+    "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision",
+    "test_the_standard_reset_and_a_named_property_are_not_violations",
+    "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the reduce query is read in the case it was written",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "_REDUCED = re.compile(r'prefers-reduced-motion\\s*:\\s*reduce', re.I)",
+     "new": "_REDUCED = re.compile(r'prefers-reduced-motion\\s*:\\s*reduce')"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_reduce_query_is_read_in_any_case"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the art directions are merged into one set of sizes",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "                        sizes.setdefault((r['context'], direction), {})",
+     "new": "                        sizes.setdefault((r['context'], None), {})"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_direction_is_read_in_any_form_and_never_from_inside_not",
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
+    "test_each_art_direction_is_judged_on_its_own_sizes",
+    "test_the_base_is_judged_as_a_page_of_its_own_a_declared_limit"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "a direction does not take the base rules of its own block",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "effective = dict(own) if direction is None else {**sizes.get((context, None), {}), **own}",
+     "new": "effective = dict(own)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
+    "test_each_art_direction_is_judged_on_its_own_sizes"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "the hierarchy floor is the 1.4 the skill asks: the library's own elegant pair is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "HIERARCHY_FLOOR = 1.25 ",
+     "new": "HIERARCHY_FLOOR = 1.4 "
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_each_art_direction_is_judged_on_its_own_sizes",
+    "test_the_note_about_the_target_appears_when_any_direction_stays_under_it",
+    "test_visual_hierarchy"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the accent detail says \"main colour\" again (the code names the rule, not the colour)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "the accent is named by {accent} of {len(coloured)} colour rules ({share:.2f}), over 0.40'",
+     "new": "the accent is the main colour of {accent} of {len(coloured)} colour rules ({share:.2f}), over 0.40'"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_rule_that_names_the_accent_counts_once_whatever_else_it_names"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "a separator inside parentheses, brackets or quotes cuts the selector",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        elif depth == 0 and ch in separators:",
+     "new": "        elif ch in separators:"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
+    "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "an attribute block after a class is read as its argument list",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if compound[i] == '[' or (compound[i] == ':' and j < n and compound[j] == '('):",
+     "new": "        if compound[i] == '[' or (j < n and compound[j] in '(['):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
+    "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "a pseudo-class or pseudo-element is read in the case it was written",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    items = {t.lower() if t.startswith(':') else t for t in _tokens(last)}",
+     "new": "    items = set(_tokens(last))"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two",
+    "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "the single-colon :after and :before are not pseudo-elements",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "_LEGACY_PSEUDO_ELEMENTS = {':before', ':after', ':first-line', ':first-letter'}",
+     "new": "_LEGACY_PSEUDO_ELEMENTS = set()"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "`:before` and `::before` are two different things",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    elements = {':' + i if i in _LEGACY_PSEUDO_ELEMENTS else i for i in items if i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS}",
+     "new": "    elements = {i for i in items if i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS}"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "a class name is read in lower case",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    items = {t.lower() if t.startswith(':') else t for t in _tokens(last)}",
+     "new": "    items = {t.lower() for t in _tokens(last)}"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "only the first compound of a selector is read, not the last",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    last = pieces[-1] if pieces else ''",
+     "new": "    last = pieces[0] if pieces else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
+    "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision",
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "the whole selector, ancestors included, is one compound",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    last = pieces[-1] if pieces else ''",
+     "new": "    last = selector"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "a direction written in capitals is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "(?:\\s+[is])?\\s*\\]', re.I)",
+     "new": "(?:\\s+[is])?\\s*\\]')"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_direction_is_read_in_any_form_and_never_from_inside_not"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "a direction with an `i` flag is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "(?:\\s+[is])?\\s*\\]', re.I)",
+     "new": "\\s*\\]', re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_direction_is_read_in_any_form_and_never_from_inside_not"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "a direction without quotes is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "\\s*=\\s*[\"\\']?([\\w-]+)[\"\\']?",
+     "new": "\\s*=\\s*[\"\\']([\\w-]+)[\"\\']"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_direction_is_read_in_any_form_and_never_from_inside_not"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "a direction inside :not(...) is read as the rule's direction",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "for m in _DIRECTION.finditer(_NOT.sub('', selector))]",
+     "new": "for m in _DIRECTION.finditer(selector)]"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_direction_is_read_in_any_form_and_never_from_inside_not"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "the note about the 1.4 target needs every direction under it, not any",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        reaches = all(any(x >= HIERARCHY_TARGET for x in ratios.values()) for ratios in per_direction.values())",
+     "new": "        reaches = any(any(x >= HIERARCHY_TARGET for x in ratios.values()) for ratios in per_direction.values())"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_note_about_the_target_appears_when_any_direction_stays_under_it"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "the hierarchy measure cuts a selector list at every comma again",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        for sel in _split_top(r['selector'], ','):\n            m = re.match(r'^h([12])(?![\\w-])', _last_compound(sel))",
+     "new": "        for sel in r['selector'].split(','):\n            m = re.match(r'^h([12])(?![\\w-])', _last_compound(sel))"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_rule_for_two_directions_at_once_applies_to_both"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "the last compound of a selector is cut at spaces inside parentheses again",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    parts = _split_top(selector, ' \\t\\n>+~')\n    return re.sub(r'::?[\\w-]+",
+     "new": "    parts = re.split(r'[\\s>+~]+', selector.strip())\n    return re.sub(r'::?[\\w-]+"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_hierarchy_measure_cuts_a_selector_list_outside_parentheses_and_brackets_too"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "a rule for two directions at once is read for the first only",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    return list(dict.fromkeys(found)) or [None]",
+     "new": "    return found[:1] or [None]"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
+    "test_the_hierarchy_measure_cuts_a_selector_list_outside_parentheses_and_brackets_too"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "a quote does not protect a bracket or a parenthesis when a selector is cut",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        elif ch in '\"\\'':\n            quote = ch\n        elif ch in '([':\n            depth += 1\n        elif ch in ')]':\n            depth = max(0, depth - 1)\n",
+     "new": "        elif ch in '([':\n            depth += 1\n        elif ch in ')]':\n            depth = max(0, depth - 1)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a quote does not protect a bracket or a parenthesis when a compound is read",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "                elif ch in '\"\\'':\n                    quote = ch\n                elif ch in '([':\n                    depth += 1\n                elif ch in ')]':\n                    depth -= 1\n",
+     "new": "                elif ch in '([':\n                    depth += 1\n                elif ch in ')]':\n                    depth -= 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/probe.py",
+ "deleted_sha256": "b428a34218e9da46cb58c5ab7ffdf414008ecf920db07f2e491a3aaac1ead366",
+ "reason": "Follow-up R2 of #773: the word patterns and the negation of missing_move_control are replaced in place by anchored, clause-based ones; nothing is removed. (re-bound after the review of #774: the rule of the negation and the comment of the workflow changed again)",
+ "pr": "game-free-negation-inset",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the check on the customer's own words about a joystick judge a negation by a fixed list of negators within its clause, find plurals and spelling variants, and keep room for the joystick above the device's bottom inset; it adds checks and controls and removes none"
+}

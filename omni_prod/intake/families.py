@@ -188,7 +188,29 @@ def _opening(t: str) -> str | None:
     return None
 
 
+# A brief that opens with the word "משחק" / "game" as its own word (not "משחקי לוח"), after a greeting, a label ("בריף:") or quotes, says its product first.
+# The owner's football brief (2026-12-16) opens "משחק: \"ליגת הכוכבים\"" and names a live table; "טבלה" is an app cue, so it was classified web_app and built
+# as a site that asked about sign-in. ONLY inside the free-conversation flag (FC owner): a brief such as "משחק כדורגל שכונתי: אפליקציה לניהול הקבוצה,
+# רישום שחקנים ותשלומי דמי חבר" is a real app that opens with the same word, and every other account and the flag off stay as they were. The general
+# difference between a game and an app that merely opens with the word belongs to the model-led design, not here (open).
+_OPENS_WITH_A_GAME = re.compile(r'[\W_]*(?:(?:שלום|היי|הי|אהלן|hi|hello|hey|הנה\s+הבריף|בריף|brief)[\W_]+)*(?:game\b|משחק(?![א-ת]))', re.I)
+
+
+def _opens_with_a_game(t: str) -> bool:
+    from . import free_conversation as _FC
+    return _FC.scoped() and bool(_OPENS_WITH_A_GAME.match(t))
+
+
 def classify_family(text: str) -> str:
+    """The family of a request. The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): a 3D request that names PLAY ("3D shooter",
+    "יריות בתלת מימד", a 3D platformer) is a game, built in 2D with one line saying so, never the 3D refusal. A 3D scene or model stays 3D."""
+    family = _classify_family(text)
+    if family == '3d_experience' and _PLAYS_PRODUCT.search(text or ''):
+        return 'game'
+    return family
+
+
+def _classify_family(text: str) -> str:
     t = _norm(text)
     explicit = _explicit(t)         # the explicitly requested product wins over incidental feature keywords
     if explicit:
@@ -204,6 +226,8 @@ def classify_family(text: str) -> str:
         return 'game'
     for family, pattern in _RULES:
         if re.search(pattern, t, re.I):
+            if family == 'game' and _opens_with_a_game(t):
+                return 'game'          # the brief OPENS with the product ("משחק: ..."): a league table or a list in it does not make it an app
             if family == 'game' and _asks_for_an_app(t) and not _plays_like_a_game(t):
                 continue                       # "אפליקציה לניהול ניקוד במשחקי לוח" manages scores; it is no game
             # the product the request opens with resolves a conflict between keyword cues ("אתר לחנות משחקים" is
@@ -284,6 +308,91 @@ def is_3d_request(text: str) -> bool:
     """True when a text that is not a website asks for something in 3D ("תלת ממדי", "תלת־ממד", "3D"). Kept apart from the
     game test: a model or a scene is 3D without being a game. A site's passing mention is no request (a site is a site)."""
     return classify_family(text) != 'website' and bool(_THREE_D.search(text or ''))
+
+
+# The owner's 2D game "שליח הכוכבים" (2026-12-20) and the coordinator's rule after two reviews of #840: main's reading is the default -- a
+# game request with a 3D token anywhere is 3D -- with exactly these limits, each one a rule and not a word list:
+#   - a 3D token that is NEGATED within a few words before it ("לא/בלי/ללא/שלא/אין ... תלת מימד", "not/no/without/don't want ... 3D") is not one;
+#   - a 3D token said as an APPEARANCE within a few words before it ("נראה/שנראות ... תלת ממדיות", "במראה של ... 3D", "אפקט תלת ממד", "looks 3D")
+#     is not one (kept from the first review: "אסטרואידים נראים כמו כדורים תלת ממדיים" is a 2D game);
+#   - a 2D statement wins only when no 3D token remains ("3D game, not a 2D one" and "fully 3D world with 2D menus" are 3D); negation strips 2D too;
+#   - first-person is 3D only as a term of play (FPS, first-person shooter / game / view / camera, "יריות / משחק / מבט / מצלמה בגוף ראשון"), never
+#     a story told in the first person.
+# No game noun is needed: a genre word ("3D shooter", "יריות בתלת מימד") is a game request by itself (is_game_request / is_3d_request decide that).
+_3D_WORD = (r'(?:3[\s-]?d|three[\s-]?dimensional|three\s+dimensions|3\s+dimensions|'
+            r'[בהול]?תלת[\s\u05be\-]*(?:ממד|מימד)(?:י|ית|יים|יות|ייים)?|[בהול]?שלושה\s+(?:ממדים|מימדים)|'
+            # Arabic (the coordinator, 2026-12-20; the words of free_conversation._WIDE_TOPICS): "ثلاثية الأبعاد", "ثلاثي الأبعاد", "بالأبعاد الثلاثية"
+            r'ثلاثي(?:ة)?\s+ال[أا]بعاد|ثلاثية|بال[أا]بعاد\s+الثلاثية)')
+_3D_TOKEN = re.compile(r'(?<![\w])' + _3D_WORD + r'(?![\w])', re.I)
+_NEGATOR = re.compile(r'(?:^|\s)(?:לא|בלי|ללא|שלא|שבלי|אין|ואין|ולא|not|no|without|non|never|don\'?t|doesn\'?t|do\s+not|لا|بدون|ليس|ليست|غير|بلا|دون)(?=\s|$)', re.I)
+_APPEARANCE = re.compile(r'(?:^|\s)(?:ש?נרא(?:ה|ים|ית|ות|ת)|במראה|מראה|אפקט|looks?|looking|effect|تبدو|يبدو)(?=\s|$)', re.I)
+_FIRST_PERSON = re.compile(r'(?<![\w])fps(?![\w])|first[\s-]?person\s+(?:shooter|game|view|camera|perspective)|'
+                           r'(?:יריות|משחק|מבט|מצלמה|תצוגה|נקודת\s+מבט)\s+(?:\S+\s+)?בגוף\s+ראשון', re.I)
+_CLAUSE_START = re.compile(r'[.!?;,:()\n]')
+_WINDOW_WORDS = 4
+
+
+def _counted(text: str, match) -> bool:
+    """A token that no negation and no appearance word governs, in the few words before it in its own clause."""
+    before = _CLAUSE_START.split(text[:match.start()])[-1].split()[-_WINDOW_WORDS:]
+    window = ' ' + ' '.join(before) + ' '
+    return not (_NEGATOR.search(window) or _APPEARANCE.search(window))
+
+
+def asks_for_3d_game(text: str) -> bool:
+    """True when the customer's words ask for 3D, by the rule above. Bounded: one pass per token over the text."""
+    said = text or ''
+    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said):
+        return True                                    # a counted 3D token: 3D, whatever 2D words are there
+    return False                                       # no counted 3D token: 2D (a 2D word, a negated or an apparent 3D one, or none)
+
+
+# The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): for now every GAME is built in 2D. A game is never planned as 3D; when its words ask for
+# 3D (asks_for_3d_game, above), the summary says so in one line (conversation.supervisor._game_3d_note) and the game is built in 2D. A 3D
+# experience that is no game (a model, a scene, a viewer) keeps is_3d_request.
+# A race in Hebrew (the coordinator, 2026-12-21): "מירוץ", "מרוץ", "מרוצי..." and "מירוצים" -- never "מרוצים" or "מרוצה", which is "satisfied" (the old
+# prefix "מרוצ" caught it and missed the final letter ץ of מרוץ/מירוץ).
+_RACE = r'(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])'
+_PLAYS = re.compile(r'(?<![\w\u0590-\u05ff])[הבלמו]?משחק|\bgames?\b|shooter|platformer|\bracer\b|\bracing\b|(?<![\w])fps(?![\w])|'
+                    r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|' + _RACE + '|'
+                    # game genres that name no play word (the coordinator, 2026-12-20): "3D chess", "פאזל תלת מימדי" are games, built in 2D
+                    r'\bchess\b|\btetris\b|\bpuzzles?\b|\bsnake\b|\bquiz(?:zes)?\b|\bsudoku\b|\btrivia\b|'
+                    r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'
+                    r'لعبة|ألعاب|شطرنج|تتريس|لغز|ألغاز|ثعبان|سودوكو|مسابقة', re.I)
+
+
+# a word of play that names the product ("a game studio", "a game company" are not a game)
+_PLAYS_PRODUCT = re.compile(_PLAYS.pattern.replace(r'\bgames?\b', r'\bgames?\b(?!\s+(?:studios?|company|companies|developers?|engines?|stores?|shops?))'), re.I)
+
+
+# A race word names no game when the request also names a 3D object -- a model, viewer, configurator, scene, render or catalog -- anywhere in it
+# (one search, no window): "מודל תלת מימד של מכונית מירוץ" is a 3D model of a racing car, as in main. Any other word of play is unchanged.
+_3D_OBJECT = re.compile(r'\b(?:models?|viewers?|configurators?|scenes?|renders?|catalogs?)\b|'
+                        r'(?<![א-ת])[הבלמו]?(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)(?:ים|ות)?(?![א-ת])|عارض|نموذج', re.I)
+_PLAYS_PRODUCT_NO_RACE = re.compile(_PLAYS_PRODUCT.pattern.replace(_RACE + '|', ''), re.I)
+
+
+class _PlaysProduct:
+    """Same search() as the regex above; the race words are left out when the request names a 3D object."""
+
+    @staticmethod
+    def search(text):
+        text = text or ''
+        return (_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT_ALL).search(text)
+
+
+_PLAYS_PRODUCT_ALL = _PLAYS_PRODUCT
+_PLAYS_PRODUCT = _PlaysProduct()
+
+
+def is_a_game(text: str) -> bool:
+    """A game, by its family or by a word of play (a genre is enough: "3D shooter"); a 3D viewer or scene is not one."""
+    return classify_family(text) == 'game' or (is_game_request(text) and bool(_PLAYS_PRODUCT.search(text or '')))
+
+
+def plans_3d(text: str) -> bool:
+    """What the planner reads: never True for a game (2D only, the owner's decision of 2026-12-20); a 3D experience that is no game: is_3d_request."""
+    return False if is_a_game(text) else is_3d_request(text)
 
 
 def executable(family: str) -> bool:

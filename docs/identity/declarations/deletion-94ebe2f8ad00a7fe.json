@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_gates_calibrating.py",
+ "deleted_sha256": "490c93c185ad026e8ff68df6790893a55dc9e9c1795447807645453ffb85094c",
+ "reason": "expected set of calibrating gates extended by APP_DESIGN; the replaced line only gained the new entry",
+ "pr": "729",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it keeps the calibration tripwire exact, so the new web-app design gate must stay in warn until the owner calibrates it"
+}

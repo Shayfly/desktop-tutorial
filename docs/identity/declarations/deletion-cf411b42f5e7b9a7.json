@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "omni_prod/skill_selection.py",
+  "deleted_sha256": "d5b4db1805f6a2dae8cc0486979f351395393fb4698d7c60fc8dbad775ba17f3",
+  "reason": "PR #822 (skill selection stage B). The deleted lines are rewritten in the same change: select() and SkillContext.system() gain a 'focus' / 'failures' argument, and RepairAgent passes its round's failures to system(). With OMNI_SKILL_FOCUS off (the default) the repair prompt is byte for byte main's (tests/test_skill_focus.py::TestFlag). No assertion or check is removed.",
+  "pr": "822",
+  "author": "claude",
+  "reviewer": "shai",
+  "reviewed_at": "2026-12-20",
+  "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head ff0dcf23 (2026-12-20)."
+}

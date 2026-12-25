@@ -42,8 +42,7 @@ IMAGE_CAPABILITY = 'media.image.generate'
 # Said to the generator on the second try: the subject, large and alone. The Hebrew words the vision model saw are never
 # sent (the image prompt is English; image_prompt.validate_english).
 CLARIFIED = ('Main subject, large and centred in the frame: {english}. The picture must show exactly this subject as its '
-             'main subject, and nothing else in its place.{not_this} Original {purpose} for a web page; realistic, high '
-             'quality. {negative}')
+             'main subject, and nothing else in its place.{not_this} Original {purpose} for a web page{finish}. {negative}')
 
 
 def image_retry_enabled(env=None) -> bool:
@@ -57,27 +56,47 @@ def image_retry_enabled(env=None) -> bool:
 def clarified_prompt(constraints, purpose: str, shows: str = '') -> str:
     """The retry's English prompt: the saved English description of the subject (constraints.prompt_en), said as the one
     main subject, and -- when the vision model's answer is plain English -- what it must not be."""
-    from .image_prompt import NEGATIVE, _NON_LATIN
+    from .image_prompt import NEGATIVE, _NON_LATIN, finish_for
     english = str((constraints or {}).get('prompt_en') or '').strip().rstrip('.')
     if not english:
         raise ValueError('the image has no saved English description to clarify')
     seen = ' '.join((shows or '').split()).strip(' ."\'')[:80]
     not_this = f' It is not: {seen}.' if seen and not _NON_LATIN.search(seen) else ''
-    return CLARIFIED.format(english=english, not_this=not_this, purpose=purpose, negative=NEGATIVE)
+    finish = finish_for(english, str((constraints or {}).get('style') or ''))     # a drawn picture is not made "realistic"
+    return CLARIFIED.format(english=english, not_this=not_this, purpose=purpose, finish=finish, negative=NEGATIVE)
+
+
+def _paid_but_malformed(exc) -> bool:
+    """True only for a failure that was billed and answered with something that is not JSON (every route rejected its
+    answer): asking again would pay again for the same prose. A transport or HTTP error (529, 503, a timeout) is not
+    kept: the final check asks again, as it did before the memo kept failures."""
+    from .model_gateway import ModelJSONRejected
+    if isinstance(exc, ModelJSONRejected):
+        return True
+    kinds = getattr(exc, 'route_failures', None)
+    return bool(kinds) and all(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in kinds)
 
 
 class _Memo:
-    """The vision gateway with its answers kept by (question, image bytes): the retry's first pass judges every image once
-    and the normal check after it reuses those answers, so no picture is asked about twice. Failures are never kept."""
+    """Keep vision answers and failures by request and image bytes so the first pass and normal check do not bill twice."""
 
     def __init__(self, inner):
-        self._inner, self._answers = inner, {}
+        self._inner, self._answers, self._errors = inner, {}, {}
 
     def complete_json(self, **kwargs):
-        key = (kwargs.get('user'), tuple(hashlib.sha256(bytes(b)).hexdigest() for b in kwargs.get('images') or ()))
+        key = (kwargs.get('task'), kwargs.get('system'), kwargs.get('user'),
+               tuple(hashlib.sha256(bytes(b)).hexdigest() for b in kwargs.get('images') or ()))
+        if key in self._errors:
+            raise self._errors[key]
         if key not in self._answers:
-            self._answers[key] = self._inner.complete_json(**kwargs)
-        return dict(self._answers[key])
+            try:
+                self._answers[key] = self._inner.complete_json(**kwargs)
+            except Exception as exc:
+                if _paid_but_malformed(exc):
+                    self._errors[key] = exc
+                raise
+        answer = self._answers[key]
+        return dict(answer) if isinstance(answer, dict) else answer
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -119,6 +138,17 @@ class ImageRetrier:
         original = self._requirement(image.requirement_id)
         if original is None:
             return refused('the picture is not an image requirement of the plan')
+        subject = str((original.constraints or {}).get('subject') or '')
+        detail = str((original.constraints or {}).get('detail') or '')
+        from .capability_planner import is_style_only
+        from .image_match import judgeable
+        if not judgeable(subject, detail) or is_style_only(subject):
+            # a second try from a subject that shows nothing repeats the same prompt: it is paid for and cannot fix it
+            # (production 2026-12-17: the subject was a style sentence). Said at error level; the first verdict stands.
+            _LOG.error('IMAGE_RETRY_NO_CONCRETE_SUBJECT build=%s requirement=%s subject=%r', self.build_id,
+                       image.requirement_id, subject[:120])
+            return refused('the picture\'s subject has no concrete content (only style words, or under three letters): '
+                           'a retry would repeat the same prompt')
         if original.quantity != 1:
             return refused('the slot makes more than one image: a single retry cannot replace one of them')
         try:
@@ -143,6 +173,8 @@ class ImageRetrier:
                                  if e.get('requirement_id') != retry_req.id), Decimal('0'))
             cost = Decimal(str(assignment.quote.maximum_cost_usd))
             before = {rid: r['status'] for rid, r in stored.items()}
+            if before.get(retry_req.id) != 'VERIFIED' and getattr(self.stage, 'only_delivering', None) is True:     # a retry already made is used
+                return refused('a finished build is being delivered: no new picture is paid for')
             if before.get(retry_req.id) != 'VERIFIED' and spent_maximum + cost > self.authorized:
                 return refused(f'the retry (at most {cost} USD) does not fit the capability ceiling '
                                f'({spent_maximum} of {self.authorized} USD already authorised)')
@@ -151,6 +183,9 @@ class ImageRetrier:
                                                        assignments={retry_req.id: assignment}, now=self.now())
             rows = {r['requirement_id']: r for r in self.stage.repository.requirements(build_id=self.build_id)}
             done = rows[retry_req.id]
+            broke = (done.get('verification') or {}).get('failure_reason') if done['status'] == 'FAILED' else None
+            if broke:                                # the executor kept the provider's error in the row: said here as loudly as one it raises
+                raise RuntimeError(broke)
             if done['status'] != 'VERIFIED':
                 return refused(f'the retry did not complete ({summary.status}, requirement {done["status"]})')
             from .generated_images import collect
@@ -170,11 +205,12 @@ class ImageRetrier:
                      'ledger': self._ledger(retry_req.id)}
 
 
-def first_pass(vision, images, *, wanted: set, subjects: dict, retrier) -> tuple[list, list[dict], object]:
+def first_pass(vision, images, *, wanted: set, subjects: dict, retrier,
+               context: dict | None = None) -> tuple[list, list[dict], object]:
     """Judge every image the customer asked for once; for each mismatch make the one retry and put the new image in its
     slot. Returns (the images, the retry rows, the vision gateway to use for the normal check: it replays these
     answers). A judgement that cannot be made is not a mismatch: the image stays and the normal check fails it loudly."""
-    from .image_match import _ask
+    from .image_match import _ask, _context
     memo = _Memo(vision)
     out, rows = [], []
     for img in images:
@@ -183,7 +219,7 @@ def first_pass(vision, images, *, wanted: set, subjects: dict, retrier) -> tuple
             out.append(img)
             continue
         try:
-            verdict = _ask(memo, img, subject)
+            verdict = _ask(memo, img, subject, _context(context, img.requirement_id))
         except Exception as exc:
             _LOG.warning('IMAGE_FIRST_PASS_NOT_RUN requirement=%s: %s', img.requirement_id, exc)
             out.append(img)

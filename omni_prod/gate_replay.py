@@ -96,11 +96,57 @@ def replay(rows, load) -> dict:
     return out
 
 
+# 2026-12-20 (post-deploy verify-replay red since run 48073010801, 2026-12-08): the replay used to take the 10 newest stored
+# versions whatever happened to their build. Most of them are drafts of builds that FAILED, so once the two old PASS
+# versions left the window every run was red, and on 12-07 the one PASS had come from a draft that failed at build time.
+# Only a version that a build finished READY is replayed (the INNER JOIN LATERAL: no READY build, no row). The columns after
+# the artifact are what the build knew: its contract's output_family (how worker_tasks.game_engine_for decides a game), the
+# account and the request (the free game's limits and brief checks), and the version's creation time (the stage's freshness
+# rule, scripts/verify_replay_verdict.py). The build row is chosen deterministically (latest finish, then id).
+# Known and NOT replayed: a version made by a promoted modification has no build_jobs row of its own.
+_READY_VERSIONS_SQL = (
+    'SELECT v.id, v.project_id, v.artifact_key, rb.family, rb.user_id, rb.prompt, v.created_at '
+    'FROM project_versions v JOIN project_version_specs s ON s.version_id = v.id '
+    "JOIN LATERAL (SELECT bc.contract_json->>'output_family' AS family, br.user_id, br.prompt "
+    'FROM build_jobs b LEFT JOIN build_requests br ON br.build_id = b.id '
+    'LEFT JOIN m5_build_contracts bc ON bc.id = br.build_contract_id '
+    "WHERE b.result_version_id = v.id AND b.status = 'ready' "
+    'ORDER BY b.finished_at DESC NULLS LAST, b.id DESC LIMIT 1) rb ON TRUE '
+    'ORDER BY v.created_at DESC LIMIT %s')
+
+
+def game_stage_for(repo: dict[str, str], *, user_id=None, request: str = ''):
+    """The game_probe stage factory the build used for this repository, as `_verification_executor(game_stage=...)` takes it:
+    a callable that takes the preview stage and returns the stage. The free-form builder's repository carries game.js and
+    .omni/design.json (game_free.builder), the four-kind builder's carries game.json (game_kit.builder.DEFINITION_FILE).
+    A game that is neither RAISES: a replay that judged it as a site would fail it for a plan it never had (the report
+    then says why), never pass it.
+
+    The free-form stage gets the state its build had (game_free.builder.free_game_engine): `owner` from the build's account
+    (pricing.owner_account, so the owner's 120,000-character ceiling applies: a 64,058-character game that was READY must not
+    fail the replay at 60,000) and the stored request (the brief's own words are checked against what the page shows)."""
+    from .game_free.builder import CODE_FILE, NOTES_FILE, FreeProbeExecutor
+    from .game_kit.builder import DEFINITION_FILE, GameProbeExecutor
+    from .remote_sandbox import remote_executor_from_env
+    if CODE_FILE in repo and NOTES_FILE in repo:
+        from .game_free.builder import FreeState
+        from .pricing import owner_account
+        stage = FreeProbeExecutor(None, remote_executor_from_env())
+        stage.state = FreeState(build_id='replay', owner=owner_account(user_id))
+        stage.state.request = (request or '').strip()
+        return stage.attach
+    if DEFINITION_FILE in repo:
+        return GameProbeExecutor(None, remote_executor_from_env()).attach
+    raise ValueError(f'a game version with neither {CODE_FILE} + {NOTES_FILE} nor {DEFINITION_FILE}: its game_probe stage cannot be rebuilt')
+
+
 def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
     """Run the production verification chain (no model review: free) over the
-    newest `limit` stored versions that have a spec. Read-only for product
-    data: the sandbox has no network and behavioural acceptance runs on a
-    scratch data directory."""
+    newest `limit` stored versions that have a spec AND that a build finished
+    READY. Read-only for product data: the sandbox has no network and
+    behavioural acceptance runs on a scratch data directory. With no READY
+    version the report says `no_ready_versions` (scripts/verify_replay_verdict.py
+    fails the stage naming that cause); it never passes."""
     import time
     from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
     from .investor_app import _v28, _v28_pool, _verification_executor
@@ -109,11 +155,9 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
     ws = _v28.engine.workspace
     specs = PostgresSpecRepository(_v28_pool)
     with _v28_pool.connection() as conn:
-        rows = conn.execute(
-            'SELECT v.id, v.project_id, v.artifact_key FROM project_versions v '
-            'JOIN project_version_specs s ON s.version_id = v.id ORDER BY v.created_at DESC LIMIT %s', (limit,)).fetchall()
+        rows = conn.execute(_READY_VERSIONS_SQL, (limit,)).fetchall()
     started, results = time.monotonic(), []
-    for vid, pid, key in rows:
+    for vid, pid, key, family, user_id, request, _created in rows:
         if time.monotonic() - started > deadline_s:
             results.append({'version': vid, 'status': 'NOT_RUN', 'why': 'deadline'})
             continue
@@ -122,8 +166,11 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
             spec = specs.get(vid, pid)
             # A new chain for every version: a scope set for one version must never reach the next one, which may have
             # no contract (strict floor). This call site is run by tests/test_replay_scope_matches_production.py
-            # (VerifyVersionsTests) and mutated by replay_content_scope NC4-NC7.
-            chain = _verification_executor(None)
+            # (VerifyVersionsTests) and mutated by replay_content_scope NC4-NC7 (NC7 is the line below) and by
+            # replay_ready_versions NC3/NC4 (the game_stage). A game gets its game_stage as at build time
+            # (worker_tasks.game_engine_for): without it the chain is a site's and a game that was READY through game_probe
+            # fails "the product has no behavioural acceptance plan".
+            chain = _verification_executor(None, game_stage=game_stage_for(repo, user_id=user_id, request=request) if family == 'game' else None)
             _replay_screenshots(chain, vid)
             apply_version_scope(find_in_chain(chain, BehaviorAcceptanceExecutor),
                                 contract_scope_for_version(_v28_pool, project_id=pid, version_id=vid))
@@ -141,8 +188,32 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
     counts = Counter(r['status'] for r in results)
     policy = Counter(r.get('policy') for r in results if r.get('policy'))
     agree = sum(1 for r in results if r.get('policy') and (r['policy'] == 'READY') == (r['status'] == 'PASS'))
-    return {'versions': len(results), 'counts': dict(counts), 'policy': dict(policy),
-            'policy_agrees_with_chain': agree, 'results': results}
+    return {'versions': len(results), 'no_ready_versions': not rows,
+            'newest_ready_at': rows[0][6].isoformat() if rows and hasattr(rows[0][6], 'isoformat') else (str(rows[0][6]) if rows else None), 'counts': dict(counts), 'policy': dict(policy),
+            'policy_agrees_with_chain': agree, 'float_overlap': float_overlap_summary(results), 'results': results}
+
+
+def float_overlap_summary(results) -> dict:
+    """The promotion evidence of the advisory rule visual_qa.float_overlap (FLOAT_PROMOTION): over the replayed versions,
+    how many were scanned completely, how many carry a finding (each of those is a false positive when the version
+    worked), and how many were NOT scanned completely. A version whose visual check did not run at all (an ERROR, a
+    NOT_RUN, a chain that failed before the visual stage: no viewports) is incomplete, never skipped: nothing was
+    scanned, so it proves nothing. Promotion needs flagged 0 and incomplete 0. `replayed` is every replayed version;
+    a version is `flagged` when any viewport counts a finding, whether or not its scan finished; `skipped_pages` is the
+    sum of the pages the scans named as not scanned (an HTTP error, the time budget)."""
+    scanned = flagged = incomplete = skipped = 0
+    for r in results:
+        views = (r.get('visual') or {}).get('viewports') or {}
+        scans = [e.get('float_scan') for e in views.values()]      # _visual_summary: the scan's status
+        if views and all(x == 'OK' for x in scans):
+            scanned += 1
+        else:
+            incomplete += 1
+        skipped += sum(int(e.get('float_skipped') or 0) for e in views.values())
+        if any((e.get('counts') or {}).get('float_overlap') for e in views.values()):
+            flagged += 1
+    return {'replayed': len(results), 'scanned': scanned, 'flagged': flagged, 'incomplete': incomplete,
+            'skipped_pages': skipped}
 
 
 def apply_version_scope(target, scope: dict | None) -> None:
@@ -186,6 +257,8 @@ def _visual_summary(chain) -> dict | None:
         return None
     return {'status': v.get('status'), 'viewports': {k: {'status': e.get('status'), 'counts': e.get('counts'),
                                                        'shot': e.get('screenshot_key'), 'reason': e.get('reason'),
+                                                       'float_scan': (e.get('float_scan') or {}).get('status'),
+                                                       'float_skipped': len((e.get('float_scan') or {}).get('skipped') or []),
                                                        'examples': [f"{f['kind']} {f.get('at', '')} {f.get('detail', '')}"[:120]
                                                                     for f in (e.get('findings') or [])[:6]]}
                                                    for k, e in (v.get('viewports') or {}).items()}}

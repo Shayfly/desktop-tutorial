@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_prompt.py",
+ "deleted_sha256": "4d9911e27c2a5b59d1a00300e0ed3f77aca4083702bf76cf14e0c52b89ed70bd",
+ "reason": "image_prompt.py: final_prompt and its call in prepare_image_prompts are rewritten in place so a drawn style (illustration, 2D, cartoon, flat, pixel) does not end with the realistic, high quality sentence; other pictures keep it byte for byte",
+ "pr": "800",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; a style sentence is no longer read as the picture's subject, drawn pictures lose the 'realistic' finish, paid retries without a concrete subject stop, and a free-form game no longer pays for generic pictures its page cannot hold (the owner's failed build of 2026-12-17); every deletion is an in-place rewrite that removes no check; separate-agent review of c6a3feb2 found this"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_saas_acceptance.py",
+ "deleted_sha256": "937e2d04955cfec22c52cc5feeacb18d34f82013400d7863be7239441a0a1681",
+ "reason": "the acceptance client's opener line is replaced by same_origin_opener (redirects leave-origin refused); behaviour inside the origin is unchanged",
+ "pr": "757",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

@@ -1,0 +1,43 @@
+Replay of the owner's live loop (2026-12-16 ~20:02): a football-league mobile game brief, progress saved on the device, no payments / sign-in / personal data.
+The real ConversationSupervisor.turn, the same eight customer lines; the interpretation is the deterministic reading, the writer a scripted natural model. No network.
+The brief is T.GAME plus the two sentences the owner's brief had (progress on the device; what the game does not have). The owner's exact text was not available to me.
+
+=== main 3c172a0b (before) ===
+--- flag off
+T1 'אני רוצה משחק כד'   summary=False persistence_question=True  contract_asked=persistence_stale
+T2 'שוער וכדור באצטד'   summary=False persistence_question=True  contract_asked=persistence_stale
+T3 'כן'                 summary=False persistence_question=False contract_asked=persistence_stale
+T4 'לא'                 summary=False persistence_question=True  contract_asked=persistence_stale
+T5 'כן, זה נכון'        summary=False persistence_question=False contract_asked=persistence_stale
+T6 'לא'                 summary=False persistence_question=True  contract_asked=persistence_stale
+T7 'כן'                 summary=False persistence_question=False contract_asked=persistence_stale
+T8 'תבנה איך שאתה רו'   summary=False persistence_question=True  contract_asked=persistence_stale
+--- flag owner
+T1 'אני רוצה משחק כד'   summary=False persistence_question=True  contract_asked=persistence_stale
+T2 'שוער וכדור באצטד'   summary=False persistence_question=True  contract_asked=persistence_stale
+T3 'כן'                 summary=False persistence_question=False contract_asked=persistence_stale
+T4 'לא'                 summary=False persistence_question=True  contract_asked=persistence_stale
+T5 'כן, זה נכון'        summary=False persistence_question=False contract_asked=persistence_stale
+T6 'לא'                 summary=False persistence_question=True  contract_asked=persistence_stale
+T7 'כן'                 summary=False persistence_question=False contract_asked=persistence_stale
+T8 'תבנה איך שאתה רו'   summary=False persistence_question=True  contract_asked=persistence_stale
+
+=== this branch (after) ===
+--- flag off
+T1 'אני רוצה משחק כד'   summary=False persistence_question=False contract_asked=image_subject
+T2 'שוער וכדור באצטד'   summary=True  persistence_question=False contract_asked=None
+T3 'כן'                 summary=True  persistence_question=False contract_asked=None
+T4 'לא'                 summary=True  persistence_question=False contract_asked=None
+T5 'כן, זה נכון'        summary=True  persistence_question=False contract_asked=None
+T6 'לא'                 summary=True  persistence_question=False contract_asked=None
+T7 'כן'                 summary=True  persistence_question=False contract_asked=None
+T8 'תבנה איך שאתה רו'   summary=True  persistence_question=False contract_asked=None
+--- flag owner
+T1 'אני רוצה משחק כד'   summary=False persistence_question=False contract_asked=image_subject
+T2 'שוער וכדור באצטד'   summary=True  persistence_question=False contract_asked=None
+T3 'כן'                 summary=True  persistence_question=False contract_asked=None
+T4 'לא'                 summary=True  persistence_question=False contract_asked=None
+T5 'כן, זה נכון'        summary=True  persistence_question=False contract_asked=None
+T6 'לא'                 summary=True  persistence_question=False contract_asked=None
+T7 'כן'                 summary=True  persistence_question=False contract_asked=None
+T8 'תבנה איך שאתה רו'   summary=True  persistence_question=False contract_asked=None

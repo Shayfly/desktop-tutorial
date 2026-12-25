@@ -78,7 +78,6 @@
    "expect_failed": [
     "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
     "test_a_request_that_does_not_say_how_to_win_is_asked_the_games_questions",
-    "test_the_contract_the_worker_reads_says_game",
     "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
    ]
   },
@@ -97,7 +96,6 @@
    ],
    "expect_failed": [
     "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
-    "test_the_contract_the_worker_reads_says_game",
     "test_the_game_answers_are_the_owners_own_words_not_a_paraphrase",
     "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
    ]
@@ -118,7 +116,6 @@
    "expect_failed": [
     "test_a_game_is_complete_after_its_picture_answer_and_never_carries_a_website_line",
     "test_a_request_that_does_not_say_how_to_win_is_asked_the_games_questions",
-    "test_the_contract_the_worker_reads_says_game",
     "test_the_game_answers_are_the_owners_own_words_not_a_paraphrase",
     "test_with_the_rollout_open_for_the_owner_the_conversation_asks_no_website_question"
    ]

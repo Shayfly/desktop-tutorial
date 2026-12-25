@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/image_caps.json",
+ "deleted_sha256": "9b2db2ff5baee80c2a227333b7429bf35c553d6929fc7cb757f514e546b0cecd",
+ "reason": "NC5 anchor re-anchored (detail line added) and NC3/NC5 expected lists extended with the new tests that fail under the same mutation; no expected test removed",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the mutated code gained one line; the original expected tests are all kept"
+}

@@ -1,0 +1,241 @@
+{
+ "pr": "google-image-smoke",
+ "sha256": [
+  "scripts/google_image_smoke.py",
+  ".github/workflows/google-image-smoke.yml",
+  "tests/test_google_image_smoke.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the key is printed raw, outside the redaction layer, in a summary line",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "out(_line('-model', 'model=' + ev['model']))",
+     "new": "out(str(env.get('GEMINI_API_KEY')) + _line('-model', 'model=' + ev['model']))"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_one_image_ok_prints_only_the_summary"
+   ],
+   "expect_failed": [
+    "test_one_image_ok_prints_only_the_summary"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a second request after a successful answer is allowed (a second paid call)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "        if state['ok']:\n            raise SmokeFailure('TOO_MANY_CALLS', 'a second request after a successful answer was refused')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_exactly_one_call_and_a_second_request_after_success_is_refused"
+   ],
+   "expect_failed": [
+    "test_exactly_one_call_and_a_second_request_after_success_is_refused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a tiny, non-photo image is accepted as success (size and dimension floors removed)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "MIN_BYTES = 1024",
+     "new": "MIN_BYTES = 0"
+    },
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "if width < 64 or height < 64:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_tiny_image_is_rejected"
+   ],
+   "expect_failed": [
+    "test_tiny_image_is_rejected"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a failure exits 0 (a refusal reads as success)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "        out('::error title=' + TITLE + '::' + redact(' '.join((exc.name + ': ' + exc.detail).split())))\n        return 1",
+     "new": "        out('::error title=' + TITLE + '::' + redact(' '.join((exc.name + ': ' + exc.detail).split())))\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_missing_key_is_named_and_makes_no_call"
+   ],
+   "expect_failed": [
+    "test_missing_key_is_named_and_makes_no_call"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the key is echoed by a workflow step",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "        run: python scripts/google_image_smoke.py\n",
+     "new": "        run: |\n          echo \"$GEMINI_API_KEY\"\n          python scripts/google_image_smoke.py\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_hands_the_key_only_to_the_one_step_and_never_echoes_it"
+   ],
+   "expect_failed": [
+    "test_workflow_hands_the_key_only_to_the_one_step_and_never_echoes_it"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a push trigger appears (a paid call on every push)",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "on:\n  workflow_dispatch:\n",
+     "new": "on:\n  push:\n  workflow_dispatch:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_is_dispatch_only_read_only_and_main_only"
+   ],
+   "expect_failed": [
+    "test_workflow_is_dispatch_only_read_only_and_main_only"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the main-only guard is dropped",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "    if: github.ref == 'refs/heads/main'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_is_dispatch_only_read_only_and_main_only"
+   ],
+   "expect_failed": [
+    "test_workflow_is_dispatch_only_read_only_and_main_only"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an error text carrying the key is printed without redaction (both redact calls removed)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "redact(type(exc).__name__ + ': ' + str(exc))",
+     "new": "(type(exc).__name__ + ': ' + str(exc))"
+    },
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "redact(' '.join((exc.name + ': ' + exc.detail).split()))",
+     "new": "' '.join((exc.name + ': ' + exc.detail).split())"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_the_key_is_never_printed_even_when_a_failure_carries_it"
+   ],
+   "expect_failed": [
+    "test_the_key_is_never_printed_even_when_a_failure_carries_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the dimension floor alone is removed (a 32x32 image of enough bytes passes)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if width < 64 or height < 64:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_dimension_floor_alone_rejects_a_small_but_large_enough_file"
+   ],
+   "expect_failed": [
+    "test_dimension_floor_alone_rejects_a_small_but_large_enough_file"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a WebP with no readable dimensions is accepted (the check is skipped)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if width is None or height is None:\n        raise SmokeFailure",
+     "new": "    if False:\n        raise SmokeFailure"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_webp_garbage_without_dimensions_is_rejected"
+   ],
+   "expect_failed": [
+    "test_webp_garbage_without_dimensions_is_rejected"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a non-object usageMetadata is not caught (a traceback instead of a named error)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if not isinstance(usage, dict):\n        raise SmokeFailure('BAD_USAGE_METADATA'",
+     "new": "    if False:\n        raise SmokeFailure('BAD_USAGE_METADATA'"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_non_object_usage_metadata_is_a_named_error_not_a_traceback"
+   ],
+   "expect_failed": [
+    "test_non_object_usage_metadata_is_a_named_error_not_a_traceback"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the workflow timeout is raised",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "timeout-minutes: 10",
+     "new": "timeout-minutes: 360"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_pins_timeout_and_the_main_checkout"
+   ],
+   "expect_failed": [
+    "test_workflow_pins_timeout_and_the_main_checkout"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the checkout no longer names main",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "          ref: main\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_pins_timeout_and_the_main_checkout"
+   ],
+   "expect_failed": [
+    "test_workflow_pins_timeout_and_the_main_checkout"
+   ]
+  }
+ ]
+}

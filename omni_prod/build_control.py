@@ -43,9 +43,18 @@ TASK_LABELS = {
 }
 
 
+# game_free/picture_returns.py: a repair call AFTER the game passed every check. "Fixing what failed" would be false there, and a stop costs a
+# finished game. The screen shows the line in the customer's language (assets/app.js logGameReturn; the texts are equal by test).
+GAME_RETURN_LINES = {
+    'he': 'המשחק כבר עבר את כל הבדיקות. עכשיו משפרים משהו שנראה לא נכון בתמונות שלו. עצירה עכשיו מוותרת על המשחק שכבר מוכן.',
+    'en': 'The game already passed every check. We are now improving something that looks wrong in its pictures. Stopping now gives up the finished game.',
+    'ar': 'اجتازت اللعبة كل الفحوصات بالفعل. نحسّن الآن شيئًا يبدو غير صحيح في صورها. الإيقاف الآن يعني التخلي عن اللعبة الجاهزة.',
+}
+
+
 class BuildControl:
     def __init__(self, jobs, build_id: str, *, repair_until_seconds: int | None = None,
-                 stop_at_seconds: int | None = None, clock=time.monotonic):
+                 stop_at_seconds: int | None = None, progress_window_seconds: int | None = None, clock=time.monotonic):
         from .queueing import BUILD_REPAIR_UNTIL_SECONDS, BUILD_STOP_AT_SECONDS
         self._jobs = jobs
         self.build_id = build_id
@@ -57,13 +66,72 @@ class BuildControl:
                 raise ValueError(f'{name} must be a positive number of seconds, got {value!r}')
         if self.repair_until_seconds >= self.stop_at_seconds:
             raise ValueError('repair_until_seconds must be below stop_at_seconds')
+        # The owner 2026-12-12 (queueing.OWNER_BUILD_*): None (every build but his staged ones) = no progress rule
+        if progress_window_seconds is not None and (isinstance(progress_window_seconds, bool) or not isinstance(
+                progress_window_seconds, (int, float)) or not 0 < progress_window_seconds < self.stop_at_seconds):
+            raise ValueError(f'progress_window_seconds must be a positive number below stop_at_seconds, '
+                             f'got {progress_window_seconds!r}')
+        self.progress_window_seconds = progress_window_seconds
+        self._stop_said = False            # the owner's Stop is written to the live log once, however often it is checked
         self._clock, self._started = clock, clock()
+        self._last_progress = self._started
+        from .queueing import OWNER_BUILD_HEARTBEAT_SECONDS
+        self._last_heartbeat, self._heartbeat_every = self._started, OWNER_BUILD_HEARTBEAT_SECONDS
+        self.delivering = False            # a finished build whose worker died: what is left is the gates and the commit (checkpoint)
         self.checks = 0
         self.model_calls = 0
+        self.labels: dict[str, str] = {}    # task -> the live log's line instead of TASK_LABELS, while a stage says so (core.log_labels)
         self.recorder = None  # agent_os BuildAgentRecorder (durable agent task graph), optional
         # Writes the attempt ledger so far (idempotent). Called at every model
         # call and check round so a killed worker's metered calls survive it.
         self.flush = None
+
+    @classmethod
+    def owner_staged(cls, jobs, build_id: str, *, clock=time.monotonic, used_seconds: float = 0.0) -> 'BuildControl':
+        """The owner's staged build (the owner, 2026-12-12: no time limit to finish; queueing.OWNER_BUILD_*): it is not
+        stopped at BUILD_STOP_AT_SECONDS. It ends only when nothing has progressed for OWNER_BUILD_PROGRESS_WINDOW_SECONDS,
+        or at the absolute OWNER_BUILD_CEILING_SECONDS that releases a dead worker's job.
+
+        The ceiling is PER BUILD, not per run (the owner, 2026-12-12 evening: "2 לכל בניה"): `used_seconds` is the time
+        since the build's FIRST start (PostgresBuildRepository.seconds_since_first_start), so a recovery run gets only
+        what is left of it, and its repair cutoff and stream walls count from that start too. A build whose time is used
+        up stops at its first checkpoint as build_timeout. The progress window starts afresh with the run."""
+        from .queueing import (OWNER_BUILD_CEILING_SECONDS, OWNER_BUILD_PROGRESS_WINDOW_SECONDS,
+                               OWNER_BUILD_REPAIR_UNTIL_SECONDS)
+        if isinstance(used_seconds, bool) or not isinstance(used_seconds, (int, float)) or not used_seconds >= 0:
+            raise ValueError(f'used_seconds must be a number of seconds >= 0, got {used_seconds!r}')
+        control = cls(jobs, build_id, repair_until_seconds=OWNER_BUILD_REPAIR_UNTIL_SECONDS,
+                      stop_at_seconds=OWNER_BUILD_CEILING_SECONDS,
+                      progress_window_seconds=OWNER_BUILD_PROGRESS_WINDOW_SECONDS, clock=clock)
+        control._started -= used_seconds   # the build's first start, on this run's clock
+        return control
+
+    def progress(self) -> None:
+        """Something moved: a streamed byte (a ping included), a build event, a check round. Only the owner's staged
+        build keeps the time; every other build reads no clock here (its behaviour is the one before).
+
+        Review of #720 (A, N2): the owner's model step may stream for an hour with no step boundary, so no heartbeat, and
+        maintenance.recover_lost_running requeues a running build whose heartbeat is 15 minutes old. His build's progress
+        refreshes the heartbeat at most once in OWNER_BUILD_HEARTBEAT_SECONDS. A refused heartbeat (the build is no longer
+        running) raises StaleWorker, a BaseException, out of the stream: the worker stops. Any other error is logged."""
+        if self.progress_window_seconds is not None:
+            now = self._clock()
+            self._last_progress = now
+            if now - self._last_heartbeat >= self._heartbeat_every:
+                self._last_heartbeat = now
+                self._heartbeat()
+
+    def _heartbeat(self) -> None:
+        beat = getattr(self._jobs, 'checkpoint', None)
+        if beat is None:
+            return
+        try:
+            beat(self.build_id)        # heartbeat_at = now(); its stop flag is read at the next step boundary
+        except Exception:
+            _log.warning('heartbeat from progress failed for %s', self.build_id, exc_info=True)
+
+    def since_progress(self) -> float:
+        return self._clock() - self._last_progress
 
     def flush_attempts(self) -> None:
         if self.flush is None:
@@ -75,6 +143,7 @@ class BuildControl:
             raise  # Financial write-ahead is mandatory; customer logs remain best effort.
 
     def log(self, kind: str, message: str) -> None:
+        self.progress()
         add = getattr(self._jobs, 'add_event', None)
         if add is None:
             return
@@ -94,12 +163,43 @@ class BuildControl:
         """Seconds before the hard stop (stop_at_seconds), which is what ends a build whatever it is doing."""
         return self.stop_at_seconds - self.elapsed()
 
+    def room_for_optional_work(self) -> float:
+        """Seconds a long optional step (the game's videos) may still take: the time left, less the room of ONE repair round and of the judging
+        after the last repair may start. Both are stop_at_seconds - repair_until_seconds, the room these constants already keep behind the
+        last repair (owner's staged build: 2 x 900 s, so the step ends by the 60th of the 90 minutes and a repair can still start and be judged)."""
+        return self.time_left() - 2 * (self.stop_at_seconds - self.repair_until_seconds)
+
+    def log_stopped_in_a_model_step(self) -> None:
+        """Review of #720 (A, N1): the router ends the build when the stop time cuts a model's answer (BuildDeadline);
+        the live log says so in the owner's words, as checkpoint() does for a stop between steps."""
+        minutes = int(self.stop_at_seconds // 60)
+        self.log('info', f'הבנייה הגיעה למגבלת הזמן שלה ({minutes} דקות) בזמן שהמודל עוד ענה, ונעצרה. '
+                         'נחויב רק מה שכבר נוצל. אפשר לנסות שוב מנקודת השמירה.')
+
+    def new_work(self) -> None:
+        """A model call or a round of checks is about to start: past the build's stop time a build that only had to be delivered is stopped like
+        every other. The owner's 90 minutes hold for all of it."""
+        if self.delivering and self.elapsed() >= self.stop_at_seconds:
+            self.delivering = False
+
     def checkpoint(self) -> None:
+        if self.progress_window_seconds is not None and self.since_progress() >= self.progress_window_seconds:
+            idle = int(self.since_progress())
+            minutes = int(self.progress_window_seconds // 60)
+            self.log('info', f'לא הייתה שום התקדמות בבנייה במשך {minutes} דקות, ולכן היא נעצרה. '
+                             'נחויב רק מה שכבר נוצל. אפשר לנסות שוב.')
+            raise BuildDeadline(f'build {self.build_id} stopped: no progress for {idle} s (the owner\'s progress window, '
+                                f'{int(self.progress_window_seconds)} s), after {int(self.elapsed())} s')
         if self.elapsed() >= self.stop_at_seconds:
+            if self.delivering:                       # nothing is started any more: only the owner's own stop ends it
+                return self._stopped_by_its_owner()
             minutes = int(self.stop_at_seconds // 60)
             self.log('info', f'הבנייה נמשכה יותר מ-{minutes} דקות ונעצרה. נחויב רק מה שכבר נוצל. אפשר לנסות שוב.')
             raise BuildDeadline(f'build {self.build_id} stopped after {int(self.elapsed())} s '
                                 f'(limit {int(self.stop_at_seconds)} s)')
+        self._stopped_by_its_owner()
+
+    def _stopped_by_its_owner(self) -> None:
         asked = getattr(self._jobs, 'checkpoint', None) or getattr(self._jobs, 'cancel_requested', None)
         if asked is None:
             return
@@ -108,16 +208,23 @@ class BuildControl:
         except Exception:
             _log.warning('cancel check failed for %s', self.build_id, exc_info=True)
             return
+        if stop and self._stop_said:
+            raise BuildCancelled(f'build {self.build_id} stopped by its owner')
+        self._stop_said = bool(stop)
         if stop:
             self.log('cancel', 'הבנייה נעצרה לבקשתך. נחויב רק מה שכבר נוצל.')
             raise BuildCancelled(f'build {self.build_id} stopped by its owner')
 
     # Installed on RoutedModelGateway.before_call.
     def before_model_call(self, task: str) -> None:
+        self.new_work()
         self.checkpoint()
         self.flush_attempts()
         self.model_calls += 1
-        self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))
+        if task in self.labels:
+            self.log('model', self.labels[task])
+        else:
+            self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))
         if self.recorder is not None:
             self.recorder.on_model(task)
 
@@ -150,6 +257,7 @@ class ControlledExecutor:
         self._control = control
         self._passed: set[str] = set()     # fingerprints of the versions that passed the whole chain here
         self._motion: dict | None = None   # visual_qa.motion of this build or modification, once
+        self.failure_unsaid = False        # True: a failed check repairs nothing and delivers the version before it, so the live log says no "repairing" (game_free/collect_videos)
 
     def motion_once(self, repository) -> dict:
         """visual_qa.motion (evidence only, PR-1 of the visual plan): the one motion pass of this build or modification.
@@ -172,6 +280,7 @@ class ControlledExecutor:
         return getattr(self._inner, item)
 
     def execute(self, *, repository, spec):
+        self._control.new_work()
         self._control.checkpoint()
         self._control.checks += 1
         n = self._control.checks
@@ -185,7 +294,7 @@ class ControlledExecutor:
             self._control.recorder.on_check(bool(getattr(report, 'passed', False)), reason)
         if getattr(report, 'passed', False):
             self._control.log('check', f'סבב בדיקות {n}: כל הבדיקות עברו')
-        else:
+        elif not self.failure_unsaid:
             first = failures[0] if failures else None
             reason = plain_reason(first)
             self._control.log('check', f'סבב בדיקות {n}: {len(failures) or 1} נכשלו'
@@ -203,12 +312,17 @@ def install(engine, gateway, control: BuildControl):
     if hasattr(gateway, 'before_call'):
         gateway.before_call = control.before_model_call
         gateway.time_left = control.time_left       # review of #645 (S2): a stream never outlives the build's stop time
+        gateway.on_progress = control.progress      # the owner 2026-12-12: a streamed byte is progress
+        gateway.on_build_stop = control.log_stopped_in_a_model_step
+        gateway.stop_check = control.checkpoint     # a step that buys for minutes asks before each paid request (the game's videos)
+        gateway.optional_time_left = control.room_for_optional_work
     if getattr(engine, 'executor', None) is not None:
         engine.executor = ControlledExecutor(engine.executor, control)
     # the repair loop asks before each round (autonomous_core): a build that is out of time stops repairing and is
     # judged on its best version, instead of starting a round the queue would kill
     getattr(engine, 'core', engine).out_of_time = control.out_of_repair_time
     getattr(engine, 'core', engine).time_left = control.time_left
+    getattr(engine, 'core', engine).log_labels = control.labels
     return engine
 
 

@@ -31,6 +31,8 @@ from omni_prod.visual_qa import VisualQAExecutor
 
 OWNER = 'usr_GCWlMxENgr9vpwph'
 FABLE, OPUS, SONNET = 'anthropic-claude-fable-5-2', 'anthropic-claude-opus-5-5', 'anthropic-claude-sonnet-5-5'
+GEMINI_FLASH = 'gemini-3-8-flash'
+OPUS_5_6, SONNET_5_6 = 'anthropic-claude-opus-5-6', 'anthropic-claude-sonnet-5-6'
 
 
 def _model(name, model, quality, inp, out, max_out):
@@ -41,7 +43,9 @@ def _model(name, model, quality, inp, out, max_out):
 
 
 def _catalog(with_fable=True, with_opus=True):
-    out = [_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000)]
+    out = [_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000),
+           _model(GEMINI_FLASH, 'gemini-3.8-flash', 1, '0.75', '3.75', 32768),
+           _model(OPUS_5_6, 'claude-opus-5-6', 1, '4', '20', 64000), _model(SONNET_5_6, 'claude-sonnet-5-6', 1, '2', '10', 64000)]
     if with_opus:
         out.append(_model(OPUS, 'claude-opus-5-5', 1, '4', '20', 64000))
     if with_fable:
@@ -52,7 +56,9 @@ def _catalog(with_fable=True, with_opus=True):
 class _Provider:
     """Answers {'ok': True}; `fail` names the endpoints that answer HTTP 400 instead. Records every call."""
     calls: list = []
+    sent: list = []        # the keyword names of every call: a routing instruction must never reach a provider
     fail: set = set()
+    efforts: list = []
 
     def __init__(self, endpoint):
         self.endpoint = endpoint
@@ -62,13 +68,15 @@ class _Provider:
 
     def complete_json(self, **kw):
         _Provider.calls.append((self.endpoint.name, kw.get('max_tokens')))
+        _Provider.efforts.append((self.endpoint.name, self.endpoint.effort))
+        _Provider.sent.append(sorted(kw))
         if self.endpoint.name in _Provider.fail:
             raise ModelHTTPError('model request failed: HTTP 400: nope', status=400)
         return {'ok': True}
 
 
 def _gw(catalog=None, **kw):
-    _Provider.calls, _Provider.fail = [], set()
+    _Provider.calls, _Provider.sent, _Provider.fail, _Provider.efforts = [], [], set(), []
     kw.setdefault('primary', None)
     kw.setdefault('fallback', ())
     return RoutedModelGateway(ranked=_catalog() if catalog is None else catalog,
@@ -137,7 +145,7 @@ class TheGate(unittest.TestCase):
 
     def test_a_model_named_only_for_images_is_required_at_bind_time(self):
         from omni_prod.stage_routing import Stage, StagePlan
-        gw = _gw()
+        gw = _gw(tuple(row for row in _catalog() if row.endpoint.name != GEMINI_FLASH))
         plan = StagePlan({'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=('gemini-3-8-flash',))})
         with self.assertRaisesRegex(ModelGatewayError, 'gemini-3-8-flash'):
             gw.bind_stage_routing(plan)
@@ -160,43 +168,118 @@ class TheRouting(unittest.TestCase):
     def test_each_stage_goes_to_its_model_and_only_to_it(self):
         for task in ('architecture', 'codegen', 'review'):
             self.call(task)
-        self.assertEqual(self.names(), [FABLE, OPUS, OPUS])
+        self.assertEqual(self.names(), [FABLE, OPUS_5_6, OPUS])
+
+    def test_the_owners_codegen_and_first_repair_carry_their_effort_and_the_other_stages_none(self):
+        # bld_21b7922e (2026-12-13): codegen ended with 128000 output tokens and no text on Opus 5.5 and on Fable 5.2
+        for task in ('architecture', 'codegen', 'review', 'repair'):
+            self.call(task)
+        self.assertEqual(_Provider.efforts, [(FABLE, None), (OPUS_5_6, 'medium'), (OPUS, None), (SONNET_5_6, 'low')])
+        _Provider.efforts = []
+        _Provider.fail = {OPUS_5_6, OPUS}
+        self.call('codegen')                      # the planned fallbacks of the stage keep low, never the new model's level
+        self.assertEqual(_Provider.efforts, [(OPUS_5_6, 'medium'), (OPUS, 'low'), (FABLE, 'low')])
+
+    def test_the_evidence_names_the_stage_effort_and_a_normal_build_sends_none(self):
+        from omni_prod.stage_routing import MEASUREMENT_PLAN, StagePlan
+        stages = StagePlan(dict(MEASUREMENT_PLAN)).evidence()['stages']
+        self.assertEqual({t: v.get('effort') for t, v in stages.items()},
+                         {'architecture': None, 'codegen': 'low', 'review': None, 'repair': None})
+        self.assertEqual({t: v.get('model_effort') for t, v in stages.items()},
+                         {'architecture': None, 'codegen': {OPUS_5_6: 'medium'}, 'review': None, 'repair': {SONNET_5_6: 'low'}})
+        gw = _gw()                                # no plan bound: the customer path
+        gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
+        self.assertTrue(_Provider.efforts and all(e is None for _, e in _Provider.efforts))
+
+    def test_an_unknown_effort_or_a_model_that_takes_none_raises_before_the_first_call(self):
+        from omni_prod.stage_routing import Stage, StagePlan
+        with self.assertRaises(ValueError):
+            Stage(first=(OPUS,), max_tokens_floor=1000, effort='extreme')
+        gw = _gw()
+        plan = StagePlan({'codegen': Stage(first=(SONNET,), max_tokens_floor=1000, effort='low')})
+        with self.assertRaises(ValueError):       # Sonnet 5.5 is held on between_tools: no effort is sent to it
+            gw.bind_stage_routing(plan)
+        self.assertIsNone(gw.stage_plan)
+        self.assertEqual(_Provider.calls, [])
 
     def test_the_output_floor_lifts_a_small_request_but_not_past_the_models_maximum(self):
         self.gw.bind_budget(Decimal('2'))
         self.call('architecture', max_tokens=6000)
         self.call('codegen', max_tokens=16384)
-        self.assertEqual(_Provider.calls, [(FABLE, 16000), (OPUS, 32000)])
+        self.assertEqual(_Provider.calls, [(FABLE, 16000), (OPUS_5_6, 32000)])
         gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000), _model(OPUS, 'claude-opus-5-5', 1, '4', '20', 16384),
-                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000)))
+                  _model(OPUS_5_6, 'claude-opus-5-6', 1, '4', '20', 16384), _model(SONNET_5_6, 'claude-sonnet-5-6', 1, '2', '10', 64000),
+                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000),
+                  _model(GEMINI_FLASH, 'gemini-3.8-flash', 1, '0.75', '3.75', 32768)))
         from omni_prod import stage_routing as S
         with _on():
             S.bind(gw, OWNER, {})
         gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
-        self.assertEqual(_Provider.calls, [(OPUS, 16384)])
+        self.assertEqual(_Provider.calls, [(OPUS_5_6, 16384)])
 
     def test_owner_architecture_keeps_the_stage_floor_when_the_maximum_would_exceed_half_the_budget(self):
         self.gw.bind_budget(Decimal('2'))
         self.call('architecture')
         self.assertEqual(_Provider.calls, [(FABLE, 16000)])
 
+    def test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum(self):
+        """S3 (#733 body): the router widened the website crew's explicit caps (architecture 16,000 to the model maximum 64,000;
+        review 3,000 to the floor 8,000; codegen 6,000 to 64,000). With exact_cap the call keeps the cap it asked for, through
+        the real crew path (site_content.agents._complete); without it nothing changes."""
+        from omni_prod.attempt_ledger import TaskTaggedGateway
+        from omni_prod.site_content.agents import _complete
+        for task, cap in (('architecture', 16000), ('codegen', 6000), ('review', 3000)):
+            _Provider.calls, _Provider.sent = [], []
+            out = _complete(TaskTaggedGateway(self.gw, task), system='s', user='u', max_tokens=cap, guard=lambda d: None,
+                            exact_cap=True)
+            self.assertEqual(out, {'ok': True})
+            self.assertEqual([c for _, c in _Provider.calls], [cap], task)
+            self.assertNotIn('exact_cap', _Provider.sent[0])
+        _Provider.calls = []
+        self.call('review', max_tokens=3000)                       # not exact: the floor still lifts it, as ever
+        self.assertEqual(_Provider.calls, [(OPUS, 8000)])
+
+    def test_exact_cap_is_still_clamped_to_the_models_own_maximum_and_a_bad_value_raises_loudly(self):
+        gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000), _model(OPUS, 'claude-opus-5-5', 1, '4', '20', 4096),
+                  _model(OPUS_5_6, 'claude-opus-5-6', 1, '4', '20', 4096), _model(SONNET_5_6, 'claude-sonnet-5-6', 1, '2', '10', 64000),
+                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000),
+                  _model(GEMINI_FLASH, 'gemini-3.8-flash', 1, '0.75', '3.75', 32768)))
+        from omni_prod import stage_routing as S
+        with _on():
+            S.bind(gw, OWNER, {})
+        gw.complete_json(system='s', user='u', max_tokens=9000, task='codegen', exact_cap=True)
+        self.assertEqual(_Provider.calls, [(OPUS_5_6, 4096)])
+        for bad in ('yes', 1, None):
+            with self.assertRaisesRegex(ValueError, 'exact_cap must be true or false'):
+                gw._route('complete_json', {'system': 's', 'user': 'u', 'max_tokens': 2000, 'exact_cap': bad}, 'codegen')
+        with self.assertRaisesRegex(ValueError, 'explicit positive max_tokens'):
+            gw.complete_json(system='s', user='u', max_tokens=0, task='codegen', exact_cap=True)
+
+    def test_exact_cap_is_kept_without_a_stage_plan_too(self):
+        gw = _gw()
+        gw.complete_json(system='s', user='u', max_tokens=2000, task='general', exact_cap=True)
+        self.assertEqual(_Provider.calls[-1][1], 2000)
+        self.assertNotIn('exact_cap', _Provider.sent[-1])
+        gw.complete_json(system='s', user='u', max_tokens=2000, task='general')       # not exact: the owner's 2026-11-29 maximum
+        self.assertEqual(_Provider.calls[-1][1], 64000)
+
     def test_owner_codegen_uses_maximum_output_only_when_it_fits_the_existing_budget_rule(self):
         self.call('codegen')
-        self.assertEqual(_Provider.calls, [(OPUS, 64000)])
+        self.assertEqual(_Provider.calls, [(OPUS_5_6, 64000)])
         self.gw.bind_budget(Decimal('2'))
         _Provider.calls = []
         self.call('codegen')
-        self.assertEqual(_Provider.calls, [(OPUS, 32000)])
+        self.assertEqual(_Provider.calls, [(OPUS_5_6, 32000)])
 
     def test_owner_codegen_uses_fable_when_opus_fails_and_reports_all_routes_failed(self):
-        _Provider.fail = {OPUS}
+        _Provider.fail = {OPUS_5_6, OPUS}
         self.call('codegen')
-        self.assertEqual(self.names(), [OPUS, FABLE])
+        self.assertEqual(self.names(), [OPUS_5_6, OPUS, FABLE])
         _Provider.calls = []
-        _Provider.fail = {OPUS, FABLE}
+        _Provider.fail = {OPUS_5_6, OPUS, FABLE}
         with self.assertRaises(ModelGatewayError):
             self.call('codegen')
-        self.assertEqual(self.names(), [OPUS, FABLE])
+        self.assertEqual(self.names(), [OPUS_5_6, OPUS, FABLE])
 
     def test_owner_architecture_uses_planned_fallback_when_fable_fails(self):
         _Provider.fail = {FABLE}
@@ -213,20 +296,20 @@ class TheRouting(unittest.TestCase):
     def test_repair_is_sonnet_first_then_opus_from_the_second_call_on(self):
         for _ in range(3):
             self.call('repair')
-        self.assertEqual(self.names(), [SONNET, OPUS, OPUS])
+        self.assertEqual(self.names(), [SONNET_5_6, OPUS, OPUS])
 
     def test_repair_escalates_inside_a_call_when_the_first_model_fails_and_the_count_is_per_call_not_per_retry(self):
-        _Provider.fail = {SONNET}
-        self.call('repair')                 # call 1: Sonnet fails, the plan's escalation (Opus) answers
+        _Provider.fail = {SONNET_5_6, SONNET}
+        self.call('repair')                 # call 1: both Sonnets fail, the plan's escalation (Opus) answers
         self.call('repair')                 # call 2: Opus first (and Sonnet is still down: not tried first)
-        self.assertEqual(self.names(), [SONNET, OPUS, OPUS])
+        self.assertEqual(self.names(), [SONNET_5_6, SONNET, OPUS, OPUS])
         self.assertEqual(self.gw.stage_calls['repair'], 2)
 
     def test_a_staged_task_whose_planned_models_all_fail_raises_and_never_falls_to_another_model(self):
-        _Provider.fail = {OPUS, FABLE}
+        _Provider.fail = {OPUS_5_6, OPUS, FABLE}
         with self.assertRaises(ModelGatewayError):
             self.call('codegen')
-        self.assertEqual(self.names(), [OPUS, FABLE])
+        self.assertEqual(self.names(), [OPUS_5_6, OPUS, FABLE])
 
     def test_a_task_outside_the_plan_routes_as_before_and_never_reaches_the_unmeasured_models(self):
         self.call('classification')
@@ -243,10 +326,10 @@ class TheRouting(unittest.TestCase):
             Decimal('0.01'), declared_quality=95),))
         with _on():
             S.bind(gw, OWNER, {})
-        _Provider.fail = {OPUS, FABLE}
+        _Provider.fail = {OPUS_5_6, OPUS, FABLE}
         with self.assertRaises(ModelGatewayError):
             gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
-        self.assertEqual([n for n, _ in _Provider.calls], [OPUS, FABLE])
+        self.assertEqual([n for n, _ in _Provider.calls], [OPUS_5_6, OPUS, FABLE])
 
     def test_the_attempt_says_it_was_the_plan_that_chose(self):
         self.call('architecture')
@@ -254,6 +337,15 @@ class TheRouting(unittest.TestCase):
         decisions = [r for r in self.gw.recorder.records] if hasattr(self.gw.recorder, 'records') else []
         text = ' '.join(map(str, decisions)) + ' '.join(reasons)
         self.assertIn('stage routing (owner measurement) for architecture, call #1: planned model', text)
+
+    def test_the_attempt_record_names_the_effort_that_was_sent_so_the_next_build_can_show_its_effect(self):
+        # bld_21b7922e: the hypothesis (thinking used the cap) is proved or refuted by what each attempt sent and spent
+        self.call('codegen')
+        self.call('architecture')
+        reasons = [r.selection_reason for r in self.gw.recorder.records]
+        self.assertEqual(len(reasons), 2)
+        self.assertIn('; effort=medium', reasons[0])
+        self.assertNotIn('effort', reasons[1])
 
     def test_images_still_go_only_to_a_model_with_vision_evidence_so_opus_review_of_a_screenshot_is_refused(self):
         from omni_prod.stage_routing import Stage, StagePlan
@@ -297,12 +389,16 @@ class TheVisualReview(unittest.TestCase):
     def provider_response(self, req, timeout):
         body = json.loads(req.data)
         self.calls.append((req.full_url, body))
-        if self.reject_sonnet and body['model'] == 'claude-sonnet-5-5':
+        if self.reject_sonnet == 'both' or (self.reject_sonnet is True and body['model'] == 'claude-sonnet-5-5'):
             raise HTTPError(req.full_url, 400, 'image review rejected', {}, io.BytesIO(b'image review rejected'))
         verdict = json.dumps({'score': 82, 'summary': 'Clear navigation', 'findings': []})
         usage = {'input_tokens': 6500, 'output_tokens': 100}
         if req.full_url.endswith('/messages'):
-            response = {'content': [{'type': 'text', 'text': verdict}], 'stop_reason': 'end_turn'}
+            if self.reject_sonnet == 'invalid_json' and body['model'] == 'claude-sonnet-5-5':
+                response = {'content': [{'type': 'text', 'text': 'The customer request needs review first. ' + verdict}],
+                            'stop_reason': 'end_turn'}
+            else:
+                response = {'content': [{'type': 'text', 'text': verdict}], 'stop_reason': 'end_turn'}
         else:
             response = {'choices': [{'message': {'content': verdict}, 'finish_reason': 'stop'}]}
         if body.get('stream') is True:      # review of #645 (S3): the catalog's Opus and Fable entries stream
@@ -351,9 +447,9 @@ class TheVisualReview(unittest.TestCase):
                           for page in ('/', '/menu.html') for viewport in ('desktop', 'mobile')])
 
         review_plan = binding['stage_routing']['stages']['review']
-        self.assertEqual((review_plan['models'], review_plan['image_models']), ([OPUS], [SONNET]))
+        self.assertEqual((review_plan['models'], review_plan['image_models']), ([OPUS], [SONNET, GEMINI_FLASH]))
         self.assertEqual((attempt.provider, attempt.outcome), (SONNET, 'ok'))
-        self.assertEqual([candidate['name'] for candidate in attempt.candidate_set], [SONNET])
+        self.assertEqual([candidate['name'] for candidate in attempt.candidate_set], [SONNET, GEMINI_FLASH])
         self.assertIn('vision call (4 image(s))', attempt.selection_reason)
         self.assertGreater(attempt.authorized_cost_usd, Decimal('0.104'))  # four image allowances and 8,000 output
         self.assertEqual(attempt.metered_cost_usd, Decimal('0.014'))
@@ -375,12 +471,12 @@ class TheVisualReview(unittest.TestCase):
 
     def test_an_unverified_model_behind_the_image_route_is_refused_before_contact(self):
         catalog = tuple(replace(row, endpoint=replace(row.endpoint, model='claude-opus-5-5'))
-                        if row.endpoint and row.endpoint.name == SONNET else row for row in self.catalog)
+                        if row.endpoint and row.endpoint.name in (SONNET, GEMINI_FLASH) else row for row in self.catalog)
         gateway, _ = self.gateway(catalog=catalog)
         self.assert_review_not_run(self.review(gateway), 'no vision-capable model route')
-        [event] = gateway.events
-        self.assertEqual((event.provider, event.model, event.ok), (SONNET, 'claude-opus-5-5', False))
-        self.assertIn('not contacted: no evidence', event.error)
+        self.assertEqual({(event.provider, event.model, event.ok) for event in gateway.events},
+                         {(SONNET, 'claude-opus-5-5', False), (GEMINI_FLASH, 'claude-opus-5-5', False)})
+        self.assertTrue(all('not contacted: no evidence' in event.error for event in gateway.events))
         self.assert_no_provider_contact(gateway)
 
     def test_a_small_reservation_refuses_the_visual_review_before_contact(self):
@@ -393,13 +489,34 @@ class TheVisualReview(unittest.TestCase):
         self.assert_review_not_run(self.review(gateway), 'external model call blocked by policy')
         self.assert_no_provider_contact(gateway)
 
-    def test_a_provider_error_does_not_send_owner_screenshots_to_a_normal_route(self):
+    def test_invalid_json_from_sonnet_escalates_to_the_planned_vision_fallback(self):
+        gateway, _ = self.gateway()
+        self.reject_sonnet = 'invalid_json'
+        result = self.review(gateway)
+        self.assertEqual((result['status'], result['model']), ('REVIEWED', 'gemini-3.8-flash'))
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
+        self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'ok'])
+
+    def test_a_provider_error_uses_the_planned_vision_fallback_not_normal_ranking(self):
         gateway, _ = self.gateway()
         self.reject_sonnet = True
-        self.assert_review_not_run(self.review(gateway), 'HTTP 400')
+        result = self.review(gateway)
+        self.assertEqual((result['status'], result['model']), ('REVIEWED', 'gemini-3.8-flash'))
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
+        self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'ok'])
+
+    def test_when_sonnet_and_gemini_both_fail_the_review_is_not_run_and_no_third_model_is_contacted(self):
+        gateway, _ = self.gateway()
+        self.reject_sonnet = 'both'
+        self.assert_review_not_run(self.review(gateway), 'model routes failed')
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
+        self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'error'])
+        self.assertEqual(gateway.state.external_spend_usd, Decimal('0'))
+
+    def test_when_sonnet_answers_gemini_is_never_contacted(self):
+        gateway, _ = self.gateway()
+        self.assertEqual(self.review(gateway)['status'], 'REVIEWED')
         self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5'])
-        [attempt] = gateway.recorder.records
-        self.assertEqual((attempt.task_type, attempt.outcome, attempt.metered_cost_usd), ('review', 'error', Decimal('0')))
 
     def assert_review_not_run(self, result, reason):
         self.assertEqual(result['status'], 'NOT_RUN', result)
@@ -426,6 +543,46 @@ class TheStage(unittest.TestCase):
             Stage(first=('a',), escalate_after=1, max_tokens_floor=100)      # `escalate_after` without `after`
 
 
+class ExactCapMoney(unittest.TestCase):
+    """An exact-cap call is authorized at the cost of the cap it keeps, and the build budget still refuses it when that worst
+    case does not fit -- on the owner's stage plan and without it. Only the provider is a double."""
+
+    def check(self, staged):
+        import dataclasses
+        from omni_prod.model_policy import ModelPolicyViolation
+        from omni_prod.model_router import estimated_cost
+        from omni_prod import stage_routing as S
+        gw = _gw()
+        if staged:
+            with _on():
+                S.bind(gw, OWNER, {})
+        gw.complete_json(system='s', user='u', max_tokens=3000, task='review', exact_cap=True)
+        rec = [r for r in gw.recorder.records if r.kind == 'provider_call'][-1]
+        model = {m.endpoint.name: m for m in gw.ranked}.get(rec.provider) or gw.stage_models[rec.provider]
+        want = estimated_cost(model.option, input_tokens=len('su'.encode()) + 64, output_tokens=3000)
+        self.assertEqual(Decimal(str(rec.authorized_cost_usd)), want)
+        gw2 = _gw()          # a budget that cannot cover the worst case of the stated cap: never a free pass
+        if staged:
+            with _on():
+                S.bind(gw2, OWNER, {})
+        gw2.policy = dataclasses.replace(gw2.policy, external_budget_usd=Decimal('0.000001'))
+        with self.assertRaises(ModelPolicyViolation):
+            gw2.complete_json(system='s', user='u', max_tokens=3000, task='review', exact_cap=True)
+
+    def test_staged_authorization_is_at_the_stated_cap_and_the_budget_still_refuses(self):
+        self.check(True)
+
+    def test_unstaged_authorization_is_at_the_stated_cap_and_the_budget_still_refuses(self):
+        self.check(False)
+
+    def test_a_bad_exact_cap_raises_through_the_public_api_too(self):
+        gw = _gw()
+        for bad in (None, 0, '', 'yes', 1):
+            for call in (gw.complete_json, gw.complete):
+                with self.assertRaisesRegex(ValueError, 'exact_cap must be true or false', msg=repr(bad)):
+                    call(system='s', user='u', max_tokens=2000, task='general', exact_cap=bad)
+
+
 if __name__ == '__main__':
     unittest.main()
 
@@ -443,8 +600,9 @@ class TheRealCatalogAndTheNightlyBuild(unittest.TestCase):
         from omni_prod.stage_routing import MEASUREMENT_PLAN
         maxima = self._real_catalog()
         for task, stage in MEASUREMENT_PLAN.items():
-            for model in stage.first:
-                real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5'}[model]
+            for model in stage.all_models():
+                real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5',
+                        GEMINI_FLASH: 'gemini-3.8-flash', OPUS_5_6: 'claude-opus-5-6', SONNET_5_6: 'claude-sonnet-5-6'}[model]
                 self.assertGreaterEqual(maxima[real], stage.max_tokens_floor, f'{task}/{model}')
 
     def test_staged_codegen_with_the_real_maximums_gets_at_least_32000_when_the_caller_asks_for_64000(self):
@@ -452,12 +610,15 @@ class TheRealCatalogAndTheNightlyBuild(unittest.TestCase):
         maxima = self._real_catalog()
         gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', maxima['claude-sonnet-5-5']),
                   _model(OPUS, 'claude-opus-5-5', 1, '4', '20', maxima['claude-opus-5-5']),
-                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', maxima['claude-fable-5-2'])))
+                  _model(OPUS_5_6, 'claude-opus-5-6', 1, '4', '20', maxima['claude-opus-5-6']),
+                  _model(SONNET_5_6, 'claude-sonnet-5-6', 1, '2', '10', maxima['claude-sonnet-5-6']),
+                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', maxima['claude-fable-5-2']),
+                  _model(GEMINI_FLASH, 'gemini-3.8-flash', 1, '0.75', '3.75', maxima['gemini-3.8-flash'])))
         with _on():
             S.bind(gw, OWNER, {})
         gw.complete_json(system='s', user='u', max_tokens=64000, task='codegen')
         (name, tokens), = _Provider.calls
-        self.assertEqual(name, OPUS)
+        self.assertEqual(name, OPUS_5_6)
         self.assertGreaterEqual(tokens, 32000)
 
     def test_the_nightly_self_test_build_takes_no_stage_plan_even_on_the_owner_account(self):
@@ -542,15 +703,12 @@ class _Ctx:
 
 
 class TheOwnerEmptyArchitectureResponse(unittest.TestCase):
-    def test_empty_max_tokens_response_is_metered_and_opus_serves_the_architecture(self):
+    def _architecture_gateway(self, *answers):
         from omni_prod import stage_routing as S
         from omni_prod.model_catalog import parse_model_catalog
         from omni_prod.model_gateway import OpenAICompatibleGateway
 
-        wire = _StreamWire(
-            _stream([], stop='max_tokens', model='claude-fable-5-2'),
-            _stream(['{"ok": true}']),
-        )
+        wire = _StreamWire(*answers)
         raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
         catalog = parse_model_catalog(raw, {m['api_key_env']: 'k' for m in json.loads(raw)})
         gw = RoutedModelGateway(
@@ -561,15 +719,44 @@ class TheOwnerEmptyArchitectureResponse(unittest.TestCase):
             primary=None, fallback=(), transient_retries=0)
         with _on():
             S.bind(gw, OWNER, {})
+        return gw, wire
 
+    def test_empty_max_tokens_response_is_metered_and_opus_serves_the_architecture(self):
+        # Fable spends its whole allowance thinking twice (the first request and the one low-effort retry), so the
+        # failure stays loud and the next route serves. The retry is its own metered attempt.
+        gw, wire = self._architecture_gateway(
+            _stream([], stop='max_tokens', model='claude-fable-5-2'),
+            _stream([], stop='max_tokens', model='claude-fable-5-2'),
+            _stream(['{"ok": true}']),
+        )
         self.assertEqual(gw.complete_json(system='s', user='u', task='architecture'), {'ok': True})
-        self.assertEqual([body['model'] for body in wire.bodies], ['claude-fable-5-2', 'claude-opus-5-5'])
-        self.assertEqual([body['max_tokens'] for body in wire.bodies], [128000, 128000])
+        self.assertEqual([body['model'] for body in wire.bodies], ['claude-fable-5-2', 'claude-fable-5-2', 'claude-opus-5-5'])
+        self.assertEqual([body['max_tokens'] for body in wire.bodies], [128000, 128000, 128000])
+        self.assertNotIn('output_config', wire.bodies[0])                 # the architecture stage sends no effort
+        self.assertEqual(wire.bodies[1]['output_config']['effort'], 'low')
         self.assertTrue(all(body['stream'] for body in wire.bodies))
-        first, second = gw.recorder.records
+        first, retry, second = gw.recorder.records
         self.assertIn('empty model response (stop_reason=max_tokens)', first.failure_reason)
         self.assertGreater(first.metered_cost_usd, 0)
+        self.assertGreater(retry.metered_cost_usd, 0)
         self.assertEqual(second.outcome, 'ok')
+        self.assertEqual(gw.state.external_calls, 3)
+
+    def test_an_answer_that_was_all_thinking_is_retried_at_low_effort_on_the_same_route(self):
+        # bld_21b7922e (2026-12-13): the architecture call died with no text on both routes. The same route, asked to
+        # think less, answers: nothing is thrown away and no second model is paid.
+        gw, wire = self._architecture_gateway(
+            _stream([], stop='max_tokens', model='claude-fable-5-2'),
+            _stream(['{"ok": true}'], model='claude-fable-5-2'),
+        )
+        self.assertEqual(gw.complete_json(system='s', user='u', task='architecture'), {'ok': True})
+        self.assertEqual([body['model'] for body in wire.bodies], ['claude-fable-5-2', 'claude-fable-5-2'])
+        self.assertNotIn('output_config', wire.bodies[0])
+        self.assertEqual(wire.bodies[1]['output_config']['effort'], 'low')
+        # no text to continue from: the retry is the same request, not an assistant turn plus "continue"
+        self.assertEqual(wire.bodies[0]['messages'], wire.bodies[1]['messages'])
+        self.assertEqual(len(gw.recorder.records), 2)
+        self.assertTrue(all(r.metered_cost_usd > 0 for r in gw.recorder.records))
         self.assertEqual(gw.state.external_calls, 2)
 
     def test_empty_max_tokens_codegen_response_is_metered_then_fable_writes_the_code(self):
@@ -578,6 +765,8 @@ class TheOwnerEmptyArchitectureResponse(unittest.TestCase):
         from omni_prod.model_gateway import OpenAICompatibleGateway
 
         wire = _StreamWire(
+            _stream([], stop='max_tokens', model='claude-opus-5-6'),       # at medium
+            _stream([], stop='max_tokens', model='claude-opus-5-6'),       # its one retry, at low
             _stream([], stop='max_tokens', model='claude-opus-5-5'),
             _stream(['{"ok": true}'], model='claude-fable-5-2'),
         )
@@ -593,13 +782,18 @@ class TheOwnerEmptyArchitectureResponse(unittest.TestCase):
             S.bind(gw, OWNER, {})
 
         self.assertEqual(gw.complete_json(system='s', user='u', task='codegen'), {'ok': True})
-        self.assertEqual([body['model'] for body in wire.bodies], ['claude-opus-5-5', 'claude-fable-5-2'])
-        self.assertEqual([body['max_tokens'] for body in wire.bodies], [128000, 128000])
-        first, second = gw.recorder.records
-        self.assertIn('empty model response (stop_reason=max_tokens)', first.failure_reason)
-        self.assertGreater(first.metered_cost_usd, 0)
-        self.assertEqual(second.outcome, 'ok')
-        self.assertEqual(gw.state.external_calls, 2)
+        self.assertEqual([(body['model'], body['output_config']['effort']) for body in wire.bodies],
+                         [('claude-opus-5-6', 'medium'), ('claude-opus-5-6', 'low'), ('claude-opus-5-5', 'low'),
+                          ('claude-fable-5-2', 'low')])
+        self.assertEqual([body['max_tokens'] for body in wire.bodies], [128000] * 4)
+        *failed, last = gw.recorder.records
+        self.assertEqual(len(failed), 3)
+        for record in failed:
+            self.assertGreater(record.metered_cost_usd, 0)
+        self.assertIn('empty model response (stop_reason=max_tokens)', failed[0].failure_reason)
+        self.assertIn('empty model response (stop_reason=max_tokens)', failed[2].failure_reason)
+        self.assertEqual(last.outcome, 'ok')
+        self.assertEqual(gw.state.external_calls, 4)
 
 
 class TheLongAnswerStreams(unittest.TestCase):
@@ -618,7 +812,8 @@ class TheLongAnswerStreams(unittest.TestCase):
 
     def test_every_staged_model_whose_floor_outlasts_its_timeout_without_streaming_streams(self):
         from omni_prod.stage_routing import MEASUREMENT_PLAN
-        real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5'}
+        real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5',
+                GEMINI_FLASH: 'gemini-3.8-flash', OPUS_5_6: 'claude-opus-5-6', SONNET_5_6: 'claude-sonnet-5-6'}
         needs = set()
         for stage in MEASUREMENT_PLAN.values():
             for name in stage.all_models():
@@ -626,7 +821,7 @@ class TheLongAnswerStreams(unittest.TestCase):
                 if stage.max_tokens_floor * 3600 / 128000 > ep.timeout_seconds:
                     needs.add(real[name])
                     self.assertTrue(ep.stream, f'{real[name]}: {stage.max_tokens_floor} tokens in {ep.timeout_seconds} s')
-        self.assertEqual(needs, {'claude-opus-5-5', 'claude-fable-5-2'})
+        self.assertEqual(needs, {'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2'})
 
     def test_the_streamed_answer_and_its_usage_reach_the_caller_as_one_answer(self):
         from omni_prod.model_gateway import OpenAICompatibleGateway

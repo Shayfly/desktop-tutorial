@@ -31,7 +31,7 @@
    "agent_key": "discovery_agent",
    "name": "Discovery Agent",
    "category": "management",
-   "verifier": "requirements_traceability",
+   "verifier": "behavioral_acceptance_agent",
    "allowed_skills": [
     "intent_classification",
     "ambiguity_detection",
@@ -57,7 +57,7 @@
    "agent_key": "requirements_agent",
    "name": "Requirements Agent",
    "category": "management",
-   "verifier": "requirements_traceability",
+   "verifier": "behavioral_acceptance_agent",
    "allowed_skills": [
     "requirement_extraction",
     "functional_requirement_generation",
@@ -382,7 +382,7 @@
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/remote_sandbox.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/quality_gate.py, omni_prod/remote_sandbox.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099 (attempt ledger via inspect run 37962090098)",
@@ -506,9 +506,10 @@
    ],
    "gap": "",
    "missing_contract_fields": [],
-   "status": "REAL_SERVER_VERIFIED",
-   "why": "verified for: discovery conversation; server-bound approval; model-built product READY; browser check in the build; QA model review rounds; build journal; preview of the built version; acceptance stored, page responsive; agent task graph with independent verification; settlement at metered usage",
-   "evidence": [
+   "status": "IMPLEMENTED",
+   "why": "real-server evidence is stale; code changed since: omni_prod/rights_ip.py",
+   "evidence": [],
+   "stale_evidence": [
     "postdeploy-checks run 37961193099"
    ],
    "last_verified_at": "2026-10-09T16:43Z",
@@ -819,7 +820,7 @@
    "agent_key": "analytics_agent",
    "name": "Analytics Agent",
    "category": "platform",
-   "verifier": "privacy_reviewer",
+   "verifier": "compliance_ip_agent",
    "allowed_skills": [
     "event_schema_generation",
     "event_tracking",
@@ -1070,7 +1071,7 @@
    "agent_key": "support_agent",
    "name": "Support Agent",
    "category": "platform",
-   "verifier": "customer_success",
+   "verifier": "sre_reliability_agent",
    "allowed_skills": [
     "incident_creation"
    ],
@@ -1221,7 +1222,7 @@
    "skill_key": "intent_classification",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.product_architect:ProductArchitect"
    ],
@@ -1240,15 +1241,16 @@
    "skill_key": "requirement_extraction",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.discovery:requirements_text",
-    "omni_prod.product_architect:ProductArchitect"
+    "omni_prod.product_architect:ProductArchitect",
+    "omni_prod.skills_runtime:REQUEST_FIDELITY"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/discovery.py, omni_prod/product_architect.py, omni_prod/skills_runtime.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099",
@@ -1261,7 +1263,7 @@
    "skill_key": "ambiguity_detection",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.discovery:next_group"
    ],
@@ -1280,7 +1282,7 @@
    "skill_key": "smart_question_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.discovery:next_group"
    ],
@@ -1299,7 +1301,7 @@
    "skill_key": "safe_default_selection",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.discovery:answer"
    ],
@@ -1318,7 +1320,7 @@
    "skill_key": "confidence_scoring",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1331,7 +1333,7 @@
    "skill_key": "persona_definition",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1344,7 +1346,7 @@
    "skill_key": "target_user_definition",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1357,7 +1359,7 @@
    "skill_key": "product_goal_definition",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1370,14 +1372,15 @@
    "skill_key": "functional_requirement_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
-    "omni_prod.product_architect:ProductArchitect"
+    "omni_prod.product_architect:ProductArchitect",
+    "omni_prod.skills_runtime:SPEC_PRECISION"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/product_architect.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/product_architect.py, omni_prod/skills_runtime.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099"
@@ -1389,7 +1392,7 @@
    "skill_key": "nonfunctional_requirement_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1402,14 +1405,15 @@
    "skill_key": "acceptance_criteria_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
-    "omni_prod.autonomous_agents:ArchitectAgent"
+    "omni_prod.autonomous_agents:ArchitectAgent",
+    "omni_prod.skills_runtime:ACCEPTANCE_PLAN"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099 (attempt ledger via inspect run 37962090098)"
@@ -1421,7 +1425,7 @@
    "skill_key": "acceptance_contract_generation",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.web_saas_acceptance:acceptance_scope"
    ],
@@ -1442,7 +1446,7 @@
    "skill_key": "scope_detection",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.discovery:detection_text",
     "omni_prod.product_architect:ProductArchitect"
@@ -1461,7 +1465,7 @@
    "skill_key": "feature_prioritization",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1474,7 +1478,7 @@
    "skill_key": "risk_identification",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -1487,7 +1491,7 @@
    "skill_key": "constraint_extraction",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.product_architect:no_login_requested"
    ],
@@ -1506,7 +1510,7 @@
    "skill_key": "dependency_analysis",
    "category": "Discovery / Requirements",
    "primary_agent": "discovery_agent",
-   "verifier_agent": "requirements_traceability",
+   "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
     "omni_prod.capability_planner:CapabilityPlanner"
    ],
@@ -1857,12 +1861,13 @@
    "primary_agent": "architecture_agent",
    "verifier_agent": "code_review_agent",
    "implementation_location": [
-    "omni_prod.autonomous_agents:ArchitectAgent"
+    "omni_prod.autonomous_agents:ArchitectAgent",
+    "omni_prod.skills_runtime:API_DESIGN"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099 (attempt ledger via inspect run 37962090098)"
@@ -1876,12 +1881,13 @@
    "primary_agent": "architecture_agent",
    "verifier_agent": "code_review_agent",
    "implementation_location": [
-    "omni_prod.autonomous_agents:ArchitectAgent"
+    "omni_prod.autonomous_agents:ArchitectAgent",
+    "omni_prod.skills_runtime:DATA_MODEL"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099 (attempt ledger via inspect run 37962090098)"
@@ -1989,7 +1995,9 @@
    "primary_agent": "ux_ui_design_agent",
    "verifier_agent": "qa_agent",
    "implementation_location": [
-    "omni_prod.skills_runtime:VISUAL_DESIGN"
+    "omni_prod.skills_runtime:VISUAL_DESIGN",
+    "omni_prod.skills_runtime:VISUAL_HIERARCHY",
+    "omni_prod.skills_runtime:VISUAL_CONSISTENCY"
    ],
    "gap": "instruction + CSS heuristic",
    "missing_contract_fields": [],
@@ -2005,7 +2013,8 @@
    "primary_agent": "ux_ui_design_agent",
    "verifier_agent": "qa_agent",
    "implementation_location": [
-    "omni_prod.skills_runtime:VISUAL_DESIGN"
+    "omni_prod.skills_runtime:VISUAL_DESIGN",
+    "omni_prod.skills_runtime:COLOR_THEORY"
    ],
    "gap": "",
    "missing_contract_fields": [],
@@ -2150,7 +2159,8 @@
    "primary_agent": "ux_ui_design_agent",
    "verifier_agent": "qa_agent",
    "implementation_location": [
-    "omni_prod.skills_runtime:TEXT_LOCALE"
+    "omni_prod.skills_runtime:TEXT_LOCALE",
+    "omni_prod.skills_runtime:HEBREW_TYPOGRAPHY"
    ],
    "gap": "",
    "missing_contract_fields": [],
@@ -2575,12 +2585,13 @@
    "primary_agent": "backend_agent",
    "verifier_agent": "behavioral_acceptance_agent",
    "implementation_location": [
-    "omni_prod.autonomous_agents:GeneratorAgent"
+    "omni_prod.autonomous_agents:GeneratorAgent",
+    "omni_prod.skills_runtime:ERROR_RESILIENCE"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099 (attempt ledger via inspect run 37962090098)"
@@ -3496,12 +3507,13 @@
    "primary_agent": "qa_agent",
    "verifier_agent": "quality_gate_agent",
    "implementation_location": [
-    "omni_prod.autonomous_agents:GeneratorAgent"
+    "omni_prod.autonomous_agents:GeneratorAgent",
+    "omni_prod.skills_runtime:TEST_DESIGN"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "IMPLEMENTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py",
    "evidence": [],
    "stale_evidence": [
     "postdeploy-checks run 37961193099 (attempt ledger via inspect run 37962090098)"
@@ -4174,12 +4186,13 @@
    "primary_agent": "repair_agent",
    "verifier_agent": "qa_agent",
    "implementation_location": [
-    "omni_prod.autonomous_agents:RepairAgent"
+    "omni_prod.autonomous_agents:RepairAgent",
+    "omni_prod.skills_runtime:REPAIR_METHOD"
    ],
    "gap": "",
    "missing_contract_fields": [],
    "status": "UNIT_TESTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/autonomous_agents.py, omni_prod/skills_runtime.py",
    "evidence": [
     "tests/test_repair_sees_main_file.py"
    ],
@@ -4329,7 +4342,8 @@
    "verifier_agent": "quality_gate_agent",
    "implementation_location": [
     "omni_prod.skills_runtime:TEXT_LOCALE",
-    "omni_prod.product_review:ProductReviewExecutor"
+    "omni_prod.product_review:ProductReviewExecutor",
+    "omni_prod.skills_runtime:SECURITY_BASICS"
    ],
    "gap": "review + instruction, no dynamic XSS probe",
    "missing_contract_fields": [],
@@ -4554,13 +4568,17 @@
    "primary_agent": "compliance_ip_agent",
    "verifier_agent": "quality_gate_agent",
    "implementation_location": [
-    "omni_prod.rights_ip:RightsEngine"
+    "omni_prod.rights_ip:RightsEngine",
+    "omni_prod.skill_units.rights_font_source.probe:probe",
+    "omni_prod.skill_units.rights_image_source.probe:probe",
+    "omni_prod.skill_units.rights_media_source.probe:probe"
    ],
    "gap": "",
    "missing_contract_fields": [],
-   "status": "REAL_SERVER_VERIFIED",
-   "why": "verified for: discovery conversation; server-bound approval; model-built product READY; browser check in the build; QA model review rounds; build journal; preview of the built version; acceptance stored, page responsive; agent task graph with independent verification; settlement at metered usage",
-   "evidence": [
+   "status": "IMPLEMENTED",
+   "why": "real-server evidence is stale; code changed since: omni_prod/rights_ip.py, omni_prod/skill_units/rights_font_source/probe.py, omni_prod/skill_units/rights_image_source/probe.py, omni_prod/skill_units/rights_media_source/probe.py",
+   "evidence": [],
+   "stale_evidence": [
     "postdeploy-checks run 37961193099"
    ],
    "last_verified_at": "2026-10-09T16:43Z",
@@ -4602,9 +4620,10 @@
    ],
    "gap": "",
    "missing_contract_fields": [],
-   "status": "REAL_SERVER_VERIFIED",
-   "why": "verified for: discovery conversation; server-bound approval; model-built product READY; browser check in the build; QA model review rounds; build journal; preview of the built version; acceptance stored, page responsive; agent task graph with independent verification; settlement at metered usage",
-   "evidence": [
+   "status": "IMPLEMENTED",
+   "why": "real-server evidence is stale; code changed since: omni_prod/rights_ip.py",
+   "evidence": [],
+   "stale_evidence": [
     "postdeploy-checks run 37961193099"
    ],
    "last_verified_at": "2026-10-09T16:43Z",
@@ -6119,12 +6138,15 @@
    "verifier_agent": "qa_agent",
    "implementation_location": [
     "omni_prod.visual_qa:VisualQAExecutor",
-    "omni_prod.consistency_gate:scan"
+    "omni_prod.consistency_gate:scan",
+    "omni_prod.skills_runtime:ACCESSIBILITY",
+    "omni_prod.skill_units.a11y_alt_text.probe:probe",
+    "omni_prod.skill_units.a11y_labels.probe:probe"
    ],
    "gap": "unlabelled_field rule, advisory",
    "missing_contract_fields": [],
    "status": "INTEGRATION_TESTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/consistency_gate.py, omni_prod/visual_qa.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/consistency_gate.py, omni_prod/skill_units/a11y_alt_text/probe.py, omni_prod/skill_units/a11y_labels/probe.py, omni_prod/skills_runtime.py, omni_prod/visual_qa.py",
    "evidence": [
     "tests/test_visual_qa.py"
    ],
@@ -6140,12 +6162,13 @@
    "primary_agent": "accessibility_agent",
    "verifier_agent": "qa_agent",
    "implementation_location": [
-    "omni_prod.visual_qa:VisualQAExecutor"
+    "omni_prod.visual_qa:VisualQAExecutor",
+    "omni_prod.skill_units.a11y_contrast.probe:probe"
    ],
    "gap": "WCAG AA ratio, advisory",
    "missing_contract_fields": [],
    "status": "INTEGRATION_TESTED",
-   "why": "real-server evidence is stale; code changed since: omni_prod/visual_qa.py",
+   "why": "real-server evidence is stale; code changed since: omni_prod/skill_units/a11y_contrast/probe.py, omni_prod/visual_qa.py",
    "evidence": [
     "tests/test_visual_qa.py"
    ],
@@ -6449,7 +6472,7 @@
    "skill_key": "event_schema_generation",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6462,7 +6485,7 @@
    "skill_key": "event_tracking",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6475,7 +6498,7 @@
    "skill_key": "funnel_definition",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6488,7 +6511,7 @@
    "skill_key": "usage_metric",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6501,7 +6524,7 @@
    "skill_key": "conversion_metric",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6514,7 +6537,7 @@
    "skill_key": "error_metric",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -6527,7 +6550,7 @@
    "skill_key": "feature_usage_metric",
    "category": "Analytics",
    "primary_agent": "analytics_agent",
-   "verifier_agent": "privacy_reviewer",
+   "verifier_agent": "compliance_ip_agent",
    "implementation_location": [],
    "gap": "not implemented",
    "missing_contract_fields": [],
@@ -7666,20 +7689,20 @@
   "agents_total": 54,
   "agents": {
    "NOT_IMPLEMENTED": 11,
-   "IMPLEMENTED": 29,
+   "IMPLEMENTED": 30,
    "UNIT_TESTED": 8,
    "INTEGRATION_TESTED": 0,
-   "REAL_SERVER_VERIFIED": 2,
+   "REAL_SERVER_VERIFIED": 1,
    "LIVE": 0,
    "BLOCKED": 4
   },
   "skills_total": 427,
   "skills": {
    "NOT_IMPLEMENTED": 264,
-   "IMPLEMENTED": 95,
+   "IMPLEMENTED": 97,
    "UNIT_TESTED": 32,
    "INTEGRATION_TESTED": 6,
-   "REAL_SERVER_VERIFIED": 21,
+   "REAL_SERVER_VERIFIED": 19,
    "LIVE": 0,
    "BLOCKED": 9
   }

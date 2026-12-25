@@ -1,0 +1,135 @@
+{
+  "pr": "prompt-gate-pairs",
+  "sha256": [
+    "tests/prompt_gate_kit.py",
+    "tests/prompt_gate_pairs.py",
+    "tests/test_prompt_gate_pairs.py",
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/game_kit/schema.py",
+    "omni_prod/site_content/css_guard.py",
+    "omni_prod/site_content/design_brief.py",
+    "omni_prod/site_content/page_reviewer.py",
+    "omni_prod/brand_logo/palette.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "number drift: the gate's column limit moves (600 to 500) and the game prompt still says 600",
+      "mutations": [
+        {
+          "file": "omni_prod/game_kit/builder.py",
+          "old": "PLATFORMER_MAX_COLS = 600 ",
+          "new": "PLATFORMER_MAX_COLS = 500 "
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_game_kit"
+      ],
+      "expect_failed": [
+        "test_pair_game_kit"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "a handle the prompt teaches that the gate refuses: var(--motion-*) is no longer a token of the CSS guard",
+      "mutations": [
+        {
+          "file": "omni_prod/site_content/css_guard.py",
+          "old": "(?:color|text|space|weight|font|motion)-[\\w-]+|radius",
+          "new": "(?:color|text|space|weight|font)-[\\w-]+|radius"
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_page_developer"
+      ],
+      "expect_failed": [
+        "test_pair_page_developer"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "an example the gate refuses: the style anchor the game director is shown no longer fits the anchor bounds",
+      "mutations": [
+        {
+          "file": "omni_prod/site_content/design_brief.py",
+          "old": "ANCHOR = (24, 200) ",
+          "new": "ANCHOR = (24, 60) "
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_art_director"
+      ],
+      "expect_failed": [
+        "test_pair_art_director"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "a false positive: the stock-phrase filter widens from 'modern design' to the plain word 'modern'",
+      "mutations": [
+        {
+          "file": "omni_prod/site_content/design_brief.py",
+          "old": "r'עיצוב מודרני'",
+          "new": "r'מודרני'"
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_art_director"
+      ],
+      "expect_failed": [
+        "test_pair_art_director"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "a refusal that does not name the offending field: the schema's number message loses its path",
+      "mutations": [
+        {
+          "file": "omni_prod/game_kit/schema.py",
+          "old": "problems.append(f'{where} must be a whole number from {lo} to {hi}, got {v!r}')",
+          "new": "problems.append(f'must be a whole number from {lo} to {hi}, got {v!r}')"
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_game_kit"
+      ],
+      "expect_failed": [
+        "test_pair_game_kit"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a registry-coverage miss: a module starts to give a model a SYSTEM prompt and is in no pair and no excuse",
+      "mutations": [
+        {
+          "file": "omni_prod/brand_logo/palette.py",
+          "old": "from __future__ import annotations\n",
+          "new": "from __future__ import annotations\n\nSYSTEM = 'You pick the colours of a logo.'\n"
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPromptOwnerIsPairedOrExcused::test_no_module_with_a_prompt_is_missing_from_the_registry"
+      ],
+      "expect_failed": [
+        "test_no_module_with_a_prompt_is_missing_from_the_registry"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a limit the prompt gains that no gate check reads: the page reviewer is told to keep a fix under 40 words",
+      "mutations": [
+        {
+          "file": "omni_prod/site_content/page_reviewer.py",
+          "old": "The developer decides how to write the change.",
+          "new": "The developer decides how to write the change. Keep a fix under 40 words."
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_every_limit_the_prompt_states_is_checked_or_excused"
+      ],
+      "expect_failed": [
+        "test_every_limit_the_prompt_states_is_checked_or_excused"
+      ]
+    }
+  ]
+}

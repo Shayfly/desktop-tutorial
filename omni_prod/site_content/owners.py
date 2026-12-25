@@ -7,6 +7,11 @@ Every acceptance id the executor chain can produce has exactly one owner, writte
   customer  a fact only the customer can give (fact_canon.needs_customer_input): needs_customer_input, as today
   advisory  the design critic's must_fix, the model reviewer's free text, the engine's own notes to a repairer:
             recorded as library feedback in the evidence, never a decline and never a repair
+  design    (the website crew only, OMNI_SITE_CREW=owner; owner_of(..., crew=True)) the look of the page, which the page
+            developer wrote (page_developer.py): contrast, focus, the visual check, right to left and the design gate. On the
+            library's own route these are `platform` -- a bug in a stylesheet the platform wrote; on the crew's route the
+            stylesheet is the developer's, so the finding goes back to it as an edit (at most MAX_REVISIONS rounds) instead
+            of stopping the build as a library bug
 tests/test_site_content_owners.py fails when an id the chain can produce (every WORKER_GATES unit, every failure-id
 constant in omni_prod, every layer suffix, every spec requirement id) has no owner here. An id that reaches the
 route at run time with no owner stops the build loudly (RepairDeclined('unowned_finding')), never a guess.
@@ -18,7 +23,10 @@ from __future__ import annotations
 
 import re
 
-OWNERS = ('content', 'platform', 'customer', 'advisory')
+OWNERS = ('content', 'platform', 'customer', 'advisory', 'design')
+# The findings the page developer owns on the crew's route (and only there; every one of them is `platform` in OWNER).
+DESIGN_OWNED = frozenset({'gate-G3-a11y_contrast', 'gate-G3-a11y_focus', 'VISUAL', 'gate-RTL-verify', 'gate-APPLE',
+                          'gate-PRO-design_minimum'})
 BY_FINDING = 'by_finding'          # REVIEW: owned per finding (REVIEW_RULES / the reviewer)
 
 OWNER = {
@@ -29,6 +37,11 @@ OWNER = {
     'accept-': 'platform',
     'CUSTOMER-FACTS': 'platform',
     'DESIGN-CONTRACT': 'platform',
+    # the art director's brief in the spec (agents.BRIEF_REQUIREMENT; the content route and the code builder, crew_stage.py):
+    # a non-mandatory requirement with no criterion of its own -- what is checked of it is DESIGN-CONTRACT and the gate
+    'DESIGN-BRIEF': 'platform',
+    'DESIGN-BRIEF-CODE': 'platform',               # the code builder's own (crew_stage.REQUIREMENT)
+    'DESIGN-BRIEF-GAME': 'platform',               # the game builder's own (crew_game.REQUIREMENT)
     'CUSTOMER-PAGE-STRUCTURE': 'platform',
     'PLATFORM-CHECKS': 'platform',
     # the post-build group (investor_app._verification_executor)
@@ -84,9 +97,11 @@ OWNER = {
     'gate-SITE_STRUCTURE': 'platform',        # a multi-page site's pages, menu and links against its plan (site_plan.check_site)
     # app builds only (omni_prod/app_states, warehouse 130): never installed on this route; listed so no id is unowned
     'gate-APP_STATES-': 'platform',
+    'gate-APP_DESIGN-': 'platform',           # app builds only (omni_prod/app_design, flag OMNI_WEBAPP_QUALITY): never on this route
     # warehouse 148 (omni_prod/click_flow): every action of a built page is clicked in a browser
     'gate-FLOW-': 'platform',
     'APP-STATES': 'platform',
+    'APP-DESIGN': 'platform',
     'window-': 'platform',
     'asset-plan': 'platform',
     'asset-marker': 'platform',
@@ -98,10 +113,13 @@ OWNER = {
     # the engine's own entries (autonomous_core): a summary line and notes to the repairer carry no defect
     'ALSO_FAILING': 'advisory',
     'ROUND_unspecified': 'platform',
+    'RESUME_UNVERIFIED': 'platform',       # the chain could not be run again on a continued build
     'REPAIR_REGRESSION': 'advisory',
     'NO_PROGRESS': 'advisory',
     'TEST_EDIT_REVERTED': 'advisory',
     'REPAIR_PLAN_WEAKENED': 'advisory',
+    'GAME-PICTURE': 'advisory',            # a free game's picture finding, handed to its repairer after every check passed (game_free/picture_returns.py); never on this route
+    'TOOLS_SECURITY_SCAN': 'advisory',        # codegen_tools: a note to the code writer, never raised by the chain
 }
 # A layer's check that crashed, said nothing, contradicted itself or judged nothing (verification_group,
 # verification_verdict): the check did not judge the copy, so the platform owns it.
@@ -128,9 +146,12 @@ class Unowned(LookupError):
     """An acceptance id with no owner: the route stops loudly instead of guessing."""
 
 
-def owner_of(acceptance_id: str) -> str:
-    """The owner of an acceptance id (BY_FINDING for REVIEW). Raises Unowned when the table has no entry."""
+def owner_of(acceptance_id: str, *, crew: bool = False) -> str:
+    """The owner of an acceptance id (BY_FINDING for REVIEW). Raises Unowned when the table has no entry. `crew`: the build
+    has a page developer (the website crew), so the look's findings (DESIGN_OWNED) are the developer's: `design`."""
     aid = str(acceptance_id or '')
+    if crew and aid in DESIGN_OWNED:
+        return 'design'
     if aid in OWNER:
         return OWNER[aid]
     for suffix in LAYER_SUFFIXES:

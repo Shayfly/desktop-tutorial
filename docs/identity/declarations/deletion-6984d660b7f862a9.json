@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "38e005eccceecfa8e64aa97eb415965bd0a7d5fc40e9927268f5e91a348a6992",
+ "reason": "the shared contract-lineage SQL head gains one column (public_project_id) and is split from the scope query's own tail; and evidence dicts of the build and change jobs are extended on the same lines to carry the project-memory key; the replaced lines are rewritten in place with the same content plus the addition",
+ "pr": "834",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it lets a project's memory be recorded from the worker with the keys bound from the request row."
+}

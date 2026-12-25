@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "b374db990bbfa4c146e6e498cccca1486d554571aaf6a912f06508957f8b0c3f",
+ "reason": "The call that resolves a brief's persistence decision passes NO storing cues for a game (all of them, not only the device-bound ones): a game's own 'stores nothing' decision stays, and a requested saved season, progress or shared table is said as 'not built' in the approval summary instead of asked; the same call keeps every other argument.",
+ "pr": "intake-no-loop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner's live conversation looped on a question no answer could clear and his real brief was built as a site; honest scope: for a GAME the build contract no longer turns the platform's 'stores nothing' decision stale on ANY storing cue (all of them are dropped, not only the device ones), because a game is one page and the kit keeps only a best score; what the customer asked to be saved is no longer asked but is said as 'not built' in the spec he approves (supervisor._game_storage_note); sites are untouched"
+}

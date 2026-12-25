@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "ee8dff84e37735a8c3a1eb9becda1400dbb5e37d05ada56735040cc518ff857d",
+ "reason": "14 lines replaced, none dropped, each by a line that keeps its condition and widens it to the item pictures: the role check and the retry count of the ask loop (ROLES -> ALL_ROLES; ITEM_RETRIES for an item role, hero retries unchanged); has_hero also ignores the step and service pictures (STEP_PURPOSE, SERVICE_PURPOSE) so they are not taken for a hero; Needs(...) gets items=not no_pictures; generate()'s result dict gets 'second': None; the two conditions on 'wanted' become '(wanted or needs.items)' (the English line and the price check run when only the item pictures are wanted); the three lines of the earlier spend (two comment lines and the MAX_IMAGE_USD x roles sum) are replaced by the sum of the prices kept before each request (earlier_spend, price_recorder), a role with no kept price counted at the picture cap, and the planner dollars of #892 added; the comment of the build upper bound; and install's 'if any((hero, symbol, share, story))' gets needs.items. The caps (3.00 per build, 0.35 per picture, 30 pictures), the hero-first rule and the planner sum are unchanged.",
+ "pr": "898",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 25afb374 (2026-12-22)."
+}

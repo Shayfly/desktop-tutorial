@@ -101,6 +101,21 @@ class OnTheRealPath(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def test_a_hand_back_whose_list_cannot_be_recorded_is_asked_at_most_twice(self):
+        """BL1 (review of b7410b32, CLAUDE.md section 3: every loop has a bound): 36 unpriced bullets joined are over the
+        300 characters a record holds, so the list is never recorded. The question must still be asked at most
+        ASK_PICTURE_AT_MOST times and then default -- it was asked 12 times in a 14-turn conversation."""
+        from omni_prod.capability_planner import ASK_PICTURE_AT_MOST
+        names = ['שקשוקה', 'חומוס', 'פלאפל', 'סביח', 'סלט ירקות', 'פיצה', 'פסטה', 'מרק עדשים', 'לזניה', 'קציצות', 'שניצל', 'המבורגר',
+                 'סטייק', 'סלמון', 'דג ים', 'כבד קצוץ', 'פרגית', 'קבב', 'שווארמה', 'מוסקה', 'ממולאים', 'קובה', 'בורקס', 'סמבוסק',
+                 'פלפל ממולא', 'אורז', 'קוסקוס', 'חצילים', 'טחינה', 'סלט חצילים', 'צ׳יפס', 'פירה', 'עוגת שוקולד', 'גלידה',
+                 'עוגת גבינה', 'טירמיסו']
+        request = ('תבנה לי אתר למסעדה שלי "השף הקטן". תפריט עם תמונה לכל מנה:\n' + ''.join(f'• {n} ביתי\n' for n in names)
+                   + 'אתר תוכן בלבד, לא שומרים כלום. טלפון 03-5551234')
+        c = Conversation(request, ['מה שהבנת'] * 11, max_turns=14)
+        self.assertLessEqual(c.picture_asks, ASK_PICTURE_AT_MOST, c.replies)
+        self.assertEqual(c.brief.assets.get('pictures'), {'image_items': {'default': True}})
+
     def test_the_restaurant_is_asked_once_and_the_answer_is_the_items(self):
         c = Conversation(RESTAURANT, ['שקשוקה, חומוס ופלאפל'])
         self.assertEqual(c.picture_asks, 1, c.replies)
@@ -262,7 +277,7 @@ class TheLabelReader(unittest.TestCase):
 
 
 class TheSubjectQuestion(unittest.TestCase):
-    GAME = 'תבנה לי משחק תלת מימד של מרוץ מכוניות בדפדפן'
+    GAME = 'תבנה לי משחק מרוץ מכוניות בדפדפן עם מיתוג'      # games are 2D since 2026-12-20: the branding is what asks for a picture
 
     def _compile(self, request, answer=None, default=False):
         brief = d.start(request)
@@ -275,7 +290,7 @@ class TheSubjectQuestion(unittest.TestCase):
         (q,) = [q for q in contract.unresolved_questions if q.id == 'image_subject']
         self.assertEqual(q.question, 'מה התמונה של המשחק צריכה להראות? כתבו במשפט אחד מה רואים בה.')
         self.assertNotIn('אתר', q.question)
-        (en,) = [q for q in self._compile('Build me a 3D racing game in the browser').unresolved_questions
+        (en,) = [q for q in self._compile('Build me a racing game in the browser with branding').unresolved_questions
                  if q.id == 'image_subject']
         self.assertEqual(en.question, "What should the game's picture show? Describe it in one sentence.")
 

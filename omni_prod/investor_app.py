@@ -11,6 +11,7 @@ import io
 import uuid
 import zipfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
@@ -63,14 +64,14 @@ from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository
 from .creator_profiles import validate as validate_profile
 from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
-from .queueing import PREVIEW_QUEUE, enqueue_build, preview_host_queue
+from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
 from .build_contract import BuildContractStatus
 from .build_contract_repository import MemoryBuildContractRepository, PostgresBuildContractRepository
 from .build_contract_repository import BuildContractNotFound
 from .idempotency import request_fingerprint, validate_key
-from .creator_plan import build_plan_preview
+from .creator_plan import PlanBusy, build_plan_preview
 from .browser_session import SessionTokenError, browser_session_readiness, cookie_settings, extract_session_token
 from .providers.managed_web_saas import managed_web_saas_readiness
 from .providers.image_provider import build_image_quote_resolver, image_provider_readiness
@@ -958,10 +959,25 @@ def _model_gateway_and_executor():
     # wiring for its own, different set of agents (ChangeClassifierAgent /
     # RepairAgent / ProductEvolutionAgent) instead of duplicating this block.
     if os.getenv('OMNI_ENABLE_LIVE_BUILD')!='1': raise RuntimeError('OMNI_ENABLE_LIVE_BUILD=1 is required')
-    cfg=ModelRuntimeConfig.from_env(); fallback_cost=Decimal(os.getenv('OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL','0.25'))
-    gateway=RoutedModelGateway(primary=ProviderRoute(cfg.primary,declared_quality=cfg.primary_quality) if cfg.primary is not None else None,fallback=tuple(ProviderRoute(ep,fallback_cost,declared_quality=(cfg.fallback_quality[i] if i<len(cfg.fallback_quality) else None)) for i,ep in enumerate(cfg.fallback)),ranked=cfg.catalog,routing_policy=cfg.routing,policy=cfg.policy,health=_provider_health())
+    gateway=_routed_gateway()
     executor=_verification_executor(gateway)
     return gateway,executor
+
+def _routed_gateway(*, continuation_bound: int | None = None):
+    """The model gateway of this process, under its ModelUsePolicy (zero-cost mode, external-fallback switch, budget, call
+    count), and NOTHING else: no sandbox executor and no live-build switch. A paid live BUILD asks for the switch in
+    _model_gateway_and_executor; a caller that needs one short model call (the logo's one-line translation, 30 tokens) takes
+    only this, so it does not turn the API into a place that may start builds (the owner 2026-12-14).
+    `continuation_bound`: how many further requests a cut answer may be continued with (None = the default of 8 in
+    output_continuation); a caller with a fixed, tiny cost passes 0, so one call is exactly one provider request."""
+    cfg=ModelRuntimeConfig.from_env(); fallback_cost=Decimal(os.getenv('OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL','0.25'))
+    extra={}
+    if continuation_bound is not None:
+        from .model_gateway import OpenAICompatibleGateway
+        def bounded(endpoint):
+            client=OpenAICompatibleGateway(endpoint); client.continuation_bound=int(continuation_bound); return client
+        extra['gateway_factory']=bounded
+    return RoutedModelGateway(primary=ProviderRoute(cfg.primary,declared_quality=cfg.primary_quality) if cfg.primary is not None else None,fallback=tuple(ProviderRoute(ep,fallback_cost,declared_quality=(cfg.fallback_quality[i] if i<len(cfg.fallback_quality) else None)) for i,ep in enumerate(cfg.fallback)),ranked=cfg.catalog,routing_policy=cfg.routing,policy=cfg.policy,health=_provider_health(),**extra)
 
 def _live_components():
     gateway,executor=_model_gateway_and_executor()
@@ -970,12 +986,16 @@ def _live_components():
     from .attempt_ledger import RecordingExecutor, TaskTaggedGateway
     recorder=getattr(gateway,'recorder',None)
     if recorder is not None: executor=RecordingExecutor(executor,recorder)
-    engine=AutonomousProductEngine(architect=ArchitectAgent(TaskTaggedGateway(gateway,'architecture')),generator=GeneratorAgent(TaskTaggedGateway(gateway,'codegen')),repairer=RepairAgent(TaskTaggedGateway(gateway,'repair')),
+    from .skill_selection import SkillContext
+    from .feature_flags import skill_focus_on     # OMNI_SKILL_FOCUS (off by default): read once, here, so a mistyped value raises before any paid call
+    skills=SkillContext(focus_on=skill_focus_on())     # one build's product kind, shared by its three prompt-writing agents (skill_selection)
+    engine=AutonomousProductEngine(architect=ArchitectAgent(TaskTaggedGateway(gateway,'architecture'),skills),generator=GeneratorAgent(TaskTaggedGateway(gateway,'codegen'),skills),repairer=RepairAgent(TaskTaggedGateway(gateway,'repair'),skills),
         # CEO 2026-11-08: up to 6 repair rounds for a product build (was 3). The build's hard cost cap still stops
         # repairs once the budget is spent; OMNI_MAX_REPAIR_ROUNDS may lower it, never above REPAIR_ROUNDS_HARD_MAX.
         executor=executor,max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS','6')),repair_ceiling=6)
     # CEO 2026-11-08 (bld_ca727ba7 stopped after 2 of 6 rounds): one second chance after a no-progress round.
     engine.no_progress_retries=max(0,min(2,int(os.getenv('OMNI_NO_PROGRESS_RETRIES','1') or 1)))
+    engine.skill_context=skills
     return engine,gateway
 
 def _live_engine()->AutonomousProductEngine:
@@ -2105,7 +2125,15 @@ def v28_export(project_id: str, request: Request, version_id: str | None = None)
         raise HTTPException(403, str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(404, 'project/version not found') from exc
-    return Response(payload, media_type='application/zip', headers={'Content-Disposition': f'attachment; filename="{project_id}-148ai.zip"'})
+    return StreamingResponse(_zip_pieces(payload), media_type='application/zip', headers={'Content-Disposition': f'attachment; filename="{project_id}-148ai.zip"'})
+
+EXPORT_PIECE_BYTES = 256 * 1024
+
+def _zip_pieces(payload: bytes):
+    """The same bytes in pieces: Vercel refuses a response of more than 4.5 MB that is sent whole (vercel.com/docs/functions/limitations), and a game with many pictures is larger.
+    Slices, not io.BytesIO: iterating that splits a zip at every 0x0A byte."""
+    for start in range(0, len(payload), EXPORT_PIECE_BYTES):
+        yield payload[start:start + EXPORT_PIECE_BYTES]
 
 @app.get('/api/v28/projects/{project_id}/rights')
 def v28_rights(project_id: str, request: Request) -> dict:
@@ -2168,6 +2196,13 @@ def v28_promote(project_id: str, request: Request, version_id: str | None = None
 # existing pluralization) instead. The GET status endpoint path is applied
 # exactly as specified since no collision exists there.
 #
+def _enqueue_build(redis_url: str, build_id: str, account_id) -> None:
+    """Send an admitted build to the build queue. The owner 2026-12-12: his builds' queue limit is past the 90-minute
+    ceiling (queueing.build_job_timeout); every other account keeps BUILD_JOB_TIMEOUT_SECONDS."""
+    enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id,
+                  timeout=build_job_timeout(account_id))
+
+
 # The worker (omni_prod/worker_tasks.py::execute_live_build_job) runs the
 # same verification + quality + security + rights gates as v28_live_build and
 # is the only build path in async mode (see _async_build_mode()). If Redis is
@@ -2188,6 +2223,13 @@ def _internal_qa_funding(account_id: str):
     except Exception as exc:
         logging.getLogger(__name__).exception('internal entitlement lookup failed')
         raise HTTPException(503, detail={'error': 'qa_entitlement_store_unavailable'}) from exc
+
+
+class V28CapabilityDismissal(BaseModel):
+    """The plan screen's "I did not ask for this" button (owner approval 2026-12-21; omni_prod/capability_dismissal.py)."""
+    brief_revision: int = Field(ge=1)
+    key: str = Field(min_length=1, max_length=80)
+    action: Literal['dismiss', 'restore'] = 'dismiss'
 
 
 class V28PlanRequest(BaseModel):
@@ -2272,8 +2314,11 @@ def v28_discovery_start(project_id: str, req: V28DiscoveryStart, request: Reques
     repo = _brief_repo()
     current = repo.latest(project_id)
     expected = req.expected_revision if req.expected_revision is not None else (current.revision if current else 0)
+    fresh = d.start(req.prompt, req.mode)
+    from .capability_dismissal import carry_over
+    carry_over(fresh, current.brief if current else None)       # the request rewritten from new words keeps what the customer removed
     try:
-        row = repo.save(project_id=project_id, account_id=account.id, brief=d.start(req.prompt, req.mode),
+        row = repo.save(project_id=project_id, account_id=account.id, brief=fresh,
                         expected_revision=expected, request_key=req.request_key)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
@@ -2352,16 +2397,80 @@ def _photo_client():
 
 
 def _photo_translate():
+    """The one-line translation of the photo search words, as a LAZY callable on `_routed_gateway()`, never the live-build
+    builder: a photo search needs no live build and no sandbox, and the API on Vercel runs without OMNI_ENABLE_LIVE_BUILD by
+    design (the logo's bug of 2026-12-13/15, `OMNI_ENABLE_LIVE_BUILD=1 is required` as a bare 500, was here too for every
+    search in Hebrew). One call asks for exactly 30 tokens and is never continued; a gateway that cannot be built is the
+    named `translation_not_configured` (503)."""
     from . import photo_picker as pp
-    return pp.gateway_translate(_model_gateway_and_executor()[0])
+    box: list = []                  # the gateway, built on the first search that is not English
+
+    def translate(text: str) -> str:
+        if not box:
+            try:
+                box.append(pp.gateway_translate(_routed_gateway(continuation_bound=0), exact_cap=True))
+            except (ValueError, RuntimeError, KeyError, TypeError, ArithmeticError) as exc:   # a model configuration that cannot be built (a malformed amount is decimal.InvalidOperation)
+                logging.getLogger('omni.photos').error('PHOTO_TRANSLATION_NOT_CONFIGURED %s', type(exc).__name__)
+                raise pp.PickerError('translation_not_configured', 'the search words could not be translated: the model '
+                                     f'service is not configured here ({type(exc).__name__})') from None
+        return box[0](text)
+    return translate
+
+
+# A 503 of the logo and photo cards in the customer's language (the screen shows detail.messages[lang]). The sentences say
+# what is missing in plain words, with no setting name. The English `message` beside them is for the log and the API: it
+# may name a setting, a package or a non-secret value such as the image model's name, and it never carries a secret.
+_UNAVAILABLE_SAID = {
+    'logo_storage_unavailable': ('עיצוב הלוגו לא זמין כרגע: חסר אצלנו מקום שמירה לתמונות. זו תקלה אצלנו, לא אצלכם, ולא חויבתם.',
+                                 'Logo design is not available right now: our image storage is missing. The problem is ours, and you were not charged.',
+                                 'تصميم الشعار غير متاح حاليًا: مساحة حفظ الصور غير جاهزة لدينا. المشكلة لدينا، ولم يتم خصم أي مبلغ.'),
+    'logo_ledger_not_wired': ('עיצוב הלוגו לא זמין כרגע: רישום העלויות שלו לא מחובר אצלנו. זו תקלה אצלנו, ולא חויבתם.',
+                              'Logo design is not available right now: its cost record is not connected on our side. You were not charged.',
+                              'تصميم الشعار غير متاح حاليًا: سجل تكاليفه غير موصول لدينا. لم يتم خصم أي مبلغ.'),
+    'durable_backend_required': ('עיצוב הלוגו לא זמין כרגע: מסד הנתונים שלנו לא מחובר. זו תקלה אצלנו, ולא חויבתם.',
+                                 'Logo design is not available right now: our database is not connected. You were not charged.',
+                                 'تصميم الشعار غير متاح حاليًا: قاعدة بياناتنا غير موصولة. لم يتم خصم أي مبلغ.'),
+    'LogoConfigError': ('עיצוב הלוגו עוד לא מוכן אצלנו: שירות יצירת התמונות לא מוגדר. זו תקלה אצלנו, ולא חויבתם.',
+                        'Logo design is not ready on our side yet: the image service is not set up. You were not charged.',
+                        'تصميم الشعار ليس جاهزًا لدينا بعد: خدمة إنشاء الصور غير مُعدّة. لم يتم خصم أي مبلغ.'),
+    'logo_spend_disabled': ('עיצוב לוגו בתשלום כבוי כרגע אצלנו. לא חויבתם. אפשר להמשיך עם לוגו טקסט.',
+                            'Paid logo sketches are switched off on our side right now. You were not charged; you can keep the text logo.',
+                            'رسومات الشعار المدفوعة متوقفة لدينا حاليًا. لم يتم خصم أي مبلغ، ويمكنكم الإبقاء على الشعار النصي.'),
+    'logo_dependency_missing': ('עיצוב הלוגו לא זמין כרגע: רכיב תוכנה שהוא צריך חסר אצלנו. זו תקלה אצלנו, ולא חויבתם על הצעד הזה.',
+                                'Logo design is not available right now: a software component it needs is missing on our side. You were not charged for this step.',
+                                'تصميم الشعار غير متاح حاليًا: مكوّن برمجي يحتاجه غير موجود لدينا. لم يتم خصم أي مبلغ عن هذه الخطوة.'),
+    'translation_not_configured': ('לא הצלחנו לתרגם את המילים לאנגלית: שירות התרגום לא מוגדר אצלנו. זו תקלה אצלנו, ולא חויבתם. אפשר לכתוב באנגלית.',
+                                   'We could not translate the words into English: the translation service is not set up on our side. You were not charged; you can write in English.',
+                                   'لم نتمكن من ترجمة الكلمات إلى الإنجليزية: خدمة الترجمة غير مُعدّة لدينا. لم يتم خصم أي مبلغ، ويمكنكم الكتابة بالإنجليزية.'),
+    'not_configured': ('חיפוש התמונות לא זמין כרגע: השירות לא מוגדר אצלנו. זו תקלה אצלנו, לא אצלכם.',
+                       'Photo search is not available right now: the service is not set up on our side.',
+                       'البحث عن الصور غير متاح حاليًا: الخدمة غير مُعدّة لدينا.'),
+    'budget_store_unavailable': ('חיפוש התמונות לא זמין כרגע: מונה השימוש שלנו לא עונה. נסו שוב בעוד כמה דקות.',
+                                 'Photo search is not available right now: our usage counter does not answer. Try again in a few minutes.',
+                                 'البحث عن الصور غير متاح حاليًا: عدّاد الاستخدام لدينا لا يستجيب. حاولوا مرة أخرى بعد بضع دقائق.'),
+}
+
+
+def _said(code: str) -> dict:
+    """{he, en, ar} for a named 503; an unknown code raises (no silent default: a new 503 needs its own sentence)."""
+    he, en, ar = _UNAVAILABLE_SAID[code]
+    return {'he': he, 'en': en, 'ar': ar}
+
+
+def _unavailable(code: str, message: str, *, error: str | None = None) -> HTTPException:
+    return HTTPException(503, detail={'error': error or code, 'message': message, 'messages': _said(code)})
 
 
 def _photo_error(exc) -> HTTPException:
     from .providers import unsplash as U
     from .photo_picker import PickerError
     if isinstance(exc, PickerError):
+        if exc.code == 'translation_not_configured':
+            return _unavailable(exc.code, str(exc))
         status = 502 if exc.code.startswith('translation') else 422
         return HTTPException(status, detail={'error': exc.code, 'message': str(exc)})
+    if exc.code in ('not_configured', 'budget_store_unavailable'):
+        return _unavailable(exc.code, str(exc))
     status = {'not_configured': 503, 'budget_exhausted': 429, 'upstream_rate_limited': 429, 'bad_request': 422,
               'budget_store_unavailable': 503}.get(exc.code, 502)
     headers = {'Retry-After': str(exc.retry_after)} if exc.retry_after else None
@@ -2451,7 +2560,12 @@ def _logo_ledger():
 
 
 def _logo_ready() -> bool:
-    return _logo_ledger() is not None and bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
+    if _logo_ledger() is None:
+        return False
+    if os.getenv('OMNI_GOOGLE_IMAGE_MODEL', '').strip():       # the owner 2026-12-12: Google, never Replicate, once it is named
+        from .brand_logo.sketcher import google_logo_problem
+        return google_logo_problem(os.environ) is None      # not ready when commercial use is off or the model has no logo price row
+    return bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
 
 
 def _logo_view(brief, lang: str):
@@ -2463,18 +2577,48 @@ def _logo_view(brief, lang: str):
 
 
 def _logo_error(exc) -> HTTPException:
+    """Every failure of a logo step is a NAMED status with a customer-readable message; the raw provider text is logged, not
+    returned. 429 rate limited (Retry-After), 503 not configured, 502 the provider failed or its outcome is unknown."""
+    if isinstance(exc, ModuleNotFoundError):     # first: the imports below need PIL themselves
+        logging.getLogger('omni.logo').error('LOGO_DEPENDENCY_MISSING %s', exc.name)
+        return _unavailable('logo_dependency_missing', f'the logo needs the Python package {exc.name!r}, which this server lacks')
     from .brand_logo.guard import ScriptToImageModel
     from .brand_logo.sketcher import LogoCapReached, LogoConfigError, SketchFailed, UploadedLogoWins
     from .brand_logo.kit import VectorFallbackRefused
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    from .model_policy import ModelPolicyViolation
+    from .providers.image_provider import AmbiguousSubmission, ProviderRateLimited
     code = getattr(exc, 'code', None)
+    if isinstance(exc, (CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ModelPolicyViolation)):
+        logging.getLogger('omni.logo').warning('LOGO_PROVIDER_FAILURE %s :: %s', type(exc).__name__, str(exc)[:300])
     if isinstance(exc, LogoCapReached):
         return HTTPException(429, detail={'error': 'logo_cap_reached', 'message': str(exc)})
-    if isinstance(exc, (LogoConfigError, SketchFailed, VectorFallbackRefused)):
-        return HTTPException(503 if isinstance(exc, LogoConfigError) else 502,
-                             detail={'error': type(exc).__name__, 'message': str(exc)})
+    if isinstance(exc, ProviderRateLimited):
+        wait = max(1, int(getattr(exc, 'retry_after_seconds', None) or 60))
+        return HTTPException(429, detail={'error': 'ProviderRateLimited', 'message': 'The image service is busy right now. '
+                                          'Sketches of this request that were already made are kept and are not paid again; try again in a minute.'}, headers={'Retry-After': str(wait)})
+    if isinstance(exc, CapabilityOutcomeUnknown):      # a subclass of CapabilityProviderFailure: asked first
+        return HTTPException(502, detail={'error': 'CapabilityOutcomeUnknown', 'message': 'The image service did not answer '
+                                          'clearly, so the sketch may or may not have been made and charged. It is not retried '
+                                          'automatically; contact support before asking again.'})
+    if isinstance(exc, CapabilityProviderFailure):
+        return HTTPException(502, detail={'error': 'CapabilityProviderFailure', 'message': 'The image service refused a '
+                                          'sketch. Sketches of this request that were already made are kept and are not paid again; the refused one was not charged. Change the request or try again later.'})
+    if isinstance(exc, AmbiguousSubmission):
+        return HTTPException(409, detail={'error': 'AmbiguousSubmission', 'message': 'An earlier sketch request for this '
+                                          'project may still be in progress or its outcome is unknown; it is not paid twice.'})
+    if isinstance(exc, ModelPolicyViolation):
+        return HTTPException(503, detail={'error': 'logo_spend_disabled', 'message': 'Paid logo sketches are switched off on '
+                                          'this server.', 'messages': _said('logo_spend_disabled')})
+    if isinstance(exc, LogoConfigError):
+        return _unavailable('LogoConfigError', str(exc))
+    if isinstance(exc, (SketchFailed, VectorFallbackRefused)):
+        return HTTPException(502, detail={'error': type(exc).__name__, 'message': str(exc)})
     if isinstance(exc, (ScriptToImageModel, UploadedLogoWins)):
         return HTTPException(422, detail={'error': type(exc).__name__, 'message': str(exc)})
-    status = 502 if (code or '').startswith('translation') or code == 'integrity' else 422
+    if code == 'translation_not_configured':
+        return _unavailable(code, str(exc))
+    status = 502 if ((code or '').startswith('translation') or code == 'integrity') else 422
     return HTTPException(status, detail={'error': code or 'logo_error', 'message': str(exc)})
 
 
@@ -2483,29 +2627,42 @@ def _logo_parts(project_id: str, account, *, paid: bool):
     from . import logo_picker as lp
     storage = getattr(_v28.engine.workspace, 'storage', None)
     if storage is None:
-        raise HTTPException(503, detail={'error': 'logo_storage_unavailable', 'message': 'the logo needs durable object storage'})
+        raise _unavailable('logo_storage_unavailable', 'the logo needs durable object storage')
     store = lp.LogoStore(storage, account.id, project_id)
     if not paid:
         return store, None, None
     ledger = _logo_ledger()
     if ledger is None:
-        raise HTTPException(503, detail={'error': 'logo_ledger_not_wired',
-                                         'message': 'logo sketches are paid and no usage ledger is wired before a build exists'})
+        raise _unavailable('logo_ledger_not_wired', 'logo sketches are paid and no usage ledger is wired before a build exists')
     from .brand_logo.sketcher import build_provider
     from .providers.image_provider import PostgresSubmissionJournal
     if _v28_pool is None:
-        raise HTTPException(503, detail={'error': 'durable_backend_required'})
-    return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool)), ledger
+        raise _unavailable('durable_backend_required', 'paid logo sketches need the PostgreSQL submission journal')
+    return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=storage), ledger
 
 
 def _logo_translate():
-    gateway = _model_gateway_and_executor()[0]
+    """The one-line translation of the logo words, as a LAZY callable: the model gateway is built on the first call, which
+    happens only for words that are not ASCII (logo_picker._english). It is `_routed_gateway()`, never the live-build
+    builder: the offer needs no live build and no sandbox (production 2026-12-13: `OMNI_ENABLE_LIVE_BUILD=1 is required`
+    escaped as a bare 500 here, before any image provider was reached). Each call asks for EXACTLY 30 output tokens
+    (exact_cap: without it the catalog route asks the model for its own maximum, 16384 for some models) and is never
+    continued (continuation_bound 0): one translation is one provider request, under the gateway's own spend policy; a gateway that cannot be built is the named `translation_not_configured`."""
+    from . import logo_picker as lp
+    from .photo_picker import PickerError
+    box: list = []
 
     def translate(text: str) -> str:
-        from . import logo_picker as lp
-        from .photo_picker import PickerError
+        if not box:
+            try:
+                box.append(_routed_gateway(continuation_bound=0))
+            except (ValueError, RuntimeError, KeyError, TypeError, ArithmeticError) as exc:   # bad or missing model configuration (a malformed amount is decimal.InvalidOperation)
+                logging.getLogger('omni.logo').error('LOGO_TRANSLATION_NOT_CONFIGURED %s', type(exc).__name__)
+                raise lp.LogoError('translation_not_configured', 'the words could not be translated: the model service '
+                                   f'is not configured here ({type(exc).__name__})') from None
         try:
-            return gateway.complete(system=lp.SYSTEM_FIELD, user=text, temperature=0.0, max_tokens=30, task='general')
+            return box[0].complete(system=lp.SYSTEM_FIELD, user=text, temperature=0.0, max_tokens=30, task='general',
+                                exact_cap=True)
         except Exception as exc:
             raise PickerError('translation_failed', f'the words could not be translated ({type(exc).__name__})') from None
     return translate
@@ -2534,7 +2691,7 @@ def v28_logo_get(project_id: str, request: Request) -> dict:
                     **lp.grid(row.brief, store)}      # the options too: the customer may still pick another one
         if rec.get('status') == 'offered':
             return {'state': 'offered', **lp.grid(row.brief, store)}
-    except lp.LogoError as exc:
+    except (lp.LogoError, ModuleNotFoundError) as exc:
         raise _logo_error(exc) from exc
     raise HTTPException(404, detail={'error': 'nothing_offered'})
 
@@ -2544,7 +2701,10 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
     from . import logo_picker as lp
     from .brief_repository import StaleBrief
     from .photo_picker import PickerError
-    from .brand_logo import guard, kit, sketcher
+    try:
+        from .brand_logo import guard, kit, sketcher          # PIL, numpy and fontTools: a missing one is a named 503
+    except ModuleNotFoundError as exc:
+        raise _logo_error(exc) from exc
     account = _discovery_account(request, project_id)
     repo = _brief_repo()
     current = repo.latest(project_id)
@@ -2558,10 +2718,18 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
             _rate_limiter.enforce(request, _logo_limit())
         except _RateLimited as exc:
             raise HTTPException(429, detail={'error': 'rate_limited'}, headers={'Retry-After': str(exc.verdict.retry_after)}) from exc
-    store, provider, ledger = _logo_parts(project_id, account, paid=paid)
-    brief = type(current.brief).from_dict(current.brief.to_dict())
+    from .capability_executor import CapabilityProviderFailure
+    from .model_policy import ModelPolicyViolation
+    from .providers.image_provider import AmbiguousSubmission, ProviderRateLimited
     known = (lp.LogoError, PickerError, guard.ScriptToImageModel, sketcher.LogoCapReached, sketcher.LogoConfigError,
-             sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused)
+             sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused,
+             CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ModelPolicyViolation)  # CapabilityOutcomeUnknown is a CapabilityProviderFailure
+    known += (ModuleNotFoundError,)         # a library the logo needs is missing here (vtracer is imported at the trace)
+    try:
+        store, provider, ledger = _logo_parts(project_id, account, paid=paid)   # a logo configuration error is a named 503, not a bare 500
+    except sketcher.LogoConfigError as exc:
+        raise _logo_error(exc) from exc
+    brief = type(current.brief).from_dict(current.brief.to_dict())
     try:
         out = fn(brief, store, provider, ledger)
     except known as exc:
@@ -2656,6 +2824,21 @@ class V28AttachmentUpload(BaseModel):
     annotation: dict | None = None
 
 
+class V28HeroPreview(BaseModel):
+    attachment_id: str = Field(min_length=4, max_length=80)
+    description: str = Field(default='', max_length=2000)
+    role: str = Field(default='other', pattern='^(person|product|place|other)$')
+
+
+class V28HeroApprove(BaseModel):
+    photo_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+    hero_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+class V28HeroReject(BaseModel):
+    photo_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+
+
 class V28LocateRequest(BaseModel):
     selection: dict
 
@@ -2745,7 +2928,11 @@ def _conversation_message(m: dict) -> dict:
             'attachments': (m.get('interpretation') or {}).get('attachments') or [],
             # the owner, 2026-11-26: a bound that applied to this turn, in the customer's words (never silent)
             'notices': (m.get('interpretation') or {}).get('notices') or [],
-            'ai_status': _conversation_message_status(m)}
+            'ai_status': _conversation_message_status(m),
+            # the owner's led conversation (OMNI_INTAKE_CONVERSATION=owner_led, his account only): the model is the conversation, so the screen shows no mode line
+            # ("מצב שאלון מובנה — שיחת AI אינה פעילה כרגע") and no interpreter note for it. That line is chosen from `chat.interpreter` = `_intake_mode`, a pre-check
+            # of the environment and the spend, not from what answered (2026-12-17: it said "not active" over a reply the model wrote and was paid for)
+            'led': bool((m.get('interpretation') or {}).get('led'))}
 
 
 def _conversation_view(project_id: str, lang: str | None, turn=None, founder: bool = False) -> dict:
@@ -2791,6 +2978,9 @@ def _conversation_message_status(message: dict) -> str:
     interpreter = str(message.get('interpreter') or '')
     if interpretation.get('limit'):
         return 'limit'           # the conversation stopped at a limit and says so; not "built from fixed rules"
+    if interpretation.get('led'):
+        # the owner's led conversation: a turn the model could not answer says one true sentence (supervisor._led_failed); it is never labelled "built from fixed rules"
+        return 'model' if interpreter.startswith(('model:', 'model+')) else 'led'
     if interpreter.startswith(('model:', 'model+')):
         return 'model'
     if lane in ('standard', 'escalated'):
@@ -3137,7 +3327,7 @@ def v28_conversation_history(project_id: str, request: Request, before: str | No
 
 @app.get('/api/v28/projects/{project_id}/memory')
 def v28_project_memory(project_id: str, request: Request) -> dict:
-    """Structured project memory: ten separate sections from durable tables."""
+    """Structured project memory: thirteen separate sections from durable tables."""
     token = _v28_bearer(request)
     try:
         _, key = _v28.resolve_project_key(token=token, project_id=project_id)
@@ -3297,20 +3487,29 @@ def v28_build_plan(project_id: str, build_id: str, request: Request) -> dict:
                            (build_id, key)).fetchone()
         if job is None:
             raise HTTPException(404, detail={'error': 'build_not_found'})
-        rows = conn.execute("SELECT t.evidence ->> 'plan_task', t.agent_key, t.state, t.started_at, t.finished_at "
+        rows = conn.execute("SELECT t.evidence ->> 'plan_task', t.agent_key, t.state, t.started_at, t.finished_at, t.evidence, "
+                            "t.id, t.verified_by_task, t.cost_usd "
                             "FROM agent_tasks t JOIN agent_runs r ON r.id = t.run_id WHERE r.subject_kind = 'build' "
                             "AND r.subject_id = %s AND r.outcome IS DISTINCT FROM 'superseded' ORDER BY t.created_at",
                             (build_id,)).fetchall()
     binding = job[0] if isinstance(job[0], dict) else None
     states = {r[0]: {'agent': r[1], 'state': r[2], 'started_at': r[3].isoformat() if r[3] else None,
-                     'finished_at': r[4].isoformat() if r[4] else None} for r in rows if r[0]}
+                     'finished_at': r[4].isoformat() if r[4] else None} for r in rows if r[0] and 'again_after' not in r[5]}
+    # a build its plan drove (OMNI_PLAN_DRIVEN=owner): per task what it was given and made and what verified it; else nothing
+    from .agent_os.recorder import task_report
+    proof: dict[str, list] = {}
+    if any('verification' in r[5] for r in rows):
+        for line in task_report([dict(zip(('agent_key', 'state', 'evidence', 'id', 'verified_by_task', 'cost_usd'),
+                                          (r[1], r[2], *r[5:]))) for r in rows]):
+            proof.setdefault(line['task'], []).append(line)
     tasks = []
     for t in (binding or {}).get('graph', {}).get('tasks', []):
         live = states.get(t['task_id'], {})
         tasks.append({'task_id': t['task_id'], 'task_type': t['task_type'], 'department': t['department'],
                       'agent': t['responsible_agent'], 'dependencies': t['dependencies'], 'stage': t['stage'],
                       'state': live.get('state', 'NOT_RECORDED'), 'started_at': live.get('started_at'),
-                      'finished_at': live.get('finished_at')})
+                      'finished_at': live.get('finished_at'),
+                      **({'evidence': proof[t['task_id']]} if t['task_id'] in proof else {})})
     return {'build_id': build_id, 'build_status': job[1], 'plan_id': (binding or {}).get('plan_id'),
             'bound': binding is not None, 'tasks': tasks}
 
@@ -3433,7 +3632,31 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
     except ApprovalError as exc:
         raise HTTPException(409, detail={'error': exc.code, 'message': str(exc), **exc.details}) from exc
 
+_PLAN_BUSY_TEXT = {'he': 'התוכנית מתעדכנת ברגע זה, נסו שוב בעוד רגע',
+                   'en': 'The plan is being updated right now, please try again in a moment',
+                   'ar': 'يتم تحديث الخطة الآن، حاول مرة أخرى بعد قليل'}
 _PLAN_NOT_INCLUDED = 'This build is not included in your plan. Upgrade your plan to continue.'
+
+def _mark_dismissible(preview: dict, brief, lang: str) -> None:
+    """The plan screen's "I did not ask for this" button: which rows may be removed, and what the customer already removed
+    (shown with a way back whether or not the planner still finds it, so a mistaken tap is never a trap)."""
+    from . import capability_dismissal as CD
+    from .build_readiness import display_name
+    from .capability_registry import CapabilityRegistry
+    rows = preview.get('capabilities') or []
+    CD.row_flags(CapabilityRegistry(), rows, CD.dismissed_keys(brief))
+    for r in rows:
+        r['name'] = display_name(r['key'], lang)
+        if str(r.get('purpose', '')).startswith(CD.DEPENDENCY_PURPOSE):      # the planner's English sentence is never shown to a customer
+            r['purpose'] = r['name']
+    for g in preview.get('unavailable_requirements') or []:                  # "what has no price yet": words, not the planner's English
+        if g.get('key') and not g.get('words'):
+            g['purpose'] = display_name(g['key'], lang)
+    for i in preview.get('infrastructure') or []:      # 2026-12-24: an infrastructure kind only the request's words asked for has the same button
+        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))
+        i['name'] = display_name(i['kind'], lang)
+    preview['dismissed_capabilities'] = [{'key': k, 'name': display_name(k, lang)} for k in CD.dismissed_keys(brief)]
+
 
 def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, repository, lang: str) -> tuple[dict, bool, object]:
     """79: the build-admission preview -- quote, plan allowance, infrastructure, execution-plan gate, blocked_reason.
@@ -3474,6 +3697,7 @@ def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, re
         _apply_execution_plan_gate(preview, project_id, brief_row, _founder(account_id), account_id)
         _plan_in_customer_language(preview, brief_row.brief, lang)
         preview['brief_fingerprint'] = brief_row.fingerprint   # the spec the approval button approves
+        _mark_dismissible(preview, brief_row.brief, lang)
     from .build_readiness import primary_blocker
     preview['blocked_reason'] = primary_blocker(preview, lang)
     return preview, internal_qa, qa_policy
@@ -3500,8 +3724,12 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
         prompt, brief_row = _brief_prompt(project_id, req.brief_revision)
     from .pricing import m5_build_terms
     build_credits = m5_build_terms(_v28.subscriptions.plan_for(account.id).code)[1]
-    preview, internal_qa, qa_policy = _plan_admission(account.id, project_id, prompt, brief_row, repository,
-                                                      _lang(request))
+    try:
+        preview, internal_qa, qa_policy = _plan_admission(account.id, project_id, prompt, brief_row, repository,
+                                                          _lang(request))
+    except PlanBusy as exc:
+        # 2026-12-21: two overlapping plan requests for one project -- the loser is told to retry, not given a 500
+        raise HTTPException(409, detail={'error': 'plan_busy', 'message': _PLAN_BUSY_TEXT[_lang(request)]}) from exc
     # Customer-facing cost terms only (decision 2026-10-07 #29): credits, never provider cost.
     preview['credits_required'] = build_credits
     preview['brief_revision'] = req.brief_revision
@@ -3528,6 +3756,104 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
             'balance_is_provider_reported': False,
         }
     return preview
+
+@app.post('/api/v28/projects/{project_id}/capability-dismissals')
+def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, request: Request) -> dict:
+    """"I did not ask for this" (owner approval 2026-12-21): removes one capability the planner added from the request, or
+    brings it back. The decision is the customer's and is kept in the brief (the next revision; no schema change), so every
+    later plan, edit and reload reads it; the planner stays the one place that decides what exists (it reads the dismissal
+    before its dependency closure). Returns the plan recomputed by the same code as POST .../build-contracts, so the price
+    and the blocks are the existing ones. Only a capability capability_dismissal.DECISIONS allows; anything else is refused
+    out loud. Free and deterministic: no provider, no credit."""
+    from . import capability_dismissal as CD
+    from .brief_repository import StaleBrief
+    from .capability_registry import CapabilityRegistry
+    token = _v28_bearer(request)
+    try:
+        account, _ = _v28.resolve_project_key(token=token, project_id=project_id)      # the project is the caller's, or 403
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    lang = _lang(request)
+
+    def refuse(status: int, code: str, **detail):
+        return HTTPException(status, detail={'error': code, 'message': CD.message(code, lang), **detail})
+    try:
+        CD.require_dismissible(req.key)
+    except CD.DismissalError as exc:
+        raise refuse(422 if exc.code == 'unknown_capability' else 409, exc.code, **exc.detail) from exc
+    repo = _brief_repo()
+    current = repo.latest(project_id)
+    if current is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    if current.revision != req.brief_revision:
+        raise refuse(409, 'brief_stale', revision=current.revision)
+    if not current.complete:                                # no summary yet, so no plan: the revision does not rise
+        raise refuse(409, 'brief_incomplete')
+    dismissed = CD.dismissed_keys(current.brief)
+    row = current
+
+    def keys_of(brief_row) -> list[str]:                    # the planner's answer, or a clean 409 (nothing is saved yet)
+        try:
+            return _dismissal_plan_keys(brief_row)
+        except HTTPException:
+            raise
+        except Exception:
+            logging.getLogger(__name__).warning('dismissal: the plan could not be compiled for %s', project_id, exc_info=True)
+            raise refuse(409, 'plan_refresh_failed') from None
+    if req.action == 'restore':
+        if req.key not in dismissed:
+            raise refuse(409, 'not_dismissed')
+        candidate = CD.with_dismissed(current.brief, [k for k in dismissed if k != req.key])
+        keys_of(BriefRowLike(current, candidate))           # compiled BEFORE it is saved
+    elif req.key in dismissed:
+        candidate = None                                    # already removed: the same answer again, no new revision
+    else:
+        # Is it in the plan, and would removing it take it out? (the planner, not a list of ours, answers)
+        plan_now = keys_of(current)
+        if req.key not in plan_now:
+            raise refuse(409, 'capability_not_in_plan')
+        needed_by = CD.dependents_in(CapabilityRegistry(), plan_now, req.key)
+        if needed_by:
+            raise refuse(409, 'capability_still_needed', needed_by=needed_by)
+        candidate = CD.with_dismissed(current.brief, dismissed + [req.key])
+        if req.key in keys_of(BriefRowLike(current, candidate)):
+            raise refuse(409, 'capability_still_needed', needed_by=[])
+    if candidate is not None:
+        try:
+            row = repo.save(project_id=project_id, account_id=account.id, brief=candidate, expected_revision=current.revision)
+        except StaleBrief as exc:
+            raise refuse(409, 'brief_stale') from exc
+    try:
+        view = v28_build_contract_preview(project_id, V28PlanRequest(prompt=row.brief.prompt, brief_revision=row.revision), request)
+    except HTTPException as exc:
+        busy = isinstance(exc.detail, dict) and exc.detail.get('error') == 'plan_busy'
+        if not busy:
+            raise
+        raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None    # saved, the plan is busy: the screen refreshes itself
+    except Exception:       # saved, but the plan could not be recomputed: never a bare 500, the screen refreshes itself
+        logging.getLogger(__name__).warning('dismissal: the plan could not be recomputed for %s', project_id, exc_info=True)
+        raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None
+    from .build_readiness import display_name
+    view['dismissal'] = {'action': req.action, 'key': req.key, 'name': display_name(req.key, lang)}   # what the screen says happened
+    return view
+
+
+class BriefRowLike:
+    """A brief row's prompt source for a revision that is not saved yet (the dismissal check)."""
+    def __init__(self, row, brief):
+        self.brief, self.revision, self.complete = brief, row.revision + 1, row.complete
+
+
+def _dismissal_plan_keys(row) -> list[str]:
+    """The capability keys and the infrastructure kinds the planner finds for this brief, exactly as the plan screen compiles it."""
+    from . import discovery as d
+    try:
+        prompt = d.build_prompt(row.brief)[0]
+    except ValueError as exc:
+        raise HTTPException(409, detail={'error': 'request_too_long', 'message': str(exc)}) from exc
+    contract = ProductArchitect().compile(prompt, project_id='dismissal-check', contract_version=1)
+    return [r.key for r in contract.capability_plan.requirements] + [r.kind for r in contract.infrastructure]
+
 
 @app.post('/api/v28/projects/{project_id}/builds')
 def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> dict:
@@ -3777,7 +4103,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
             })
         redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
         try:
-            enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id)
+            _enqueue_build(redis_url, build_id, account.id)
             jobs.mark_outbox_enqueued(build_id)
             dispatch = "enqueued"
         except Exception:
@@ -3852,6 +4178,7 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
     if not _v28_pool:
         raise HTTPException(503, "Durable build status requires OMNI_CREATOR_PERSISTENCE=postgres")
 
+    from .build_checkpoint import continue_from
     jobs = PostgresBuildRepository(_v28_pool)
     try:
         # Enforces isolation: internal_project_id bounds the build_id lookup.
@@ -3867,6 +4194,8 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
             "artifact_key": details.artifact_key,
             "error_code": details.error_code,
             "evidence": strip_internal_economics(details.evidence),
+            # the save point the build screen's "try again" continues from, the same one as the chat's button (None: nothing to continue)
+            "resume_from_build_id": continue_from(details.evidence, build_id=build_id, status=details.status, error_code=details.error_code),
             # warehouse 124: the screenshots a customer took of this build, both images and the five lines of each round
             "screenshots": _build_screenshots(project_id, build_id),
             # 2026-11-15: jobs ahead of a queued build on the single worker (a count only); None once it runs
@@ -4383,14 +4712,160 @@ def _owner(project_id: str, request: Request):
 @app.post('/api/v28/projects/{project_id}/attachments')
 def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Request) -> dict:
     from .attachments import AttachmentError, decode_base64, public
-    account, _ = _owner(project_id, request)
+    from . import image_reading as IR
+    account, key = _owner(project_id, request)
     repo = _attachments()
+    reading_allowed = IR.allowed(account.id)        # first: an unknown OMNI_IMAGE_READING raises before anything is stored
     try:
-        row = repo.create(project_id=project_id, account_id=account.id, kind=req.kind,
-                          data=decode_base64(req.data_base64), annotation=req.annotation)
+        data = decode_base64(req.data_base64)
+        row = repo.create(project_id=project_id, account_id=account.id, kind=req.kind, data=data, annotation=req.annotation)
     except AttachmentError as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+    if reading_allowed and row['kind'] == 'image':  # a screenshot of a build is the shot-fix's, not a picture to understand
+        # the picture is stored either way; the reading is its own outcome, with a code when it failed (never a silent skip)
+        record = IR.read_attachment(repo, row, data, account_id=account.id, project_id=project_id,
+                                    supervisor=_supervisor(key, account.id))
+        if record is not None:
+            row = repo.get(project_id=project_id, account_id=account.id, attachment_id=row['id'])
     return public(row)
+
+
+def _hero_unavailable(exc: Exception, what: str, *, may_have_charged: bool = False):
+    """An unexpected failure of the hero preview is a plain, controlled answer (502) and a log line with its type, never an unhandled 500 (production 2026-12-19).
+    The sentence about money is true for the step: only the preview step asks the provider, and when its store write fails after Google answered the owner WAS
+    charged once (a retry replays the kept request, so asking again does not pay again); the other steps charge nothing."""
+    logging.getLogger(__name__).exception('game hero %s failed: %s', what, type(exc).__name__)
+    money = ('it may have been charged once; asking again does not pay again' if may_have_charged
+             else 'nothing was approved or charged by this step')
+    return HTTPException(502, detail={'error': 'hero_preview_unavailable', 'message': f'the hero {what} could not be completed ({type(exc).__name__}); {money}'})
+
+
+@app.get('/api/v28/projects/{project_id}/game-hero-preview')
+def v28_game_hero_status(project_id: str, request: Request) -> dict:
+    """Does THIS account get the hero preview? (OMNI_GAME_FREE_ART=owner and the owner's account; off for everyone else, so the card is not drawn.)"""
+    from . import game_studio_art as GA
+    account, _ = _owner(project_id, request)
+    return {'enabled': GA.art_enabled(account.id)}
+
+
+def _hero_parts(project_id: str, request: Request):
+    from . import game_studio_art as GA
+    account, _ = _owner(project_id, request)
+    if not GA.art_enabled(account.id):
+        raise HTTPException(404, 'not available')
+    store = getattr(_v28.engine.workspace, 'storage', None)
+    if _v28_pool is None or store is None:
+        raise HTTPException(503, detail={'error': 'hero_preview_unavailable', 'message': 'the hero preview needs PostgreSQL and durable object storage'})
+    return account, store
+
+
+_HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',
+                          'en': 'The step that translates the description did not succeed. You were not charged. You can try again, and if it keeps happening we will look into it.',
+                          'ar': 'لم تنجح خطوة ترجمة الوصف. لم يتم خصم أي مبلغ. يمكنكم المحاولة مرة أخرى، وإذا تكرر ذلك سنفحص الأمر.'}
+
+
+def _hero_look(project_id: str, description: str) -> tuple:
+    """(look, note) of the hero preview: read from the whole request of the conversation, like the build's pictures (worker_tasks), so the hero and the rest are one set.
+    The card sends only the message the photo came with. A request that cannot be read is logged and said, and that message is read alone."""
+    from . import game_look, game_look_choice
+    try:
+        row = _brief_repo().latest(project_id)
+    except Exception as exc:  # noqa: BLE001 -- said below, never silent
+        logging.getLogger(__name__).error('HERO_LOOK_BRIEF_UNREAD project=%s: %s', project_id, type(exc).__name__)
+        asked = game_look.read(description)
+        return asked.look, '; '.join(n for n in (asked.note, 'the look was read from this message only: the saved request could not be read') if n)
+    chosen = game_look_choice.held(row.brief) if row is not None else None
+    if chosen is not None:                             # the look shown in the summary: the hero and the build's pictures read the same one
+        return game_look_choice.VALUES[chosen], None
+    asked = game_look.asked(description + '\n' + (row.brief.prompt or '') if row is not None else description)       # the later changes are at the end of the request: they win
+    return asked.look, asked.note
+
+
+def _hero_last_line(project_id: str, description: str) -> str | None:
+    """The line that closes the hero's prompt (game_look_choice.last_line). An unreadable request is said by _hero_look; with none there is no approved look."""
+    from . import game_look_choice as GLC
+    try:
+        row = _brief_repo().latest(project_id)
+    except Exception as exc:  # noqa: BLE001 -- the same read as _hero_look's, which puts it in the note the owner sees
+        logging.getLogger(__name__).error('HERO_LAST_LINE_BRIEF_UNREAD project=%s: %s', project_id, type(exc).__name__)
+        return None
+    return GLC.last_line(GLC.held(row.brief), description + '\n' + (row.brief.prompt or '')) if row is not None else None
+
+
+def _hero_translator(rule: str, max_tokens: int):
+    """The hero preview's translation: on the worker when this host routes model calls there (OMNI_INTAKE_VIA_WORKER), since this host has no
+    model catalog (hero_translation); else in this process."""
+    redis_url = os.getenv('OMNI_REDIS_URL', '').strip()
+    if os.getenv('OMNI_INTAKE_VIA_WORKER') == '1' and redis_url:      # the worker's own OMNI_INTAKE_MODEL switch is checked there
+        from .hero_translation import worker_translator
+        return worker_translator(redis_url, rule, max_tokens=max_tokens)
+    from .image_prompt import gateway_translator
+    return gateway_translator(_routed_gateway(), rule, max_tokens=max_tokens)
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview')
+def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
+    """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
+    import base64 as _b64
+    import hashlib as _hashlib
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    from .image_prompt import ImagePromptError
+    from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
+    account, store = _hero_parts(project_id, request)
+    repo = _attachments()
+    from .media_store import _absent
+    try:
+        row = repo.get(project_id=project_id, account_id=account.id, attachment_id=req.attachment_id)
+        data = repo.read(row)
+    except Exception as exc:  # noqa: BLE001 -- a missing row or object is 404; any other failure is said plainly (nothing was asked of the provider yet)
+        if _absent(exc):
+            raise HTTPException(404, 'attachment not found') from exc
+        raise _hero_unavailable(exc, 'picture read') from exc
+    provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=store)
+    if provider is None:
+        raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
+    look, look_note = _hero_look(project_id, req.description)
+    from . import game_look_choice as GLC
+    wins = _hero_last_line(project_id, req.description)
+    try:
+        out = HP.preview(GLC.closing(provider, wins), store=store, translate=_hero_translator(GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS), account_id=account.id, project_id=project_id,
+                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
+                         look=look, look_note=look_note)
+    except (GA.ArtError, ImagePromptError) as exc:
+        detail = {'error': 'hero_preview_failed', 'message': str(exc)[:400]}
+        if getattr(exc, 'translation_failed', False):      # the model call failed (its cause is logged once, at the translation point): the owner gets a sentence
+            detail['messages'] = _HERO_TRANSLATION_SAID
+        raise HTTPException(422, detail=detail) from exc
+    except Exception as exc:  # noqa: BLE001 -- an unexpected failure is said plainly (502), not left as an unhandled 500
+        raise _hero_unavailable(exc, 'preview', may_have_charged=True) from exc
+    return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview/approve')
+def v28_game_hero_approve(project_id: str, req: V28HeroApprove, request: Request) -> dict:
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    _account, store = _hero_parts(project_id, request)
+    try:
+        return HP.approve(store, project_id=project_id, photo_sha=req.photo_sha256, hero_sha=req.hero_sha256)
+    except GA.ArtError as exc:
+        raise HTTPException(409, detail={'error': 'hero_approval_refused', 'message': str(exc)[:400]}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _hero_unavailable(exc, 'approval') from exc
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview/reject')
+def v28_game_hero_reject(project_id: str, req: V28HeroReject, request: Request) -> dict:
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    _account, store = _hero_parts(project_id, request)
+    try:
+        return HP.reject(store, project_id=project_id, photo_sha=req.photo_sha256)
+    except GA.ArtError as exc:
+        raise HTTPException(409, detail={'error': 'hero_rejection_refused', 'message': str(exc)[:400]}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _hero_unavailable(exc, 'rejection') from exc
 
 
 @app.get('/api/v28/projects/{project_id}/attachments')

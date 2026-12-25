@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "9da5a2b1246e92aebfab80511fa1eda0eb7268d1cb59f0faf0f169c608469ab8",
+ "reason": "PR 776: twenty-seven becomes twenty-eight negative-controls shards (lines replaced by the same lines with the 28th shard; none: CI capacity; owner approved)",
+ "pr": "776",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it keeps the negative-controls CI inside its 284 s cap with the headroom NC10 of nc_shards needs after PR 776 merged with main 690f04b9; the owner also approved the 28th shard on 2026-12-16 by answering \"1\" to the orchestrator's choice (relayed, not written on the PR)"
+}

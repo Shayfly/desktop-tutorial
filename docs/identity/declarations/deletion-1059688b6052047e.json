@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "6235625338739ff202ce532ad008ec68bfe0294ae40c326187371f1c339adf0c",
+ "reason": "g.drawSprite does not run the code fallback while generated art is on (window.__art); the sprite stats carry the kind of a role. Controls WF9, WF10.",
+ "pr": "883",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ae5f051 (2026-12-22)."
+}

@@ -75,7 +75,9 @@ CALIBRATING = (
     'SITE_PARITY',   # content route: the served page is the rendered page, and the only page (omni_prod/site_content)
     'FLOW',      # click-through: every promised action is clicked in Chromium and does something (omni_prod/click_flow)
     'APP_STATES',    # an app's data screens: loading, empty, error; no stack trace to the customer (omni_prod/app_states)
+    'APP_DESIGN',    # an app's design-and-code contract: tokens used, control states, reduced motion, file size (omni_prod/app_design)
     'RTL',       # a Hebrew or Arabic page measured in Chromium: direction, forms, numbers, arrows (omni_prod/rtl_verify; warehouse 150)
+    'VIEW',      # what a visitor sees, on a desktop and a phone: console, requests, images, links, buttons, a blank page (omni_prod/browser_probe)
 )
 # Calibrated 2026-11-19 on the five builds that carry gate evidence (bld_a875456f, bld_77899122, bld_a9643012,
 # bld_d36b3b4e, bld_b0de74d5): G1, G10 and G5 passed all five, and each unit's broken fixture proves the fall on a
@@ -155,6 +157,7 @@ def check(gate: str, repository: dict[str, str], rendered=None) -> dict:
             if result['status'] == 'fail':
                 failures.append({'unit': unit, 'page': path, 'code': result['code'],
                                  'findings': list(result.get('findings') or [])[:5]})
+                failures[-1]['found'] = len(result.get('findings') or [])      # before the cut (codegen_tools compares it)
     return {'status': 'fail' if failures else 'pass', 'failures': failures, 'checked': checked}
 
 

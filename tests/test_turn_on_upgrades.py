@@ -13,13 +13,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.test_stage_routing import OWNER, FABLE, OPUS, SONNET, _Provider, _gw, _on
+from tests.test_stage_routing import OWNER, FABLE, OPUS, OPUS_5_6, SONNET, SONNET_5_6, _Provider, _gw, _on
 from tests.test_write_env_dedicated_secrets import run, values
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / 'infra' / 'worker-host' / 'model-catalog.json'
 UPGRADES = {'OMNI_SITE_PAGES': 'on', 'OMNI_REVIEW_FULL_PAGE': 'on', 'OMNI_APPLE_COMPLETION': 'on', 'OMNI_PROMPT_CACHE': 'on',
-            'OMNI_STAGE_ROUTING': 'owner'}
+            'OMNI_STAGE_ROUTING': 'owner', 'OMNI_SITE_CREW': 'owner', 'OMNI_SITE_CREW_CODE': 'owner',
+            'OMNI_SITE_CREW_GAME': 'owner'}
 
 
 class TheWorkerDefaults(unittest.TestCase):
@@ -49,6 +50,68 @@ class TheWorkerDefaults(unittest.TestCase):
             self.assertEqual(completion_mode(), 'on')
             self.assertTrue(prompt_cache_on())
             self.assertEqual(stage_routing_mode(), 'owner')
+            self.assertEqual(site_content.crew_mode(), 'owner')
+            self.assertEqual(site_content.crew_code_mode(), 'owner')
+            self.assertEqual(site_content.crew_game_mode(), 'owner')
+
+    def test_the_website_crew_is_on_for_the_owner_account_alone_and_an_unknown_value_raises(self):
+        """The owner, 2026-12-13 ("תמזג ותפעיל"): the crew is turned on by the value the real write-env.sh writes; CLAUDE.md
+        section 6: only the owner's account (pricing.owner_account), never another, and no `all`."""
+        from omni_prod import site_content
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        (written,) = values(dotenv, 'OMNI_SITE_CREW')
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW': written}):
+            self.assertTrue(site_content.crew_on(OWNER))
+            for other in ('usr_someone_else', 'usr_0000000000000000', None, ''):
+                self.assertFalse(site_content.crew_on(other), other)
+        for bad in ('all', 'on', 'true', 'owners'):
+            with mock.patch.dict(os.environ, {'OMNI_SITE_CREW': bad}), self.assertRaises(ValueError, msg=bad):
+                site_content.crew_on(OWNER)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW': 'off'}):
+            self.assertFalse(site_content.crew_on(OWNER))
+
+    def test_the_crew_on_the_code_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises(self):
+        """The owner, 2026-12-14 ("the design crew must be in EVERY build"): the value the real write-env.sh writes turns the
+        crew on for the code builder, for the owner's account alone, and only with the crew's own flag on as well."""
+        from omni_prod import site_content
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        (written,) = values(dotenv, 'OMNI_SITE_CREW_CODE')
+        crew = 'owner'           # the crew's own flag as the worker writes it (its own test above reads it from write-env.sh)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW_CODE': written, 'OMNI_SITE_CREW': crew}):
+            self.assertTrue(site_content.crew_code_on(OWNER))
+            for other in ('usr_someone_else', 'usr_0000000000000000', None, ''):
+                self.assertFalse(site_content.crew_code_on(other), other)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW_CODE': written, 'OMNI_SITE_CREW': 'off'}):
+            self.assertFalse(site_content.crew_code_on(OWNER))
+        for bad in ('all', 'on', 'true', 'owners'):
+            with mock.patch.dict(os.environ, {'OMNI_SITE_CREW_CODE': bad, 'OMNI_SITE_CREW': crew}), \
+                    self.assertRaises(ValueError, msg=bad):
+                site_content.crew_code_on(OWNER)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW_CODE': 'off', 'OMNI_SITE_CREW': crew}):
+            self.assertFalse(site_content.crew_code_on(OWNER))
+
+    def test_the_crew_on_the_game_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises(self):
+        """The owner, 2026-12-14, of games ("צוות העיצוב יתחיל לעבוד על זה"): the value the real write-env.sh writes turns the
+        crew on for the game builder, for the owner's account alone, and only with the crew's own flag on as well."""
+        from omni_prod import site_content
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        (written,) = values(dotenv, 'OMNI_SITE_CREW_GAME')
+        crew = 'owner'           # the crew's own flag as the worker writes it (its own test above reads it from write-env.sh)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW_GAME': written, 'OMNI_SITE_CREW': crew}):
+            self.assertTrue(site_content.crew_game_on(OWNER))
+            for other in ('usr_someone_else', 'usr_0000000000000000', None, ''):
+                self.assertFalse(site_content.crew_game_on(other), other)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW_GAME': written, 'OMNI_SITE_CREW': 'off'}):
+            self.assertFalse(site_content.crew_game_on(OWNER))
+        for bad in ('all', 'on', 'true', 'owners'):
+            with mock.patch.dict(os.environ, {'OMNI_SITE_CREW_GAME': bad, 'OMNI_SITE_CREW': crew}), \
+                    self.assertRaises(ValueError, msg=bad):
+                site_content.crew_game_on(OWNER)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW_GAME': 'off', 'OMNI_SITE_CREW': crew}):
+            self.assertFalse(site_content.crew_game_on(OWNER))
 
 
 class TheModelCatalog(unittest.TestCase):
@@ -66,7 +129,8 @@ class TheModelCatalog(unittest.TestCase):
         return next(m for m in catalog if m.option.model == model)
 
     def test_with_the_anthropic_key_opus_and_fable_are_stage_endpoints_and_nothing_else_about_them_changed(self):
-        for model, name in (('claude-opus-5-5', OPUS), ('claude-fable-5-2', FABLE)):
+        for model, name in (('claude-opus-5-5', OPUS), ('claude-fable-5-2', FABLE), ('claude-opus-5-6', OPUS_5_6),
+                            ('claude-sonnet-5-6', SONNET_5_6)):
             m = self.row(self.catalog, model)
             self.assertIsNone(m.endpoint, model)                  # no normal route
             self.assertFalse(m.option.enabled, model)
@@ -105,14 +169,14 @@ class TheModelCatalog(unittest.TestCase):
     def test_the_gateway_never_ranks_a_stage_model_and_no_task_goes_to_it_without_the_plan(self):
         gw = _gw(self.catalog)
         self.assertEqual({m.endpoint.name for m in gw.ranked}, {SONNET})
-        self.assertEqual(set(gw.stage_models), {OPUS, FABLE})
+        self.assertEqual(set(gw.stage_models), {OPUS, FABLE, OPUS_5_6, SONNET_5_6})
         for task in ('codegen', 'review', 'repair', 'general', 'qa'):
             try:
                 gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
             except Exception:
                 pass          # a task the one catalog model cannot serve is not what this asks
         self.assertTrue(_Provider.calls)
-        self.assertFalse({n for n, _ in _Provider.calls} & {OPUS, FABLE}, _Provider.calls)
+        self.assertFalse({n for n, _ in _Provider.calls} & {OPUS, FABLE, OPUS_5_6, SONNET_5_6}, _Provider.calls)
         # the owner, 2026-12-07: the architecture alone is led by Opus for every account, with no plan (and never Fable)
         _Provider.calls.clear()
         gw.complete_json(system='s', user='u', max_tokens=2000, task='architecture')
@@ -120,12 +184,15 @@ class TheModelCatalog(unittest.TestCase):
 
     def test_with_the_plan_the_owner_gets_fable_for_the_architecture_and_opus_for_the_code_on_the_real_catalog(self):
         from omni_prod import stage_routing as S
-        gw = _gw(self.catalog)
+        from omni_prod.model_catalog import parse_model_catalog
+        catalog = parse_model_catalog(self.text, {'ANTHROPIC_API_KEY': 'sk-ant-' + 'x' * 30,
+                                                  'GEMINI_API_KEY': 'gemini-' + 'x' * 30})
+        gw = _gw(catalog)
         with _on():
             S.bind(gw, OWNER, {})
         for task in ('architecture', 'codegen', 'review', 'repair'):
             gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
-        self.assertEqual([n for n, _ in _Provider.calls], [FABLE, OPUS, OPUS, SONNET])
+        self.assertEqual([n for n, _ in _Provider.calls], [FABLE, OPUS_5_6, OPUS, SONNET_5_6])
 
     def test_another_account_with_the_flag_on_gets_no_plan_and_no_stage_model(self):
         from omni_prod import stage_routing as S

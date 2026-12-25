@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "e2b20b31c46c2802e8a829d757521f80e4724152b7ebb29c87ef71509c12521e",
+ "reason": "The parse of the model's answer now passes plan=True and repairs faults of form first, the round's time and progress reach the sprite step, the art-not-done reasons moved to game_studio_art; joint with PR #938: _ensure_videos gains the optional argument collect_only. Each replaced line has its new form beside it.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
+}

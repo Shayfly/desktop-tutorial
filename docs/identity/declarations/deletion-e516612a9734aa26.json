@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "STATUS.md",
+ "deleted_sha256": "7e52257a411423ccb7015fee74c7bb2833b5512f2fb19ff5889f9350f4e77fff",
+ "reason": "Follow-up R2 of #773: a sentence of the 2026-12-16 STATUS entry that says a negated mention is not judged is replaced by the exact rule (a fixed list of negators within the clause).",
+ "pr": "game-free-negation-inset",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the check on the customer's own words about a joystick judge a negation by a fixed list of negators within its clause, find plurals and spelling variants, and keep room for the joystick above the device's bottom inset; it adds checks and controls and removes none"
+}

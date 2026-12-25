@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "cf8a776f3668ff0f199021aa22625eea8491c4e51db0fdfe7e3ad7d3db90aa8c",
+ "reason": "browser-python: shard 3's one-line run becomes a block that also runs the float_overlap controls (NC_SHARD moves from env to the section_library line, timeout 12 to 14 minutes)",
+ "pr": "742",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a deterministic, bounded, advisory check for a floating element covering a control or text, and these lines only carry the wiring that check needs."
+}

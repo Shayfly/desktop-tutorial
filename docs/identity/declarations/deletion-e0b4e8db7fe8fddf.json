@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "fb095b2b60ffb87dda7884598440239de0dfdedd70f307d2d191427fdb8b57e4",
+ "reason": "two lines of main's studio.js are replaced by the same code with the sprites added: the drawImage counter also counts each generated sprite's draws, and stats().art gains sprites: spriteStats(). After main da62d1be (the HUD layer rewrote the stats line and added hud, bands, progress, goal, meters and keyHints), the replaced stats line is main's current one; every field of main's is kept.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5bd6cbe0 (2026-12-20)."
+}

@@ -114,8 +114,8 @@
    "mutations": [
     {
      "file": "omni_prod/model_gateway.py",
-     "old": "on_read_budget(left if idle_seconds is None else min(idle_seconds, left))",
-     "new": "on_read_budget(idle_seconds or left)  # NEGATIVE CONTROL"
+     "old": "budget = left if idle_seconds is None else min(idle_seconds, left)",
+     "new": "budget = idle_seconds or left  # NEGATIVE CONTROL"
     }
    ],
    "targets": [

@@ -1,0 +1,77 @@
+{
+ "pr": "game-prompt-reserved-names",
+ "sha256": [
+  "tests/test_game_free_reserved_names.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a word the checker refuses as a name is no longer on the list the model is told",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "RESERVED_NAMES = ('window', 'document', 'location', 'history', ",
+     "new": "RESERVED_NAMES = ('window', 'document', 'location', "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_reserved_names.py::TheReservedNames"
+   ],
+   "expect_failed": [
+    "test_a_finding_on_a_reserved_word_says_how_to_rename_it",
+    "test_every_word_a_rule_refuses_as_a_name_is_on_the_list"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the prompt states a list of its own, not the checker's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": ".replace('@@RESERVED@@', ', '.join(RESERVED_NAMES))",
+     "new": ".replace('@@RESERVED@@', 'window, document')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_reserved_names.py::TheReservedNames"
+   ],
+   "expect_failed": [
+    "test_every_word_on_the_list_is_in_the_prompt_as_a_word"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a refused reserved word is reported with no way to rename it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "hint = ('' if why.endswith('.') else '.') + RENAME_HINT if word in RESERVED_NAMES else ''",
+     "new": "hint = '' if word in RESERVED_NAMES else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_reserved_names.py::TheReservedNames"
+   ],
+   "expect_failed": [
+    "test_a_finding_on_a_reserved_word_says_how_to_rename_it"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the prompt tells the model that a constructor is refused everywhere (it only refuses reading .constructor), pushing it away from classes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "'__proto__', '__studio', 'StudioSave', 'insertAdjacent')\nRESERVED_PROPERTIES",
+     "new": "'__proto__', 'constructor', '__studio', 'StudioSave', 'insertAdjacent')\nRESERVED_PROPERTIES"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_reserved_names.py::TheReservedNames"
+   ],
+   "expect_failed": [
+    "test_the_prompt_says_both_ways_what_is_refused_of_a_constructor"
+   ]
+  }
+ ]
+}

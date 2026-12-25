@@ -19,6 +19,7 @@ builds, checks and signs every request, and the commands run here instead of in 
 visual stages need a browser in the sandbox and are switched off by their own flags.
 """
 import io
+from datetime import datetime, timezone
 import json
 import os
 import socket
@@ -256,7 +257,7 @@ class VerifyVersionsTests(unittest.TestCase):
         versions = []
         for vid in STORED:
             store.objects[f'repositories/{vid}.zip'] = workspace._zip_repo(_content_site())
-            versions.append((vid, 'tenant_x', f'repositories/{vid}.zip'))
+            versions.append((vid, 'tenant_x', f'repositories/{vid}.zip', 'website', None, None, datetime(2026, 12, 19, tzinfo=timezone.utc)))
         cls.database = _ReplayDatabase(versions, {STORED[0]: tuple(FIXTURE['row']), STORED[1]: None})
         cls.runner = _SandboxRunner()
         with mock.patch.dict(os.environ, cls.ENV), \
@@ -266,6 +267,7 @@ class VerifyVersionsTests(unittest.TestCase):
                 mock.patch.object(investor_app, '_v28_pool', cls.database):
             out = gate_replay.verify_versions(len(versions))
         cls.results = {r['version']: r for r in out['results']}
+        cls.float_overlap = out.get('float_overlap')
 
     def test_verify_versions_replays_a_content_site_as_production_judged_it(self):
         result = self.results[STORED[0]]
@@ -283,6 +285,11 @@ class VerifyVersionsTests(unittest.TestCase):
         self.assertTrue(result['failing'][0].startswith('BEHAVIOR: '), result)
         self.assertTrue(result['failing'][0].endswith(self.STRICT_FLOOR_MISSING), result)
         self.assertEqual(self.database.lookups[1], (STORED[1], 'tenant_x', 'tenant_x'))
+
+    def test_verify_versions_reports_the_float_overlap_promotion_evidence_and_a_version_never_scanned_is_incomplete(self):
+        # the visual check is off in this replay (OMNI_VISUAL_QA=0): nothing was scanned, so nothing may read as complete
+        self.assertEqual(self.float_overlap, {'replayed': 2, 'scanned': 0, 'flagged': 0, 'incomplete': 2, 'skipped_pages': 0})
+
 
 if __name__ == '__main__':
     unittest.main()

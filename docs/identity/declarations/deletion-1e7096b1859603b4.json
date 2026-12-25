@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/rights_ip.py",
+ "deleted_sha256": "952a58c5104fdfe72db8de9a49cd594177e1c95f68303ed67f886a8a1d5db439",
+ "reason": "the hint-name test changes from a substring (name in low) to a word-boundary pattern, so a name inside another word (מסירות) is no longer a finding. Narrower than before on purpose: a Latin name glued to other letters is no longer a finding unless listed as a compound (supermario, mariokart, pokemongo, disneyplus, מאריוקארט); digits, a plural s, 'land' and Hebrew 'לנד' after a name still are",
+ "pr": "804",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes a false legal-review block on ordinary Hebrew words (מסירות, מסיבה) in customers' prompts, a separate-agent review confirmed the narrowing claim is true and complete, and real names with context stay blocked."
+}

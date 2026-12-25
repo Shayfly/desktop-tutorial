@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "8d13701948495641f80d1043a4858793e5ac62e1969140ff947477e7803744e8",
+ "reason": "the same sha256 in the table row; probe re-run, stdout digest unchanged",
+ "pr": "742",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a deterministic check (advisory) for a floating element covering a control or text, and these lines only carry the new file digest and baseline digest that the tests pin."
+}

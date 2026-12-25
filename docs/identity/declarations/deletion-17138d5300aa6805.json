@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/intake_lead_cases.py",
+ "deleted_sha256": "34a3824abb3d9f6f9321c10d8adbd6fcb5ee1dadc2865ce452e994f2d60d0c40",
+ "reason": "V2 WIP-5 review round 2: main_digests iterates identity_cases() plus the new crafted_cases() (typed reading line and forged marker, flag-off identity only); the loop header is the same iteration widened by one generator",
+ "pr": "v2-wip5-explicit-brief",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

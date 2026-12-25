@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_review.py",
+ "deleted_sha256": "00f3f8b098a4ca9e0af4a33422279f2139313262ba85efd5a80df58cf8e66005",
+ "reason": "#922: A comment said the round number is there to survive a restart; it is there so that the router counts the round the evidence records. The call on the line is unchanged. #914: one line rewritten: the return road calls self.failures_for, which is the same module function for the site crew and the game's wording for the picture returns",
+ "pr": "924",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. The deleted lines are exactly the union of the two declarations this one replaces; separate reviewer agents confirmed each part true, #922 at head 8e888a9e and #914 at head 014767d4 (2026-12-23)."
+}

@@ -1,0 +1,62 @@
+{
+ "pr": "image-reading-review-s2",
+ "sha256": [
+  "omni_prod/image_reading.py",
+  "omni_prod/attachments.py",
+  "tests/test_image_reading.py",
+  "tests/test_image_reading_upload.py"
+ ],
+ "controls": [
+  {
+   "id": "IR14",
+   "what": "a description that names a protected character is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    if named:\n        raise SF.ShotReadFailed('protected'",
+     "new": "    if False:\n        raise SF.ShotReadFailed('protected'"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_description_that_names_a_protected_work_or_character_is_refused_with_its_code"
+   ]
+  },
+  {
+   "id": "IR15",
+   "what": "the analysis block says \"not enabled\" beside the state ANALYZED",
+   "mutations": [
+    {
+     "file": "omni_prod/attachments.py",
+     "old": "    if row['analysis_state'] == 'NOT_ANALYZED':",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading_upload.py"
+   ],
+   "expect_failed": [
+    "test_not_analyzed_keeps_the_note_and_every_other_state_carries_the_state_alone"
+   ]
+  },
+  {
+   "id": "IR16",
+   "what": "a picture released five times is tried again",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "        if released >= MAX_RELEASED:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_the_reader_counts_released_reservations_into_its_key_and_stops_at_the_bound"
+   ]
+  }
+ ]
+}

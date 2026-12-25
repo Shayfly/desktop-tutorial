@@ -24,6 +24,10 @@ class AgentRole:
     skills: tuple[str, ...]
     acceptance: str
     registry_key: str | None = None  # older MasterAgentsRegistry entry, if any
+    # V10 step 2: the Agent OS agents (`agent_os.agents.AGENTS`, key `agent_key`) that do this role's work. A role
+    # bound in `runtime_bindings` names agents that share a code symbol with its binding, or names none and says why.
+    agent_keys: tuple[str, ...] = ()
+    agent_keys_reason: str = ''
 
 
 def _r(key, family, name, responsibility, skills, acceptance, registry_key=None):
@@ -196,5 +200,108 @@ CATALOG: tuple[AgentRole, ...] = (
        ('acceptance matrix', 'cold demo', 'evidence review'), 'no blocker is hidden'),
 )
 
+# V10 step 2 (docs/design/agents-skills-single-source.md): role -> Agent OS agents. Only roles bound in
+# runtime_bindings are mapped now; each named agent shares a code symbol with the role's binding (the test checks it).
+# Changes no status, no permission and nothing a build reads. `registry_key` stays until step 4.
+_AGENT_KEYS: dict[str, tuple[str, ...]] = {
+    'request_interpreter': ('requirements_agent', 'architecture_agent'),
+    'product_analyst': ('architecture_agent',),
+    'solution_architect': ('architecture_agent',),
+    'project_orchestrator': ('executive_orchestrator',),
+    'cost_controller': ('provider_router_agent',),
+    'frontend_developer': ('frontend_agent', 'coding_agent'),
+    'backend_developer': ('backend_agent', 'database_agent', 'coding_agent'),
+    'repository_maintainer': ('release_agent',),
+    'qa_verifier': ('qa_agent', 'code_review_agent', 'browser_rehearsal_agent'),
+    'security_reviewer': ('security_agent', 'release_agent'),
+    'repair_agent': ('repair_agent',),
+    'preview_operator': ('deployment_agent',),
+    'operations_agent': ('infrastructure_agent',),
+    'release_change_coordinator': ('sre_reliability_agent',),
+    'discovery_lead': ('discovery_agent',),
+    'visual_creator': ('image_agent',),
+}
+# Bound roles that no agent's implementation shares a symbol with. The nearest agent is named, not mapped: a mapping
+# without shared code would let a later step lend that agent's evidence to this role.
+_NO_AGENT_REASON: dict[str, str] = {
+    'capability_resolver': 'its code (capability_planner.CapabilityPlanner, build_contract.BuildContract) is declared '
+                           'by no agent; nearest is product_planner (creator_plan), which shares no symbol',
+    'registry_auditor': 'its code (registry_audit.audit) is declared by no agent; nearest is '
+                        'platform_capability_auditor (agent_os.audit.audit), a different auditor',
+    'provider_evaluator': 'its code (model_probe.probe, rehearsal.cost_projection) is declared by no agent; nearest is '
+                          'provider_router_agent (routed_gateway.RoutedModelGateway), which routes and does not probe',
+}
+# Agents that share a code symbol with a bound role's binding but are not in its agent_keys, each with the reason
+# (the review of #917: every sharer is mapped or explained). coding_agent is mapped where it shares GeneratorAgent,
+# since it is the agent the recorder writes for the codegen task (agent_os/recorder.py MODEL_TASK_AGENT).
+_OTHER_SHARERS: dict[str, dict[str, str]] = {
+    'frontend_developer': {
+        'backend_agent': 'the backend side of the same GeneratorAgent call; mapped to backend_developer',
+        'database_agent': 'the data side of the same GeneratorAgent call; mapped to backend_developer',
+    },
+    'backend_developer': {
+        'frontend_agent': 'the interface side of the same GeneratorAgent call; mapped to frontend_developer',
+    },
+    'repair_agent': {
+        'coding_agent': 'also names RepairAgent, but the recorder writes repair rounds to repair_agent '
+                        '(agent_os/recorder.py MODEL_TASK_AGENT["repair"])',
+    },
+    'cost_controller': {
+        'cost_economics_agent': 'shares no symbol: it settles credits after the build (worker_tasks.resolve_m5_billing, '
+                                'recorder.py final tasks); cost_controller is the gateway and the QA budget, which run '
+                                'before and during the build',
+    },
+}
+
+# Built field by field, not with dataclasses.replace: scripts/resolve_evidence_runs.py counts a file that calls
+# replace and imports a module of evidence records as an evidence builder, and this file builds none.
+CATALOG = tuple(AgentRole(r.key, r.family, r.name, r.responsibility, r.skills, r.acceptance, r.registry_key,
+                          _AGENT_KEYS.get(r.key, ()), _NO_AGENT_REASON.get(r.key, '')) for r in CATALOG)
+
 BY_KEY = {role.key: role for role in CATALOG}
+
+
+def same_symbol(a: str, b: str) -> bool:
+    """One code symbol names the other: equal, or one is an attribute of the other (`mod:Cls` and `mod:Cls.method`)."""
+    return a == b or a.startswith(b + '.') or b.startswith(a + '.')
+
+
+def shares_code(a, b) -> bool:
+    """Two implementation lists share a code symbol. The one definition both catalogs use (the review of 851115e4)."""
+    return any(same_symbol(x, y) for x in a for y in b)
+
+
+def agent_key_findings(catalog=None, agent_keys=None, bound=None, other_sharers=None) -> list[str]:
+    """Why a role's `agent_keys` would be wrong; empty when right. Imports lazily: this module stays light."""
+    if agent_keys is None:
+        from .agent_os.agents import BY_KEY as agents
+        agent_keys = {k: tuple(a.implementation_location) for k, a in agents.items()}
+    if bound is None:
+        from .runtime_bindings import BY_ROLE
+        bound = {k: tuple(b.implementation) for k, b in BY_ROLE.items()}
+    out = []
+    roles = {r.key for r in (CATALOG if catalog is None else catalog)}
+    out += [f'{k}: mapped in agent_catalog but not a catalog role' for k in sorted((set(_AGENT_KEYS) | set(_NO_AGENT_REASON)) - roles)]
+
+    others = _OTHER_SHARERS if other_sharers is None else other_sharers
+    out += [f'{r}: reason for {k}, which is not an Agent OS agent' for r, ks in sorted(others.items())
+            for k in sorted(ks) if k not in agent_keys]
+
+    shares = shares_code
+
+    for r in (CATALOG if catalog is None else catalog):
+        for k in r.agent_keys:
+            if k not in agent_keys:
+                out.append(f'{r.key}: unknown agent_key {k}')
+            elif r.key in bound and not shares(bound[r.key], agent_keys[k]):
+                out.append(f'{r.key}: agent {k} shares no code symbol with the binding')
+        if r.agent_keys and r.agent_keys_reason:
+            out.append(f'{r.key}: agent_keys and a reason for having none')
+        if r.key in bound and not r.agent_keys and not r.agent_keys_reason.strip():
+            out.append(f'{r.key}: bound in runtime_bindings with agent_keys=() and no reason')
+        if r.key in bound:   # also when agent_keys is empty: a reason for none does not hide a sharer
+            out += [f'{r.key}: agent {k} shares a code symbol with the binding but is not mapped and has no reason'
+                    for k, impl in sorted(agent_keys.items()) if k not in r.agent_keys and shares(bound[r.key], impl)
+                    and not others.get(r.key, {}).get(k, '').strip()]
+    return out
 assert len(BY_KEY) == len(CATALOG), 'duplicate agent role key'
