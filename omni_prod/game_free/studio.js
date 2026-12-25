@@ -921,8 +921,11 @@
     var topInset = 0;
     function readTopInset() { var cs = getComputedStyle(topProbe); topInset = parseFloat(view.rot ? cs.paddingRight : cs.paddingTop) || 0; }      // a turned page's top edge is the screen's right one
     readTopInset();
+    // A window of another shape leaves an empty bar above the world (the workspace's phone preview, a split screen). Where the whole HUD fits there, below the screen's own inset, it is
+    // drawn there and takes nothing from the game; on the world it took up to all of a small one (12 px left for play, measured 2026-12-25).
+    function hudAbove(hl) { return (view.ch - g.H * view.s) / 2 >= hl.bottom * view.s + topInset; }
     function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8 - Math.max(0, ((view.ch || 0) - BASE * view.s) / 2);      // only what of the buttons lies over the world: in a letterboxed window they sit in the bar above it       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
-      return Math.ceil(Math.max(hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }
+      return Math.ceil(Math.max(hudAbove(hl) ? 0 : hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }
     // g.safe is the game's to read, and a game can write it. The kit keeps its own copy of the two bands (kitBands), written only while the kit itself lays the screen out (fit),
     // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.
     var safeRaw = { top: 0, bottom: 0, left: 0, right: 0 }, kitBottom = 0, kitFitting = false;
@@ -935,7 +938,7 @@
       var bw = hl.width + pad8 * 1.4, bx = rtl ? x0 + pad8 * 0.7 - bw : x0 - pad8 * 0.7, by = size * 0.3, bh = hl.bottom - by;
       c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, size * 0.55); c.fill();
       c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore();
-      hudBox = { x: vox + bx * view.s, y: voy + by * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
+      hudBox = { x: vox + bx * view.s, y: voy + (by - (hudAbove(hl) ? hl.bottom : 0)) * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
       hl.lines.forEach(function (l, i) { gfx.text(c, l.t, x0, size * (1.2 + 1.4 * i), { size: size, align: rtl ? 'right' : 'left', color: theme.text }); });
       hl.xrows.forEach(function (xr, j) {
         var y = size * (1.2 + 1.4 * (hl.lines.length + j)), x = x0;
@@ -968,8 +971,10 @@
       c.restore();
       flashes.forEach(function (f) { c.globalAlpha = f.a; c.fillStyle = f.c; c.fillRect(0, 0, g.W, g.H); }); c.globalAlpha = 1;
       if (def.drawUI) def.drawUI(g, c);
-      if (g.status !== 'title') drawHUD(c);
+      var above = g.status !== 'title' && hudAbove(hudLayout());
+      if (g.status !== 'title' && !above) drawHUD(c);
       c.restore();
+      if (above) { c.save(); c.translate(0, -hudLayout().bottom); drawHUD(c); c.restore(); }       // outside the world's clip: the bar above it
       drawnNow = findDrawnControls();
     }
     var last = performance.now(), acc = 0, frozen = false;
