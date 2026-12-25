@@ -713,12 +713,12 @@ class FreeGenerator:
         kept_answer.keep(self, spec)          # before the pictures and the clips: a build that is stopped there goes on with this code
         _watched(self.state, self.gateway)
         _ensure_sprites(self.state)
-        _progress_of(self.gateway)()
         try:
             _stop_on_art_failure(self.state)
         except GameArtFailed:
             kept_answer.let_go(self, spec)
             raise
+        _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
         return _patch(self.state, got)

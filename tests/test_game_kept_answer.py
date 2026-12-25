@@ -4,6 +4,7 @@ The worker's own job, the real engine, save points, picture and video providers 
 (no network, no money). Mutations: tests/negative_controls/game_kept_answer.json."""
 import io
 import json
+from threading import Event, Lock
 from types import SimpleNamespace
 from unittest import mock
 
@@ -89,16 +90,25 @@ def test_stopped_after_the_clips_every_picture_and_clip_is_taken_over(road):
 
 def test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought(road):
     from omni_prod import game_motion as GM
-    real, made = GM.make_clip, []
+    real, turn, made, two = GM.make_clip, Lock(), [], Event()
 
-    def some(studio, **kw):
-        if len(made) >= 2:
-            raise P.WorkerLost()
-        made.append(1)
-        return real(studio, **kw)
+    def some(studio, **kw):                      # the clips are asked in parallel: two come back, and only then is the worker lost
+        with turn:
+            mine = len(made) < 2
+            made.append(1)
+        if mine:
+            clip = real(studio, **kw)
+            with turn:
+                back.append(1)
+                if len(back) == 2:
+                    two.set()
+            return clip
+        assert two.wait(60)
+        raise P.WorkerLost()
+    back = []
     with mock.patch.object(GM, 'make_clip', some):
         saved = road.build(first=said(), dies=True)
-    assert 0 < road.game.paid() < CLIPS
+    assert road.game.paid() == 2 < CLIPS
     _, done = road.build(resume=saved)
     assert road.worker.outcome == 'ready', done.final.get('error_message')
     assert road.game.paid() == CLIPS == len(road.game.priced()) == len(videos(road.files(done)))
