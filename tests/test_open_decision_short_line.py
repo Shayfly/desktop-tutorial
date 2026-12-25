@@ -226,6 +226,20 @@ class ALateAnswerIsRead(Chat):
                                    interpretation={'asked': ['access_scope'], 'still_open': ['access_scope'], 'blocked': ['sign-in (simple)']})
         self.assertIn('access_scope', self.sup._answer_ids('p', '2'))
 
+    def test_a_list_of_items_is_never_lost_in_silence(self):
+        # the pictures question waits while the line is short; a list sent then was answered "noted" and thrown away
+        shop = 'אתר למסעדה "רון" ללקוחות עם תמונה לכל מנה בתפריט'
+        said = self.talk(shop, 'תוסיף מפה', 'הטון רשמי', 'תוסיף שעות פתיחה', 'המבורגר, פיצה, סלט')
+        self.assertIn('לאילו פריטים לשים תמונה?', said[-1]['content'])
+        self.assertIn('לא הצלחתי לקרוא מההודעה רשימת פריטים', said[-1]['content'])
+        self.assertTrue(said[-1]['content'].endswith(CONTENT_LINES), said[-1]['content'])
+        self.sup.turn(project_id='p', account_id='a', lang='he', message='המבורגר, פיצה, סלט')
+        self.assertIn('המבורגר, פיצה, סלט', str(self.briefs.latest('p').brief.to_dict()))
+        self.assertEqual(self.field('content_only'), {})
+        said = self.talk(shop, 'תוסיף מפה', 'הטון רשמי', 'תוסיף שעות פתיחה', 'תוסיף גלריה', 'תוסיף עמוד צוות, ועמוד מחירים')
+        for r in said[-2:]:                                     # no list of items: only the short line
+            self.assertNotIn('לאילו פריטים', r['content'])
+
     def test_two_numbered_answers_are_both_read(self):
         # second review, R2: one question in full, one in the short line, and the customer answers both by number
         self.talk(PLAIN)

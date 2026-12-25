@@ -2732,6 +2732,10 @@ class ConversationSupervisor:
                 turn.reply, card_limited = _no_question(reply_before_limit.replace(T['ask_one'], '').strip()), False
             turn.questions = [q for q in turn.questions if q.id not in quiet] or [q for q in asking if q.id not in quiet][:1]
             held_open = list(held_open) + sorted(quiet)
+            if not turn.questions and self._lists_items(message):
+                # a list of items sent while the pictures question waits is not lost in silence: that question is asked again now, in full
+                turn.questions = [_ContractAsk(q) for q in self._contract_open(row) if q.id == 'image_items'
+                                  and self._times_contract_asked(project_id, q.id)][:1]
         card_limited = card_limited or FC.scoped()      # the free-conversation agent asks ONE question, never the numbered list
         if agent.enabled() and turn.questions and not stands_alone and not card_limited:
             # the owner, 2026-11-30: everything still missing is asked in ONE numbered message -- never one question
@@ -2829,6 +2833,12 @@ class ConversationSupervisor:
         return [q for q in d.one_question_per_field(list(asking))
                 if q.id in _ON_TOPIC_RX and not _ON_TOPIC_RX[q.id].search(said) and times(q) >= ASK_IN_FULL
                 and (q.field not in SAFE_DEFAULT or self._default_contradicts(brief, q.field))]
+
+    @staticmethod
+    def _lists_items(message) -> bool:
+        """The message is a plain list of two or more items ("a, b, c"), as the planner reads the answer to the pictures question."""
+        from ..capability_planner import read_picture_answer
+        return bool(re.search(r'[,،\n]', (message or '').strip())) and read_picture_answer(message, 'image_items')[0] == 'answer'
 
     def _only_mentioned(self, project_id) -> list:
         """The ids the last reply only mentioned in the short line."""
@@ -4127,6 +4137,8 @@ class ConversationSupervisor:
         if numbered:
             message = part
             edited = ()        # what the interpreter set came from the OTHER parts of the reply, not from this line
+        elif set(order) - set(self._only_mentioned(project_id)) == {qid} and len(order) > 1 and self._lists_items(message):
+            pass         # the one question asked in full, beside a decision only mentioned: a plain list is its answer
         elif len(order) > 1 and qid in order and not (
                 read_picture_answer(message, qid)[0] == 'answer'
                 and re.search(r'תמונ|picture|image|photo|صور', message.partition(':')[0], re.I) and ':' in message):
