@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/reservation_worker.py",
+ "deleted_sha256": "285f2156eccc0f3783c58a45244fcdaf105a4336c78484e207445ff6206d3c4b",
+ "reason": "the intake maintain loop sweeps through the idle gate",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}

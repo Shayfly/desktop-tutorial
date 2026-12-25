@@ -64,6 +64,7 @@ from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository
 from .creator_profiles import validate as validate_profile
 from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
+from . import idle_gate
 from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
@@ -4183,6 +4184,9 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
     try:
         # Enforces isolation: internal_project_id bounds the build_id lookup.
         details = jobs.get_details(build_id, internal_project_id=key)
+        # build_jobs.status is stored lowercase (models.BuildStatus); modification_requests.status is uppercase.
+        if details.status == 'queued':
+            idle_gate.note_waiting(os.getenv('OMNI_REDIS_URL', '').strip())
         return {
             "build_id": build_id,
             "status": details.status,
@@ -4199,7 +4203,7 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
             # warehouse 124: the screenshots a customer took of this build, both images and the five lines of each round
             "screenshots": _build_screenshots(project_id, build_id),
             # 2026-11-15: jobs ahead of a queued build on the single worker (a count only); None once it runs
-            "queue_ahead": jobs.queue_ahead(build_id, internal_project_id=key) if details.status == 'QUEUED' else None,
+            "queue_ahead": jobs.queue_ahead(build_id, internal_project_id=key) if details.status == 'queued' else None,
         }
     except KeyError:
         raise HTTPException(404, "Build not found or access denied")
@@ -4624,6 +4628,8 @@ def v28_modification_status(project_id: str, modification_id: str, request: Requ
         d = PostgresModificationRepository(_v28_pool).get_details(modification_id, key)
     except KeyError:
         raise HTTPException(404, 'modification not found or access denied')
+    if d.status == 'QUEUED':
+        idle_gate.note_waiting(os.getenv('OMNI_REDIS_URL', '').strip())
     return {
         'modification_id': modification_id, 'status': d.status,
         'classification': d.classification, 'classification_reason': d.classification_reason,
