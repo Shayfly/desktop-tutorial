@@ -192,11 +192,10 @@ def install(core, *, gateway) -> None:
     core.site_tablet = TabletReturns(gateway)
 
 
-def run(engine, result, *, resumed_stage: str | None = None):
-    """The same object back when the stage is not installed on this build."""
+def after_the_reviewer(engine, result, *, resumed_stage: str | None = None):
+    """The crew's reviewer first (the same object back when it is not installed), then this stage on the version it left."""
     core = getattr(engine, 'core', engine)
-    stage = getattr(core, 'site_tablet', None)
-    return stage.run(core, result, resumed_stage=resumed_stage) if isinstance(stage, TabletReturns) else result
+    return core.site_tablet.run(core, CR.run(engine, result, resumed_stage=resumed_stage), resumed_stage=resumed_stage)
 
 
 def report(core) -> dict | None:

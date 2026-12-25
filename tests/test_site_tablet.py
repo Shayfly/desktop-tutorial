@@ -1,7 +1,7 @@
 """The visual check at tablet size (track E08, OMNI_SITE_TABLET, omni_prod/site_content/tablet_returns.py).
 
 The builds here are the REAL worker job of tests/test_site_crew_code_review.py (its stubs: the model provider, the sandbox and the database). What the browser says of a
-page at tablet size is scripted per version of the page; the one test class that opens a real browser is TheRealBrowser."""
+page at tablet size is scripted per version of the page; the exact script in a real browser at this size is in tests/test_visual_qa.py."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,6 @@ from omni_prod.site_content import render as R
 from omni_prod.site_content import tablet_returns as T
 from tests import test_site_crew_code_review as C
 from tests import test_site_crew_route as L
-from tests import test_visual_qa as V
 
 ON = {**C.CREW_ON, 'OMNI_SITE_TABLET': 'owner'}
 WIDE = {'kind': 'h_overflow', 'at': 'main.menu', 'detail': 'page width 900px > viewport 768px'}
@@ -259,19 +258,6 @@ class TheFlag(unittest.TestCase):
         t = VQ.TABLET
         self.assertIn(f'"tablet": ({t["width"]}, {t["height"]}, {t["mobile"]})', VQ.SCRIPT)
         self.assertEqual(T.SIZE, '768x1024')
-
-
-@unittest.skipUnless(V.HAVE_BROWSER, 'playwright + chromium not available')
-class TheRealBrowser(unittest.TestCase):
-    """The exact in-sandbox script at tablet size on fixture products."""
-    _run = V.RealBrowserTests._run
-
-    def test_a_clean_page_is_clean_here_too(self):
-        self.assertEqual(self._run('good', 'tablet', 0)[0], set())
-
-    def test_a_page_that_breaks_only_between_the_two_sizes_is_found(self):
-        self.assertEqual([self._run('tablet', size, 0)[0] for size in ('desktop', 'mobile')], [set(), set()])
-        self.assertEqual(self._run('tablet', 'tablet', 0)[0], {'h_overflow'})
 
 
 if __name__ == '__main__':

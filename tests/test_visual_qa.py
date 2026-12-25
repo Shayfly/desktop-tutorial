@@ -114,6 +114,13 @@ class RealBrowserTests(unittest.TestCase):
         self.assertIsNotNone(report, proc.stderr[-800:])
         return {f['kind'] for f in report['findings']}, shot
 
+    def test_a_clean_page_is_clean_at_tablet_size_too(self):
+        self.assertEqual(self._run('good', 'tablet', 0)[0], set())
+
+    def test_a_page_that_breaks_only_between_the_two_sizes_is_found_at_tablet_size(self):
+        self.assertEqual([self._run('tablet', size, 0)[0] for size in ('desktop', 'mobile')], [set(), set()])
+        self.assertEqual(self._run('tablet', 'tablet', 0)[0], {'h_overflow'})
+
     def test_a_clean_rtl_page_has_no_findings_on_desktop_or_mobile(self):
         for vp, port in (('desktop', 18731), ('mobile', 18732)):
             kinds, shot = self._run('good', vp, port)
