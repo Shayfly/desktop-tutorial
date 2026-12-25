@@ -11,10 +11,6 @@ profile needs Chromium, so it answers with a canned report). On the old code no 
 """
 import io
 import json
-import os
-import subprocess
-import sys
-import tempfile
 import unittest
 from types import SimpleNamespace
 
@@ -26,6 +22,7 @@ from omni_prod.remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositor
 from omni_prod.sandbox_request_policy import validate_command, validate_snapshot
 from omni_prod.visual_qa import VisualQAExecutor
 
+from tests.sandbox_double import Transport
 from tests.test_behavior_acceptance_in_build import NO_LOGIN_SCOPE, SPEC, repository
 
 # T4: a canned clean browser report exercises at least one form (forms=[] is NO_CHECKS, not a pass)
@@ -35,37 +32,14 @@ CANNED = {'browser-probe': 'OMNI_BROWSER_PROBE ' + json.dumps({'findings': [], '
           'visual': 'OMNI_VISUAL_QA ' + json.dumps({'findings': [], 'controls': 1, 'text_elements': 1})}
 
 
-class StubRunner:
-    """Stands in for the sandbox runner's HTTP endpoint."""
+class StubRunner(Transport):
+    """The shared transport (tests/sandbox_double.py); the browser profile needs Chromium, so it answers a canned report."""
 
-    def __init__(self):
-        self.requests = []
-
-    def __call__(self, req, timeout=None):
-        payload = json.loads(req.data.decode())
-        argv, profile = payload['argv'], payload.get('profile', 'default')
-        validate_snapshot(payload['repository'])                     # the runner's own checks (sandbox_service.py)
-        validate_command(argv, build_id=payload['build_id'], profile=profile, repository=payload['repository'])
-        self.requests.append(payload)
-        if profile == BROWSER_PROFILE:
+    def answer(self, payload):
+        if payload.get('profile', 'default') == BROWSER_PROFILE:
             out = CANNED['visual' if payload['build_id'].startswith('visual-') else 'browser-probe']
-            result = {'returncode': 0, 'stdout': out + '\n', 'stderr': ''}
-        else:
-            with tempfile.TemporaryDirectory() as root:
-                for path, text in payload['repository'].items():
-                    full = os.path.join(root, path)
-                    os.makedirs(os.path.dirname(full), exist_ok=True)
-                    with open(full, 'w', encoding='utf-8') as fh:
-                        fh.write(text)
-                cmd = [sys.executable if argv[0] == 'python' else argv[0], *argv[1:]]
-                p = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=120)
-                result = {'returncode': p.returncode, 'stdout': p.stdout, 'stderr': p.stderr}
-        body = json.dumps(result).encode()
-
-        class Resp(io.BytesIO):
-            def __enter__(self): return self
-            def __exit__(self, *a): return False
-        return Resp(body)
+            return {'returncode': 0, 'stdout': out + '\n', 'stderr': ''}
+        return super().answer(payload)
 
 
 class Inner:

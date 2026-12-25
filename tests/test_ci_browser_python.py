@@ -23,6 +23,7 @@ BROWSER_ONLY = ('test_every_variant_in_every_direction_passes_every_gate_and_nev
                 'test_the_production_visual_check_finds_nothing_it_enforces_on_a_phone_or_a_desktop',
                 'test_the_purged_page_is_pixel_identical_to_the_full_stylesheet',
                 'test_the_render_check_sees_every_element_settled_after_300ms',
+                'test_the_render_check_waits_for_animations_that_start_late',
                 # site-structure (2026-12-01): the multi-page site in Chromium (menu sheet, every page, whole-page capture)
                 'test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces',
                 'test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page',
@@ -60,12 +61,9 @@ class TheBrowserJob(unittest.TestCase):
         self.assertIn('pull_request', self.events)
         self.assertLessEqual(self.job['timeout-minutes'], 34)     # 20 until the library's 24 controls (2026-11-21), 27 until run 45982884969 (2026-11-27)
         install = self.run_of('Install Chromium (bounded attempts, retried)')
-        per_try = int(re.search(r'timeout (\d+) python -m playwright install --with-deps chromium', install['run']).group(1))
-        self.assertLessEqual(per_try * 3 + 30, install['timeout-minutes'] * 60)
-        wait = int(re.search(r'DPkg::Lock::Timeout "(\d+)"', install['run']).group(1))
-        self.assertLess(wait, per_try)
-        self.assertLess(install['run'].index('DPkg::Lock::Timeout'), install['run'].index('for attempt in 1 2 3'))
-        self.assertTrue(install['run'].rstrip().endswith('exit 1'))
+        # the last command, so its status is the step's; the script itself: tests/test_ci_playwright_install.py
+        per_try = int(re.search(r'\nbash scripts/ci_install_chromium\.sh (\d+) "[^"]+" python -m playwright install --with-deps chromium\s*$', install['run']).group(1))
+        self.assertLessEqual(per_try * 3 + 50, install['timeout-minutes'] * 60)
         for k in self.shards():       # 2026-11-30: the steps of ONE shard fit the cap (the shards are separate jobs)
             self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in self.steps_of(k)) + 1, self.job['timeout-minutes'])
 

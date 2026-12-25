@@ -2,18 +2,15 @@
 
 Golden E2E #1 (2026-10-07): the football site passed tests/quality/review and
 then failed preview with "preview contract requires schema_version 2, got
-None". The smoke script is executed for real here (subprocess in a temp dir,
+None". The smoke script is executed for real here (the real request policy, then a subprocess in a temp dir,
 standing in for the sandbox's /run).
 """
 import json
-import os
-import subprocess
 import sys
-import tempfile
 import unittest
 
-from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.preview_smoke import PREVIEW_FAILURE_ID, PreviewReadyExecutor
+from tests.sandbox_double import PassedInner
 
 CONTRACT = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'],
             'port': 0, 'health_path': '/', 'build': [], 'verify': [{'name': 't', 'argv': ['true'], 'acceptance_ids': ['A1']}]}
@@ -42,21 +39,6 @@ def _free_port():
     s = socket.socket(); s.bind(('127.0.0.1', 0)); p = s.getsockname()[1]; s.close(); return p
 
 
-class _LocalSandbox:
-    """execute() passes; _run() really runs argv in a temp copy of the repository."""
-    def execute(self, *, repository, spec):
-        return ExecutionReport(True, (), 'tests ok')
-
-    def _run(self, repository, argv, build_id):
-        with tempfile.TemporaryDirectory() as d:
-            for path, content in repository.items():
-                full = os.path.join(d, path); os.makedirs(os.path.dirname(full), exist_ok=True)
-                with open(full, 'w', encoding='utf-8') as f:
-                    f.write(content)
-            p = subprocess.run(list(argv), cwd=d, capture_output=True, text=True, timeout=60)
-            return {'returncode': p.returncode, 'stdout': p.stdout, 'stderr': p.stderr}
-
-
 def _repo(app, **contract):
     c = dict(CONTRACT, port=_free_port(), **contract)
     return {'.omni/project.json': json.dumps(c), 'app.py': app}
@@ -64,7 +46,7 @@ def _repo(app, **contract):
 
 class PreviewSmokeTests(unittest.TestCase):
     def setUp(self):
-        self.ex = PreviewReadyExecutor(_LocalSandbox())
+        self.ex = PreviewReadyExecutor(PassedInner())
 
     def test_app_that_starts_and_answers_passes(self):
         self.assertTrue(self.ex.execute(repository=_repo(GOOD_APP), spec=None).passed)

@@ -311,6 +311,51 @@ class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
         self.assertGreater(again.get(0, 0), 10, again)
         self.assertGreater(once.get(1, 0), 10, once)           # without since it plays once and holds its last frame
 
+    # Studio.actor on the real kit, in a page of build_page, with strips (tests/test_game_actor.py has its rules)
+    def test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once(self):
+        steps = stepped([['action']] + [[]] * 40)
+        colors, scores = [s['color'] for s in steps], [s['score'] for s in steps]
+        self.assertEqual((colors[0], scores[0]), (5, 0))                      # the very step of the press: the wind-up is on the screen
+        at = scores.index(1)
+        self.assertLessEqual(at, 11)                                          # 0.18 s after the press, not the 0.9 s of the clip
+        self.assertEqual(colors[at], 6)                                       # and the picture of that step is the frame of the contact
+        self.assertNotIn(6, colors[:at])
+        self.assertEqual((scores[-1], colors[-1]), (1, 0))                    # it lands once and he stands again
+
+    def test_he_never_moves_in_his_standing_picture(self):
+        steps = stepped([['right']] * 30 + [[]] * 20)
+        moved = [(a['at'] != b['at'], b['color']) for a, b in zip(steps, steps[1:])]
+        self.assertGreater(sum(m for m, _ in moved), 25)
+        self.assertEqual([c for m, c in moved if m and not 1 <= c <= 4], [])
+        self.assertEqual(steps[-1]['color'], 0)
+
+    def test_two_plays_of_the_same_presses_are_the_same_pictures(self):
+        one, two = ([s['hash'] for s in stepped([['action']] + [[]] * 40)] for _ in range(2))
+        self.assertEqual(one, two)
+
+
+WINDUP, CONTACT, AFTER = (0, 0, 255), (0, 255, 0), (255, 255, 255)
+ACTOR_FILES = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip([IDLE] * 2), 'assets/148ai-motion-hero-walk.webp': strip(WALK),
+               'assets/148ai-motion-hero-strike-a.webp': strip([WINDUP] * 9 + [CONTACT] + [AFTER] * 6)}
+ACTOR_ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {'hero': {
+    'idle': entry('idle', 2, True), 'walk': entry('walk', 4, True), 'strike-a': dict(entry('strike-a', 16, False), hit=9)}}}          # the fist arrives 0.9 s into the clip, as in a clip of Google's
+ACTOR_GAME = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
+              "controls: { move: 'lr', buttons: [{ name: 'action', label: 'P', aria: 'punch' }] }, "
+              "init: function (g) { g.state.p = Studio.actor(g, 'hero', { x: g.W * 0.3, y: g.H * 0.8 }); g.track(g.state.p); }, "
+              "update: function (g, dt, input) { var p = g.state.p; p.go(input.x); if (input.pressed('action')) p.act('punch'); if (p.update(dt).contact === 'punch') g.addScore(1); }, "
+              "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); g.state.p.draw(c, g.H * 0.3, { shadow: false }); } });")
+# the kit stepped one step at a time: per step the score, the actor's x, and the colour that fills the figure
+_STEPS = """([script, colors]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = []; S.freeze(true); S.start(); S.run(30, []);
+  for (const keys of script) { S.run(1, keys.map(k => [0, k, true])); const d = x.getImageData(0, 0, cv.width, cv.height).data, n = colors.map(() => 0);
+    for (let i = 0; i < d.length; i += 16) for (let k = 0; k < colors.length; k++) { const q = colors[k]; if (Math.abs(d[i] - q[0]) < 12 && Math.abs(d[i + 1] - q[1]) < 12 && Math.abs(d[i + 2] - q[2]) < 12) n[k]++; }
+    const s = S.stats(), t = S.declared().tracked; out.push({ score: s.score, at: JSON.stringify(t), color: n.indexOf(Math.max(...n)), hash: S.hash() }); }
+  S.freeze(false); return out; }"""
+
+
+def stepped(script):
+    colors = [IDLE, *WALK, WINDUP, CONTACT, AFTER]
+    return run(page(ACTOR_GAME, art=ACTOR_ART), ACTOR_FILES, colors, js=f'(colors) => ({_STEPS})([{script!r}, colors])')
+
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class ABreathPlaysForwardAndBack(unittest.TestCase):

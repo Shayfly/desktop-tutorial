@@ -242,21 +242,67 @@ class AFightingGameHoldsOnlyTheClipsOfTheTwoWhoFight(unittest.TestCase):
             self.assertEqual(clips['failed'], 0)
             self.assertEqual(errors, [])
 
+    def test_the_blow_is_seen_in_the_video_a_moment_after_the_press_every_time(self):
+        """Studio.actor: the fist of this clip arrives 0.9 s into it (blue before, orange after). A press shows the orange within half a second, from the VIDEO, and the video is not given up."""
+        frames = [Image.new('RGB', (128, 128), GREEN) for _ in range(38)]
+        for i, im in enumerate(frames):
+            ImageDraw.Draw(im).rectangle((30 + i % 2, 16, 94, 127), fill=BLUE if i < 21 else ORANGE)          # 24 frames a second: the 21st is at 0.9 s
+        punch = GM.platform_mp4(mp4_of(frames, fps=24), seconds=38 / 24, max_bytes=300_000)
+        strike = dict(motion('hero', 'strike-a', False, clip_s=1.6), frames=16, fps=10, hit=9)
+        motions = {'hero': {'idle': motion('hero', 'idle', True), 'strike-a': strike}}
+        made = {('hero', 'idle'): film(YELLOW), ('hero', 'strike-a'): punch}
+        with Served(motions, made, ACTED) as pg:
+            start(pg)
+            for n in (1, 2, 3):
+                seen = pg.evaluate(_WATCH, [[list(c) for c in (YELLOW, BLUE, ORANGE, MAGENTA, GREEN)], _COUNT])
+                orange = [t for t, _, c in seen if c[2] > 500]
+                self.assertTrue(orange, f'press {n}: the blow was never seen')
+                self.assertLess(orange[0], 0.5, f'press {n}')
+                self.assertEqual(seen[-1][1], n)                       # it landed, once
+                self.assertGreater(seen[-1][2][0], 500, seen[-1])      # and he stands again in his standing video
+            self.assertEqual(pg.evaluate('() => window.__studio.clips().failed'), 0)
+        with Served(motions, made, ACTED.replace('follow: 0.5', 'windup: 1.2, follow: 0.5')) as pg:          # a warning longer than the clip's own: the wind-up is on the screen all the time before the blow
+            start(pg)
+            seen = pg.evaluate(_WATCH, [[list(c) for c in (YELLOW, BLUE, ORANGE, MAGENTA, GREEN)], _COUNT])
+            orange, blue = [t for t, _, c in seen if c[2] > 500], [t for t, _, c in seen if c[1] > 500]
+            self.assertTrue(orange and orange[0] > 1.0, orange[:1])
+            self.assertTrue(blue and blue[0] < 0.4, blue[:1])
+            self.assertEqual(pg.evaluate('() => window.__studio.clips().failed'), 0)
 
-# a video that does not go on, three ways: its clock stands; play() is refused as interrupted for ever; every seek takes 400 ms and lands behind
+
+# a video that does not go on, three ways: its clock stands; play() is refused as interrupted for ever; every seek takes 200 ms and lands behind
 STANDS = "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return 0.1; }, set: function () {} });"
 ABORTS = "HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('interrupted', 'AbortError')); };"
+# The position this video says is the last one it was sought to, 3 s behind, going on with the wall clock from that seek. Until 2026-12-25
+# it was the REAL position less 0.4 s: on a slow machine the game's clock fell behind the real video, the 0.4 s shrank inside the drift the
+# page allows (CLIP_DRIFT 0.25), the page rightly kept the video and this test timed out (game-clips, run 51627217937). The clip is
+# declared 9 s long below, so that 3 s behind is never near the game's clock across the loop. 200 ms a seek: several seeks end inside
+# the 0.75 s the page waits for progress, so a page that took its own seek for progress would keep the video (control GCB7). It goes on
+# by itself, so a page that never pulls it back to the game's clock keeps it (control GCB8).
 SEEKS = ("(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'); "
-         "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return Math.max(0, d.get.call(this) - 0.4); }, set: function (v) { this.__until = performance.now() + 400; d.set.call(this, v); } }); "
+         "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { const on = this.__until ? (performance.now() - this.__until + 200) / 1000 : 0; "
+         "return (((this.__at || 0) - 3 + on) % 9 + 9) % 9; }, "
+         "set: function (v) { this.__at = v; this.__until = performance.now() + 200; d.set.call(this, v % 1); } }); "
          "Object.defineProperty(HTMLMediaElement.prototype, 'seeking', { configurable: true, get: function () { return performance.now() < (this.__until || 0); } }); })()")
+LONG_CLIPS = {r: {m: motion(r, m, d['loop'], clip_s=9.0) for m, d in by.items()} for r, by in TWO.items()}
 # a phone that says it has a frame and draws nothing
 BLANK = ("(() => { const d = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (im) { if (im instanceof HTMLVideoElement) return; return d.apply(this, arguments); }; })()")
 
 
+ACTED = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
+         "controls: { pointer: 'drag' }, init: function (g) { g.state.p = Studio.actor(g, 'hero', { x: g.W * 0.3, y: g.H * 0.8 }); }, "
+         "update: function (g, dt, input) { var p = g.state.p; if (input.pointer.justDown) p.act('punch', { follow: 0.5 }); if (p.update(dt).contact) g.addScore(1); }, "
+         "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); g.state.p.draw(c, g.H * 0.3, { shadow: false }); } });")
+# every frame of the page after a press: the game's clock since the press, the score, and how much of each colour is on the canvas
+_WATCH = """([colors, count]) => new Promise(done => { const S = window.__studio, read = eval(count), out = [], t0 = S.stats().time; const cv = document.getElementById('game');
+  cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 400, clientY: 200 })); cv.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 400, clientY: 200 }));
+  const look = () => { const s = S.stats(); out.push([s.time - t0, s.score, read(colors)]); if (s.time - t0 > 1.5) done(out); else requestAnimationFrame(look); }; requestAnimationFrame(look); })"""
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class AVideoThatStopsGivesWayToTheStrip(unittest.TestCase):
-    def gives_way(self, init_script):
-        with Served(TWO, films(), GAME % FOE, init_script=init_script) as pg:
+    def gives_way(self, init_script, motions=TWO):
+        with Served(motions, films(), GAME % FOE, init_script=init_script) as pg:
             pg.click('#screen-btn')
             pg.wait_for_function('() => window.__studio.clips().failed === 2', timeout=15000)          # the walk of each of the two
             pg.wait_for_selector('#clipnote', timeout=2000)
@@ -272,7 +318,7 @@ class AVideoThatStopsGivesWayToTheStrip(unittest.TestCase):
         self.gives_way(ABORTS)
 
     def test_seeks_that_never_catch_up(self):
-        self.gives_way(SEEKS)
+        self.gives_way(SEEKS, LONG_CLIPS)
 
     def test_a_frame_that_draws_nothing_is_never_shown(self):
         self.gives_way(BLANK)
