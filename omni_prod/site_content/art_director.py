@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from . import design_brief as DB
 from .agents import SiteContentInvalid, _complete
@@ -249,6 +250,7 @@ class ArtDirector:
         self.profile = profile
         self.system = _SYSTEMS[profile]
         self.language = language                  # also asks for the project's design language (OMNI_SITE_DESIGN_LANGUAGE)
+        self.wishes: dict = {}                    # {'style', 'stated'}: what the customer decided about it (language_wishes)
         self.language_source: dict | None = None  # {axis: who chose it, and why}, for the evidence
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'architecture')
         self.calls = 0
@@ -261,20 +263,28 @@ class ArtDirector:
                          usage=self.usage, role=role, exact_cap=True)
 
     def _settled(self, brief: dict) -> dict:
-        """The brief with its design language complete: a choice left out or unknown is filled, never a problem to correct."""
+        """The brief with its design language complete, and the values it stands for today (a resumed build keeps them): a choice left
+        out or unknown is filled, never a problem to correct, and the customer's own words win over any other."""
         if not self.language:
             return brief
-        from ..design_system import language_evidence, settle_language
-        picks, source = settle_language(brief)
-        self.language_source = language_evidence(brief, source)
-        return {**{k: v for k, v in brief.items() if k != 'language_why'}, 'language': picks}
+        from ..design_system import language_evidence, language_values, settle_language
+        picks, source = settle_language(brief, **self.wishes)
+        self.language_source = language_evidence(brief, source, self.wishes.get('stated'))
+        kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_values')}
+        palette = brief.get('palette')
+        background = str(palette.get('background')) if isinstance(palette, dict) else ''
+        if not re.fullmatch(r'#[0-9a-fA-F]{6}', background):       # the check refuses this brief's palette, and says why
+            return {**kept, 'language': picks}
+        return {**kept, 'language': picks, 'language_values': language_values(picks, background)}
 
-    def direct(self, payload: dict, *, check) -> dict:
+    def direct(self, payload: dict, *, check, approved: str = '') -> dict:
         """The validated brief. `check(brief)` is design_brief.validate bound to the build's sheet, sections and colours:
-        [] when the brief is valid."""
+        [] when the brief is valid. `approved`: the approved request, for what the customer decided about the design language."""
         if self.language:
             from ..design_system import ask_language
-            payload = ask_language(payload)
+            from . import language_wishes as W
+            self.wishes = {'style': W.approved_style(approved), 'stated': W.stated(approved)}
+            payload = ask_language(payload, **self.wishes)
         said = self._ask(json.dumps(payload, ensure_ascii=False), 'art_director')
         brief = self._settled(said)
         problems = check(brief)

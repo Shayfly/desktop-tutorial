@@ -131,7 +131,7 @@ def check(html: str, contract: dict) -> list[dict]:
     corners = ('0', '0px', '50%', f'{C.RADIUS_PX}px', contract['tokens'].get('--radius'))
     # a raised design language has one shadow rule for all its boxes, not counted among the page's own: on the library route the
     # platform writes it (design_system.SURFACE_CSS), on the code builder the generator is asked for it (contract._language_rules)
-    shadow_limit = 5 + ((contract.get('language') or {}).get('surface') == 'raised')
+    shadow_limit = 5 + ('box-shadow' in (contract.get('language_values') or {}).get('surface_css', ''))
     token_names = set(contract['tokens'])
     root_ok = False
     weights, radii, shadows, centred, aligned = set(), set(), 0, 0, 0

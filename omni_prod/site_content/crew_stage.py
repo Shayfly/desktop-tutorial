@@ -161,7 +161,7 @@ class CrewSpecArchitect:
         record.update(locked_colours=locked, screens=fixed, rounds=director.rounds)
         payload = build_code_payload(sheet, start=start, locked=locked, script=script, screens=fixed)
         try:
-            brief = director.direct(payload, check=check)
+            brief = director.direct(payload, check=check, approved=approved)
         except Exception as exc:              # a refused brief, or the gateway's own error: the calls made are recorded
             record.update(status='failed', calls=director.calls,
                           **({'problems': exc.problems} if isinstance(exc, DesignBriefInvalid) else {'error': type(exc).__name__}))

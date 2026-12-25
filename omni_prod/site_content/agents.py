@@ -788,7 +788,8 @@ class ContentSiteGenerator:
     def _ask_director(director, route, sheet, offered, locked, check, crew) -> dict:
         from . import art_director as AD
         try:
-            return director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check)
+            return director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check,
+                                   approved=route.prompt)
         except Exception as exc:                  # a refused brief, or the gateway's own error: the calls made are recorded
             crew.update(calls=director.calls, **({'problems': exc.problems} if isinstance(exc, AD.DesignBriefInvalid)
                                                  else {'error': type(exc).__name__}))

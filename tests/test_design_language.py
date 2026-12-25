@@ -37,18 +37,33 @@ STEPS = ('--text-', '--space-', '--radius', '--motion-')
 MAIN = {B.LAW: 'eb43e5f05a79a32d', B.BAKERY: '58bd0505dd12c133', B.GYM: 'b0d326ba2372b194'}
 
 
-def build(name, *, flag='owner', answer=None, **env):
+def build(name, *, flag='owner', answer=None, request=None, **env):
+    request = request or B.REQUESTS[name]
     said = B.answers(name, language=flag == 'owner')
     if answer is not None:
         said['art_director'] = answer
     Provider.reset(**said)
-    engine, _ = crew_engine(B.REQUESTS[name], gate=True, **{FLAG: flag, **env})
-    spec = engine.architect.create_spec(B.REQUESTS[name])
+    engine, _ = crew_engine(request, gate=True, **{FLAG: flag, **env})
+    spec = engine.architect.create_spec(request)
     return engine, spec, {f.path: f.content for f in engine.generator.generate(spec)}
 
 
 def steps(engine) -> dict:
     return {k: v for k, v in engine.site_route.contract['tokens'].items() if k.startswith(STEPS)}
+
+
+def words_of(language, background='#ffffff') -> list[str]:
+    return DS.language_values(language, background)['words']
+
+
+def asking(name, words='', *, style=None, delegated=False) -> str:
+    """The request with the customer's own words added to it, and the approved style changed."""
+    head, mark, brief = B.REQUESTS[name].partition('--- Approved project brief')
+    if style:
+        brief = re.sub(r'Design: style \w+;', f'Design: style {style};', brief, count=1)
+    if delegated:
+        brief = brief.rstrip('\n') + "\nChosen by 148AI on the user's behalf (recommended defaults): font, style.\n"
+    return f'{head.rstrip()}\n{words}\n{mark}{brief}'
 
 
 def px(value: str) -> list[float]:
@@ -95,7 +110,7 @@ class ThreeBriefsThreeLanguages(unittest.TestCase):
         self.assertEqual(set(asked['shape']['language']), set(DS.LANGUAGE_AXES))
         self.assertEqual(asked['language_rule'], DS.LANGUAGE_RULE)
         for call in Provider.design_log:
-            self.assertEqual(call['user']['design_language'], DS.language_lines(B.LANGUAGES[B.BAKERY]))
+            self.assertEqual(call['user']['design_language'], words_of(B.LANGUAGES[B.BAKERY]))
 
     def test_the_gate_holds_the_contract_of_the_language(self):
         engine, spec, _ = build(B.GYM)
@@ -115,7 +130,7 @@ class ItNeverFailsABuild(unittest.TestCase):
                 engine, _, _ = build(B.BAKERY, answer=[answer])
                 self.assertEqual(engine.site_route.contract['language'], DS.LANGUAGE_BY_DIRECTION['warm'])
                 crew = SC.report(engine)['crew']
-                self.assertEqual((crew['calls'], {v['by'] for v in crew['language_source'].values()}), (1, {'direction'}))
+                self.assertEqual((crew['calls'], {v['by'] for v in crew['language_source'].values()}), (1, {'style'}))
 
     def test_a_brief_with_no_language_at_all_builds(self):
         engine, _, _ = build(B.LAW, answer=[B.brief(B.LAW, language=False)])
@@ -126,7 +141,7 @@ class ItNeverFailsABuild(unittest.TestCase):
         engine, _, _ = build(B.LAW, answer=[answer])
         self.assertEqual(engine.site_route.contract['language'], {**DS.LANGUAGE_BY_DIRECTION['formal'], 'type': 'dramatic'})
         source = {a: v['by'] for a, v in SC.report(engine)['crew']['language_source'].items()}
-        self.assertEqual(source, {**dict.fromkeys(DS.LANGUAGE_AXES, 'direction'), 'type': 'art_director'})
+        self.assertEqual(source, {**dict.fromkeys(DS.LANGUAGE_AXES, 'style'), 'type': 'art_director'})
 
     def test_a_correction_does_not_turn_a_filled_choice_into_the_directors(self):
         good = B.brief(B.LAW, language=False)
@@ -134,7 +149,7 @@ class ItNeverFailsABuild(unittest.TestCase):
         engine, _ = crew_engine(B.REQUESTS[B.LAW], gate=True, **{FLAG: 'owner'})
         engine.architect.create_spec(B.REQUESTS[B.LAW])
         self.assertNotIn('language', Provider.log[1]['user']['your_brief'])
-        self.assertEqual({v['by'] for v in engine.site_report['crew']['language_source'].values()}, {'direction'})
+        self.assertEqual({v['by'] for v in engine.site_report['crew']['language_source'].values()}, {'style'})
 
     def test_a_correction_keeps_the_choices_the_first_answer_made(self):
         good = B.brief(B.LAW, language=False)
@@ -151,7 +166,7 @@ class ItNeverFailsABuild(unittest.TestCase):
         source = engine.site_report['crew']['language_source']
         self.assertEqual({a: (v['by'], v['why']) for a, v in source.items()},
                          {'type': ('art_director', 'שני'), 'density': ('art_director', 'ראשון'), 'corners': ('art_director', 'ראשון'),
-                          'surface': ('art_director', 'ראשון'), 'motion': ('direction', '')})
+                          'surface': ('art_director', 'ראשון'), 'motion': ('style', '')})
 
     def test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses(self):
         from omni_prod import evidence_json as EJ
@@ -285,6 +300,16 @@ class TheGateNeverGetsStricter(unittest.TestCase):
         self.assertNotIn('SHADOW_EVERYWHERE', codes(4))
         self.assertIn('SHADOW_EVERYWHERE', codes(5))
 
+    def test_a_language_with_no_shadow_of_its_own_gets_no_extra_one(self):
+        for surface, background in (('flat', None), ('outlined', None), ('raised', '#0c1016')):
+            ink = {'palette': B.BRIEFS[B.GYM]['palette']} if background else {}
+            contract, _ = DB.compile_contract({**self.brief, **ink, 'language': {**B.LANGUAGES[B.BAKERY], 'surface': surface}}, B.REQUESTS[B.BAKERY])
+            css = contract['css'] + contract['language_values']['surface_css']
+            def codes(own):
+                return [f['code'] for f in static.check('<style>' + css + '.x{box-shadow:0 0 var(--space-8) var(--color-border)}' * own + '</style>', contract)]
+            self.assertNotIn('SHADOW_EVERYWHERE', codes(4), surface)
+            self.assertIn('SHADOW_EVERYWHERE', codes(5), surface)
+
     def test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only(self):
         contract = self.with_language(B.LANGUAGES[B.GYM] | {'corners': 'round'})
         css = '.a{font-size:80px;padding:20px;border-radius:20px}.b{border-radius:8px}'
@@ -342,20 +367,125 @@ class WithTheFlagOff(unittest.TestCase):
         self.assertIsNone(engine.generator.art_director)
 
 
+class WhatTheCustomerDecided(unittest.TestCase):
+    """The customer's own words, then the art director, then the style they approved, then the direction."""
+
+    def language(self, name, answer=None, **ask):
+        engine, _, _ = build(name, answer=[answer or B.brief(name, language=False)], request=asking(name, **ask))
+        crew = SC.report(engine)['crew']
+        self.assertEqual(crew['calls'], 1)
+        return engine.site_route.contract['language'], crew['language_source']
+
+    def test_their_words_win_over_the_default_and_over_the_art_director(self):
+        warm = DS.LANGUAGE_BY_DIRECTION['warm']
+        self.assertEqual((warm['corners'], warm['surface']), ('round', 'raised'))
+        for words, quoted in (('sharp corners only, no shadows', ('sharp corners', 'no shadows')),
+                              ('אני רוצה פינות חדות, בלי צללים', ('פינות חדות', 'בלי צללים'))):
+            for answer in (None, B.brief(B.BAKERY)):                # the director said nothing; the director said round and raised
+                with self.subTest(words=words, director=bool(answer)):
+                    got, source = self.language(B.BAKERY, answer, words=words)
+                    self.assertEqual(got, {**warm, 'corners': 'square', 'surface': 'outlined'})
+                    self.assertEqual((source['corners'], source['surface']),
+                                     ({'by': 'customer', 'why': quoted[0]}, {'by': 'customer', 'why': quoted[1]}))
+        self.assertEqual(Provider.log[0]['user']['language_from_customer']['stated']['corners']['allowed'], ['square'])
+
+    def test_a_choice_their_words_allow_stays_the_directors(self):
+        answer = {**B.brief(B.BAKERY), 'language': {**B.LANGUAGES[B.BAKERY], 'surface': 'flat'}}
+        got, source = self.language(B.BAKERY, answer, words='בלי צללים')
+        self.assertEqual((got['surface'], source['surface']['by']), ('flat', 'art_director'))
+
+    def test_wording_is_read_with_its_negation_and_only_when_it_is_about_the_design(self):
+        from omni_prod.site_content import language_wishes as W
+        for text, wanted in (
+                ('הפינות לא עגולות', {'corners': ['square']}), ('לא רוצה פינות חדות', {'corners': ['soft', 'round']}),
+                ('The corners should not be rounded', {'corners': ['square']}), ('בפינות ישרות וללא הצללות', {'corners': ['square'], 'surface': ['outlined', 'flat']}),
+                ('בלי צללים ועם פינות חדות', {'corners': ['square'], 'surface': ['outlined', 'flat']}),
+                ('without shadows and sharp corners', {'surface': ['outlined', 'flat']}),            # two readings: the director's
+                ('rounded corners please.\nactually sharp corners', {'corners': ['square']}),
+                ('כרטיסים עם צללים עדינים', {'surface': ['raised']}), ('no heavy shadows', {}), ('אין צללים כבדים', {}),
+                ('דף לא צפוף', {'density': ['regular', 'airy']}), ('בלי אנימציות', {'motion': ['still']}), ('huge headlines', {'type': ['dramatic']}),
+                ('a shadow boxing club', {}), ('גינה עם צל נעים ואולם מרווח', {}), ('פינות ישיבה נעימות', {}), ('a sharp-looking barber', {})):
+            self.assertEqual({a: v['allowed'] for a, v in W.stated(asking(B.GYM, text)).items()}, wanted, text)
+        self.assertEqual(W.stated(asking(B.GYM).replace('Visual references (inspiration only): ', 'Visual references (inspiration only): פינות חדות, ')
+                                  )['corners']['allowed'], ['square'])
+
+    def test_the_approved_style_sets_what_the_director_left_out(self):
+        seen = {}
+        for style, stands_for in DS.LANGUAGE_BY_STYLE.items():
+            got, source = self.language(B.GYM, style=style)
+            self.assertEqual((got, {v['by'] for v in source.values()}), (stands_for, {'style'}))
+            self.assertEqual(Provider.log[0]['user']['language_from_customer']['style'], {'name': style, 'stands_for': stands_for})
+            seen[style] = got
+        from omni_prod.discovery import BY_ID
+        self.assertEqual(set(seen), {o.value for o in BY_ID['style'].options})
+        for a, b in itertools.combinations(seen, 2):                # "Style sets spacing, corners, shadows": each says something else
+            self.assertGreaterEqual(sum(seen[a][k] != seen[b][k] for k in DS.LANGUAGE_AXES), 2, f'{a} and {b}')
+
+    def test_a_style_148ai_chose_for_them_leaves_it_to_the_direction(self):
+        got, source = self.language(B.GYM, style='formal', delegated=True)
+        self.assertEqual((got, {v['by'] for v in source.values()}), (DS.LANGUAGE_BY_DIRECTION['bold'], {'direction'}))
+
+
+class OnThePage(unittest.TestCase):
+    def test_a_raised_box_on_a_dark_page_gets_a_line_and_no_glow(self):
+        picks = {**B.LANGUAGES[B.GYM], 'surface': 'raised'}
+        engine, _, files = build(B.GYM, answer=[{**B.brief(B.GYM), 'language': picks}])
+        values = engine.site_route.contract['language_values']
+        self.assertEqual(engine.site_route.contract['language']['surface'], 'raised')
+        self.assertNotIn('box-shadow', values['surface_css'])
+        self.assertIn('border-color:var(--color-border)', values['surface_css'])
+        self.assertIn(values['surface_css'], files[R.PAGE])
+        self.assertIn('no shadow, because the page is dark', values['words'][3])
+        self.assertIn('box-shadow', build(B.BAKERY)[0].site_route.contract['language_values']['surface_css'])
+
+    def test_the_developers_stylesheet_comes_after_the_surface_of_the_language(self):
+        for name in B.REQUESTS:
+            engine, _, files = build(name)
+            surface = engine.site_route.contract['language_values']['surface_css']
+            self.assertLess(files[R.PAGE].index(surface), files[R.PAGE].index(B.STYLE['opening']), name)
+
+
 class AResumedBuildKeepsItsLanguage(unittest.TestCase):
+    def later_release(self):
+        """A release that edits what `round` and `raised` mean and says `airy` in other words."""
+        edited = copy.deepcopy(DS.LANGUAGE)
+        edited['corners']['round'] = ('very round corners', {'--radius': '24px'})
+        edited['density']['airy'] = ('a lot of air', {'--space-96': 'clamp(96px, 12vw, 160px)'})
+        return mock.patch.multiple(DS, LANGUAGE=edited, SURFACE_CSS={**DS.SURFACE_CSS, 'raised': '.card{border:0}'})
+
+    def test_a_later_release_does_not_change_or_stop_a_build_that_started(self):
+        engine, spec, files = build(B.BAKERY)
+        with self.later_release():
+            Provider.reset(**{k: v for k, v in B.answers(B.BAKERY).items() if k != 'art_director'})
+            again, _ = crew_engine(B.REQUESTS[B.BAKERY], gate=True, **{FLAG: 'owner'})
+            page = {f.path: f.content for f in again.generator.generate(copy.deepcopy(spec))}[R.PAGE]
+            self.assertEqual(static.check(page, again.site_route.contract), [])
+            for call in Provider.design_log:
+                self.assertEqual(call['user']['design_language'], engine.site_route.contract['language_values']['words'])
+            self.assertEqual(build(B.BAKERY)[0].site_route.contract['tokens']['--radius'], '24px')       # a new build gets the new one
+        self.assertEqual((again.site_route.contract, page), (engine.site_route.contract, files[R.PAGE]))
+
+    def test_the_director_cannot_write_the_values(self):
+        answer = {**B.brief(B.BAKERY), 'language_values': {'tokens': {'--radius': '99px'}, 'words': [], 'surface_css': ''}}
+        engine, _, _ = build(B.BAKERY, answer=[answer])
+        self.assertEqual(engine.site_route.contract, build(B.BAKERY)[0].site_route.contract)
+
     def test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too(self):
         _, spec, _ = build(B.BAKERY)
         stored = spec.to_dict()
         brief = next(r for r in stored['requirements'] if r['id'] == 'DESIGN-BRIEF')
         self.assertIn('"density": "airy"', brief['text'])
-        brief['text'] = brief['text'].replace('"density": "airy"', '"density": "spacious"')
+        head, body = brief['text'].split('\n', 1)
+        body = {k: v for k, v in json.loads(body).items() if k != 'language_values'}          # stored without its values
+        body['language']['density'] = 'spacious'
+        brief['text'] = head + '\n' + json.dumps(body, ensure_ascii=False)
         Provider.reset(**{k: v for k, v in B.answers(B.BAKERY).items() if k != 'art_director'})
         again, _ = crew_engine(B.REQUESTS[B.BAKERY], gate=True, **{FLAG: 'owner'})
         again.generator.generate(ProductSpec.from_dict(stored))
         settled = {**B.LANGUAGES[B.BAKERY], 'density': DS.LANGUAGE_BY_DIRECTION['warm']['density']}
         self.assertEqual(again.site_route.contract['language'], settled)
         for call in Provider.design_log:
-            self.assertEqual(call['user']['design_language'], DS.language_lines(settled))
+            self.assertEqual(call['user']['design_language'], words_of(settled))
 
     def test_the_brief_in_the_spec_restores_the_same_contract_with_no_call_even_with_the_flag_off(self):
         engine, spec, files = build(B.BAKERY)
@@ -371,7 +501,7 @@ class AResumedBuildKeepsItsLanguage(unittest.TestCase):
 class WhoeverChangesThePageIsToldTheLanguage(unittest.TestCase):
     def test_the_reviewer_and_the_developers_two_revisions(self):
         engine, _, _ = build(B.GYM)
-        words = DS.language_lines(B.LANGUAGES[B.GYM])
+        words = words_of(B.LANGUAGES[B.GYM])
         self.assertEqual(Provider.review_log[0]['user']['design_language'], words)
         developer, css = engine.generator.developer, engine.site_design['css']
         old = B.STYLE['opening']
@@ -385,7 +515,7 @@ class WhoeverChangesThePageIsToldTheLanguage(unittest.TestCase):
     def test_the_screenshot_reviewer_of_the_code_builder_is_told_and_nobody_without_a_language(self):
         from omni_prod.site_content.crew_review import payload_for
         with_one = payload_for(B.brief(B.GYM), [], [])
-        self.assertEqual(with_one['design_language'], DS.language_lines(B.LANGUAGES[B.GYM]))
+        self.assertEqual(with_one['design_language'], words_of(B.LANGUAGES[B.GYM]))
         self.assertNotIn('design_language', payload_for(B.brief(B.GYM, language=False), [], []))
 
 
@@ -400,12 +530,14 @@ class TheCodeBuildersCrew(unittest.TestCase):
         self.assertEqual(engine.apple_gate.contract['language'], self.PICKS)
         self.assertEqual({v['by'] for v in SC.report(engine)['crew']['language_source'].values()}, {'art_director'})
         self.assertIn('type: dramatic', T.calls('generator')[0]['user'])
-        # raised: the gate counts shadow rules, so the builder is asked for one shared rule
-        self.assertIn('one CSS rule whose selector lists every card, panel, form and quote', T.calls('generator')[0]['user'])
+        # raised on this brief's dark brown page: a quiet line, and no shadow to ask for
+        self.assertIn('no shadow, because the page is dark', T.calls('generator')[0]['user'])
+        self.assertNotIn('one CSS rule whose selector', T.calls('generator')[0]['user'])
 
     def test_only_a_raised_language_asks_for_the_shared_shadow_rule(self):
         for surface in DS.LANGUAGE['surface']:
-            contract = {'language': {**self.PICKS, 'surface': surface}}
+            picks = {**self.PICKS, 'surface': surface}
+            contract = {'language': picks, 'language_values': DS.language_values(picks, '#ffffff')}
             said = '\n'.join(C._language_rules(contract))
             self.assertEqual('one CSS rule whose selector' in said, surface == 'raised', surface)
 
@@ -413,6 +545,21 @@ class TheCodeBuildersCrew(unittest.TestCase):
         _, engine, outcome = T.run_worker(env=self.ENV)
         self.assertEqual((outcome, T.roles()), ('ready', ['art_director', 'architect', 'generator']))
         self.assertEqual(engine.apple_gate.contract['language'], DS.LANGUAGE_BY_DIRECTION['warm'])
+
+    def test_the_customers_words_win_on_the_code_builder_too(self):
+        from omni_prod.site_content import language_wishes as W
+        with mock.patch.object(W, 'customer_words', lambda prompt: 'פינות חדות, בלי צללים'):
+            _, engine, outcome = T.run_worker(env=self.ENV, briefs=[T.code_brief(language=self.PICKS)])
+        self.assertEqual(outcome, 'ready')
+        self.assertEqual(engine.apple_gate.contract['language'], {**self.PICKS, 'corners': 'square', 'surface': 'outlined'})
+
+    def test_a_later_release_does_not_stop_a_resumed_build(self):
+        _, first, _ = T.run_worker(env=self.ENV, briefs=[T.code_brief(language=self.PICKS)])
+        store = T.Store()
+        with AResumedBuildKeepsItsLanguage.later_release(self):
+            _, engine, outcome = T.run_worker(env=self.ENV, resume_from=(store, T.spec_checkpoint(first, store)))
+        self.assertEqual((outcome, T.roles()), ('ready', ['generator']))
+        self.assertEqual(engine.apple_gate.contract, first.apple_gate.contract)
 
     def test_a_resumed_build_keeps_it_with_the_flag_off(self):
         _, first, _ = T.run_worker(env=self.ENV, briefs=[T.code_brief(language=self.PICKS)])

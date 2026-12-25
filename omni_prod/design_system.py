@@ -82,6 +82,14 @@ LANGUAGE_BY_DIRECTION = {
     'bold': {'type': 'dramatic', 'density': 'compact', 'corners': 'soft', 'surface': 'flat', 'motion': 'lively'},
     'elegant': {'type': 'dramatic', 'density': 'airy', 'corners': 'square', 'surface': 'flat', 'motion': 'gentle'},
 }
+# ... and when the customer approved a style, the style decides instead: discovery's question says that it sets spacing, corners
+# and shadows. site_content/language_wishes.py reads it, and what the customer's own words decide.
+LANGUAGE_BY_STYLE = {
+    'clean': {'type': 'quiet', 'density': 'airy', 'corners': 'soft', 'surface': 'flat', 'motion': 'gentle'},
+    'warm': LANGUAGE_BY_DIRECTION['warm'],
+    'formal': LANGUAGE_BY_DIRECTION['formal'],
+    'playful': {'type': 'dramatic', 'density': 'regular', 'corners': 'round', 'surface': 'raised', 'motion': 'lively'},
+}
 _PLAIN = {'type': 'balanced', 'density': 'regular', 'corners': 'soft', 'surface': 'outlined', 'motion': 'gentle'}
 # the blocks the section library draws as boxes; the page's own rule for them, after the base layer and before the crew's design layer
 _BOXES = '.card,.facts,.quote,.member,.form'
@@ -90,25 +98,35 @@ SURFACE_CSS = {
     'outlined': _BOXES + '{border-color:var(--color-text)}',
     'raised': _BOXES + '{border-color:transparent;box-shadow:0 var(--space-8) var(--space-32) color-mix(in srgb,var(--color-text) 14%,transparent)}',
 }
+# on a dark page a shadow mixed from the text colour is a light glow, and a darker one is not seen: the block gets a quiet line
+RAISED_ON_DARK = ('a block is set apart by a thin quiet line; no shadow, because the page is dark', _BOXES + '{border-color:var(--color-border)}')
 LANGUAGE_RULE = (
     'Also write `language`, the design language of THIS project: exactly one name from choices.language for each of type, '
     'density, corners, surface and motion. Each is chosen for a reason that comes from the idea and the customer\'s words, as the '
     'colours and the fonts are; two businesses with different ideas do not get the same five, and the middle name of every axis '
-    'is not a safe answer. In `language_why` write for each axis one short reason that quotes or points at the customer\'s words.')
+    'is not a safe answer. What `language_from_customer.stated` names was decided by the customer: choose only from it. '
+    '`language_from_customer.style` is the style they approved and what it stands for: start there, and leave it on an axis only '
+    'for a reason in their words. In `language_why` write for each axis one short reason that quotes or points at the customer\'s words.')
 
 
-def settle_language(brief: dict) -> tuple[dict, dict]:
-    """(the five choices, {axis: 'art_director' | 'direction'}) of a design brief: a choice the brief names stays; one that is
-    missing or unknown is the direction's. Never raises, whatever the brief holds: a design language adds no way to fail."""
+def settle_language(brief: dict, *, style: str | None = None, stated: dict | None = None) -> tuple[dict, dict]:
+    """(the five choices, {axis: 'art_director' | 'customer' | 'style' | 'direction'}) of a design brief: a choice the brief names
+    stays; one that is missing or unknown is the approved `style`'s, or the direction's when the customer approved none. What the
+    customer's own words decide (`stated`: {axis: {'allowed'}}, site_content/language_wishes.py) wins over all of them. Never
+    raises, whatever the brief holds: a design language adds no way to fail."""
     given = brief.get('language') if isinstance(brief, dict) else None
     given = given if isinstance(given, dict) else {}
     direction = brief.get('direction') if isinstance(brief, dict) else None
     base = LANGUAGE_BY_DIRECTION.get(direction, _PLAIN) if isinstance(direction, str) else _PLAIN
+    base, filled = (LANGUAGE_BY_STYLE[style], 'style') if style in LANGUAGE_BY_STYLE else (base, 'direction')
     picks, source = {}, {}
     for axis in LANGUAGE_AXES:
         named = given.get(axis)
         ok = isinstance(named, str) and named in LANGUAGE[axis]
-        picks[axis], source[axis] = (named, 'art_director') if ok else (base[axis], 'direction')
+        picks[axis], source[axis] = (named, 'art_director') if ok else (base[axis], filled)
+        allowed = ((stated or {}).get(axis) or {}).get('allowed')
+        if allowed and picks[axis] not in allowed:
+            picks[axis], source[axis] = (base[axis] if base[axis] in allowed else allowed[0]), 'customer'
     return picks, source
 
 
@@ -143,31 +161,55 @@ def language_tokens(language: dict) -> dict[str, str]:
     return out
 
 
-def language_lines(language: dict) -> list[str]:
-    """The five choices in words, for whoever writes the page's CSS."""
-    return [f'{axis}: {language[axis]} ({LANGUAGE[axis][language[axis]][0]})' for axis in LANGUAGE_AXES]
+def language_values(language: dict, background: str) -> dict:
+    """What the five choices mean on a page of this background: {'tokens': the contract values they change, 'words': the five in
+    words, for whoever writes the page's CSS, 'surface_css': the rule the platform draws its boxes with}."""
+    from .g_apple.contract import luminance
+    raised_on_dark = language['surface'] == 'raised' and luminance(background) <= 0.4      # the contract's own line between the two
+    words = {axis: LANGUAGE[axis][language[axis]][0] for axis in LANGUAGE_AXES}
+    surface_css = SURFACE_CSS[language['surface']]
+    if raised_on_dark:
+        words['surface'], surface_css = RAISED_ON_DARK
+    return {'tokens': language_tokens(language), 'words': [f'{a}: {language[a]} ({words[a]})' for a in LANGUAGE_AXES],
+            'surface_css': surface_css}
+
+
+def language_of(brief: dict) -> tuple[dict, dict]:
+    """(the five choices, their values) of a brief that carries a language. The values it was started with, when it stores them
+    (`language_values`, written by the platform and never by the director): a build resumed after a release that edits a value or
+    drops a choice keeps the page it began. Else this code's."""
+    language, kept = brief.get('language'), brief.get('language_values')
+    if (isinstance(language, dict) and set(language) == set(LANGUAGE_AXES) and all(isinstance(v, str) for v in language.values())
+            and isinstance(kept, dict) and set(kept) == {'tokens', 'words', 'surface_css'} and isinstance(kept['tokens'], dict)
+            and all(isinstance(v, str) for v in kept['tokens'].values()) and isinstance(kept['words'], list)
+            and all(isinstance(v, str) for v in kept['words']) and isinstance(kept['surface_css'], str)):
+        return dict(language), kept
+    picks = settle_language(brief)[0]
+    return picks, language_values(picks, brief['palette']['background'])
 
 
 def language_words(brief: dict) -> dict:
-    """{'design_language': the five choices in words} for a call about a brief that carries a language, {} for one that does not.
-    Settled first: a stored brief may name a choice this code no longer has, and the contract was built from the settled one."""
-    return {'design_language': language_lines(settle_language(brief)[0])} if 'language' in brief else {}
+    """{'design_language': the five choices in words} for a call about a brief that carries a language, {} for one that does not."""
+    return {'design_language': language_of(brief)[1]['words']} if 'language' in brief else {}
 
 
-def ask_language(payload: dict) -> dict:
-    """The art director's payload with the question of the design language (the system prompt is not touched)."""
-    return {**payload, 'language_rule': LANGUAGE_RULE,
+def ask_language(payload: dict, *, style: str | None = None, stated: dict | None = None) -> dict:
+    """The art director's payload with the question of the design language (the system prompt is not touched), and what the customer
+    already decided about it."""
+    decided = {**({'style': {'name': style, 'stands_for': LANGUAGE_BY_STYLE[style]}} if style in LANGUAGE_BY_STYLE else {}),
+               **({'stated': stated} if stated else {})}
+    return {**payload, 'language_rule': LANGUAGE_RULE, 'language_from_customer': decided,
             'choices': {**payload['choices'], 'language': {a: {k: v[0] for k, v in LANGUAGE[a].items()} for a in LANGUAGE_AXES}},
             'shape': {**payload['shape'], 'language': {a: f'one of choices.language.{a}' for a in LANGUAGE_AXES},
                       'language_why': {a: 'one short reason, from the customer\'s words' for a in LANGUAGE_AXES}}}
 
 
-def language_evidence(said: dict, source: dict) -> dict:
-    """{axis: {'by', 'why'}} for the build's evidence: whether the director chose, and the reason given ('' when none was). The reason
-    is a record only: nothing checks it, and it never reaches the page, the contract or the stored brief."""
+def language_evidence(said: dict, source: dict, stated: dict | None = None) -> dict:
+    """{axis: {'by', 'why'}} for the build's evidence: who chose, and the reason given ('' when none was): the customer's own words
+    where they decided. The reason is a record only: nothing checks it, and it never reaches the page, the contract or the stored brief."""
     why = said.get('language_why') if isinstance(said, dict) else None
     why = why if isinstance(why, dict) else {}
-    return {a: {'by': source[a], 'why': _reason(why.get(a))} for a in LANGUAGE_AXES}
+    return {a: {'by': source[a], 'why': _reason(stated[a]['words'] if source[a] == 'customer' else why.get(a))} for a in LANGUAGE_AXES}
 
 
 def _reason(said) -> str:

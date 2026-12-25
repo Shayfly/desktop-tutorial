@@ -28,7 +28,6 @@ from pathlib import Path
 from urllib.parse import quote
 
 from .. import channels as CH
-from .. import design_system as DS
 from .. import photo_picker as PP
 from .. import logo_picker as LP
 from .. import typography as T
@@ -1118,8 +1117,8 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     classes = {k for m in re.findall(r'class="([^"]*)"', markup) for k in m.split()}
     channel_css = CH.CSS if 'class="chans ' in markup else ''      # warehouse 155: only a page that draws channels
     library_css = CSS if design_css is None else BASE_CSS          # the crew's page: the base layer, then its own design layer
-    language = contract.get('language')                            # the project's design language (design_system.py): how a box is drawn
-    surface_css = DS.SURFACE_CSS[language['surface']] if language else ''
+    language = contract.get('language_values')                      # the project's design language (design_system.py): how a box is drawn
+    surface_css = language['surface_css'] if language else ''
     crew_css = '' if design_css is None else f'\n{design_css}'
     attrs = {'data-direction': direction, **({'data-display-weight': 'regular'} if single else {})}
     head = (f'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'

@@ -47,9 +47,11 @@ def _said(text: str, words) -> str:
     return text
 
 
-def _request(words) -> str:
+def _request(words, style: str) -> str:
     text = _said(PROMPT, words)
     assert _DESIGN_LINE in text
+    assert 'Design: style formal;' in text
+    text = text.replace('Design: style formal;', f'Design: style {style};')
     return text.replace(_DESIGN_LINE, "requested colour description 'לא ציין'")
 
 
@@ -104,7 +106,7 @@ _GYM_COPY = {
 }
 
 LAW, BAKERY, GYM = 'law', 'bakery', 'gym'
-REQUESTS = {LAW: PROMPT, BAKERY: _request(_BAKERY), GYM: _request(_GYM)}
+REQUESTS = {LAW: PROMPT, BAKERY: _request(_BAKERY, 'warm'), GYM: _request(_GYM, 'clean')}
 _TAGLINES = {BAKERY: 'לחם מחמצת · תל אביב', GYM: 'אגרוף · תל אביב'}
 DOCUMENTS = {LAW: CONTENT, BAKERY: _document(_BAKERY, _BAKERY_COPY), GYM: _document(_GYM, _GYM_COPY)}
 for _name, _line in _TAGLINES.items():

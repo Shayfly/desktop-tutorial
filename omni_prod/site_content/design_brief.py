@@ -167,7 +167,7 @@ def validate(brief, *, sheet, offered: dict | None, script: str, fixed_order: li
         raise ValueError(f'profile must be one of {PROFILES}, not {profile!r}')
     library = profile == LIBRARY
     allowed_keys = KEYS if library else CODE_KEYS
-    known = (*allowed_keys, 'language') if language else allowed_keys
+    known = (*allowed_keys, 'language', 'language_values') if language else allowed_keys
     out: list[dict] = []
     if not isinstance(brief, dict):
         return [_problem('', 'SCHEMA_SHAPE', 'the brief is one JSON object')]
@@ -319,8 +319,9 @@ def compile_contract(brief: dict, prompt: str) -> tuple[dict, str]:
             f"{p['primary']}, {p['accent']}, {p['background']}, {p['ink']} (primary, accent, background, text: art "
             f"director brief {fingerprint(brief)}); font {body} (load it from Google Fonts with a system fallback); "
             f"display font {display}")
-    from ..design_system import settle_language
-    contract = C.build(line, language=settle_language(brief)[0] if 'language' in brief else None)
+    from ..design_system import language_of
+    language, values = language_of(brief) if 'language' in brief else (None, None)
+    contract = C.build(line, language=language, language_values=values)
     tokens = contract['tokens']
     moved = {role: (p[role], tokens[token]) for role, token in (('primary', '--color-primary'),
                                                                ('background', '--color-bg'), ('ink', '--color-text'))

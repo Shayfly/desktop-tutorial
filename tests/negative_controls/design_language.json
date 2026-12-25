@@ -10,14 +10,15 @@
    "mutations": [
     {
      "file": "omni_prod/g_apple/contract.py",
-     "old": "        tokens.update(language_tokens(language))",
-     "new": "        language_tokens(language)"
+     "old": "        tokens.update(language_values['tokens'])",
+     "new": "        pass"
     }
    ],
    "targets": [
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_later_release_does_not_change_or_stop_a_build_that_started",
     "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only",
     "test_the_three_pages_carry_three_different_languages"
    ]
@@ -28,7 +29,7 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/__init__.py",
-     "old": "DS.SURFACE_CSS[language['surface']] if language else ''",
+     "old": "language['surface_css'] if language else ''",
      "new": "''"
     }
    ],
@@ -36,6 +37,8 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_raised_box_on_a_dark_page_gets_a_line_and_no_glow",
+    "test_the_developers_stylesheet_comes_after_the_surface_of_the_language",
     "test_the_three_pages_carry_three_different_languages"
    ]
   },
@@ -53,6 +56,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
     "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
     "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
     "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
@@ -72,12 +76,8 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
-    "test_a_brief_with_no_language_at_all_builds",
-    "test_a_brief_with_no_language_costs_no_correction",
-    "test_a_correction_keeps_the_choices_the_first_answer_made",
-    "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
     "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
-    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
+    "test_a_style_148ai_chose_for_them_leaves_it_to_the_direction"
    ]
   },
   {
@@ -86,8 +86,8 @@
    "mutations": [
     {
      "file": "omni_prod/design_system.py",
-     "old": "else (base[axis], 'direction')",
-     "new": "else (base[axis], 'art_director')"
+     "old": "else (base[axis], filled)\n",
+     "new": "else (base[axis], 'art_director')\n"
     }
    ],
    "targets": [
@@ -97,7 +97,9 @@
     "test_a_correction_does_not_turn_a_filled_choice_into_the_directors",
     "test_a_correction_keeps_the_choices_the_first_answer_made",
     "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
-    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
+    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent",
+    "test_a_style_148ai_chose_for_them_leaves_it_to_the_direction",
+    "test_the_approved_style_sets_what_the_director_left_out"
    ]
   },
   {
@@ -185,6 +187,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_later_release_does_not_change_or_stop_a_build_that_started",
     "test_a_page_that_passes_today_passes_with_every_language",
     "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only"
    ]
@@ -195,7 +198,7 @@
    "mutations": [
     {
      "file": "omni_prod/g_apple/static.py",
-     "old": "5 + ((contract.get('language') or {}).get('surface') == 'raised')",
+     "old": "5 + ('box-shadow' in (contract.get('language_values') or {}).get('surface_css', ''))",
      "new": "5"
     }
    ],
@@ -273,6 +276,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_later_release_does_not_stop_a_resumed_build",
     "test_a_resumed_build_keeps_it_with_the_flag_off"
    ]
   },
@@ -291,8 +295,10 @@
    ],
    "expect_failed": [
     "test_a_brief_with_no_language_costs_no_correction",
+    "test_a_later_release_does_not_stop_a_resumed_build",
     "test_a_resumed_build_keeps_it_with_the_flag_off",
-    "test_the_code_builder_gets_the_language_in_its_contract"
+    "test_the_code_builder_gets_the_language_in_its_contract",
+    "test_the_customers_words_win_on_the_code_builder_too"
    ]
   },
   {
@@ -309,6 +315,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_later_release_does_not_change_or_stop_a_build_that_started",
     "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
     "test_the_art_director_is_asked_and_the_developer_is_told"
    ]
@@ -319,7 +326,7 @@
    "mutations": [
     {
      "file": "omni_prod/design_system.py",
-     "old": "'why': _reason(why.get(a))",
+     "old": "'why': _reason(stated[a]['words'] if source[a] == 'customer' else why.get(a))",
      "new": "'why': ''"
     }
    ],
@@ -329,7 +336,8 @@
    "expect_failed": [
     "test_a_correction_keeps_the_choices_the_first_answer_made",
     "test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses",
-    "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else"
+    "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else",
+    "test_their_words_win_over_the_default_and_over_the_art_director"
    ]
   },
   {
@@ -338,8 +346,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/art_director.py",
-     "old": "if k != 'language_why'}",
-     "new": "if True}"
+     "old": "if k not in ('language_why', 'language_values')}",
+     "new": "if k != 'language_values'}"
     }
    ],
    "targets": [
@@ -426,8 +434,8 @@
    "mutations": [
     {
      "file": "omni_prod/design_system.py",
-     "old": "language_lines(settle_language(brief)[0])} if 'language'",
-     "new": "language_lines(brief['language'])} if 'language'"
+     "old": "    picks = settle_language(brief)[0]\n",
+     "new": "    picks = brief['language']\n"
     }
    ],
    "targets": [
@@ -443,7 +451,7 @@
    "mutations": [
     {
      "file": "omni_prod/g_apple/contract.py",
-     "old": "if contract['language']['surface'] == 'raised':",
+     "old": "if 'box-shadow' in contract['language_values']['surface_css']:",
      "new": "if False:"
     }
    ],
@@ -451,7 +459,6 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
-    "test_the_code_builder_gets_the_language_in_its_contract",
     "test_only_a_raised_language_asks_for_the_shared_shadow_rule"
    ]
   },
@@ -538,6 +545,204 @@
    ],
    "expect_failed": [
     "test_a_change_to_how_a_language_draws_a_box_is_another_version"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the customer's own words do not win",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "if allowed and picks[axis] not in allowed:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_their_words_win_over_the_default_and_over_the_art_director",
+    "test_the_customers_words_win_on_the_code_builder_too"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the Hebrew for sharp corners is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "(?:חדות|ישרות|מרובעות)",
+     "new": "(?:מרובעות)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_win_on_the_code_builder_too",
+    "test_their_words_win_over_the_default_and_over_the_art_director",
+    "test_wording_is_read_with_its_negation_and_only_when_it_is_about_the_design"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a negation is not heard",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "allowed = None if negated is None else (no if negated else yes)",
+     "new": "allowed = yes"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_win_on_the_code_builder_too",
+    "test_their_words_win_over_the_default_and_over_the_art_director",
+    "test_wording_is_read_with_its_negation_and_only_when_it_is_about_the_design"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a sentence with two readings is decided for the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "return (None if _AND.search(",
+     "new": "return (True if _AND.search("
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_wording_is_read_with_its_negation_and_only_when_it_is_about_the_design"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the approved style changes nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "if style in LANGUAGE_BY_STYLE else (base, 'direction')",
+     "new": "if False else (base, 'direction')"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_turn_a_filled_choice_into_the_directors",
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
+    "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent",
+    "test_the_approved_style_sets_what_the_director_left_out"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "a style 148AI chose counts as the customer's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "if not m or (delegated and",
+     "new": "if not m or (False and"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_style_148ai_chose_for_them_leaves_it_to_the_direction"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a raised box glows on a dark page",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "    if raised_on_dark:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_raised_box_on_a_dark_page_gets_a_line_and_no_glow",
+    "test_the_code_builder_gets_the_language_in_its_contract"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a resumed build takes the values of the release that resumes it",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "isinstance(language, dict) and set(language) == set(LANGUAGE_AXES)",
+     "new": "False and set(language) == set(LANGUAGE_AXES)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_later_release_does_not_change_or_stop_a_build_that_started",
+    "test_a_later_release_does_not_stop_a_resumed_build"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the director can write the values of its language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_values')}\n        palette = brief.get('palette')\n        background = str(palette.get('background')) if isinstance(palette, dict) else ''\n        if not re.fullmatch(r'#[0-9a-fA-F]{6}', background):       # the check refuses this brief's palette, and says why\n            return {**kept, 'language': picks}\n        return {**kept, 'language': picks, 'language_values': language_values(picks, background)}",
+     "new": "kept = {k: v for k, v in brief.items() if k != 'language_why'}\n        return {'language_values': language_values(picks, brief['palette']['background']), **kept, 'language': picks}"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_director_cannot_write_the_values"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the surface of the language is written after the developer's stylesheet",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "{channel_css}{surface_css}{crew_css}'",
+     "new": "{channel_css}{crew_css}{surface_css}'"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_developers_stylesheet_comes_after_the_surface_of_the_language"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "every language gets an extra shadow",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/static.py",
+     "old": "5 + ('box-shadow' in (contract.get('language_values') or {}).get('surface_css', ''))",
+     "new": "5 + bool(contract.get('language_values'))"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_language_with_no_shadow_of_its_own_gets_no_extra_one"
    ]
   }
  ]
