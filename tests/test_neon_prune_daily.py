@@ -115,6 +115,23 @@ class Prune(unittest.TestCase):
         self.assertEqual((rc, asked), (1, []))
         self.assertIn('no preview branch is named after any open PR', out)
 
+    def test_a_dry_run_says_that_apply_would_refuse(self):
+        out = io.StringIO()
+
+        def call(base, method, path, token, accept='application/json'):
+            if '/pulls' in path:
+                return 200, [{'head': {'ref': 'some/other'}}]
+            return 200, {'branches': [branch(0)]}
+
+        with mock.patch.object(N, '_call', call), mock.patch.dict(os.environ, {'NEON_API_KEY': 'k', 'GH_TOKEN': 't'}), \
+                redirect_stdout(out):
+            N.main(['--project', 'p', '--repo', 'o/r'])
+        self.assertIn('prune would be refused::no preview branch is named after any open PR', out.getvalue())
+
+    def test_a_negative_cap_is_refused(self):
+        with mock.patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit):
+            prune([200], args=('--max-delete', '-1'))
+
     def test_a_closed_pr_whose_git_branch_has_another_open_pr_keeps_its_database(self):
         self.assertEqual(prune([200], args=('--only', 'gone/open'))[1], [])
         self.assertEqual(prune([200], args=('--only', 'gone/1'), open_refs=())[1], ['br-1'])

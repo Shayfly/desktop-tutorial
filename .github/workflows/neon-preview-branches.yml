@@ -3,7 +3,7 @@ name: neon preview branches
 # 148ai-db-v2 for every preview deployment and never removes it (166 found, none used).
 #   * PR closed            -> delete that PR's preview database (the deletion policy)
 #   * daily                -> LISTS every preview branch older than 24 hours without an open PR; DELETES them, at most 50 per
-#                            run, only when the repository variable NEON_PRUNE_APPLY is "true" (unset or "false" = list only,
+#                            step, only when the repository variable NEON_PRUNE_APPLY is "true" (unset or "false" = list only,
 #                            anything else fails the step); ALERT (red run) if more than 50 preview branches remain
 #   NOTE: since 2026-12-02 GitHub blocks pull_request_target on public repositories, so the two pull-request lines below end
 #   in startup_failure. The daily run needs neither.

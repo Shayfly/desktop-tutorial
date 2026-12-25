@@ -556,6 +556,8 @@ def main(argv=None) -> int:
     ap.add_argument('--create-schema-only', metavar='REF', help='create preview/REF as a schema-only branch (if missing)')
     ap.add_argument('--reset-only', action='store_true', help='apply the reset rule and stop (no pruning, no alert)')
     a = ap.parse_args(argv)
+    if a.max_delete < 0:                          # a negative slice would delete all but the last few
+        ap.error('--max-delete must be 0 or more')
     neon_key, gh_token = os.environ.get('NEON_API_KEY', ''), os.environ.get('GH_TOKEN', '')
     if not neon_key:
         print('::error title=neon::NEON_API_KEY is not set (repository secret)')
@@ -600,6 +602,8 @@ def main(argv=None) -> int:
     if a.apply and why_not:
         print(f'::error title=prune refused::{why_not}')
         return 1
+    if why_not:                                     # the list below must not promise what --apply would refuse
+        print(f'::warning title=prune would be refused::{why_not}')
     delete, keep = plan(branches, open_refs, only=a.only, min_age_hours=a.min_age_hours,
                         now=dt.datetime.now(dt.timezone.utc))
     for b, why in keep:
