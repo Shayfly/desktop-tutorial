@@ -109,8 +109,8 @@
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "\"SELECT role FROM kit_users WHERE id = ? AND org_id = ?\", (member_id, user[\"org_id\"])",
-     "new": "\"SELECT role FROM kit_users WHERE id = ? OR org_id = ?\", (member_id, \"none\")"
+     "old": "\"SELECT role, email FROM kit_users WHERE id = ? AND org_id = ?\", (member_id, user[\"org_id\"])",
+     "new": "\"SELECT role, email FROM kit_users WHERE id = ? OR org_id = ?\", (member_id, \"none\")"
     }
    ],
    "targets": [
@@ -373,6 +373,159 @@
    ],
    "expect_failed": [
     "test_the_business_kit_flag_is_read_too"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a deleted record leaves no line",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "            self._kit._log(db, self.user, \"deleted\", table, record_id)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheKit::test_every_change_is_in_the_activity_log_and_no_value_is"
+   ],
+   "expect_failed": [
+    "test_every_change_is_in_the_activity_log_and_no_value_is"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a removed member leaves no line",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                self._log(db, user, \"removed a member\", row[\"email\"], member_id)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheKit::test_every_change_is_in_the_activity_log_and_no_value_is"
+   ],
+   "expect_failed": [
+    "test_every_change_is_in_the_activity_log_and_no_value_is"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a failed sign-in leaves no line",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                    self._log(db, row, \"failed to sign in\")\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheKit::test_every_change_is_in_the_activity_log_and_no_value_is"
+   ],
+   "expect_failed": [
+    "test_every_change_is_in_the_activity_log_and_no_value_is"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the log holds the values",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "\"changed\", table, record_id, [k for k, v in values.items() if v != before[k]]",
+     "new": "\"changed\", table, record_id, [str(v) for k, v in values.items() if v != before[k]]"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheKit::test_every_change_is_in_the_activity_log_and_no_value_is"
+   ],
+   "expect_failed": [
+    "test_every_change_is_in_the_activity_log_and_no_value_is"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the log shows every organisation",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "FROM kit_log WHERE org_id = ? AND n < ?",
+     "new": "FROM kit_log WHERE org_id != ? AND n < ?"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheKit::test_every_change_is_in_the_activity_log_and_no_value_is"
+   ],
+   "expect_failed": [
+    "test_every_change_is_in_the_activity_log_and_no_value_is"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a line of the log can be deleted",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "for change in (\"UPDATE\", \"DELETE\"):",
+     "new": "for change in (\"UPDATE\",):"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheKit::test_a_line_of_the_log_is_never_changed_or_deleted"
+   ],
+   "expect_failed": [
+    "test_a_line_of_the_log_is_never_changed_or_deleted"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "an export runs as a formula in a spreadsheet",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "if c and c[0] in \"=+-@\\t\\r\" else c",
+     "new": "if False else c"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheKit::test_the_log_is_read_by_an_admin_in_parts_and_as_a_file"
+   ],
+   "expect_failed": [
+    "test_the_log_is_read_by_an_admin_in_parts_and_as_a_file"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "an export that was cut does not say so",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        if more:\n            table",
+     "new": "        if False:\n            table"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheKit::test_the_log_is_read_by_an_admin_in_parts_and_as_a_file"
+   ],
+   "expect_failed": [
+    "test_the_log_is_read_by_an_admin_in_parts_and_as_a_file"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a product with no activity screen passes",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if not screen:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheBuild::test_a_product_that_leaves_the_kit_aside_fails_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_a_product_that_leaves_the_kit_aside_fails_with_the_reason"
    ]
   }
  ]

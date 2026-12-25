@@ -23,11 +23,16 @@ What it guarantees: every record belongs to one organisation and every query nam
 organisation answers 404 even to someone who knows its id. What a role was not given is refused. A `ref` must point to a
 record of the same organisation. One user belongs to one organisation. Signing up opens a new organisation, whose first
 user is its admin; others join only with an invitation from an admin.
+The activity log: every record created, changed or deleted through the store, and every sign-in and change of members, is
+written with who, what, when and which record, together with the change itself. It holds the names of the changed fields,
+never their values. Nothing in the kit changes or deletes a line of it, and the database refuses to.
 """
 import collections
 import contextlib
+import csv
 import hashlib
 import hmac
+import io
 import ipaddress
 import json
 import os
@@ -36,6 +41,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import urllib.parse
 
 COOKIE = "__Host-sid"
 SESSION_SECONDS = 30 * 24 * 3600
@@ -44,6 +50,7 @@ ACTIONS = ("read", "create", "update", "delete")
 MAX_TEXT = 20000
 MAX_ROWS = 1000
 MAX_BODY = 100_000
+MAX_EXPORT = 50_000
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
 _EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s.]+")
 _TYPES = {"text": "TEXT", "integer": "INTEGER", "real": "REAL", "bool": "INTEGER", "ref": "TEXT"}
@@ -110,6 +117,12 @@ class Kit:
                        "REFERENCES kit_users(id) ON DELETE CASCADE, expires_at REAL NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS kit_invitations(code TEXT PRIMARY KEY, org_id TEXT NOT NULL "
                        "REFERENCES kit_orgs(id), role TEXT NOT NULL, expires_at REAL NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS kit_log(n INTEGER PRIMARY KEY AUTOINCREMENT, org_id TEXT NOT NULL, at REAL NOT NULL, "
+                       "user_id TEXT NOT NULL, email TEXT NOT NULL, action TEXT NOT NULL, what TEXT, record_id TEXT, fields TEXT)")
+            db.execute("CREATE INDEX IF NOT EXISTS kit_log_org ON kit_log(org_id, n)")
+            for change in ("UPDATE", "DELETE"):
+                db.execute(f"CREATE TRIGGER IF NOT EXISTS kit_log_no_{change.lower()} BEFORE {change} ON kit_log "
+                           "BEGIN SELECT RAISE(ABORT, 'the activity log is not changed'); END")
             for table, columns in self.tables.items():
                 parts = [f'"{c.name}" {_TYPES[c.kind]}' + (" NOT NULL" if c.required else "") for c in columns.values()]
                 db.execute(f'CREATE TABLE IF NOT EXISTS "{table}"(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES '
@@ -221,6 +234,42 @@ class Kit:
             raise Refused(401, "sign in first")
         return Store(self, user)
 
+    # ---- the activity log
+    @staticmethod
+    def _log(db, user, action, what=None, record_id=None, fields=()):
+        """One line, in the transaction of the change it tells about: both are kept, or neither."""
+        db.execute("INSERT INTO kit_log(org_id, at, user_id, email, action, what, record_id, fields) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                   (user["org_id"], time.time(), user["id"], user["email"], action, what, record_id, ", ".join(fields)))
+
+    def _activity(self, user, query, most):
+        """(newest first, at most `most` lines of the user's organisation; the number to ask `before` for more, or None)."""
+        given = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
+        try:
+            before, limit = int(given.get("before", 2 ** 62)), max(1, min(int(given.get("limit", most)), most))
+            if not 0 <= before < 2 ** 63:
+                raise ValueError
+        except ValueError:
+            raise Refused(400, "before and limit must be whole numbers") from None
+        with self._read() as db:
+            rows = [dict(r) for r in db.execute(
+                "SELECT n, at, email, action, what, record_id, fields FROM kit_log WHERE org_id = ? AND n < ? ORDER BY n DESC LIMIT ?",
+                (user["org_id"], before, limit + 1))]
+        return rows[:limit], rows[limit - 1]["n"] if len(rows) > limit else None
+
+    def _export(self, user, query):
+        rows, more = self._activity(user, query, MAX_EXPORT)
+        out = io.StringIO()
+        table = csv.writer(out)
+        table.writerow(["time (UTC)", "who", "action", "what", "record", "fields"])
+        for r in rows:
+            cells = [time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(r["at"])), r["email"], r["action"], r["what"], r["record_id"], r["fields"]]
+            # A spreadsheet runs a cell that begins with one of these as a formula.
+            table.writerow(["'" + c if c and c[0] in "=+-@\t\r" else c for c in cells])
+        if more:
+            table.writerow([f"there are older lines: ask for them with ?before={more}"])
+        return 200, "\ufeff" + out.getvalue(), [("Content-Type", "text/csv; charset=utf-8"),
+                                               ("Content-Disposition", 'attachment; filename="activity.csv"')]
+
     # ---- the /auth/ addresses
     def handle(self, request):
         """Answers an /auth/ request of an http.server handler. False: the address is not the kit's, nothing was read."""
@@ -237,10 +286,10 @@ class Kit:
             status, data = 400, {"error": "the request must be a short JSON object"}
         else:
             status, data, extra = self.auth(request.command, request.path, body, request.headers, request.client_address[0])
-        content = b"" if data is None else json.dumps(data, ensure_ascii=False).encode()
+        content = b"" if data is None else (data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)).encode()
         request.send_response(status)
-        for name, value in [("Content-Type", "application/json; charset=utf-8"), ("Cache-Control", "no-store"),
-                            ("Content-Length", str(len(content))), *extra]:
+        kind = [] if isinstance(data, str) else [("Content-Type", "application/json; charset=utf-8")]
+        for name, value in [*kind, ("Cache-Control", "no-store"), ("Content-Length", str(len(content))), *extra]:
             request.send_header(name, value)
         request.end_headers()
         if request.command != "HEAD":
@@ -248,10 +297,12 @@ class Kit:
         return True
 
     def auth(self, method, path, body, headers, peer):
-        """(status, data or None, extra response headers) for an /auth/ address, or None for any other path."""
+        """(status, data, extra response headers) for an /auth/ address, or None for any other path. The data is sent as JSON;
+        None is an empty answer, and a text is sent as it is (its Content-Type is in the headers)."""
         if not path.startswith("/auth/"):
             return None
-        path = path.split("?")[0].rstrip("/")
+        path, _, query = path.partition("?")
+        path = path.rstrip("/")
         body = body if isinstance(body, dict) else {}
         member = re.fullmatch(r"/auth/members/([0-9a-f]{32})", path)
         try:
@@ -274,6 +325,11 @@ class Kit:
                 with self._read() as db:
                     return 200, [dict(r) for r in db.execute(
                         "SELECT id, email, role FROM kit_users WHERE org_id = ? ORDER BY created_at", (user["org_id"],))], []
+            if (method, path) == ("GET", "/auth/activity"):
+                rows, more = self._activity(user, query, 200)
+                return 200, {"rows": rows, "before": more}, []
+            if (method, path) == ("GET", "/auth/activity.csv"):
+                return self._export(user, query)
             if (method, path) == ("POST", "/auth/invitations"):
                 return self._invite(user, body)
             if member and method in ("PATCH", "DELETE"):
@@ -316,8 +372,10 @@ class Kit:
                 org_id, role = secrets.token_hex(16), "admin"
                 db.execute("INSERT INTO kit_orgs VALUES(?, ?, ?)", (org_id, name, now))
             db.execute("INSERT INTO kit_users VALUES(?, ?, ?, ?, ?, ?)", (user_id, org_id, email, stored, role, now))
+            user = {"id": user_id, "email": email, "role": role, "org_id": org_id}
+            self._log(db, user, "joined" if code else "opened the organisation")
             token = self._start_session(db, user_id)
-        return 201, {"id": user_id, "email": email, "role": role, "org_id": org_id}, [("Set-Cookie", _cookie(token))]
+        return 201, user, [("Set-Cookie", _cookie(token))]
 
     def _login(self, body, headers):
         email, password = str(body.get("email") or "").strip().lower(), body.get("password")
@@ -327,9 +385,13 @@ class Kit:
         good = isinstance(password, str) and len(password) <= 200 and \
             self._matches(password, row["password"] if row else self._nobody)
         if not (row and good):
+            if row:
+                with self._write() as db:
+                    self._log(db, row, "failed to sign in")
             raise Refused(401, "wrong email or password")
         self._end_session(headers)
         with self._write() as db:
+            self._log(db, row, "signed in")
             token = self._start_session(db, row["id"])
         return 200, {k: row[k] for k in ("id", "email", "role", "org_id")}, [("Set-Cookie", _cookie(token))]
 
@@ -357,6 +419,7 @@ class Kit:
         with self._write() as db:
             db.execute("UPDATE kit_users SET password = ? WHERE id = ?", (new, user["id"]))
             db.execute("DELETE FROM kit_sessions WHERE user_id = ?", (user["id"],))
+            self._log(db, user, "changed their password")
             token = self._start_session(db, user["id"])
         return 200, {"ok": True}, [("Set-Cookie", _cookie(token))]
 
@@ -366,11 +429,12 @@ class Kit:
             db.execute("DELETE FROM kit_invitations WHERE expires_at <= ?", (time.time(),))
             db.execute("INSERT INTO kit_invitations VALUES(?, ?, ?, ?)",
                        (self._digest(code), user["org_id"], role, time.time() + INVITATION_SECONDS))
+            self._log(db, user, "invited", role)
         return 201, {"invitation": code, "role": role}, []
 
     def _change_member(self, user, member_id, role):
         with self._write() as db:
-            row = db.execute("SELECT role FROM kit_users WHERE id = ? AND org_id = ?", (member_id, user["org_id"])).fetchone()
+            row = db.execute("SELECT role, email FROM kit_users WHERE id = ? AND org_id = ?", (member_id, user["org_id"])).fetchone()
             if row is None:
                 raise Refused(404, "no such member")
             admins = db.execute("SELECT count(*) FROM kit_users WHERE org_id = ? AND role = 'admin'", (user["org_id"],)).fetchone()[0]
@@ -378,8 +442,10 @@ class Kit:
                 raise Refused(409, "an organisation keeps at least one admin")
             if role is None:
                 db.execute("DELETE FROM kit_users WHERE id = ? AND org_id = ?", (member_id, user["org_id"]))
+                self._log(db, user, "removed a member", row["email"], member_id)
             else:
                 db.execute("UPDATE kit_users SET role = ? WHERE id = ? AND org_id = ?", (role, member_id, user["org_id"]))
+                self._log(db, user, "gave the role " + role, row["email"], member_id)
         return 200, {"ok": True}, []
 
 
@@ -432,6 +498,7 @@ class Store:
             names = ["id", "org_id", "created_at", "updated_at", *values]
             db.execute(f'INSERT INTO "{table}"({", ".join(chr(34) + n + chr(34) for n in names)}) '
                        f'VALUES({", ".join("?" * len(names))})', (record_id, self.user["org_id"], now, now, *values.values()))
+            self._kit._log(db, self.user, "created", table, record_id, [k for k, v in values.items() if v is not None])
             return self._found(db, table, record_id)
 
     def get(self, table, record_id):
@@ -455,11 +522,12 @@ class Store:
     def update(self, table, record_id, data):
         columns = self._may("update", table)
         with self._kit._write() as db:
-            self._found(db, table, record_id)
+            before = self._found(db, table, record_id)
             values = self._values(db, columns, data, False)
             sets = "".join(f'"{k}" = ?, ' for k in values)
             db.execute(f'UPDATE "{table}" SET {sets}updated_at = ? WHERE id = ? AND org_id = ?',
                        (*values.values(), time.time(), str(record_id), self.user["org_id"]))
+            self._kit._log(db, self.user, "changed", table, record_id, [k for k, v in values.items() if v != before[k]])
             return self._found(db, table, record_id)
 
     def delete(self, table, record_id):
@@ -473,6 +541,7 @@ class Store:
                             (self.user["org_id"], str(record_id))).fetchone():
                         raise Refused(409, f"records in {other} still point to it")
             db.execute(f'DELETE FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"]))
+            self._kit._log(db, self.user, "deleted", table, record_id)
             return gone
 
 

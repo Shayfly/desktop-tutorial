@@ -36,7 +36,9 @@ RULE = (
     'Addresses it answers under /auth/ (JSON): POST signup {email, password, organization} -> 201 and a session, or '
     '{email, password, invitation} to join; POST login {email, password}; POST logout -> 204; GET me; POST password '
     '{password, new_password}; for an admin GET members, POST invitations {role} -> {invitation}, PATCH members/<id> {role}, '
-    'DELETE members/<id>. A password has 8 characters or more. At most 5 sign-ups and 5 logins a minute from one address. '
+    'DELETE members/<id>, GET activity?before=<n> -> {rows: [{n, at, email, action, what, record_id, fields}], before: <n or null>}, '
+    'and GET activity.csv, the same as a file. Give the admin a screen of the activity log that reads /auth/activity, with a '
+    'link to the file and a button for older lines. A password has 8 characters or more. At most 5 sign-ups and 5 logins a minute from one address. '
     'Record ids are strings; times are seconds since 1970. In web_saas_acceptance each persona signs up first, then logs in.')
 
 
@@ -103,11 +105,14 @@ def check(repository: dict, source: str = SOURCE) -> list[dict]:
     """What keeps the kit from protecting this product: [{'code', 'why'}], empty when nothing does. `source`: the kit file
     the product must hold (a later change of a product keeps the version it was built with)."""
     from ..repair_contracts import _TEST_FILE
-    found, used = [], False
+    found, used, screen = [], False, False
     if repository.get(FILE) != source:
         found.append({'code': 'KIT_CHANGED', 'why': f'{FILE} is missing or was changed; it must stay as the platform wrote it'})
     for path, text in sorted(repository.items()):
-        if path == FILE or not path.endswith('.py') or not isinstance(text, str) or _TEST_FILE.search(path):
+        if path == FILE or not isinstance(text, str) or _TEST_FILE.search(path):
+            continue
+        screen = screen or (path.endswith(('.py', '.html', '.js')) and '/auth/activity' in text)
+        if not path.endswith('.py'):
             continue
         try:
             names = _imports(text)
@@ -121,6 +126,9 @@ def check(repository: dict, source: str = SOURCE) -> list[dict]:
     if not used:
         found.append({'code': 'KIT_NOT_USED', 'why': f'no server file imports business_kit: sign-in, permissions and records '
                       'come from it'})
+    if not screen:
+        found.append({'code': 'KIT_NO_ACTIVITY_SCREEN', 'why': 'no page asks for /auth/activity: an admin needs a screen that '
+                      'shows who did what and when, with a link to /auth/activity.csv'})
     return found
 
 

@@ -5,14 +5,18 @@ checks of site_auth_v2 (switched on as that flag does it), the two-organisation 
 tests/negative_controls/business_kit.json.
 """
 from concurrent.futures import ThreadPoolExecutor
+import csv
 import http.client
 import http.server
+import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -44,6 +48,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if kit.handle(self): return
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         if self.path == "/health": return self.out(200, {"ok": True})
+        if self.path == "/activity": return self.out(200, {"reads": "/auth/activity", "file": "/auth/activity.csv"})
         try:
             store, one = kit.store(self.headers), re.fullmatch("/api/tasks/([0-9a-f]+)", self.path)
             if one and self.command == "GET": return self.out(200, store.get("tasks", one.group(1)))
@@ -127,7 +132,8 @@ class TheBuild(unittest.TestCase):
 
     def test_a_product_that_leaves_the_kit_aside_fails_with_the_reason(self):
         around = APP.replace('import http.server', 'import sqlite3, http.server')
-        for app, code in ((around, 'KIT_BYPASSED'), ('import http.server\n', 'KIT_NOT_USED')):
+        for app, code in ((around, 'KIT_BYPASSED'), ('ACTIVITY = "/auth/activity"\n', 'KIT_NOT_USED'),
+                          (APP.replace('/auth/activity', '/none'), 'KIT_NO_ACTIVITY_SCREEN')):
             self.assertEqual([f['code'] for f in B.check({**product(app), B.FILE: B.SOURCE})], [code])
         self.assertEqual([f['code'] for f in B.check({**product(), B.FILE: B.SOURCE + '\n'})], ['KIT_CHANGED'])
         self.assertEqual(B.check({**product(), B.FILE: B.SOURCE, 'tests/test_app.py': 'import sqlite3\n'}), [])
@@ -272,6 +278,61 @@ class TheKit(unittest.TestCase):
             self.assertNotIn(secret.encode(), stored)
         self.assertIn(b'scrypt$65536$8$1$', stored)
 
+    def test_every_change_is_in_the_activity_log_and_no_value_is(self):
+        _, cookie, a = self.join('a@x.example', organization='A')
+        code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
+        member, member_cookie, m = self.join('m@x.example', invitation=code)
+        dana = m.create('customers', {'name': 'Dana Private', 'phone': '050-1234567'})
+        a.update('customers', dana['id'], {'name': 'Dana Private', 'phone': '052-7654321'})
+        a.delete('customers', dana['id'])
+        self.ask('POST', '/auth/login', {'email': 'm@x.example', 'password': 'not-this-one'})
+        self.ask('POST', '/auth/login', {'email': 'm@x.example', 'password': 'long-enough'})
+        self.ask('POST', '/auth/password', {'password': 'long-enough', 'new_password': 'another-one'}, member_cookie)
+        self.ask('PATCH', '/auth/members/' + member['id'], {'role': 'admin'}, cookie)
+        self.ask('DELETE', '/auth/members/' + member['id'], None, cookie)
+        self.join('b@x.example', organization='B')
+        rows = self.ask('GET', '/auth/activity', None, cookie)[1]['rows']
+        self.assertEqual([(r['email'][0], r['action'], r['what'], r['fields']) for r in reversed(rows)], [
+            ('a', 'opened the organisation', None, ''), ('a', 'invited', 'member', ''), ('m', 'joined', None, ''),
+            ('m', 'created', 'customers', 'name, phone'), ('a', 'changed', 'customers', 'phone'), ('a', 'deleted', 'customers', ''),
+            ('m', 'failed to sign in', None, ''), ('m', 'signed in', None, ''), ('m', 'changed their password', None, ''),
+            ('a', 'gave the role admin', 'm@x.example', ''), ('a', 'removed a member', 'm@x.example', '')])
+        self.assertEqual({r['record_id'] for r in rows if r['what'] == 'customers'}, {dana['id']})
+        for secret in ('Private', '050', '052', 'long-enough', 'another-one', 'not-this-one', code, cookie.split('=')[1]):
+            self.assertNotIn(secret, json.dumps(rows))
+
+    def test_a_change_that_failed_leaves_no_line_and_a_line_that_failed_leaves_no_change(self):
+        _, cookie, a = self.join('a@x.example', organization='A')
+        self.refused(400, a.create, 'customers', {})
+        self.assertEqual(len(self.ask('GET', '/auth/activity', None, cookie)[1]['rows']), 1)
+        with mock.patch.object(Kit, '_log', side_effect=RuntimeError('disk')), self.assertRaises(RuntimeError):
+            a.create('customers', {'name': 'Dana'})
+        self.assertEqual(a.list('customers'), [])
+
+    def test_a_line_of_the_log_is_never_changed_or_deleted(self):
+        self.join('a@x.example', organization='A')
+        for change in ("UPDATE kit_log SET email = 'x'", 'DELETE FROM kit_log'):
+            with self.assertRaises(sqlite3.IntegrityError), self.kit._write() as db:
+                db.execute(change)
+
+    def test_the_log_is_read_by_an_admin_in_parts_and_as_a_file(self):
+        _, cookie, a = self.join('=cmd@x.example', organization='A')
+        code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
+        _, member_cookie, _ = self.join('m@x.example', invitation=code)
+        self.assertEqual([self.ask('GET', p, None, member_cookie)[0] for p in ('/auth/activity', '/auth/activity.csv')], [403, 403])
+        seen, before = [], ''
+        for _ in range(3):
+            page = self.ask('GET', f'/auth/activity?limit=1{before}', None, cookie)[1]
+            seen += [r['action'] for r in page['rows']]
+            before = f'&before={page["before"]}'
+        self.assertEqual((seen, page['before']), (['joined', 'invited', 'opened the organisation'], None))
+        self.assertEqual(self.ask('GET', '/auth/activity?before=x', None, cookie)[0], 400)
+        status, text, _ = self.ask('GET', '/auth/activity.csv', None, cookie)
+        lines = list(csv.reader(io.StringIO(text.lstrip('\ufeff'))))
+        self.assertEqual((status, len(lines), lines[-1][1:3]), (200, 4, ["'=cmd@x.example", 'opened the organisation']))
+        with mock.patch.object(kit_module, 'MAX_EXPORT', 2):
+            self.assertIn('there are older lines', self.ask('GET', '/auth/activity.csv', None, cookie)[1])
+
     def test_bad_data_is_refused_before_it_is_stored(self):
         _, _, a = self.join('a@x.example', organization='A')
         dana = a.create('customers', {'name': 'Dana'})
@@ -311,6 +372,9 @@ class TheKit(unittest.TestCase):
         kit = self.kit
 
         class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                kit.handle(self)
+
             def do_POST(self):
                 if not kit.handle(self):
                     self.send_response(204)
@@ -334,6 +398,11 @@ class TheKit(unittest.TestCase):
             self.assertEqual(post('/auth/login' if body[:1] != b'[' else '/auth/signup', body, **headers),
                              401 if b'email' in body else 400, (body, headers))
         self.assertEqual(post('/other', b'{'), 204)
+        _, cookie, _ = self.join('a@x.example', organization='א')
+        with urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{server.server_port}/auth/activity.csv',
+                                                           headers={'Cookie': cookie}), timeout=10) as answer:
+            self.assertEqual(answer.headers.get_all('Content-Type'), ['text/csv; charset=utf-8'])
+            self.assertTrue(answer.read().decode().startswith('\ufefftime (UTC),who,'))
 
     def test_it_needs_nothing_but_the_standard_library(self):
         self.assertLessEqual(B._imports(B.SOURCE), sys.stdlib_module_names)

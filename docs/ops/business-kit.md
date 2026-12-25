@@ -1,6 +1,6 @@
-# Business kit: users, organisations and permissions in built products
+# Business kit: users, organisations, permissions and activity log in built products
 
-E07 stage 3. Flag `OMNI_BUSINESS_KIT=off|on`, default off; any other value stops the build, and stops a deploy before
+E07 stages 3 and 4. Flag `OMNI_BUSINESS_KIT=off|on`, default off; any other value stops the build, and stops a deploy before
 the workers are drained. With the flag off a build is byte for byte what it was.
 
 ## What it does when on
@@ -12,6 +12,14 @@ game and a product approved with no sign-in do not get it. The decision and its 
 customer like the rest of the product. It holds sign-up, sign-in, sessions, invitations, members, a table of role and
 action, and a record store in which every query names the organisation. The generator is given its manual. A product that
 does not use it, changes it, or opens the database in another file fails its round with the reason.
+
+## Activity log
+Each record created, changed or deleted, each sign-in (a failed one too), and each change of members is one line: who,
+what, when, which record, and the names of the changed fields. Values are never written, so a password, a token or a
+customer's phone number cannot reach the log. The line and the change are one transaction: both are kept or neither. The
+database refuses to change or delete a line. An admin reads it at `/auth/activity` and takes it as a file from
+`/auth/activity.csv` (at most 50,000 lines a file; the file says when there are older ones). A product with no screen for
+it fails its round. The check looks for the address in the product's pages; it does not judge the screen.
 
 A later change to a product that holds the kit is checked the same way, whatever the flag says at that time.
 
@@ -28,6 +36,7 @@ two-organisation check (`docs/ops/tenant-isolation-check.md`). Mutations: `tests
 - **Preview inside a frame.** The cookie is `SameSite=Lax`, as in `site_auth_v2`. A browser does not send it to a page
   framed by another site, so sign-in is tried in a tab of its own.
 - **Anyone can sign up and open an organisation of their own.** It is empty and sees nothing of the others.
+- **The activity log is never shortened.** It grows with the product's data, and it keeps the e-mail of a removed member.
 - **Limits on sign-in are in memory.** A restart clears them, and 20 attempts an hour on one e-mail lock that e-mail for
   the rest of the hour, whoever made them.
 - **Changing the tables of a product that already has data** is not handled: an existing table stays as it is (stage 6).
