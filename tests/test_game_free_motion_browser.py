@@ -179,6 +179,14 @@ class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.Tes
         self.assertEqual(errors, [])
         self.assertGreater(seen.get(0, 0), 10, seen)
 
+    def test_a_hit_named_once_gives_way_to_the_walk(self):
+        """A hit named once while the character keeps walking shows briefly and the walk takes over: it does not slide in the hit pose."""
+        art = {**ART, 'video_on': True, 'motions': {'hero': {'walk': entry('walk', 4, True), 'hit': {**entry('hit', 2, False), 'fps': 1}}}}
+        moving = pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'hit')").replace('g.W * 0.5, g.H * 0.8', 'g.W * 0.2 + (g.state.n || 0), g.H * 0.8')
+        seen, _, errors = run(page(moving, art=art), FILES, HIT, seconds_before=0.6)
+        self.assertEqual(errors, [])
+        self.assertLess(sum(seen.values()), 5, seen)
+
     def test_without_video_a_state_that_is_not_a_pose_is_still_an_error(self):
         _, _, errors = run(page(game('strike-a'), art=NO_MOTION), FILES, [IDLE])
         self.assertTrue(any('state must be idle, walk, jump or action' in e for e in errors), errors)
@@ -324,15 +332,3 @@ def pressed(state_of_step):
     return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
             "controls: { pointer: 'drag' }, init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
             f"g.drawSprite(c, g.poseRole('hero', {state_of_step}, g.time), g.W * 0.5, g.H * 0.8, g.H * 0.3, {{ shadow: false, id: 7 }}, null); }} }});")
-
-
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class ABlowTakenIsNotCarriedAcrossTheGround(unittest.TestCase):
-    """A hit named once while the character keeps walking: it shows briefly and the walk takes over, the character does not slide in the hit pose."""
-
-    def test_a_hit_named_once_gives_way_to_the_walk(self):
-        art = {**ART, 'video_on': True, 'motions': {'hero': {'walk': entry('walk', 4, True), 'hit': {**entry('hit', 2, False), 'fps': 1}}}}
-        moving = pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'hit')").replace('g.W * 0.5, g.H * 0.8', 'g.W * 0.2 + (g.state.n || 0), g.H * 0.8')
-        seen, _, errors = run(page(moving, art=art), FILES, HIT, seconds_before=0.6)
-        self.assertEqual(errors, [])
-        self.assertLess(sum(seen.values()), 5, seen)
