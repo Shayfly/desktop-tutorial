@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/edit.py",
+ "deleted_sha256": "c1083e7db3c06c771ecc9295436ed69282d9fe575c6038392608a3f57d6d34da",
+ "reason": "Lines of the change of a game written again so that what its code already draws is kept.",
+ "pr": "claude/e09-prompt-art-on",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
