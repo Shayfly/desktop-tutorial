@@ -1,7 +1,9 @@
 """The game runtime gate's rules, bounds and wiring, without a browser (the real-browser cases are in
 tests/test_game_runtime.py). Every rule of `judge` is exercised on its own here, so each negative control is quick."""
+import importlib.util
 import os
 import json
+import socket
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -9,7 +11,20 @@ from unittest import mock
 from omni_prod import game_runtime as GR
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.skill_units import gate as G
+from tests import test_game_runtime
 from tests.test_game_runtime import GOOD, LocalBrowserSandbox
+
+
+class ThePort(unittest.TestCase):
+    def test_two_processes_at_once_do_not_share_a_port(self):
+        """#929: the first process's port is held while the module is loaded again, as a second one does (no timing)."""
+        spec = importlib.util.spec_from_file_location('_second_process', test_game_runtime.__file__)
+        second = importlib.util.module_from_spec(spec)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as held:
+            held.bind(('127.0.0.1', test_game_runtime.PORT))
+            spec.loader.exec_module(second)
+        self.assertNotEqual(second.PORT, test_game_runtime.PORT)
+        self.assertIn(f'"port": {second.PORT}', second.MANIFEST)
 
 
 class TheRules(unittest.TestCase):
