@@ -70,6 +70,7 @@ class AutonomousResult:
 # and continues from a ResumePoint the worker loaded and verified. The stages, in build order:
 #   spec      after the architect: the spec exists; code generation and everything after it still run
 #   code      only when a plan drives the build: the generated repository, before its first verification
+#             (and always for a game, which no plan drives; the same for every 'only when a plan drives the build' below)
 #   round     after round 0 and after every repair round: the verified repository and the repair loop's whole state
 #   finished  after the loop: its result, returned as it was
 RESUME_STAGES = ('spec', 'code', 'round', 'finished')     # 'code': written only when a plan drives the build
