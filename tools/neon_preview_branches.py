@@ -161,11 +161,11 @@ def open_pr_refs(repo: str, token: str) -> set[str]:
 NEVER_DELETE_NAMES = ('main', 'master', 'production')
 
 
-def never_delete(branch: dict) -> bool:
-    """Protected, default or primary; or main or a backup, also under the preview/ prefix. Whatever the PR list says."""
+def never_delete_name(branch: dict) -> bool:
+    """main or a backup, also under the preview/ prefix. Whatever the PR list says (protected, default and primary
+    branches are kept by plan() itself)."""
     name = branch.get('name', '').removeprefix(PREFIX)
-    return bool(branch.get('protected') or branch.get('default') or branch.get('primary')
-                or name in NEVER_DELETE_NAMES or name.startswith('backup-'))
+    return name in NEVER_DELETE_NAMES or name.startswith('backup-')
 
 
 def plan(branches: list[dict], open_refs: set[str], *, only: str | None, min_age_hours: float,
@@ -178,7 +178,9 @@ def plan(branches: list[dict], open_refs: set[str], *, only: str | None, min_age
             continue                                   # main, backups: never ours
         ref = name[len(PREFIX):]
         created = dt.datetime.fromisoformat(b['created_at'].replace('Z', '+00:00'))
-        if never_delete(b):
+        if b.get('protected') or b.get('default') or b.get('primary'):
+            keep.append((b, 'protected'))
+        elif never_delete_name(b):
             keep.append((b, 'protected'))
         elif only is not None and ref != only:
             continue
@@ -433,11 +435,10 @@ def check_schema_only(a, branches: list[dict], neon_key: str, gh_token: str) -> 
     """warehouse 110, acceptance 2: no preview branch keeps customer rows. Dry run: red for each, saying what --apply would
     do. --apply: delete the old ones, REPLACE (delete, wait, create schema-only) the old ones whose PR is open, keep the
     young ones with a warning, fail on an unknown age. The first failed replace stops the run: the rest is untouched."""
-    open_refs = open_pr_refs(a.repo, gh_token)
-    delete, replace, keep = schema_only_plan(branches, open_refs, min_age_hours=a.min_age_hours,
+    delete, replace, keep = schema_only_plan(branches, open_pr_refs(a.repo, gh_token), min_age_hours=a.min_age_hours,
                                              now=dt.datetime.now(dt.timezone.utc))
     holding = delete + replace + [b for b, why in keep if why != 'protected']
-    if a.apply and delete and not open_refs:           # it would delete the branches it should replace
+    if a.apply and delete and not open_pr_refs(a.repo, gh_token):  # it would delete the branches it should replace
         print(f'::error title=prune refused::{NO_OPEN_PRS}')
         return 1
     failed, still = 0, 0
