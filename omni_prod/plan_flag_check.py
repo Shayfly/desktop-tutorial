@@ -6,7 +6,7 @@ which nobody can read, so this runs in the new image with the new environment BE
 feature_flags.plan_driven. The value itself is never printed.
 
 OMNI_CODEGEN_TOOLS (pricing.codegen_tools) is read here too, for the same reason: every build reads it before it knows the account.
-OMNI_TENANT_ISOLATION_CHECK (web_saas_tenant_isolation) likewise: off or on.
+OMNI_TENANT_ISOLATION_CHECK (web_saas_tenant_isolation) and OMNI_BUSINESS_KIT (business_kit) likewise: off or on.
 """
 from __future__ import annotations
 
@@ -30,6 +30,12 @@ def main() -> int:
     except ValueError:
         refused.append(f"::error title=organisations flag::{TENANT_FLAG} is neither 'off' nor 'on': no build could pass its "
                        'acceptance. Correct or remove it in WORKER_ENV or WORKER_ENV_OVERRIDES and deploy again')
+    from .business_kit import FLAG as KIT_FLAG, enabled as kit_enabled
+    try:
+        said.append(f'::notice title=business kit flag::PASS {KIT_FLAG} is ' + ('on' if kit_enabled() else 'off'))
+    except ValueError:
+        refused.append(f"::error title=business kit flag::{KIT_FLAG} is neither 'off' nor 'on': every build would fail. "
+                       'Correct or remove it in WORKER_ENV or WORKER_ENV_OVERRIDES and deploy again')
     print('\n'.join(refused or said))
     return 1 if refused else 0
 

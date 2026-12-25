@@ -1,0 +1,216 @@
+"""A tested kit of users, organisations and permissions, placed in the business systems 148AI builds (E07 stage 3).
+
+OMNI_BUSINESS_KIT = off | on, default off; any other value raises. Off, a build is byte for byte what it was. On, in a
+build whose approved text asks for separate organisations or for staff permissions:
+  * the generator is told how to use the kit (one requirement in the spec), instead of writing sign-in again each time;
+  * `business_kit.py` is put in the product after generation and after every repair, always these exact bytes;
+  * a product that does not use it, or opens the database around it, fails its round with the reason;
+  * the behavioural acceptance signs in as a browser does. The kit's cookie is `Secure`, and the standard library's
+    client does not send such a cookie to http://127.0.0.1, so a correct product would fail.
+
+The kit extends the sign-in rules of flag site_auth_v2 (same cookie, hashing, limits and addresses), and passes its
+checks. It has no password reset: products cannot send e-mail.
+"""
+from __future__ import annotations
+
+import ast
+from dataclasses import replace
+import logging
+import os
+from pathlib import Path
+
+FLAG = 'OMNI_BUSINESS_KIT'
+FILE = 'business_kit.py'
+SOURCE = Path(__file__).with_name(FILE).read_text(encoding='utf-8')
+REQUIREMENT = 'BUSINESS-KIT'
+ACCEPTANCE_PREFIX = 'business-kit:'
+PERMISSION_WORDS = ('permissions', 'user roles', 'role-based', 'access control', 'הרשאות', 'הרשאה', 'ניהול משתמשים',
+                    'תפקידי משתמשים')
+_DATABASES = frozenset({'sqlite3', 'dbm', 'shelve'})
+_LOG = logging.getLogger(__name__)
+
+RULE = (
+    f'Users, organisations and permissions come from {FILE}. The platform puts this file beside the server code: import it, '
+    'never write, change or copy it, and never open the database in another file. Its manual:\n'
+    + ast.get_docstring(ast.parse(SOURCE)) + '\n'
+    'Addresses it answers under /auth/ (JSON): POST signup {email, password, organization} -> 201 and a session, or '
+    '{email, password, invitation} to join; POST login {email, password}; POST logout -> 204; GET me; POST password '
+    '{password, new_password}; for an admin GET members, POST invitations {role} -> {invitation}, PATCH members/<id> {role}, '
+    'DELETE members/<id>. A password has 8 characters or more. At most 5 sign-ups and 5 logins a minute from one address. '
+    'Record ids are strings; times are seconds since 1970. In web_saas_acceptance each persona signs up first, then logs in.')
+
+
+def enabled() -> bool:
+    value = (os.getenv(FLAG) or 'off').strip().lower()
+    if value not in ('off', 'on'):
+        raise ValueError(f"{FLAG} must be 'off' or 'on', not {value!r}")
+    return value == 'on'
+
+
+# Appended to the acceptance runner, inside the sandbox. A browser sends a `Secure` cookie to http://127.0.0.1; the standard
+# library's client does not. The runner of flag site_auth_v2 has this too, but that file belongs to its flag alone.
+_BROWSER_SESSION = '''
+
+class _BrowserCookies(http.cookiejar.DefaultCookiePolicy):
+    def return_ok_secure(self, cookie, request):
+        return urlparse(request.full_url).hostname in ("127.0.0.1", "localhost") or super().return_ok_secure(cookie, request)
+
+
+class BrowserSession(UrllibSessionTransport):
+    def __init__(self):
+        self._opener = same_origin_opener(urlrequest.HTTPCookieProcessor(http.cookiejar.CookieJar(policy=_BrowserCookies())))
+'''
+
+
+def browser_sign_in(runner_source: str, script: str) -> tuple[str, str]:
+    """The acceptance runner and script with a client that keeps the kit's cookie (flag site_auth_v2 brings its own)."""
+    if 'mod.HardenedAcceptanceRunner(' in script:
+        return runner_source, script
+    start = 'mod.WebSaaSAcceptanceRunner('
+    if script.count(start) != 1:
+        raise RuntimeError('the acceptance script changed: the kit\'s sign-in has no place to run')
+    return runner_source + _BROWSER_SESSION, script.replace(start, start + 'transport=mod.BrowserSession(), ')
+
+
+def applies(contract) -> tuple[bool, str]:
+    """(does this build get the kit, the reason), from the approved contract only."""
+    from ..product_architect import content_only_approved
+    from ..web_saas_acceptance import _has_any, _no_login
+    from ..web_saas_tenant_isolation import organisations_required
+    prompt = str((contract or {}).get('prompt') or '')
+    if not prompt:
+        return False, 'no approved text'
+    if content_only_approved(prompt):
+        return False, 'content_only_site'
+    if _no_login(contract):
+        return False, 'no sign-in was approved'
+    if organisations_required(contract):
+        return True, 'separate organisations'
+    return (True, 'permissions') if _has_any(prompt, PERMISSION_WORDS) else (False, 'neither organisations nor permissions')
+
+
+def _imports(text: str) -> set[str]:
+    out: set[str] = set()
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            out |= {a.name.split('.')[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            out |= {(node.module or '').split('.')[0]} | ({a.name for a in node.names} if not node.module else set())
+    return out
+
+
+def check(repository: dict, source: str = SOURCE) -> list[dict]:
+    """What keeps the kit from protecting this product: [{'code', 'why'}], empty when nothing does. `source`: the kit file
+    the product must hold (a later change of a product keeps the version it was built with)."""
+    from ..repair_contracts import _TEST_FILE
+    found, used = [], False
+    if repository.get(FILE) != source:
+        found.append({'code': 'KIT_CHANGED', 'why': f'{FILE} is missing or was changed; it must stay as the platform wrote it'})
+    for path, text in sorted(repository.items()):
+        if path == FILE or not path.endswith('.py') or not isinstance(text, str) or _TEST_FILE.search(path):
+            continue
+        try:
+            names = _imports(text)
+        except SyntaxError:
+            continue                                       # reported by the build's own compile check
+        used = used or 'business_kit' in names
+        around = sorted(names & _DATABASES)
+        if around:
+            found.append({'code': 'KIT_BYPASSED', 'why': f'{path} imports {around[0]}: every record goes through '
+                          'kit.store(self.headers), which limits it to the organisation of the signed-in user'})
+    if not used:
+        found.append({'code': 'KIT_NOT_USED', 'why': f'no server file imports business_kit: sign-in, permissions and records '
+                      'come from it'})
+    return found
+
+
+class _Placed:
+    """The repository transform already installed, then the kit file."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def __call__(self, repo):
+        repo = dict(self._inner(repo) if self._inner is not None else repo)
+        if repo.get(FILE) not in (None, SOURCE):
+            _LOG.warning('BUSINESS_KIT_RESTORED: the generator or a repair wrote its own %s', FILE)
+        repo[FILE] = SOURCE
+        return repo
+
+    def __getattr__(self, name):
+        if name.startswith('__') or self._inner is None:
+            raise AttributeError(name)
+        return getattr(self._inner, name)
+
+
+class BusinessKitExecutor:
+    def __init__(self, inner, source: str = SOURCE):
+        self._inner, self._source, self.last_check = inner, source, None
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def execute(self, *, repository, spec):
+        from ..autonomous_core import AcceptanceFailure
+        report = self._inner.execute(repository=repository, spec=spec)
+        self.last_check = check(repository, self._source)
+        if not self.last_check:
+            return report
+        return replace(report, passed=False, failures=tuple(report.failures) + tuple(
+            AcceptanceFailure(ACCEPTANCE_PREFIX + f['code'], f['why']) for f in self.last_check))
+
+
+class BusinessKitArchitect:
+    """Wraps the engine's architect: the generator reads the kit's manual before it writes."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def create_spec(self, prompt, *args, **kwargs):
+        from ..product_spec import ProductSpec
+        spec = self._inner.create_spec(prompt, *args, **kwargs)
+        data = spec.to_dict()
+        if any(r['id'] == REQUIREMENT for r in data['requirements']):
+            return spec
+        data['requirements'].append({'id': REQUIREMENT, 'text': RULE, 'kind': 'security', 'mandatory': False})
+        return ProductSpec.from_dict(data)
+
+
+def install(engine, *, contract, is_game: bool = False) -> str:
+    """'flag_off' (nothing touched), 'not_applicable', or 'on'."""
+    if not enabled():
+        return 'flag_off'
+    core = getattr(engine, 'core', engine)
+    ok, why = (False, 'game') if is_game else applies(contract)
+    core.business_kit_decision = {'applies': ok, 'why': why}
+    _LOG.info('BUSINESS_KIT applies=%s reason=%s', ok, why)
+    if not ok:
+        return 'not_applicable'
+    holders = [h for h in (core, engine) if getattr(h, 'architect', None) is not None]
+    if not holders:                                        # the generator would never hear of the kit it must use
+        raise RuntimeError('the business kit cannot be installed: the build has no architect')
+    core.repository_transform = _Placed(getattr(core, 'repository_transform', None))
+    core.executor = core.business_kit_check = BusinessKitExecutor(core.executor)
+    for holder in holders:
+        if not isinstance(holder.architect, BusinessKitArchitect):
+            holder.architect = BusinessKitArchitect(holder.architect)
+    return 'on'
+
+
+def guard_change(executor, repository: dict):
+    """A later change of a product that holds the kit is checked like its build, whatever the flag says now. Any other
+    product: the same executor."""
+    return BusinessKitExecutor(executor, repository[FILE]) if isinstance(repository.get(FILE), str) else executor
+
+
+def report(engine) -> dict | None:
+    """For the build evidence ('business_kit'); None while the flag is off."""
+    core = getattr(engine, 'core', engine)
+    decision = getattr(core, 'business_kit_decision', None)
+    if not isinstance(decision, dict):
+        return None
+    last = getattr(getattr(core, 'business_kit_check', None), 'last_check', None)
+    return {**decision, 'status': 'NOT_RUN' if last is None else 'fail' if last else 'pass', 'findings': last or []}

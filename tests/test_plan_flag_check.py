@@ -70,6 +70,13 @@ class ThePlanFlagCheck(unittest.TestCase):
         self.assertEqual((code, line.startswith('::error title=organisations flag::')), (1, True), out)
         self.assertNotIn('secretlooking-value', line)
 
+    def test_the_business_kit_flag_is_read_too(self):
+        for value, code in (('off', 0), ('on', 0), ('secretlooking-value', 1)):
+            got, out, _ = check(f'OMNI_BUSINESS_KIT={value}')
+            self.assertEqual(got, code, out)
+            self.assertIn('::error title=business kit flag::' if code else f'PASS OMNI_BUSINESS_KIT is {value}', out)
+            self.assertNotIn('secretlooking-value', out)
+
     def test_two_unknown_values_are_both_named(self):
         code, out, _ = check('OMNI_PLAN_DRIVEN=1\nOMNI_CODEGEN_TOOLS=1')
         self.assertEqual((code, [line.split('::')[1] for line in out.splitlines()]),

@@ -1,0 +1,498 @@
+"""Users, organisations, permissions and organisation-only records for this product. Python standard library only.
+
+This file belongs to the owner of the product, like the rest of it. Use it from the server code:
+
+    from business_kit import Kit, Refused
+    kit = Kit(os.path.join(os.environ["DATA_DIR"], "app.db"),
+              tables={"customers": {"name": "text required", "phone": "text"},
+                      "orders": {"customer_id": "ref customers required", "total": "real", "done": "bool"}},
+              roles={"admin": "*", "member": {"customers": "read create update", "orders": "read create"}})
+
+    In every do_GET, do_POST, do_PUT, do_PATCH and do_DELETE of an http.server handler, before anything is read:
+
+    if kit.handle(self): return                              # the kit answered its own address (/auth/...)
+    try:
+        store = kit.store(self.headers)                      # the records of the signed-in user's organisation
+        order = store.create("orders", {"customer_id": cid, "total": 90})
+        store.get("orders", order["id"]); store.list("orders", {"done": False}, limit=50)
+        store.update("orders", order["id"], {"done": True}); store.delete("orders", order["id"])
+    except Refused as no:
+        status, data = no.status, {"error": str(no)}          # 400, 401, 403, 404 or 409
+
+What it guarantees: every record belongs to one organisation and every query names it, so a record of another
+organisation answers 404 even to someone who knows its id. What a role was not given is refused. A `ref` must point to a
+record of the same organisation. One user belongs to one organisation. Signing up opens a new organisation, whose first
+user is its admin; others join only with an invitation from an admin.
+"""
+import collections
+import contextlib
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+
+COOKIE = "__Host-sid"
+SESSION_SECONDS = 30 * 24 * 3600
+INVITATION_SECONDS = 7 * 24 * 3600
+ACTIONS = ("read", "create", "update", "delete")
+MAX_TEXT = 20000
+MAX_ROWS = 1000
+MAX_BODY = 100_000
+_NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
+_EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s.]+")
+_TYPES = {"text": "TEXT", "integer": "INTEGER", "real": "REAL", "bool": "INTEGER", "ref": "TEXT"}
+_OWN = ("id", "org_id", "created_at", "updated_at")
+
+
+class Refused(Exception):
+    """A request the kit does not carry out; `status` is the HTTP status to answer."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+class _Column:
+    def __init__(self, table, name, text, tables):
+        words = text.split()
+        self.name, self.kind, self.target = name, words[0] if words else "", None
+        rest = words[1:]
+        if self.kind == "ref" and rest:
+            self.target, rest = rest[0], rest[1:]
+        self.required = rest == ["required"]
+        if not _NAME.fullmatch(name) or name in _OWN or self.kind not in _TYPES or rest not in ([], ["required"]) \
+                or (self.kind == "ref") != (self.target in tables):
+            raise ValueError(f"{table}.{name}: {text!r} is not text|integer|real|bool|ref <table>, with an optional 'required'")
+
+    def read(self, value):
+        """The value as stored, or Refused."""
+        if value is None or (value == "" and self.required):
+            if self.required:
+                raise Refused(400, f"{self.name} is required")
+            return None
+        if self.kind in ("text", "ref"):
+            ok = isinstance(value, str) and len(value) <= MAX_TEXT
+        elif self.kind == "bool":
+            ok = isinstance(value, bool)
+        elif self.kind == "integer":
+            ok = isinstance(value, int) and not isinstance(value, bool) and abs(value) < 2 ** 63
+        else:
+            ok = isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e300
+        if not ok:
+            raise Refused(400, f"{self.name} must be a valid {self.kind}")
+        return int(value) if self.kind == "bool" else value
+
+
+class Kit:
+    def __init__(self, path, *, tables, roles):
+        self.path = path
+        for table, columns in tables.items():
+            if not _NAME.fullmatch(table) or table.startswith(("kit_", "sqlite_")) or not columns:
+                raise ValueError(f"{table!r} is not a table name of small letters, digits and _, with at least one column")
+        self.tables = {t: {c: _Column(t, c, text, tables) for c, text in columns.items()} for t, columns in tables.items()}
+        self.roles = {role: self._permissions(role, given) for role, given in roles.items()}
+        if self.roles.get("admin") != "*":
+            raise ValueError('roles needs "admin": "*": the first user of every organisation is its admin')
+        self._limits, self._limits_lock = collections.defaultdict(collections.deque), threading.Lock()
+        self._hashing = threading.BoundedSemaphore(2)          # one password check holds 64 MB
+        self._nobody = self._hash(secrets.token_hex(16))       # checked for an unknown e-mail, so both take as long
+        with self._write() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS kit_orgs(id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at REAL NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS kit_users(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES kit_orgs(id), "
+                       "email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, role TEXT NOT NULL, created_at REAL NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS kit_sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NULL "
+                       "REFERENCES kit_users(id) ON DELETE CASCADE, expires_at REAL NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS kit_invitations(code TEXT PRIMARY KEY, org_id TEXT NOT NULL "
+                       "REFERENCES kit_orgs(id), role TEXT NOT NULL, expires_at REAL NOT NULL)")
+            for table, columns in self.tables.items():
+                parts = [f'"{c.name}" {_TYPES[c.kind]}' + (" NOT NULL" if c.required else "") for c in columns.values()]
+                db.execute(f'CREATE TABLE IF NOT EXISTS "{table}"(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES '
+                           f'kit_orgs(id), created_at REAL NOT NULL, updated_at REAL NOT NULL, ' + ", ".join(parts) + ")")
+                db.execute(f'CREATE INDEX IF NOT EXISTS "kit_{table}_org" ON "{table}"(org_id, created_at)')
+
+    def _permissions(self, role, given):
+        if not _NAME.fullmatch(role):
+            raise ValueError(f"role {role!r} is not a plain name")
+        if given == "*":
+            return "*"
+        out = {}
+        for table, actions in given.items():
+            words = set(ACTIONS) if actions == "*" else set(actions.split())
+            if table not in self.tables or not words <= set(ACTIONS):
+                raise ValueError(f"role {role}: {table!r}: {actions!r} is not a table of this product with {' '.join(ACTIONS)}")
+            out[table] = words
+        return out
+
+    # ---- database
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
+
+    @contextlib.contextmanager
+    def _write(self):
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                yield db
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+            db.execute("COMMIT")
+        finally:
+            db.close()
+
+    @contextlib.contextmanager
+    def _read(self):
+        db = self._connect()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    # ---- passwords, sessions, limits
+    def _hash(self, password, salt=None, n=2 ** 16, r=8, p=1):
+        salt = salt or os.urandom(16)
+        with self._hashing:
+            key = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=64, maxmem=128 * 1024 * 1024)
+        return f"scrypt${n}${r}${p}${salt.hex()}${key.hex()}"
+
+    def _matches(self, password, stored):
+        _, n, r, p, salt, _ = stored.split("$")
+        return hmac.compare_digest(self._hash(password, bytes.fromhex(salt), int(n), int(r), int(p)), stored)
+
+    @staticmethod
+    def _digest(token):
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def _limit(self, key, most, seconds):
+        now = time.monotonic()
+        with self._limits_lock:
+            if len(self._limits) > 10000:                      # old keys go first; the table never grows without end
+                for old in [k for k, seen in self._limits.items() if not seen or now - seen[-1] > 3600]:
+                    del self._limits[old]
+            seen = self._limits[key]
+            while seen and now - seen[0] > seconds:
+                seen.popleft()
+            if len(seen) >= most:
+                raise Refused(429, "too many attempts, try again later")
+            seen.append(now)
+
+    @staticmethod
+    def client(headers, peer):
+        """Who is asking. The forwarded address counts only behind a proxy this product trusts, read from the right."""
+        given = os.environ.get("TRUSTED_PROXIES")
+        trusted = [ipaddress.ip_network(x.strip()) for x in
+                   (given.split(",") if given else ["127.0.0.1/32", "::1/128", *_gateways()]) if x.strip()]
+
+        def ours(address):
+            try:
+                return any(ipaddress.ip_address(address) in network for network in trusted)
+            except ValueError:
+                return False
+        if ours(peer):
+            for hop in reversed([h.strip() for h in _header(headers, "X-Forwarded-For").split(",") if h.strip()]):
+                if not ours(hop):
+                    return hop
+        return peer
+
+    def user(self, headers):
+        """The signed-in user as {"id", "email", "role", "org_id", "organization"}, or None."""
+        found = re.search(r"(?:^|;\s*)" + COOKIE + r"=([A-Za-z0-9_-]+)", _header(headers, "Cookie"))
+        if not found:
+            return None
+        with self._read() as db:
+            row = db.execute("SELECT u.id, u.email, u.role, u.org_id, o.name AS organization FROM kit_sessions s "
+                             "JOIN kit_users u ON u.id = s.user_id JOIN kit_orgs o ON o.id = u.org_id "
+                             "WHERE s.token = ? AND s.expires_at > ?", (self._digest(found.group(1)), time.time())).fetchone()
+        return dict(row) if row and row["role"] in self.roles else None
+
+    def store(self, headers):
+        user = self.user(headers)
+        if user is None:
+            raise Refused(401, "sign in first")
+        return Store(self, user)
+
+    # ---- the /auth/ addresses
+    def handle(self, request):
+        """Answers an /auth/ request of an http.server handler. False: the address is not the kit's, nothing was read."""
+        if not request.path.startswith("/auth/"):
+            return False
+        extra = []
+        try:
+            size = int(request.headers.get("Content-Length") or 0)
+            if not 0 <= size <= MAX_BODY:
+                raise ValueError
+            body = json.loads(request.rfile.read(size) or b"{}")
+        except ValueError:                                     # not JSON, not UTF-8, or too long: what was not read stays
+            request.close_connection = True
+            status, data = 400, {"error": "the request must be a short JSON object"}
+        else:
+            status, data, extra = self.auth(request.command, request.path, body, request.headers, request.client_address[0])
+        content = b"" if data is None else json.dumps(data, ensure_ascii=False).encode()
+        request.send_response(status)
+        for name, value in [("Content-Type", "application/json; charset=utf-8"), ("Cache-Control", "no-store"),
+                            ("Content-Length", str(len(content))), *extra]:
+            request.send_header(name, value)
+        request.end_headers()
+        if request.command != "HEAD":
+            request.wfile.write(content)
+        return True
+
+    def auth(self, method, path, body, headers, peer):
+        """(status, data or None, extra response headers) for an /auth/ address, or None for any other path."""
+        if not path.startswith("/auth/"):
+            return None
+        path = path.split("?")[0].rstrip("/")
+        body = body if isinstance(body, dict) else {}
+        member = re.fullmatch(r"/auth/members/([0-9a-f]{32})", path)
+        try:
+            if method == "POST" and path in ("/auth/signup", "/auth/login"):
+                self._limit((path, self.client(headers, peer)), 5, 60)
+                return self._signup(body) if path == "/auth/signup" else self._login(body, headers)
+            if method == "POST" and path == "/auth/logout":
+                self._end_session(headers)
+                return 204, None, [("Set-Cookie", _cookie("", 0))]
+            user = self.user(headers)
+            if user is None:
+                raise Refused(401, "sign in first")
+            if (method, path) == ("GET", "/auth/me"):
+                return 200, user, []
+            if (method, path) == ("POST", "/auth/password"):
+                return self._change_password(user, body)
+            if user["role"] != "admin":
+                raise Refused(403, "only an admin of the organisation may do this")
+            if (method, path) == ("GET", "/auth/members"):
+                with self._read() as db:
+                    return 200, [dict(r) for r in db.execute(
+                        "SELECT id, email, role FROM kit_users WHERE org_id = ? ORDER BY created_at", (user["org_id"],))], []
+            if (method, path) == ("POST", "/auth/invitations"):
+                return self._invite(user, body)
+            if member and method in ("PATCH", "DELETE"):
+                return self._change_member(user, member.group(1), None if method == "DELETE" else self._role(body))
+            raise Refused(404, "no such address")
+        except Refused as no:
+            return no.status, {"error": str(no)}, [("Retry-After", "60")] if no.status == 429 else []
+
+    def _role(self, body):
+        if body.get("role") not in self.roles:
+            raise Refused(400, "role must be one of: " + ", ".join(self.roles))
+        return body["role"]
+
+    @staticmethod
+    def _password(body, key="password"):
+        value = body.get(key)
+        if not isinstance(value, str) or not 8 <= len(value) <= 200:
+            raise Refused(400, f"{key} must have 8 to 200 characters")
+        return value
+
+    def _signup(self, body):
+        email = str(body.get("email") or "").strip().lower()
+        if len(email) > 254 or not _EMAIL.fullmatch(email):
+            raise Refused(400, "email is not valid")
+        password = self._password(body)
+        code, name = body.get("invitation"), str(body.get("organization") or "").strip()
+        if not code and not 1 <= len(name) <= 200:
+            raise Refused(400, "organization is required (or an invitation code)")
+        stored, now, user_id = self._hash(password), time.time(), secrets.token_hex(16)
+        with self._write() as db:
+            if db.execute("SELECT 1 FROM kit_users WHERE email = ?", (email,)).fetchone():
+                raise Refused(409, "this email already has an account")
+            if code:
+                row = db.execute("DELETE FROM kit_invitations WHERE code = ? AND expires_at > ? RETURNING org_id, role",
+                                 (self._digest(str(code)), now)).fetchone()
+                if row is None:
+                    raise Refused(400, "the invitation is not valid or has expired")
+                org_id, role = row["org_id"], row["role"]
+            else:
+                org_id, role = secrets.token_hex(16), "admin"
+                db.execute("INSERT INTO kit_orgs VALUES(?, ?, ?)", (org_id, name, now))
+            db.execute("INSERT INTO kit_users VALUES(?, ?, ?, ?, ?, ?)", (user_id, org_id, email, stored, role, now))
+            token = self._start_session(db, user_id)
+        return 201, {"id": user_id, "email": email, "role": role, "org_id": org_id}, [("Set-Cookie", _cookie(token))]
+
+    def _login(self, body, headers):
+        email, password = str(body.get("email") or "").strip().lower(), body.get("password")
+        self._limit(("account", email), 20, 3600)
+        with self._read() as db:
+            row = db.execute("SELECT id, email, role, org_id, password FROM kit_users WHERE email = ?", (email,)).fetchone()
+        good = isinstance(password, str) and len(password) <= 200 and \
+            self._matches(password, row["password"] if row else self._nobody)
+        if not (row and good):
+            raise Refused(401, "wrong email or password")
+        self._end_session(headers)
+        with self._write() as db:
+            token = self._start_session(db, row["id"])
+        return 200, {k: row[k] for k in ("id", "email", "role", "org_id")}, [("Set-Cookie", _cookie(token))]
+
+    def _start_session(self, db, user_id):
+        token, now = secrets.token_urlsafe(32), time.time()
+        db.execute("DELETE FROM kit_sessions WHERE expires_at <= ?", (now,))
+        db.execute("INSERT INTO kit_sessions VALUES(?, ?, ?)", (self._digest(token), user_id, now + SESSION_SECONDS))
+        return token
+
+    def _end_session(self, headers):
+        found = re.search(r"(?:^|;\s*)" + COOKIE + r"=([A-Za-z0-9_-]+)", _header(headers, "Cookie"))
+        if found:
+            with self._write() as db:
+                db.execute("DELETE FROM kit_sessions WHERE token = ?", (self._digest(found.group(1)),))
+
+    def _change_password(self, user, body):
+        self._limit(("account", user["email"]), 20, 3600)
+        new = self._password(body, "new_password")
+        with self._read() as db:
+            stored = db.execute("SELECT password FROM kit_users WHERE id = ?", (user["id"],)).fetchone()
+        old = body.get("password")
+        if not isinstance(old, str) or len(old) > 200 or not self._matches(old, stored["password"]):
+            raise Refused(403, "the current password is wrong")
+        new = self._hash(new)
+        with self._write() as db:
+            db.execute("UPDATE kit_users SET password = ? WHERE id = ?", (new, user["id"]))
+            db.execute("DELETE FROM kit_sessions WHERE user_id = ?", (user["id"],))
+            token = self._start_session(db, user["id"])
+        return 200, {"ok": True}, [("Set-Cookie", _cookie(token))]
+
+    def _invite(self, user, body):
+        role, code = self._role(body), secrets.token_urlsafe(24)
+        with self._write() as db:
+            db.execute("DELETE FROM kit_invitations WHERE expires_at <= ?", (time.time(),))
+            db.execute("INSERT INTO kit_invitations VALUES(?, ?, ?, ?)",
+                       (self._digest(code), user["org_id"], role, time.time() + INVITATION_SECONDS))
+        return 201, {"invitation": code, "role": role}, []
+
+    def _change_member(self, user, member_id, role):
+        with self._write() as db:
+            row = db.execute("SELECT role FROM kit_users WHERE id = ? AND org_id = ?", (member_id, user["org_id"])).fetchone()
+            if row is None:
+                raise Refused(404, "no such member")
+            admins = db.execute("SELECT count(*) FROM kit_users WHERE org_id = ? AND role = 'admin'", (user["org_id"],)).fetchone()[0]
+            if row["role"] == "admin" and role != "admin" and admins == 1:
+                raise Refused(409, "an organisation keeps at least one admin")
+            if role is None:
+                db.execute("DELETE FROM kit_users WHERE id = ? AND org_id = ?", (member_id, user["org_id"]))
+            else:
+                db.execute("UPDATE kit_users SET role = ? WHERE id = ? AND org_id = ?", (role, member_id, user["org_id"]))
+        return 200, {"ok": True}, []
+
+
+class Store:
+    """The records of one organisation, as far as the role of its signed-in user allows."""
+
+    def __init__(self, kit, user):
+        self._kit, self.user = kit, user
+
+    def _may(self, action, table):
+        if table not in self._kit.tables:
+            raise ValueError(f"{table!r} is not a table of this product")
+        given = self._kit.roles[self.user["role"]]
+        if given != "*" and action not in given.get(table, ()):
+            raise Refused(403, f"your role may not {action} {table}")
+        return self._kit.tables[table]
+
+    def _values(self, db, columns, data, whole):
+        if not isinstance(data, dict):
+            raise Refused(400, "the data must be an object")
+        unknown = [k for k in data if k not in columns]
+        if unknown:
+            raise Refused(400, "unknown field: " + ", ".join(map(str, unknown))[:200])
+        out = {}
+        for name, column in columns.items():
+            if whole or name in data:
+                out[name] = column.read(data.get(name))
+                if column.target and out[name] is not None and not self._row(db, column.target, out[name]):
+                    raise Refused(404, f"{name}: no such record")
+        return out
+
+    def _row(self, db, table, record_id):
+        return db.execute(f'SELECT * FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"])).fetchone()
+
+    def _found(self, db, table, record_id):
+        row = self._row(db, table, record_id)
+        if row is None:
+            raise Refused(404, "no such record")
+        return self._shown(table, row)
+
+    def _shown(self, table, row):
+        columns = self._kit.tables[table]
+        return {k: bool(row[k]) if k in columns and columns[k].kind == "bool" and row[k] is not None else row[k]
+                for k in row.keys() if k != "org_id"}
+
+    def create(self, table, data):
+        columns, now, record_id = self._may("create", table), time.time(), secrets.token_hex(16)
+        with self._kit._write() as db:
+            values = self._values(db, columns, data, True)
+            names = ["id", "org_id", "created_at", "updated_at", *values]
+            db.execute(f'INSERT INTO "{table}"({", ".join(chr(34) + n + chr(34) for n in names)}) '
+                       f'VALUES({", ".join("?" * len(names))})', (record_id, self.user["org_id"], now, now, *values.values()))
+            return self._found(db, table, record_id)
+
+    def get(self, table, record_id):
+        self._may("read", table)
+        with self._kit._read() as db:
+            return self._found(db, table, record_id)
+
+    def list(self, table, where=None, *, limit=100, offset=0):
+        """Newest first. `where` is {field: exact value}; at most 1000 rows a call."""
+        columns = self._may("read", table)
+        with self._kit._read() as db:
+            values = {k: columns[k].read(v) if k in columns else None for k, v in (where or {}).items()}
+            if any(k not in columns for k in values):
+                raise Refused(400, "unknown field in the filter")
+            clause = "".join(f' AND "{k}" IS ?' for k in values)
+            limit, offset = max(1, min(int(limit), MAX_ROWS)), max(0, int(offset))
+            return [self._shown(table, r) for r in db.execute(
+                f'SELECT * FROM "{table}" WHERE org_id = ?{clause} ORDER BY created_at DESC, id LIMIT ? OFFSET ?',
+                (self.user["org_id"], *values.values(), limit, offset))]
+
+    def update(self, table, record_id, data):
+        columns = self._may("update", table)
+        with self._kit._write() as db:
+            self._found(db, table, record_id)
+            values = self._values(db, columns, data, False)
+            sets = "".join(f'"{k}" = ?, ' for k in values)
+            db.execute(f'UPDATE "{table}" SET {sets}updated_at = ? WHERE id = ? AND org_id = ?',
+                       (*values.values(), time.time(), str(record_id), self.user["org_id"]))
+            return self._found(db, table, record_id)
+
+    def delete(self, table, record_id):
+        self._may("delete", table)
+        with self._kit._write() as db:
+            gone = self._found(db, table, record_id)
+            for other, columns in self._kit.tables.items():
+                for column in columns.values():
+                    if column.target == table and db.execute(
+                            f'SELECT 1 FROM "{other}" WHERE org_id = ? AND "{column.name}" = ? LIMIT 1',
+                            (self.user["org_id"], str(record_id))).fetchone():
+                        raise Refused(409, f"records in {other} still point to it")
+            db.execute(f'DELETE FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"]))
+            return gone
+
+
+def _gateways(table="/proc/net/route"):
+    """The default gateway of this machine. In a container every visitor arrives from it, through the host's proxy."""
+    try:
+        with open(table) as lines:
+            rows = [line.split() for line in lines][1:]
+    except OSError:                                            # not Linux
+        return []
+    return [str(ipaddress.ip_address(bytes.fromhex(r[2])[::-1])) for r in rows if r[1] == "00000000" and r[2] != "00000000"]
+
+
+def _header(headers, name):
+    """A request header whatever holds them: a dict, or the server's own headers object. Repeated ones are joined."""
+    many = getattr(headers, "get_all", None)
+    if many:
+        return ", ".join(many(name) or []) if name != "Cookie" else "; ".join(many(name) or [])
+    return next((str(v) for k, v in headers.items() if k.lower() == name.lower()), "")
+
+
+def _cookie(token, seconds=SESSION_SECONDS):
+    return f"{COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={seconds}"

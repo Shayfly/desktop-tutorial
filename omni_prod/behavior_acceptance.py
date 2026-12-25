@@ -228,20 +228,23 @@ class BehaviorAcceptanceExecutor:
                               report.build_log)
         config = {'runner': _RUNNER_SOURCE, 'required_kinds': list(plan.required_kinds), 'scope': self.scope,
                   'acceptance': acceptance, 'personas': [dict(p) for p in plan.personas]}
-        organisations = None
+        organisations, script = None, _SCRIPT
+        from .business_kit import FILE as KIT_FILE, browser_sign_in
+        if KIT_FILE in repository:                     # E07 stage 3: its cookie is `Secure`; sign in as a browser does
+            config['runner'], script = browser_sign_in(config['runner'], script)
         from . import web_saas_tenant_isolation as tenants
         if tenants.tenant_check_enabled():             # E07 stage 2: a second organisation attacks the first one's record
             organisations = 'RUN' if tenants.organisations_required(self.scope) else 'NOT_REQUIRED'
             if organisations == 'RUN':
-                config['runner'], script = tenants.ship(config['runner'], _SCRIPT)
+                config['runner'], script = tenants.ship(config['runner'], script)
         # The run gets a copy of the repository plus its configuration file;
         # the product's own repository is not changed.
         staged = dict(repository)
         staged['.omni/_behavior_run.json'] = json.dumps(config, ensure_ascii=False)
         try:
             staged, argv = staged_script(staged, 'behavior_acceptance', _SCRIPT)
-            if organisations == 'RUN':
-                staged, argv = staged_script(staged, 'behavior_acceptance', script)    # the same file, with the attack
+            if script != _SCRIPT:
+                staged, argv = staged_script(staged, 'behavior_acceptance', script)    # the same file, with what was added
             result = run(staged, argv, 'behavior-acceptance')
         except Exception as exc:
             reraise_control(exc)                       # T4: cancel / ledger / budget stop the build
