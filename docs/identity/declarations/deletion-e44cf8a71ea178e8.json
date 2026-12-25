@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_playtest_browser.py",
+ "deleted_sha256": "f6726ae6faf4a4f8865589ab27d90b5b6679ffee64fd6c0cd026a5864c580188",
+ "reason": "Landscape only (owner 2026-12-24): no turn notice on a phone (asserted absent); the outside-object fixture and the lock-up trigger no longer depend on the portrait world or the notice.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
