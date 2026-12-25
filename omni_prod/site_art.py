@@ -87,6 +87,7 @@ STEP_BUDGET_SECONDS = 180.0
 # under way (the provider's 60 s timeout).
 ITEM_BUDGET_CAP_SECONDS = 300.0
 ITEM_WORKERS = 4                   # item pictures asked at the same time (the first pass stays one after the other); every cap is one lock inside ask()
+SITE_ART_MIN_SIMILARITY = 0.95     # at the 300,000 bound the 780 floor holds and quality gives way, to here (2026-12-24)
 MAX_IMAGE_BYTES = 300_000          # game_kit.schema.ART_MAX_BYTES: the bound check_image holds every picture to
 OG_SIZE = (1200, 630)
 ICON_SIZES = (16, 32, 48)
@@ -504,6 +505,18 @@ def _collected(provider, handle, role: str) -> tuple[bytes, str]:
     return bytes(p.data), p.mime_type
 
 
+_LAST = threading.local()          # what checked() last said about a picture under its targets, per thread
+
+
+def _checked_noted(note: dict, data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, str, int, int]:
+    """checked(), with a picture under 780 or under similarity 0.98 written on its row of the build's report."""
+    _LAST.below = None
+    out = checked(data, mime, role=role, place=place)
+    if _LAST.below:
+        note['below_target'] = _LAST.below
+    return out
+
+
 def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, str, int, int]:
     """The picture as the page carries it: re-encoded without metadata within MAX_IMAGE_BYTES (web_rendition), then game_kit.art.check_image."""
     from .game_kit.art import MAX_SIDE as MAX_ART_SIDE, check_image
@@ -512,7 +525,8 @@ def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, st
         raise SiteArtError(f'{role}: a picture of type {mime!r} cannot be carried')
     try:
         floor = 0 if place == 'icon' else MIN_SHORT_SIDE
-        r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=floor)
+        r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=floor,
+                      min_similarity=SITE_ART_MIN_SIMILARITY)
         if floor and (r['over_budget'] or max(r['width'], r['height']) > MAX_ART_SIDE):
             # check_image's bounds stand: the floor comes down only as far as they force it, and it is said
             w, h = r['original_size']
@@ -520,7 +534,8 @@ def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, st
             for lower in (top, top * 9 // 10, top * 3 // 4, top * 5 // 8, 0):
                 if lower == floor:          # tried above: the same conversion would give the same answer
                     continue
-                r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=lower)
+                r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=lower,
+                              min_similarity=SITE_ART_MIN_SIMILARITY)
                 if not r['over_budget']:
                     break
             if min(r['width'], r['height']) < min(floor, w, h):
@@ -533,6 +548,11 @@ def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, st
     why = check_image('background', r['data'], r['mime'])
     if why:
         raise SiteArtError(f'{role} failed check_image: {why}')
+    under = floor and min(r['width'], r['height']) < min(floor, *r['original_size'])
+    if floor and (under or r['similarity'] < r['threshold']):     # named in the build's report
+        _LOG.warning('SITE_ART_BELOW_TARGET role=%s size=%sx%s similarity=%s bytes=%s', role, r['width'], r['height'],
+                     r['similarity'], r['bytes'])
+        _LAST.below = {'size': [r['width'], r['height']], 'similarity': r['similarity'], 'bytes': r['bytes']}
     return r['data'], r['mime'], r['width'], r['height']
 
 
@@ -838,7 +858,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
                 continue
         try:
             data, mime = ask_retrying(provider, build_id=build_id, role=role, purpose=purpose, prompt=make(english), ratio=ratio, spend=spend, note=note)
-            data, mime, w, h = checked(data, mime, role=role, place=place)
+            data, mime, w, h = _checked_noted(note, data, mime, role=role, place=place)
             if role == 'hero':
                 out['hero'] = (data, mime, w, h)
             elif role == 'story':
@@ -1288,7 +1308,7 @@ class ItemArt:
                                           prompt=item_prompt(st['english'], job['english'], exclusions=item_exclusions(self.exclusions, job['g']['title'], job['english'])),
                                           ratio='4:3', spend=spend,
                                           note=job['note'])
-                got = ('ok', checked(data, mime, role=role, place='story'))
+                got = ('ok', _checked_noted(job['note'], data, mime, role=role, place='story'))
                 with SPEND_LOCK:
                     st['unknown_in_a_row'] = 0              # a picture that came back: the failures in a row start again
                 asked_seconds.append(round(self.clock() - began, 1))

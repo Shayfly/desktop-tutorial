@@ -29,25 +29,6 @@
    ]
   },
   {
-   "id": "NC2",
-   "what": "over the byte budget the steps shrink past the floor again",
-   "mutations": [
-    {
-     "file": "omni_prod/web_rendition.py",
-     "old": "if floor else rungs:\n",
-     "new": "if 0 else rungs:\n"
-    }
-   ],
-   "targets": [
-    "tests/test_picture_short_side.py"
-   ],
-   "expect_failed": [
-    "test_over_budget_the_quality_drops_first_and_the_size_stops_at_780",
-    "test_site_art_still_holds_its_byte_bound",
-    "test_the_page_fit_keeps_the_floor"
-   ]
-  },
-  {
    "id": "NC3",
    "what": "the page fit makes a picture again without its floor",
    "mutations": [
@@ -61,7 +42,8 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
-    "test_the_page_fit_keeps_the_floor"
+    "test_the_page_fit_keeps_the_floor",
+    "test_the_page_fit_says_how_far_over_the_floors_left_it"
    ]
   },
   {
@@ -96,6 +78,7 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095",
     "test_site_art_keeps_the_floor_and_leaves_the_symbol_small",
     "test_site_art_lowers_the_floor_only_as_far_as_the_side_bound_forces",
     "test_site_art_steps_the_floor_down_and_never_repeats_a_conversion",
@@ -220,6 +203,91 @@
    ],
    "expect_failed": [
     "test_a_transparent_wide_picture_stays_1k_under_the_2k_setting"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "over budget the quality may go below 0.98 on a page picture",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    rungs += [(floor, t) for t in SOFTER if min_similarity <= t < THRESHOLD]\n",
+     "new": "    rungs += [(floor, t) for t in SOFTER]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "x"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "over budget the size may go below the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "for side in sorted({long, (long + floor) // 2, floor}, reverse=True)]",
+     "new": "for side in sorted({long, floor, floor // 2}, reverse=True)]"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "x"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the page no longer says how far over it is",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "        out.update(over_bytes=after - budget, held_at_floor=floored)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "x"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "site art may not give way in quality at 780",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "label=f'site-art-{role}', min_short=floor,\n                      min_similarity=SITE_ART_MIN_SIMILARITY)",
+     "new": "label=f'site-art-{role}', min_short=floor)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "x"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a site picture under its targets is not named in the report",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        note['below_target'] = _LAST.below\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "x"
    ]
   }
  ]

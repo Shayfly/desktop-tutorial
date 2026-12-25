@@ -41,13 +41,9 @@ def test_without_the_floor_the_place_alone_sizes_it():
     assert shape((1376, 768), 'products')[1] == (1024, 572)
 
 
-def test_over_budget_the_quality_drops_first_and_the_size_stops_at_780():
+def test_over_budget_neither_floor_is_crossed_and_the_picture_is_carried_heavier():
     r, size = shape((1600, 1600), 'hero', noise=True, max_bytes=1000, min_short=W.MIN_SHORT_SIDE)
-    assert size == (780, 780) and r['over_budget']
-    r_rungs = len(W._floored([(max(1, round(1600 * s)), q) for s, q in W.STEPS], 1600, 780))
-    tried = [(tuple(c['size']), c['quality']) for c in r['candidates'][-r_rungs:]]
-    assert tried[:4] == [((1600, 1600), 80), ((1600, 1600), 75), ((1600, 1600), 70), ((1600, 1600), 65)]
-    assert all(q == W.QUALITY_FLOOR for s, q in tried if s != (1600, 1600))
+    assert min(size) == 780 and r['over_budget'] and r['similarity'] >= W.THRESHOLD
 
 
 def test_the_page_fit_keeps_the_floor():
@@ -67,9 +63,41 @@ def test_site_art_keeps_the_floor_and_leaves_the_symbol_small():
 
 
 def test_site_art_still_holds_its_byte_bound(caplog):
-    data, _, w, h = SA.checked(png((1376, 768), noise=True), 'image/png', role='hero', place='hero')
+    note = {}
+    data, _, w, h = SA._checked_noted(note, png((1376, 768), noise=True), 'image/png', role='hero', place='hero')
     assert len(data) <= SA.MAX_IMAGE_BYTES and min(w, h) < 768
     assert 'SITE_ART_UNDER_MIN_SHORT' in caplog.text
+    assert note['below_target']['size'] == [w, h] and note['below_target']['bytes'] == len(data)
+
+
+def test_site_art_keeps_780_while_the_similarity_can_give_way_to_095(monkeypatch):
+    buf = io.BytesIO()     # soft grain on a gradient: 0.98 needs a high quality, so a softer target is visibly lighter
+    Image.blend(Image.linear_gradient('L').resize((1376, 1000)).convert('RGB'),
+                Image.effect_noise((1376, 1000), 80).convert('RGB'), 0.3).save(buf, 'PNG')
+    picture = buf.getvalue()
+    held = W.rendition(picture, 'image/png', place='products', min_short=780, max_bytes=1)
+    soft = W.rendition(picture, 'image/png', place='products', min_short=780, max_bytes=1, min_similarity=SA.SITE_ART_MIN_SIMILARITY)
+    assert soft['height'] == held['height'] <= 781 and soft['bytes'] < held['bytes']
+    assert SA.SITE_ART_MIN_SIMILARITY <= soft['similarity'] < W.THRESHOLD <= held['similarity']
+    monkeypatch.setattr(SA, 'MAX_IMAGE_BYTES', soft['bytes'])      # fits only below 0.98, at 780
+    note = {}
+    data, _, w, h = SA._checked_noted(note, picture, 'image/png', role='story', place='products')
+    assert h == soft['height'] and len(data) <= soft['bytes']
+    assert note['below_target']['similarity'] < W.THRESHOLD
+
+
+def test_the_page_fit_says_how_far_over_the_floors_left_it():
+    from omni_prod.generated_images import GeneratedImage
+    images = []
+    for i in (1, 2):
+        data = png((1376, 768), noise=True)
+        light = W.rendition(data, 'image/png', min_short=W.MIN_SHORT_SIDE)
+        images.append(GeneratedImage(index=i, requirement_id='r', purpose='hero', mime=light['mime'], width=light['width'],
+                                     height=light['height'], sha256='0' * 64, alt='x', data=light['data'],
+                                     source=(data, 'image/png'), rendition=W.record(light)))
+    fit = W.fit_page(images, budget=1000)
+    assert fit['held_at_floor'] == 2 and fit['over_bytes'] == fit['bytes_after'] - 1000 and not fit['fits']
+    assert all((i.width, i.height) == (1376, 768) and i.rendition['similarity'] >= W.THRESHOLD for i in images)
 
 
 @pytest.mark.parametrize('purpose,source,want', [
