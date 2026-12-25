@@ -11,7 +11,8 @@ from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
 from omni_prod.preview_smoke import PREVIEW_FAILURE_ID, PreviewReadyExecutor
 from omni_prod.worker_tasks import EMPTY_UI_PREFIX
 from omni_prod.worker_tasks import evaluate_release_gates
-from tests.test_preview_smoke import APP_TEMPLATE, CRASHING_APP, _LocalSandbox, _repo
+from tests.sandbox_double import PassedInner
+from tests.test_preview_smoke import APP_TEMPLATE, CRASHING_APP, _repo
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # The run-78 page: the app answered, 1744 chars, no form / input / button / table.
@@ -30,7 +31,7 @@ class EndToEnd(unittest.TestCase):
     """The REAL smoke run on a stub app, through the release gate: the words the customer gets."""
 
     def setUp(self):
-        self.ex = PreviewReadyExecutor(_LocalSandbox())
+        self.ex = PreviewReadyExecutor(PassedInner())
 
     def test_an_empty_page_is_empty_not_down(self):
         repo = _repo(STUB)
