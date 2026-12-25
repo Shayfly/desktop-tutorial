@@ -2,16 +2,22 @@
 real PostgreSQL and real Redis is tests/test_voice_transcribe_pg.py. No paid call: the provider's HTTP is the double."""
 from __future__ import annotations
 
+import base64
+import json
 import os
+import struct
 import threading
 import unittest
+import zlib
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from fastapi.testclient import TestClient
 
 from omni_prod import investor_app as IA
+from omni_prod.intake import audio_length as L
 from omni_prod.intake import voice as V
 from omni_prod.pricing import OWNER_ACCOUNT_ID
 
@@ -91,8 +97,39 @@ class TheCall(unittest.TestCase):
             self.assertIsNone(V.call(MP4, 'he', 'k', post=self.post((200, {'text': 'x', 'usage': usage})))['seconds'])
 
     def test_the_price_is_the_tables_rate(self):
+        self.assertEqual(V.PROJECT_USD, Decimal('2'))
         self.assertEqual(V.cost(60), Decimal('0.0045'))
         self.assertEqual(V.quote().amount_usd, Decimal('0.0990'))      # both forms of the longest recording
+
+
+class TheLength(unittest.TestCase):
+    """Real files (tests/fixtures/voice_lengths.json), as a file and as a recorder writes it: no length in the header."""
+
+    def test_the_files_a_browser_records(self):
+        files = json.loads((Path(__file__).parent / 'fixtures/voice_lengths.json').read_text())['files']
+        self.assertEqual(len(files), 5)
+        for name, f in files.items():
+            with self.subTest(name=name):
+                self.assertAlmostEqual(L.seconds(zlib.decompress(base64.b64decode(f['zlib_base64'])), f['mime']), 3, delta=0.1)
+
+    @staticmethod
+    def mp4(seconds):
+        box = lambda kind, body: struct.pack('>I4s', len(body) + 8, kind) + body
+        return box(b'ftyp', b'iso5') + box(b'moov', box(b'mvhd', bytes(12) + struct.pack('>II', 1000, seconds * 1000)))
+
+    def test_what_cannot_be_read_is_none_and_never_an_endless_walk(self):
+        self.assertEqual(L.seconds(self.mp4(5000), 'audio/mp4'), 5000)
+        for data, mime in ((MP4, 'audio/mp4'), (WEBM, 'audio/webm'), (b'OggS' + bytes(40), 'audio/ogg'), (b'RIFF', 'audio/wav'), (b'', 'audio/webm')):
+            self.assertIsNone(L.seconds(data, mime), mime)
+
+    def test_more_than_the_reserved_length_is_refused_before_any_money_and_an_unread_length_is_said(self):
+        with self.assertRaises(V.VoiceFailed) as got:          # no service: nothing may be asked of it
+            V.transcribe(None, None, None, account_id='a', project_id='p', data=self.mp4(661), lang='he')
+        self.assertEqual((got.exception.code, got.exception.detail), ('too_large', '661 seconds'))
+        for data, unread in ((self.mp4(660), False), (MP4, True)):
+            with mock.patch.object(V._LOG, 'warning') as said, self.assertRaises(V.VoiceFailed) as got:
+                V.transcribe(None, None, None, account_id='a', project_id='p', data=data, lang='he')
+            self.assertEqual((got.exception.code, said.called), ('not_connected', unread))
 
 
 class TheRoute(unittest.TestCase):

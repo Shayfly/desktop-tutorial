@@ -165,6 +165,15 @@ class PG(unittest.TestCase):
         self.fails('late', wait=-1)
         self.assertEqual(self.rows(), [])
 
+    def test_the_budget_of_new_conversations_opens_again_the_next_day(self):
+        day = f'{uuid.uuid4().hex[:8]}'
+        with mock.patch.object(V, 'PROJECT_USD', V.quote().amount_usd):
+            with mock.patch.object(V, '_today', lambda: f'{day}-1'):
+                self.assertEqual(self.say(project_id=V.NO_PROJECT), WORDS)
+                self.fails('cap_daily', project_id=V.NO_PROJECT, data=self.data + b'x')
+            with mock.patch.object(V, '_today', lambda: f'{day}-2'):
+                self.assertEqual(self.say(project_id=V.NO_PROJECT, data=self.data + b'x'), WORDS)
+
     def test_the_daily_budget_is_not_called_the_projects(self):
         with mock.patch.object(B, 'OWNER_INTAKE_SAFETY_USD', Decimal('0.000001')):
             self.fails('cap_daily')

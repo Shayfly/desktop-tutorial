@@ -23,6 +23,7 @@ import time
 import uuid
 from decimal import ROUND_CEILING, Decimal
 
+from . import audio_length
 from . import budget as B
 from .media_reading import sniff_audio
 
@@ -30,7 +31,8 @@ _LOG = logging.getLogger(__name__)
 
 TASK, PURPOSE, MODEL = 'voice_transcribe', 'voice', 'gpt-transcribe'
 MODES = ('off', 'owner')
-NO_PROJECT = 'new-conversation'         # words dictated before the project exists have a budget scope of their own
+NO_PROJECT = 'new-conversation'         # words dictated before the project exists: a budget of their own, a new one every day (UTC), so that
+                                        # it never closes for good. The amount and the rule wait for the owner's word (the PR's question)
 MAX_BYTES = 4_000_000                   # a Vercel function takes a body of 4.5 MB
 MAX_SECONDS = 600                       # ten minutes of speech: about 1,300 spoken words
 MAX_CALLS = 2                           # with the language hint, and once without it when OpenAI refuses the hint
@@ -152,6 +154,10 @@ def _drop(store: Store, rid: str) -> None:
         _LOG.warning('VOICE_AUDIO_LEFT_TO_EXPIRE %s %s', rid, type(exc).__name__)
 
 
+def _today() -> str:
+    return time.strftime('%Y-%m-%d', time.gmtime())
+
+
 def transcribe(svc, store: Store, enqueue, *, account_id: str, project_id: str, data: bytes, lang: str, wait: float = WAIT_SECONDS,
                sleep=time.sleep, clock=time.monotonic) -> str:
     """The words of one recording, or VoiceFailed. '' means that the provider heard no words."""
@@ -159,8 +165,17 @@ def transcribe(svc, store: Store, enqueue, *, account_id: str, project_id: str, 
         raise VoiceFailed('empty')
     if len(data) > MAX_BYTES:
         raise VoiceFailed('too_large', f'{len(data)} bytes')
-    if sniff_audio(data) is None:
+    mime = sniff_audio(data)
+    if mime is None:
         raise VoiceFailed('unsupported_type')
+    length = audio_length.seconds(data, mime)
+    if length is None:                            # said, not hidden: the browser's own bound and the size are what is left
+        _LOG.warning('VOICE_LENGTH_UNREAD %s %d bytes', mime, len(data))
+    elif length > QUOTED_SECONDS:
+        raise VoiceFailed('too_large', f'{length:.0f} seconds')
+    new = project_id == NO_PROJECT
+    if new:
+        project_id = f'{NO_PROJECT}-{_today()}'
     if wait <= 0:                                 # the upload took all the time there was: nothing is reserved
         raise VoiceFailed('late', 'the upload')
     deadline = clock() + wait
@@ -174,7 +189,7 @@ def transcribe(svc, store: Store, enqueue, *, account_id: str, project_id: str, 
             r = svc.reserve(idempotency_key=f'{key}:{attempt}', account_id=account_id, project_id=project_id, quote_=quote(), caps=caps,
                             purpose=PURPOSE, payload={'task': TASK, 'lang': lang})
         except B.BudgetExceeded as exc:
-            raise VoiceFailed({'daily': 'cap_daily', 'busy': 'busy'}.get(exc.kind, 'cap'), exc.scope.split(':')[0]) from exc
+            raise VoiceFailed({'daily': 'cap_daily', 'busy': 'busy'}.get(exc.kind, 'cap_daily' if new else 'cap'), exc.scope.split(':')[0]) from exc
         except Exception as exc:
             raise VoiceFailed('not_connected', type(exc).__name__) from exc
         if r.state not in done:

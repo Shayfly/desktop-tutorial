@@ -893,6 +893,8 @@ Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקל�
   voiceErrDay:'נגמר התקציב היומי. ההקלטה עדיין כאן: אפשר לנסות שוב מאוחר יותר.',
   voiceCancel:'ביטול',
   voiceStopped:'התמלול נעצר. ההקלטה עדיין כאן.',
+  voiceErrEarly:'עצרתם לפני שההקלטה התחילה. לחצו על המיקרופון ודברו.',
+  voiceErrWaiting:'יש כאן הקלטה שעוד לא תומללה. אפשר לנסות שוב, או ללחוץ שוב על המיקרופון ולהקליט במקומה.',
   voiceErrLost:'ההקלטה לא נשמרה. לחצו על המיקרופון ודברו שוב.',
   voiceErrBig:'ההקלטה גדולה מדי לשליחה. הקליטו קטע קצר יותר.',
   voiceErrFormat:'אי אפשר לתמלל את סוג ההקלטה של הדפדפן הזה. אפשר להקליד.' });
@@ -916,6 +918,8 @@ Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Rec
   voiceErrDay:'The daily budget is used up. The recording is still here: you can try again later.',
   voiceCancel:'Cancel',
   voiceStopped:'Transcription stopped. The recording is still here.',
+  voiceErrEarly:'You stopped before the recording started. Tap the microphone and speak.',
+  voiceErrWaiting:'A recording here is not transcribed yet. Try again, or tap the microphone once more to record in its place.',
   voiceErrLost:'The recording was not kept. Tap the microphone and speak again.',
   voiceErrBig:'The recording is too large to send. Record a shorter part.',
   voiceErrFormat:'This browser records in a format that cannot be transcribed. You can type.' });
@@ -939,6 +943,8 @@ Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceLis
   voiceErrDay:'انتهت الميزانية اليومية. التسجيل ما زال هنا: يمكنكم المحاولة لاحقا.',
   voiceCancel:'إلغاء',
   voiceStopped:'توقف تحويل الكلام إلى نص. التسجيل ما زال هنا.',
+  voiceErrEarly:'توقفتم قبل أن يبدأ التسجيل. اضغطوا على الميكروفون وتحدثوا.',
+  voiceErrWaiting:'يوجد هنا تسجيل لم يُحوَّل إلى نص بعد. حاولوا مرة أخرى، أو اضغطوا على الميكروفون ثانية للتسجيل بدلا منه.',
   voiceErrLost:'لم يُحفظ التسجيل. اضغطوا على الميكروفون وتحدثوا مرة أخرى.',
   voiceErrBig:'التسجيل أكبر من أن يُرسل. سجّلوا مقطعا أقصر.',
   voiceErrFormat:'لا يمكن تحويل صيغة التسجيل في هذا المتصفح إلى نص. يمكنكم الكتابة.' });
@@ -3171,6 +3177,7 @@ async function submitText(e) {
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
   if (voiceKept() && voiceSession.words) { if (!chatBusy) voicePut(voiceSession); return; }   // ready and not yet in the box: put there, to be read before they are sent
+  if (text && voiceBusy() && voiceSession.listening && !voiceSession.rec) voiceDrop();   // the permission is still asked: nothing was said, so the typed text goes
   if (voiceBusy()) { voiceStop(); return; }   // still recording or transcribing: the words come first, and the person sends them
   if (!text && !images) return;
   voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box
@@ -4355,6 +4362,7 @@ function voiceStart() {
   if (voiceKept()) {                      // words that wait are put in the box first; while a message is on its way nothing is lost
     if (S.uploading || S.creatingProject || chatBusy) return;
     if (voiceSession.words) voicePut(voiceSession);
+    else if (!voiceSession.warned) { voiceSession.warned = true; voiceShow(false, 'voiceErrWaiting', { failed: true, act: 'voiceAgain' }); return; }
   }
   voiceDrop();
   if (chatBusy || S.creatingProject || S.uploading) { voiceShow(false, 'voiceErrBusy', { failed: true }); return; }   // no words over a message on its way
@@ -4473,7 +4481,7 @@ async function voiceRecord() {
 function voiceRecordStop(session, status) {
   session.listening = false;
   clearInterval(session.clock); clearTimeout(session.timer);
-  if (!session.rec) { voiceDrop(); return; }                   // the permission was never answered: nothing was recorded
+  if (!session.rec) { voiceDrop(); voiceShow(false, 'voiceErrEarly', { failed: true }); return; }   // the permission was never answered: nothing was recorded
   session.sending = true; session.status = status;
   voiceShow(false, status);
   session.timer = setTimeout(() => {                           // a recorder that never says it stopped
@@ -4497,7 +4505,7 @@ async function voicePost(session) {
 }
 async function voiceSend(session) {
   const run = session.run += 1, mine = () => voiceSession === session && session.run === run;
-  session.sending = true; session.failed = false;
+  session.sending = true; session.failed = session.warned = false;
   voiceShow(false, session.status || 'voiceTranscribing', { act: 'voiceCancel' });
   try {
     let text;

@@ -71,6 +71,10 @@ const FAULTS = [
   { id: 'recorder_never_stops', check: 'recorderHangs', js: ["session.sending = false; voiceRelease(session); voiceFail(session, 'voiceErrLost');", ''] },
   { id: 'waits_three_times', check: 'noAnswer', js: ["if (err.detail === 'timeout') throw err;", ''] },
   { id: 'daily_named_as_project', check: 'dailyBudget', js: ["voice_cap_daily: 'voiceErrDay'", "voice_cap_daily: 'voiceErrCap'"] },
+  { id: 'microphone_loses_recording', check: 'micKeepsRecording', js: ["    else if (!voiceSession.warned) {", '    else if (false) {'] },
+  { id: 'recording_cannot_be_replaced', check: 'micKeepsRecording', js: ['voiceSession.warned = true;', ''] },
+  { id: 'early_stop_is_silent', check: 'stoppedEarly', js: ["voiceDrop(); voiceShow(false, 'voiceErrEarly', { failed: true }); return;", 'voiceDrop(); return;'] },
+  { id: 'typed_text_held_by_permission', check: 'sendWhileAsked', js: ['if (text && voiceBusy() && voiceSession.listening && !voiceSession.rec) voiceDrop();', ''] },
   { id: 'small_button', check: 'size', css: '\n.composer #micBtn{min-width:30px!important;min-height:30px!important;width:30px;height:30px}' },
 ];
 
@@ -99,6 +103,7 @@ const DOUBLE = mode => {
 const RECORDER = opts => {
   window.__made = []; window.__tracks = [];
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => {
+    if (opts.asks) await new Promise(() => {});
     if (opts.denied) throw new DOMException('x', 'NotAllowedError');
     const track = { stopped: false, stop() { this.stopped = true; } }; window.__tracks.push(track);
     return { getTracks: () => [track] };
@@ -335,6 +340,29 @@ const CHECKS = {
     if (!await page.locator('#voiceAct').isVisible()) return 'the recording was lost when the first message made the project';
     await page.locator('#voiceAct').tap(); await settle(page);
     return /project_id=n1&/.test(h.got[1].url) && await box(page) === 'אתר' ? null : `sent to ${h.got[1] && h.got[1].url}, box "${await box(page)}"`;
+  } },
+  micKeepsRecording: { ...REC, make: () => voiceServer([502, 'voice_failed'], [502, 'voice_failed'], 'אתר'), async run(page, h) {
+    await spoken(page);
+    await tap(page); await settle(page);
+    if (await page.evaluate(() => window.__made.length) !== 1) return 'the microphone threw the recording away';
+    if (!/עוד לא תומללה/.test(await msg(page))) return `the waiting recording is said as "${await msg(page)}"`;
+    await page.locator('#voiceAct').tap(); await settle(page);
+    if (h.got.length !== 2 || h.got[0].body !== h.got[1].body) return 'try again did not send the same recording';
+    await tap(page); await tap(page); await settle(page);
+    return await page.evaluate(() => window.__made.length) === 2 && await pressed(page) === 'true' ? null : 'a second press does not record in its place';
+  } },
+  stoppedEarly: { recorder: { asks: true }, make: () => voiceServer('x'), async run(page) {
+    for (const stop of ['#micBtn', '#chatSend']) {
+      await tap(page); await settle(page);
+      await page.locator(stop).tap(); await settle(page);
+      if (!/לפני שההקלטה התחילה/.test(await msg(page))) return `${stop} while the permission is asked says "${await msg(page)}"`;
+    }
+    return await pressed(page) === 'false' && !page.sent.length ? null : 'the microphone stayed on';
+  } },
+  sendWhileAsked: { recorder: { asks: true }, make: () => voiceServer('x'), async run(page) {
+    await page.locator('#chatInput').fill('שלום');
+    await tap(page); await settle(page); await send(page);
+    return page.sent.length === 1 && await pressed(page) === 'false' ? null : `the typed text was sent ${page.sent.length} times`;
   } },
   cancel: { ...REC, make: () => { let go; const wait = new Promise(r => { go = r; }); return { go, ...voiceServer({ wait, text: 'ראשון' }, 'שני') }; },
   async run(page, h) {
