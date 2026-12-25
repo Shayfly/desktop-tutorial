@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/verification_group.py",
+ "deleted_sha256": "ff527593fdefd3d61856d56548b42acf9eb9c747c5d95634062d1608d3c7f639",
+ "reason": "each check runs through one function that knows whether the runner was busy; the order of real failures is unchanged",
+ "pr": "e02-check-not-run",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "prepared by Claude Code; not signed. The owner signs, or orders the signature"
+}
