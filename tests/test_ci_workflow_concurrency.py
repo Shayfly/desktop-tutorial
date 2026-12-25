@@ -92,8 +92,8 @@ class WorkflowConcurrencyTests(unittest.TestCase):
 
 
 class GateJobsOfACancelledRun(unittest.TestCase):
-    """2026-12-25: 9 of the last 9 cancelled runs of v24-ci and of intake-budget-pg stayed alive for a queued `if: always()` job
-    (51694357561: every other job done at 03:31, `pg` queued until 04:34), and the concurrency group held the new head back."""
+    """2026-12-25: in the 9 cancelled pull request runs of intake-budget-pg that were read, `pg` (`if: always()`) ended 18 to 108
+    minutes after the last other job (51694357561: 03:31, then 04:34), and the concurrency group held the new head back."""
     REQUIRED = {('v24-ci.yml', 'test'), ('v11-overlay-ci.yml', 'validate')}   # a skipped required check reads as passing: never risked
 
     def jobs(self):

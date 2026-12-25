@@ -572,8 +572,8 @@ jobs:
   # The old job's name, kept: it is red unless the four parts above all succeeded (a failed, a cancelled and a skipped part each fail it). It runs even when a part failed.
   game-free:
     # 2026-12-25: `!cancelled()`, not `always()`. It still runs, and fails, when a job it needs failed, was skipped or was cancelled on its own;
-    # only a cancelled RUN stops it. With always() a superseded run stayed alive up to 110 minutes for this job alone, and the
-    # new head's run waited behind it. Not a required check: `test` and `validate` keep always().
+    # only a cancelled RUN stops it. With always() this job kept a superseded run alive until it got a runner (up to about 100
+    # minutes), and the new head's run waited behind it. Not a required check: `test` and `validate` keep always().
     if: ${{ !cancelled() }}
     needs: [game-free-tests-a, game-free-tests-b, game-free-controls-a, game-free-controls-b]
     runs-on: ubuntu-latest
