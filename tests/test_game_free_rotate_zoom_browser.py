@@ -304,9 +304,9 @@ class TurningThePhone(unittest.TestCase):
                 self.assertNotEqual(page.evaluate(GROUND, [0, 1, 7])['got'], 7)
 
     def test_after_a_new_play_in_another_shape_the_line_follows_it(self):
-        with with_stage(GROUND_ART, (1500, 600), touch=False) as page:
+        with with_stage(GROUND_ART, (800, 600), touch=False) as page:
             before = page.evaluate(GROUND, [0, 1, 7])['got']
-            turn(page, (800, 600))
+            turn(page, (1500, 600))          # wider than the picture: it is taller than the world, so where it is anchored shows
             page.evaluate('() => window.__studio.start()')
             r = page.evaluate(GROUND, [0, 1, 7])
             self.assertAlmostEqual(r['got'], r['want'], places=3)
