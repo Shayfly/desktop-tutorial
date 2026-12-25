@@ -33,12 +33,15 @@ A product with no organisations in its approved text is not attacked; its report
   and the like is taken for a key, unless it is the id of the record.
 - A name that is refused because another organisation has it ("already exists").
 - Creating records with no sign-in. Permissions of users inside one organisation.
+- A deletion or a change on a product that goes on showing the old list every other time (two workers, each with a list of its
+  own in memory), when only that list shows the record.
 - An unusual address that the plan never names. The plan is written by the model.
 - Whether organisations were asked for is read from words in the approved text; an unusual wording is missed.
 
 **Limits: these fail although nothing leaks.**
 - Sign-up is not open (an administrator opens the organisations). The reason says so.
 - A page that lists who opened what and when: the reads of this check are added to it.
+- A page that shows one of many records at random, the owner's in fewer than about half of the reads.
 - A number taken over all customers, such as "120 businesses use us", on a page its owner sees.
 - A page about a record that is public by design, such as a business's booking page.
 - A refused user who is sent elsewhere with a redirect, when the plan names that address.

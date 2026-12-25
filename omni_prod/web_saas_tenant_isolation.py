@@ -129,11 +129,13 @@ def _names(step):
 
 
 def _without(text: str, sent, signs) -> str:
-    """The answer without the whole values that the request itself carried: an organisation's name that is sent and repeated is
-    no leak, and an address of that organisation beside it is."""
-    for value in sorted({str(v) for _, _, v in _leaves(sent) if any(sign in str(v) for sign in signs)}, key=len, reverse=True):
-        for form in {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}:
-            text = re.sub(rf'(?<![\w.@-]){re.escape(form)}(?![\w@-])', '', text)
+    """The answer without the signs that the request itself carried, however the product writes them ("ב-Acme", a slug): an
+    organisation's name that is sent and repeated is no leak. An e-mail address that has the sign in it, and was not sent, is."""
+    said = json.dumps(sent, ensure_ascii=False)
+    for sign in signs:
+        if sign in said:
+            text = re.sub(rf'[A-Za-z0-9._%+@-]*{sign}[A-Za-z0-9._%+@-]*',
+                          lambda m: m[0] if '@' in m[0] and m[0].strip('.') not in said else '', text)
     return text
 
 
@@ -234,7 +236,7 @@ class _Organisation:
         path = self.path_of(step, self.variables, self.names) if path is None else path
         if time.monotonic() > self.end:
             raise _OutOfTime(f'the requests took more than {_MAX_SECONDS} seconds, or the whole run more than {_RUN_SECONDS}')
-        self.said = [path, *re.split(r'[/?&=]', path), headers, body]         # all that the product may repeat in its answer
+        self.said = [path, headers, body]                      # all that the product may repeat in its answer
         response = self.transport.request(method=_method(step), url=self.base_url + path, headers=headers, json_body=body,
                                           timeout_seconds=self.timeout)
         return response, f'{_method(step)} {path}' + (' ' + json.dumps(body, ensure_ascii=False)[:300] if body is not None else '')
@@ -434,11 +436,15 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
     def signed(body):
         return [sign.encode() in body for sign in (owner.marker, owner.tag, other.marker)]
     had = {id(s): signed(twice[id(s)][0].body) for s in views}
-    rotating = {id(s): set() for s in views}                   # marks of the owner that a page shows only now and then
+    # Marks of the owner that a page shows only now and then.
+    rotating = {id(s): {i for i, a in enumerate(signed(once[id(s)][0].body)) if a != had[id(s)][i]} for s in views}
 
     def lost(step, now):
         """The marks that this view of the owner showed before and does not show now, or the other way round."""
         return {i for i, (a, b) in enumerate(zip(had[id(step)], signed(now[id(step)][0].body))) if a != b} - rotating[id(step)]
+
+    def differs(step, a, b):
+        unstable[id(step)] |= {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
 
     def changed():
         """The views of the owner that are not what they were. One that differs is read again: a value that goes on changing
@@ -452,6 +458,7 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
                 missing, seen_again = lost(s, now), look(owner, [s])
                 if id(s) in seen_again:                        # what came back is a page that shows one record at a time
                     rotating[id(s)] |= missing - lost(s, seen_again)
+                    differs(s, now[id(s)][1], seen_again[id(s)][1])
             if id(s) in now and lost(s, now):
                 out.append(s)
                 continue
@@ -460,8 +467,7 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
                     break
                 seen_again = look(owner, [s]) if again < 3 else {}
                 if id(s) in now and id(s) in seen_again:
-                    a, b = now[id(s)][1], seen_again[id(s)][1]
-                    unstable[id(s)] |= {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+                    differs(s, now[id(s)][1], seen_again[id(s)][1])
             else:
                 out.append(s)
         return out
@@ -531,8 +537,10 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
         if 'of' in step:
             return step['value'] in theirs[step['of']].values
         try:
-            return (owner.path_of(step, owner.variables, owner.names), _resolve(step.get('json'), owner.variables)) == (
-                other.path_of(step, other.variables, other.names), _resolve(step.get('json'), other.variables))
+            def asks(who):
+                return (who.path_of(step, who.variables, who.names), _resolve(step.get('json'), who.variables),
+                        {k: _resolve(v, who.variables) for k, v in (step.get('headers') or {}).items() if not _SECRET.search(str(k))})
+            return asks(owner) == asks(other)
         except ValueError:
             return False
 
