@@ -194,7 +194,7 @@ def intake_worker_alive(redis_url: str, *, now=None) -> bool:
     """Has a worker registered for the intake queue beaten lately? (WORKER_BEAT_MAX_AGE_SECONDS)
 
     Read from RQ's own set of the queue's workers and from their beats, not through `Worker.all`: after a long cut from Redis a live worker's record comes
-    back with its beat alone, without its queues, and it would read as dead until its next restart. Two requests, one second each and no retries, so
+    back with its beat alone, without its queues, and it would read as dead until its next restart. At most one second for each read and no retries, so
     that a Redis that hangs cannot carry the turn past the end of its request."""
     from datetime import datetime, timezone
     from redis import Redis
