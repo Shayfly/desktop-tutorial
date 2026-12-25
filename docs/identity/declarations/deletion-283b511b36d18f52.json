@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "f9770293d5ae1f99938dd81dd281fd8b2c72da67f58bea510dec733613fc98d1",
+ "reason": "the import and the call are renamed to registered_skills(); same value",
+ "pr": "claude/e03-skills-truth",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "not signed: prepared by Claude Code for the owner. Why it may upgrade the system: law 4, a skill is called applied or CONNECTED only when a recorded run shows it"
+}

@@ -525,8 +525,8 @@ def _skill_loading_evidence(engine) -> dict:
 
 def _skills_applied() -> list:
     try:
-        from .skills_runtime import applied_skills
-        return applied_skills()
+        from .skills_runtime import registered_skills
+        return registered_skills()
     except Exception:  # evidence must never fail a build
         return []
 

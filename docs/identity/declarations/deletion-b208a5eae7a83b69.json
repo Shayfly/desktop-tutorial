@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "e2a04209c46b7fbf91fc3b123ef60ce375fa007223aa00c92b6a9c8e60426e8f",
+ "reason": "applied_skills() takes the round's record; the full list is registered_skills(); a page check with no page is NOT_JUDGED",
+ "pr": "claude/e03-skills-truth",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner. Why it may upgrade the system: law 4, a skill is called applied or CONNECTED only when a recorded run shows it"
+}
