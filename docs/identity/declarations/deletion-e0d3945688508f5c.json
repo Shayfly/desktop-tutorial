@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "aacc5c5254548cc90e40de35fb3110a4be36747e7c732d4f8ab9cd253704e4d4",
+ "reason": "the last render call of a repair round is wrapped, so fixed widths may shrink with OMNI_SITE_TABLET on; with the flag off the same call is made",
+ "pr": "e08-tablet",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}
