@@ -155,6 +155,13 @@ class BuildControl:
     def elapsed(self) -> float:
         return self._clock() - self._started
 
+    def seconds_to_run_again(self) -> float:
+        """Before a check that found the sandbox runner busy runs again: a stop is heard, then the seconds to the build's own end
+        (the owner's build also ends after a time with no progress, and waiting for a runner is not progress)."""
+        self.checkpoint()
+        window = self.progress_window_seconds
+        return min(self.time_left(), float('inf') if window is None else window - self.since_progress())
+
     def out_of_repair_time(self) -> bool:
         """True once no new repair round may start (the engine asks before each round)."""
         return self.elapsed() >= self.repair_until_seconds
@@ -288,12 +295,15 @@ class ControlledExecutor:
         if getattr(report, 'passed', False):          # visual_qa.motion runs only on a version that passed (motion_once)
             self._passed.add(_fingerprint(repository))
         self._control.flush_attempts()
+        from .verification_group import never_ran
         failures = list(getattr(report, 'failures', None) or [])
         if self._control.recorder is not None:
             reason = (getattr(failures[0], 'message', '') if failures else '') or 'all checks passed'
             self._control.recorder.on_check(bool(getattr(report, 'passed', False)), reason)
         if getattr(report, 'passed', False):
             self._control.log('check', f'סבב בדיקות {n}: כל הבדיקות עברו')
+        elif never_ran(report):
+            self._control.log('check', f'סבב בדיקות {n}: בדיקה לא רצה, כי שרת הבדיקות היה עסוק. לא נמצא פגם במוצר.')
         elif not self.failure_unsaid:
             first = failures[0] if failures else None
             reason = plain_reason(first)
@@ -317,6 +327,11 @@ def install(engine, gateway, control: BuildControl):
         gateway.stop_check = control.checkpoint     # a step that buys for minutes asks before each paid request (the game's videos)
         gateway.optional_time_left = control.room_for_optional_work
     if getattr(engine, 'executor', None) is not None:
+        from .behavior_acceptance import find_in_chain
+        from .verification_group import VerificationGroup
+        group = find_in_chain(engine.executor, VerificationGroup)
+        if group is not None:
+            group.seconds_to_run_again = control.seconds_to_run_again
         engine.executor = ControlledExecutor(engine.executor, control)
     # the repair loop asks before each round (autonomous_core): a build that is out of time stops repairing and is
     # judged on its best version, instead of starting a round the queue would kill

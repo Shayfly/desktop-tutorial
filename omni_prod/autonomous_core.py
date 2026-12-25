@@ -276,6 +276,11 @@ def _other_failures_first(failures: list[dict], strat: dict) -> list[dict]:
     return others + resisted + [note]
 
 
+def _never_ran(report) -> bool:
+    from .verification_group import never_ran
+    return never_ran(report)
+
+
 class AutonomousProductEngine:
     max_repo_chars = apply_patch.__kwdefaults__['max_total_chars']      # 8,000,000: every patch of the build is held to it; only a free game on the owner's account raises it (game_free/flag.repo_chars)
 
@@ -878,6 +883,9 @@ class AutonomousProductEngine:
                 # the owner 2026-11-16: a build ends itself, on its best version, before the queue kills the worker
                 stop_reason = 'time_budget'
                 break
+            if _never_ran(report):
+                stop_reason = 'check_not_run'      # the runner was busy each time: nothing was found, so there is nothing to pay a repair for
+                break
             if missing_input is not None:
                 self.needs_input = list(missing_input([getattr(f, 'message', '') for f in report.failures]) or ())
                 if self.needs_input:
@@ -1025,7 +1033,7 @@ class AutonomousProductEngine:
             new_report = self.executor.execute(repository=candidate, spec=spec)
             observed = self._observed_failures(new_report)
             self._taxonomy_rounds.append((rounds, observed))
-            worse, best_now = (False, True) if new_report.passed else self.judge(observed, best_failures)
+            worse, best_now = (False, True) if new_report.passed or _never_ran(new_report) else self.judge(observed, best_failures)
             self._snapshot(rounds, candidate, new_report,
                            'passed' if new_report.passed else ('discarded' if worse else 'adopted'), observed)
             if new_report.passed:
@@ -1057,6 +1065,9 @@ class AutonomousProductEngine:
             if best_now:
                 best_repo, best_report, best_failures = repo, report, observed
                 discarded_signatures = {}
+            if _never_ran(report):                 # every check that ran passed: this version is kept, and continuing the build checks it first
+                stop_reason = 'check_not_run'
+                break
             if same_failure:
                 # bld_96ab03c8 (founder 2026-11-01 23:33): the repository changed every round, but the failure did
                 # not -- four paid rounds on one identical message. The same set of (acceptance_id, message) as the

@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import logging
+import threading
 import time
 from urllib import request, error
 from .autonomous_core import ExecutionReport, AcceptanceFailure
@@ -15,6 +16,8 @@ from .project_manifest import ProjectManifest, invalid_manifest_report, uncovere
 LOG = logging.getLogger(__name__)
 
 class RemoteSandboxError(RuntimeError): pass
+
+BUSY_WORDS = 'the sandbox runner stayed busy; this command did not run'       # the same each time
 
 class SandboxBusy(RemoteSandboxError):
     """Every slot of the runner stayed taken: nothing ran, and nothing is known about the product."""
@@ -94,20 +97,36 @@ def remote_executor_from_env(env=None):
 
 class RemoteSandboxRepositoryExecutor:
     def __init__(self, config: RemoteSandboxConfig, *, urlopen=None):
-        self.config=config; self._urlopen=urlopen or request.urlopen
+        self.config=config; self._urlopen=urlopen or request.urlopen; self._thread=threading.local()
         self.parallel_runs=parallel_runs_from_env()
     def _run(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str='default') -> dict:
         """One command in the sandbox. A runner that is busy is asked again while the call's own time lasts."""
         began=time.monotonic()
+        ends=self._mine().until-began
+        limit=min(self.config.timeout_seconds,ends)
+        if ends<LEAST_LEFT_SECONDS:
+            self._gave_up()
+            raise SandboxBusy(BUSY_WORDS)
         while True:
-            left=self.config.timeout_seconds-(time.monotonic()-began)
+            left=limit-(time.monotonic()-began)
             try:
                 return self._run_once(repository,argv,build_id,profile,left)
             except SandboxBusy as exc:
-                if self.config.timeout_seconds-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:
+                if limit-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:
                     LOG.warning('sandbox runner busy for %.0f s: %s did not run',time.monotonic()-began,build_id)
-                    raise SandboxBusy('the sandbox runner stayed busy; this command did not run') from exc   # the same words each time
+                    self._gave_up()
+                    raise SandboxBusy(BUSY_WORDS) from exc
                 time.sleep(BUSY_PAUSE_SECONDS)
+    def _mine(self):
+        """What belongs to the check running in this thread: how many of its commands found the runner busy to the end, and when it
+        must be over (VerificationGroup, when it runs a check again)."""
+        if not hasattr(self._thread,'gave_up'):
+            self._thread.gave_up,self._thread.until=0,float('inf')
+        return self._thread
+
+    def _gave_up(self) -> None:
+        self._mine().gave_up+=1
+
     def _run_once(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str, seconds: float) -> dict:
         validate_snapshot(repository)
         validate_command(argv, build_id=build_id, profile=profile, repository=repository)

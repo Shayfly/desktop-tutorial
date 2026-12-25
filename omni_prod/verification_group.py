@@ -16,9 +16,13 @@ The stages stay nested over the threshold (stage[i]._inner is stage[i-1]) so `fi
 and `_run` resolve as before; only the order of execution changes.
 """
 from __future__ import annotations
+import logging
 import re
+import time
 
 from .autonomous_core import SUMMARY_FAILURE_ID, AcceptanceFailure, ExecutionReport
+
+log = logging.getLogger(__name__)
 
 
 def _stage_rank(report) -> int:
@@ -90,7 +94,27 @@ def _run_stage(stage, *, repository, spec, base, others_failed):
     return r
 
 
+def _only_busy(report) -> bool:
+    from .remote_sandbox import BUSY_WORDS
+    return not report.passed and bool(report.failures) and all(BUSY_WORDS in (f.message or '') for f in report.failures)
+
+
+RUNS_AGAIN = 2              # a check that found the sandbox runner busy to the end of its call runs this many times more
+ROOM_AFTER_SECONDS = 90     # what is left for the end of the build after the last of them (visual_qa.MOTION_MARGIN_S)
+NEVER_RAN = 'the sandbox runner was busy each time; the check never ran, so the product was not judged by it'
+
+
+def never_ran(report) -> bool:
+    """No check of this round refused the product: every one that did not pass found the runner busy and never ran. The group puts
+    such a check after every real failure, so the first failure speaks for the round. The whole sentence is compared: words
+    of a product inside another failure are never read as this one."""
+    first = next(iter(getattr(report, 'failures', None) or ()), None)
+    return first is not None and not report.passed and first.acceptance_id.endswith('_UNVERIFIED') and first.message == (
+        f"{first.acceptance_id.removesuffix('_UNVERIFIED').lower()} check could not verify the product: {NEVER_RAN}")
+
+
 class VerificationGroup:
+    seconds_to_run_again = None     # build_control.install: hears a stop, then the seconds the build still has. None: nothing runs again
     def __init__(self, threshold, stages):
         if not stages:
             raise ValueError('VerificationGroup needs at least one stage')
@@ -104,19 +128,51 @@ class VerificationGroup:
             raise AttributeError(item)
         return getattr(self._inner, item)
 
+    def _when_free(self, stage, check):
+        """One check (stage None: the threshold), and again while all it says is that the sandbox runner was busy. No model is asked for
+        it: a check with a busy sandbox ends before its critic. It runs again only with room for a whole call before the
+        build's own end, and from then on no call of the round may pass that: the checks after it would otherwise start
+        later than without this and could be running when the queue kills the job. In the end it is a check that never ran: not a pass, and nothing to repair."""
+        from .remote_sandbox import SandboxBusy
+        from .verification_verdict import unverified
+        client = getattr(getattr(self._threshold, '_run', None), '__self__', None)
+        mine = client._mine() if hasattr(client, '_mine') else None
+        for again in range(RUNS_AGAIN + 1):
+            before, busy = getattr(mine, 'gave_up', 0), None
+            if mine is not None:
+                mine.until = self._round_ends
+            try:
+                r = check()
+            except SandboxBusy as exc:                                   # the threshold's own; a stage's is in its report
+                r, busy = None, exc
+            finally:
+                if mine is not None:
+                    mine.until = float('inf')
+            if busy is None and (mine is None or mine.gave_up == before or not _only_busy(r)):
+                return r
+            left = self.seconds_to_run_again() if callable(self.seconds_to_run_again) and again < RUNS_AGAIN else 0
+            if mine is None or left < client.config.timeout_seconds + ROOM_AFTER_SECONDS:
+                break
+            log.warning('the sandbox runner was busy: %s runs again (%d of %d)', layer_id(stage) if stage else 'the build check', again + 1, RUNS_AGAIN)
+            self._round_ends = min(self._round_ends, time.monotonic() + left - ROOM_AFTER_SECONDS)
+        if busy is not None:
+            raise busy                                                   # as before: the build ends, nothing is repaired
+        return unverified(layer_id(stage), NEVER_RAN, r.build_log)
+
     def execute(self, *, repository, spec):
-        self.group_failures = ()
-        base = self._threshold.execute(repository=repository, spec=spec)
+        self.group_failures, self._round_ends = (), float('inf')
+        base = self._when_free(None, lambda: self._threshold.execute(repository=repository, spec=spec))
         if not base.passed:
             return base                         # a threshold failure: the post-build checks do not run
         failed = []
         for order, stage in enumerate(self._stages):          # every stage runs; none returns early
-            r = _run_stage(stage, repository=repository, spec=spec, base=base, others_failed=bool(failed))
+            r = self._when_free(stage, lambda: _run_stage(stage, repository=repository, spec=spec, base=base,
+                                                          others_failed=bool(failed)))
             if not r.passed:                                    # _run_stage guarantees at least one failure record
                 failed.append((_stage_rank(r), order, r))
         if not failed:
             return base
-        failed.sort(key=_rank_key)  # 0-3 always first; within 4-9 the pointer wins, the rank only breaks ties
+        failed.sort(key=lambda t: (never_ran(t[2]), *_rank_key(t)))     # a check that never ran comes after every real failure; then 0-3 always first; within 4-9 the pointer wins, the rank only breaks ties
         self.group_failures = tuple(f for _, _, r in failed for f in r.failures)
         worst = failed[0][2]
         failures = list(worst.failures)                         # the most severe stage in full
