@@ -56,22 +56,24 @@ def findings(seen: dict, pictures: dict) -> list[dict]:
 
 def left_over(before: dict, after: dict) -> set:
     """The kinds that were sure before and of which something nobody can name is left in the same place: a floor that became thin or dark, a character that became one shape. A sword or a dialog that stood
-    beside them all along is none of that. Known limit: with up to CROWD figures, a revision in which another upright thing came for the one that is gone is refused."""
+    beside them all along is none of that. Known limits, a good repair that is refused: with up to
+    CROWD figures, another upright thing came for the one that is gone; more than half of the old floor's place is taken by other things that touch each other. A floor cut to less than
+    WORLD_SHARE of the screen (drawn.py) is not seen at all."""
     out, w, was = set(), after.get('world'), before.get('world')
     if w and was and not w['sure']:
         inside = max(0, min(w['x1'], was['x1']) - max(w['x0'], was['x0'])) * max(0, min(w['y1'], was['y1']) - max(w['y0'], was['y0']))
         if inside >= 0.5 * (was['x1'] - was['x0']) * (was['y1'] - was['y0']):
             out.add('world')
     c, had = after.get('character'), before.get('character')
-    if had and (c and not c['sure'] and had['count'] <= CROWD and c['count'] >= had['count'] or after.get('single') and not before.get('single')):
+    if had and (c and not c['sure'] and had['count'] <= CROWD and c['count'] >= had['count'] or had['count'] <= CROWD and after.get('single') and not before.get('single')):
         out.add('character')
     return out
 
 
 def thinner(before: dict, after: dict) -> bool:
-    """A floor or a sky that was sent back and came back much smaller: the same strip at the same edge, without letters on it. The version is better and is taken, and the customer is told that it is still code."""
+    """A floor or a sky that was sent back and came back much smaller: the same strip at the same edge, and no bar (letters on it, or painted over the characters). The version is better and is taken, and the customer is told that it is still code."""
     w, was = after.get('world'), before.get('world')
-    return bool(w and was and not w.get('words') and w['x0'] <= .05 and w['x1'] >= .95 and w['y0'] >= was['y0'] - .02 and w['y1'] <= was['y1'] + .02
+    return bool(w and was and not w.get('bar') and w['x0'] <= .05 and w['x1'] >= .95 and w['y0'] >= was['y0'] - .02 and w['y1'] <= was['y1'] + .02
                 and (w['y0'] <= .05 and was['y0'] <= .05 or w['y1'] >= .95 and was['y1'] >= .95))
 
 

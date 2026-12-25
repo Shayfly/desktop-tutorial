@@ -688,19 +688,39 @@
   },
   {
    "id": "DR43",
-   "what": "letters on a strip are not said",
+   "what": "letters on a strip do not make it a bar",
    "mutations": [
     {
      "file": "omni_prod/game_free/drawn.py",
-     "old": "words: half(worlds.filter(function (w) { return w.words; }).length)",
-     "new": "words: false"
+     "old": "return letters(W, H).some(function (o) { return common(o) > 0; }) || first",
+     "new": "return first"
     }
    ],
    "targets": [
-    "tests/test_game_free_drawn_browser.py::TheTable::test_letters_on_a_strip_are_said"
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_bar_is_told_from_a_floor"
    ],
    "expect_failed": [
-    "test_letters_on_a_strip_are_said"
+    "test_a_bar_is_told_from_a_floor"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR44",
+   "what": "a strip painted over the characters is a floor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " || first >= 0 && ops.slice(first).some(",
+     "new": " || false && ops.slice(first).some("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_bar_is_told_from_a_floor"
+   ],
+   "expect_failed": [
+    "test_a_bar_is_told_from_a_floor"
    ],
    "envs": [
     "browser"

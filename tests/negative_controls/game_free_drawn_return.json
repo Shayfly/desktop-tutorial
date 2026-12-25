@@ -414,11 +414,11 @@
   },
   {
    "id": "DN26",
-   "what": "a bar with letters is said to be the floor",
+   "what": "a bar is said to be the floor",
    "mutations": [
     {
      "file": "omni_prod/game_free/drawn_return.py",
-     "old": "not w.get('words') and ",
+     "old": "not w.get('bar') and ",
      "new": ""
     }
    ],
@@ -437,6 +437,23 @@
      "file": "omni_prod/game_free/drawn_return.py",
      "old": "had['count'] <= CROWD and ",
      "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_crowded_screen_refuses_no_repair"
+   ],
+   "expect_failed": [
+    "test_a_crowded_screen_refuses_no_repair"
+   ]
+  },
+  {
+   "id": "DN28",
+   "what": "one shape on a crowded screen refuses a good repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "had['count'] <= CROWD and after.get('single')",
+     "new": "after.get('single')"
     }
    ],
    "targets": [

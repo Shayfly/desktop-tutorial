@@ -169,13 +169,14 @@ class OneRepair(Case):
         crowd = dict(MAN, count=6, shapes=5, sure=False)
         self.ships(self.build([seen(character=dict(MAN, count=6)), seen(character=crowd)]), 2, 'repaired_not_sure')
         self.assertEqual(len(self.ev['returns']), 1)
+        self.ships(self.build([seen(character=dict(MAN, count=6)), seen(single={'tall': 0.3, 'off_screen': False, 'looks': 90})]), 2, 'repaired_not_sure')
 
     def test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told(self):
         floor = dict(WORLD, share=0.30, x0=0, x1=1, y0=0.7, y1=1)
         strip = dict(floor, share=0.12, y0=0.88, sure=False)
         self.ships(self.build([seen(floor), seen(strip)]), 2, 'partly_repaired')
         self.assertEqual((self.ev['still_drawn'], len(self.lines)), (['world'], 1))
-        self.ships(self.build([seen(floor), seen(dict(strip, words=True))]), 2, 'repaired_not_sure')          # a bar of buttons that was under the floor
+        self.ships(self.build([seen(floor), seen(dict(strip, bar=True))]), 2, 'repaired_not_sure')          # a bar of buttons that was under the floor
         self.assertEqual((self.ev['still_drawn'], self.lines), ([], []))
 
     def test_a_new_world_is_never_taken_for_one_that_was_hidden(self):

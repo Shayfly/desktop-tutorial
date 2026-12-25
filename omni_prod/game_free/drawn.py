@@ -121,6 +121,9 @@ SCRIPT = r"""(function () {
     var first = firstPicture(W), over = first < 0 ? [] : ops.slice(first), not = used.concat(over, letters(W, H), board(W, H)), a = areas(replay(function (o) { return !o.panel && !o.clear && !o.dark && not.indexOf(o) < 0; }))[0];
     if (first < 0 && !people.some(function (g) { return g.sure; }) && !ops.some(function (o) { return o.k === 'add' && !o.panel && not.indexOf(o) < 0 && o.x1 - o.x0 >= 0.9 * W; })) return false;          // nobody is on the screen and no one shape crosses it: two halves to touch
     return !!a && a.share >= SURE_SHARE && a.x0 <= SURE_EDGE && a.x1 >= 1 - SURE_EDGE && (a.y0 <= SURE_EDGE || a.y1 >= 1 - SURE_EDGE) && a.share >= SURE_FULL * (a.x1 - a.x0) * (a.y1 - a.y0); }
+  function isBar(W, H, a) {          // a strip that is a bar and no floor: letters on it, or one shape that makes most of it was painted over the characters
+    function common(o) { return Math.max(0, Math.min(o.x1, a.x1 * W) - Math.max(o.x0, a.x0 * W)) * Math.max(0, Math.min(o.y1, a.y1 * H) - Math.max(o.y0, a.y0 * H)); }
+    var first = firstPicture(W); return letters(W, H).some(function (o) { return common(o) > 0; }) || first >= 0 && ops.slice(first).some(function (o) { return o.k === 'add' && !o.panel && common(o) >= 0.5 * (a.x1 - a.x0) * W * (a.y1 - a.y0) * H; }); }
   function sureFigure(g, W) {
     if (g.ops.some(function (o) { return PERSON[o.lib]; })) return true; if (firstPicture(W) >= 0) return false;          // a sword, a hoop or a flag beside the hero
     var w = g.x1 - g.x0, h = g.y1 - g.y0, round = g.ops.filter(function (o) { return o.path && o.path.n && o.path.list.slice(0, o.path.n).every(function (s) { return s[0] === 'arc' || s[0] === 'ellipse' || s[0] === 'moveTo' || s[0] === 'closePath'; }); }).length;
@@ -157,7 +160,7 @@ SCRIPT = r"""(function () {
     if (people.length) out.figure = { n: people.total, shapes: people[0].ops.length, tall: (people[0].y1 - people[0].y0) / H, sure: people[0].sure, library: people.some(function (g) { return g.ops.some(function (o) { return PERSON[o.lib]; }); }) };
     var one = lone(W, H, used); if (one) out.single = one;
     var rest = replay(function (o) { return !o.panel && used.indexOf(o) < 0; }), all = areas(rest); out.painted = rest.share;
-    var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) { out.world = big; big.sure = sureWorld(W, H, used, people); big.words = letters(W, H).some(function (o) { return o.x0 < big.x1 * W && o.x1 > big.x0 * W && o.y0 < big.y1 * H && o.y1 > big.y0 * H; }); } out.pieces = rest.share - (big ? big.share : 0);
+    var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) { out.world = big; big.sure = sureWorld(W, H, used, people); big.bar = isBar(W, H, big); } out.pieces = rest.share - (big ? big.share : 0);
     Object.keys(SCENERY).forEach(function (n) { if (ops.some(function (o) { return o.lib === n; }) && replay(function (o) { return o.lib === n; }).share >= 0.005) out.scenery.push(n); });
     looks.push(out); }
   function sure(rows) { return half(rows.filter(function (r) { return r.sure; }).length); }
@@ -166,7 +169,7 @@ SCRIPT = r"""(function () {
   function result() {
     var worlds = looks.filter(function (l) { return l.world; }).map(function (l) { return l.world; }), people = looks.filter(function (l) { return l.figure; }).map(function (l) { return l.figure; }), alone = looks.filter(function (l) { return l.single; }).map(function (l) { return l.single; });
     var scenery = Object.keys(SCENERY).filter(function (n) { return half(looks.filter(function (l) { return l.scenery.indexOf(n) >= 0; }).length); });
-    return { looks: looks.length, world: half(worlds.length) ? { share: middle(worlds, 'share'), x0: middle(worlds, 'x0'), x1: middle(worlds, 'x1'), y0: middle(worlds, 'y0'), y1: middle(worlds, 'y1'), sure: sure(worlds), words: half(worlds.filter(function (w) { return w.words; }).length), looks: worlds.length } : null, scenery: scenery,
+    return { looks: looks.length, world: half(worlds.length) ? { share: middle(worlds, 'share'), x0: middle(worlds, 'x0'), x1: middle(worlds, 'x1'), y0: middle(worlds, 'y0'), y1: middle(worlds, 'y1'), sure: sure(worlds), bar: half(worlds.filter(function (w) { return w.bar; }).length), looks: worlds.length } : null, scenery: scenery,
              character: half(people.length) ? { count: middle(people, 'n'), shapes: middle(people, 'shapes'), tall: middle(people, 'tall'), sure: sure(people), library: people.some(function (p) { return p.library; }), looks: people.length } : null,
              single: half(alone.length) ? { tall: middle(alone, 'tall'), off_screen: alone.some(function (a) { return a.off; }), looks: alone.length } : null,
              pieces: looks.length ? middle(looks, 'pieces') : 0 }; }
