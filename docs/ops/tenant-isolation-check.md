@@ -43,7 +43,8 @@ A product with no organisations in its approved text is not attacked; its report
 - A refused user who is sent elsewhere with a redirect, when the plan names that address.
 - A product that limits sign-ins by the address of the socket and not by `X-Forwarded-For`: this check adds two sign-ups and two sign-ins.
 
-**Cost.** No model call. Two sign-ups, two runs of the plan's steps, and for every write one read of each page of the owner. It stops
+**Cost.** No model call. Two sign-ups, two runs of the plan's steps, and for every write one read of each page of the owner, and up to
+three more of a page that differs. It stops
 at 90 seconds, sign-ups included, or 150 seconds after the sandbox run it is part of began (that run has 180), and says so;
 the results of the plan are kept.
 
