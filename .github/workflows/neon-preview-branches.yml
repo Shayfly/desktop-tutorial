@@ -2,11 +2,11 @@ name: neon preview branches
 # Michael 2026-11-11 (after 72): the Neon-Vercel integration creates a database branch `preview/<git branch>` in
 # 148ai-db-v2 for every preview deployment and never removes it (166 found, none used).
 #   * PR closed            -> delete that PR's preview database (the deletion policy)
-#   * daily                -> DELETE every preview branch older than 24 hours without an open PR (2026-12-25: the list-only
-#                            daily let 350 pile up once the on-close delete stopped running); ALERT (red run) if more than
-#                            50 preview branches remain
-#   NOTE: since 2026-12-02 GitHub blocks pull_request_target on public repositories unless an Actions policy allows it, so
-#   the two pull-request lines below end in startup_failure until the owner allows this file. The daily delete needs neither.
+#   * daily                -> LISTS every preview branch older than 24 hours without an open PR; DELETES them, at most 50 per
+#                            run, only when the repository variable NEON_PRUNE_APPLY is "true" (unset or "false" = list only,
+#                            anything else fails the step); ALERT (red run) if more than 50 preview branches remain
+#   NOTE: since 2026-12-02 GitHub blocks pull_request_target on public repositories, so the two pull-request lines below end
+#   in startup_failure. The daily run needs neither.
 #   * workflow_dispatch    -> prune every preview branch without an open PR; dry run unless apply=true
 #   * migration on main / daily -> RESET from main every preview branch whose data was taken before the latest
 #                            migration landed in main (Michael 2026-11-11; the condition is in the tool, testable)
@@ -77,9 +77,12 @@ jobs:
       - name: prune (dispatch and daily) and alert
         if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
         env:
-          APPLY: ${{ github.event_name == 'schedule' && 'true' || inputs.apply }}
+          APPLY: ${{ github.event_name == 'schedule' && vars.NEON_PRUNE_APPLY || inputs.apply }}
           MIN_AGE_HOURS: ${{ github.event_name == 'schedule' && '24' || '1' }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            case "$APPLY" in ''|false|true) ;; *) echo "::error title=prune::NEON_PRUNE_APPLY must be true or false"; exit 1 ;; esac
+          fi
           if [ "$APPLY" = "true" ]; then flag=--apply; else flag=; fi
           python3 tools/neon_preview_branches.py --project "$NEON_PROJECT" --repo "$GITHUB_REPOSITORY" --min-age-hours "$MIN_AGE_HOURS" $flag
       - name: no preview branch may hold customer data (warehouse 110)

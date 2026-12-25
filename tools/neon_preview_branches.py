@@ -3,8 +3,9 @@
 The Neon-Vercel integration creates `preview/<git branch>` in 148ai-db-v2 for every preview deployment and never
 removes it. This tool:
   * --only <git ref>   deletes that one branch's database (the PR-closed policy)
-  * (default)          prunes every `preview/*` branch whose git branch has no open PR and is older than --min-age-hours
-                       (the daily run applies it with 24 hours: a backlog that does not fit one job goes on the next day)
+  * (default)          prunes every `preview/*` branch whose git branch has no open PR and is older than --min-age-hours,
+                       at most --max-delete per run (the daily run applies it with 24 hours only when the repository
+                       variable NEON_PRUNE_APPLY is "true"; otherwise it lists)
   * --reset-before T   resets from its parent (main) every preview branch whose data was taken from main before T,
                        where T is the time the latest migration landed in main (Michael 2026-11-11). "Data taken"
                        = the later of the branch's creation and its last reset -- a testable condition, never "looks
@@ -31,6 +32,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 NEON = 'https://console.neon.tech/api/v2'
@@ -162,10 +164,30 @@ NEVER_DELETE_NAMES = ('main', 'master', 'production')
 
 
 def never_delete_name(branch: dict) -> bool:
-    """main or a backup, also under the preview/ prefix. Whatever the PR list says (protected, default and primary
-    branches are kept by plan() itself)."""
-    name = branch.get('name', '').removeprefix(PREFIX)
-    return name in NEVER_DELETE_NAMES or name.startswith('backup-')
+    """main or a backup (backup*, any case and separator), also under the preview/ prefix. Whatever the PR list says
+    (protected, default and primary branches are kept by plan() and needs_reset() themselves)."""
+    name = branch.get('name', '').lower().removeprefix(PREFIX)
+    return name in NEVER_DELETE_NAMES or name.startswith('backup')
+
+
+def pr_is_open_now(repo: str, ref: str, token: str) -> bool:
+    """Asked again just before a delete: over 100 open PRs, one closing between two pages of the list hides another."""
+    head = urllib.parse.quote(f'{repo.split("/")[0]}:{ref}', safe='')
+    st, data = _call(GITHUB, 'GET', f'/repos/{repo}/pulls?state=open&head={head}&per_page=100&page=1', token,
+                     'application/vnd.github+json')
+    if st != 200 or not isinstance(data, list):
+        raise RuntimeError(f'asking for an open PR of {ref} failed: HTTP {st}')
+    return any(p['head']['ref'] == ref for p in data)
+
+
+def refusal(open_refs: set[str], branches: list[dict]) -> str:
+    """Why nothing at all may be deleted, or ''. A list that names none of the preview branches is not trusted: a wrong
+    repository or token, or an integration that names its branches differently, would delete every open PR's database."""
+    if not open_refs:
+        return NO_OPEN_PRS
+    if not any(b.get('name', '').removeprefix(PREFIX) in open_refs for b in branches if b.get('name', '').startswith(PREFIX)):
+        return NO_MATCH
+    return ''
 
 
 def plan(branches: list[dict], open_refs: set[str], *, only: str | None, min_age_hours: float,
@@ -184,7 +206,7 @@ def plan(branches: list[dict], open_refs: set[str], *, only: str | None, min_age
             keep.append((b, 'protected'))
         elif only is not None and ref != only:
             continue
-        elif only is None and ref in open_refs:
+        elif ref in open_refs:                         # --only too: another open PR can use the same git branch
             keep.append((b, 'open PR'))
         elif only is None and (now - created).total_seconds() < min_age_hours * 3600:
             keep.append((b, 'younger than the minimum age'))
@@ -249,7 +271,8 @@ def needs_reset(branches: list[dict], migration_at: dt.datetime, now: dt.datetim
     now = now or dt.datetime.now(dt.timezone.utc)
     out = []
     for b in branches:
-        if not b.get('name', '').startswith(PREFIX) or b.get('protected') or b.get('default') or b.get('primary'):
+        if (not b.get('name', '').startswith(PREFIX) or b.get('protected') or b.get('default') or b.get('primary')
+                or never_delete_name(b)):
             continue
         if b.get('init_source') == SCHEMA_ONLY:
             continue        # a reset restores the PARENT's rows: it would put Production's data back (warehouse 110)
@@ -289,9 +312,10 @@ KEEP_TEXT = {
 OPERATION_WAIT_SECONDS = 120      # the whole wait for Neon's asynchronous delete
 OPERATION_POLL_SECONDS = 5        # fixed interval
 CREATE_BACKOFF_SECONDS = (2, 4, 8, 16)   # retries after HTTP 423 only: one try plus four retries
-PRUNE_TOTAL_SECONDS = 15 * 60     # no prune delete starts later in the job than this; the steps after it need the rest
-REREAD_OPEN_EVERY = 10          # deletes between two reads of the open PRs
+PRUNE_TOTAL_SECONDS = 15 * 60     # a prune delete starts only if it can end by this; the steps after it need the rest
+MAX_DELETE_PER_RUN = 50          # the default of --max-delete: what one run may delete
 NO_OPEN_PRS = 'the list of open PRs is empty, so nothing is deleted'
+NO_MATCH = 'no preview branch is named after any open PR, so the names are not trusted and nothing is deleted'
 PSQL_TIMEOUT_SECONDS = 60         # one psql call
 PSQL_CALLS_PER_REPLACEMENT = 3    # count of schema_migrations, DROP/CREATE SCHEMA, the bootstrap
 JOB_TIMEOUT_SECONDS = 20 * 60     # = timeout-minutes of the job in neon-preview-branches.yml (a test compares them)
@@ -304,6 +328,8 @@ MAX_ONE_REPLACEMENT_SECONDS = (HTTP_TIMEOUT_SECONDS
                                + (len(CREATE_BACKOFF_SECONDS) + 1) * HTTP_TIMEOUT_SECONDS + sum(CREATE_BACKOFF_SECONDS)
                                + PSQL_CALLS_PER_REPLACEMENT * PSQL_TIMEOUT_SECONDS)
 REPLACE_TOTAL_SECONDS = JOB_TIMEOUT_SECONDS - JOB_SAFETY_SECONDS   # a replacement starts only if it can end inside this
+# The longest ONE prune delete can run: the open-PR question, every DELETE attempt at full timeout, every backoff.
+MAX_ONE_DELETE_SECONDS = HTTP_TIMEOUT_SECONDS * (len(CREATE_BACKOFF_SECONDS) + 2) + sum(CREATE_BACKOFF_SECONDS)
 _wall = time.time
 _clock = time.monotonic
 _sleep = time.sleep
@@ -438,8 +464,9 @@ def check_schema_only(a, branches: list[dict], neon_key: str, gh_token: str) -> 
     delete, replace, keep = schema_only_plan(branches, refs := open_pr_refs(a.repo, gh_token), min_age_hours=a.min_age_hours,
                                              now=dt.datetime.now(dt.timezone.utc))
     holding = delete + replace + [b for b, why in keep if why != 'protected']
-    if a.apply and delete and not refs:                # it would delete the branches it should replace
-        print(f'::error title=prune refused::{NO_OPEN_PRS}')
+    why_not = refusal(refs, branches)
+    if a.apply and delete and why_not:                 # it would delete the branches it should replace
+        print(f'::error title=prune refused::{why_not}')
         return 1
     failed, still = 0, 0
     started, before = _clock(), (job_elapsed_seconds() if a.apply and replace else 0.0)
@@ -466,7 +493,22 @@ def check_schema_only(a, branches: list[dict], neon_key: str, gh_token: str) -> 
             else:
                 still += why != 'protected'
                 print(f'::warning title=customer data in preview kept::{b["name"]} ({KEEP_TEXT[why]})')
-        for b in delete:
+        if len(delete) > a.max_delete:
+            failed += 1
+            still += len(delete) - a.max_delete
+            print(f'::error title=customer data in preview::{len(delete) - a.max_delete} branches left for the next run '
+                  f'(at most {a.max_delete} deletes per run)')
+        for b in delete[:a.max_delete]:
+            try:
+                if pr_is_open_now(a.repo, b['name'][len(PREFIX):], gh_token):
+                    still += 1
+                    print(f'::warning title=customer data in preview::{b["name"]} kept: its PR is open')
+                    continue
+            except Exception as exc:              # noqa: BLE001 - unknown is not closed
+                failed += 1
+                still += 1
+                print(f'::error title=customer data in preview::not deleted {b["name"]}: {type(exc).__name__}: {exc}')
+                continue
             try:
                 st, _ = _call(NEON, 'DELETE', f'/projects/{a.project}/branches/{b["id"]}', neon_key)
             except Exception as exc:              # noqa: BLE001 - name the ref, say the outcome is unknown
@@ -507,6 +549,7 @@ def main(argv=None) -> int:
     ap.add_argument('--apply', action='store_true')
     ap.add_argument('--min-age-hours', type=float, default=1.0)
     ap.add_argument('--alert-over', type=int, default=50)
+    ap.add_argument('--max-delete', type=int, default=MAX_DELETE_PER_RUN, help='the most branches one run deletes')
     ap.add_argument('--reset-before', help='ISO time the latest migration landed in main')
     ap.add_argument('--check-schema-only', action='store_true',
                     help='report (red) every preview branch that holds a copy of Production data; --apply deletes it')
@@ -552,9 +595,10 @@ def main(argv=None) -> int:
               f'({migration_at.isoformat()}); {"reset" if a.apply else "would be reset"}')
     if a.reset_only:
         return 0
-    open_refs = set() if a.only else open_pr_refs(a.repo, gh_token)
-    if a.apply and not a.only and not open_refs:        # a wrong repository or token answers [] too
-        print(f'::error title=prune refused::{NO_OPEN_PRS}')
+    open_refs = open_pr_refs(a.repo, gh_token)
+    why_not = '' if a.only else refusal(open_refs, branches)     # one closed PR's branch needs no other match
+    if a.apply and why_not:
+        print(f'::error title=prune refused::{why_not}')
         return 1
     delete, keep = plan(branches, open_refs, only=a.only, min_age_hours=a.min_age_hours,
                         now=dt.datetime.now(dt.timezone.utc))
@@ -563,20 +607,23 @@ def main(argv=None) -> int:
     deleted, failed = 0, 0
     started, before = _clock(), (job_elapsed_seconds() if a.apply and delete else 0.0)
     for i, b in enumerate(delete):
+        if i >= a.max_delete:
+            print(f'::warning title=prune cap::{len(delete) - i} preview branches left for the next run '
+                  f'(at most {a.max_delete} per run)')
+            break
         if not a.apply:
             print(f'::notice title=would delete::{b["name"]} {b["id"]} created {b["created_at"]}')
             continue
-        if before + _clock() - started > PRUNE_TOTAL_SECONDS:
+        if before + _clock() - started + MAX_ONE_DELETE_SECONDS > PRUNE_TOTAL_SECONDS:
             print(f'::warning title=prune time spent::{len(delete) - i} preview branches left for the next run')
             break
-        if not a.only and i and i % REREAD_OPEN_EVERY == 0:          # a PR can open while a long prune runs
-            open_refs = open_pr_refs(a.repo, gh_token)
-            if not open_refs:
-                print(f'::error title=prune refused::{NO_OPEN_PRS}')
-                failed += 1
-                break
-        if not a.only and b['name'][len(PREFIX):] in open_refs:
-            print(f'::notice title=keep::{b["name"]} (its PR opened during this run)')
+        try:
+            if pr_is_open_now(a.repo, b['name'][len(PREFIX):], gh_token):
+                print(f'::notice title=keep::{b["name"]} (its PR opened during this run)')
+                continue
+        except Exception as exc:              # noqa: BLE001 - unknown is not closed
+            failed += 1
+            print(f'::error title=not deleted::{b["name"]} {b["id"]}: {type(exc).__name__}: {exc}')
             continue
         st = delete_branch(a.project, b['id'], neon_key)
         if st in (200, 202, 404):                      # 404: someone else deleted it; it is gone
@@ -587,7 +634,7 @@ def main(argv=None) -> int:
             print(f'::error title=not deleted::{b["name"]} {b["id"]}: HTTP {st}')
     remaining = sum(1 for b in branches if b.get('name', '').startswith(PREFIX)) - deleted
     print(f'::notice title=summary::preview branches {remaining} remaining; '
-          f'{deleted if a.apply else len(delete)} {"deleted" if a.apply else "would be deleted"}')
+          f'{deleted if a.apply else min(len(delete), a.max_delete)} {"deleted" if a.apply else "would be deleted"}')
     if remaining > a.alert_over:
         print(f'::error title=too many preview branches::{remaining} preview branches (limit {a.alert_over})')
         return 1
