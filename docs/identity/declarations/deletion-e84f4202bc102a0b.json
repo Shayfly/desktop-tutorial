@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "b28d0776982e7b859a85cacdf215078d28498f3d046581246866c38c11d29987",
+ "reason": "Seven functions of the running previews move byte for byte to omni_prod/preview_jobs.py; worker_tasks imports them, so the old names work.",
+ "pr": "claude/e05-preview-jobs",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waits for the owner"
+}

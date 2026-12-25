@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/design/build-file-split.md",
+ "deleted_sha256": "603cb6f818fc1a526f13d005d43ad66bcc2be2fd4cd8609444bf18fe7f640fad",
+ "reason": "Three lines of the plan are rewritten: step 1's measured size, the undefined-names check in rule 5, and the sentence that step 1 has no controls.",
+ "pr": "claude/e05-preview-jobs",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waits for the owner"
+}
