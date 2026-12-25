@@ -32,7 +32,8 @@ from .. import game_motion as GM
 from .. import game_moves as MV
 from .. import game_roster as R
 from ..game_lines import VIDEO_LIVE, customer_lines, outcome_sentence, video_live_line, video_outcome
-from .assemble import KIT_RECORD, ROSTER_BLOCK, build_page, core, kit_record, stored_page_problem
+from .assemble import ROSTER_BLOCK, build_page, core
+from .assemble import KIT_RECORD, kit_record, stored_page_problem
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
@@ -537,8 +538,8 @@ def _files(state: FreeState) -> dict[str, str]:
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
                                     **({'backgrounds': state.backgrounds} if state.backgrounds else {}),          # what moves in each stage: a build that continues asks for the loops still missing
-                                    **({'generated_art': GA.public_report(state.art.report)} if state.art else {}),
-                                    **({} if state.rejection else {KIT_RECORD: kit_record(roster=bool(art and art.get('roster')))})}, ensure_ascii=False, indent=1) + '\n',
+                                    **({} if state.rejection else {KIT_RECORD: kit_record(roster=bool(art and art.get('roster')))}),
+                                    **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n',
             **({ART_FILE: json.dumps(art_file(state), ensure_ascii=False, indent=1) + '\n'} if state.art else {})}
 
 
@@ -760,13 +761,13 @@ class FreeRepairer:
             if not code or repository.get(PAGE_FILE) == unchecked_page(code):
                 return repository
             notes = json.loads(repository[NOTES_FILE])
-            art = art_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art, max_chars=limits_for(self.state.owner)[0])
-            notes = {**notes, KIT_RECORD: kit_record(roster=bool(art and art.get('roster')))}
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0])
+            notes = {**notes, KIT_RECORD: kit_record(roster=bool((art_paths(repository) or {}).get('roster')))}
+            repository = {**repository, NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             logging.getLogger(__name__).warning('GAME_PAGE_NOT_REASSEMBLED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
             return repository
-        return {**repository, PAGE_FILE: page, NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
+        return {**repository, PAGE_FILE: page}
 
     def can_repair(self) -> bool:
         """False when there is no code to repair: a build that continues, from a version that could not be read back (restore)."""
