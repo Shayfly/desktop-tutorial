@@ -1,6 +1,6 @@
 # The owner's restaurant page, 2026-12-25
 
-Two screenshots of the fish-restaurant brief of `tests/test_site_art_route.py`. It is a test brief: the phone 03-9000000 and the address are not a
+Two screenshots of the fish-restaurant brief of `tests/test_site_art_route.py`. It is a test brief: the phone in the test brief and the address are not a
 customer's. The page is rendered by the platform's own render (`site_content.render.render`, `menu_accordion=True`) and served as a site:
 index.html beside its vendored menu.js, menu.css and motion scripts (`tests/test_site_restaurant.served`). It is opened in Chromium and reached
 the way a visitor does it: one scroll, then a click on the menu link "תפריט" (on the phone, through the drawer). Each is a screenshot of the
