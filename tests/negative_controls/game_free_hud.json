@@ -31,8 +31,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      if (def.drawUI) def.drawUI(g, c);\n      if (g.status !== 'title') drawHUD(c);\n",
-     "new": "      if (g.status !== 'title') drawHUD(c);\n      if (def.drawUI) def.drawUI(g, c);\n"
+     "old": "      if (def.drawUI) def.drawUI(g, c);\n      var above = g.status !== 'title' && hudAbove(hudLayout());\n      if (g.status !== 'title' && !above) drawHUD(c);\n",
+     "new": "      var above = g.status !== 'title' && hudAbove(hudLayout());\n      if (g.status !== 'title' && !above) drawHUD(c);\n      if (def.drawUI) def.drawUI(g, c);\n"
     }
    ],
    "targets": [
@@ -817,6 +817,9 @@
    "envs": [
     "browser"
    ]
-  }
+  },
+  {"id": "NCH50", "what": "the HUD is never drawn above the world: a small preview is mostly HUD", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "return (view.ch - g.H * view.s) / 2 >= hl.bottom * view.s + topInset;", "new": "return false;"}], "targets": ["tests/test_game_free_hud_above_browser.py::TheHudAboveTheWorld::test_in_a_tall_window_the_hud_is_drawn_above_the_world_and_takes_nothing_from_it"], "expect_failed": ["test_in_a_tall_window_the_hud_is_drawn_above_the_world_and_takes_nothing_from_it"], "envs": ["browser"]},
+  {"id": "NCH51", "what": "the screen inset is forgotten: the HUD goes under the notch", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "hl.bottom * view.s + topInset;", "new": "hl.bottom * view.s;"}], "targets": ["tests/test_game_free_hud_above_browser.py::TheHudAboveTheWorld::test_the_screens_own_inset_is_not_drawn_under"], "expect_failed": ["test_the_screens_own_inset_is_not_drawn_under"], "envs": ["browser"]},
+  {"id": "NCH52", "what": "the HUD above the world is drawn inside the clip, so nobody sees it", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (above) { c.save(); c.translate(0, -hudLayout().bottom);", "new": "if (above) { c.save(); c.beginPath(); c.rect(0, 0, g.W, g.H); c.clip(); c.translate(0, -hudLayout().bottom);"}], "targets": ["tests/test_game_free_hud_above_browser.py::TheHudAboveTheWorld::test_in_a_tall_window_the_hud_is_drawn_above_the_world_and_takes_nothing_from_it"], "expect_failed": ["test_in_a_tall_window_the_hud_is_drawn_above_the_world_and_takes_nothing_from_it"], "envs": ["browser"]}
  ]
 }
