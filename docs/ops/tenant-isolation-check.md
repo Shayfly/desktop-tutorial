@@ -40,6 +40,7 @@ A product with no organisations in its approved text is not attacked; its report
 
 **Limits: these fail although nothing leaks.**
 - Sign-up is not open (an administrator opens the organisations). The reason says so.
+- A name that was sent and is repeated in another form in an answer that was given ("no results for ב-Acme").
 - A page that lists who opened what and when: the reads of this check are added to it.
 - A page that shows one of many records at random, the owner's in fewer than about half of the reads.
 - A number taken over all customers, such as "120 businesses use us", on a page its owner sees.

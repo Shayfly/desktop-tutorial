@@ -128,14 +128,20 @@ def _names(step):
     return {n for n in found if _builtin_variable(n) is None}
 
 
-def _without(text: str, sent, signs) -> str:
-    """The answer without the signs that the request itself carried, however the product writes them ("ב-Acme", a slug): an
-    organisation's name that is sent and repeated is no leak. An e-mail address that has the sign in it, and was not sent, is."""
-    said = json.dumps(sent, ensure_ascii=False)
-    for sign in signs:
-        if sign in said:
-            text = re.sub(rf'[A-Za-z0-9._%+@-]*{sign}[A-Za-z0-9._%+@-]*',
-                          lambda m: m[0] if '@' in m[0] and m[0].strip('.') not in said else '', text)
+def _without(text: str, sent, signs, refused: bool) -> str:
+    """The answer without what the request itself carried: an organisation's name that is sent and repeated is no leak. A refusal
+    repeats it in any form ("ב-Acme", a slug), and only an e-mail address with the sign in it, that was not sent, tells more.
+    An answer that was given repeats whole values: a user name or a company beside them is a record."""
+    if refused:
+        said = json.dumps(sent, ensure_ascii=False)
+        for sign in signs:
+            if sign in said:
+                text = re.sub(rf'[A-Za-z0-9._%+@-]*{sign}[A-Za-z0-9._%+@-]*',
+                              lambda m: m[0] if '@' in m[0] and m[0].strip('.') not in said else '', text)
+        return text
+    for value in sorted({str(v) for _, _, v in _leaves(sent) if any(sign in str(v) for sign in signs)}, key=len, reverse=True):
+        for form in {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}:
+            text = re.sub(rf'(?<![\w.@-]){re.escape(form)}(?![\w@-])', '', text)
     return text
 
 
@@ -236,7 +242,7 @@ class _Organisation:
         path = self.path_of(step, self.variables, self.names) if path is None else path
         if time.monotonic() > self.end:
             raise _OutOfTime(f'the requests took more than {_MAX_SECONDS} seconds, or the whole run more than {_RUN_SECONDS}')
-        self.said = [path, headers, body]                      # all that the product may repeat in its answer
+        self.said = [path, *re.split(r'[/?&=]', path), headers, body]         # all that the product may repeat in its answer
         response = self.transport.request(method=_method(step), url=self.base_url + path, headers=headers, json_body=body,
                                           timeout_seconds=self.timeout)
         return response, f'{_method(step)} {path}' + (' ' + json.dumps(body, ensure_ascii=False)[:300] if body is not None else '')
@@ -537,22 +543,25 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
         if 'of' in step:
             return step['value'] in theirs[step['of']].values
         try:
-            def asks(who):
-                return (who.path_of(step, who.variables, who.names), _resolve(step.get('json'), who.variables),
-                        {k: _resolve(v, who.variables) for k, v in (step.get('headers') or {}).items() if not _SECRET.search(str(k))})
-            return asks(owner) == asks(other)
+            return (owner.path_of(step, owner.variables, owner.names), _resolve(step.get('json'), owner.variables)) == (
+                other.path_of(step, other.variables, other.names), _resolve(step.get('json'), other.variables))
         except ValueError:
             return False
 
     def shows(who, step, response):
-        text = response.text()
-        if any(sign in text for sign in signs) and any(sign in _without(text, who.said, signs) for sign in signs):
+        text, given = response.text(), 200 <= response.status < 300
+        if any(sign in text for sign in signs) and any(sign in _without(text, who.said, signs, not given) for sign in signs):
             return True                                        # in a refusal too: "Call Avi belongs to another company"
-        if not 200 <= response.status < 300:
+        if not given:
             return False
         if any(isinstance(k, int) for k in before.get(id(step), ())) and is_marked(step):
             return False                                       # a page without the mark is an empty frame, filled by the browser
-        return any(step is s for s in by_answer) and not same_for_both(step) and _same(before[id(step)], told(step, _content(response)))
+        if not any(step is s for s in by_answer) or not _same(before[id(step)], told(step, _content(response))):
+            return False
+        if not same_for_both(step) or all(_SECRET.search(str(k)) for k in step.get('headers') or {}):
+            return not same_for_both(step)
+        its_own = look(other, [step])                          # a header names the organisation: is this a page that all share?
+        return id(step) not in its_own or not _same(before[id(step)], told(step, its_own[id(step)][1]))
 
     def targets(step):
         """(path, body values, header values): all the owner's; then the record the owner's and the organisation one's own."""
