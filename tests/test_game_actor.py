@@ -267,10 +267,19 @@ class AStrikeReachesOrItDoesNot(unittest.TestCase):
           out.sword = a.hits({ x: 500, y: 300, w: 40, h: 200 }, { word: 'punch', reach: 220 }) !== null;""")
         self.assertEqual(r, {'ball': [True, True, False, False], 'box': {'x': 390, 'y': 460, 'blocked': False}, 'sword': True})
 
+    def test_a_strike_from_the_air_passes_over_and_a_ball_behind_him_is_not_kicked(self):
+        r = node(self.TWO + """const low = { word: 'kick', high: 60 }, ball = x => a.hits({ x, y: 488, r: 12 }, { word: 'kick' }) !== null; out.balls = [ball(400), ball(250)]; a.place(300, 500, -1); out.left = [ball(200), ball(350), a.hits({ x: 200, y: 488, r: 12 }, { word: 'kick' }).x];
+          a.place(300, 500, 1); const crate = { x: 350, y: 440, w: 40, h: 60 }; out.ground = a.hits(crate, low) !== null; a.jump(); for (let i = 0; i < 20; i++) step(g, a); out.over = a.hits(crate, low);""")
+        self.assertEqual(r, {'balls': [True, False], 'left': [True, False, 200], 'ground': True, 'over': None})
+
+    def test_how_far_each_strike_reaches(self):
+        r = node(self.TWO + """const far = w => { let x = 0; while (a.hits({ x: 300 + x, y: 300, w: 1, h: 200 }, { word: w })) x += 1; return x; }; ['punch', 'throw', 'kick', 'attack', 'special'].forEach(w => { out[w] = far(w); });""")
+        self.assertEqual(r, {'punch': 100, 'throw': 100, 'kick': 120, 'attack': 120, 'special': 150})
+
     def test_a_missing_height_and_a_wrong_target_are_errors_at_once(self):
         r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }), b = A(g, 'hero', { x: 0, y: 0, tall: 100 }); out.threw = [() => a.hits(b, { word: 'punch' }), () => b.hits(a, { word: 'punch' }), () => b.hits({ x: 1 }, { word: 'punch' }), () => b.hits(null, { word: 'punch' }),
-          () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', far: 3 }), () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', low: 90, high: 10 })].map(f => { try { f(); return false; } catch (e) { return /^Studio.actor: /.test(e.message); } });""")
-        self.assertEqual(r['threw'], [True] * 6)
+          () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', far: 3 }), () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', low: 90, high: 10 }), () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'idle' })].map(f => { try { f(); return false; } catch (e) { return /^Studio.actor: /.test(e.message); } });""")
+        self.assertEqual(r['threw'], [True] * 7)
 
 
 class TheModelIsTold(unittest.TestCase):

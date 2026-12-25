@@ -513,6 +513,23 @@
    "expect_failed": [
     "test_who_jumps_over_a_low_kick_is_not_hit"
    ]
+  },
+  {
+   "id": "GA31",
+   "what": "a kick made in the air hits what stands on the ground",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "y: a.y - a.lift - high",
+     "new": "y: a.y - high"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_a_strike_from_the_air_passes_over_and_a_ball_behind_him_is_not_kicked"
+   ],
+   "expect_failed": [
+    "test_a_strike_from_the_air_passes_over_and_a_ball_behind_him_is_not_kicked"
+   ]
   }
  ]
 }
