@@ -84,9 +84,14 @@ class TheScriptRunsTheListAndNothingElse(unittest.TestCase):
         rc, out = self.run_it(['tests/test_a.py'], {'tests/test_a.py': 'def test_no():\n    assert False\n'})
         self.assertEqual(rc, 1, out)
 
+    def test_a_test_that_imports_a_module_only_scripts_has_fails_as_it_does_in_the_full_suite(self):
+        rc, out = self.run_it(['tests/test_a.py'], {'tests/test_a.py': 'import test_fast_slowest\n' + self.OK})
+        self.assertEqual(rc, 2, out)
+        self.assertIn("No module named 'test_fast_slowest'", out)
+
     def test_the_folder_is_walked_once(self):
         script = (ROOT / 'scripts' / 'test_fast.sh').read_text(encoding='utf-8')
-        self.assertRegex(script, r'pytest -q -p no:cacheprovider -p fast_suite_plugin --junitxml="\$report" tests\n')
+        self.assertRegex(script, r'pytest -q -p no:cacheprovider -p scripts\.fast_suite_plugin --junitxml="\$report" tests\n')
         self.assertIn('LIMIT_MS=${TEST_FAST_LIMIT_MS:-30000}', script, 'the budget stays 30 s')
 
 
