@@ -128,9 +128,17 @@ def _names(step):
     return {n for n in found if _builtin_variable(n) is None}
 
 
-def _without(text: str, sent, signs) -> str:
-    """The answer without the whole values that the request itself carried: an organisation's name that is sent and repeated is
-    no leak, and an address of that organisation beside it is."""
+def _without(text: str, sent, signs, refused: bool) -> str:
+    """The answer without what the request itself carried: an organisation's name that is sent and repeated is no leak. A refusal
+    repeats it in any form ("ב-Acme", a slug), and only an e-mail address with the sign in it, that was not sent, tells more.
+    An answer that was given repeats whole values: a user name or a company beside them is a record."""
+    if refused:
+        said = json.dumps(sent, ensure_ascii=False)
+        for sign in signs:
+            if sign in said:
+                text = re.sub(rf'[A-Za-z0-9._%+@-]*{sign}[A-Za-z0-9._%+@-]*',
+                              lambda m: m[0] if '@' in m[0] and m[0].strip('.') not in said else '', text)
+        return text
     for value in sorted({str(v) for _, _, v in _leaves(sent) if any(sign in str(v) for sign in signs)}, key=len, reverse=True):
         for form in {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}:
             text = re.sub(rf'(?<![\w.@-]){re.escape(form)}(?![\w@-])', '', text)
@@ -434,11 +442,15 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
     def signed(body):
         return [sign.encode() in body for sign in (owner.marker, owner.tag, other.marker)]
     had = {id(s): signed(twice[id(s)][0].body) for s in views}
-    rotating = {id(s): set() for s in views}                   # marks of the owner that a page shows only now and then
+    # Marks of the owner that a page shows only now and then.
+    rotating = {id(s): {i for i, a in enumerate(signed(once[id(s)][0].body)) if a != had[id(s)][i]} for s in views}
 
     def lost(step, now):
         """The marks that this view of the owner showed before and does not show now, or the other way round."""
         return {i for i, (a, b) in enumerate(zip(had[id(step)], signed(now[id(step)][0].body))) if a != b} - rotating[id(step)]
+
+    def differs(step, a, b):
+        unstable[id(step)] |= {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
 
     def changed():
         """The views of the owner that are not what they were. One that differs is read again: a value that goes on changing
@@ -452,6 +464,7 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
                 missing, seen_again = lost(s, now), look(owner, [s])
                 if id(s) in seen_again:                        # what came back is a page that shows one record at a time
                     rotating[id(s)] |= missing - lost(s, seen_again)
+                    differs(s, now[id(s)][1], seen_again[id(s)][1])
             if id(s) in now and lost(s, now):
                 out.append(s)
                 continue
@@ -460,8 +473,7 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
                     break
                 seen_again = look(owner, [s]) if again < 3 else {}
                 if id(s) in now and id(s) in seen_again:
-                    a, b = now[id(s)][1], seen_again[id(s)][1]
-                    unstable[id(s)] |= {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+                    differs(s, now[id(s)][1], seen_again[id(s)][1])
             else:
                 out.append(s)
         return out
@@ -537,14 +549,19 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
             return False
 
     def shows(who, step, response):
-        text = response.text()
-        if any(sign in text for sign in signs) and any(sign in _without(text, who.said, signs) for sign in signs):
+        text, given = response.text(), 200 <= response.status < 300
+        if any(sign in text for sign in signs) and any(sign in _without(text, who.said, signs, not given) for sign in signs):
             return True                                        # in a refusal too: "Call Avi belongs to another company"
-        if not 200 <= response.status < 300:
+        if not given:
             return False
         if any(isinstance(k, int) for k in before.get(id(step), ())) and is_marked(step):
             return False                                       # a page without the mark is an empty frame, filled by the browser
-        return any(step is s for s in by_answer) and not same_for_both(step) and _same(before[id(step)], told(step, _content(response)))
+        if not any(step is s for s in by_answer) or not _same(before[id(step)], told(step, _content(response))):
+            return False
+        if not same_for_both(step) or all(_SECRET.search(str(k)) for k in step.get('headers') or {}):
+            return not same_for_both(step)
+        its_own = look(other, [step])                          # a header names the organisation: is this a page that all share?
+        return id(step) not in its_own or not _same(before[id(step)], told(step, its_own[id(step)][1]))
 
     def targets(step):
         """(path, body values, header values): all the owner's; then the record the owner's and the organisation one's own."""

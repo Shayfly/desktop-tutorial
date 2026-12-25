@@ -244,13 +244,39 @@ if p == "/api/tasks" and M == "GET" and me:
 want = s.headers.get("X-Organization")
 if p == "/api/team" and me:
     if want != orgs[org] and not %d: return E(403)
-    return s.out(200, [u["email"] for u in users.values() if orgs[u["org"]] == want])
+    return s.out(200, {"asked_by": me, "team": [u["email"] for u in users.values() if orgs[u["org"]] == want]})
 if want and me and want != orgs[org]: return E(403)
 ''' + SAFE
         login = {**START[3], 'capture': {**START[3].get('capture', {}), 'company': 'company'}}
         steps = [*START[:3], login, *START[4:], *({**s, 'headers': {'X-Organization': '${company}'}}
                                                  for s in (CREATE, LIST, ONE, read('team', '/api/team'), UPDATE, DELETE))]
         self.check(('leak', ['other_organisation_team'], team % 1, steps), ('correct', [], team % 0, steps))
+
+    def test_a_company_that_its_short_name_opens(self):
+        company = '''
+sl = lambda n: n.lower().replace(" ", "-")
+if me and p == "/api/companies" and M == "POST": i = new(); projects[i] = dict(B, id=i, org=org); return s.out(201, {"slug": sl(B["name"])})
+if me and p == "/api/companies": return s.out(200, [shown(r) for r in projects.values() if r["org"] == org])
+if me and p.startswith("/api/companies/") and M == "GET":
+    r = next((r for r in projects.values() if sl(r["name"]) == p.split("/")[-1]), None)
+    return s.out(200, dict(shown(r), asked_by=me["email"])) if r and (r["org"] == org or %d) else E(404)
+'''
+        steps = [*START, {**PROJECT, 'id': 'company', 'path': '/api/companies', 'json': {'name': 'Globex Ltd', 'tax_number': '514000000'},
+                          'capture': {'company': 'slug'}}, read('companies', '/api/companies'), read('one', '/api/companies/${company}')]
+        self.check(('leak', ['other_organisation_one'], company % 1, steps), ('correct', [], company % 0, steps))
+
+    def test_a_profile_of_an_organisation_that_a_header_names(self):
+        profile = '''
+want = s.headers.get("X-Organization")
+if p == "/api/company" and me:
+    if want != orgs[org] and not %d: return E(403)
+    return s.out(200, {"company": want, "bank_account": 5550000 + next(i for i, n in orgs.items() if n == want)})
+if want and me and want != orgs[org]: return E(403)
+''' + SAFE
+        login = {**START[3], 'capture': {**START[3].get('capture', {}), 'company': 'company'}}
+        steps = [*START[:3], login, *START[4:], *({**s, 'headers': {'X-Organization': '${company}'}}
+                                                 for s in (CREATE, LIST, ONE, read('company', '/api/company'), UPDATE, DELETE))]
+        self.check(('leak', ['other_organisation_company'], profile % 1, steps), ('correct', [], profile % 0, steps))
 
     def test_a_refusal_that_tells_the_record(self):
         refusal = 't = tasks.get(int(p.split("/")[-1])) if M == "GET" and re.fullmatch("/api/tasks/[0-9]+", p) else None\nif t and t["org"] != org: return s.out(%s)\n' + SAFE
@@ -267,17 +293,27 @@ class CorrectOnesPass(Shapes):
     def test_a_refusal_that_repeats_what_it_was_sent(self):
         route = '''
 want = s.headers.get("X-Organization")
-if want and me and want != orgs[org]: return s.out(403, {"error": "you are not in " + want})
+if want and me and want != orgs[org]: return s.out(403, {"error": "אינך חבר ב-" + want})
 if me and M == "PUT" and tasks[int(p.split("/")[-1])]["org"] != org: return s.out(403, {"error": "not yours", "you_sent": B})
 ''' + SAFE
         login = {**START[3], 'capture': {**START[3].get('capture', {}), 'company': 'company'}}
         steps = [*({**s, 'headers': {'X-Organization': '${company}'}} for s in (CREATE, LIST, ONE)), {**UPDATE, 'json': {'about': 'x' * 400, 'title': '${company}'}}, DELETE]
         self.check(('correct', [], route, [*START[:3], login, *START[4:], *steps]))
 
+    def test_a_catalogue_that_all_share_where_a_header_names_the_organisation(self):
+        plans = 'if p == "/api/plans" and me: return s.out(200, [{"plan": "basic", "price": 49}, {"plan": "pro", "price": 99}])\n' + SAFE
+        login = {**START[3], 'capture': {**START[3].get('capture', {}), 'company': 'company'}}
+        self.check(('correct', [], plans, [*START[:3], login, *START[4:], *(
+            {**s, 'headers': {'X-Organization': '${company}'}} for s in (CREATE, LIST, ONE, read('plans', '/api/plans'), UPDATE, DELETE))]))
+
     def test_a_page_that_shows_one_record_at_a_time(self):
-        page = 'if p == "/api/home" and me: last.append(0); some = ["Plan your week"] + [t["title"] for t in tasks.values() if t["org"] == org]; return s.out(200, {"idea": some[len(last) %% %d %% len(some)]})\n' + SAFE
+        page = '''
+if p == "/api/home" and me:
+    last.append(org); mine = [t["title"] for t in tasks.values() if t["org"] == org]
+    return s.out(200, {"idea": mine[0] if mine and last.count(org) %% 4 != %d else "Plan your week"})
+''' + SAFE
         steps = [*FULL[:-1], read('home', '/api/home'), DELETE]
-        self.check(*((f'one of {n}', [], page % n, steps) for n in (2, 3, 4)))
+        self.check(*((f'at read {n}', [], page % n, steps) for n in range(4)))
 
     def test_a_page_that_counts_the_seconds(self):
         page = 'if M != "GET": time.sleep(1.1)\nif p == "/api/home": return s.out(200, {"up": int(time.monotonic()) % 1000, "tasks": [t["title"] for t in tasks.values() if t["org"] == org]})\n' + SAFE
@@ -316,7 +352,7 @@ return s.out(200, {})'''
                    ('numbers', [], route, [*START, {**create, 'json': {'hours': 7}}, LIST, ONE, {**UPDATE, 'json': {'hours': 5}}, DELETE]))
 
     def test_a_key_that_opens_the_record_to_whoever_has_it(self):
-        booked = 'if p == "/api/tasks" and M == "POST" and me: i = new(); tasks[i] = dict(B, id=i, org=org, cancel_code=secrets.token_hex(6)); return s.out(201, shown(tasks[i]))'
+        booked = 'if p == "/api/tasks" and M == "POST" and me: i = new(); tasks[i] = dict(B, id=i, org=org, cancel_code="a1" + secrets.token_hex(6)); return s.out(201, shown(tasks[i]))'
         cancel = booked + '''
 if p == "/api/cancel":
     k = next((k for k, t in tasks.items() if t["cancel_code"] == B["code"]), None)
@@ -342,11 +378,16 @@ if p == "/api/cancel":
 
 
 class Echo(unittest.TestCase):
-    def test_only_the_whole_value_that_was_sent_is_an_echo(self):
-        for sent, answer, left in (('Acme bcdf', '{"error": "you are not in Acme bcdf."}', False), ('bcdf', '{"error": "no bcdf here"}', False),
-                                   ('כהן "bcdf"', json.dumps({'error': 'no כהן "bcdf"'}), False), ('Call Avi', 'Call Avi bcdf', True),
-                                   ('bcdf', '["dana.bcdf@acme.example"]', True), ('bcdf', '["dana@bcdf"]', True), ('bcdf', 'bcdf-2', True)):
-            self.assertEqual('bcdf' in tenants._without(answer, ['/x', {'H': sent}, None], ('bcdf',)), left, (sent, answer))
+    def test_what_was_sent_and_is_repeated_is_an_echo(self):
+        for sent, answer, left in (('Acme bcdf', 'you are not in Acme bcdf.', False), ('Acme bcdf', 'אינך חבר ב-Acme bcdf', False),
+                                   ('Acmebcdf', 'אין גישה לAcmebcdf', False), ("Dana's bcdf", 'not in Dana&#x27;s bcdf', False),
+                                   ('Acme bcdf', r'{"error": "not in:\nacme-bcdf"}', False), ('a.bcdf@x.example', 'no a.bcdf@x.example.', False),
+                                   ('Call Avi', 'Call Avi bcdf', True), ('bcdf', '["dana.bcdf@acme.example"]', True), ('Acme bcdf', 'dana@bcdf', True)):
+            self.assertEqual('bcdf' in tenants._without(answer, ['/x', {'H': sent}, None], ('bcdf',), True), left, (sent, answer))
+        for sent, answer, left in (('Acme bcdf', '{"name": "Acme bcdf"}', False), ('כהן "bcdf"', json.dumps({'name': 'כהן "bcdf"'}), False),
+                                   ('acme-bcdf', '{"slug": "acme-bcdf", "name": "Acme bcdf"}', True), ('Acme bcdf', '["dana.bcdf"]', True),
+                                   ('bcdf', '["dana.bcdf"]', True)):
+            self.assertEqual('bcdf' in tenants._without(answer, ['/x', {'H': sent}, None], ('bcdf',), False), left, (sent, answer))
 
 
 class Time(unittest.TestCase):
