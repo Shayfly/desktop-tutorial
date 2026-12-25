@@ -203,7 +203,7 @@
   // stays in his goal. It steers actors, nothing more: every run and every kick is the actor's, and the ball leaves the foot on the step Google's foot meets it. Distances and the speed of the ball are shares of the
   // pitch, so that one level is the same level on every screen. Tests: tests/test_game_team.py.
   var TEAM = { dir: 1, pitch: null, goal: 0, shoot: 0.26, windup: 0.22, miss: 0.35, rest: 0.6, power: 0.62, tackle: 0.35, keeper: 0.6 };          // shoot: from how far, power: how fast a shot is, in lengths of the pitch (a second); miss: how wide of the spot he meant, in halves of the goal; tackle: seconds beside the man with the ball until it is his; keeper: 0 to 1, how well he reads a shot
-  var DRAG = 0.9, CARRY = 0.8, KICKOFF = 1.2;          // the grass slows the ball; who runs with it is slower than who runs after him; seconds in which only the side that kicks off may go to the ball
+  var DRAG = 0.9, CARRY = 0.88, KICKOFF = 1.2;          // the grass slows the ball; who runs with it is slower than who runs after him; seconds in which only the side that kicks off may go to the ball
   function team(g, o) {
     function no(m) { throw new Error('Studio.team: ' + m); }
     var C = Object.assign({}, TEAM, o || {}), P = C.pitch, men = [], homes = [], chaser = null, duel = 0;
@@ -219,9 +219,10 @@
     // he has the ball: it goes on just ahead of him the way he runs, and while his leg goes back it waits at his foot. Every step, for the person's player too. others: those who are after the same ball; it is his who is nearest to it
     function touch(a, b, others) {
       player(a); var T = a.limits.tall, v = Math.hypot(a.vx, a.vy), strike = a.state === 'strike';
+      if (!a.busy && away(a, b.x, b.y) < T * 0.8 + b.r && !nearer(others || [], a, b)) a.share = CARRY;          // the whole run, not only the steps on which he touches it
       if (a.down || a.busy && !strike || away(a, b.x, b.y) > T * (strike ? 0.6 : 0.35) + b.r || Math.hypot(b.vx, b.vy) > Math.max(v * 1.6, a.limits.walk) + T * 0.5 || nearer(others || [], a, b)) return false;
       if (strike) { b.vx = a.vx + (a.x + a.dir.x * T * 0.3 - b.x) * 8; b.vy = a.vy + (a.y + a.dir.y * T * 0.3 - b.y) * 8; return true; }
-      if (v < SLOW) return false; a.share = CARRY;
+      if (v < SLOW) return false;
       b.vx = a.dir.x * v * 1.25; b.vy = a.dir.y * v * 1.25; var side = (b.x - a.x) * -a.dir.y + (b.y - a.y) * a.dir.x; b.vx += a.dir.y * side * 6; b.vy -= a.dir.x * side * 6; return true; }          // and back in front of him when it lies to one side
     // his place in the shape is where he stood when he was first seen, also when he comes back after the person played him
     function enlist(list) { men = list.map(function (a) { player(a); var m = homes.filter(function (n) { return n.a === a; })[0]; if (!m) homes.push(m = { a: a, x: a.x, y: a.y, rest: 0, aim: null, shot: false }); if (!m.mood) mood(m); return m; }); }
@@ -237,11 +238,12 @@
       function near(m) { return away(m.a, soonX, soonY); }
       var best = field.slice().sort(function (p, q) { return near(p) - near(q); })[0] || null;
       if (field.indexOf(chaser) < 0 || best && near(best) < near(chaser) * 0.8) chaser = best;          // not two who take turns at being the nearest
-      var his = person && !person.down && (!chaser || away(person, soonX, soonY) <= near(chaser) * 1.3), all = person ? rivals.concat(person) : rivals;          // the person's ball: his mates run with him, they do not take it from him
-      // beside the man with the ball long enough: it is theirs. Without it nobody could ever take it from one who runs as fast
-      var held = rivals.filter(function (r) { return !r.down && away(r, b.x, b.y) < r.limits.tall * 0.6 + b.r; })[0];
-      duel = held && held.state !== 'strike' && chaser && !chaser.a.busy && away(chaser.a, b.x, b.y) < chaser.a.limits.tall * 0.75 + b.r ? duel + dt : 0;
-      var won = duel > 0 && duel >= C.tackle; if (won) { duel = 0; var w = chaser.a, out_ = w.y <= held.y ? -1 : 1; b.vx = C.dir * P.w * 0.22; b.vy = out_ * P.w * 0.12; b.x = w.x + C.dir * w.limits.tall * 0.3; b.y = w.y; }
+      var held = rivals.filter(function (r) { return !r.down && away(r, b.x, b.y) < r.limits.tall * 0.6 + b.r; }).sort(function (p, q) { return away(p, b.x, b.y) - away(q, b.x, b.y); })[0], all = person ? rivals.concat(person) : rivals;
+      var his = person && !person.down && !(held && away(held, b.x, b.y) < away(person, b.x, b.y)) && (!chaser || away(person, soonX, soonY) <= near(chaser) * 1.3);          // the person's ball: his mates run with him, they do not take it from him; one that a rival has they win back together
+      // beside the man with the ball long enough, one of the men or the person: it is theirs. Without it nobody could ever take it from one who runs as fast
+      var w = [chaser && chaser.a, person].filter(function (a) { return a && !a.busy && away(a, b.x, b.y) < a.limits.tall * 0.75 + b.r; }).sort(function (p, q) { return away(p, b.x, b.y) - away(q, b.x, b.y); })[0];
+      duel = held && held.state !== 'strike' && w && away(held, b.x, b.y) < away(w, b.x, b.y) ? duel + dt : 0;          // nobody wins a ball that is his already
+      if (duel > 0 && duel >= C.tackle) { duel = 0; var mine = w === person, wx = mine ? w.dir.x : C.dir; b.x = w.x + wx * w.limits.tall * 0.3; b.y = w.y + (mine ? w.dir.y * w.limits.tall * 0.3 : 0); b.vx = wx * P.w * 0.22; b.vy = mine ? w.dir.y * P.w * 0.22 : (w.y <= held.y ? -1 : 1) * P.w * 0.12; }
       men.forEach(function (m) {
         var a = m.a, T = a.limits.tall; if (m.aim && a.state === 'strike') touch(a, b, all); if (a.busy) return;
         if (m === keeper) { keep(dt, m, b, rivals, person); return; }
