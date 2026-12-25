@@ -1,0 +1,168 @@
+{
+ "pr": "changed-files-leaks",
+ "sha256": [
+  "tests/test_changed_files_leaks.py",
+  "scripts/changed_files_sane.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the job never runs the leak scan",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": " + leaks(argv[0], changed, root)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed",
+    "test_only_added_lines_count",
+    "test_personal_data_only_in_the_evidence_folders",
+    "test_text_inside_a_binary_and_utf16_are_read"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "tests/ is skipped, as in the old tree scan",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "    for p in paths:\n        lines, binary",
+     "new": "    for p in paths:\n        if p.startswith('tests/'):\n            continue\n        lines, binary"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "Markdown is skipped, as in the old tree scan",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "    for p in paths:\n        lines, binary",
+     "new": "    for p in paths:\n        if p.endswith('.md'):\n            continue\n        lines, binary"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed",
+    "test_only_added_lines_count",
+    "test_personal_data_only_in_the_evidence_folders"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a finding prints the line it found",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "out += [f'{p}:{n}: {what}' for",
+     "new": "out += [f'{p}:{n}: {what} {dict(lines)[n]}' for"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed",
+    "test_personal_data_only_in_the_evidence_folders"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a binary's bytes are not read",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "'--text', ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_text_inside_a_binary_and_utf16_are_read"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a pattern of the redactor is left out",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "_PATTERNS = {n: p for n, p in vars(secret_redaction).items() if isinstance(p, re.Pattern)}",
+     "new": "_PATTERNS = {n: p for n, p in vars(secret_redaction).items() if isinstance(p, re.Pattern) and n != '_JWT'}"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_pattern_of_the_redactor_is_used"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a password under a quoted JSON key is missed",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "text = _JSON_KEY.sub(r'\\1', text)",
+     "new": "text = str(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_json_key_and_a_quoted_literal_in_code"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "personal data in the evidence folders is not read",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "PERSONAL_PATHS = ('docs/evidence/', 'smoke/')",
+     "new": "PERSONAL_PATHS = ('docs/none/',)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_personal_data_only_in_the_evidence_folders"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a hash that holds 05... is called a phone number",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": " and not _IN_A_WORD.search(text[:m.start()][-1:] + '|' + text[m.end():][:1])",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_what_is_not_personal"
+   ]
+  }
+ ]
+}
