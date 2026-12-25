@@ -102,7 +102,7 @@
     "test_the_planner_is_given_capabilities_only_and_the_architect_the_kinds",
     "test_the_quoted_words_remove_it_when_they_are_its_only_cause",
     "test_the_removal_holds_on_a_later_edit_of_the_request",
-    "test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is",
+    "test_the_rows_that_block_are_marked_and_a_row_that_works_is_not",
     "test_when_it_has_a_price_and_is_only_not_ready_on_our_side_the_sentence_still_removes_it"
    ]
   },
@@ -121,9 +121,7 @@
    ],
    "expect_failed": [
     "test_every_infrastructure_kind_is_decided_once_and_only_scheduled_work_may_go",
-    "test_sending_out_is_not_opened_to_removal",
-    "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
-    "test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is"
+    "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay"
    ]
   },
   {
@@ -132,8 +130,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "bool(_schedule_words(low)) and \"scheduled_http\" not in dismissed",
-     "new": "bool(_schedule_words(low))"
+     "old": "        released = managed.kind in dismissed ",
+     "new": "        released = False and managed.kind in dismissed "
     }
    ],
    "targets": [
@@ -143,6 +141,7 @@
     "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start",
     "test_one_cause_named_while_another_asks_for_it_too_removes_nothing_and_says_which",
     "test_one_sentence_or_the_button_releases_the_game_and_the_way_back_works",
+    "test_sending_out_goes_while_it_blocks_by_the_name_the_chat_itself_gave_it",
     "test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay",
     "test_the_chat_and_the_button_write_the_same_record_and_share_the_way_back",
     "test_the_planner_is_given_capabilities_only_and_the_architect_the_kinds",
@@ -155,8 +154,8 @@
    "what": "the chat does not count what is only \"not ready on our side\" as blocking",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        blocked += [k for k in infra if k not in blocked and any(c.startswith(f'infrastructure_{k}_') for c in codes)]\n",
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "    keys += [k for k in kinds if any(c.startswith(f'infrastructure_{k}_') for c in codes)]\n",
      "new": ""
     }
    ],
@@ -262,7 +261,7 @@
     "test_chat_and_button_write_exactly_the_same_record",
     "test_the_same_in_english_and_latin_script",
     "test_the_way_back_brings_back_only_what_was_named",
-    "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
+    "test_what_must_stay_while_it_works_goes_while_it_blocks_and_the_chat_names_it",
     "test_without_a_name_it_removes_exactly_what_blocks_now"
    ]
   },
@@ -350,7 +349,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))",
+     "old": "        i['can_dismiss'] = bool(i.get('required') and CD.releasable(i.get('kind'), blocking))",
      "new": "        i['can_dismiss'] = False  # NEGATIVE CONTROL"
     }
    ],
@@ -358,7 +357,7 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is"
+    "test_the_rows_that_block_are_marked_and_a_row_that_works_is_not"
    ]
   },
   {
@@ -367,7 +366,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))",
+     "old": "        i['can_dismiss'] = bool(i.get('required') and CD.releasable(i.get('kind'), blocking))",
      "new": "        i['can_dismiss'] = bool(i.get('required'))  # NEGATIVE CONTROL"
     }
    ],
@@ -375,7 +374,7 @@
     "tests/test_unasked_scheduled_work.py"
    ],
    "expect_failed": [
-    "test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is"
+    "test_the_rows_that_block_are_marked_and_a_row_that_works_is_not"
    ]
   },
   {

@@ -3644,7 +3644,8 @@ def _mark_dismissible(preview: dict, brief, lang: str) -> None:
     from .build_readiness import display_name
     from .capability_registry import CapabilityRegistry
     rows = preview.get('capabilities') or []
-    CD.row_flags(CapabilityRegistry(), rows, CD.dismissed_keys(brief))
+    blocking = CD.blocking(preview)     # what must stay while it works has the button too, while it blocks (the owner, 2026-12-24)
+    CD.row_flags(CapabilityRegistry(), rows, CD.dismissed_keys(brief), blocking)
     for r in rows:
         r['name'] = display_name(r['key'], lang)
         if str(r.get('purpose', '')).startswith(CD.DEPENDENCY_PURPOSE):      # the planner's English sentence is never shown to a customer
@@ -3653,7 +3654,7 @@ def _mark_dismissible(preview: dict, brief, lang: str) -> None:
         if g.get('key') and not g.get('words'):
             g['purpose'] = display_name(g['key'], lang)
     for i in preview.get('infrastructure') or []:      # 2026-12-24: an infrastructure kind only the request's words asked for has the same button
-        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))
+        i['can_dismiss'] = bool(i.get('required') and CD.releasable(i.get('kind'), blocking))
         i['name'] = display_name(i['kind'], lang)
     preview['dismissed_capabilities'] = [{'key': k, 'name': display_name(k, lang)} for k in CD.dismissed_keys(brief)]
 
@@ -3777,10 +3778,13 @@ def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, reque
 
     def refuse(status: int, code: str, **detail):
         return HTTPException(status, detail={'error': code, 'message': CD.message(code, lang), **detail})
-    try:
-        CD.require_dismissible(req.key)
-    except CD.DismissalError as exc:
-        raise refuse(422 if exc.code == 'unknown_capability' else 409, exc.code, **exc.detail) from exc
+    def allowed(blocking=()):
+        try:
+            CD.require_dismissible(req.key, blocking)
+        except CD.DismissalError as exc:
+            raise refuse(422 if exc.code == 'unknown_capability' else 409, exc.code, **exc.detail) from exc
+    if not CD.recorded(req.key):                            # unknown, or not a feature: refused before anything is read
+        allowed()
     repo = _brief_repo()
     current = repo.latest(project_id)
     if current is None:
@@ -3809,14 +3813,24 @@ def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, reque
         candidate = None                                    # already removed: the same answer again, no new revision
     else:
         # Is it in the plan, and would removing it take it out? (the planner, not a list of ours, answers)
+        blocking = ()
+        if not CD.dismissible(req.key):                     # it must stay while it works: it may go only while it blocks this very plan
+            try:
+                now = v28_build_contract_preview(project_id, V28PlanRequest(prompt=current.brief.prompt, brief_revision=current.revision), request)
+            except Exception:
+                logging.getLogger(__name__).warning('dismissal: the plan could not be read for %s', project_id, exc_info=True)
+                raise refuse(409, 'plan_refresh_failed', revision=current.revision) from None
+            blocking = CD.blocking(now)
+            allowed(blocking)
         plan_now = keys_of(current)
         if req.key not in plan_now:
             raise refuse(409, 'capability_not_in_plan')
         needed_by = CD.dependents_in(CapabilityRegistry(), plan_now, req.key)
         if needed_by:
             raise refuse(409, 'capability_still_needed', needed_by=needed_by)
-        candidate = CD.with_dismissed(current.brief, dismissed + [req.key])
-        if req.key in keys_of(BriefRowLike(current, candidate)):
+        candidate = CD.with_dismissed(current.brief, dismissed + [req.key], blocking=blocking)
+        built_in = req.key in CD.INFRASTRUCTURE and req.key in CD.WHEN_BLOCKING      # released, it is replaced by the one we do build: it stays as a row
+        if req.key in keys_of(BriefRowLike(current, candidate)) and not built_in:
             raise refuse(409, 'capability_still_needed', needed_by=[])
     if candidate is not None:
         try:

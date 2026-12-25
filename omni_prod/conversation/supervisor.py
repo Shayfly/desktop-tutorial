@@ -72,6 +72,8 @@ from ..planning.architect import ChiefArchitect
 _TURN_ACCOUNT: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_account', default=None)
 # the sensitive value free text only PROPOSED in this turn: (field, value) -- _turn replaces the reply with its confirmation
 _PROPOSAL: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_proposal', default=None)
+# what the turn removed because the chat's model read the message as a release (interpreter rule 11): said in front of the model's reply
+_RELEASED: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_released', default=None)
 
 
 def _platform_truth(account_id) -> dict:
@@ -1486,6 +1488,7 @@ class ConversationSupervisor:
         # the owner, 2026-12-21: "תבנה בלי" in the chat is the plan screen's "I did not ask for this" button (chat_removal.py): the same removal,
         # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
         removal_said = None
+        _RELEASED.set(None)
         if row and (not answers or items) and message and not attachments:
             removed = self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
             if removed is not None:
@@ -1507,6 +1510,7 @@ class ConversationSupervisor:
                 turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
+            removal_said = removal_said or _RELEASED.get()      # by its words above, or by the model's reading of its meaning inside the turn
             if removal_said:
                 turn.reply = removal_said + '\n\n' + (turn.reply or '')
             proposal = _PROPOSAL.get()
@@ -2123,6 +2127,9 @@ class ConversationSupervisor:
             source.platform = _platform_truth(account_id)
             if led_typed and not closed and not led_capped:
                 led_ctx = self._led_state(row, led_messages, lang, message)
+                holds = self._led_blocking(project_id, row, lang)
+                if holds:                                 # rule 11: only when something that may be released holds the build
+                    led_ctx['blocking'] = holds[:6]
                 if attachments:                           # what each attached picture shows (its one reading), or why it was not read
                     led_ctx['attachments'] = ML.attachment_facts(attachments)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
@@ -2133,6 +2140,7 @@ class ConversationSupervisor:
             interp = source.interpret(message, row.brief if row else None)
             if led_typed and not closed and not led_capped:
                 interp = self._led_retry(project_id, account_id, request_key, lane, source, interp, message, row.brief if row else None, led_messages)
+                row = self._led_release(project_id, account_id, row, interp, message, lang)
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
@@ -2821,6 +2829,32 @@ class ConversationSupervisor:
                               cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
                               streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages), excluded=excluded)
 
+    def _led_blocking(self, project_id, row, lang) -> list[str]:
+        """The names of what holds the build now and may be released (rule 11's context.led.blocking). [] before there is a plan, and on any failure:
+        the model is then not asked about a release at all."""
+        if self.admission is None or row is None or not row.complete:
+            return []
+        from .. import capability_dismissal as CD
+        from ..build_readiness import display_name
+        try:
+            blocked = CD.blocking(self.admission(project_id, row, lang) or {})
+        except Exception:
+            logging.getLogger(__name__).warning('led blocking check failed for %s', project_id, exc_info=True)
+            return []
+        return [display_name(k, lang) for k in blocked if CD.releasable(k, blocked)]
+
+    def _led_release(self, project_id, account_id, row, interp, message, lang):
+        """The model read the message as "go on without what holds the build" (rule 11). The model decides nothing: the removal is the one the words
+        "תשחרר" make (`_chat_removal`: only what blocks and may be released, the same record, the same sentence that names it). A question is never a
+        release, whatever the model says. Returns the row to go on with."""
+        if row is None or getattr(interp, 'release', None) is not True or _RELEASED.get() or '?' in (message or '') or '؟' in (message or ''):
+            return row
+        released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang)
+        if released is None:
+            return row
+        _RELEASED.set(released[1])
+        return released[0]
+
     def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
         """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT
         answered with a ready-made text: the model is asked again, silently, up to `len(ML.LED_RETRY_TOKENS)` more times, each time with a higher output
@@ -3385,13 +3419,10 @@ class ConversationSupervisor:
         except Exception:      # a bug here never silences the conversation
             logging.getLogger(__name__).warning('chat removal check failed for %s', project_id, exc_info=True)
             return None
-        blocked = list(dict.fromkeys(k for b in preview.get('blockers') or [] if b.get('code') == 'cost_quote_unknown'
-                                     for k in b.get('capability_keys') or []))
         # 2026-12-24: what is not ready on our side blocks too (the plan screen's "חלק מהאפליקציה עוד לא מוכן: משימות מתוזמנות"), and what only
-        # the request's words asked for can be removed the same way
+        # the request's words asked for can be removed the same way. One rule of what blocks, shared with the plan screen's button.
+        blocked = CD.blocking(preview)
         infra = [i['kind'] for i in preview.get('infrastructure') or [] if i.get('kind') and i.get('required')]
-        codes = [str(b.get('code') or '') for b in preview.get('blockers') or []]
-        blocked += [k for k in infra if k not in blocked and any(c.startswith(f'infrastructure_{k}_') for c in codes)]
         rows = [c for c in preview.get('capabilities') or [] if c.get('key')]
         plan_keys = [c['key'] for c in rows] + infra
         own = [c['key'] for c in rows if not (c.get('dependency') or str(c.get('purpose') or '').startswith(CD.DEPENDENCY_PURPOSE))] + infra
@@ -3406,7 +3437,7 @@ class ConversationSupervisor:
             reading = replace(reading, still=list(dict.fromkeys(reading.still + open_items)))
         if reading.keys:
             keys = have + reading.keys if reading.action == 'remove' else [k for k in have if k not in reading.keys]
-            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys),
+            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys, blocking=blocked),
                                    expected_revision=row.revision)
         return row, CR.say(reading, lang)
 

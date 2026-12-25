@@ -1,0 +1,367 @@
+{
+ "pr": "release-any-block",
+ "sha256": [
+  "tests/test_release_any_block.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the old rule is back: what must stay while it works never leaves, also while it blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "    return dismissible(key) or (key in WHEN_BLOCKING and key in blocking)",
+     "new": "    return dismissible(key)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
+    "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
+    "test_every_way_of_saying_it_releases_all_that_blocks",
+    "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence",
+    "test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list",
+    "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
+    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "what must stay while it works is released while it works too",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "    return dismissible(key) or (key in WHEN_BLOCKING and key in blocking)",
+     "new": "    return dismissible(key) or key in WHEN_BLOCKING"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
+    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
+    "test_what_must_stay_while_it_works_has_no_exit_while_it_works"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "whatever blocks is released, a build step and the product itself included",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "    return dismissible(key) or (key in WHEN_BLOCKING and key in blocking)",
+     "new": "    return dismissible(key) or key in blocking"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
+    "test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list",
+    "test_the_model_cannot_release_what_is_not_a_feature_and_is_not_told_it_blocks"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the free ways of saying it (\"תעשה מה שאתה יכול\") are not read as a release",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "release = bool(blocked) and bool(RELEASE.fullmatch(text) or GO_ON.fullmatch(text))",
+     "new": "release = bool(blocked) and bool(RELEASE.fullmatch(text))"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
+    "test_every_way_of_saying_it_releases_all_that_blocks",
+    "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the chat never looks at the plan for a free release sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "or RELEASE.fullmatch(text) or GO_ON.fullmatch(text) or re.match(",
+     "new": "or RELEASE.fullmatch(text) or re.match("
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a block on the customer's credit counts as a part that can be released",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "if b.get('code') in ('cost_quote_unknown', 'capability_not_feasible')",
+     "new": "if b.get('code') in ('cost_quote_unknown', 'capability_not_feasible', 'plan_cannot_authorize_cost')"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_block_that_is_about_no_feature_releases_nothing"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the planner ignores a released infrastructure kind: the plan stays blocked",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        released = managed.kind in dismissed ",
+     "new": "        released = False and managed.kind in dismissed "
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
+    "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence",
+    "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
+    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a released kind that has a built-in version is dropped altogether, not replaced",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        if managed.kind in embedded and (not managed_db or released):",
+     "new": "        if managed.kind in embedded and not managed_db and not released:"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the record forgets what was released while it blocked: the next plan brings it back",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "    return dismissible(key) or key in WHEN_BLOCKING\n\n\ndef not_releasable",
+     "new": "    return dismissible(key)\n\n\ndef not_releasable"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
+    "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence",
+    "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
+    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the button releases a part that works",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            blocking = CD.blocking(now)\n",
+     "new": "            blocking = tuple(CD.WHEN_BLOCKING)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the plan screen offers the button on a row that works",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    blocking = CD.blocking(preview)     # what must stay",
+     "new": "    blocking = tuple(CD.WHEN_BLOCKING)     # what must stay"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
+    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the chat writes the release without saying what blocks: the write is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "brief=CD.with_dismissed(row.brief, keys, blocking=blocked),",
+     "new": "brief=CD.with_dismissed(row.brief, keys),"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
+    "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "sending out has no name in the chat: \"תחזיר את שליחה החוצה\" brings nothing back",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    'outbound': r'ה?שליחה ה?החוצה(?: \\(מייל / הודעות\\))?|",
+     "new": "    'outbound': r'"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_later_message_does_not_bring_it_back_and_the_way_back_does"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "\"אל תבטל\" and a sentence about something else are read as a release",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    if strong or release or WHOLE.fullmatch(text):",
+     "new": "    if strong or release or WHOLE.fullmatch(text) or (blocked and re.search(r'בטל|תבנה|remove|build', text)):"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_question_a_wish_for_the_part_or_another_change_releases_nothing"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a readiness block of an infrastructure kind is not seen as a block",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "    keys += [k for k in kinds if any(c.startswith(f'infrastructure_{k}_') for c in codes)]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_block_that_is_about_no_feature_releases_nothing",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the model's reading of a release is ignored: a free sentence no reader of words knows releases nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if row is None or getattr(interp, 'release', None) is not True or _RELEASED.get()",
+     "new": "        if True or row is None or getattr(interp, 'release', None) is not True or _RELEASED.get()"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a question is released on the model's say-so",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " or '?' in (message or '') or '؟' in (message or ''):\n            return row\n        released = self._chat_removal(",
+     "new": ":\n            return row\n        released = self._chat_removal("
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_question_is_never_a_release_whatever_the_model_says"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the text \"true\" from the model counts as a release (both checks gone: the validator and the supervisor)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "        if release is not None and not isinstance(release, bool):\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    },
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "getattr(interp, 'release', None) is not True or _RELEASED.get()",
+     "new": "not getattr(interp, 'release', None) or _RELEASED.get()"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_model_not_saying_it_or_saying_it_as_text_releases_nothing"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the model is not told what holds the build",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                if holds:                                 # rule 11",
+     "new": "                if False:                                 # rule 11"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+   ]
+  }
+ ]
+}

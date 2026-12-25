@@ -42,6 +42,19 @@ WORDS: dict[str, str] = {
     'game.matchmaking': r'לובי|שידוך(?: שחקנים)?|מאצ\'?מייקינג|matchmaking|match making|lobby',
     'game.multiplayer': r'מרובה משתתפים|רב[- ]משתתפים|רב[- ]שחקנים|מרובה שחקנים|אונליין|multi-?player|online play',
     # the product's own name for it first (build_readiness.NAMES): the plan screen says "משימות מתוזמנות", and that is what the customer types back
+    # 2026-12-24: what may leave only while it blocks (capability_dismissal.WHEN_BLOCKING) is named in the chat by these words
+    'outbound': r'ה?שליחה ה?החוצה(?: \(מייל / הודעות\))?|שליחת (?:ה?מיילים?|ה?הודעות)|ה?מיילים?|ה?ניוזלטר|sending out|outbound|e-?mails?|newsletter|الإرسال|البريد',
+    'database': r'מסד ה?נתונים|בסיס ה?נתונים|שמירת ה?נתונים|(?:the )?database|قاعدة البيانات',
+    'integration.database': r'מסד ה?נתונים|בסיס ה?נתונים|(?:the )?database|قاعدة البيانات',
+    'auth_session': r'ה?התחברות|ה?הרשמה|ה?כניסה|חשבונות ה?משתמשים|sign-?in|log-?in|accounts?|تسجيل الدخول',
+    'integration.oauth': r'התחברות עם (?:גוגל|פייסבוק|אפל)|sign-?in with \w+|oauth',
+    'object_storage': r'העלאת ה?קבצים|אחסון ה?קבצים|ה?קבצים|file (?:uploads?|storage)|uploads?|رفع الملفات',
+    'integration.storage': r'אחסון ה?קבצים|file storage|تخزين الملفات',
+    'integration.sms': r'ה?סמסים?|sms|text messages?|الرسائل النصية',
+    'ecosystem.marketplace': r'ה?מרקטפלייס|ה?שוק|(?:the )?marketplace|السوق',
+    'ecosystem.revenue_share': r'חלוקת ה?הכנסות|revenue shar(?:e|ing)|تقاسم الإيرادات',
+    'publish.android': r'(?:חנות )?(?:ה?אנדרואיד|גוגל פליי)|google play|android(?: store)?|أندرويد',
+    'publish.ios': r'(?:חנות )?(?:ה?אפל|ה?אפסטור|ה?אייפון)|app ?store|ios|آيفون',
     'scheduled_http': r'ה?משימות ה?מתוזמנות|ה?משימה ה?מתוזמנת|משימות ברקע|תזמון ה?משימות|scheduled (?:jobs?|tasks?|work)|scheduling|cron(?: jobs?)?',
 }
 # Scheduled work is in the plan because of words of the request, and the blocked answer quotes them. The customer may name it by those words
@@ -109,9 +122,28 @@ def _names_scheduled_work_that_is_not_there(text: str, present) -> bool:
 # The owner, 2026-12-24: "אם בצ'אט אני אומר לו לשחרר, אז הוא משחרר את הבעיה הזאת והוא בונה בלי זה". A release names nothing: it means
 # whatever blocks now. Read only while something blocks (read() below); with nothing blocked these words go on as they always did.
 _STUCK = r'(?:מה\s+ש(?:תוקע|חוסם|תקוע|מפריע|עוצר|מעכב)(?:\s+(?:אותנו|אותי|את\s+הבנייה))?|ה?חסימה|ה?בעיה(?:\s+הזאת)?|ה?תקיעה)'
+# The owner, 2026-12-24, after the first list of phrases: "יש מלא אופציות, זה כאילו שיחה חופשית, אז הוא צריך להבין שגם תעשה מה שאתה יכול לעשות,
+# ותבנה איך שאתה יכול, זה גם אותו דבר גם כמו לבטל את מה שצריך לבטל". These are the common ways of saying it, read without a model (the model, where
+# one answers in the chat, reads the rest: interpreter rule 11). All of them count only while something blocks (read()).
+_FILLER = r'(?:(?:טוב|אוקיי?|סבבה|יאללה|אז|פשוט|בסדר|נו|בבקשה|ok(?:ay)?|fine|so|just|well|please|طيب|خلاص)[,.! ]+)*'
+_GO = r'(?:תעשה|תעשו|תבנה|תבנו|תמשיך|תמשיכו|תתקדם|תתקדמו|בנה|בנו|עשה|המשך)'
+_CAN = r'(?:מה|איך|כמה|עם\s+מה)\s+ש(?:\s*(?:אתה|את|אתם))?\s*(?:יכול(?:ה|ים)?|אפשר|יש|עובד|מצליח(?:ים)?)(?:\s+(?:לעשות|לבנות))?'
+GO_ON = re.compile(
+    _YES + _FILLER + r'(?:'
+    + _GO + r'\s+' + _CAN +
+    r'|(?:עזוב|עזבו|תעזוב|לא\s+משנה|לא\s+חשוב|שכח|תשכח)(?:\s+(?:את\s+זה|מזה))?[,.! ]+(?:פשוט\s+)?' + _GO + r'(?:\s+(?:בלי|ללא)(?:\s+זה)?)?'
+    r'|' + _GO + r'\s+(?:בלי|ללא|בלעדי(?:ו|ה))(?:\s+זה)?'
+    r'|(?:do|build|make)\s+(?:what(?:ever)?|as\s+much\s+as|the\s+best)\s+you\s+can'
+    r'|(?:never\s*mind|forget\s+(?:it|that|about\s+it)|leave\s+it)[,.! ]+(?:just\s+)?(?:build|go\s+on|go\s+ahead|continue)(?:\s+(?:it\s+)?without(?:\s+it)?)?'
+    r'|leave\s+(?:it|that)\s+out'
+    r'|(?:go\s+ahead|go\s+on|continue|carry\s+on|proceed|move\s+on)\s+without(?:\s+(?:it|that))?'
+    r'|(?:i\s+)?(?:do\s*n[\'’]?t|dont)\s+need\s+(?:it|that)'
+    r'|(?:ابن[ِي]?|اعمل|كمّ?ل)\s+(?:ما|اللي)\s+(?:تستطيع|تقدر|يمكن)|كمّ?ل\s+(?:بدونه|بدونها|من\s+دونه)'
+    r')' + _AND_UPDATE + r'[,.!\s]*', re.I)
 RELEASE = re.compile(
-    _YES + r'(?:'
-    r'(?:ת?שחרר(?:ו|י)?|ת?בטל(?:ו|י)?|תעיף|תזרוק|דלג(?:ו)?|תדלג(?:ו)?)(?:\s+על)?(?:\s+את)?(?:\s+(?:' + _OBJECT + r'|' + _STUCK + r'))?'
+    _YES + _FILLER + r'(?:'
+    r'(?:[תל]?שחרר?ר?(?:ו|י)?|[תל]?בטל(?:ו|י)?|תעיף|תזרוק|דלג(?:ו)?|[תל]דלג(?:ו)?)(?:\s+על)?(?:\s+את)?(?:\s+(?:' + _OBJECT + r'|' + _STUCK + r'))?'
+    r'|(?:' + _BUILD + r'\s+)?' + _CUE + r'(?:\s+' + _OBJECT + r')?'
     r'|(?:' + _BUILD + r'\s+)?(?:בלי|ללא)\s+(?:את\s+)?' + _STUCK +
     r'|(?:release|unblock|drop|skip|cancel|remove)(?:\s+(?:it|this|that|the\s+block(?:er)?|what(?:ever)?\s+(?:is\s+)?(?:blocks|blocking|stuck)(?:\s+(?:it|us))?))?'
     r'|(?:build|go(?:\s+on)?|continue)\s+without\s+(?:what(?:ever)?\s+(?:is\s+)?(?:blocks|blocking|stuck)|the\s+block(?:er)?)'
@@ -124,7 +156,7 @@ def candidate(message: str) -> bool:
     text = (message or '').strip()
     if not text or len(text) > MAX_CHARS or '?' in text or '؟' in text:
         return False
-    return bool(_BACK.fullmatch(text) or RELEASE.fullmatch(text) or re.match(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE, text, re.I))
+    return bool(_BACK.fullmatch(text) or RELEASE.fullmatch(text) or GO_ON.fullmatch(text) or re.match(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE, text, re.I))
 
 
 def _together(registry, present, keys) -> list[str]:
@@ -179,7 +211,7 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
     # an infrastructure need ("outbound", "scheduled_http") is blocked too, and is no capability of the registry: "no emails" crashed the turn (#753)
     present = [k for k in present if registry.contains(k) or k in CD.INFRASTRUCTURE]
     dismissed = [k for k in dismissed if k not in present]      # what is in the plan now can be removed, whatever the record says (S4)
-    candidates = [k for k in present if CD.dismissible(k) and k not in dismissed]
+    candidates = [k for k in present if CD.releasable(k, blocked) and k not in dismissed]
     removable = [k for k in candidates if not CD.dependents_in(registry, present, k)]
     named = list(dict.fromkeys(x for k in _named(text, candidates) for x in _with_dependents(registry, present, k, candidates)))
 
@@ -213,7 +245,7 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
         return Reading('remove', named, left, still)
     strong = STRONG.fullmatch(text)
     strong = bool(strong and (strong.group('b') or strong.group('o'))) or bool(NOT_ASKED.fullmatch(text))
-    release = bool(blocked) and bool(RELEASE.fullmatch(text))
+    release = bool(blocked) and bool(RELEASE.fullmatch(text) or GO_ON.fullmatch(text))
     if strong or release or WHOLE.fullmatch(text):
         if not blocked:
             return Reading('nothing') if strong else None     # "skip", "remove": with nothing blocked it is not for this to answer

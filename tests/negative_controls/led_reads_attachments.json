@@ -134,7 +134,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/model_led.py",
-     "old": "LED_PROMPT_VERSION = 'intake-prompt/9-led-c' ",
+     "old": "LED_PROMPT_VERSION = 'intake-prompt/9-led-d' ",
      "new": "LED_PROMPT_VERSION = 'intake-prompt/9-led-b' "
     }
    ],

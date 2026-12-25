@@ -309,7 +309,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         # when the request (or the approved brief) says there is no sign-in.
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
-        "scheduled_http": bool(_schedule_words(low)) and "scheduled_http" not in dismissed,
+        "scheduled_http": bool(_schedule_words(low)),       # what the customer released leaves below, with every other released kind
         "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
                      or still_sends_messages(prompt, declined) or bool({"email", "webhook"} & integration_keys)),
     }
@@ -318,9 +318,10 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
     for managed in MANAGED_WEB_SAAS_V1.requirements:
         if not needed[managed.kind]:
             continue
-        if managed.kind in embedded and not managed_db:
-            out.append(embedded[managed.kind])
-        else:
+        released = managed.kind in dismissed                # the customer released it while it blocked (capability_dismissal.WHEN_BLOCKING)
+        if managed.kind in embedded and (not managed_db or released):
+            out.append(embedded[managed.kind])              # "build what you can": the one we do build, inside the product itself
+        elif not released:
             out.append(managed)
     return tuple(out)
 
