@@ -233,6 +233,26 @@
    ]
   },
   {
+   "id": "GCB8",
+   "what": "a video that drifted from the game's clock is never pulled back: the video that lags for ever is kept",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (!over && off > CLIP_DRIFT) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_clips_browser.py::AVideoThatStopsGivesWayToTheStrip::test_seeks_that_never_catch_up"
+   ],
+   "expect_failed": [
+    "test_seeks_that_never_catch_up"
+   ]
+  },
+  {
    "id": "GCB6",
    "what": "a frame that draws nothing is shown",
    "envs": [

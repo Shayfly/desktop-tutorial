@@ -246,13 +246,15 @@ class AFightingGameHoldsOnlyTheClipsOfTheTwoWhoFight(unittest.TestCase):
 # a video that does not go on, three ways: its clock stands; play() is refused as interrupted for ever; every seek takes 200 ms and lands behind
 STANDS = "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return 0.1; }, set: function () {} });"
 ABORTS = "HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('interrupted', 'AbortError')); };"
-# The position this video says is the last one it was sought to, 3 s behind: only our seeks move it. Until 2026-12-25 it was the REAL position
-# less 0.4 s, with 400 ms a seek: the real video played on through the wait, so on a slow machine it settled 0.245 s behind, inside the drift the page allows
-# (CLIP_DRIFT 0.25), the page rightly kept the video and this test timed out (game-clips, run 51627217937). The clip is declared 9 s long
-# below, so that 3 s behind is never near the game's clock across the loop. 200 ms a seek: several seeks end inside the 0.75 s the page
-# waits for progress, so a page that took its own seek for progress would keep the video (control GCB7).
+# The position this video says is the last one it was sought to, 3 s behind, going on with the wall clock from that seek. Until 2026-12-25
+# it was the REAL position less 0.4 s: on a slow machine the game's clock fell behind the real video, the 0.4 s shrank inside the drift the
+# page allows (CLIP_DRIFT 0.25), the page rightly kept the video and this test timed out (game-clips, run 51627217937). The clip is
+# declared 9 s long below, so that 3 s behind is never near the game's clock across the loop. 200 ms a seek: several seeks end inside
+# the 0.75 s the page waits for progress, so a page that took its own seek for progress would keep the video (control GCB7). It goes on
+# by itself, so a page that never pulls it back to the game's clock keeps it (control GCB8).
 SEEKS = ("(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'); "
-         "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return (((this.__at || 0) - 3) % 9 + 9) % 9; }, "
+         "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { const on = this.__until ? (performance.now() - this.__until + 200) / 1000 : 0; "
+         "return (((this.__at || 0) - 3 + on) % 9 + 9) % 9; }, "
          "set: function (v) { this.__at = v; this.__until = performance.now() + 200; d.set.call(this, v % 1); } }); "
          "Object.defineProperty(HTMLMediaElement.prototype, 'seeking', { configurable: true, get: function () { return performance.now() < (this.__until || 0); } }); })()")
 LONG_CLIPS = {r: {m: motion(r, m, d['loop'], clip_s=9.0) for m, d in by.items()} for r, by in TWO.items()}
