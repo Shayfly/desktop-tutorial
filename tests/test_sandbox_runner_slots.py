@@ -2,7 +2,6 @@
 place is taken. The real runner app behind a real server on loopback, the real client, real concurrent requests. What stands in
 is run_sandbox (there is no Docker here): it takes a moment and says so."""
 import asyncio
-import importlib.util
 import json
 import os
 import socket
@@ -39,7 +38,6 @@ class HowMany(unittest.TestCase):
         self.assertLess(R.SLOT_WAIT_SECONDS + SandboxLimits().timeout_seconds, R.RemoteSandboxConfig('http://x', SECRET).timeout_seconds)
 
 
-@unittest.skipUnless(importlib.util.find_spec('fastapi') and importlib.util.find_spec('uvicorn'), 'FastAPI/uvicorn not installed')
 class TheRunner(unittest.TestCase):
     def serve(self, runs: int, *, slot_wait=R.SLOT_WAIT_SECONDS):
         import uvicorn
@@ -166,6 +164,7 @@ class TheRunner(unittest.TestCase):
     def test_another_503_is_not_taken_for_busy(self):
         def refuse(req, timeout):
             raise error.HTTPError(req.full_url, 503, 'sandbox shared secret not configured', {}, None)
+        self.enterContext(mock.patch.object(R, 'BUSY_LIMIT_SECONDS', 1.5))
         client = R.RemoteSandboxRepositoryExecutor(R.RemoteSandboxConfig('http://x', SECRET), urlopen=refuse)
         with self.assertRaisesRegex(R.RemoteSandboxError, r'transport failed \(HTTP 503\)') as said:
             client._run({'a.py': 'x = 1\n'}, ('python', 'a.py'), 'b1')
