@@ -7,6 +7,9 @@ gradients, many small shapes, a drawing made off the screen first. The game, the
 
   * WORLD: one connected painted area of at least WORLD_SHARE of the screen that spans half of its width or height, or a scenery call of the kit's art library that is seen.
   * CHARACTER: Studio.art.character, or at least FIGURE_CALLS shapes of FIGURE_COLOURS colours that touch each other, of a character's size, not lying on a picture.
+  * SURE, the only thing that is ever sent back: a world that is opaque, not black, fills its frame, reaches both sides of the screen and its top or its bottom, covers SURE_SHARE, and is no
+    board of large equal squares and no panel with letters; a character of the library, or shapes that stand upright (SURE_TALL), are not mostly circles and do not all lie inside one of them.
+    Everything else that is found is kept with sure=False: a chess board, a dialog, a map, a dark cave, a fireball, a car. It is written in the evidence and never repaired.
   * Either must be seen in at least HALF of the moments looked at, so a flash, an explosion or a splash is none.
   * NOT counted: letters, a panel or a button (a shape with letters on it), a bar with letters at the top edge, everything see-through (a shadow, a glow, a night tint), what the kit
     draws after draw() (particles, the score), a ball, a coin, a star or a flag of the library, and drawUI.
@@ -30,7 +33,8 @@ OP_MS = 60_000                         # one page operation
 
 SCRIPT = r"""(function () {
   var WORLD_SHARE = 0.08, SPAN = 0.5, SEEN = 178, SW = 320, HALF = 0.5;
-  var LONE_STEPS = 6, FIGURE_CALLS = 5, FIGURE_COLOURS = 3, FIGURE_LOW = 0.08, FIGURE_HIGH = 0.7, FIGURE_WIDE = 0.4, FIGURE_FLAT = 2.2, PIECE = 0.08, NEAR = 8;
+  var LONE_STEPS = 6, FIGURE_CALLS = 5, FIGURE_COLOURS = 3, FIGURE_LOW = 0.08, FIGURE_HIGH = 0.92, FIGURE_WIDE = 0.4, FIGURE_FLAT = 2.2, PIECE = 0.08, NEAR = 8;
+  var SURE_SHARE = 0.15, SURE_EDGE = 0.05, SURE_FULL = 0.5, SURE_ALPHA = 0.99, SURE_DARK = 48, CELL = 0.03, SURE_TALL = 1.6, ROUND = 0.6;
   var SCENERY = { sky: 1, hills: 1, tree: 1, cloud: 1, block: 1 }, PERSON = { character: 1, blob: 1 }, THING = { ball: 1, coin: 1, star: 1, flag: 1 };
   var X = CanvasRenderingContext2D.prototype, raw = {}, on = false, main = null, ops = [], path = null, lib = '', call = 0, looks = [];
   var gradients = new WeakMap(), pictures = new WeakSet(), plain = { 'source-over': 1, 'source-atop': 1 };
@@ -38,6 +42,7 @@ SCRIPT = r"""(function () {
   function grow(b, m, x, y) { var px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f; if (!isFinite(px + py)) return; b.x0 = Math.min(b.x0, px); b.x1 = Math.max(b.x1, px); b.y0 = Math.min(b.y0, py); b.y1 = Math.max(b.y1, py); }
   function around(b, m, x, y, w, h) { grow(b, m, x, y); grow(b, m, x + w, y); grow(b, m, x, y + h); grow(b, m, x + w, y + h); }
   function alpha(style) { var a = /^rgba\(.*,\s*([\d.]+)\)$/.exec(style); return a ? +a[1] : 1; }
+  function dark(s) { var h = /^#(..)(..)(..)$/.exec(s), v = h ? h.slice(1).map(function (x) { return parseInt(x, 16); }) : (/^rgba\((.*)\)$/.exec(s) || ['', '255'])[1].split(',').slice(0, 3).map(Number); return Math.max.apply(null, v) <= SURE_DARK; }
   function mine(c) { return on && c === main; }
   // a picture: a file the page carries, its video, or a canvas the kit cut from one (a game cannot make a canvas: guard.py). An OffscreenCanvas is the game's own drawing.
   function isPicture(im) { return im instanceof HTMLImageElement || im instanceof HTMLVideoElement || im instanceof HTMLCanvasElement && im !== main.canvas; }
@@ -48,6 +53,7 @@ SCRIPT = r"""(function () {
                dash: stroke ? c.getLineDash() : null, x0: Math.max(0, box.x0), y0: Math.max(0, box.y0), x1: Math.min(c.canvas.width, box.x1), y1: Math.min(c.canvas.height, box.y1), lib: lib, call: call,
                path: name === 'fill' || name === 'stroke' ? { list: path.list, n: path.list.length } : null, colour: text ? style : g ? g.first : 'pattern' };
     op.solid = kind === 'add' && !!plain[op.co] && op.al * (text ? alpha(style) : g ? (g.round && g.least < 0.35 ? 0 : g.most) : 1) >= 0.7;          // a round gradient that fades out is a glow or a vignette
+    op.clear = op.al * (text ? alpha(style) : g ? g.least : 1) < SURE_ALPHA; op.dark = name !== 'drawImage' && dark(op.colour);
     if (kind === 'add' && !op.solid) return;          // the picture under it is still seen through it
     ops.push(op); }
   function wrap(name, before) { raw[name] = X[name]; if (!raw[name]) return; X[name] = function () { if (mine(this)) before(this, arguments); return raw[name].apply(this, arguments); }; }
@@ -100,6 +106,20 @@ SCRIPT = r"""(function () {
       for (var i = at - 1; i >= 0; i--) { var o = ops[i]; if (o.k !== 'add' || t.x < o.x0 || t.x > o.x1 || t.y < o.y0 || t.y > o.y1) continue; var w = (o.x1 - o.x0) / W, h = (o.y1 - o.y0) / H;
         if (w * h > 0.25 || w > 0.6 && !(o.y0 <= H * 0.01 && h <= 0.16)) return;
         ops.forEach(function (p) { if (p.k === 'add' && p.x0 >= o.x0 - W * 0.01 && p.x1 <= o.x1 + W * 0.01 && p.y0 >= o.y0 - H * 0.02 && p.y1 <= o.y1 + H * 0.02) p.panel = true; }); return; } }); }
+  function letters(W, H) {          // the shapes with letters on them that are too large for panels(): a dialog, a question, or a floor with a word on it
+    var out = []; ops.forEach(function (t, at) { if (t.k !== 'text') return; for (var i = at - 1; i >= 0; i--) { var o = ops[i]; if (o.k !== 'add' && o.k !== 'erase' || t.x < o.x0 || t.x > o.x1 || t.y < o.y0 || t.y > o.y1) continue; if (o.k === 'add' && (o.x1 - o.x0) * (o.y1 - o.y0) < 0.9 * W * H) out.push(o); return; } });
+    return out; }
+  function board(W, H) {          // three rows and three columns, or more, of equal large pieces: a board, a well, a wall of gems
+    var by = {}, out = []; ops.forEach(function (o) { if (o.k !== 'add' || o.panel) return; var w = o.x1 - o.x0, h = o.y1 - o.y0; if (w < CELL * W || h < CELL * H || w > 0.34 * W) return; var key = Math.round(w / 3) + 'x' + Math.round(h / 3), b = by[key] = by[key] || { xs: {}, ys: {}, ops: [] }; b.xs[Math.round(o.x0 / 3)] = 1; b.ys[Math.round(o.y0 / 3)] = 1; b.ops.push(o); });
+    Object.keys(by).forEach(function (k) { if (Object.keys(by[k].xs).length >= 3 && Object.keys(by[k].ys).length >= 3) out = out.concat(by[k].ops); }); return out; }
+  function sureWorld(W, H, used) {
+    var not = used.concat(letters(W, H), board(W, H)), a = areas(replay(function (o) { return !o.panel && !o.clear && !o.dark && not.indexOf(o) < 0; }))[0];
+    return !!a && a.share >= SURE_SHARE && a.x0 <= SURE_EDGE && a.x1 >= 1 - SURE_EDGE && (a.y0 <= SURE_EDGE || a.y1 >= 1 - SURE_EDGE) && a.share >= SURE_FULL * (a.x1 - a.x0) * (a.y1 - a.y0); }
+  function sureFigure(g) {
+    if (g.ops.some(function (o) { return PERSON[o.lib]; })) return true;
+    var w = g.x1 - g.x0, h = g.y1 - g.y0, round = g.ops.filter(function (o) { return o.path && o.path.n && o.path.list.slice(0, o.path.n).every(function (s) { return s[0] === 'arc' || s[0] === 'ellipse' || s[0] === 'moveTo' || s[0] === 'closePath'; }); }).length;
+    var inside = g.ops.some(function (o) { return o.x1 - o.x0 >= 0.94 * w && o.y1 - o.y0 >= 0.94 * h; });          // a gauge, a door, a card: one shape holds the others
+    return g.full && h >= SURE_TALL * w && round < ROUND * g.ops.length && !inside; }
   function figures(W, H) {          // one call of the library's character, or small solid shapes that touch and were drawn one after the other (NEAR: the ground under the feet was drawn long before them)
     var small = ops.filter(function (o) { return o.k === 'add' && !o.panel && !SCENERY[o.lib] && !THING[o.lib] && o.x1 > o.x0 && o.y1 > o.y0 && (o.x1 - o.x0) * (o.y1 - o.y0) <= PIECE * W * H && o.x1 - o.x0 <= 0.3 * W && o.y1 - o.y0 <= 0.6 * H; }).slice(-600), of = small.map(function (_, i) { return i; });
     function root(i) { while (of[i] !== i) i = of[i] = of[of[i]]; return i; }
@@ -108,13 +128,15 @@ SCRIPT = r"""(function () {
     return Object.keys(groups).map(function (r) { return groups[r]; }).filter(function (g) {
       var w = g.x1 - g.x0, h = g.y1 - g.y0, person = g.ops.some(function (o) { return PERSON[o.lib]; });
       if (h > FIGURE_HIGH * H || w > FIGURE_WIDE * W || h < FIGURE_LOW * H * (person ? 0.5 : 1)) return false;
-      if (!person && (g.ops.length < FIGURE_CALLS || Object.keys(g.colours).length < FIGURE_COLOURS || w > FIGURE_FLAT * h)) return false;
+      g.full = person || g.ops.length >= FIGURE_CALLS && Object.keys(g.colours).length >= FIGURE_COLOURS && w <= FIGURE_FLAT * h;
+      if (!g.full && (g.ops.length < 3 || h < 1.3 * w || g.ops.filter(function (o) { return Math.abs(o.x1 - o.x0 - g.ops[0].x1 + g.ops[0].x0) < 1 && Math.abs(o.y1 - o.y0 - g.ops[0].y1 + g.ops[0].y0) < 1; }).length >= 0.7 * g.ops.length)) return false;          // a figure of strokes or of two colours is kept, never sure; a column of equal tiles is none
       // a hat, a sword or an aura on a character that is a picture is no character
       return !ops.some(function (o) { return o.k === 'erase' && o.n === 'drawImage' && o.x1 - o.x0 <= 0.5 * W && Math.max(0, Math.min(o.x1, g.x1) - Math.max(o.x0, g.x0)) * Math.max(0, Math.min(o.y1, g.y1) - Math.max(o.y0, g.y0)) >= 0.5 * w * h; }); })
       .sort(function (a, b) { return b.ops.length - a.ops.length; }).slice(0, 4).filter(function (g) { var s = replay(function (o) { return g.ops.indexOf(o) >= 0; }); g.share = s.share; return s.share >= 0.0015; }); }
   function lone(W, H, used) {          // one shape of a character's size: a path of LONE_STEPS steps or more, a Path2D, or a drawing made off the screen. A round spot, a card and a bar are none
     var found = null, tries = 0; ops.slice().reverse().forEach(function (o) {
-      var own = o.k === 'add' && o.n === 'drawImage', p2 = o.n === 'fill' && o.a[0] instanceof Path2D; if (tries >= 12 || o.k !== 'add' || o.panel || o.lib || used.indexOf(o) >= 0 || !own && !p2 && (o.n !== 'fill' || o.path.n < LONE_STEPS)) return;
+      var own = o.k === 'add' && o.n === 'drawImage', p2 = o.n === 'fill' && o.a[0] instanceof Path2D; if (!own && !p2 && o.path && o.path.list.slice(0, o.path.n).filter(function (s) { return s[0] === 'arcTo'; }).length >= 4) return;          // a card of the kit's rrect
+      if (tries >= 12 || o.k !== 'add' || o.panel || o.lib || used.indexOf(o) >= 0 || !own && !p2 && (o.n !== 'fill' || o.path.n < LONE_STEPS)) return;
       function size(w, h) { return h >= FIGURE_LOW * H && h <= FIGURE_HIGH * H && w <= FIGURE_WIDE * W && w <= FIGURE_FLAT * h; }
       if (!p2 && !size(o.x1 - o.x0, o.y1 - o.y0)) return; tries += 1;
       var a = areas(replay(function (q) { return q === o; }))[0]; if (!a || a.share < 0.0015 || !size((a.x1 - a.x0) * W, (a.y1 - a.y0) * H)) return;
@@ -123,20 +145,21 @@ SCRIPT = r"""(function () {
     return found; }
   function look() {
     var W = main.canvas.width, H = main.canvas.height, out = { scenery: [] }; panels(W, H);
-    var people = figures(W, H), used = []; people.forEach(function (g) { used = used.concat(g.ops); });
-    if (people.length) out.figure = { n: people.length, shapes: people[0].ops.length, tall: (people[0].y1 - people[0].y0) / H, library: people.some(function (g) { return g.ops.some(function (o) { return PERSON[o.lib]; }); }) };
+    var people = figures(W, H), used = []; people.forEach(function (g) { g.sure = sureFigure(g); if (g.full) used = used.concat(g.ops); }); people.sort(function (a, b) { return b.sure - a.sure; });
+    if (people.length) out.figure = { n: people.length, shapes: people[0].ops.length, tall: (people[0].y1 - people[0].y0) / H, sure: people[0].sure, library: people.some(function (g) { return g.ops.some(function (o) { return PERSON[o.lib]; }); }) };
     var one = lone(W, H, used); if (one) out.single = one;
     var rest = replay(function (o) { return !o.panel && used.indexOf(o) < 0; }), all = areas(rest); out.painted = rest.share;
-    var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) out.world = big; out.pieces = rest.share - (big ? big.share : 0);
+    var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) { out.world = big; big.sure = sureWorld(W, H, used); } out.pieces = rest.share - (big ? big.share : 0);
     Object.keys(SCENERY).forEach(function (n) { if (ops.some(function (o) { return o.lib === n; }) && replay(function (o) { return o.lib === n; }).share >= 0.005) out.scenery.push(n); });
     looks.push(out); }
+  function sure(rows) { return half(rows.filter(function (r) { return r.sure; }).length); }
   function half(n) { return looks.length > 0 && n >= looks.length * HALF; }
   function middle(rows, key) { var v = rows.map(function (r) { return r[key]; }).sort(function (a, b) { return a - b; }); return Math.round(v[Math.floor(v.length / 2)] * 1000) / 1000; }
   function result() {
     var worlds = looks.filter(function (l) { return l.world; }).map(function (l) { return l.world; }), people = looks.filter(function (l) { return l.figure; }).map(function (l) { return l.figure; }), alone = looks.filter(function (l) { return l.single; }).map(function (l) { return l.single; });
     var scenery = Object.keys(SCENERY).filter(function (n) { return half(looks.filter(function (l) { return l.scenery.indexOf(n) >= 0; }).length); });
-    return { looks: looks.length, world: half(worlds.length) ? { share: middle(worlds, 'share'), x0: middle(worlds, 'x0'), x1: middle(worlds, 'x1'), y0: middle(worlds, 'y0'), y1: middle(worlds, 'y1'), looks: worlds.length } : null, scenery: scenery,
-             character: half(people.length) ? { count: middle(people, 'n'), shapes: middle(people, 'shapes'), tall: middle(people, 'tall'), library: people.some(function (p) { return p.library; }), looks: people.length } : null,
+    return { looks: looks.length, world: half(worlds.length) ? { share: middle(worlds, 'share'), x0: middle(worlds, 'x0'), x1: middle(worlds, 'x1'), y0: middle(worlds, 'y0'), y1: middle(worlds, 'y1'), sure: sure(worlds), looks: worlds.length } : null, scenery: scenery,
+             character: half(people.length) ? { count: middle(people, 'n'), shapes: middle(people, 'shapes'), tall: middle(people, 'tall'), sure: sure(people), library: people.some(function (p) { return p.library; }), looks: people.length } : null,
              single: half(alone.length) ? { tall: middle(alone, 'tall'), off_screen: alone.some(function (a) { return a.off; }), looks: alone.length } : null,
              pieces: looks.length ? middle(looks, 'pieces') : 0 }; }
 

@@ -502,7 +502,7 @@ def run(engine, result, *, resumed_stage: str | None = None, recovered: bool = F
     core = getattr(engine, 'core', engine)
     stage = getattr(core, 'game_picture_returns', None)
     result = stage.run(core, result, resumed_stage=resumed_stage, recovered=recovered) if isinstance(stage, PictureReturns) else result
-    drawn_return.say(engine)
+    drawn_return.say(engine, result)
     return result
 
 

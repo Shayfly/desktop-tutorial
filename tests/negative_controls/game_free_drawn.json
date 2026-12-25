@@ -305,6 +305,244 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "DR16",
+   "what": "a dialog and a question are a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "used.concat(letters(W, H), ",
+     "new": "used.concat("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR17",
+   "what": "a wall of gems is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": ", board(W, H))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR18",
+   "what": "a dark night is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "!o.clear && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR19",
+   "what": "a black cave is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "!o.dark && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR20",
+   "what": "a well that does not reach the sides is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "a.x0 <= SURE_EDGE && a.x1 >= 1 - SURE_EDGE && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR21",
+   "what": "a band across the middle is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " && (a.y0 <= SURE_EDGE || a.y1 >= 1 - SURE_EDGE)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR22",
+   "what": "a net of lines is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " && a.share >= SURE_FULL * (a.x1 - a.x0) * (a.y1 - a.y0)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR23",
+   "what": "a thin strip is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "SURE_SHARE = 0.15",
+     "new": "SURE_SHARE = 0.05"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR24",
+   "what": "a trail of circles is a character for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "round < ROUND * g.ops.length && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR25",
+   "what": "a gauge is a character for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " && !inside; }",
+     "new": "; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR26",
+   "what": "a car is a character for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "SURE_TALL = 1.6",
+     "new": "SURE_TALL = 1.2"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ]
+  },
+  {
+   "id": "DR27",
+   "what": "a fighter that fills the screen is no character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "FIGURE_HIGH = 0.92",
+     "new": "FIGURE_HIGH = 0.7"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_fighter_that_fills_the_screen_is_a_character"
+   ],
+   "expect_failed": [
+    "test_a_fighter_that_fills_the_screen_is_a_character"
+   ]
+  },
+  {
+   "id": "DR28",
+   "what": "letters hide a background of code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " < 0.9 * W * H) out.push(o)",
+     "new": ") out.push(o)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_letters_on_a_background_of_code_do_not_hide_it"
+   ],
+   "expect_failed": [
+    "test_letters_on_a_background_of_code_do_not_hide_it"
+   ]
+  },
+  {
+   "id": "DR29",
+   "what": "a game that ended at once counts as measured",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "MIN_LOOKS = 6",
+     "new": "MIN_LOOKS = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_game_that_ends_at_once_is_not_measured"
+   ],
+   "expect_failed": [
+    "test_a_game_that_ends_at_once_is_not_measured"
+   ]
   }
  ]
 }

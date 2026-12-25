@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from omni_prod import game_studio_art as GA
+from omni_prod.browser_probe import BROWSER_PROFILE
 from omni_prod.build_control import BuildCancelled
 from omni_prod.game_free import builder as B, drawn as D, drawn_return as DR, flag as F, picture_returns as X
 from omni_prod.verification_group import VerificationGroup
@@ -18,8 +19,8 @@ from tests.test_game_free_picture_returns import Model, Play, Threshold, V1, V2
 from tests.test_game_free_art import png
 
 ON = {'OMNI_GAME_DRAWN_RETURN': 'owner'}
-WORLD = {'share': 0.31, 'x0': 0, 'x1': 1, 'y0': 0.69, 'y1': 1, 'looks': 90}
-MAN = {'count': 1, 'shapes': 12, 'tall': 0.2, 'library': False, 'looks': 90}
+WORLD = {'share': 0.31, 'x0': 0, 'x1': 1, 'y0': 0.69, 'y1': 1, 'sure': True, 'looks': 90}
+MAN = {'count': 1, 'shapes': 12, 'tall': 0.2, 'library': False, 'sure': True, 'looks': 90}
 
 
 def seen(world=None, character=None, scenery=(), **more):
@@ -31,7 +32,7 @@ CLEAN = seen()
 
 class Case(unittest.TestCase):
     def build(self, measures, repairs=(V2,), *, env=ON, owner=True, nightly=False, art=True, stages=1, sprites=('man',), rounds=2, left=5000, play=None, used=0, **run):
-        self.model, self.play, threshold = Model(repairs=repairs), play or Play(), Threshold()
+        self.model, self.play, threshold = Model(repairs=repairs, first=run.get('first', V1)), play or Play(), Threshold()
         at, on = [f'assets/148ai-stage-{n + 1}.png' for n in range(stages)], {r: f'assets/148ai-sprite-{r}.png' for r in sprites}
         pictures = GA.ArtResult(files={p: (png(), 'image/png') for p in (*at, *on.values())}, stages=at, sprites=on, decided=set(sprites)) if art else None
         plan = GA.ArtPlan(provider=mock.Mock(model='m', journal=None), translate=None) if art else None
@@ -46,7 +47,8 @@ class Case(unittest.TestCase):
             answers = list(measures)
 
             def measure(directory):
-                self.measured.append(directory)
+                with open(os.path.join(directory, 'index.html'), encoding='utf-8') as f:
+                    self.measured.append(int(re.search(r'// version (\d)', f.read())[1]))
                 out = answers.pop(0)
                 if isinstance(out, BaseException):
                     raise out
@@ -102,9 +104,9 @@ class OneRepair(Case):
         self.assertEqual(result.repair_rounds, self.passed.repair_rounds + 1)
         told = self.model.repair_calls[0]['findings']
         self.assertEqual([f['id'] for f in told], ['GAME-DRAWN'])
-        for words in ('a floor, a pitch, a road', '31% of the screen', 'g.stage(i)', 'Name no new sprite.'):
+        for words in ('(i is 0 to 0)', 'a floor, a pitch, a road', '31% of the screen', 'g.stage(i)', 'Name no new sprite.'):
             self.assertIn(words, told[0]['message'])
-        self.assertEqual((len(self.model.repair_calls), len(self.measured), self.lines), (1, 2, []))
+        self.assertEqual((len(self.model.repair_calls), self.measured, self.lines), (1, [1, 2], []))
 
     def test_a_character_of_shapes_is_told_which_pictures_the_game_has(self):
         self.ships(self.build([seen(character=MAN), CLEAN], sprites=('keeper', 'striker')), 2, 'repaired')
@@ -144,7 +146,60 @@ class OneRepair(Case):
         self.assertEqual(len(self.lines), 1)
 
 
+    def test_a_character_that_became_one_shape_is_not_repaired(self):
+        one = {'tall': 0.3, 'off_screen': False, 'looks': 90}
+        self.ships(self.build([seen(character=MAN), seen(single=one)]), 1, 'revision_rejected')
+        self.assertEqual(self.lines, ['A character of the game is still drawn by code and is not a picture.'])
+        self.ships(self.build([seen(WORLD, MAN), seen(single=one)]), 2, 'partly_repaired')          # the world is a picture now: that is a gain, and the character is said
+        self.assertEqual((self.ev['still_drawn'], len(self.lines)), (['character'], 1))
+        self.ships(self.build([seen(character=MAN, single=one), seen(single=one)]), 2, 'repaired_not_sure')          # the shape was there before the repair
+
+    def test_a_character_that_the_ground_of_code_hid_is_no_new_drawing(self):
+        first = V1.replace('// version 1', 'function old(c) { c.fillRect(0, 0, 9, 9); }\n// version 1')
+        self.ships(self.build([seen(WORLD), seen(None, MAN)], first=first), 2, 'partly_repaired')
+        self.assertEqual((self.ev['returns'][0]['uncovered'], self.lines), (['character'], ['A character of the game is still drawn by code and is not a picture.']))
+
+
+class WhatShips(Case):
+    """The picture reviewer comes after this stage and may replace the version it measured."""
+
+    def shipped(self, measures, **run):
+        self.build(measures[:1], [], **run)
+        self.stage.last_behavior = dict(self.stage.last_behavior, customer_lines=[])
+        drawn = self.engine.game_drawn_return
+        drawn.measure = mock.Mock(side_effect=measures[1:])
+        other = dict(self.passed.repository, **{'index.html': self.passed.repository['index.html'] + '<!-- 3 -->'})
+        drawn.say(other)
+        return X.evidence(self.engine)['game_drawn_return'], self.stage.last_behavior['customer_lines']
+
+    def test_what_is_said_is_about_the_version_that_ships(self):
+        ev, lines = self.shipped([CLEAN, seen(WORLD)])
+        self.assertEqual((ev['still_drawn'], ev['shipped'], len(lines)), (['world'], 'measured', 1))
+        ev, lines = self.shipped([seen(WORLD), CLEAN], stages=0)
+        self.assertEqual((ev['still_drawn'], lines), ([], []))
+        ev, lines = self.shipped([seen(WORLD), {'status': 'NOT_RUN', 'reason': 'no browser'}], stages=0)
+        self.assertEqual((ev['still_drawn'], lines), ([], []))
+        self.assertIn('was not measured', ev['shipped'])
+
+    def test_both_stages_are_in_the_evidence(self):
+        self.build([CLEAN])
+        X.install(self.engine, gateway=self.model, stage=self.stage)
+        self.assertEqual(set(X.evidence(self.engine)), {'game_picture_returns', 'game_drawn_return'})
+
+
 class NothingToAsk(Case):
+    def test_what_the_measure_cannot_name_is_never_sent_back(self):
+        for first, words in ((seen(dict(WORLD, sure=False)), 'a board, a panel or an effect'), (seen(character=dict(MAN, sure=False)), 'an object, a button or an effect'), (seen(scenery=['block']), 'pieces of a puzzle')):
+            with self.subTest(words):
+                self.assertIs(self.build([first]), self.passed)
+                self.assertEqual((self.ev['status'], self.model.repair_calls, self.lines, self.ev['still_drawn']), ('not_sure', [], [], []))
+                self.assertIn(words, self.ev['looks'][0]['not_sure'][0]['note'])
+
+    def test_no_look_is_started_when_the_build_has_no_time_for_it(self):
+        self.assertIs(self.build([], left=299), self.passed)
+        self.assertEqual((self.ev['status'], self.measured), ('stopped', []))
+        self.assertIn('299 s left', self.ev['reason'])
+
     def test_a_clean_game_is_the_same_object(self):
         result = self.build([CLEAN])
         self.assertIs(result, self.passed)
@@ -157,17 +212,18 @@ class NothingToAsk(Case):
                 self.assertIs(self.build([seen(single={'tall': 0.3, 'off_screen': off, 'looks': 90})]), self.passed)
                 self.assertEqual((self.ev['status'], self.model.repair_calls, self.lines), ('not_sure', [], []))
                 self.assertIn('cannot tell what it is', self.ev['reason'])
-                self.assertIn(f'30% of the screen\'s height is drawn with code as one {word}: it may be a character', self.ev['looks'][0]['not_sure'][0])
+                self.assertIn(f'30% of the screen\'s height is drawn with code as one {word}: it may be a character', self.ev['looks'][0]['not_sure'][0]['note'])
 
     def test_a_repair_that_leaves_one_such_shape_is_not_said_to_be_clean(self):
         self.build([seen(WORLD), seen(single={'tall': 0.3, 'off_screen': False, 'looks': 90})])
         self.assertEqual(self.ev['status'], 'repaired_not_sure')
 
     def test_no_repair_is_paid_for_without_a_picture_a_round_or_time(self):
-        for kw in ({'stages': 0}, {'used': 2}, {'left': 900}):
+        for kw in ({'stages': 0}, {'used': 2}, {'left': 900}, {'sprites': (), 'seen': seen(None, MAN), 'still': 'character'}):
             with self.subTest(kw):
-                self.assertIs(self.build([seen(WORLD)], **kw), self.passed)
-                self.assertEqual((self.ev['status'], self.model.repair_calls, self.ev['still_drawn']), ('stopped', [], ['world']))
+                first, still = kw.pop('seen', seen(WORLD)), kw.pop('still', 'world')
+                self.assertIs(self.build([first], **kw), self.passed)
+                self.assertEqual((self.ev['status'], self.model.repair_calls, self.ev['still_drawn']), ('stopped', [], [still]))
                 self.assertEqual(len(self.lines), 1)
 
     def test_a_play_that_was_not_measured_or_broke_never_touches_the_game(self):
@@ -194,12 +250,13 @@ class TheSandbox(Case):
 
         class Box:
             def _run(self, files, argv, name, profile=None):
-                calls.append((files, argv, name))
+                calls.append((files, argv, name, profile))
                 return {'returncode': 0, 'stdout': 'noise\n' + D.RESULT + json.dumps(seen(WORLD)) + '\n'}
         stage = self.engine.game_drawn_return
         self.stage._sandbox = Box()
         self.assertEqual(stage._play(dict(self.passed.repository))['world'], WORLD)
-        files, argv, _ = calls[0]
+        files, argv, _, profile = calls[0]
+        self.assertEqual(profile, BROWSER_PROFILE)
         self.assertEqual({p.split('/')[0] for p in files}, {'index.html', 'assets', '.omni'})
         script = files[argv[1]]
         compile(script, 'drawn', 'exec')

@@ -89,10 +89,50 @@ NOTHING = {
     'an explosion now and then': CLEAN + "if (s.t % 3 < 0.5) ['#f00', '#fa0', '#ff0', '#fff', '#f55', '#fd8'].forEach(function (k, i) { c.fillStyle = k; g.gfx.circle(c, W * 0.6, H * 0.4, 90 - i * 12); c.fill(); });",
     'a hat on a character that is a picture': CLEAN + "['#111', '#a22', '#fd3', '#fff', '#22a', '#2a2'].forEach(function (k, i) { c.fillStyle = k; c.beginPath(); c.arc(x, H * 0.7 + i * 8, 40 - i * 3, 0, 7); c.fill(); });",
     'a cape of one path on a character that is a picture': CLEAN + "c.fillStyle = '#a22'; c.beginPath(); c.moveTo(x - 30, H * 0.65); [[30, 0.65], [34, 0.7], [38, 0.78], [40, 0.88], [0, 0.86], [-40, 0.88], [-34, 0.72]].forEach(function (p) { c.lineTo(x + p[0], H * p[1]); }); c.fill();",
+    'a card of the kit': CLEAN + "c.fillStyle = '#357'; g.gfx.rrect(c, W * 0.7, H * 0.1, W * 0.16, H * 0.4, 10); c.fill();",
     'the lines of a pitch on the picture': CLEAN + "c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(W * 0.1, H * 0.6, W * 0.8, H * 0.35); c.beginPath(); c.arc(W / 2, H * 0.78, 80, 0, 7); c.stroke();",
     'coins and a ball of the library': CLEAN + "for (var i = 0; i < 12; i++) A.coin(c, 60 + i * 90, H * 0.4, 14, g.time); A.ball(c, s.x + 90, H * 0.8, 40, g.time);",
     'a floor in drawUI': (CLEAN, "c.fillStyle = '#135'; c.fillRect(0, H * 0.7, W, H * 0.3);"),
     'bursts of the kit': (CLEAN, '', "if (Math.floor(s.t * 4) !== s.b) { s.b = Math.floor(s.t * 4); g.burst(W / 2, H / 2, { n: 60, color: ['#f00', '#ff0', '#fff'], size: 60, shape: 'square', life: 1 }); }"),
+}
+
+
+
+
+def fill(colour, x, y, w, h):
+    return f"c.fillStyle = '{colour}'; c.fillRect({x}, {y}, {w}, {h}); "
+
+
+def disc(colour, x, y, r):
+    return f"c.fillStyle = '{colour}'; c.beginPath(); c.arc({x}, {y}, {r}, 0, 7); c.fill(); "
+
+
+def words(text, x, y):
+    return f"g.gfx.text(c, '{text}', {x}, {y}, {{ size: 24 }}); "
+
+
+# found, and never sent back for a repair: what each is taken for ('world' or 'character'), always with sure=False
+MAYBE = {
+    'a bar of buttons at the bottom': ('world', CLEAN + fill('#446', '0', 'H * 0.82', 'W', 'H * 0.18') + words('HP 80', 'W * 0.2', 'H * 0.9')),
+    'a dialog': ('world', CLEAN + fill('#446', 'W * 0.05', 'H * 0.7', 'W * 0.9', 'H * 0.26') + words('Hello traveller', 'W / 2', 'H * 0.8')),
+    'a question a little larger than a panel': ('world', CLEAN + fill('#446', 'W * 0.22', 'H * 0.2', 'W * 0.55', 'H * 0.5') + words('What is it?', 'W / 2', 'H * 0.4')),
+    'a chess board under pictures': ('world', STAGED + "var q = H * 0.11; for (var i = 0; i < 64; i++) { c.fillStyle = (i + (i >> 3)) % 2 ? '#eed' : '#753'; c.fillRect(W / 2 - q * 4 + (i % 8) * q, H * 0.06 + (i >> 3) * q, q, q); } "
+                                              "for (i = 0; i < 16; i++) g.drawSprite(c, 'man', W / 2 - q * 3.5 + (i % 8) * q, H * 0.06 + ((i >> 3) + 1) * q, q * 0.9, {});"),
+    'a wall of gems from side to side': ('world', STAGED + "for (var i = 0; i < 80; i++) { c.fillStyle = ['#e55', '#5c5', '#55e', '#fc5'][i * 7 % 4]; c.fillRect((i % 16) * W / 16, H * 0.5 + (i >> 4) * H * 0.1, W / 16 + 1, H * 0.1 + 1); } "),
+    'a well of falling blocks': ('world', STAGED + fill('#446', 'W * 0.35', '0', 'W * 0.3', 'H')),
+    'a dark night': ('world', CLEAN + fill('rgba(0,0,90,0.75)', '0', '0', 'W', 'H')),
+    'a black cave with a lamp': ('world', CLEAN + "c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, W, H); c.arc(s.x, H * 0.75, H * 0.35, 0, 7, true); c.fill('evenodd');"),
+    'a thin floor': ('world', CLEAN + fill('#282', '0', 'H * 0.88', 'W', 'H * 0.12')),
+    'a band across the middle': ('world', CLEAN + fill('#446', '0', 'H * 0.3', 'W', 'H * 0.2')),
+    'a net of thick lines': ('world', CLEAN + "c.strokeStyle = '#fff'; c.lineWidth = 9; for (var i = 0; i <= 20; i++) { c.beginPath(); c.moveTo(i * W / 20, 0); c.lineTo(i * W / 20, H); c.stroke(); } "
+                                      "for (i = 0; i <= 11; i++) { c.beginPath(); c.moveTo(0, i * H / 11); c.lineTo(W, i * H / 11); c.stroke(); }"),
+    'a target': ('character', CLEAN + "['#fff', '#111', '#28f', '#e33', '#fd0'].forEach(function (k, i) { c.fillStyle = k; c.beginPath(); c.arc(W * 0.7, H * 0.4, H * (0.14 - i * 0.027), 0, 7); c.fill(); });"),
+    'a trail of circles': ('character', CLEAN + "for (var i = 0; i < 14; i++) { c.fillStyle = ['#fff', '#adf', '#5af'][i % 3]; c.beginPath(); c.arc(W * 0.7 + Math.sin(i * 0.15) * 30, H * 0.3 + i * 12, 16 - i, 0, 7); c.fill(); }"),
+    'a car from above': ('character', STAGED + fill('#c22', 'W * 0.45', 'H * 0.7', '60', '110') + fill('#fff', 'W * 0.45 + 8', 'H * 0.72', '44', '20') + fill('#111', 'W * 0.45 - 6', 'H * 0.71', '8', '24')
+                         + fill('#111', 'W * 0.45 + 58', 'H * 0.71', '8', '24') + fill('#fd0', 'W * 0.45 + 4', 'H * 0.7', '10', '6')),
+    'a gauge that stands': ('character', CLEAN + fill('#eee', 'W * 0.9', 'H * 0.3', '40', '200') + "['#e33', '#fa0', '#fd0', '#5c5'].forEach(function (k, i) { c.fillStyle = k; c.fillRect(W * 0.9 + 4, H * 0.3 + 4 + i * 48, 32, 46); });"),
+    'a man of strokes in one colour': ('character', STAGED + "c.strokeStyle = '#111'; c.lineWidth = 9; c.beginPath(); c.arc(x, y - 150, 22, 0, 7); c.stroke(); [[0, -128, 0, -60], [0, -60, -24, 0], [0, -60, 24, 0], [0, -115, -30, -80], [0, -115, 30, -80]]"
+                                                    ".forEach(function (l) { c.beginPath(); c.moveTo(x + l[0], y + l[1]); c.lineTo(x + l[2], y + l[3]); c.stroke(); });"),
 }
 
 
@@ -104,6 +144,7 @@ class TheTable(unittest.TestCase):
                 out = measured(game(draw))
                 self.assertIsNotNone(out['world'], out)
                 self.assertAlmostEqual(out['world']['share'], share, delta=0.02)
+                self.assertTrue(out['world']['sure'], out)
                 self.assertIsNone(out['character'])
 
     def test_where_it_is_on_the_screen(self):
@@ -117,12 +158,33 @@ class TheTable(unittest.TestCase):
                 out = measured(game(*((parts,) if isinstance(parts, str) else parts)))
                 self.assertEqual((out['world'], out['character'], out['scenery']), (None, None, []), out)
 
+    def test_what_may_be_something_else_is_found_and_never_sure(self):
+        for name, (kind, draw) in MAYBE.items():
+            with self.subTest(name):
+                out = measured(game(draw))
+                self.assertEqual({k: (out[k] or {}).get('sure') for k in ('world', 'character')}, {'world': None, 'character': None, kind: False}, out)
+
+    def test_a_fighter_that_fills_the_screen_is_a_character(self):
+        out = measured(game(STAGED + "c.save(); c.translate(W * 0.3, H * 0.95); c.scale(2.85, 2.85); x = 0; y = 0; " + MAN + "c.restore();"))
+        self.assertEqual((out['world'], out['character']['sure']), (None, True), out)
+
+    def test_letters_on_a_background_of_code_do_not_hide_it(self):
+        out = measured(game(fill('#48c', '0', '0', 'W', 'H') + words('Score 12', 'W / 2', 'H * 0.1') + "g.drawSprite(c, 'man', s.x, H * 0.9, H * 0.3, {});"))
+        self.assertTrue(out['world']['sure'], out)
+
+    def test_a_game_that_ends_at_once_is_not_measured(self):
+        with tempfile.TemporaryDirectory() as d:
+            put(d, game(WORLDS['a floor as one path'][0], '', "if (s.t > 0.2) g.win();"))
+            out = D.measure_dir(d)
+        self.assertEqual(out['status'], 'NOT_RUN')
+        self.assertIn('moments of play were seen', out['reason'])
+
     def test_a_character_of_shapes_and_of_the_library(self):
         for name, draw, library in (('shapes', STAGED + MAN, False), ('library', STAGED + "A.character(c, x, y, { scale: 1.5, t: g.time });", True), ('blob', STAGED + "A.blob(c, x, y, 60, g.time, '#8e5bd6', 1);", True)):
             with self.subTest(name):
                 out = measured(game(draw))
                 self.assertIsNone(out['world'])
-                self.assertEqual((out['character'] or {}).get('library'), library, out)
+                self.assertEqual(((out['character'] or {}).get('library'), (out['character'] or {}).get('sure')), (library, True), out)
 
     def test_one_shape_of_a_characters_size_is_said_and_is_not_called_a_character(self):
         body = "[[-20, 0], [-8, -70], [-34, -120], [-14, -130], [-16, -170], [16, -170], [14, -130], [34, -120], [8, -70], [20, 0]]"
@@ -138,7 +200,7 @@ class TheTable(unittest.TestCase):
                 self.assertAlmostEqual(out['single']['tall'], {'made off the screen': 180}.get(name, 170) / 540, delta=0.05)
 
     def test_a_ball_a_hat_letters_and_a_card_are_no_single_shape(self):
-        for name in ('pictures only', 'the score, a question and a button', 'two health bars', 'a hat on a character that is a picture', 'a cape of one path on a character that is a picture', 'the lines of a pitch on the picture', 'coins and a ball of the library', 'a floor in drawUI', 'bursts of the kit'):
+        for name in ('pictures only', 'the score, a question and a button', 'two health bars', 'a hat on a character that is a picture', 'a cape of one path on a character that is a picture', 'a card of the kit', 'the lines of a pitch on the picture', 'coins and a ball of the library', 'a floor in drawUI', 'bursts of the kit'):
             with self.subTest(name):
                 parts = NOTHING[name]
                 self.assertIsNone(measured(game(*((parts,) if isinstance(parts, str) else parts)))['single'])
