@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "ccd1b9f52e3ff54ef221365befa1e68780b2d1ac98d98c61960943d594d1cffb",
+ "reason": "site-art #856 review notes: controls S135, S136 and S138 mutate the code as it is now (the no-id report lists the needed roles; the account and flag checks moved into no_build_id; the worker's no-id line is 'if not _site_build:'). Each keeps its target test and its expected failures; S136 now mutates both checks, so both of its parameters still fail.",
+ "pr": "site-art-game-cover",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

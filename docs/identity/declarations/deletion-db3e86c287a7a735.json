@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "5ce8355fd2ddd62eeb51bd0bae3ab802f3e345eef572cf9e03e284feaaa1bba5",
+ "reason": "site-art #856 review notes: no_build_id gains an env parameter and decides itself whether it applies (owner, flag on; an unreadable flag is reported, not raised), and its report goes through needs_for, so the def line and the two report lines are replaced. Nothing is loosened: a customer and the flag off still write nothing (S136), and every needed role keeps its fallback with the reason (S135, S141).",
+ "pr": "site-art-game-cover",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}
