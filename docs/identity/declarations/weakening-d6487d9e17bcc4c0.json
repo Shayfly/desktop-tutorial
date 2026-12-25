@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_click_flow_drawer.py",
+ "line_sha256": "0418438c7c3742fc30a221804f202bbe66d403537b496da5fad78a57a5c6e8fc",
+ "count": 1,
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): the real-browser class skips without Chromium (v24-ci installs none), with OMNI_TESTS_NO_BROWSER=1 (the controls runner outside the browser job) and in the nested acceptance run; the job restaurant-browser runs it and fails on any skip.",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

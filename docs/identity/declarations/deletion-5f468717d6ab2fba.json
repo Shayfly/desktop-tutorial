@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_art_40.json",
+ "deleted_sha256": "9fd236afc3ff655d42683cf9e0bcd3d22fd75bfd0cc892b1e0bd25e0d01cb555",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): the two renamed item tests, in the expect lists; 20/20.",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

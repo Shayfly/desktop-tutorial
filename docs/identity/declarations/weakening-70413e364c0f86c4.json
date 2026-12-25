@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_restaurant.py",
+ "line_sha256": "a2fb67fa8e6d87313d6b73b589a7ba605261da6ba0dddc5f16c4875e127bd6d8",
+ "count": 1,
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): the real-browser class skips without Python Playwright or Chromium, with OMNI_TESTS_NO_BROWSER=1 and in the nested acceptance run; the job restaurant-browser runs it and fails on any skip.",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}
