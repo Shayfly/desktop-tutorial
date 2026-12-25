@@ -274,10 +274,14 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     return c
 
 
+_SENTENCE_MARKS = re.compile(r'[.,:;!?\'"\u05f3\u05f4()\[\]\u00ab\u00bb\u201c\u201d\u201e\u2013\u2014\u00b7\u05be-]')
+
+
 def _same_words(a: str, b: str) -> bool:
-    """The eyebrow and the title say the same: equal after case, spaces and punctuation are put aside ("תפריט" and "תפריט:")."""
+    """The eyebrow and the title say the same: equal after case, spaces and the marks of a sentence are put aside ("תפריט" and "תפריט:").
+    A symbol that says something stays (C++, 100%, 50₪: the review of #999), so a line that differs by it is kept."""
     def norm(s: str) -> str:
-        return ' '.join(re.sub(r'[^\w\s]', ' ', s or '').lower().split())
+        return ' '.join(_SENTENCE_MARKS.sub(' ', s or '').lower().split())
     return bool(norm(a)) and norm(a) == norm(b)
 
 

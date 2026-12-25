@@ -181,6 +181,7 @@
     "tests/test_site_restaurant.py::TheMenuAccordion"
    ],
    "expect_failed": [
+    "test_a_price_list_of_one_group_is_not_folded",
     "test_every_group_folds_and_only_the_first_is_open",
     "test_every_render_path_of_a_build_folds_the_menu",
     "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
@@ -234,6 +235,7 @@
     "tests/test_site_restaurant.py::TheMenuAccordion"
    ],
    "expect_failed": [
+    "test_a_price_list_of_one_group_is_not_folded",
     "test_every_render_path_of_a_build_folds_the_menu",
     "test_without_the_flag_the_page_is_what_main_builds"
    ]
@@ -447,7 +449,7 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/library.css",
-     "old": "  .price-group--fold > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }\n",
+     "old": "  .price-group--fold > .items, .price-group--cards > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }\n",
      "new": ""
     }
    ],
@@ -467,8 +469,8 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/library.css",
-     "old": "  .price-group--fold > .items > li .item-head .price { margin-inline-start: 0; }",
-     "new": "  .price-group--fold > .items > li .item-head .price { margin-inline-start: auto; }"
+     "old": "  .price-group--fold > .items > li .item-head .price, .price-group--cards > .items > li .item-head .price { margin-inline-start: 0; }",
+     "new": "  .price-group--fold > .items > li .item-head .price, .price-group--cards > .items > li .item-head .price { margin-inline-start: auto; }"
     }
    ],
    "targets": [
@@ -632,7 +634,7 @@
    "mutations": [
     {
      "file": "omni_prod/section_library/library.css",
-     "old": "@media (min-width: 73.75rem) { .price-group--fold > .items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
+     "old": "@media (min-width: 73.75rem) { .price-group--fold > .items, .price-group--cards > .items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
      "new": ""
     }
    ],
@@ -641,6 +643,94 @@
    ],
    "expect_failed": [
     "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ]
+  },
+  {
+   "id": "SR36",
+   "what": "a menu of one group on the owner's account loses its cards (one full-width row per dish, the price at the far end)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "        cls = 'price-group price-group--cards' if c.get('menu_accordion') else 'price-group'",
+     "new": "        cls = 'price-group'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_price_list_of_one_group_is_not_folded"
+   ]
+  },
+  {
+   "id": "SR37",
+   "what": "the one group's cards are drawn by no rule (only the folded groups are cards)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "  .price-group--fold > .items, .price-group--cards > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }\n",
+     "new": "  .price-group--fold > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_a_menu_of_one_group_on_the_owner_s_account_is_cards_too"
+   ],
+   "expect_failed": [
+    "test_a_menu_of_one_group_on_the_owner_s_account_is_cards_too"
+   ]
+  },
+  {
+   "id": "SR38",
+   "what": "a misspelt food category ('restaurant'): a restaurant's art would never put its dishes first, and nothing would say so",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "FOOD_CATEGORIES = ('restaurants', 'cafes', 'bakeries', 'delis', 'butcher', 'catering')",
+     "new": "FOOD_CATEGORIES = ('restaurant', 'cafes', 'bakeries', 'delis', 'butcher', 'catering')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_every_food_category_is_a_catalogue_category_and_a_restaurant_brief_takes_one"
+   ]
+  },
+  {
+   "id": "SR39",
+   "what": "the small line is compared without folding case or the marks of a sentence ('תפריט' and 'תפריט:' both stay)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        return ' '.join(_SENTENCE_MARKS.sub(' ', s or '').lower().split())",
+     "new": "        return s or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_small_line_is_the_title_again_only_when_its_words_are_the_title_s"
+   ]
+  },
+  {
+   "id": "SR40",
+   "what": "every mark that is no letter is put aside (C++ and C, 100% and 100 read as the same line)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        return ' '.join(_SENTENCE_MARKS.sub(' ', s or '').lower().split())",
+     "new": "        return ' '.join(re.sub(r'[^\\w\\s]', ' ', s or '').lower().split())"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_small_line_is_the_title_again_only_when_its_words_are_the_title_s"
    ]
   }
  ]

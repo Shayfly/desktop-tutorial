@@ -613,8 +613,9 @@ def pricelist(c: dict, tone: str) -> str:
     if c.get('menu_accordion') and len(p['groups']) >= 2:      # the owner's account (2026-12-25): each group folds, the first open; no script, every item stays in the page; one group is not folded
         groups = ''.join(f'<details class="price-group price-group--fold"{" open" if n == 0 else ""}><summary><h3>{e(g["title"])}</h3></summary>'
                          f'<ul class="items">{"".join(row(i) for i in g["items"])}</ul></details>' for n, g in enumerate(p['groups']))
-    else:
-        groups = ''.join(f'<div class="price-group"><h3>{e(g["title"])}</h3><ul class="items">'
+    else:       # one group on the owner's account: not folded, its dishes still cards from 900 px (the review of #999: one full-width row per dish)
+        cls = 'price-group price-group--cards' if c.get('menu_accordion') else 'price-group'
+        groups = ''.join(f'<div class="{cls}"><h3>{e(g["title"])}</h3><ul class="items">'
                          f'{"".join(row(i) for i in g["items"])}</ul></div>' for g in p['groups'])
     return _section('pricelist', tone, f'{_head(p, "pricelist")}<div class="price-groups">{groups}</div>')
 

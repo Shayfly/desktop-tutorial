@@ -247,7 +247,20 @@ class TheMenuAccordion(unittest.TestCase):
         html = R.render(doc, fish_sheet(), ct, expect_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER, windows=(),
                         menu_accordion=True)[0]
         self.assertNotIn('price-group--fold', html)
-        self.assertIn('<div class="price-group"><h3>ראשונות</h3>', html)
+        self.assertIn('<div class="price-group price-group--cards"><h3>ראשונות</h3>', html)     # still cards from 900 px (the review of #999)
+        flat = R.render(doc, fish_sheet(), ct, expect_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER, windows=())[0]
+        self.assertIn('<div class="price-group"><h3>ראשונות</h3>', flat)                          # another account: main's markup
+        self.assertNotIn('price-group--cards', flat)
+
+    def test_a_small_line_is_the_title_again_only_when_its_words_are_the_title_s(self):
+        same = (('תפריט', 'תפריט:'), ('Menu', 'menu'), ('« תפריט »', 'תפריט'), ('צרו קשר', 'צרו  קשר.'), ('Price list', 'Price-list'))
+        other = (('התפריט', 'תפריט'), ('C++', 'C'), ('100%', '100'), ('מנות 50₪', 'מנות 50'), ('', ''), ('תפריט', 'תפריט ערב'))
+        for a, b in same:
+            with self.subTest(a=a, b=b):
+                self.assertTrue(R._same_words(a, b))
+        for a, b in other:
+            with self.subTest(a=a, b=b):
+                self.assertFalse(R._same_words(a, b))
 
     def test_it_needs_no_script(self):
         body = self.fold.split('id="pricelist"', 1)[1].split('</section>', 1)[0]
@@ -315,6 +328,15 @@ class TheRouteDecidesByAccount(unittest.TestCase):
         self.assertEqual(A._pack(r), {'menu_accordion': True})
         r.menu_accordion = 'yes'
         self.assertEqual(A._pack(r), {})
+
+    def test_every_food_category_is_a_catalogue_category_and_a_restaurant_brief_takes_one(self):
+        # the review of #999: a misspelt name ('restaurant') would never match and would never raise
+        from omni_prod import vertical_palettes as VP
+        self.assertLessEqual(set(SA.FOOD_CATEGORIES), set(VP.load()['categories']))
+        self.assertEqual(len(set(SA.FOOD_CATEGORIES)), len(SA.FOOD_CATEGORIES))
+        self.assertEqual(VP.identify('אתר למסעדה של דגים בנמל יפו')['palette_category'], 'restaurants')   # ("מסעדת דגים" is #1006's)
+        self.assertIn('restaurants', SA.FOOD_CATEGORIES)
+        self.assertNotIn(VP.identify(PROMPT_LAW)['palette_category'], SA.FOOD_CATEGORIES)
 
     def test_the_content_engine_says_dishes_first_only_for_a_food_palette_category(self):
         # the real content route (tests/test_site_content_agents.routed) on the law-firm production row: its palette category is 'lawyers'
@@ -490,6 +512,25 @@ class TheRestaurantInARealBrowser(unittest.TestCase):
                     if columns > 1:
                         self.assertTrue(all(c['gap'] <= 48 for c in cards), cards)              # the price right after the name
                         self.assertTrue(all(c['picture'] >= 0.9 * c['width'] for c in cards), cards)   # the picture across the card
+
+    def test_a_menu_of_one_group_on_the_owner_s_account_is_cards_too(self):
+        # the review of #999: one group is not folded, and its full-width rows left the price at the far end of the screen
+        doc = fish_doc()
+        doc['sections']['pricelist']['groups'] = doc['sections']['pricelist']['groups'][:1]
+        ct = contract()
+        html = R.render(doc, fish_sheet(logo=self.logo, dish_pictures=True), ct, expect_fp=ct['fingerprint'], direction='warm', year='2026',
+                        outline_titles=TITLES, order=ORDER, windows=(), menu_accordion=True)[0]
+        CARDS = """() => [...document.querySelectorAll('.price-group--cards > .items > li')].map(li => {
+          const r = li.getBoundingClientRect(), n = li.querySelector('h4').getBoundingClientRect(), p = li.querySelector('.price').getBoundingClientRect();
+          return {left: Math.round(r.left), gap: Math.max(n.left - p.right, p.left - n.right)}; })"""
+        for width, columns in ((1280, 3), (900, 2), (390, 1)):
+            for direction, page_html in (('rtl', html), ('ltr', ltr(html))):
+                with self.subTest(width=width, direction=direction):
+                    cards = self.open(page_html, width).evaluate(CARDS)
+                    self.assertGreater(len(cards), 1)
+                    self.assertEqual(len({c['left'] for c in cards}), min(columns, len(cards)), cards)
+                    if columns > 1:
+                        self.assertTrue(all(c['gap'] <= 48 for c in cards), cards)
 
     def test_with_no_script_the_menu_still_folds_and_opens(self):
         page = self.open(self.rtl, 390, js=False)
