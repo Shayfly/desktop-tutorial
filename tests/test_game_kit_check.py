@@ -4,6 +4,7 @@ Mutations: tests/negative_controls/game_kit_check.json."""
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 
 from omni_prod.game_free import picture_returns as X
 from omni_prod.game_free import probe as P
@@ -102,6 +103,15 @@ class OneRepairIsAskedForAndNothingIsBlocked(Case):
         other = {'computer': {'kit_info': [LINE.replace('hero (', 'foe (moved in 9 drawings, 9 of them drawn standing), hero (')]}}
         self.assertEqual(dict(X.advice(other) - X.advice(MEASURED)), {('play', X.KIT + ' foe'): 1})
         self.ships(self.build(Model([look(FACING), look(FACING), CLEAN, CLEAN], [V2, V3]), Play({1: MEASURED, 2: both})), 3, 'repaired')
+
+    def test_in_a_game_of_ships_the_count_throws_no_repair_away(self):
+        """The fifth review of 2026-12-25: one alien more that moved often enough cost a good repair of a picture."""
+        said = {}
+        for name, request in (('ships', 'a space shooter with a ship and aliens'), ('people', REQUEST)):
+            stage = SimpleNamespace(state=SimpleNamespace(request=request), last_probe={'measures': MEASURED})
+            said[name] = X.PictureReturns(None, stage)._not_a_gain({'files': {}}, {'files': {}}, {}, [], [])
+        self.assertEqual(said['ships'], '')
+        self.assertIn(X.KIT, said['people'])
 
     def test_a_picture_repair_that_takes_him_off_the_kit_is_not_a_gain(self):
         self.ships(self.build(Model([look(BALLS), look(BALLS), CLEAN], [V2]), Play({2: MEASURED})), 1, 'revision_rejected')

@@ -290,8 +290,8 @@ class AStrikeReachesOrItDoesNot(unittest.TestCase):
         self.assertEqual(r, {'at': {'x': 0, 'y': 38, 'blocked': False}, 'far': None, 'front': True, 'back': False, 'down': None, 'box': [{'x': 0, 'y': 30, 'blocked': False}, None], 'threw': True})
 
     def test_seen_from_above_what_is_beside_him_is_not_behind_him(self):
-        r = node(self.ABOVE + "a.place(0, 0, 1); out.r = [1, 0, -1, -10].map(x => kick(x, 40)); out.behind = kick(-30, 0);")
-        self.assertEqual(r, {'r': [True] * 4, 'behind': False})
+        r = node(self.ABOVE + "a.place(0, 0, 1); out.r = [1, 0, -1, -10].map(x => kick(x, 40)); out.behind = kick(-30, 0); const b = A(g, 'foe', { x: 0, y: 40, face: 1, tall: 80, above: true }); b.state = 'block'; out.guard = a.hits(b, { word: 'kick' }).blocked;")
+        self.assertEqual(r, {'r': [True] * 4, 'behind': False, 'guard': True})
 
     def test_a_body_the_game_moves_and_one_who_looks_at_someone_head_that_way(self):
         r = node(self.ABOVE + """for (let i = 0; i < 5; i++) step(g, a, b => { b.y += 4; }); out.moved = [Math.round(a.dir.x), Math.round(a.dir.y)]; step(g, a, b => { b.lookAt(-90); b.go(0, 1); }); out.looks = a.dir; a.act('kick'); step(g, a, b => b.go(1, 0)); out.strike = a.dir; a.place(0, 0, 1); out.new = a.dir;""")
