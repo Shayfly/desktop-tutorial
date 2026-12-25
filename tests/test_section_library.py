@@ -133,11 +133,11 @@ class TheLibrary(unittest.TestCase):
             # is still read as faded; the wait is bounded and raises when the clock does not run.
             # An animation the browser has not started yet is `pending` and has no start time. On a loaded runner all four
             # hero animations were still pending after the two frames (CI job 160018476780, 2026-12-25), the count began
-            # from "now" and the hero was read too early. So wait until none is pending. The page is held in that state
-            # for 12 frames here (cancel and play start an animation again, with no start time), so the case is met on every run.
-            pg.evaluate("""() => { let n = 0; const hold = () => {
-                document.getAnimations().forEach(a => { a.cancel(); a.play(); });
-                if (++n < 12) requestAnimationFrame(hold); }; hold(); }""")
+            # from "now" and the hero was read too early. So wait until none is pending.
+            if getattr(self, 'late_start', False):
+                pg.evaluate("""() => { let n = 0; const hold = () => {
+                    document.getAnimations().forEach(a => { a.cancel(); a.play(); });
+                    if (++n < 12) requestAnimationFrame(hold); }; hold(); }""")
             faded = pg.evaluate("""async () => {
                 const frame = () => new Promise(r => requestAnimationFrame(r));
                 await frame(); await frame();
@@ -156,6 +156,13 @@ class TheLibrary(unittest.TestCase):
                     .map(el => el.tagName + '.' + el.className).slice(0, 5); }""")
             b.close()
         self.assertEqual(faded, [])
+
+    def test_the_render_check_waits_for_animations_that_start_late(self):
+        # The same check on a page whose animations have no start time for the first 12 frames (cancel and play start them again),
+        # as on the loaded runner. A test of its own: play() also starts an animation the page keeps paused, so the check above
+        # must read the page untouched.
+        self.late_start = True
+        self.test_the_render_check_sees_every_element_settled_after_300ms()
 
 
 class ImagesTeamAndTestimonials(unittest.TestCase):
