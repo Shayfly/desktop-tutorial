@@ -5,7 +5,7 @@
  "reason": "webp-one-reader (W10 after #846): the upload check's own WebP reader (VP8X, VP8L and VP8 branches, 14 lines) is replaced by a call to image_provider._webp_size, the platform's one reader; a WebP it cannot size is refused as unreadable_image instead of an invented size. PNG and JPEG reading are unchanged.",
  "pr": "webp-w10",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "pending: left unsigned for the coordinator, per its order of 2026-12-20"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 2 declarations of #966 and the 2 of #962 and push them, he answered \"כן\" (this one: #962)"
 }
