@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/physics.js",
+ "deleted_sha256": "2f3cedf4222e11fe298510e1da3d977fd3993f211e5dceebfdbbc1927535c015",
+ "reason": "Three lines of Studio.actor written again with the hits added: the options name the combo and the strike's reach, and a reset clears the new state. Nothing the actor did is removed.",
+ "pr": "#975",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
