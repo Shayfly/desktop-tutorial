@@ -39,8 +39,10 @@ made with it on is built with the kit even if the flag is off by then.
   files with macros are refused. No virus scan is made.
 - **On the disk** a file has a random name. The name its user gave is kept in the database only.
 - **Limits:** 7 MB a file, 100 MB of files and 100 MB of records an organisation, 500 MB of files and 500 MB of database a
-  product, 30 uploads a minute a user, three uploads read at the same moment. When the database is 90% full only signing in,
-  shrinking and deleting go on. Past them the answer is 413, 429 or 507, and what was there stays.
+  product, 30 uploads a minute a user, ten uploads on their way a user, three read at the same moment. Past them the answer is 413, 429 or 507, and what was
+  there stays. When the database is 90% full only signing in,
+  deleting and changes that make a record smaller go on. A line of the activity log takes about 200 bytes of the 100 MB of
+  its organisation and is never deleted: about 500,000 of them fill it.
 - **Removal:** a file goes when its record goes or gets another file. One that no record took goes after a day.
 
 A form that visitors fill without signing in gets no kit, so uploads in it still need a storage service.
@@ -54,12 +56,15 @@ A product keeps its folder between versions, so a new version meets the records 
   nothing was changed.
 - **What is refused:** a field, table or role that was removed or renamed, a field given another type, a database at another
   path, tables that a later line of the code changes, and a required field with no value
-  for the old records (`fill`). The change fails its round with the reason, before the version meets the data.
+  for the old records (`fill`), and a path of the database that this file alone does not tell. The change fails its round with the reason, before the version meets the data.
 - **Going back** to the version before works as long as the values still fit it. Fields the older version does not know
   stay in the database. If the values do not fit, the older version does not start and the data stays whole.
 
 A project that is built again keeps its folder too: the new product is told of the tables that are there and is compared with
 them. A later change to a product that holds the kit is checked the same way, whatever the flag says at that time.
+While the flag is on, a project that holds the kit gets it again even when the new text no longer asks for it (not for a game
+or a site of content only). A project first built without the kit opens a new database, `business_kit.db`, beside its old one;
+what was in the old one is not carried over.
 
 ## What is tested
 `tests/test_business_kit.py` runs a real server on the kit through the build's own acceptance. It passes the sign-in
@@ -77,6 +82,7 @@ Measured on 2026-12-25 in the preview container (512 MB): 120 uploads of 7 MB se
   framed by another site, so sign-in is tried in a tab of its own.
 - **Anyone can sign up and open an organisation of their own.** It is empty and sees nothing of the others. Someone who opens
   many of them can still fill the room of the whole product.
+- **Two versions at once:** an older one can delete a record that a new field of the newer one points to.
 - **A field that an older version used** and a later one gave another type stops the older version, loudly, when it is started.
 - **The activity log is never shortened.** It grows with the product's data, and it keeps the e-mail of a removed member.
 - **Limits on sign-in are in memory.** A restart clears them, and 20 attempts an hour on one e-mail lock that e-mail for
@@ -90,4 +96,7 @@ Measured on 2026-12-25 in the preview container (512 MB): 120 uploads of 7 MB se
 - **The check that the database is not opened elsewhere reads imports.** It stops a mistake, not code written to hide.
 
 ## Turning it off
-Set `OMNI_BUSINESS_KIT=off` and deploy. Products already built keep working; the kit is in them.
+Set `OMNI_BUSINESS_KIT=off` and deploy. Products already built keep working; the kit is in them, and a change keeps
+it. **A project that holds the kit and is built again from the start while the flag is off loses it**: its records stay in the
+folder and the new product does not show them. So once customers have products with the kit, do not turn it off without a
+plan for those.

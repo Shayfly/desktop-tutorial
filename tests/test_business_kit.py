@@ -142,6 +142,16 @@ class TheBuild(unittest.TestCase):
         self.assertFalse(report.passed)
         self.assertEqual([f.acceptance_id for f in report.failures], ['business-kit:KIT_BYPASSED'])
 
+    def test_a_product_that_reads_inside_the_kit_fails(self):
+        for old, new in (('return self.out(200, store.list("tasks"))', 'db = kit._read(); return self.out(200, [])'),
+                         ('return self.out(200, store.list("tasks"))', 'store._kit; return self.out(200, [])'),
+                         ('import Kit, Refused', 'import Kit, Refused, sqlite3'),
+                         ('import Kit, Refused', 'import Kit, Refused\nimport business_kit as b\nq = b.sqlite3')):
+            self.assertIn(old, APP)
+            self.assertEqual([f['code'] for f in B.check({**product(APP.replace(old, new)), B.FILE: B.SOURCE})], ['KIT_BYPASSED'], new)
+        own = APP.replace('    def handle_any(self):', '    def _read(self): return 1\n    def handle_any(self):\n        self._read(); store = 1')
+        self.assertEqual(B.check({**product(own), B.FILE: B.SOURCE}), [])
+
     def test_the_platform_puts_its_own_file_back_after_every_step(self):
         e, _ = engine()
         with flags(OMNI_BUSINESS_KIT='on'):
@@ -251,6 +261,62 @@ class TheKit(unittest.TestCase):
         for method, path in (('GET', '/auth/members'), ('POST', '/auth/invitations'), ('DELETE', '/auth/members/' + admin.user['id'])):
             self.assertEqual(self.ask(method, path, {'role': 'admin'}, member_cookie)[0], 403)
         self.assertEqual(self.ask('POST', '/auth/signup', {'email': 'c@x.example', 'password': 'long-enough', 'invitation': code})[0], 400)
+
+    def test_totals_are_of_one_organisation_and_need_the_permission_to_read(self):
+        (_, cookie, a), (_, _, b) = self.two()
+        dana = a.create('customers', {'name': 'Dana'})
+        for total, done in ((90, True), (10.5, True), (7, False)):
+            a.create('orders', {'customer_id': dana['id'], 'total': total, 'done': done})
+        self.assertEqual((a.count('orders'), a.count('orders', {'done': True}), a.sum('orders', 'total', {'done': True})), (3, 2, 100.5))
+        self.assertEqual((b.count('orders'), b.sum('orders', 'total')), (0, 0))
+        self.refused(400, a.count, 'orders', {'org_id': 'x'})
+        for field in ('done', 'nope', 'org_id'):
+            self.assertRaises(ValueError, a.sum, 'orders', field)
+        code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
+        member = self.join('m@x.example', invitation=code)[2]
+        self.refused(403, member.count, 'orders')
+        self.refused(403, member.sum, 'orders', 'total')
+
+    def test_a_change_that_changes_nothing_writes_nothing(self):
+        a = self.join('a@x.example', organization='A')
+        dana = a[2].create('customers', {'name': 'Dana', 'phone': '1'})
+        self.assertEqual(a[2].update('customers', dana['id'], {'name': 'Dana'}), dana)
+        self.assertEqual(len(self.ask('GET', '/auth/activity', None, a[1])[1]['rows']), 2)
+        a[2].update('customers', dana['id'], {'name': 'Dan'})
+        self.assertEqual(len(self.ask('GET', '/auth/activity', None, a[1])[1]['rows']), 3)
+
+    def test_a_long_email_is_not_kept_in_memory(self):
+        self.assertEqual(self.ask('POST', '/auth/login', {'email': 'x' * 90_000, 'password': 'long-enough'})[0], 401)
+        self.assertLess(max(len(str(key)) for key in self.kit._limits), 400)
+
+    def test_a_database_that_is_held_is_a_busy_answer(self):
+        _, cookie, a = self.join('a@x.example', organization='A')
+        connect = self.kit._connect
+
+        def impatient():
+            db = connect()
+            db.execute('PRAGMA busy_timeout=50')
+            return db
+        db = sqlite3.connect(self.path, isolation_level=None)
+        self.addCleanup(db.close)
+        db.execute('BEGIN IMMEDIATE')
+        with mock.patch.object(self.kit, '_connect', impatient):
+            self.assertEqual(self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[0], 503)
+            self.refused(503, a.create, 'customers', {'name': 'x'})
+        db.execute('ROLLBACK')
+        a.create('customers', {'name': 'x'})
+
+    def test_a_member_removed_while_changing_the_password_is_signed_out(self):
+        _, cookie, _ = self.join('a@x.example', organization='A')
+        code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
+        member, member_cookie, _ = self.join('m@x.example', invitation=code)
+        matches = self.kit._matches
+
+        def removed_meanwhile(password, stored):
+            self.assertEqual(self.ask('DELETE', '/auth/members/' + member['id'], None, cookie)[0], 200)
+            return matches(password, stored)
+        with mock.patch.object(self.kit, '_matches', removed_meanwhile):
+            self.assertEqual(self.ask('POST', '/auth/password', {'password': 'long-enough', 'new_password': 'another-one'}, member_cookie)[0], 401)
 
     def test_an_admin_rules_only_their_own_organisation_and_one_admin_stays(self):
         (a, a_cookie, _), (b, b_cookie, _) = self.two()

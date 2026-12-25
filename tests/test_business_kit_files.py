@@ -12,6 +12,7 @@ import json
 import os
 import sqlite3
 import tempfile
+import socket
 import threading
 import time
 import unittest
@@ -167,7 +168,7 @@ class Files(unittest.TestCase):
         with mock.patch.object(kit_module, 'MAX_ORG_FILES', 7_000_000 + 4096 * 3 + 9_020):                # a small file takes a whole block
             self.assertEqual([self.send(a)[0] for _ in range(4)], [201, 201, 201, 507])
         self.assertIn(429, [self.send(b)[0] for _ in range(31)])
-        with mock.patch.object(self.kit, '_body', side_effect=AssertionError('read')):                    # refused before it is read
+        with mock.patch.object(self.kit, '_length', side_effect=AssertionError('read')):                    # refused before it is read
             self.assertEqual(self.send(b)[0], 429)
         self.assertEqual(self.ask('POST', '/auth/files', {'name': 'a.pdf', 'data': 'x' * 200_000})[0], 413)    # not signed in: not kept
         self.assertEqual(self.ask('POST', '/auth/files', {'name': 'a.pdf', 'data': ''})[0], 401)
@@ -178,19 +179,59 @@ class Files(unittest.TestCase):
         a, _ = self.join('a@x.example', organization='A')
         now, seen, lock, read = [0], [], threading.Lock(), self.kit._body
 
-        def body(request, most):
+        def body(request, arrived):
             with lock:
                 now[0] += 1
                 seen.append(now[0])
             time.sleep(0.05)
             try:
-                return read(request, most)
+                return read(request, arrived)
             finally:
                 with lock:
                     now[0] -= 1
-        with mock.patch.object(self.kit, '_body', body), ThreadPoolExecutor(12) as pool:
-            self.assertEqual(set(pool.map(lambda _: self.send(a)[0], range(12))), {201})
-        self.assertEqual((len(seen), max(seen)), (12, 3))
+        with mock.patch.object(self.kit, '_body', body), ThreadPoolExecutor(9) as pool:
+            self.assertEqual(set(pool.map(lambda _: self.send(a)[0], range(9))), {201})
+        self.assertEqual((len(seen), max(seen)), (9, 3))
+
+    def test_slow_senders_keep_nobody_else_waiting(self):
+        a, _ = self.join('a@x.example', organization='A')
+        b, _ = self.join('b@x.example', organization='B')
+
+        def begin():
+            conn = socket.create_connection(('127.0.0.1', self.port), timeout=20)
+            self.addCleanup(conn.close)
+            conn.sendall(f'POST /auth/files HTTP/1.0\r\nCookie: {a}\r\nContent-Type: application/json\r\nContent-Length: 5000\r\n\r\n{{"name'.encode())
+            return conn
+
+        def arriving(n):
+            end = time.monotonic() + 10
+            while sum(self.kit._arriving.values()) != n and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertEqual(sum(self.kit._arriving.values()), n)
+        slow = [begin() for _ in range(10)]
+        arriving(10)
+        began = time.monotonic()
+        self.assertEqual(self.send(b)[0], 201)
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertEqual(self.send(a)[0], 429)                             # ten at once are enough for one user
+        for conn in slow:
+            conn.close()
+        arriving(0)
+        self.assertEqual(self.send(a)[0], 201)
+        with mock.patch.object(kit_module, 'RECEIVE_SECONDS', 0):
+            self.assertEqual(self.send(a)[0], 408)
+        self.assertEqual(len(self.on_disk()), 2)
+
+    def test_changes_alone_do_not_fill_the_product(self):
+        a, store = self.join('a@x.example', organization='A')
+        note = store.create('notes', {'text': 'on'})
+        with mock.patch.object(kit_module, 'MAX_ORG_RECORDS', 5_000), self.assertRaises(Refused) as no:
+            for i in range(100):
+                store.update('notes', note['id'], {'text': ('no', 'on')[i % 2]})
+        self.assertEqual((no.exception.status, i > 5), (507, True))
+        with mock.patch.object(kit_module, 'MAX_ORG_RECORDS', 5_000):
+            store.update('notes', note['id'], {'text': ''})
+            store.delete('notes', note['id'])
 
     def test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete(self):
         a, store = self.join('a@x.example', organization='A')

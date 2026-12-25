@@ -15,6 +15,7 @@ This file belongs to the owner of the product, like the rest of it. Use it from 
         store = kit.store(self.headers)                      # the records of the signed-in user's organisation
         order = store.create("orders", {"customer_id": cid, "total": 90})
         store.get("orders", order["id"]); store.list("orders", {"done": False}, limit=50)
+        store.count("orders", {"done": False}); store.sum("orders", "total", {"done": True})
         store.update("orders", order["id"], {"done": True}); store.delete("orders", order["id"])
     except Refused as no:
         status, data = no.status, {"error": str(no)}          # 400 to 507
@@ -51,6 +52,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -71,6 +73,8 @@ MAX_ORG_RECORDS = 100_000_000
 MAX_DATABASE = 500_000_000
 FOR_RECORDS = 0.9                                              # of the database; the rest is for signing in and deleting
 LAYOUT = 1                                                     # of the kit's own tables
+LOG_LINE = 200                                                 # bytes of a line of the activity log, about
+RECEIVE_SECONDS = 300                                          # for the arrival of one file
 UNUSED_SECONDS = 24 * 3600
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
 _EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s.]+")
@@ -88,6 +92,11 @@ class Refused(Exception):
 
 class _Misfit(RuntimeError):
     """The records do not fit this version of the product."""
+
+
+def _busy(error):
+    """A database that another request holds for more than ten seconds is a refusal; anything else stays what it was."""
+    return Refused(503, "the product is busy, try again") if re.search("locked|busy", str(error)) else error
 
 
 class _Column:
@@ -125,6 +134,8 @@ class _Column:
         numbers = ("integer", "real")
         if self.kind == "text" and kind in numbers:
             return str(value)
+        if self.kind == "integer" and kind == "real" and isinstance(value, float) and value.is_integer():
+            return int(value)
         if self.kind in numbers and kind in (*numbers, "text"):        # from text: a return to an earlier version
             new = json.loads(value) if kind == "text" and re.fullmatch(r"-?[0-9][0-9.e+-]{0,400}", value) else value
             if (kind != "text" or str(new) == value) and not isinstance(new, bool) and \
@@ -155,6 +166,7 @@ class Kit:
         described = json.dumps([LAYOUT, tables, sorted((*k, v) for k, v in self.fill.items())], sort_keys=True)
         self._version = int(hashlib.sha256(described.encode()).hexdigest()[:7], 16) or 1
         self._limits, self._limits_lock = collections.defaultdict(collections.deque), threading.Lock()
+        self._arriving = collections.Counter()                 # {user: files on their way}
         self._large = threading.BoundedSemaphore(3)            # a request with a file takes about 40 MB while it is read
         self._hashing = threading.BoundedSemaphore(2)          # one password check holds 64 MB
         self._nobody = self._hash(secrets.token_hex(16))       # checked for an unknown e-mail, so both take as long
@@ -232,8 +244,12 @@ class Kit:
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute(f"PRAGMA max_page_count={MAX_DATABASE // db.execute('PRAGMA page_size').fetchone()[0]}")
+        try:
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute(f"PRAGMA max_page_count={MAX_DATABASE // db.execute('PRAGMA page_size').fetchone()[0]}")
+        except sqlite3.OperationalError as error:
+            db.close()
+            raise _busy(error) from None
         return db
 
     @contextlib.contextmanager
@@ -265,6 +281,8 @@ class Kit:
                     raise Refused(400, "the text is not valid") from None
                 raise
             db.execute("COMMIT")
+        except sqlite3.OperationalError as error:
+            raise _busy(error) from None
         finally:
             db.close()
 
@@ -278,6 +296,8 @@ class Kit:
             yield db
         except UnicodeEncodeError:
             raise Refused(400, "the text is not valid") from None
+        except sqlite3.OperationalError as error:
+            raise _busy(error) from None
         finally:
             db.close()
 
@@ -286,11 +306,12 @@ class Kit:
         db.execute("UPDATE kit_orgs SET used = max(0, used + ?) WHERE id = ?", (size, org_id))
 
     def _room(self, db, org_id=None):
-        """Refuses to add when the organisation, or the whole product, has filled its part. Signing in and deleting go on."""
+        """Refuses what does not make a record smaller, when the organisation or the whole product has filled its part. Signing
+        in and deleting go on."""
         pages, free, most = (db.execute("PRAGMA " + p).fetchone()[0] for p in ("page_count", "freelist_count", "max_page_count"))
         used = db.execute("SELECT used FROM kit_orgs WHERE id = ?", (org_id,)).fetchone()
         if pages - free > most * FOR_RECORDS or used and used["used"] > MAX_ORG_RECORDS:
-            raise Refused(507, "there is no room for more records: delete some first")
+            raise Refused(507, "there is no room for more: delete some records first (the activity log stays, and takes a part of the room)")
 
     # ---- passwords, sessions, limits
     def _hash(self, password, salt=None, n=2 ** 16, r=8, p=1):
@@ -444,7 +465,7 @@ class Kit:
     def _log(db, user, action, what=None, record_id=None, fields=()):
         """One line, in the transaction of the change it tells about: both are kept, or neither. Lines are numbered in each
         organisation by itself, so the numbers tell nothing of the others."""
-        Kit._count(db, user["org_id"], 300)
+        Kit._count(db, user["org_id"], LOG_LINE)
         db.execute("INSERT INTO kit_log(n, org_id, at, user_id, email, action, what, record_id, fields) "
                    "SELECT coalesce(max(n), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ? FROM kit_log WHERE org_id = ?",
                    (user["org_id"], time.time(), user["id"], user["email"], action, what, record_id, ", ".join(fields), user["org_id"]))
@@ -483,26 +504,23 @@ class Kit:
         """Answers an /auth/ request of an http.server handler. False: the address is not the kit's, nothing was read."""
         if not request.path.startswith("/auth/"):
             return False
-        extra, large = [], False
+        extra, large, arrived = [], False, None
         try:
             user = self.user(request.headers) if request.command == "POST" and request.path == "/auth/files" else None
             if user:
-                try:
-                    self._limit(("files", user["id"]), 30, 60)     # before the file is read
-                    large = self._large.acquire(timeout=20)
-                    if not large:
-                        raise Refused(429, "many files arrive now, try again in a minute")
-                except Refused:
-                    with contextlib.suppress(ValueError):
-                        self._drop(request)
-                    raise
-            body = self._body(request, MAX_FILE * 4 // 3 + 10_000 if user else MAX_BODY)
+                arrived = self._receive(request, user)
+                large = self._large.acquire(timeout=20)
+                if not large:
+                    raise Refused(429, "many files arrive now, try again in a minute")
+            body = self._body(request, arrived)
             status, data, extra = self.auth(request.command, request.path, body, request.headers, request.client_address[0])
         except Refused as no:
             request.close_connection = True                    # what was not read stays
             status, data = no.status, {"error": str(no)}
         finally:
             body = None
+            if arrived:
+                arrived.close()
             if large:
                 self._large.release()
         saved = data if hasattr(data, "read") else None
@@ -525,20 +543,66 @@ class Kit:
         while left > 0 and (piece := request.rfile.read(min(left, 65536))):
             left -= len(piece)
 
+    def _receive(self, request, user):
+        """The request of an upload, on the disk until its turn to be read comes: a slow sender keeps nobody else waiting."""
+        try:
+            self._limit(("files", user["id"]), 30, 60)         # before the file is read
+            with self._limits_lock:
+                if self._arriving[user["id"]] >= 10:
+                    raise Refused(429, "too many files at once: send them one after another")
+                self._arriving[user["id"]] += 1
+        except Refused:
+            with contextlib.suppress(ValueError):
+                self._drop(request)
+            raise
+        out, before, end = None, request.connection.gettimeout(), time.monotonic() + RECEIVE_SECONDS
+        try:
+            left = self._length(request, MAX_FILE * 4 // 3 + 10_000)
+            out = tempfile.SpooledTemporaryFile(65536, dir=self.files)       # it has no name, and is gone when it is closed
+            request.connection.settimeout(30)
+            while left:
+                piece = request.rfile.read1(min(left, 65536))
+                if not piece or time.monotonic() > end:
+                    raise TimeoutError
+                out.write(piece)
+                left -= len(piece)
+            out.seek(0)
+            return out
+        except BaseException as error:
+            if out:
+                out.close()
+            if isinstance(error, TimeoutError):
+                raise Refused(408, "the file did not arrive in time") from None
+            if isinstance(error, OSError) and not isinstance(error, ConnectionError):
+                raise Refused(507, "there is no room for more files") from None
+            raise
+        finally:
+            request.connection.settimeout(before)
+            with self._limits_lock:
+                self._arriving[user["id"]] -= 1
+                self._arriving += collections.Counter()        # those with none are taken out
+
     @staticmethod
-    def _body(request, most):
-        """The JSON object of the request."""
+    def _length(request, most):
         try:
             size = int(request.headers.get("Content-Length") or 0)
             if size < 0:
                 raise ValueError
-            if size > most:
-                Kit._drop(request)
-                raise Refused(413, "the request is too long" + (f": a file has {MAX_FILE // 1_000_000} MB at most" if most > MAX_BODY else ""))
-            # A page of another site can send a form, but not JSON, without this server agreeing first.
-            if size and (request.headers.get("Content-Type") or "").partition(";")[0].strip().lower() != "application/json":
-                raise Refused(415, "send JSON, with Content-Type: application/json")
-            return json.loads(request.rfile.read(size) or b"{}")
+        except ValueError:
+            raise Refused(400, "the request must be a JSON object") from None
+        if size > most:
+            Kit._drop(request)
+            raise Refused(413, "the request is too long" + (f": a file has {MAX_FILE // 1_000_000} MB at most" if most > MAX_BODY else ""))
+        # A page of another site can send a form, but not JSON, without this server agreeing first.
+        if size and (request.headers.get("Content-Type") or "").partition(";")[0].strip().lower() != "application/json":
+            raise Refused(415, "send JSON, with Content-Type: application/json")
+        return size
+
+    @staticmethod
+    def _body(request, arrived=None):
+        """The JSON object of the request, or of an upload that has arrived."""
+        try:
+            return json.loads((arrived.read() if arrived else request.rfile.read(Kit._length(request, MAX_BODY))) or b"{}")
         except (ValueError, RecursionError):                   # not JSON, or not UTF-8
             raise Refused(400, "the request must be a JSON object") from None
 
@@ -645,6 +709,8 @@ class Kit:
 
     def _login(self, body, headers):
         email, password = str(body.get("email") or "").strip().lower(), body.get("password")
+        if len(email) > 254:                                   # nobody's; and it would be kept in memory by the limit
+            raise Refused(401, "wrong email or password")
         self._limit(("account", email), 20, 3600)
         with self._read() as db:
             row = db.execute("SELECT id, email, role, org_id, password FROM kit_users WHERE email = ?", (email,)).fetchone()
@@ -681,11 +747,15 @@ class Kit:
         with self._read() as db:
             stored = db.execute("SELECT password FROM kit_users WHERE id = ?", (user["id"],)).fetchone()
         old = body.get("password")
+        if stored is None:
+            raise Refused(401, "sign in first")
         if not isinstance(old, str) or len(old) > 200 or not self._matches(old, stored["password"]):
             raise Refused(403, "the current password is wrong")
         new = self._hash(new)
         with self._write() as db:
-            db.execute("UPDATE kit_users SET password = ? WHERE id = ?", (new, user["id"]))
+            if db.execute("UPDATE kit_users SET password = ? WHERE id = ? AND password = ?",
+                          (new, user["id"], stored["password"])).rowcount != 1:
+                raise Refused(401, "sign in first")            # removed, or a new password, while this one was checked
             db.execute("DELETE FROM kit_sessions WHERE user_id = ?", (user["id"],))
             self._log(db, user, "changed their password")
             token = self._start_session(db, user["id"])
@@ -790,7 +860,7 @@ class Store:
 
     @staticmethod
     def _size(values):
-        return sum(len(v.encode()) if isinstance(v, str) else 8 for v in values.values())
+        return sum(len(v.encode()) if isinstance(v, str) else 8 for v in values.values() if v is not None)
 
     def create(self, table, data):
         columns, now, record_id = self._may("create", table), time.time(), secrets.token_hex(16)
@@ -817,24 +887,37 @@ class Store:
 
     def list(self, table, where=None, *, limit=100, offset=0):
         """Newest first. `where` is {field: exact value}; at most 1000 rows a call."""
+        limit, offset = max(1, min(int(limit), MAX_ROWS)), max(0, int(offset))
+        return [self._shown(table, r) for r in self._select("*", table, where, " ORDER BY created_at DESC, id LIMIT ? OFFSET ?", limit, offset)]
+
+    def count(self, table, where=None):
+        """How many records of the organisation fit `where`."""
+        return self._select("count(*)", table, where)[0][0]
+
+    def sum(self, table, field, where=None):
+        """The sum of an integer or real field over the records that fit `where`; 0 when there are none."""
+        if getattr(self._may("read", table).get(field), "kind", None) not in ("integer", "real"):
+            raise ValueError(f"{field!r} is not an integer or real field of {table}")
+        return self._select(f'coalesce(sum("{field}"), 0)', table, where)[0][0]
+
+    def _select(self, what, table, where, more="", *given):
         columns = self._may("read", table)
+        values = {k: columns[k].read(v) if k in columns else None for k, v in (where or {}).items()}
+        if any(k not in columns for k in values):
+            raise Refused(400, "unknown field in the filter")
+        clause = "".join(f' AND "{k}" IS ?' for k in values)
         with self._kit._read() as db:
-            values = {k: columns[k].read(v) if k in columns else None for k, v in (where or {}).items()}
-            if any(k not in columns for k in values):
-                raise Refused(400, "unknown field in the filter")
-            clause = "".join(f' AND "{k}" IS ?' for k in values)
-            limit, offset = max(1, min(int(limit), MAX_ROWS)), max(0, int(offset))
-            return [self._shown(table, r) for r in db.execute(
-                f'SELECT * FROM "{table}" WHERE org_id = ?{clause} ORDER BY created_at DESC, id LIMIT ? OFFSET ?',
-                (self.user["org_id"], *values.values(), limit, offset))]
+            return db.execute(f'SELECT {what} FROM "{table}" WHERE org_id = ?{clause}{more}', (self.user["org_id"], *values.values(), *given)).fetchall()
 
     def update(self, table, record_id, data):
         columns = self._may("update", table)
         with self._kit._write() as db:
             before = self._found(db, table, record_id)
             values = self._values(db, columns, data, False)
+            if all(v == before[k] and type(v) is type(before[k]) or isinstance(before[k], bool) and v == before[k] for k, v in values.items()):
+                return self._seen(table, before)               # nothing to write, and no line in the log that says so
             more = self._size(values) - self._size({k: before[k] for k in values})
-            if more > 0:
+            if more >= 0:                                      # the log grows by a line in any case
                 self._kit._room(db, self.user["org_id"])
             self._kit._count(db, self.user["org_id"], more)
             sets = "".join(f'"{k}" = ?, ' for k in values)
@@ -849,7 +932,7 @@ class Store:
     def delete(self, table, record_id):
         self._may("delete", table)
         with self._kit._write() as db:
-            gone = self._found(db, table, record_id)
+            gone, row = self._found(db, table, record_id), dict(self._row(db, table, record_id))
             for other, columns in self._kit.tables.items():
                 for column in columns.values():
                     if column.target == table and db.execute(
@@ -859,7 +942,7 @@ class Store:
             db.execute(f'DELETE FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"]))
             files = self._kit._forget(db, "in_table = ? AND held_by = ?", (table, str(record_id)))
             self._kit._log(db, self.user, "deleted", table, record_id)
-            self._kit._count(db, self.user["org_id"], -300 - self._size({k: gone[k] for k in self._kit.tables[table]}))
+            self._kit._count(db, self.user["org_id"], -300 - self._size({k: v for k, v in row.items() if k not in _OWN}))
         self._kit._unlink(files)
         return self._seen(table, gone)
 

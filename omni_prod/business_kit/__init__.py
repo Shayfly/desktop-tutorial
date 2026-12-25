@@ -43,7 +43,7 @@ RULE = (
     '{password, new_password}; for an admin GET members, POST invitations {role} -> {invitation}, GET invitations, '
     'DELETE invitations/<id>, PATCH members/<id> {role}, DELETE members/<id>, GET activity?before=<n> -> {rows: [{n, at, email, action, what, record_id, fields}], before: <n or null>}, '
     'and GET activity.csv, the same as a file. Give the admin a screen of the activity log that reads /auth/activity, with a '
-    'link to the file and a button for older lines. Files, when the product has them: POST files {name, data: <the file in base64>} -> 201 '
+    'link to the file and a button for older lines. Files, when the product has them: POST files {name, data: <the file in base64>}, one after another -> 201 '
     '{id, name, type, size}, then save the id in a `file` field of a record with store.create or store.update; the link to download is '
     '/auth/files/<id>; DELETE files/<id> only before it is in a record. A picture is shown with <img src="/auth/files/<id>">. '
     f'Taken: pdf, png, jpg, gif, webp, docx, xlsx, pptx, txt, csv. A password has 8 characters or more. At most 5 sign-ups and 5 logins a minute from one address. '
@@ -143,7 +143,7 @@ def _written_once(tree) -> dict:
 
 def _declared(repository: dict) -> dict | None:
     """{'tables': {'table.field': its text}, 'fill', 'roles', 'path'} as the one `Kit(...)` call of the product writes them, or None
-    when they cannot be read."""
+    when they cannot be read. A path that needs more than the call and names given once in its file to be read is None."""
     from ..repair_contracts import _TEST_FILE
     calls = []
     for path, text in repository.items():
@@ -169,8 +169,9 @@ def _declared(repository: dict) -> dict | None:
         return None
 
 
-def _spelled(node, named: dict) -> str:
-    """The path of the database as the code writes it, with the names it uses replaced by their values."""
+def _spelled(node, named: dict) -> str | None:
+    """The path of the database as the code writes it, with the names it uses replaced by their values, or None when one of them
+    is not known here (imported from another file, a parameter, the answer of a function)."""
     class _Names(ast.NodeTransformer):
         depth = 0
 
@@ -182,7 +183,9 @@ def _spelled(node, named: dict) -> str:
                 return self.visit(copy.deepcopy(named[n.id]))
             finally:
                 self.depth -= 1
-    return ast.unparse(_Names().visit(copy.deepcopy(node)))
+    path = _Names().visit(copy.deepcopy(node))
+    known = {'os', 'Path', 'pathlib', 'str'}
+    return ast.unparse(path) if all(n.id in known for n in ast.walk(path) if isinstance(n, ast.Name)) else None
 
 
 _WIDER = {('integer', 'real'), ('integer', 'text'), ('real', 'text')}
@@ -208,10 +211,31 @@ def _breaks_records(was: dict, now: dict) -> list[str]:
     return why
 
 
+_INSIDE = frozenset({'_read', '_write', '_connect', '_transaction', '_kit'})
+
+
+def _around_the_store(tree) -> str:
+    """What this file takes from inside the kit: a query of its own there sees the records of every organisation. '' for nothing."""
+    modules = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == 'business_kit'}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ImportFrom) and (n.module or '').split('.')[-1] == 'business_kit':
+            for a in n.names:
+                if a.name not in ('Kit', 'Refused'):
+                    return f'imports {a.name} from business_kit'
+        elif isinstance(n, ast.Attribute):
+            owner = n.value.id if isinstance(n.value, ast.Name) else ''
+            if n.attr in _INSIDE and owner not in ('self', 'cls') or owner in modules and n.attr not in ('Kit', 'Refused'):
+                return f'uses {ast.unparse(n)}'
+    return ''
+
+
+NEW_DATABASE = 'business_kit.db'
+
+
 def check(repository: dict, source: str = SOURCE, before: dict | None = None) -> list[dict]:
     """What keeps the kit from protecting this product: [{'code', 'why'}], empty when nothing does. `source`: the kit file
     the product must hold (a later change of a product keeps the version it was built with). `before`: the product as it
-    was before this change."""
+    was before this change, or the version of the project that this build replaces."""
     from ..repair_contracts import _TEST_FILE
     found, used, screen = [], False, False
     if repository.get(FILE) != source:
@@ -228,26 +252,39 @@ def check(repository: dict, source: str = SOURCE, before: dict | None = None) ->
             continue                                       # reported by the build's own compile check
         used = used or 'business_kit' in names
         around = sorted(names & _DATABASES)
-        if around:
-            found.append({'code': 'KIT_BYPASSED', 'why': f'{path} imports {around[0]}: every record goes through '
-                          'kit.store(self.headers), which limits it to the organisation of the signed-in user'})
+        inside = f'imports {around[0]}' if around else _around_the_store(ast.parse(text))
+        if inside:
+            found.append({'code': 'KIT_BYPASSED', 'why': f'{path} {inside}: every record goes through '
+                          'kit.store(self.headers), which limits it to the organisation of the signed-in user. For totals it has '
+                          'store.count(table, where) and store.sum(table, field, where)'})
     if not used:
         found.append({'code': 'KIT_NOT_USED', 'why': f'no server file imports business_kit: sign-in, permissions and records '
                       'come from it'})
     now = _declared(repository) if used else None
     if used and now is None:
-        found.append({'code': 'KIT_TABLES_UNREADABLE', 'why': 'write one Kit(...) call, with `tables`, `roles` and `fill` as plain '
+        found.append({'code': 'KIT_TABLES_UNREADABLE', 'why': 'write exactly one call of Kit by that name, with `tables`, `roles` and `fill` as plain '
                       'dictionaries of texts, written once and not computed or changed later: a later version is compared with them'})
-    was = _declared(before) if before else None
-    if before and was is None and FILE in before:
+    if now and now['path'] is None:
+        found.append({'code': 'KIT_PATH_UNREADABLE', 'why': 'write the path of the database in the call itself, not through another '
+                      'file, a parameter or a function: Kit(os.path.join(os.environ["DATA_DIR"], "app.db"), ...). A later version is compared with it'})
+    held = bool(before) and FILE in before
+    if now and before and not held and NEW_DATABASE not in (now['path'] or ''):
+        found.append({'code': 'KIT_OLD_DATABASE', 'why': _beside(before)})
+    was = _declared(before) if held else None
+    if held and (was is None or was['path'] is None):
         found.append({'code': 'KIT_BEFORE_UNREADABLE', 'why': 'the tables of the version before cannot be read, so nothing shows that its '
                       'records are kept'})
-    if now and was:
+    if now and was and now['path'] and was['path']:
         found += [{'code': 'KIT_RECORDS_BROKEN', 'why': w} for w in _breaks_records(was, now)]
     if not screen:
         found.append({'code': 'KIT_NO_ACTIVITY_SCREEN', 'why': 'no page asks for /auth/activity: an admin needs a screen that '
                       'shows who did what and when, with a link to /auth/activity.csv'})
     return found
+
+
+def _beside(before: dict) -> str:
+    return (f'the folder of this project may hold a database of its version before, which had no {FILE}. Open a new one beside it: '
+            f'Kit(os.path.join(os.environ["DATA_DIR"], "{NEW_DATABASE}"), ...)')
 
 
 # A store the customer names is not replaced by the product's own folder.
@@ -322,8 +359,9 @@ class BusinessKitArchitect:
         data = spec.to_dict()
         if any(r['id'] == REQUIREMENT for r in data['requirements']):
             return spec
-        was = _declared(self._before) if self._before else None
-        kept = '' if was is None else (
+        held = bool(self._before) and FILE in self._before
+        was = _declared(self._before) if held else None
+        kept = (_beside(self._before) if self._before and not held else '') if was is None else (
             '\nThis project already holds records and members. Keep every one of these fields with its type, the roles '
             f"{', '.join(was['roles'])} and the database at {was['path']}: {json.dumps(was['tables'], ensure_ascii=False)}")
         data['requirements'].append({'id': REQUIREMENT, 'text': RULE, 'kind': 'security', 'mandatory': False})
@@ -340,6 +378,10 @@ def install(engine, *, contract, is_game: bool = False, current=None) -> str:
         return 'flag_off'
     core = getattr(engine, 'core', engine)
     ok, why = (False, 'game') if is_game else applies(contract)
+    version = current() if current is not None and not is_game else None
+    before = dict(version.repository()) if version is not None else None
+    if not ok and before and FILE in before and why != 'content_only_site':
+        ok, why = True, 'the project already keeps its users and records in the kit'
     core.business_kit_decision = {'applies': ok, 'why': why}
     _LOG.info('BUSINESS_KIT applies=%s reason=%s', ok, why)
     if not ok:
@@ -347,9 +389,6 @@ def install(engine, *, contract, is_game: bool = False, current=None) -> str:
     holders = [h for h in (core, engine) if getattr(h, 'architect', None) is not None]
     if not holders:                                        # the generator would never hear of the kit it must use
         raise RuntimeError('the business kit cannot be installed: the build has no architect')
-    version = current() if current is not None else None
-    before = dict(version.repository()) if version is not None else None
-    before = before if before and FILE in before else None
     core.repository_transform = _Placed(getattr(core, 'repository_transform', None))
     core.executor = core.business_kit_check = BusinessKitExecutor(core.executor, before=before)
     for holder in holders:

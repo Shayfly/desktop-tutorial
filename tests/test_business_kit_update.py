@@ -53,6 +53,10 @@ class TheRecords(unittest.TestCase):
         self.version(V2, fill={'orders.status': 'new'}).update('orders', self.old['id'], {'phone': '050'})
         back = self.version(V1)
         self.assertEqual({**back.get('orders', self.old['id']), 'updated_at': 0}, {**self.old, 'updated_at': 0})
+        self.version(V2, fill={'orders.status': 'new'}).create('orders', {'name': 'Tal', 'amount': 2.0, 'price': '1', 'status': 'open'})
+        self.assertEqual([r['amount'] for r in self.version({'orders': {**V1['orders'], 'price': 'text'}}).list('orders', {'name': 'Tal'})], [2])
+        tal = self.version(V2, fill={'orders.status': 'new'}).list('orders', {'name': 'Tal'})[0]
+        self.version({'orders': {**V1['orders'], 'price': 'text'}}).delete('orders', tal['id'])
         back.create('orders', {'name': 'Gadi'})
         store = self.version(V2, fill={'orders.status': 'new'})
         self.assertEqual({r['name']: (r['status'], r['phone']) for r in store.list('orders')}, {'Dana': ('new', '050'), 'Gadi': ('new', None)})
@@ -145,11 +149,39 @@ class TheChange(unittest.TestCase):
         e.executor._inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
         again = e.repository_transform(kit_tests.product(self.APP.replace(self.FIELDS, '"title": "text required"')))
         self.assertEqual([f.message.split()[0] for f in e.executor.execute(repository=again, spec=None).failures], ['tasks.hours'])
-        for current in (lambda: None, lambda: SimpleNamespace(repository=lambda: {'app.py': 'x'})):
-            e, _ = kit_tests.engine()
-            with kit_tests.flags(OMNI_BUSINESS_KIT='on'):
-                B.install(e, contract=kit_tests.SCOPE, current=current)
-            self.assertNotIn('BUSINESS-KIT-RECORDS', [r.id for r in e.architect.create_spec('x').requirements])
+        e, _ = kit_tests.engine()
+        with kit_tests.flags(OMNI_BUSINESS_KIT='on'):
+            B.install(e, contract=kit_tests.SCOPE, current=lambda: None)
+        self.assertNotIn('BUSINESS-KIT-RECORDS', [r.id for r in e.architect.create_spec('x').requirements])
+
+    def built_again(self, before, contract=kit_tests.SCOPE, **more):
+        e, _ = kit_tests.engine()
+        with kit_tests.flags(OMNI_BUSINESS_KIT='on'):
+            answer = B.install(e, contract=contract, current=lambda: SimpleNamespace(repository=lambda: before), **more)
+        return answer, e
+
+    def test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one(self):
+        _, e = self.built_again({'app.py': 'import sqlite3'})
+        self.assertIn('"business_kit.db"', {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS'])
+        e.executor._inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
+        for name, codes in (('app.db', ['business-kit:KIT_OLD_DATABASE']), ('business_kit.db', [])):
+            repo = e.repository_transform(kit_tests.product(self.APP.replace('"app.db"', f'"{name}"')))
+            self.assertEqual([f.acceptance_id for f in e.executor.execute(repository=repo, spec=None).failures], codes)
+
+    def test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it(self):
+        built, plain = {**kit_tests.product(self.APP), B.FILE: B.SOURCE}, {'prompt': 'יומן משימות עם התחברות', 'user_roles': ['admin']}
+        self.assertFalse(B.applies(plain)[0])
+        self.assertEqual(self.built_again(built, plain)[0], 'on')
+        self.assertEqual(self.built_again({'app.py': 'x'}, plain)[0], 'not_applicable')
+        self.assertEqual(self.built_again(built, plain, is_game=True)[0], 'not_applicable')
+
+    def test_a_path_that_cannot_be_read_fails_and_says_how_to_write_it(self):
+        path = 'os.path.join(os.environ["DATA_DIR"], "app.db")'
+        self.assertIn(path, self.APP)
+        for app, codes in ((self.APP.replace('kit = Kit(' + path, 'PATH = ' + path + '\nkit = Kit(PATH'), []),
+                           ('from config import DB_NAME\n' + self.APP.replace('"app.db"', 'DB_NAME'), ['KIT_PATH_UNREADABLE']),
+                           (self.APP.replace('kit = Kit(' + path, 'def where(): return ' + path + '\nkit = Kit(where()'), ['KIT_PATH_UNREADABLE'])):
+            self.assertEqual([f['code'] for f in B.check({**kit_tests.product(app), B.FILE: B.SOURCE})], codes)
 
     def test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build(self):
         named = self.APP.replace('kit = Kit(', 'TABLES = {"tasks": {%s}}\nkit = Kit(' % self.FIELDS).replace('tables={"tasks": {%s}}' % self.FIELDS, 'tables=TABLES')
