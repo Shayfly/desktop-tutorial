@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/sandbox_service.py",
+ "deleted_sha256": "af79238a452e2f4dc512a5f0024dc83d5a63678f178df54fe02203ffe253c7ec",
+ "reason": "the same run_sandbox call, moved into a function that runs in a thread behind a slot; the default is one slot, as today",
+ "pr": "e02-runner-slots",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "prepared by Claude Code; not signed. The owner signs, or orders the signature"
+}
