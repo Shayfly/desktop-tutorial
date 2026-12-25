@@ -69,9 +69,9 @@ const FAULTS = [
     js: ["if (body.message && $('chatInput').value.trim() === String(body.message).trim()) $('chatInput').value = '';",
          "if (body.message) $('chatInput').value = '';"] },
   { id: 'failed_words_lost', check: 'nextMessage',
-    js: ["  if (`\\n${now.trim()}\\n`.split(`\\n${text}`).slice(1).some(rest => /^\\s/.test(rest))) return;", "  if (now) return;"] },
+    js: ["  if (`\\n${now.trim()}\\n`.split(`\\n${text}`).slice(1).some(rest => /^[\\s\\p{P}]/u.test(rest))) return;", "  if (now) return;"] },
   { id: 'short_failed_words_lost', check: 'nextMessage',
-    js: ["  if (`\\n${now.trim()}\\n`.split(`\\n${text}`).slice(1).some(rest => /^\\s/.test(rest))) return;", "  if (now.includes(text)) return;"] },
+    js: ["  if (`\\n${now.trim()}\\n`.split(`\\n${text}`).slice(1).some(rest => /^[\\s\\p{P}]/u.test(rest))) return;", "  if (now.includes(text)) return;"] },
   { id: 'failed_words_in_another_project', check: 'nextMessage',
     js: ["const elsewhere = S.projectId !== project,", "const elsewhere = false,"] },
   { id: 'answering_never_said', check: 'answering',
@@ -89,7 +89,9 @@ const FAULTS = [
   { id: 'pictures_sent_in_another_project', check: 'pictureMoves',
     ve: ["return st.visit === visit ? ids : null;", "return ids;"] },
   { id: 'continued_line_doubled', check: 'nextMessage',
-    js: ["  if (`\\n${now.trim()}\\n`.split(`\\n${text}`).slice(1).some(rest => /^\\s/.test(rest))) return;", "  if (`\\n${now.trim()}\\n`.includes(`\\n${text}\\n`)) return;"] },
+    js: ["  if (`\\n${now.trim()}\\n`.split(`\\n${text}`).slice(1).some(rest => /^[\\s\\p{P}]/u.test(rest))) return;", "  if (`\\n${now.trim()}\\n`.includes(`\\n${text}\\n`)) return;"] },
+  { id: 'line_continued_with_a_comma_doubled', check: 'nextMessage',
+    js: ["rest => /^[\\s\\p{P}]/u.test(rest)", "rest => /^\\s/.test(rest)"] },
   { id: 'first_words_sent_in_another_project', check: 'pictureMoves',
     js: ["    if (S.projectId !== created) {", "    if (false) {"] },
   { id: 'picture_lands_in_another_project', check: 'pictureMoves',
@@ -360,10 +362,10 @@ const CHECKS = {
     await page.locator('#chatInput').fill('אתר לחנות');
     await page.evaluate(() => { submitChat(); });
     await page.waitForTimeout(150);
-    await page.locator('#chatInput').fill('אתר לחנות פרחים');
+    await page.locator('#chatInput').fill('אתר לחנות, עם פרחים');
     await page.waitForTimeout(900);
     const longer = await page.locator('#chatInput').inputValue();
-    if (longer !== 'אתר לחנות פרחים') return `a line written further while its send failed was doubled (the box holds "${longer}")`;
+    if (longer !== 'אתר לחנות, עם פרחים') return `a line written further while its send failed was doubled (the box holds "${longer}")`;
     const other = await fail('', () => { S.projectId = 'p2'; S.lastShownProject = 'p2'; document.getElementById('chatInput').value = ''; });
     const draft = await page.evaluate(() => projectDrafts.get('p1'));
     if (other) return `the words of a failed send landed in another project's box ("${other}")`;

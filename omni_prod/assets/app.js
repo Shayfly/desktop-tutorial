@@ -3178,7 +3178,7 @@ async function submitChat(e) {
   if (sent || !text) return;
   const elsewhere = S.projectId !== project, now = (elsewhere ? projectDrafts.get(project) : $('chatInput').value) || '';
   // still there as a line, or as the start of a line that was written further; a short answer that is only part of another word is not
-  if (`\n${now.trim()}\n`.split(`\n${text}`).slice(1).some(rest => /^\s/.test(rest))) return;
+  if (`\n${now.trim()}\n`.split(`\n${text}`).slice(1).some(rest => /^[\s\p{P}]/u.test(rest))) return;
   const kept = now.trim() ? `${text}\n${now}` : text;
   if (elsewhere) projectDrafts.set(project, kept); else { $('chatInput').value = kept; autoGrow(); }
 }
