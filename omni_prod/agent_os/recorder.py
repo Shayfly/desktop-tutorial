@@ -360,16 +360,16 @@ class PlanBoundRecorder(BuildAgentRecorder):
             self.max_repair_rounds = engine.max_repair_rounds
         recorder = getattr(gateway, 'recorder', None)
         before = getattr(gateway, 'before_call', None)
-        if hasattr(gateway, 'before_call') and not hasattr(before, 'one_at_a_time'):
+        if hasattr(gateway, 'before_call') and getattr(before, 'one_at_a_time', None) is not self:
             # checks of one layer run together and the build has one budget: the turn is taken before the call is authorized
             def in_turn(task):
                 if self.layers is not None:
                     self.layers.turn.take()
                 if before is not None:
                     before(task)
-            in_turn.one_at_a_time = True
+            in_turn.one_at_a_time = self
             gateway.before_call = in_turn
-        self.takes_turns = lambda: hasattr(getattr(gateway, 'before_call', None), 'one_at_a_time')
+        self.takes_turns = lambda: getattr(getattr(gateway, 'before_call', None), 'one_at_a_time', None) is self
 
         def spent_by_task():
             out: dict[str, Decimal] = {}

@@ -261,6 +261,108 @@
    "expect_failed": [
     "test_a_gateway_whose_turn_was_replaced_gets_one_check_at_a_time"
    ]
+  },
+  {
+   "id": "TL23",
+   "what": "a check can turn the end of the build into its own failure",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "class LayerAbandoned(BaseException):",
+     "new": "class LayerAbandoned(Exception):"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_nobody_pays_after_the_build_has_left_not_even_the_one_who_waits_or_already_paid"
+   ],
+   "expect_failed": [
+    "test_nobody_pays_after_the_build_has_left_not_even_the_one_who_waits_or_already_paid"
+   ]
+  },
+  {
+   "id": "TL24",
+   "what": "a check that already paid may pay again after the build has left",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "            self._lock.acquire()\n            self._mine.held = True\n        if self._mine_left():\n            raise LayerAbandoned('the build has ended while this check was running')\n",
+     "new": "            self._lock.acquire()\n            self._mine.held = True\n            if self._mine_left():\n                raise LayerAbandoned('the build has ended while this check was running')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_nobody_pays_after_the_build_has_left_not_even_the_one_who_waits_or_already_paid"
+   ],
+   "expect_failed": [
+    "test_nobody_pays_after_the_build_has_left_not_even_the_one_who_waits_or_already_paid"
+   ]
+  },
+  {
+   "id": "TL25",
+   "what": "a check that waited for its turn pays after the build has left",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "        if getattr(self._mine, 'held', None) is False:\n            self._lock.acquire()\n            self._mine.held = True\n        if self._mine_left():\n            raise LayerAbandoned('the build has ended while this check was running')\n",
+     "new": "        if self._mine_left():\n            raise LayerAbandoned('the build has ended while this check was running')\n        if getattr(self._mine, 'held', None) is False:\n            self._lock.acquire()\n            self._mine.held = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_nobody_pays_after_the_build_has_left_not_even_the_one_who_waits_or_already_paid"
+   ],
+   "expect_failed": [
+    "test_nobody_pays_after_the_build_has_left_not_even_the_one_who_waits_or_already_paid"
+   ]
+  },
+  {
+   "id": "TL26",
+   "what": "the rows that were written down are still those of the running checks",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "[dict(c) for c in list(ran['checks'])]",
+     "new": "ran['checks']"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_what_was_written_down_does_not_change_afterwards_and_a_long_error_hides_its_key"
+   ],
+   "expect_failed": [
+    "test_what_was_written_down_does_not_change_afterwards_and_a_long_error_hides_its_key"
+   ]
+  },
+  {
+   "id": "TL27",
+   "what": "an error is cut before its key is hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/parallel.py",
+     "old": "redact(f'{type(exc).__name__}: {exc}')[:300]",
+     "new": "redact(f'{type(exc).__name__}: {exc}'[:300])"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::TheLayer::test_what_was_written_down_does_not_change_afterwards_and_a_long_error_hides_its_key"
+   ],
+   "expect_failed": [
+    "test_what_was_written_down_does_not_change_afterwards_and_a_long_error_hides_its_key"
+   ]
+  },
+  {
+   "id": "TL28",
+   "what": "a second build keeps the first one's turn",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "getattr(before, 'one_at_a_time', None) is not self:",
+     "new": "not hasattr(before, 'one_at_a_time'):"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_layers.py::OneBudget::test_a_second_build_on_the_same_gateway_takes_its_own_turn"
+   ],
+   "expect_failed": [
+    "test_a_second_build_on_the_same_gateway_takes_its_own_turn"
+   ]
   }
  ]
 }

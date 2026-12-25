@@ -15,7 +15,7 @@ from omni_prod.agent_os.recorder import PlanBoundRecorder, _how_checks_ran
 from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
 from omni_prod.build_control import BuildCancelled
 from omni_prod.planning.graph import ExecutionGraph
-from omni_prod.planning.parallel import PlanLayers, at_once
+from omni_prod.planning.parallel import PaidTurn, PlanLayers, at_once
 from omni_prod.verification_group import VerificationGroup
 from tests.test_plan_driven_execution import plan_graph
 
@@ -104,17 +104,27 @@ class TheLayer(unittest.TestCase):
                     self.assertEqual((many.group_failures, told['review']), (one.group_failures, told_one['review']))
 
     def test_a_stop_starts_no_other_check_and_ends_the_build_as_before(self):
-        ran = []
+        ran, stopped, both = [], threading.Event(), threading.Barrier(2, timeout=10)
+        real = threading.Event.set
 
         def work(name):
             ran.append(name)
+            if name in ('behavior', 'browser'):
+                both.wait()
             if name == 'behavior':
                 raise BuildCancelled('stopped by its owner')
-            time.sleep(0.1)
-        with self.assertRaises(BuildCancelled):
-            self.run_group(work, runs_at_once=2)
-        self.assertNotIn('visual', ran)                  # it waited for a place
-        self.assertNotIn('review', ran)
+            if name == 'browser':                        # keeps its place until the stop has been written down
+                self.assertTrue(stopped.wait(10))
+
+        def told(event):
+            real(event)
+            if event is not stopped:
+                real(stopped)
+        made, _ = group(work, graph=plan_graph(), runs_at_once=2)
+        with mock.patch('omni_prod.planning.parallel.threading', SimpleNamespace(
+                Event=lambda: type('Told', (threading.Event,), {'set': told})())), self.assertRaises(BuildCancelled):
+            made.execute(repository={}, spec=None)
+        self.assertEqual(set(ran), {'preview', 'behavior', 'browser'})       # visual waited for a place, the review for the layer
 
     def test_a_check_that_crashes_is_that_checks_failure_and_the_others_answer(self):
         def work(name):
@@ -208,6 +218,52 @@ class TheLayer(unittest.TestCase):
         self.assertEqual(_how_checks_ran(made.stage_runner), {})        # a run whose threshold failed has no checks to show
         self.assertEqual(at_once([{'started_ms': 4, 'ended_ms': 4}]), 1)
 
+    def test_nobody_pays_after_the_build_has_left_not_even_the_one_who_waits_or_already_paid(self):
+        turn, left, holds, said = PaidTurn(), threading.Event(), threading.Event(), {}
+
+        def holder():
+            turn.take()
+            holds.set()
+            left.wait(10)
+            time.sleep(0.2)                              # the other one is waiting for the turn
+            turn.take()                                  # a second call of the check that holds it
+
+        def waiter():
+            holds.wait(10)
+            turn.take()
+
+        def check(name, fn):
+            try:
+                turn.run(fn, left)
+                said[name] = 'paid'
+            except Exception:                            # what the design critic does with whatever its call raises
+                said[name] = 'swallowed'
+            except BaseException as exc:
+                said[name] = type(exc).__name__
+        threads = [threading.Thread(target=check, args=a, daemon=True) for a in (('holder', holder), ('waiter', waiter))]
+        for t in threads:
+            t.start()
+        holds.wait(10)
+        time.sleep(0.1)
+        left.set()
+        for t in threads:
+            t.join(10)
+        self.assertEqual(said, {'holder': 'LayerAbandoned', 'waiter': 'LayerAbandoned'})
+        self.assertTrue(turn._lock.acquire(timeout=1))   # and the turn was given back
+
+    def test_what_was_written_down_does_not_change_afterwards_and_a_long_error_hides_its_key(self):
+        def work(name):
+            if name == 'behavior':
+                raise BuildCancelled('x' * 270 + ' sk-ant-api03-' + 'a' * 60)
+        made, _ = group(work, graph=plan_graph())
+        with self.assertRaises(BuildCancelled):
+            made.execute(repository={}, spec=None)
+        live = made.stage_runner.last['checks']
+        shown = _how_checks_ran(made.stage_runner)['post_build']['checks']
+        live[0]['ended_ms'] = 'written later by a check that was left'
+        self.assertNotIn('written later', str(shown))
+        self.assertNotIn('sk-ant', str(shown))
+
 
 class OneBudget(unittest.TestCase):
     """Two checks of one layer call the model. The budget holds one reservation and a half: enough for both, one after the other."""
@@ -245,6 +301,12 @@ class OneBudget(unittest.TestCase):
         last = made.stage_runner.last
         self.assertEqual((self.seen.most, last['width'], self.model.count()), (1, 1, {'other': 2}))
         self.assertIn('does not take turns', last['because'])
+
+    def test_a_second_build_on_the_same_gateway_takes_its_own_turn(self):
+        self.bound(None)
+        _, _, made = self.bound(self.gateway.before_call)
+        made.execute(repository={}, spec=None)
+        self.assertEqual((self.seen.most, made.stage_runner.last['width'], self.model.count()), (1, 3, {'other': 2}))
 
     def bound(self, hook):
         self.gateway.before_call = hook

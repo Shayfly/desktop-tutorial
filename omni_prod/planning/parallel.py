@@ -12,7 +12,8 @@ failures and their order are those of the sequential run.
             together, one at a time may call a model, from before the call is authorized until that check ends. It covers the
             check's own thread (no check starts another). A gateway without the turn in place: one check at a time.
   a stop    (cancel, deadline, budget, a lost ledger) starts no other check, waits for those that already run and ends the
-            build with the same exception. When several checks stop, the first in order is raised and each is in `last`.
+            build with the same exception. (The design critic turns a stop raised inside its own call into NOT_RUN, as on main: that
+            one is heard at the next call or check.) When several checks stop, the first in order is raised and each is in `last`.
   time      the queue's time limit is raised in the worker's thread and leaves at once, as in the sequential run: it does not
             wait for the checks that run. Those can no longer pay for a new call; a call already sent ends by itself.
   files     each check gets its own copy of the version's files (the group), and each sandbox run its own directory.
