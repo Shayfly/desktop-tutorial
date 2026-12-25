@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "115b8988c77060dcd8b17975f05a303ba4b60d35cd980a6d4aab3cb21be9ef25",
+ "reason": "Crew design skills follow-ups of the #848 review: 3 lines of main's skills_runtime.py replaced: the `items = {...}` line of _simple_selectors (now _lower_pseudo_name: the pseudo-class NAME is lower-cased, its arguments are not) and two lines of the KNOWN LIMITS comment above _names_for (they said the opposite of what the code did).",
+ "pr": "crew-design-skills-3",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-21)"
+}

@@ -1359,20 +1359,31 @@ def _tokens(compound: str) -> list[str]:
     return out
 
 
+_PSEUDO_NAME = re.compile(r"""(\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[(?:"[^"]*"|'[^']*'|[^\]"'])*\])|::?[A-Za-z-][\w-]*""")
+
+
+def _lower_pseudo_name(token: str) -> str:
+    """A pseudo-class or pseudo-element token with every pseudo NAME in lower case, nested ones too, and the rest as written:
+    `:NOT(.X:HOVER)` is `:not(.X:hover)` (the names are case-insensitive in CSS; a class name, a string and an attribute are not)."""
+    if not token.startswith(':'):
+        return token
+    return _PSEUDO_NAME.sub(lambda m: m.group(1) or m.group(0).lower(), token)
+
+
 def _simple_selectors(selector: str) -> tuple[set[str], set[str]]:
     """(the simple selectors, the pseudo-elements) of the last compound of a selector: `.card .btn.big:hover` is
     ({.btn, .big, :hover}, {}). Pseudo-classes and pseudo-elements are case-insensitive (`:AFTER` is `:after`); class names are not."""
     pieces = _split_top(selector, ' \t\n>+~')
     last = pieces[-1] if pieces else ''
-    items = {t.lower() if t.startswith(':') else t for t in _tokens(last)}
+    items = {_lower_pseudo_name(t) for t in _tokens(last)}
     elements = {':' + i if i in _LEGACY_PSEUDO_ELEMENTS else i for i in items if i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS}
     return {i for i in items if not (i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS)}, elements
 
 
 # KNOWN LIMITS of the selector reader (round-2 review of #848; stated, not fixed, since the measure only informs): a backslash escape is
 # not consumed (`.a\\.b` reads as `.a` and `.b`, `.md\\:x` as a pseudo-class); an escaped quote inside an attribute value ends the quote;
-# tag names are compared in the case written (`BUTTON.btn` does not cover `button.btn:hover`); the arguments of a pseudo-class are
-# compared in the case written (`:NOT(.X)` is not `:not(.x)`); `[data-direction="flat"i]` with no space before the flag is not read as a
+# tag names are compared in the case written (`BUTTON.btn` does not cover `button.btn:hover`); the NAME of a pseudo-class is lower-cased
+# but its arguments are compared in the case written (`:NOT(.X)` reads as `:not(.X)`, which is not `:not(.x)`); `[data-direction="flat"i]` with no space before the flag is not read as a
 # direction; `_NOT` removes one level of nesting; `.nav :is(a, button):hover` is not covered by `.nav a, .nav button`.
 def _names_for(named: str, selector: str) -> bool:
     """Does a property named for `named` reach the elements `selector` styles: the same pseudo-element, and every simple selector of
