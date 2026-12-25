@@ -36,7 +36,6 @@ from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
-from .prompt import SYSTEM_PICTURES
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
 # The stage's layer in the verification group is the behaviour layer, as the four-kind game stage's is. Registered here and not in
@@ -222,6 +221,12 @@ def _fight(state: FreeState, data=None) -> dict | None:
     return {'hero_given': bool(state.art and state.art.hero), 'count': decided['fighters']} if decided['roster'] else None
 
 
+def _system(state: FreeState) -> str:
+    """The system prompt of every call that writes this game: with Google's pictures (a plan for them, or a change of a game that has them) the one that never teaches drawing in code; else SYSTEM, unchanged."""
+    from .prompt import SYSTEM_PICTURES
+    return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) else SYSTEM
+
+
 def _take_sprites(state: FreeState, data) -> None:
     """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
     if state.art_plan is None:
@@ -243,11 +248,6 @@ def _take_sprites(state: FreeState, data) -> None:
     keep = {x['role'] for x in cut_fresh} | decided | held
     state.sprites = [x for x in named if x['role'] in keep]
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
-
-
-def _system(state: FreeState) -> str:
-    """The system prompt of every call that writes this game: with Google's pictures (a plan for them, or a change of a game that has them) the one that never teaches drawing in code; else SYSTEM, unchanged."""
-    return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) else SYSTEM
 
 
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
