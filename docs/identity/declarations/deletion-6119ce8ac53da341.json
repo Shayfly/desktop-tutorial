@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intent_terms.py",
+ "deleted_sha256": "a9d96f274e8bd27c0bb71c609cdf5068be8d6bce40de751cc8b9241104aca983",
+ "reason": "The owner 2026-12-24: 'mobile' / 'מובייל' alone no longer adds an Android target (it locked his fighting game build). Explicit app phrases ('אפליקציית מובייל', 'אפליקציה למובייל', 'mobile booking app') still do, with tests and controls MBW2 and MBW3.",
+ "pr": "mobile-word-web",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "waiting for the owner's signature"
+}
