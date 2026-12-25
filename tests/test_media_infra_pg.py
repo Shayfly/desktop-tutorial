@@ -143,6 +143,31 @@ class Rights(_Database):
             self.alice.deliver(other)
         self.assertIn(('old-provider', 'clip-1', 91), self.rights.stale_terms())
 
+    def test_known_defect_once_the_terms_are_ninety_one_days_old_no_new_reading_can_unblock_the_file(self):
+        """REPRODUCTION, 2026-12-25: this pins what the code does today, not what it should do. The day the terms were read is kept in the asset's own
+        append-only row, so reading the terms again cannot be recorded for a file that already exists: it is blocked for good. stale_terms() takes the
+        NEWEST reading of the provider, so it calls the same provider fresh. A fix has to accept a newer platform-level reading of the same terms; then the LAST
+        assertRaises becomes a delivery. record() keeps refusing: the row is evidence."""
+        import psycopg
+        self.rights.record(right_for(self.ref, provider='aging'))
+        self.assertTrue(self.alice.deliver(self.ref))
+        day_91 = TODAY + dt.timedelta(days=91)
+        later = AssetRightsStore(self.pool, today=lambda: day_91)
+        alice = TenantMediaStore(self.s3, 'usr_alice', rights=later)
+        with self.assertRaises(RightsStale):
+            alice.deliver(self.ref)
+        self.assertIn(('aging', 'clip-1', 91), later.stale_terms())
+        with self.assertRaises(RightsConflict):                                      # the terms were read again today: the row cannot say so (right, it is evidence)
+            later.record(right_for(self.ref, provider='aging', read_on=day_91))
+        with self.assertRaisesRegex(psycopg.errors.RaiseException, 'append-only'):   # and the row itself cannot take the new date (that is the evidence rule, and it is right)
+            self.sql('UPDATE asset_rights SET terms_read_on = %s WHERE sha256 = %s', (day_91, self.ref.sha256))
+        new = alice.put('prj_1', MP4 + uuid.uuid4().bytes, 'video/mp4')
+        later.record(right_for(new, provider='aging', read_on=day_91))
+        self.assertTrue(alice.deliver(new))
+        self.assertNotIn('aging', [provider for provider, _model, _age in later.stale_terms()])
+        with self.assertRaises(RightsStale):                                         # (defect) the provider's terms are fresh, its older file stays blocked
+            alice.deliver(self.ref)
+
     def test_recording_twice_is_quiet_and_recording_other_facts_is_refused(self):
         self.assertTrue(self.rights.record(right_for(self.ref)))
         self.assertFalse(self.rights.record(right_for(self.ref)))
