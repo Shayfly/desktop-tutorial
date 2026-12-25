@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import hashlib
 import hmac
 import json
+import logging
 import time
 from urllib import request, error
 from .autonomous_core import ExecutionReport, AcceptanceFailure
@@ -11,17 +12,20 @@ from .sandbox_request_policy import (validate_snapshot, validate_command, MAX_RE
 from .repair_contracts import sanitized_tail
 from .project_manifest import ProjectManifest, invalid_manifest_report, uncovered_acceptance_failures
 
+LOG = logging.getLogger(__name__)
+
 class RemoteSandboxError(RuntimeError): pass
 
 class SandboxBusy(RemoteSandboxError):
     """Every slot of the runner stayed taken: nothing ran, and nothing is known about the product."""
 
 # A runner whose slots are all taken answers 503 with this header after SLOT_WAIT_SECONDS, but only to a client that says it can
-# ask again (ASKS_AGAIN). The wait and the longest run (SandboxLimits: 180 s) stay inside the client's 240 s.
+# ask again (ASKS_AGAIN). Asking again stays inside the client's own timeout_seconds: the callers' time budgets count on one call
+# never holding them longer than that.
 BUSY_HEADER, ASKS_AGAIN = 'x-omni-sandbox', 'x-omni-busy-retry'
 SLOT_WAIT_SECONDS = 30.0
-BUSY_LIMIT_SECONDS, BUSY_PAUSE_SECONDS = 600.0, 1.0
-MOST_PARALLEL_RUNS = 8
+BUSY_PAUSE_SECONDS = 1.0
+MOST_PARALLEL_RUNS = 4             # a thread each; asyncio.to_thread has CPUs + 4
 
 
 def parallel_runs_from_env(env=None) -> int:
@@ -91,17 +95,18 @@ class RemoteSandboxRepositoryExecutor:
         self.config=config; self._urlopen=urlopen or request.urlopen
         self.parallel_runs=parallel_runs_from_env()
     def _run(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str='default') -> dict:
-        """One command in the sandbox. A runner that is busy is asked again, for BUSY_LIMIT_SECONDS at most."""
+        """One command in the sandbox. A runner that is busy is asked again while the call's own time lasts."""
         began=time.monotonic()
         while True:
+            left=self.config.timeout_seconds-(time.monotonic()-began)
             try:
-                return self._run_once(repository,argv,build_id,profile)
+                return self._run_once(repository,argv,build_id,profile,left)
             except SandboxBusy as exc:
-                waited=time.monotonic()-began
-                if waited+BUSY_PAUSE_SECONDS>=BUSY_LIMIT_SECONDS:
-                    raise SandboxBusy(f'the sandbox runner was busy for {waited:.0f} s; this command did not run') from exc
+                if time.monotonic()-began+BUSY_PAUSE_SECONDS>=self.config.timeout_seconds:
+                    LOG.warning('sandbox runner busy for %.0f s: %s did not run',time.monotonic()-began,build_id)
+                    raise SandboxBusy('the sandbox runner stayed busy; this command did not run') from exc   # the same words each time
                 time.sleep(BUSY_PAUSE_SECONDS)
-    def _run_once(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str='default') -> dict:
+    def _run_once(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str, seconds: float) -> dict:
         validate_snapshot(repository)
         validate_command(argv, build_id=build_id, profile=profile, repository=repository)
         payload={'repository':repository,'argv':list(argv),'build_id':build_id}
@@ -112,7 +117,7 @@ class RemoteSandboxRepositoryExecutor:
         req=request.Request(self.config.base_url.rstrip('/')+'/run',data=body,method='POST',headers={'content-type':'application/json','x-omni-signature':sign_body(self.config.shared_secret,body)})
         req.add_header(ASKS_AGAIN,'1')
         try:
-            with self._urlopen(req,timeout=self.config.timeout_seconds) as resp:
+            with self._urlopen(req,timeout=seconds) as resp:
                 raw = resp.read(MAX_RESPONSE_BYTES + 1)
                 if len(raw) > MAX_RESPONSE_BYTES:
                     raise RemoteSandboxError('sandbox response exceeds byte ceiling')

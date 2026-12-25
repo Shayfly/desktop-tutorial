@@ -61,6 +61,7 @@ services:
     environment:
       OMNI_SANDBOX_SHARED_SECRET: ${OMNI_SANDBOX_SHARED_SECRET:?set OMNI_SANDBOX_SHARED_SECRET}
       OMNI_SANDBOX_IMAGE: ${OMNI_SANDBOX_IMAGE:-omni-sandbox:latest}
+      OMNI_SANDBOX_PARALLEL_RUNS: ${OMNI_SANDBOX_PARALLEL_RUNS:-1}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     networks: [backend]

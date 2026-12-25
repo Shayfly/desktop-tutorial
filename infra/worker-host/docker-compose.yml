@@ -35,6 +35,8 @@ services:
     environment:
       OMNI_SANDBOX_SHARED_SECRET: ${OMNI_SANDBOX_SHARED_SECRET:?required}
       TMPDIR: /var/lib/omni-sandbox/tmp
+      # How many sandbox runs at once; the worker reads the same variable. Above 1 only after a measurement on the host.
+      OMNI_SANDBOX_PARALLEL_RUNS: ${OMNI_SANDBOX_PARALLEL_RUNS:-1}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/omni-sandbox:/var/lib/omni-sandbox

@@ -99,15 +99,15 @@
    "mutations": [
     {
      "file": "omni_prod/remote_sandbox.py",
-     "old": "if waited+BUSY_PAUSE_SECONDS>=BUSY_LIMIT_SECONDS:",
-     "new": "if waited>=30:"
+     "old": "if time.monotonic()-began+BUSY_PAUSE_SECONDS>=self.config.timeout_seconds:",
+     "new": "if time.monotonic()-began>=20:"
     }
    ],
    "targets": [
-    "tests/test_sandbox_runner_slots.py::TheRunner::test_a_runner_that_stays_busy_ends_in_an_error_that_says_so"
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_a_runner_that_stays_busy_ends_inside_the_calls_own_time_with_the_same_words_each_time"
    ],
    "expect_failed": [
-    "test_a_runner_that_stays_busy_ends_in_an_error_that_says_so"
+    "test_a_runner_that_stays_busy_ends_inside_the_calls_own_time_with_the_same_words_each_time"
    ]
   },
   {
@@ -159,6 +159,74 @@
    ],
    "expect_failed": [
     "test_another_503_is_not_taken_for_busy"
+   ]
+  },
+  {
+   "id": "RS10",
+   "what": "the runner starts with more than one place when nothing was set",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_service.py",
+     "old": "asyncio.Semaphore(parallel_runs_from_env())",
+     "new": "asyncio.Semaphore(4)"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::HowMany::test_the_runner_starts_with_that_many_places_and_does_not_start_on_a_wrong_value"
+   ],
+   "expect_failed": [
+    "test_the_runner_starts_with_that_many_places_and_does_not_start_on_a_wrong_value"
+   ]
+  },
+  {
+   "id": "RS11",
+   "what": "each time the client asks it gets its whole time again",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "left=self.config.timeout_seconds-(time.monotonic()-began)",
+     "new": "left=self.config.timeout_seconds"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_asking_again_gives_only_the_time_that_is_left"
+   ],
+   "expect_failed": [
+    "test_asking_again_gives_only_the_time_that_is_left"
+   ]
+  },
+  {
+   "id": "RS12",
+   "what": "the setting does not reach the runner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/docker-compose.yml",
+     "old": "      OMNI_SANDBOX_PARALLEL_RUNS: ${OMNI_SANDBOX_PARALLEL_RUNS:-1}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::HowMany::test_the_runners_container_gets_the_setting_that_its_client_reads"
+   ],
+   "expect_failed": [
+    "test_the_runners_container_gets_the_setting_that_its_client_reads"
+   ]
+  },
+  {
+   "id": "RS13",
+   "what": "every busy failure has other words",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "SandboxBusy('the sandbox runner stayed busy; this command did not run')",
+     "new": "SandboxBusy(f'the sandbox runner stayed busy {time.monotonic()}; this command did not run')"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_a_runner_that_stays_busy_ends_inside_the_calls_own_time_with_the_same_words_each_time"
+   ],
+   "expect_failed": [
+    "test_a_runner_that_stays_busy_ends_inside_the_calls_own_time_with_the_same_words_each_time"
    ]
   }
  ]
