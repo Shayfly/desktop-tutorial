@@ -8,6 +8,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -197,6 +198,10 @@ def test_a_step_that_ends_with_an_error_leaves_no_cut_waiting(holder, monkeypatc
     while any(t.name.startswith('game-video') for t in threading.enumerate()):
         assert time.monotonic() < end, 'a cut still waits for the lock'
         time.sleep(0.05)
+
+
+def test_a_test_run_does_not_share_its_lock_with_another_run_on_the_machine():
+    assert os.environ[L.ENV] and not os.environ[L.ENV].startswith(os.path.join(tempfile.gettempdir(), 'omni-video-cut'))
 
 
 def test_every_service_that_builds_mounts_the_same_lock():

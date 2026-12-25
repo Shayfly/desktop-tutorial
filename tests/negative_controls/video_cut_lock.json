@@ -114,7 +114,7 @@
    "mutations": [
     {
      "file": "omni_prod/video_cut_lock.py",
-     "old": "GIVE_WAY_S = 0.25 ",
+     "old": "GIVE_WAY_S = 0.05 ",
      "new": "GIVE_WAY_S = 0.0 "
     }
    ],
