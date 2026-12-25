@@ -276,9 +276,10 @@ def _other_failures_first(failures: list[dict], strat: dict) -> list[dict]:
     return others + resisted + [note]
 
 
-def _never_ran(report) -> bool:
+def _ends_not_run(report) -> bool:
+    from .feature_flags import check_not_run_ends
     from .verification_group import never_ran
-    return never_ran(report)
+    return check_not_run_ends() and never_ran(report)
 
 
 class AutonomousProductEngine:
@@ -879,7 +880,7 @@ class AutonomousProductEngine:
                 # S4.2: repair round `rounds` is done; a worker that dies from here on continues from this state
                 checkpointed = rounds
                 self._checkpoint('round', payload())
-            if _never_ran(report):
+            if _ends_not_run(report):
                 stop_reason = 'check_not_run'      # the runner was busy each time: nothing was found, so there is nothing to pay a repair for
                 break
             if callable(out_of_time) and out_of_time():
@@ -1034,7 +1035,7 @@ class AutonomousProductEngine:
             observed = self._observed_failures(new_report)
             self._taxonomy_rounds.append((rounds, observed))
             worse, best_now = (False, True) if new_report.passed else self.judge(observed, best_failures)
-            if _never_ran(new_report):             # every check that ran passed
+            if _ends_not_run(new_report):             # every check that ran passed
                 worse, best_now = False, True
             self._snapshot(rounds, candidate, new_report,
                            'passed' if new_report.passed else ('discarded' if worse else 'adopted'), observed)
@@ -1067,7 +1068,7 @@ class AutonomousProductEngine:
             if best_now:
                 best_repo, best_report, best_failures = repo, report, observed
                 discarded_signatures = {}
-            if _never_ran(report):                 # every check that ran passed: this version is kept, and continuing the build checks it first
+            if _ends_not_run(report):                 # every check that ran passed: this version is kept, and continuing the build checks it first
                 stop_reason = 'check_not_run'
                 break
             if same_failure:

@@ -12,7 +12,7 @@ from urllib import error
 from omni_prod import build_control, investor_app
 from omni_prod import remote_sandbox as R
 from omni_prod import verification_group as G
-from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
+from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport, ResumePoint
 from omni_prod.repository_patch import FilePatch
 from omni_prod.verification_verdict import unverified
 from tests.test_verification_group import (BEHAVIOUR_PASS, BROWSER_DEAD_FORM, BROWSER_OK, MANIFEST, SPEC, VISUAL_OK,
@@ -74,9 +74,9 @@ ONE_CALL = 6                                             # busy answers before o
 
 class ACheckThatDidNotRun(unittest.TestCase):
     ENV = {'OMNI_SANDBOX_RUNNER_URL': 'http://sandbox.invalid', 'OMNI_SANDBOX_SHARED_SECRET': 'x' * 40, 'OMNI_CONSISTENCY_GATE': '0',
-           'OMNI_MIN_QUALITY_SCORE': '0'}
+           'OMNI_MIN_QUALITY_SCORE': '0', 'OMNI_CHECK_NOT_RUN_ENDS': 'on'}
 
-    def build(self, runner, *, used=0, rounds=2, control=None):
+    def build(self, runner, *, used=0, rounds=2, control=None, resume=None):
         clock = SimpleNamespace(monotonic=lambda: runner.now, sleep=runner.sleep)
         self.jobs = Jobs()
         with mock.patch.dict(os.environ, self.ENV), mock.patch.object(R, 'time', clock), mock.patch.object(G, 'time', clock), \
@@ -90,7 +90,7 @@ class ACheckThatDidNotRun(unittest.TestCase):
             build_control.install(engine, SimpleNamespace(), self.control)
             runner.now += used
             self.engine = engine
-            return engine.build('league table')
+            return engine.build('league table', resume=resume)
 
     def test_a_check_that_was_busy_for_a_whole_call_runs_again_and_the_build_passes_unrepaired(self):
         for name in ('t1', *CHECKS):
@@ -108,8 +108,29 @@ class ACheckThatDidNotRun(unittest.TestCase):
                 result = self.build(Runner(busy={name: FOREVER}))
                 self.assertEqual((result.status, result.stop_reason, self.repairer.received), ('failed', 'check_not_run', []))
                 self.assertEqual([(f.acceptance_id, G.NEVER_RAN in f.message) for f in result.full_failures], [(f'{layer}_UNVERIFIED', True)])
-                self.assertTrue(any('לא נמצא פגם במוצר' in line for line in self.jobs.said))
+                self.assertTrue(any('שרת הבדיקות היה עסוק' in line for line in self.jobs.said))
                 self.assertFalse(any('מתקן' in line for line in self.jobs.said))
+
+    def test_unless_the_owner_switched_it_on_such_a_build_goes_to_repair_as_it_always_did(self):
+        for value in ('', 'off'):
+            runner = Runner(busy={'preview-smoke': 3 * ONE_CALL})
+            with self.subTest(value), mock.patch.dict(self.ENV, {'OMNI_CHECK_NOT_RUN_ENDS': value}):
+                result = self.build(runner)
+                self.assertEqual((result.status, self.repairer.received), ('ready', [['PREVIEW_UNVERIFIED']]))
+                self.assertTrue(any('מתקן' in line for line in self.jobs.said))
+        with mock.patch.dict(self.ENV, {'OMNI_CHECK_NOT_RUN_ENDS': 'yes'}), self.assertRaisesRegex(ValueError, 'OMNI_CHECK_NOT_RUN_ENDS'):
+            self.build(Runner(busy={'preview-smoke': FOREVER}))
+
+    def test_a_build_that_continues_it_runs_the_checks_first_and_asks_no_model(self):
+        saved = {}
+        with mock.patch.object(AutonomousProductEngine, '_checkpoint', lambda this, stage, data: saved.__setitem__(stage, data)):
+            self.build(Runner(busy={'preview-smoke': FOREVER}))
+        done = saved['finished']
+        point = ResumePoint(stage='finished', spec=SPEC, repository=done['repository'], loop=json.loads(json.dumps(done['loop'])), fresh_rounds=True)
+        with mock.patch.object(Architect, 'create_spec', side_effect=AssertionError('asked')), \
+                mock.patch.object(Generator, 'generate', side_effect=AssertionError('asked')):
+            result = self.build(Runner(), resume=point)
+        self.assertEqual((result.status, self.repairer.received), ('ready', []))
 
     def test_it_runs_twice_more_and_not_a_third_time(self):
         runner = Runner(busy={'preview-smoke': FOREVER})

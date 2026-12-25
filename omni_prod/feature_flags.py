@@ -94,3 +94,14 @@ def skill_focus_on() -> bool:
     if value in ('off', 'on'):
         return value == 'on'
     raise ValueError(f"OMNI_SKILL_FOCUS must be 'off' or 'on', not {value!r}")
+
+
+# ---- a build whose only open checks never ran (the owner has not decided yet, 2026-12-25) ------------------------------------
+# OMNI_CHECK_NOT_RUN_ENDS = off | on, default off. A check that found the sandbox runner busy runs again (verification_group), with this on or
+# off. When it never ran: off, the round goes to repair as it always did; on, the build ends as failed with the reason
+# check_not_run and no repair is paid for. Any other value raises.
+def check_not_run_ends() -> bool:
+    value = (os.getenv('OMNI_CHECK_NOT_RUN_ENDS') or 'off').strip().lower()
+    if value in ('off', 'on'):
+        return value == 'on'
+    raise ValueError(f"OMNI_CHECK_NOT_RUN_ENDS must be 'off' or 'on', not {value!r}")

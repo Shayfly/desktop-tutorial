@@ -5,7 +5,8 @@
   "omni_prod/verification_group.py",
   "omni_prod/build_control.py",
   "omni_prod/autonomous_core.py",
-  "omni_prod/remote_sandbox.py"
+  "omni_prod/remote_sandbox.py",
+  "omni_prod/feature_flags.py"
  ],
  "controls": [
   {
@@ -65,7 +66,7 @@
    "mutations": [
     {
      "file": "omni_prod/autonomous_core.py",
-     "old": "            if _never_ran(report):\n                stop_reason = 'check_not_run'      #",
+     "old": "            if _ends_not_run(report):\n                stop_reason = 'check_not_run'      #",
      "new": "            if False:\n                stop_reason = 'check_not_run'      #"
     }
    ],
@@ -116,7 +117,7 @@
    "mutations": [
     {
      "file": "omni_prod/autonomous_core.py",
-     "old": "            if _never_ran(new_report):             # every",
+     "old": "            if _ends_not_run(new_report):             # every",
      "new": "            if False:             # every"
     }
    ],
@@ -218,7 +219,7 @@
    "mutations": [
     {
      "file": "omni_prod/build_control.py",
-     "old": "        elif never_ran(report):",
+     "old": "        elif _ends_not_run(report):",
      "new": "        elif False:"
     }
    ],
@@ -227,6 +228,23 @@
    ],
    "expect_failed": [
     "test_a_check_that_never_ran_is_said_to_be_that_and_nothing_is_repaired"
+   ]
+  },
+  {
+   "id": "NR14",
+   "what": "the new ending is on although nobody switched it on",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "return check_not_run_ends() and never_ran(report)",
+     "new": "return never_ran(report)"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_unless_the_owner_switched_it_on_such_a_build_goes_to_repair_as_it_always_did"
+   ],
+   "expect_failed": [
+    "test_unless_the_owner_switched_it_on_such_a_build_goes_to_repair_as_it_always_did"
    ]
   }
  ]

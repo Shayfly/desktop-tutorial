@@ -295,15 +295,15 @@ class ControlledExecutor:
         if getattr(report, 'passed', False):          # visual_qa.motion runs only on a version that passed (motion_once)
             self._passed.add(_fingerprint(repository))
         self._control.flush_attempts()
-        from .verification_group import never_ran
+        from .autonomous_core import _ends_not_run
         failures = list(getattr(report, 'failures', None) or [])
         if self._control.recorder is not None:
             reason = (getattr(failures[0], 'message', '') if failures else '') or 'all checks passed'
             self._control.recorder.on_check(bool(getattr(report, 'passed', False)), reason)
         if getattr(report, 'passed', False):
             self._control.log('check', f'סבב בדיקות {n}: כל הבדיקות עברו')
-        elif never_ran(report):
-            self._control.log('check', f'סבב בדיקות {n}: בדיקה לא רצה, כי שרת הבדיקות היה עסוק. לא נמצא פגם במוצר.')
+        elif _ends_not_run(report):
+            self._control.log('check', f'סבב בדיקות {n}: בדיקה לא רצה, כי שרת הבדיקות היה עסוק.')
         elif not self.failure_unsaid:
             first = failures[0] if failures else None
             reason = plain_reason(first)
