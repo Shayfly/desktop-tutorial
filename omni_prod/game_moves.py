@@ -170,6 +170,8 @@ def gaps(art, code: str) -> list:
             if missing:
                 slides = [m for m in ('walk', 'run') if m in missing]
                 out.append(f'{role} is a person and has no video for: {", ".join(said(m) for m in missing)}' + (' (it will SLIDE: no walk and no run)' if len(slides) == 2 else ''))
+        elif rec and rec.get('human') and kind and kind not in PEOPLE_KINDS and kind != 'pose':
+            out.append(f'{role} is declared a person and is of the kind {kind}: it gets no person motions (no walk, no run). If it should move, the game has to name it npc or enemy')
         elif rec is None and kind in PEOPLE_KINDS and not {'walk', 'run'} & has:
             out.append(f'{role} has no walk video and was not declared a person or not: if it is a person it will SLIDE')
     if _BUTTON.search(code or ''):
