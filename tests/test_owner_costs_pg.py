@@ -363,6 +363,59 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
         self.assertGreater(Decimal(unpriced['stand_in_charged_usd']), Decimal('0'))     # labelled as the stand-in
         self.assertIsNone(unpriced['recorded']['ai_cost'])
 
+    def test_quality_per_model_is_read_back_the_same_by_the_page_and_by_the_offline_export(self):
+        """E04. The real gateway, recorder, verification recorder and ledger write one repaired build; the owner's page and the
+        offline script over its export give the same report, and the failure text (it quotes the product) is in neither."""
+        import pathlib as paths
+        import tempfile
+        from omni_prod import evidence_export
+        from omni_prod.attempt_ledger import RecordingExecutor, TaskTaggedGateway, persist_attempts
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+        from omni_prod.model_quality import quality_report, render_html
+        from omni_prod.product_review import REVIEW_FAILURE_ID
+        from scripts.model_quality_report import load
+        failed = lambda i: ExecutionReport(False, (AcceptanceFailure(i, 'the page of Ronit Example is wrong', ''),), '')
+        reports = [failed('A1'), failed(REVIEW_FAILURE_ID), ExecutionReport(True, (), '', tests_executed=1)]
+        build_id = f'bld_{uuid.uuid4().hex}'
+        with self.pool.connection() as conn:
+            conn.execute("INSERT INTO build_jobs (id, project_id, status) VALUES (%s, 'tenant_q', 'ready')", (build_id,))
+            conn.commit()
+        try:
+            _Provider.out = 1000
+            for worker in range(2):                    # a recovered build: the second worker's attempt_seq starts at 0 again
+                gateway = _gateway(_catalog())
+                executor = RecordingExecutor(SimpleNamespace(execute=lambda **kw: reports.pop(0)), gateway.recorder)
+                for task in (('codegen', 'repair') if worker == 0 else ('repair',)):
+                    TaskTaggedGateway(gateway, task).complete_json(system='s', user='u', max_tokens=1000)
+                    executor.execute(repository={}, spec=None)
+                persist_attempts(self.pool, gateway.recorder.records, build_id=build_id, tenant_id=None, project_id='tenant_q',
+                                 reservation_id=None)
+            page = self.report()['model_quality']
+            with self.pool.connection() as conn:
+                exported = evidence_export.export(conn, build_id, {})
+                conn.rollback()
+            rows = {r['stage']: r for r in quality_report({build_id: ('ready', exported['model_attempts'])})['per_model_task']}
+            self.assertEqual(rows['codegen']['results']['failed_check'], 1)
+            self.assertEqual((rows['repair']['results']['returned_by_review'], rows['repair']['results']['passed']), (1, 1))
+            self.assertEqual(rows['repair']['cost_per_completed_usd'], '0.022000')     # two repairs of $0.011, one passed
+            # the same builds, all of them, through the export and the script
+            with tempfile.TemporaryDirectory() as folder, self.pool.connection() as conn:
+                for i, b in enumerate(self.report()['builds']):
+                    out = evidence_export.export(conn, b['build_id'], {})
+                    conn.rollback()
+                    paths.Path(folder, f'{i}.json').write_text(json.dumps(out, default=str), encoding='utf-8')
+                builds, bad = load([folder])
+            self.assertEqual(bad, [])
+            self.assertEqual(quality_report(builds), page)
+            self.assertIn('writer-1', render_html(page))
+            for text in (json.dumps(page), json.dumps(exported['model_attempts'])):
+                self.assertNotIn('Ronit', text)
+        finally:                                    # the other tests count exactly the three real-path builds
+            with self.pool.connection() as conn:
+                conn.execute('DELETE FROM task_attempts WHERE build_id=%s', (build_id,))
+                conn.execute('DELETE FROM build_jobs WHERE id=%s', (build_id,))
+                conn.commit()
+
     def test_the_report_carries_no_personal_data(self):
         text = json.dumps(self.report())
         for secret in (FOUNDER, self.customer, SECRET_PROMPT, '@example.com', 'tenant_', 'prj_'):
@@ -399,6 +452,8 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
             self.assertIn('dir="rtl"', page.text)
             self.assertIn('נתוני עלות חסרים', page.text)
             self.assertIn('הצלחה מאומתת בסבב הראשון', page.text)
+            self.assertIn('איכות לפי מודל וסוג משימה', page.text)            # E04
+            self.assertEqual(report['model_quality']['schema'], 'model-quality/1')
             for path in ('/api/v28/owner/costs', '/owner/costs'):
                 other = client.get(path, headers={'Authorization': 'Bearer ' + tokens[1]})
                 self.assertEqual(other.status_code, 403, path)
