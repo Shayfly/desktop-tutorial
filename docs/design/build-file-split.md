@@ -83,8 +83,8 @@ VERIFYING has no control on its own lines, so its PR adds some before it moves a
   and their order are pinned to the source, so a stage that is lost, doubled or moved fails there. A step that moves a stage has to
   carry that check to the new place.
 - **After the deploy:** `scripts/build_timing_report.py` shows each stage's time. A step that moved code should leave the median of its
-  stage where it was. Builds are compared only with builds of the same `stage_timing.version`: 1 is #951 alone, where
-  GENERATING also covers checks and repairs, and 2 is step 0. The report (E13's) does not separate the two yet. This needs enough builds: with fewer than 20 there is no P95, and a handful of builds shows only a gross change.
+  stage where it was. Builds are compared only with builds of the same `stage_timing.version`: 2 is step 0, and 1 is #951 alone,
+  where PLANNING, ASSETS, GENERATING and VERIFYING also hold the stages that now have a name of their own. The report (E13's) does not separate the two yet. This needs enough builds: with fewer than 20 there is no P95, and a handful of builds shows only a gross change.
 
 ## Not in this plan
 

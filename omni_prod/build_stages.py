@@ -17,9 +17,9 @@ STAGES = {
     'PLANNING': 'the build contract and the project memory',
     'INFRASTRUCTURE': "the generated app's own infrastructure (contract-bound builds only)",
     'ASSEMBLING': 'the product decisions, the rights check, the engine with what is installed on it, the budget, the save point read back',
-    'ASSETS': "the plan's required pictures and media (the owner's site pictures are drawn in PREPARING)",
-    'PREPARING': "the pictures matched (one may be made again) and placed, the final request, the gates installed; the owner's site pictures are drawn here",
-    'GENERATING': "the specification and the first version of the code, with the code writer's own tool runs, until the first round of checks",
+    'ASSETS': "the plan's required pictures and media (the site pictures of the owner's account are drawn in PREPARING and GENERATING)",
+    'PREPARING': "the pictures matched (one may be made again) and placed, the final request, the gates installed; for the owner's account, the hero, symbol, share and story pictures",
+    'GENERATING': "the specification and the first version of the code, with the code writer's own tool runs, until the first round of checks; for the owner's account, the pictures of a site's steps and services",
     'CHECKING': "the build's rounds of checks: the whole chain, the sandbox and the reviewers in it",
     'REPAIRING': 'from a failed round of checks to the next round',
     'REVIEWING': 'what may still improve a finished product: the crew review, the game picture reviewer, clips already paid for',
@@ -39,8 +39,9 @@ def time_checks(engine, timer) -> None:
     installed later would be outside the timing. The arguments, the report and any exception pass through unchanged. A chain that
     cannot be timed is logged, and its time stays under GENERATING.
 
-    A round that raised leaves the build in CHECKING, where it stopped; only REVIEWING survives such an error and is gone back to.
-    A resumed build (`partial`, out of the percentiles) may start with a repair, which is then under GENERATING."""
+    A round that raised leaves the build in CHECKING, where it stopped; a review that goes on after such an error is back in REVIEWING.
+    A resumed build (`partial`, out of the percentiles) may start with a repair, which is then under GENERATING, or, when its first
+    round raised and the engine went on, under CHECKING."""
     try:
         executor = getattr(getattr(engine, 'core', engine), 'executor', None)
         run = getattr(executor, 'execute', None)

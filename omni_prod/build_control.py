@@ -321,8 +321,8 @@ class StageTimer:
         except Exception as exc:
             _log.warning('stage timing failed for %s', self._build_id, exc_info=True)
             measured = {'not_measured': str(exc) or type(exc).__name__}
-        # version 2 (E05): GENERATING and VERIFYING no longer hold the checks, the repairs, the review and the saving, so
-        # their times are not comparable with version 1 (#951 alone)
+        # version 2 (E05): in version 1 (#951 alone) the five customer phases also held the stages that now have a name of
+        # their own (build_stages.STAGES), so the times of the two versions are not comparable
         return {'version': 2, 'partial': bool(partial) or self._continued is True, **measured, 'queue_wait_ms': self._queue_wait_ms,
                 **({'queue_wait_note': self._queue_wait_note} if self._queue_wait_note else {})}
 
