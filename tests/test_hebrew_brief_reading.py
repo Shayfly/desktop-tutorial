@@ -452,3 +452,29 @@ def test_bookings_paid_elsewhere_are_still_kept(text):
     _brief, _full, contract = plan(text)
     assert 'integration.payment' not in keys(contract)
     assert contract.persistence == 'records'
+
+
+# ---- the fourth review of 2026-12-25 --------------------------------------------------------------
+@pytest.mark.parametrize('refusal', [
+    'קובעים תור באתר. אין תשלום באתר', 'אי אפשר לשלם באתר', 'אין אפשרות לשלם באתר', 'לא צריך תשלום באתר',
+    'לא רוצה תשלום באתר', 'בלי תשלום דרך האתר', 'בלי סליקה', 'אין תשלום מקוון', 'בלי תשלום באפליקציה',
+])
+def test_a_refused_payment_is_not_overridden_by_a_card_in_person(refusal):
+    _brief, _full, contract = plan(f'אתר למספרה. {refusal}. הלקוח משלם באשראי כשהוא מגיע.')
+    assert 'integration.payment' not in keys(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'אתר לצימר. תשלום היתרה במזומן, לא דרך האתר. את המקדמה גובים דרך האתר בביט.',
+    'אתר לקונדיטוריה. תשלום על עוגות חתונה בהעברה בנקאית, לא דרך האתר. לשאר המוצרים יש עגלת קניות וקופה.',
+    'אתר לתיאטרון. תשלום של קבוצות בהעברה בנקאית, לא דרך האתר. ליחידים יש רכישת כרטיסים מיידית.',
+    'אפליקציה לחוגים. תשלום לחוג שנתי בהעברה בנקאית, לא דרך האפליקציה. סדנה חד פעמית סוגרים באפליקציה בביט.',
+])
+def test_a_sale_through_the_site_keeps_the_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' in keys(contract)
+
+
+def test_something_else_done_outside_the_site_stores_nothing():
+    _brief, _full, contract = plan('אתר תדמית לעורך דין. פניות בטלפון, לא דרך האתר.')
+    assert contract.persistence == 'none'

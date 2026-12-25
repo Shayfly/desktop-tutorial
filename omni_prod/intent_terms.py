@@ -222,7 +222,8 @@ _NOT_ABOUT_THE_BUILD = re.compile(r"(?<![א-ת])ו?(?:היום|כיום|כרגע
 
 # another sentence that buys, donates or names the site keeps the payment, whatever word it uses for paying
 _BUYING = re.compile(r"(?<![א-ת])[ובהלמשכ]{0,3}(?:קונה|קונים|קונות|לקנות|קנייה|קניה|רוכשים|רוכשות|לרכוש|רכישה|רכישות|תרומה|תרומות|לתרום|תורמים|"
-                     r"אונליין|באתר|פייפאל|paypal)(?![א-ת])|(?<![a-z])(?:buy|buys|bought|purchase\w*|donat\w*|online|paypal)(?![a-z])", re.I)
+                     r"מקדמה|גובים|גובה|מוכרים|מוכרת|מכירה|רוכש|רוכשת|רכישת|עגלה|עגלת|קופה|קניות|סליקה|אונליין|באתר|באפליקציה|פייפאל|paypal)(?![א-ת])"
+                     r"|דרך\s+(?:ה)?(?:אתר|אפליקציה)(?![א-ת])|(?<![a-z])(?:buy|buys|bought|purchase\w*|donat\w*|online|paypal)(?![a-z])", re.I)
 
 
 def _payment_refused(text: str) -> bool:
@@ -243,7 +244,7 @@ def orders_taken(text: str) -> bool:
 def paid_elsewhere(text: str) -> bool:
     """Bookings, orders and registrations are still kept when only their payment is taken elsewhere."""
     low = _own_words(text)
-    return _payment_refused(low)
+    return bool(_PAY_WORDS.search(low)) and _payment_refused(low)
 
 
 def _without_refused_payment(sentence: str) -> str:
@@ -270,12 +271,14 @@ def _without_refused_payment(sentence: str) -> str:
 
 
 # A card taken by the product: a paying verb and "אשראי", or clearing. A till, the shop or the phone is not the product.
-_CARD = re.compile(
+_CARD_PAID = re.compile(
     r"(?<![א-ת])[ושהכ]{0,2}(?:משלם|משלמת|משלמים|ישלם|ישלמו|תשלם|תשלמו|לשלם|לחייב|מחייבים)(?:\s+[^\s.,;!?]+){0,2}?"
     r"\s+(?:ב|בכרטיס\s+|בכרטיסי\s+)אשראי(?![א-ת])"
     r"(?!\s+(?:בקופה|בחנות(?!\s+(?:ה)?(?:אונליין|מקוונת|וירטואלית))|בעסק|במקום|בבית\s+העסק|בטלפון|טלפונית|באיסוף|"
-    r"בעת\s+(?:ה)?(?:איסוף|משלוח|קבלה)|כשמגיעים|אחרי\s+שיחה|בקליניקה|במרפאה|בסטודיו|במסעדה|אצל))"
-    r"|(?<!חברות )(?<!על )(?<![א-ת])[ובהל]{0,3}סליק(?:ה|ת\s+אשראי)(?![א-ת])")
+    r"בעת\s+(?:ה)?(?:איסוף|משלוח|קבלה)|כשמגיעים|אחרי\s+שיחה|בקליניקה|במרפאה|בסטודיו|במסעדה|אצל))")
+_CLEARING = re.compile(
+    r"(?<!חברות )(?<!על )(?<![א-ת])[ובהל]{0,3}סליק(?:ה|ת\s+אשראי)(?![א-ת])")
+_CARD = re.compile(_CARD_PAID.pattern + "|" + _CLEARING.pattern)
 _NEGATED_BEFORE = re.compile(r"(?<![א-ת])ו?(?:בלי|ללא|אין|לא|אל)(?:\s+(?!אבל|אלא|רק)[^\s.,;!?]+){0,2}\s*$")
 _NEGATED_AFTER = re.compile(r"\s*(?:לא\s+(?:צריך|נדרש)|אין\s+צורך)(?![א-ת])")
 # a till, a courier, or a page that explains how: not a card the product takes
@@ -283,15 +286,17 @@ _NOT_THE_PRODUCT = re.compile(r"(?<![א-ת])[ובהלש]{0,2}(?:(?:אצלי|אצ
 _REFUSED_THERE = re.compile(r"(?<![א-ת])ו?לא\s+(?:באתר|דרך\s+(?:ה)?(?:אתר|אפליקציה))(?![א-ת])")
 
 
-# "אין תשלום באתר ... משלם באשראי כשהוא מגיע": the card is taken in person
-_NO_SITE_PAYMENT = re.compile(r"(?<![א-ת])ו?ש?(?:בלי|ללא|אין|לא)\s+(?:צורך\s+ב)?(?:תשלום|תשלומים|סליקה|משלמים|לשלם|משלם)\s+(?:באתר|אונליין)(?![א-ת])"
-                              r"|(?<![a-z])(?:no\s+(?:online\s+)?payments?\s+(?:on|through|via)\s+the\s+(?:site|website)|no\s+online\s+payments?)(?![a-z])", re.I)
+# Any refusal of paying beside a card paid by verb: the card words then add nothing and the request is read as before
+# them ("אין תשלום באתר ... משלם באשראי כשהוא מגיע"). This only takes away what the card reading itself would add.
+_REFUSES_PAYING = re.compile(r"(?<![א-ת])ו?ש?(?:בלי|ללא|אין|לא|אי|אל)\s+(?:[^\s.,;!?]+\s+){0,2}?ה?ב?(?:תשלום|תשלומים|לשלם|משלמים|משלם|סליקה)(?![א-ת])"
+                             r"|(?<![a-z])no\s+(?:online\s+)?payments?(?![a-z])", re.I)
+_CARD_ON_SITE = re.compile(r"(?<!לא )(?<![א-ת])(?:משלמים|לשלם|ישלמו)\s+באתר\s+ב(?:כרטיס\s+)?אשראי|אשראי\s+(?:באתר|אונליין)(?![א-ת])")
 
 
-def _site_payment_refused(text: str) -> bool:
-    if not _NO_SITE_PAYMENT.search(text):
-        return False
-    return not re.search(r"באתר|אונליין|(?<![a-z])online(?![a-z])", _NO_SITE_PAYMENT.sub(" ", text), re.I)
+def _without_in_person_card(text: str) -> str:
+    if not _REFUSES_PAYING.search(text) or _CARD_ON_SITE.search(text):
+        return text
+    return _CARD_PAID.sub(lambda m: m.group()[:-len("אשראי")], text)
 
 
 def card_payment(text: str) -> bool:
@@ -445,8 +450,7 @@ def without_non_requests(prompt: str) -> str:
     refused = _payment_refused(head)
     # "do not send SMS" beside a requested e-mail: cutting the only sending verb would drop the e-mail with it
     nothing_else = not _CHANNEL.search(_NOT_SENDING.sub(" ", head))
-    if _site_payment_refused(head):
-        head = _CARD.sub(" ", head)
+    head = _without_in_person_card(head)
     return "\n".join(_cut_refusals(_cut_line(line, game), refused, nothing_else) for line in head.split("\n")) + marker + block
 
 
