@@ -1,0 +1,93 @@
+{
+ "pr": "game-camera",
+ "sha256": [
+  "tests/test_game_camera.py"
+ ],
+ "controls": [
+  {
+   "id": "GC1",
+   "what": "the camera shows what is beyond the world",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return Math.max(from, Math.min(to - size, now)); }",
+     "new": "return now; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_camera.py::TheCameraHasLimits::test_it_follows_and_never_shows_what_is_beyond_the_world"
+   ],
+   "expect_failed": [
+    "test_it_follows_and_never_shows_what_is_beyond_the_world"
+   ]
+  },
+  {
+   "id": "GC2",
+   "what": "a small world is pressed to one side",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return (from + to - size) / 2;",
+     "new": "return from;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_camera.py::TheCameraHasLimits::test_a_world_smaller_than_the_screen_stands_in_the_middle_and_a_zoom_counts"
+   ],
+   "expect_failed": [
+    "test_a_world_smaller_than_the_screen_stands_in_the_middle_and_a_zoom_counts"
+   ]
+  },
+  {
+   "id": "GC3",
+   "what": "a play begins with a glide from the corner",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "s = g.steps <= 1 ? 1 :",
+     "new": "s ="
+    }
+   ],
+   "targets": [
+    "tests/test_game_camera.py::TheCameraHasLimits::test_a_play_begins_with_the_camera_in_its_place_and_then_it_glides"
+   ],
+   "expect_failed": [
+    "test_a_play_begins_with_the_camera_in_its_place_and_then_it_glides"
+   ]
+  },
+  {
+   "id": "GC4",
+   "what": "the player leaves the screen when the other is far away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "Math.max(first - size * (1 - SIGHT), Math.min(first - size * SIGHT, at - size / 2))",
+     "new": "at - size / 2"
+    }
+   ],
+   "targets": [
+    "tests/test_game_camera.py::TheCameraHasLimits::test_two_are_seen_together_and_when_they_are_too_far_apart_the_player_is"
+   ],
+   "expect_failed": [
+    "test_two_are_seen_together_and_when_they_are_too_far_apart_the_player_is"
+   ]
+  },
+  {
+   "id": "GC5",
+   "what": "a slow camera loses a player who was moved",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "now = Math.max(first - size * (1 - SIGHT / 2), Math.min(first - size * SIGHT / 2, now)); ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_camera.py::TheCameraHasLimits::test_two_are_seen_together_and_when_they_are_too_far_apart_the_player_is"
+   ],
+   "expect_failed": [
+    "test_two_are_seen_together_and_when_they_are_too_far_apart_the_player_is"
+   ]
+  }
+ ]
+}

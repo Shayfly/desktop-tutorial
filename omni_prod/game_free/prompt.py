@@ -54,7 +54,8 @@ THE GAME OBJECT g: g.W g.H g.scale g.safe (top, bottom), g.state, g.status ('pla
   g.addScore(n, x, y) (adds and floats "+n"), g.hurt() (lose a life, shake, flash, sound; lose at 0), g.win(), g.lose(), g.stat('label', value) (a line on the end screen: set it as often as you like),
   LOOKS (never change the rules; they have their own random stream): g.burst(x, y, {n, color or [colors], speed, life, size, gravity, angle, spread, shape:'circle'|'square', glow}),
   g.floatText(x, y, text, {color, size, life}), g.shake(0..1), g.hitstop(ms), g.flash(color, alpha), g.tween(obj, {prop: to}, seconds, 'out', onDone), g.after(seconds, fn),
-  g.cam {x, y, zoom} and g.camFollow(x, y, smoothing), g.fx() (random for looks only),
+  g.cam {x, y, zoom} and g.camFollow(x, y, smoothing, {left, right, top, bottom}): the last one is where the world ENDS, and the camera never shows what is beyond it (without top and bottom it only goes sideways); in every update of a game with a world
+    wider than the screen: g.camFollow([s.p, s.r], 0, 0.12, {left: 0, right: s.worldW}): a list, the player first, keeps them all in sight, and him before the others, g.fx() (random for looks only),
   SOUND: g.sound.play(name) with names coin jump land hit hurt shoot explode powerup win lose click whistle kick splash swoosh crowd;
          g.sound.tone({type:'sine|square|triangle|sawtooth', freq, to, dur, vol, noise:1, cutoff, cutoffTo, filter, delay}) for your own sounds (glide freq->to);
   DRAWING: g.gfx.rrect(c,x,y,w,h,r) (a path; then fill/stroke), g.gfx.circle(c,x,y,r), g.gfx.glow(c,x,y,r,color,alpha), g.gfx.vgrad(c,y0,y1,[[0,col],[1,col]]) (a gradient to use as fillStyle),

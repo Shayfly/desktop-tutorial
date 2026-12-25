@@ -197,6 +197,25 @@
       g.actorDraws = true; try { return g.drawSprite(c, g.poseRole(role, s.state, g.time), a.x, a.y - a.lift, h, q, fallback); } finally { g.actorDraws = false; } };
     return a; }
   window.StudioPhysics.actor = actor;
+  // The camera with limits (2026-12-25): g.camFollow(who, y, smoothing, world). It never shows what is beyond the world; a world smaller than the screen stands in the middle. who: an x, or a list of those who
+  // must be seen, the player first: the camera takes the middle of them, and when they are too far apart for one screen it is the player who stays in sight. A play begins with the camera in its place, it does not
+  // glide there. The game says where its world ends; nothing is guessed. Tests: tests/test_game_camera.py.
+  var SIGHT = 0.12;          // the player is never nearer to the edge of the screen than this share of it, unless the world ends there
+  function camera(g, who, y, k, world) {
+    function no(m) { throw new Error('g.camFollow: ' + m); }
+    function num(v, name) { if (typeof v !== 'number' || v !== v) no(name + ' must be a number'); return v; }
+    var w = Object.assign({ left: -Infinity, right: Infinity, top: 0, bottom: 0 }, world || {}), z = g.cam.zoom, W = g.W / z, H = g.H / z, list = Array.isArray(who) ? who : typeof who === 'object' && who ? [who] : null;
+    Object.keys(w).forEach(function (n) { if (['left', 'right', 'top', 'bottom'].indexOf(n) < 0) no('unknown limit ' + n + '; limits: left, right, top, bottom'); num(w[n], n); });
+    if (!world || world.top === undefined && world.bottom === undefined) { w.top = 0; w.bottom = g.H; } if (w.left >= w.right || w.top >= w.bottom) no('left must be before right, and top above bottom');
+    if (list && !list.length) no('the list of those who must be seen is empty'); if (list) list.forEach(function (a) { if (!a) no('who must have x and y'); num(a.x, 'who.x'); num(a.y, 'who.y'); });
+    function mid(n) { var v = list.map(function (a) { return a[n]; }); return (Math.min.apply(null, v) + Math.max.apply(null, v)) / 2; }
+    function axis(at, first, size, from, to, now) {
+      if (to - from <= size) return (from + to - size) / 2;
+      var goal = Math.max(from, Math.min(to - size, Math.max(first - size * (1 - SIGHT), Math.min(first - size * SIGHT, at - size / 2)))), s = g.steps <= 1 ? 1 : k === undefined ? 0.12 : num(k, 'smoothing');
+      now += (goal - now) * s; now = Math.max(first - size * (1 - SIGHT / 2), Math.min(first - size * SIGHT / 2, now)); return Math.max(from, Math.min(to - size, now)); }
+    var x = list ? mid('x') : num(who, 'x'), v = list ? mid('y') : num(y, 'y');
+    g.cam.x = axis(x, list ? list[0].x : x, W, w.left, w.right, g.cam.x); g.cam.y = axis(v, list ? list[0].y : v, H, w.top, w.bottom, g.cam.y); }
+  window.StudioPhysics.camera = camera;
   // Who moves the characters (2026-12-25): every g.drawSprite of a role is compared with where that role was drawn a moment before. A figure that covers ground is counted as moved by an actor or by the
   // game's own code, and there also when it was drawn standing (it slides). It only counts: the probe reads it (__studio.movers) and says it as information. Tests: tests/test_game_kit_check.py.
   var MOVES = [20, 1600], WATCHED = 40;      // units a second: slower is a breath or a shake, faster is a new place; at most this many figures of one role
