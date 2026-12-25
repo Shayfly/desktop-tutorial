@@ -120,3 +120,14 @@ def video_live_line(outcome, lang: str) -> str:
 def customer_lines(art, *, lang: str, backgrounds=(), code: str = '') -> list:
     """The lines of this game, in its language; [] when nothing is missing. `backgrounds`: what the game was to have moving in each stage (FreeState.backgrounds_asked)."""
     return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds)
+
+
+# a game of Google's pictures that was delivered with a part of it still drawn by its code (game_free/drawn_return.py)
+DRAWN = {'he': {'world': 'חלק מהעולם במשחק (רקע, זירה או מגרש) עדיין מצויר בקוד ולא בתמונה.', 'character': 'יש במשחק דמות שעדיין מצוירת בקוד ולא בתמונה.'},
+         'en': {'world': 'A part of the world of the game (a background, an arena or a pitch) is still drawn by code and is not a picture.',
+                'character': 'A character of the game is still drawn by code and is not a picture.'},
+         'ar': {'world': 'جزء من عالم اللعبة (خلفية أو ساحة أو ملعب) ما زال مرسومًا بالكود وليس صورة.', 'character': 'في اللعبة شخصية ما زالت مرسومة بالكود وليست صورة.'}}
+
+
+def drawn_lines(kinds, lang: str) -> list:
+    return [DRAWN[lang][k] for k in ('world', 'character') if k in kinds]

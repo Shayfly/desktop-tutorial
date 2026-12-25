@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/picture_returns.py",
+ "deleted_sha256": "a7a54fe2fea1596b1ecd7e100b1973f95774d16eb130d05a4eefde6c860f2ace",
+ "reason": "Three lines of run and evidence written again so that the stage of what is drawn with code runs first and its evidence is added. With the flag off both answer what they answered.",
+ "pr": "claude/e09-drawn-in-code-return",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
