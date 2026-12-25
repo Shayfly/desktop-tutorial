@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/vertical_palettes.json",
  "deleted_sha256": "a4e8ae0bf255b00bad76567e5f2a6491d0880a146a41b14d15325757a6ede8ff",
- "reason": "PR #1007 (near families, after its review): the near table lines are each replaced by the same list with words added for pizzeria and ice-cream spellings, wine bars and pubs, bridal salons, nurseries, pet shops, optics shops, doulas, lactation and sleep advisers, laundries; no word of main is removed; the 'pub', bare 'אופטיקה', 'כלות', mortgage and couriers words of the first push were dropped after the review (tests/test_palette_near_families.py, PN1-PN9).",
+ "reason": "PR #1007 (near families, after its two reviews): the near table lines are each replaced by the same list with words added for pizzeria and ice-cream spellings, wine bars and pubs, bridal salons, nurseries and pots, pet shops and pet food, optics shops, birth companions, lactation and sleep advisers, laundries and dry cleaning; no word of main is removed. Words with a second sense were dropped after the reviews (pub, bare אופטיקה, כלות, couriers, bare דולה, מזון לחיות) and so were the mortgage words, which lent the counsel palette anyway (tests/test_palette_near_families.py; controls PN1, PN2, PN3, PN4, PN5, PN6, PN7, PN8, PN9, PN10, PN11).",
  "pr": "1007",
  "author": "claude",
  "reviewer": "pending",
