@@ -133,12 +133,15 @@ class ReservedWorkerInterpreter:
         current = B.wait_until_final(self.svc, r.id, account_id=self.account_id, seconds=seconds, sleep=self.sleep, clock=self.clock,
                                      queued_for=None if self.wait_until is None else NOT_TAKEN_SECONDS)
         base.reservation_id = r.id
-        if self.wait_until is not None and (current is None or current.state in (B.RESERVED, B.CLAIMED)) and self.svc.release(
-                r.id, reason=NOT_TAKEN):
-            # nobody will read this answer: a call the provider has not seen is taken back, so it is not paid for beside the customer's next one
-            logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=RELEASED waited_s=%.1f', r.id, self.clock() - started)
-            base.dropped.append('model not used: ' + NOT_TAKEN)
-            return base
+        if self.wait_until is not None and current is not None and current.state in (B.RESERVED, B.CLAIMED):
+            if self.svc.release(r.id, reason=NOT_TAKEN):
+                # nobody will read this answer: a call the provider has not seen is taken back, so it is not paid for beside the customer's next one
+                logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=RELEASED waited_s=%.1f', r.id, self.clock() - started)
+                base.dropped.append('model not used: ' + NOT_TAKEN)
+                return base
+            # the worker took it at that very moment: it is being paid for, so it is waited for like any other
+            current = B.wait_until_final(self.svc, r.id, account_id=self.account_id, seconds=max(0.0, self.wait_until - self.clock()),
+                                         sleep=self.sleep, clock=self.clock)
         if current is None or current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED):
             logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=%s waited_s=%.1f', r.id,
                                               None if current is None else current.state, seconds)

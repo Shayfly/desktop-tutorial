@@ -116,6 +116,29 @@ class ASlowLedCall(unittest.TestCase):
         self.assertIn('state=RELEASED waited_s=30', logs)            # said after 30 s, not after the whole wait of the turn
         self.assertLess(svc.now, W.NOT_TAKEN_SECONDS + 1)
 
+    def test_j_a_call_taken_at_the_moment_of_giving_up_is_waited_for_and_its_cost_is_not_zero(self):
+        real = Service.get
+
+        def run(ends):
+            taken = []
+
+            def release(svc, rid, *, reason):
+                taken.append(rid)
+                return False                                         # the worker was faster: the database refuses to take the call back
+
+            def get(svc, rid, account_id=None):
+                row = real(svc, rid, account_id)
+                state = B.CLAIMED if not taken and svc.now > 5 else B.RESERVED
+                return row if taken or row.state != B.EXECUTING else B.Reservation(rid, 'k', 'a', 'p', 'production', None, Decimal('0.004'),
+                                                                                   state if ends is None else B.RESERVED)
+            with mock.patch.object(Service, 'release', release, create=True), mock.patch.object(Service, 'get', get):
+                return self.turn((ends, True)) + (taken,)
+        out, svc, _logs, taken = run(60.0)
+        self.assertEqual((taken, len(svc.reserved), out.reply), (['irs_led0'], 1, REPLY['reply']))
+        out, svc, logs, taken = run(None)                            # claimed and stuck there, then taken: never answered in time
+        self.assertEqual((taken, len(svc.reserved), out.cost_state), (['irs_led0'], 1, 'PENDING'))
+        self.assertIn('state=EXECUTING', logs)
+
     def test_i_a_call_the_worker_has_taken_is_waited_for_past_that_time(self):
         out, svc, _logs = self.turn((W.NOT_TAKEN_SECONDS + 40, True))
         self.assertEqual((len(svc.reserved), out.reply), (1, REPLY['reply']))
