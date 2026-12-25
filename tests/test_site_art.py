@@ -1324,3 +1324,16 @@ def test_no_id_on_a_build_that_is_not_a_site_says_so_and_writes_no_fallback(monk
 def test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing(monkeypatch, user, env_extra):
     eng, calls = _gates(None, user, env_extra, monkeypatch)
     assert calls == [] and not hasattr(eng, 'site_art')                  # as on main: no report, no call
+
+
+def test_an_empty_id_is_no_id(monkeypatch):
+    # The reviewer's note on #856 (2026-12-21): an id of '' keys nothing, so it is read as no id, not handed to site_art.install.
+    eng, calls = _gates('', OWNER, ON, monkeypatch)
+    assert calls == [] and [f['reason'] for f in eng.site_art['fallbacks']] == [SA.NO_BUILD_ID] * len(SA.ROLES)
+
+
+def test_the_missing_id_is_logged_for_the_operator(monkeypatch, caplog):
+    import logging
+    with caplog.at_level(logging.WARNING, logger=SA._LOG.name):
+        _gates(None, OWNER, ON, monkeypatch)
+    assert [r.getMessage() for r in caplog.records if r.name == SA._LOG.name] == ['SITE_ART_FALLBACK build=None ' + SA.NO_BUILD_ID]

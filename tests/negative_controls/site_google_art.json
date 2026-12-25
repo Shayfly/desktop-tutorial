@@ -2472,6 +2472,45 @@
    "expect_failed": [
     "test_no_id_on_a_build_that_is_not_a_site_says_so_and_writes_no_fallback"
    ]
+  },
+  {
+   "id": "S138",
+   "what": "an empty build id is handed to site_art.install as if it were an id (the reviewer's note on #856: '' keys nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if not _site_build and site_art.site_art_enabled(request.get('user_id')):",
+     "new": "        if _site_build is None and site_art.site_art_enabled(request.get('user_id')):  # NEGATIVE CONTROL"
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if _site_build and site_art.site_art_enabled(request.get('user_id')):",
+     "new": "        if _site_build is not None and site_art.site_art_enabled(request.get('user_id')):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_empty_id_is_no_id"
+   ],
+   "expect_failed": [
+    "test_an_empty_id_is_no_id"
+   ]
+  },
+  {
+   "id": "S139",
+   "what": "the missing build id is not logged: the operator sees nothing in the worker log",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    _LOG.warning('SITE_ART_FALLBACK build=None %s', NO_BUILD_ID)",
+     "new": "    pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_missing_id_is_logged_for_the_operator"
+   ],
+   "expect_failed": [
+    "test_the_missing_id_is_logged_for_the_operator"
+   ]
   }
  ]
 }
