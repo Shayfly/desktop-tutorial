@@ -39,6 +39,53 @@ class TheyFightInTurns(unittest.TestCase):
         r = node(FIGHT.replace('block: [8, 8, false, null]', '') + "const l = fight(1, { rest: 100, hold: 0.6, guard: 1 }, 10, (i, p) => { if (i > 200 && i % 60 === 0) p.act('punch'); }); out.guarded = l.moves.some(m => m[0] === 'block');")
         self.assertEqual(r, {'guarded': False})
 
+    # the player taps every `every` steps and walks on without a stop; every blow that reaches throws the other one back, as the prompt says
+    MASH = FIGHT + """function mash(every, secs, opt, foe, wall) { const g = world(Object.assign({}, M, foe)); let r = opt.seed || 7; delete opt.seed; g.rand = () => (r = (r * 16807) % 2147483647) / 2147483647;
+      const o = { left: 40, right: wall || 920, tall: 150 }, p = A(g, 'hero', Object.assign({ x: 300, y: 0 }, o)), f = A(g, 'foe', Object.assign({ x: 640, y: 0, face: -1 }, o)), gang = window.StudioPhysics.foes(g, opt), l = { player: 0, foe: 0, began: 0, near: 999, block: 0, missed: 0 };
+      for (let i = 0; i < secs * 60; i++) { g.time += DT; p.lookAt(f.x); p.go(1); if (i % every === 0) p.act('punch'); gang.step(DT, [f], p); l.near = Math.min(l.near, Math.abs(p.x - f.x)); let ev = p.update(DT); if (ev.contact && p.hits(f) && f.hurt({ dir: p.face, push: 300 })) l.player++;
+        ev = f.update(DT); if (ev.began) l.began++; if (ev.contact) { if (!f.hits(p)) l.missed++; else if (p.hurt({ dir: f.face, push: 300 })) l.foe++; } if (f.state === 'block') l.block++; } return l; } """
+
+    def test_who_only_walks_on_and_presses_is_struck_back(self):
+        """The review of 2026-12-25: every blow took his turn from him, and the plainest play won untouched."""
+        r = node(self.MASH + "out.r = []; for (const every of [10, 12, 20, 30, 45]) for (let seed = 1; seed <= 4; seed++) { const l = mash(every, 30, { seed }); out.r.push([l.foe, l.missed, l.near > 20]); } out.never = mash(30, 30, { answer: 0 }).foe;")
+        for foe, missed, apart in r['r']:
+            self.assertGreaterEqual(foe, 6, r)
+            self.assertLessEqual(missed, 2, r)
+            self.assertTrue(apart, r)
+        self.assertLessEqual(r['never'], 1, r)
+
+    def test_a_blow_does_not_stop_the_strike_that_answers_and_a_fall_does(self):
+        r = node("""const g = world(M), a = A(g, 'foe', { x: 0, y: 0 }); const run = p => { a.place(0, 0); a.hurt({ push: 300 }); step(g, a); out.took = a.act('punch', { windup: 0.4, firm: true }); let c = 0, x = a.x; for (let i = 0; i < 60; i++) { if (i === 10) out.felt = a.hurt(Object.assign({ push: 300 }, p)); if (step(g, a).contact) c++; if (i === 10) out.state = a.state; } return [c, out.took, out.felt, out.state, Math.abs(a.x - x) < 1]; };
+          out.plain = run({}); out.down = run({ down: true }).slice(0, 4); a.place(0, 0); a.hurt({}); out.waits = a.act('punch');""")
+        self.assertEqual((r['plain'], r['down'], r['waits']), ([1, True, True, 'strike', True], [0, True, True, 'down'], False))
+
+    def test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over(self):
+        r = node("""const g = world(M); g.rand = () => 0.5; const o = { y: 0, tall: 100, left: 0, right: 500 }, p = A(g, 'hero', Object.assign({ x: 100 }, o)), f = A(g, 'foe', Object.assign({ x: 300, face: -1 }, o)), gang = window.StudioPhysics.foes(g, { rest: 100, hold: 0 }); let near = 999;
+          const go = (n, jump) => { for (let i = 0; i < n; i++) { g.time += DT; p.go(1); if (jump && i === 0) p.jump(); gang.step(DT, [f], p); p.update(DT); f.update(DT); if (!p.lift) near = Math.min(near, Math.abs(p.x - f.x)); } }; go(400); out.wall = [Math.round(f.x), Math.round(p.x)]; out.near = near > 20;
+          f.place(300, 0); p.place(240, 0); go(50, true); out.over = p.x > f.x; f.hurt({ down: true }); p.place(f.x - 40, 0); go(30); out.fallen = p.x > f.x;""")
+        self.assertAlmostEqual(r['wall'][0], 500, delta=4)
+        self.assertAlmostEqual(r['wall'][1], 470, delta=4)
+        self.assertEqual((r['near'], r['over'], r['fallen']), (True, True, True))
+
+    def test_nobody_strikes_from_where_he_is_not_seen(self):
+        r = node("""const g = world(M); g.rand = () => 0.5; const p = A(g, 'hero', { x: 760, y: 0, tall: 220, left: 40, right: 760 }), f = A(g, 'foe', { x: 900, y: 0, face: -1, tall: 220, left: 40, right: 760 }), gang = window.StudioPhysics.foes(g, {}); out.outside = 0; out.hits = 0;
+          for (let i = 0; i < 1200; i++) { g.time += DT; gang.step(DT, [f], p); p.update(DT); const ev = f.update(DT); if (ev.began && f.x > 760) out.outside++; if (ev.contact && f.hits(p)) out.hits++; }""")
+        self.assertEqual(r['outside'], 0)
+        self.assertGreater(r['hits'], 3)
+
+    def test_an_enemy_as_google_draws_him_has_no_guard_and_shows_none(self):
+        """An enemy has walk, attack and hit only (game_motion.MOTIONS): the kit answers null for his guard, and a guard nobody sees is an opponent who stands still."""
+        from omni_prod import game_motion as GM
+        self.assertNotIn('block', GM.MOTIONS['enemy'] + GM.MOTIONS['boss'])
+        self.assertNotIn('idle', GM.MOTIONS['enemy'] + GM.MOTIONS['boss'])
+        own = "{ idle: undefined, 'strike-a': undefined, 'strike-b': undefined, attack: [16, 10, false, 5] }"
+        r = node(self.MASH + "out.enemy = mash(40, 20, { guard: 1 }, " + own + ").block; out.guards = mash(40, 20, { guard: 1 }, { block: [8, 8, false, null] }).block > 0;")
+        self.assertEqual(r, {'enemy': 0, 'guards': True})
+
+    def test_who_is_down_is_not_come_for_and_a_far_strike_is_not_guarded(self):
+        r = node(FIGHT + """const l = fight(2, {}, 12, (i, p) => { p.hurt({ down: true, push: 0 }); }); out.struck = l.by[0] + l.by[1]; const m = fight(1, { guard: 1, rest: 100, hold: 2 }, 8, (i, p) => { if (i % 30 === 0) p.act('punch'); }); out.far = m.moves.slice(300).some(s => s[0] === 'block');""")
+        self.assertEqual(r, {'struck': 0, 'far': False})
+
     def test_he_uses_every_strike_he_was_given_and_looks_at_the_player(self):
         r = node(FIGHT.replace("if (ev.began) { ", "if (ev.began) { (log.words = log.words || {})[ev.began] = 1; if (f.face !== (p.x > f.x ? 1 : -1)) log.away = true; ") + "const l = fight(2, { words: ['punch', 'kick', 'special'], around: true }, 40); out.words = Object.keys(l.words).sort(); out.away = !!l.away;")
         self.assertEqual(r, {'words': ['kick', 'punch', 'special'], 'away': False})
