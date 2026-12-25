@@ -70,12 +70,14 @@
   //   - a strike is shown from at most `windup` seconds before Google's frame of contact (a clip can take a second to get there; a press is answered now), ev.contact is said once, on that frame,
   //     and `follow` seconds later the character is free; a press that comes too early is kept for BUFFER seconds; a blow taken stops the strike, and what had not landed never lands.
   // The seconds below are choices, not measured on real players. Tests: tests/test_game_actor.py, tests/test_game_free_motion_browser.py. Mutations: tests/negative_controls/game_actor.json.
-  var ACTOR = { walk: 190, run: 0, accel: 2200, friction: 2600, windup: 0.16, follow: 0.26, moving: 0.25, left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
+  var ACTOR = { walk: 190, run: 0, accel: 2200, friction: 2600, windup: 0.16, follow: 0.26, moving: 0.25, left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity, tall: 0 };
   var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40;
   // what a word plays: the first of these the character has a motion for (its video was refused, or its kind never had one)
   var PLAYS = { idle: ['idle'], walk: ['walk', 'run'], run: ['run', 'walk'], jump: ['jump'], block: ['block'], crouch: ['crouch'], win: ['win'], hit: ['hit'], fall: ['fall', 'hit'], 'get-up': ['get-up'],
                 punch: ['strike-a', 'attack', 'strike-b'], kick: ['strike-b', 'strike-a', 'attack'], 'strike-a': ['strike-a', 'attack', 'strike-b'], 'strike-b': ['strike-b', 'strike-a', 'attack'],
                 attack: ['attack', 'strike-a', 'strike-b'], action: ['strike-a', 'attack', 'strike-b'], special: ['special', 'strike-a', 'attack'] };
+  // where a body is and what a strike covers, in shares of the character's height (`tall`): [how far in front of his feet, from this high, to this high]. Choices, not measured on Google's pictures
+  var BODY = 0.15, LOW = 0.54, REACH = { punch: [0.5, 0.55, 0.88], 'strike-a': [0.5, 0.55, 0.88], action: [0.5, 0.55, 0.88], kick: [0.6, 0, 0.7], 'strike-b': [0.6, 0, 0.7], attack: [0.6, 0.2, 0.9], special: [0.75, 0.1, 0.95] };
   function actor(g, role, o) {
     function no(m) { throw new Error('Studio.actor: ' + m); }
     function number(v, name, least) { if (typeof v !== 'number' || v !== v || v < least) no(name + ' must be a number' + (least === 0 ? ' from 0' : '')); return v; }
@@ -121,6 +123,21 @@
       want = null; a.vx = a.vy = 0; pushX = (p.dir || -a.face) * push; a.down = !!(p.down || p.out);
       if (a.down) { begin('down', 'fall', null, whole); act.end = p.out ? Infinity : Math.min(FALL_MAX, act.m.seconds) + LIE; } else { begin('hurt', 'hit', null, whole); act.end = stun; }
       a.state = act.kind; a.busy = true; return true; };
+
+    function tall(where) { if (!(C.tall > 0)) no(where + ' needs the option tall: how tall he is drawn, in units'); return C.tall; }
+    // where he can be hit: a box around him, lower while he crouches; null on the ground and while he gets up
+    a.body = function () { var t = tall('body'), h = a.state === 'crouch' ? t * LOW : t; return a.down ? null : { x: a.x - BODY * t, y: a.y - h, w: 2 * BODY * t, h: h }; };
+    // does this strike reach the target (an actor, a box {x, y, w, h} from its top-left corner, or a ball {x, y, r})? Asked on the step of ev.contact. null, or { x, y: where they meet, blocked }
+    a.hits = function (target, p) {
+      p = p || {}; options(p, ['word', 'reach', 'low', 'high'], 'hits'); var word = p.word || act && act.word, t = tall('hits'); if (!word) no('hits is asked on the step of ev.contact, or with {word}'); known(word);
+      var R = Object.prototype.hasOwnProperty.call(REACH, word) ? REACH[word] : REACH.attack, reach = number(p.reach === undefined ? R[0] * t : p.reach, 'reach', 0), low = number(p.low === undefined ? R[1] * t : p.low, 'low', 0), high = number(p.high === undefined ? R[2] * t : p.high, 'high', 0);
+      if (high <= low) no('hits: high must be above low');
+      if (!target || typeof target !== 'object') no('hits(target): an actor, a box {x, y, w, h} or a ball {x, y, r}'); if (target === a) return null;
+      var arm = { x: a.face > 0 ? a.x : a.x - reach, y: a.y - high, w: reach, h: high - low }, b = typeof target.body === 'function' ? target.body() : target, ball = b && b.r !== undefined; if (!b) return null;
+      number(b.x, 'the target x', -Infinity); number(b.y, 'the target y', -Infinity); if (ball) number(b.r, 'the target r', 0); else { number(b.w, 'the target w', 0); number(b.h, 'the target h', 0); }
+      var x, y; if (ball) { x = clamp(b.x, arm.x, arm.x + arm.w); y = clamp(b.y, arm.y, arm.y + arm.h); if (Math.hypot(b.x - x, b.y - y) >= b.r) return null; }
+      else { if (!overlap(arm, b)) return null; x = a.face > 0 ? Math.min(arm.x + arm.w, Math.max(b.x, a.x)) : Math.max(arm.x, Math.min(b.x + b.w, a.x)); y = (Math.max(arm.y, b.y) + Math.min(arm.y + arm.h, b.y + b.h)) / 2; }
+      return { x: x, y: y, blocked: target.state === 'block' && target.face === -a.face }; };
 
     // once in every update, after go, act, hold and lookAt: moves him and says what happened in this step: { began, contact, ended }, each a word or null. contact: the arm or the foot is there NOW
     a.update = function (dt) {

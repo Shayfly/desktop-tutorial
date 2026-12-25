@@ -155,6 +155,41 @@ class TheWordsAreHeld(unittest.TestCase):
                 self.assertTrue(node(f"const g = world(M), a = A(g, 'hero', {{ x: 0, y: 0 }}); try {{ {call}; out.threw = false; }} catch (e) {{ out.threw = true; }}")['threw'])
 
 
+class AStrikeReachesOrItDoesNot(unittest.TestCase):
+    """The option tall is 200 here, so a punch covers 100 units in front of him, from 110 to 176 above the ground, and a body is 60 wide."""
+    TWO = "const g = world(Object.assign({ block: [8, 8, false, null], crouch: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 300, y: 500, tall: 200 }), b = A(g, 'foe', { x: 380, y: 500, face: -1, tall: 200 }); "
+
+    def test_it_meets_the_near_side_of_the_body_and_only_within_its_reach(self):
+        r = node(self.TWO + """const at = (x, word) => { b.place(x, 500, -1); return a.hits(b, { word }); }; out.near = at(380, 'punch'); out.edge = [at(429, 'punch') !== null, at(431, 'punch') !== null]; out.kick = at(445, 'kick') !== null;
+          out.behind = at(250, 'punch'); a.place(300, 500, -1); out.left = at(220, 'punch');""")
+        self.assertEqual(r['near'], {'x': 350, 'y': 357, 'blocked': False})
+        self.assertEqual((r['edge'], r['kick'], r['behind']), ([True, False], True, None))
+        self.assertEqual(r['left'], {'x': 250, 'y': 357, 'blocked': False})
+
+    def test_the_word_is_the_strike_he_is_in_on_the_step_of_the_contact(self):
+        r = node(self.TWO + """a.act('kick'); for (let i = 0; i < 30; i++) { const ev = step(g, a); if (ev.contact) { out.hit = a.hits(b); b.place(460, 500, -1); out.far = a.hits(b); } } try { a.hits(b); out.threw = false; } catch (e) { out.threw = true; }""")
+        self.assertEqual(r, {'hit': {'x': 350, 'y': 430, 'blocked': False}, 'far': None, 'threw': True})
+
+    def test_who_ducks_is_missed_by_a_punch_and_who_is_down_by_everything(self):
+        r = node(self.TWO + """const hold = w => { step(g, b, z => z.hold(w)); return b.state; }; out.duck = hold('crouch'); out.punch = a.hits(b, { word: 'punch' }); out.kick = a.hits(b, { word: 'kick' }) !== null;
+          b.hurt({ down: true }); out.down = a.hits(b, { word: 'kick' }); out.himself = a.hits(a, { word: 'kick' });""")
+        self.assertEqual(r, {'duck': 'crouch', 'punch': None, 'kick': True, 'down': None, 'himself': None})
+
+    def test_a_guard_stops_what_comes_from_the_front_only(self):
+        r = node(self.TWO + """step(g, b, z => z.hold('block')); out.front = a.hits(b, { word: 'punch' }).blocked; a.place(440, 500, -1); step(g, b, z => z.hold('block')); out.back = a.hits(b, { word: 'punch' }).blocked;""")
+        self.assertEqual(r, {'front': True, 'back': False})
+
+    def test_a_foot_reaches_a_ball_and_a_box(self):
+        r = node(self.TWO + """const ball = (x, y) => a.hits({ x, y, r: 12 }, { word: 'kick' }) !== null; out.ball = [ball(400, 488), ball(431, 488), ball(433, 488), ball(400, 300)]; out.box = a.hits({ x: 390, y: 420, w: 40, h: 80 }, { word: 'kick' });
+          out.sword = a.hits({ x: 500, y: 300, w: 40, h: 200 }, { word: 'punch', reach: 220 }) !== null;""")
+        self.assertEqual(r, {'ball': [True, True, False, False], 'box': {'x': 390, 'y': 460, 'blocked': False}, 'sword': True})
+
+    def test_a_missing_height_and_a_wrong_target_are_errors_at_once(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }), b = A(g, 'hero', { x: 0, y: 0, tall: 100 }); out.threw = [() => a.hits(b, { word: 'punch' }), () => b.hits(a, { word: 'punch' }), () => b.hits({ x: 1 }, { word: 'punch' }), () => b.hits(null, { word: 'punch' }),
+          () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', far: 3 }), () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', low: 90, high: 10 })].map(f => { try { f(); return false; } catch (e) { return /^Studio.actor: /.test(e.message); } });""")
+        self.assertEqual(r['threw'], [True] * 6)
+
+
 class TheModelIsTold(unittest.TestCase):
     PART = PR.API[PR.API.index('CHARACTERS THAT MOVE AND FIGHT'):PR.API.index("THE CUSTOMER'S OWN PICTURES")]
 
@@ -162,7 +197,7 @@ class TheModelIsTold(unittest.TestCase):
         names = set(re.findall(r'\bs\.p\.([a-z]\w*)', self.PART, re.I)) | set(re.findall(r'\bs\.r\.([a-z]\w*)', self.PART, re.I))
         r = node(f"const g = world(M), a = A(g, 'hero', {{ x: 0, y: 0 }}); out.missing = {json.dumps(sorted(names))}.filter(n => !(n in a)); out.ev = Object.keys(a.update(DT));")
         self.assertEqual(r, {'missing': [], 'ev': ['began', 'contact', 'ended']})
-        self.assertLessEqual({'act', 'go', 'hold', 'hurt', 'lookAt', 'update', 'draw', 'place', 'limits', 'air'}, names)
+        self.assertLessEqual({'act', 'go', 'hold', 'hurt', 'lookAt', 'update', 'draw', 'place', 'limits', 'air', 'hits'}, names)
 
     def test_a_game_with_an_actor_passes_the_checker_and_its_role_is_a_role_the_game_draws(self):
         code = "Studio.game({ init: function (g) { g.state.p = Studio.actor(g, 'fighter-1', {x: 1, y: 2}); } });"
