@@ -222,6 +222,42 @@ class TheMenuAccordion(unittest.TestCase):
         self.assertNotIn('price-group--fold', self.flat)
         self.assertNotIn('menu_accordion', R.to_library(fish_doc(), sheet, direction='warm', year='2026', outline_titles=TITLES, order=ORDER))
 
+    def test_every_render_path_of_a_build_folds_the_menu(self):
+        # review of 2026-12-25: the one page of render_site, its landing fall-back, its pages of a restaurant site, and the agents' own render call
+        import types
+        ct = contract()
+        kw = dict(expect_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER, windows=())
+        for kind in (None, 'landing', 'restaurant'):
+            with self.subTest(kind=kind):
+                on = R.render_site(fish_doc(), fish_sheet(), ct, site_kind=kind, menu_accordion=True, **kw)
+                off = R.render_site(fish_doc(), fish_sheet(), ct, site_kind=kind, **kw)
+                pages_on = [on.html, *dict(on.pages or {}).values()]
+                pages_off = [off.html, *dict(off.pages or {}).values()]
+                self.assertTrue(any(groups_of(h) for h in pages_on), kind)
+                self.assertFalse(any('price-group--fold' in h for h in pages_off), kind)
+                if kind == 'restaurant':
+                    self.assertGreater(len(on.pages or {}), 1)
+        route = types.SimpleNamespace(contract=ct, contract_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER,
+                                      windows=(), domain=None, placement=None, hero_art=None, motion_pack=False, site_kind=None, menu_accordion=True)
+        self.assertTrue(groups_of(A._render_site(fish_doc(), fish_sheet(), route).html))
+        route.menu_accordion = False
+        self.assertFalse(groups_of(A._render_site(fish_doc(), fish_sheet(), route).html))
+
+    def test_with_the_motion_pack_the_folded_groups_still_stagger(self):
+        ct = contract()
+        kw = dict(expect_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER, windows=())
+        for accordion in (False, True):
+            with self.subTest(accordion=accordion):
+                html = R.render(fish_doc(), fish_sheet(), ct, motion_pack=True, menu_accordion=accordion, **kw)[0]
+                self.assertIn('<section data-stagger class="section" id="pricelist"', html)
+
+    def test_the_build_evidence_says_the_menu_was_folded(self):
+        from omni_prod.site_content import Route
+        r = Route('section_library', 'x')
+        self.assertNotIn('menu_accordion', r.to_dict())
+        r.menu_accordion = True
+        self.assertIs(r.to_dict()['menu_accordion'], True)
+
     def test_it_passes_every_worker_gate(self):
         from omni_prod.skill_units.gate import WORKER_GATES, check as gate_check
         flat_failed = {g for g in WORKER_GATES if gate_check(g, {R.PAGE: self.flat})['status'] != 'pass'}

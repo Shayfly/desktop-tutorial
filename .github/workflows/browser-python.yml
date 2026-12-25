@@ -892,8 +892,9 @@ jobs:
           NC_ENV: browser
           NC_JOBS: "1"
         run: |
-          NC_SCOPE=declared python scripts/run_negative_controls.py flow_drawer; a=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_restaurant; b=$?
+          a=0; b=0                       # bash -e: `cmd || a=$?` keeps the second spec running when the first fails
+          NC_SCOPE=declared python scripts/run_negative_controls.py flow_drawer || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_restaurant || b=$?
           exit $(( a | b ))
 
   # The owner, 2026-11-27 (answer 11, 2D games): a game is BUILT by the real worker (the game agents on the autonomous engine,

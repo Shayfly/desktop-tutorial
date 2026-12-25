@@ -260,11 +260,14 @@ ELSTATE = """(n) => { const el = document.querySelector('[data-omni-flow="' + n 
     box = {left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height), vw: vw, vh: vh,
            inside: (r.width * r.height) ? (iw * ih) / (r.width * r.height) : 0, rtl: getComputedStyle(ctl).direction === 'rtl'}; }
   return {expanded: el.getAttribute('aria-expanded'), ctl_exists: cid ? !!ctl : null, ctl_shown: shown, box: box}; }"""
-# a menu that slides in is measured where it stops: its own animations (and its children's) are waited for, at most CTL_SETTLE_MS
-CTL_SETTLE = """async (n) => { const el = document.querySelector('[data-omni-flow="' + n + '"]'); if (!el) return false;
-  const cid = el.getAttribute('aria-controls'); const ctl = cid ? document.getElementById(cid) : null; if (!ctl || !ctl.getAnimations) return false;
-  const all = ctl.getAnimations({subtree: true}); if (!all.length) return false;
-  await Promise.race([Promise.all(all.map(a => a.finished.catch(() => null))), new Promise(res => setTimeout(res, %d))]); return true; }"""
+# a menu that slides in is measured where it stops: true once no animation of it, of what it holds or of what holds it (a drawer moved by its
+# wrapper) is running. Polled by Playwright's wait_for_function with ITS timeout (LIM["ctl_settle_ms"]): a page that replaces setTimeout or runs
+# an endless animation cannot hold the probe (review of 2026-12-25).
+CTL_SETTLE = """(n) => { const el = document.querySelector('[data-omni-flow="' + n + '"]'); if (!el) return true;
+  const cid = el.getAttribute('aria-controls'); const ctl = cid ? document.getElementById(cid) : null;
+  if (!ctl || !document.getAnimations) return true;
+  return !document.getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.target
+    && (a.effect.target.contains(ctl) || ctl.contains(a.effect.target))); }"""
 SCROLL_TO = """(n) => { const el = document.querySelector('[data-omni-flow="' + n + '"]');
   if (el) el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); return [scrollX, scrollY]; }"""
 SCROLL_AT = """() => [scrollX, scrollY]"""
@@ -424,8 +427,8 @@ if out["started"]:
                 rec["opens"] = st["opens"]
                 if st["opens"]: rec["effects"].append("open")
                 try:
-                    page.evaluate(CTL_SETTLE % LIM["ctl_settle_ms"], d["n"])
-                except Exception as exc:        # said, never silent: the menu is then measured where it is now
+                    page.wait_for_function(CTL_SETTLE, arg=d["n"], timeout=LIM["ctl_settle_ms"])
+                except Exception as exc:        # said, never silent: the menu is then measured where it is now (a timeout: still moving)
                     rec["ctl_settle_error"] = type(exc).__name__
                 try:
                     after = page.evaluate(ELSTATE, d["n"])
@@ -778,18 +781,25 @@ def judge_action(r: dict, facts: Facts, viewport: str) -> dict:
     return out
 
 
-def menu_off_screen(r: dict) -> str | None:
+MENU_NAME = re.compile(r'(?:menu|nav|burger|hamburger|תפריט|ניווט)', re.I)     # the probe's MENU_WORDS: a button that names a menu
+
+
+def menu_off_screen(r: dict, *, mobile: bool = True) -> str | None:
     """Why an opened menu is not open for the visitor (2026-12-25, the restaurant audit): it is "shown" (display, size) but less than
-    MENU_INSIDE of it is on the screen, or it is a side drawer of a right-to-left page that is not at the window's right edge. None: it is where
-    it should be, or it was not measured (a menu that closed, or a page that gave no box)."""
+    MENU_INSIDE of it is on the screen, or, on a phone's width (`mobile`), it is a side drawer of a right-to-left page that is not at the window's
+    right edge. Only a button that names a menu (its words, label, id or the id it controls: MENU_NAME) is judged: a disclosure ("show more",
+    an FAQ answer) opens where it opens, often below the screen (review of 2026-12-25). None: it is where it should be, it is no menu, or it was
+    not measured (a menu that closed, or a page that gave no box)."""
     box = r.get('menu_box')
     if not isinstance(box, dict) or r.get('expanded_after') != 'true':
+        return None
+    if not MENU_NAME.search(' '.join(str(r.get(k) or '') for k in ('text', 'label', 'id', 'controls'))):
         return None
     inside = box.get('inside') or 0
     if inside < MENU_INSIDE:
         return f'the menu opened, but only {round(inside * 100)}% of it is on the screen'
     side = box.get('height', 0) >= 0.6 * box.get('vh', 0) and box.get('width', 0) < 0.9 * box.get('vw', 0)
-    if box.get('rtl') and side and abs(box.get('vw', 0) - box.get('right', 0)) > MENU_EDGE_PX:
+    if mobile and box.get('rtl') and side and abs(box.get('vw', 0) - box.get('right', 0)) > MENU_EDGE_PX:
         return 'the menu opened as a side drawer away from the right edge of a right-to-left page'
     return None
 
@@ -859,7 +869,7 @@ def _judge_action(r: dict, facts: Facts, viewport: str) -> dict:
         if covered or not _did_something(r):
             return dead('FLOW_MENU_DEAD', 'the menu button was pressed and no menu opened or closed' +
                         (f' ({covered})' if covered else '') + note)
-        off = menu_off_screen(r)
+        off = menu_off_screen(r, mobile=viewport in VIEWPORTS and bool(VIEWPORTS[viewport][2]))      # an unknown width: no side rule
         if off:
             return fail('FLOW_MENU_DEAD', off, toks + [r.get('controls') or ''])
         return {'status': 'pass'}

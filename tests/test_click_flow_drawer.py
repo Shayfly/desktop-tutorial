@@ -38,6 +38,24 @@ btn.addEventListener('click', () => {{ const open = btn.getAttribute('aria-expan
 </script></body></html>''')
 
 
+def wrapped_drawer_page(*, spinner=False):
+    """A drawer moved by its wrapper (aria-controls names the inner list, 0.9 s slide on the wrapper); with `spinner`, an endless animation
+    inside the drawer too: the probe waits at most CTL_SETTLE_MS and measures."""
+    spin = ('<i class="spin"></i><style>.spin{display:inline-block;width:1rem;height:1rem;border:2px solid #000;animation:r 1s linear infinite}'
+            '@keyframes r{to{transform:rotate(360deg)}}</style>') if spinner else ''
+    return product(head('rtl') + f'''
+<style>#wrap {{ position: fixed; top: 0; right: 0; height: 100vh; width: 80vw; background: #fff; transition: transform .9s; transform: translateX(110%); }}
+#wrap.open {{ transform: none; }} #nav {{ height: 100%; }}</style>
+<header><button id="menu" type="button" aria-expanded="false" aria-controls="nav" aria-label="menu">=</button>
+<div id="wrap"><nav id="nav"><a href="#about">about</a>{spin}</nav></div></header>
+<section id="about"><h2>about</h2><a href="tel:+972501234567">050-1234567</a></section>
+<script>
+const btn = document.getElementById('menu'), wrap = document.getElementById('wrap');
+btn.addEventListener('click', () => {{ const open = btn.getAttribute('aria-expanded') === 'true';
+  btn.setAttribute('aria-expanded', String(!open)); wrap.classList.toggle('open', !open); }});
+</script></body></html>''')
+
+
 def library_page(direction):
     """The section library's real page with its real drawer (menu.js, menu.css inlined: the test server serves every path as HTML)."""
     contract = D.build()[1]
@@ -73,10 +91,10 @@ def menu_promises(gate) -> dict:
 
 
 # ---- the rule, without a browser ------------------------------------------------------------------------------------------------
-def box(**kw):
+def box(label='menu', **kw):
     out = {'left': 78, 'right': 390, 'width': 312, 'height': 844, 'vw': 390, 'vh': 844, 'inside': 1.0, 'rtl': True}
     out.update(kw)
-    return {'menu_box': out, 'expanded_after': 'true'}
+    return {'menu_box': out, 'expanded_after': 'true', 'label': label, 'tag': 'button'}
 
 
 class TheRule(unittest.TestCase):
@@ -93,8 +111,32 @@ class TheRule(unittest.TestCase):
         self.assertIsNone(CF.menu_off_screen(box(left=0, right=312, rtl=False)))
         self.assertIsNone(CF.menu_off_screen(box(left=0, right=312, height=200)))            # a dropdown under the header, not a side drawer
 
+    def test_a_disclosure_that_names_no_menu_is_not_judged(self):
+        # review of 2026-12-25: "show more" and an FAQ answer open below the button, often past the screen; they are no menu
+        self.assertIsNone(CF.menu_off_screen(box(label='הצג עוד', inside=0.25)))
+        self.assertIsNone(CF.menu_off_screen(box(label='כמה זמן לוקח?', left=0, right=312)))
+        self.assertIsNotNone(CF.menu_off_screen({**box(label='', inside=0.25), 'controls': 'site-menu'}))     # the id it controls names a menu
+
+    def test_the_side_rule_is_for_a_phones_width_only(self):
+        # a desktop dropdown is tall and narrower than the window; the right-edge rule is a phone drawer's
+        desktop = box(left=600, right=900, width=300, height=520, vw=1280, vh=800)
+        self.assertIsNone(CF.menu_off_screen(desktop, mobile=False))
+        self.assertIn('right edge', CF.menu_off_screen(desktop, mobile=True))
+
+    def test_the_judge_passes_the_width_of_the_viewport(self):
+        r = {**box(left=600, right=900, width=300, height=520, vw=1280, vh=800), 'tag': 'button', 'toggle': True, 'effects': ['toggle'],
+             'ctl_exists': True, 'controls': 'nav'}
+        with mock.patch.object(CF, '_did_something', lambda r: True):           # the toggle did flip: only where the menu is, is judged
+            self.assertEqual(CF._judge_action(r, None, 'desktop'), {'status': 'pass'})
+            self.assertEqual(CF._judge_action(r, None, 'phone')['finding']['code'], 'FLOW_MENU_DEAD')
+            self.assertEqual(CF._judge_action(r, None, 'tablet-unknown'), {'status': 'pass'})          # an unknown width: no side rule
+
+    def test_the_menu_words_are_the_probes_own(self):
+        probe = re.search(r'MENU_WORDS = "([^"]+)"', CF._PROBE).group(1)
+        self.assertEqual(CF.MENU_NAME.pattern, probe)
+
     def test_a_closed_menu_or_no_measure_is_not_judged(self):
-        self.assertIsNone(CF.menu_off_screen({'menu_box': {'inside': 0}, 'expanded_after': 'false'}))
+        self.assertIsNone(CF.menu_off_screen({'menu_box': {'inside': 0}, 'expanded_after': 'false', 'label': 'menu'}))
         self.assertIsNone(CF.menu_off_screen({'expanded_after': 'true'}))
 
 
@@ -113,6 +155,17 @@ class DrawersInARealBrowser(unittest.TestCase):
         gate = walked('slow-rtl', drawer_page('rtl', opened_css='transform: none;', closed_css='transform: translateX(110%); --slide: .9s;'))
         self.assertEqual(menu_dead(gate), [], gate.last_check)
         self.assertEqual(menu_promises(gate), {'phone': 'pass', 'narrow': 'pass'}, gate.last_check)
+
+    def test_a_drawer_moved_by_its_wrapper_is_measured_where_it_stops_and_passes(self):
+        gate = walked('wrapped', wrapped_drawer_page())
+        self.assertEqual(menu_promises(gate), {'phone': 'pass', 'narrow': 'pass'}, gate.last_check)
+
+    def test_an_endless_animation_in_the_drawer_does_not_hold_the_probe(self):
+        import time
+        t0 = time.time()
+        gate = walked('spinner', wrapped_drawer_page(spinner=True))
+        self.assertEqual(menu_promises(gate), {'phone': 'pass', 'narrow': 'pass'}, gate.last_check)
+        self.assertLess(time.time() - t0, 120)
 
     def test_a_drawer_that_stays_off_the_screen_is_menu_dead_at_both_widths(self):
         gate = walked('off', drawer_page('rtl', opened_css='transform: translateX(110%);'))

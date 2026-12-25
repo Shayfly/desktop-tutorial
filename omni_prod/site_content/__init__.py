@@ -303,6 +303,8 @@ class Route:
             out['motion_pack'] = True
         if self.no_line_art:
             out['no_line_art'] = True
+        if self.menu_accordion:         # 2026-12-25: the build's evidence says the menu was folded (no key at all for any other build)
+            out['menu_accordion'] = True
         return out
 
 

@@ -5,7 +5,8 @@
   "omni_prod/site_art.py",
   "omni_prod/section_library/__init__.py",
   "omni_prod/section_library/library.css",
-  "omni_prod/site_content/render.py"
+  "omni_prod/site_content/render.py",
+  "omni_prod/site_motion.py"
  ],
  "controls": [
   {
@@ -178,7 +179,8 @@
     "tests/test_site_restaurant.py::TheMenuAccordion"
    ],
    "expect_failed": [
-    "test_every_group_folds_and_only_the_first_is_open"
+    "test_every_group_folds_and_only_the_first_is_open",
+    "test_every_render_path_of_a_build_folds_the_menu"
    ]
   },
   {
@@ -229,6 +231,7 @@
     "tests/test_site_restaurant.py::TheMenuAccordion"
    ],
    "expect_failed": [
+    "test_every_render_path_of_a_build_folds_the_menu",
     "test_without_the_flag_the_page_is_what_main_builds"
    ]
   },
@@ -309,6 +312,93 @@
    ],
    "expect_failed": [
     "test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ]
+  },
+  {
+   "id": "SR18",
+   "what": "the one page of render_site drops the decision",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "design_css=design_css, motion_pack=motion_pack, menu_accordion=menu_accordion)\n        return Rendered(html, skipped)",
+     "new": "design_css=design_css, motion_pack=motion_pack)\n        return Rendered(html, skipped)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_every_render_path_of_a_build_folds_the_menu"
+   ]
+  },
+  {
+   "id": "SR19",
+   "what": "the pages of a site of several pages drop the decision",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "motion_pack=motion_pack, menu_accordion=menu_accordion)\n    try:\n        plan = SP.resolve",
+     "new": "motion_pack=motion_pack)\n    try:\n        plan = SP.resolve"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_every_render_path_of_a_build_folds_the_menu"
+   ]
+  },
+  {
+   "id": "SR20",
+   "what": "the agents never pass the decision to the render",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        out['menu_accordion'] = True\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion",
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_every_render_path_of_a_build_folds_the_menu",
+    "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
+   ]
+  },
+  {
+   "id": "SR21",
+   "what": "with the motion pack the folded price list stops staggering",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": ", 'class=\"price-group price-group--fold\"')",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_with_the_motion_pack_the_folded_groups_still_stagger"
+   ]
+  },
+  {
+   "id": "SR22",
+   "what": "the build evidence does not say the menu was folded",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            out['menu_accordion'] = True\n        return out",
+     "new": "            pass\n        return out"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_the_build_evidence_says_the_menu_was_folded"
    ]
   }
  ]
