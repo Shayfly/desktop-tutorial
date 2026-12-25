@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/prompt.py",
+ "deleted_sha256": "ab8ca28ccc12a5a6ca677f3db49ac914561d3662647654ac969d1be980d54e21",
+ "reason": "Landscape only (owner 2026-12-24). The sentences about a portrait world and about a turn that stops the game and offers \"fit to screen\" are replaced by what the kit does now. g.ground is named in the list of g.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "a63fb64f3eda8d039dd7b053cf8205b38b5b62d5971442682c6d49e3a59f95bd",
+ "reason": "Landscape only (owner 2026-12-24). The fit-to-screen button CSS goes with the button; the turned button-row rule is rewritten so a small screen stacks buttons only beside a d-pad.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

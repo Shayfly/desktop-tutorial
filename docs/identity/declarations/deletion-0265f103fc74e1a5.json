@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_playtest_browser.py",
+ "deleted_sha256": "0a7111daef5eaa61665e3983b35050f0183a6faff1d4e75d05fbc242c5dd64f1",
+ "reason": "Landscape only (owner 2026-12-24). The planted fit button is gone with the button; the lock-up test locks on the turn the pass makes instead.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
