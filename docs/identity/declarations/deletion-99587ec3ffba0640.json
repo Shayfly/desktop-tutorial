@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/job_repository.py",
+ "deleted_sha256": "5182c7678d0d81d2a825ced70809bf22fcc3aec990276fbdd91a6ae2285677b3",
+ "reason": "queue_ahead compared build_jobs statuses in uppercase while they are stored lowercase, so it was always null for builds; an abandoned build now gets no position and an abandoned job is not counted",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
