@@ -1,0 +1,47 @@
+{
+ "pr": "browser-shards-even",
+ "sha256": [
+  "tests/test_browser_shards_even.py"
+ ],
+ "controls": [
+  {
+   "id": "BE1",
+   "what": "typography goes back to shard 4, which then stands at more than seven tenths of its limit on a usual runner",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129 || a=$?\n",
+     "new": ""
+    },
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen || b=$?\n",
+     "new": "          NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen || b=$?\n          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129 || b=$?\n          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking || b=$?\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_shards_even.py"
+   ],
+   "expect_failed": [
+    "test_every_control_step_was_measured_at_no_more_than_seven_tenths_of_its_limit"
+   ]
+  },
+  {
+   "id": "BE2",
+   "what": "a spec that grew is still planned at its old seconds",
+   "mutations": [
+    {
+     "file": "scripts/nc_browser_costs.json",
+     "old": "   \"float_overlap\": 27,",
+     "new": "   \"float_overlap\": 20,"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_shards_even.py"
+   ],
+   "expect_failed": [
+    "test_the_seconds_were_measured_with_the_controls_the_specs_have_today"
+   ]
+  }
+ ]
+}

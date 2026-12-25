@@ -26,7 +26,7 @@ jobs:
   # times its 525 s, and the step was cut after 39 of 43 controls). The one job did 908 s of work at the old speed: about 1,800 s
   # now, past its steps. The work is shared by measured seconds (scripts/nc_browser_costs.json, NC_COSTS): shard 1 the
   # browser tests and two small specs, shards 2 to 4 the five parts of section_library (NC_SHARD i/3, every control once) and
-  # shard 4 the typography, repair_converge_offscreen and hero_overlay_stacking specs. At 1.95 times the old seconds every
+  # shard 4 the repair_converge_offscreen spec (typography and hero: shard 2 since 2026-12-25). At 1.95 times the old seconds every
   # shard is about 7 to 8 minutes of work; the step limits are 12 to 14 minutes. Each step runs on exactly one shard
   # (`if: ... matrix.shard == K`); tests/test_ci_browser_python.py proves every unit runs once.
   browser-python:
@@ -127,6 +127,20 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render
+      # 2026-12-25: these two ran on shard 4, which took 629 s in run 51793197921 and up to 12.5 of its 14 minutes on slower runners, beside
+      # 395 s here. repair_converge_offscreen alone takes about 310 s of it. tests/test_browser_shards_even.py keeps the margin.
+      - name: Negative controls (browser, shard 2, typography and hero)
+        if: always() && matrix.shard == 2
+        timeout-minutes: 5
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: |
+          a=0; b=0
+          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129 || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking || b=$?
+          exit $(( a | b ))
       # 2026-12-13 (float_overlap, bld_85c75f5d): the 27 browser controls of the floating-element rule run after part 2 of
       # section_library, on the shard with room (its 330 s of section_library on 2 vCPU in a 12-minute step); the step is
       # 14 minutes, and the spec's cost is an estimate (27 controls of 1 to 2 browser tests), not yet a measurement.
@@ -150,11 +164,10 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: |
-          NC_SHARD=3/3 python scripts/run_negative_controls.py section_library; a=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129; b=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen; c=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking; d=$?
-          exit $(( a | b | c | d ))
+          a=0; b=0
+          NC_SHARD=3/3 python scripts/run_negative_controls.py section_library || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen || b=$?
+          exit $(( a | b ))
 
   # visual-s0 / #558 (2026-11-29, run 46221008170, job 141201513539): the hero overlay's rendered-pixel tests
   # (tests/test_hero_overlay_stacking.py) drive Chromium. A job of its own, as game-kit and legal-chain are: the "Browser
