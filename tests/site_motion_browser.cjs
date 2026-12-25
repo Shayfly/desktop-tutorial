@@ -23,6 +23,11 @@ DIR = path.resolve(DIR);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.jpg': 'image/jpeg' };
 const checks = [];
 const mutation = { active: null };       // [old, new]: a fault planted in the page the server sends (see MUTATIONS)
+// Chromium may paint a document it has parsed only in part, and what is on the screen moves when the rest comes: on a loaded machine 18 of 160 loads
+// shifted (0.00004-0.078, on the pack page and on the control alike). With `active` the server adds the standard <link rel="expect" blocking="render">,
+// which holds the first paint until the end of the document is parsed (0 of 160 loads), so the layout-shift loads measure what the whole page does.
+// A shift after the first paint is still measured (the planted fault below). The shift of a half-arrived page is a fault of the page, not measured here.
+const wholePage = { active: false };
 const check = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail }); };
 const near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 const mat = (s) => (s === 'none' ? [1, 0, 0, 1, 0, 0] : s.replace(/matrix\(|\)/g, '').split(',').map(Number));
@@ -64,20 +69,6 @@ async function open(browser, url, opts = {}) {
   await page.goto(url, { waitUntil: 'load' });
   return { ctx, page, errors };
 }
-
-// The layout shift the page itself makes: the smallest of up to three loads. On a loaded machine Chromium sometimes paints the header before it has
-// parsed all of it, and the menu then moves (6 of 100 loads at 0.001-0.008, on the pack page and on the control alike; 0 of 320 on an idle one). That
-// comes and goes; a shift made by the page's own CSS or script comes back on every load, so the smallest value still holds it.
-const steadyShift = async (browser, url, first) => {
-  let least = first;
-  for (let load = 1; load < 3 && least > 0; load++) {
-    const again = await open(browser, url);
-    await settle(again.page);
-    least = Math.min(least, await again.page.evaluate(() => window.__mp.cls));
-    await again.ctx.close();
-  }
-  return least;
-};
 
 // an instant jump (the page's `scroll-behavior: smooth` makes scrollIntoView an animation that headless Chromium does not always finish)
 const jump = (page, sel) => page.evaluate((q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(); window.scrollTo({ top: r.top + scrollY - (innerHeight - r.height) / 2, behavior: 'instant' }); }, sel);
@@ -184,6 +175,7 @@ async function main() {
     res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
     let body = fs.readFileSync(f);
     if (mutation.active && path.extname(f) === '.html') body = Buffer.from(body.toString('utf8').replace(mutation.active[0], mutation.active[1]));
+    if (wholePage.active && path.extname(f) === '.html') body = Buffer.from(body.toString('utf8').replace('<head>', '<head><link rel="expect" href="#page-end" blocking="render">').replace('</body>', '<i id="page-end" hidden></i></body>'));
     res.end(body);
   }).listen(0);
   const base = 'http://127.0.0.1:' + server.address().port + '/';
@@ -288,6 +280,7 @@ async function main() {
   }
 
   // ---- control: the same page without the pack ----
+  wholePage.active = true;
   {
     const { ctx, page, errors } = await open(browser, base + 'plain.html');
     const P = out.plain = {};
@@ -306,20 +299,18 @@ async function main() {
     if (txt !== P.bodyText) { const a = txt.split('\n'), b = P.bodyText.split('\n'); out.textDiff = { packOnly: a.filter((x) => !b.includes(x)).slice(0, 8), plainOnly: b.filter((x) => !a.includes(x)).slice(0, 8) }; }
     check('the visible text of the pack page, once settled, is the control page\'s text exactly', txt === P.bodyText, out.textDiff || { chars: txt.length });
     out.layoutShift = { pack: await pack2.page.evaluate(() => window.__mp.cls), plain: P.cls };
-    out.layoutShift.firstLoad = { pack: out.layoutShift.pack, plain: P.cls };
-    out.layoutShift.pack = await steadyShift(browser, base + 'pack.html', out.layoutShift.pack);
-    out.layoutShift.plain = await steadyShift(browser, base + 'plain.html', P.cls);
     check('no layout shift from the pack (CLS 0 and not above the control)', out.layoutShift.pack <= out.layoutShift.plain + 0.001 && out.layoutShift.pack < 0.01, out.layoutShift);
-    check('no layout shift at all, on the pack page or on the control (exactly 0 in at least one of three loads)', out.layoutShift.pack === 0 && out.layoutShift.plain === 0, out.layoutShift);
+    check('no layout shift at all, on the pack page or on the control (exactly 0)', out.layoutShift.pack === 0 && out.layoutShift.plain === 0, out.layoutShift);
     await pack2.ctx.close();
     // 0 proves nothing unless the measurement can see a shift: 40 px pushed in above the pack page's content after the first paint must be counted
     mutation.active = ['</body>', '<script>setTimeout(function(){var d=document.createElement("div");d.style.height="40px";document.body.prepend(d)},1000)</script></body>'];
     const shifted = await open(browser, base + 'pack.html');
     await shifted.page.waitForTimeout(2500);
-    out.layoutShift.planted = await steadyShift(browser, base + 'pack.html', await shifted.page.evaluate(() => window.__mp.cls));
     mutation.active = null;
-    check('planted fault: 40 px pushed in above the content -> the layout-shift measurement must see it on every load', out.layoutShift.planted > 0.01, out.layoutShift.planted);
+    out.layoutShift.planted = await shifted.page.evaluate(() => window.__mp.cls);
+    check('planted fault: 40 px pushed in above the content -> the layout-shift measurement must see it', out.layoutShift.planted > 0.01, out.layoutShift.planted);
     await shifted.ctx.close();
+    wholePage.active = false;
   }
 
   // ---- A2. a number on the first screen is done at once and never counts; visual_qa's own audit sees the same page as without the pack ----
