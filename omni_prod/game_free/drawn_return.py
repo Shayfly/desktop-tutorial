@@ -53,6 +53,20 @@ def findings(seen: dict, pictures: dict) -> list[dict]:
     return [dict(f, picture=PICTURE, certainty='sure') for f in out]
 
 
+def left_over(before: dict, after: dict) -> set:
+    """The kinds that were sure before and of which something nobody can name is left in the same place: a floor that became thin or dark, a character that became one shape. A sword or a dialog that stood
+    beside them all along is none of that."""
+    out, w, was = set(), after.get('world'), before.get('world')
+    if w and was and not w['sure']:
+        inside = max(0, min(w['x1'], was['x1']) - max(w['x0'], was['x0'])) * max(0, min(w['y1'], was['y1']) - max(w['y0'], was['y0']))
+        if inside >= 0.5 * (was['x1'] - was['x0']) * (was['y1'] - was['y0']):
+            out.add('world')
+    c, had = after.get('character'), before.get('character')
+    if had and (c and not c['sure'] and c['count'] >= had['count'] or after.get('single') and not before.get('single')):
+        out.add('character')
+    return out
+
+
 def not_sure(seen: dict) -> list[dict]:
     """What the measure sees and cannot name. Never sent back; it is in the evidence, and a game that has it is not said to be clean."""
     one, out = seen.get('single'), []
@@ -127,7 +141,7 @@ class DrawnReturn(X.PictureReturns):
             return f"the revision could not be measured: {look['reason']}"
         now, before = {f['kind'] for f in look['findings']}, {f['kind'] for f in known}
         # a character that became one shape nobody can name, or a world that only became smaller or darker, was not repaired
-        doubt = {n['kind'] for n in look['not_sure']} - {n['kind'] for n in self.record['looks'][0]['not_sure']}
+        doubt = left_over(self.record['looks'][0]['measure'], self.record['looks'][-1]['measure'])
         entry['fixed'] = [f['kind'] for f in agreed if f['kind'] not in now | doubt]
         new = now - before
         if new == {'character'} and 'world' in entry['fixed'] and self._paints(self.stage_repo) < self._paints(self.returned_from):
@@ -189,7 +203,9 @@ class DrawnReturn(X.PictureReturns):
         """The customer's line about what is still drawn with code, on the behaviour row the "ready" message reads. Called when nothing changes the version any more."""
         if self.shipped and X.CR._sha(repo) != self.shipped:          # the picture reviewer replaced the version that was measured: what is said is about the one that ships
             look = self._look(X.CR._sha(repo), 'shipped', repo)
-            self.kinds = [f['kind'] for f in look['findings']]
+            now = [f['kind'] for f in look['findings']]
+            still = left_over(self.record['looks'][0]['measure'], self.record['looks'][-1]['measure']) if look['status'] == 'REVIEWED' else set()
+            self.kinds = now + [k for k in self.kinds if k in still and k not in now]
             self.record.pop('open_findings', None)
             self.record['shipped_look'] = 'measured' if look['status'] == 'REVIEWED' else f"the version that ships was not measured, nothing is said about it: {look['reason']}"
         row, state = self.stage.last_behavior, self.stage.state

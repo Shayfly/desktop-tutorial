@@ -155,8 +155,15 @@ class OneRepair(Case):
         self.ships(self.build([seen(character=MAN, single=one), seen(single=one)]), 2, 'repaired_not_sure')          # the shape was there before the repair
 
     def test_a_world_that_only_became_smaller_is_not_repaired(self):
-        self.ships(self.build([seen(WORLD), seen(dict(WORLD, share=0.14, sure=False))]), 1, 'revision_rejected')
+        self.ships(self.build([seen(WORLD), seen(dict(WORLD, share=0.14, y0=0.8, sure=False))]), 1, 'revision_rejected')
         self.assertEqual(self.ev['still_drawn'], ['world'])
+
+    def test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along(self):
+        sword, dialog = dict(MAN, count=1, shapes=5, sure=False), dict(WORLD, share=0.23, x0=0.05, x1=0.95, y0=0, y1=0.26, sure=False)
+        self.ships(self.build([seen(character=dict(MAN, count=2)), seen(character=sword)]), 2, 'repaired_not_sure')
+        self.ships(self.build([seen(WORLD), seen(dialog)]), 2, 'repaired_not_sure')
+        self.assertEqual((self.ev['still_drawn'], self.lines), ([], []))
+        self.ships(self.build([seen(character=MAN), seen(character=sword)]), 1, 'revision_rejected')          # as many as before: it is the same one
 
     def test_a_new_world_is_never_taken_for_one_that_was_hidden(self):
         first = V1.replace('// version 1', 'function old(c) { c.fillRect(0, 0, 9, 9); }\n// version 1')
@@ -188,6 +195,11 @@ class WhatShips(Case):
         ev, lines = self.shipped([seen(WORLD), {'status': 'NOT_RUN', 'reason': 'no browser'}], stages=0)
         self.assertEqual((ev['still_drawn'], lines), ([], []))
         self.assertIn('was not measured', ev['shipped_look'])
+
+    def test_a_character_that_became_one_shape_is_still_said_of_the_version_that_ships(self):
+        one = {'tall': 0.3, 'off_screen': False, 'looks': 90}
+        ev, lines = self.shipped([seen(character=MAN), seen(single=one)], sprites=())
+        self.assertEqual((ev['still_drawn'], len(lines)), (['character'], 1))
 
     def test_a_look_that_breaks_never_stops_a_finished_game_and_the_owners_stop_goes_up(self):
         self.build([CLEAN])

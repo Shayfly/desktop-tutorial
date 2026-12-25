@@ -645,6 +645,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "DR33",
+   "what": "a zone is a world for sure while nobody is on the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "o.x1 - o.x0 >= 0.9 * W; })) return false;",
+     "new": "o.x1 - o.x0 >= 0.1 * W; })) return false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

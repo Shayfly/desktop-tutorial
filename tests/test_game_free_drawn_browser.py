@@ -136,6 +136,7 @@ MAYBE = {
                                                     ".forEach(function (l) { c.beginPath(); c.moveTo(x + l[0], y + l[1]); c.lineTo(x + l[2], y + l[3]); c.stroke(); });"),
     'an inventory with pictures over the game': ('world', CLEAN + fill('#446', '0', 'H * 0.8', 'W', 'H * 0.2') + "for (var i = 0; i < 4; i++) g.drawSprite(c, 'man', W * (0.2 + i * 0.2), H * 0.99, H * 0.17, {});"),
     'a quiz of a card on a zone': ('world', STAGED + fill('#446', '0', '0', 'W', 'H * 0.4') + fill('#fff', 'W * 0.2', 'H * 0.1', 'W * 0.6', 'H * 0.2') + words('What is it?', 'W / 2', 'H * 0.2')),
+    'two halves to touch while nobody is on the screen': ('world', STAGED + fill('#46a', '0', 'H * 0.8', 'W * 0.5', 'H * 0.2') + fill('#a64', 'W * 0.5', 'H * 0.8', 'W * 0.5', 'H * 0.2')),
     'a man of shapes beside a hero that is a picture': ('character', STAGED + "g.drawSprite(c, 'man', W * 0.8, H * 0.9, H * 0.3, {}); " + MAN),
 }
 

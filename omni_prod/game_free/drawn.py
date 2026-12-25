@@ -16,6 +16,8 @@ gradients, many small shapes, a drawing made off the screen first. The game, the
     draws after draw() (particles, the score), a ball, a coin, a star or a flag of the library, and drawUI.
   * ONE SHAPE, `single`: one path, one Path2D or one drawing made off the screen (OffscreenCanvas, an ImageBitmap of it), of a character's size and with no picture under it. It may be a character
     and it may be a rock: this measure cannot tell, so it is never sent back for a repair, and a game that has one is never said to be clean.
+  * STILL WRONG, known: a hoop or a chest that stands upright in a game with no picture of a character on the screen, and a tray or a bar without letters that is painted before the characters,
+    can be called sure.
   * BLIND, and said in the result as `pieces`: separate pieces that do not touch (platforms, bricks). Not seen at all: a part of the game that this short play never reaches, a
     character that touches a crowd drawn in code, letters used as a picture.
 
@@ -115,8 +117,9 @@ SCRIPT = r"""(function () {
   function board(W, H) {          // three rows and three columns, or more, of equal large pieces: a board, a well, a wall of gems
     var by = {}, out = []; ops.forEach(function (o) { if (o.k !== 'add' || o.panel) return; var w = o.x1 - o.x0, h = o.y1 - o.y0; if (w < CELL * W || h < CELL * H || w > 0.34 * W) return; var key = Math.round(w / 3) + 'x' + Math.round(h / 3), b = by[key] = by[key] || { xs: {}, ys: {}, ops: [] }; b.xs[Math.round(o.x0 / 3)] = 1; b.ys[Math.round(o.y0 / 3)] = 1; b.ops.push(o); });
     Object.keys(by).forEach(function (k) { if (Object.keys(by[k].xs).length >= 3 && Object.keys(by[k].ys).length >= 3) out = out.concat(by[k].ops); }); return out; }
-  function sureWorld(W, H, used) {
+  function sureWorld(W, H, used, people) {
     var first = firstPicture(W), over = first < 0 ? [] : ops.slice(first), not = used.concat(over, letters(W, H), board(W, H)), a = areas(replay(function (o) { return !o.panel && !o.clear && !o.dark && not.indexOf(o) < 0; }))[0];
+    if (first < 0 && !people.some(function (g) { return g.sure; }) && !ops.some(function (o) { return o.k === 'add' && !o.panel && not.indexOf(o) < 0 && o.x1 - o.x0 >= 0.9 * W; })) return false;          // nobody is on the screen and no one shape crosses it: two halves to touch
     return !!a && a.share >= SURE_SHARE && a.x0 <= SURE_EDGE && a.x1 >= 1 - SURE_EDGE && (a.y0 <= SURE_EDGE || a.y1 >= 1 - SURE_EDGE) && a.share >= SURE_FULL * (a.x1 - a.x0) * (a.y1 - a.y0); }
   function sureFigure(g, W) {
     if (g.ops.some(function (o) { return PERSON[o.lib]; })) return true; if (firstPicture(W) >= 0) return false;          // a sword, a hoop or a flag beside the hero
@@ -152,7 +155,7 @@ SCRIPT = r"""(function () {
     if (people.length) out.figure = { n: people.length, shapes: people[0].ops.length, tall: (people[0].y1 - people[0].y0) / H, sure: people[0].sure, library: people.some(function (g) { return g.ops.some(function (o) { return PERSON[o.lib]; }); }) };
     var one = lone(W, H, used); if (one) out.single = one;
     var rest = replay(function (o) { return !o.panel && used.indexOf(o) < 0; }), all = areas(rest); out.painted = rest.share;
-    var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) { out.world = big; big.sure = sureWorld(W, H, used); } out.pieces = rest.share - (big ? big.share : 0);
+    var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) { out.world = big; big.sure = sureWorld(W, H, used, people); } out.pieces = rest.share - (big ? big.share : 0);
     Object.keys(SCENERY).forEach(function (n) { if (ops.some(function (o) { return o.lib === n; }) && replay(function (o) { return o.lib === n; }).share >= 0.005) out.scenery.push(n); });
     looks.push(out); }
   function sure(rows) { return half(rows.filter(function (r) { return r.sure; }).length); }

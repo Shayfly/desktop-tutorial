@@ -299,8 +299,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/drawn_return.py",
-     "old": "doubt = {n['kind'] for n in look['not_sure']} - ",
-     "new": "doubt = {n['kind'] for n in look['not_sure']} & {'character'} - "
+     "old": "            out.add('world')\n",
+     "new": "            pass\n"
     }
    ],
    "targets": [
@@ -342,6 +342,57 @@
    ],
    "expect_failed": [
     "test_a_look_that_breaks_never_stops_a_finished_game_and_the_owners_stop_goes_up"
+   ]
+  },
+  {
+   "id": "DN21",
+   "what": "a dialog elsewhere refuses a floor that was repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "inside >= 0.5 *",
+     "new": "inside >= 0 *"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along"
+   ],
+   "expect_failed": [
+    "test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along"
+   ]
+  },
+  {
+   "id": "DN22",
+   "what": "a sword that was there refuses a character that was repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": " and c['count'] >= had['count']",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along"
+   ],
+   "expect_failed": [
+    "test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along"
+   ]
+  },
+  {
+   "id": "DN23",
+   "what": "what is left of a character is not said of the version that ships",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "if k in still and k not in now",
+     "new": "if False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::WhatShips::test_a_character_that_became_one_shape_is_still_said_of_the_version_that_ships"
+   ],
+   "expect_failed": [
+    "test_a_character_that_became_one_shape_is_still_said_of_the_version_that_ships"
    ]
   }
  ]
