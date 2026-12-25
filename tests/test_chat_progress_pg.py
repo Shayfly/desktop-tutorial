@@ -42,6 +42,8 @@ if _SKIP is None:
 
     import app as served
     from omni_prod import investor_app as IA
+    from omni_prod.intake import budget as B
+    from omni_prod.intake import free_writer as FW
     from omni_prod.intake import reservation_worker as RW
     from omni_prod.intake import worker_route as W
 
@@ -164,3 +166,36 @@ def test_another_account_cannot_ask_about_a_turn():
     c, other = Customer(), Customer()
     r = other.browser.get(c.url('/progress'), params={'request_key': 'k1'})
     assert r.status_code == 403, r.text[:300]
+
+
+def test_the_latest_paid_call_of_a_turn_is_the_one_shown():
+    """A turn may pay more than once: the reading, its silent retry (<key>:retryN) and the free writer (fw:<key>:). The keys
+    are built by the two callers' own code, the rows by the real reservation service."""
+    c = Customer()
+    account = rows('SELECT owner_id FROM creator_projects WHERE id = %s', c.project)[0][0]
+    svc = B.ReservationService(IA._v28_pool)
+    caps = B.Caps(project_usd=Decimal('1'), daily_usd=Decimal('1000'))
+    quote = B.quote(system='s', user='u', max_tokens=100, task='conversation')
+
+    def reading(request_key):
+        return W.ReservedWorkerInterpreter(svc, None, account_id=account, project_id=c.project, request_key=request_key, caps=caps)._key(SAID)
+
+    def paid(key):
+        return svc.reserve(idempotency_key=key, account_id=account, project_id=c.project, quote_=quote, caps=caps, payload={})
+
+    assert svc.release(paid(reading('k3')).id, reason='test')
+    assert c.stage('k3') == 'preparing'
+    paid(reading('k3:retry1'))
+    assert c.stage('k3') == 'queued'
+    writer = FW.ReservedFreeWriter(svc, None, account_id=account, project_id=c.project, request_key='k3', caps=caps)._key('u')
+    paid(writer)
+    claimed = svc.claim(rows('SELECT id FROM intake_reservations WHERE idempotency_key = %s', writer)[0][0], worker_id='test')
+    assert svc.mark_executing(claimed)
+    assert c.stage('k3') == 'answering'
+
+
+def test_a_key_no_database_can_hold_is_refused_not_a_server_error():
+    c = Customer()
+    r = c.browser.get(c.url('/progress') + '?request_key=%00')
+    assert r.status_code == 422, (r.status_code, r.text[:300])
+    assert c.browser.get(c.url('/progress') + '?request_key=a%00b').status_code == 422

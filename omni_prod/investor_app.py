@@ -3331,7 +3331,7 @@ def _turn_call_state(account_id: str, project_id: str, request_key: str) -> str 
 
 
 @app.get('/api/v28/projects/{project_id}/conversation/progress')
-def v28_conversation_progress(project_id: str, request: Request, request_key: str = Query(min_length=1, max_length=80)) -> dict:
+def v28_conversation_progress(project_id: str, request: Request, request_key: str = Query(min_length=1, max_length=80, pattern=r'^[^\x00]+$')) -> dict:
     """The stage of a message that is being answered, for the screen's status line. Read only (conversation/progress.py)."""
     from .conversation.progress import stage
     account = _discovery_account(request, project_id)
