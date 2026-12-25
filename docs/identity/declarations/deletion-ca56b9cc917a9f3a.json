@@ -5,7 +5,7 @@
  "reason": "sendChat and submitChat: the silent busy return, the pending-bubble render outside the try, the unguarded redraw in the catch, the one-line finally, the unconditional clearing of the box and of the attached pictures, and the return of failed words only to an empty box are replaced; a busy click is said, an error always frees the chat, and what the customer wrote or attached stays with its own project.",
  "pr": "claude/chat-confirm-fixes",
  "author": "Claude Code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "NOT SIGNED: draft pull request. The owner's signature is still needed; the date is the day the record was written."
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #724)"
 }

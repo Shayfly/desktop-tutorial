@@ -5,7 +5,7 @@
  "reason": "Lines of the attached pictures are replaced so that each picture stays with its own message and project: only the pictures that were sent are cleared, a photo still being prepared when the answer comes is kept, a picture removed during an upload is not sent and hides no other, and the first message of a new project keeps its pictures.",
  "pr": "claude/chat-confirm-fixes",
  "author": "Claude Code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "NOT SIGNED: draft pull request. The owner's signature is still needed; the date is the day the record was written."
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #724)"
 }
