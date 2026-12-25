@@ -840,7 +840,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art_browser.py::WhatIsSeenOfAWorldDrawnInCode::test_what_is_covered_and_what_only_tints_is_not_warned"
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_what_is_covered_and_what_only_tints_is_not_warned"
    ],
    "expect_failed": [
     "test_what_is_covered_and_what_only_tints_is_not_warned"
@@ -860,7 +860,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art_browser.py::WhatIsSeenOfAWorldDrawnInCode::test_what_is_covered_and_what_only_tints_is_not_warned"
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_what_is_covered_and_what_only_tints_is_not_warned"
    ],
    "expect_failed": [
     "test_what_is_covered_and_what_only_tints_is_not_warned"
@@ -880,7 +880,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art_browser.py::WhatIsSeenOfAWorldDrawnInCode::test_what_the_player_sees_drawn_in_code_is_warned"
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_what_the_player_sees_drawn_in_code_is_warned"
    ],
    "expect_failed": [
     "test_what_the_player_sees_drawn_in_code_is_warned"
@@ -900,7 +900,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art_browser.py::WhatIsSeenOfAWorldDrawnInCode::test_what_the_player_sees_drawn_in_code_is_warned"
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_what_the_player_sees_drawn_in_code_is_warned"
    ],
    "expect_failed": [
     "test_what_the_player_sees_drawn_in_code_is_warned"
@@ -920,7 +920,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art_browser.py::WhatIsSeenOfAWorldDrawnInCode::test_a_picture_that_does_not_load_or_has_holes_covers_nothing"
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_a_picture_that_does_not_load_or_has_holes_covers_nothing"
    ],
    "expect_failed": [
     "test_a_picture_that_does_not_load_or_has_holes_covers_nothing"
@@ -940,7 +940,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art_browser.py::WhatIsSeenOfAWorldDrawnInCode::test_nothing_is_counted_while_the_picture_is_on_its_way"
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_nothing_is_counted_while_the_picture_is_on_its_way"
    ],
    "expect_failed": [
     "test_nothing_is_counted_while_the_picture_is_on_its_way"
@@ -960,7 +960,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art_browser.py::WhatIsSeenOfAWorldDrawnInCode::test_what_the_player_sees_drawn_in_code_is_warned"
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_what_the_player_sees_drawn_in_code_is_warned"
    ],
    "expect_failed": [
     "test_what_the_player_sees_drawn_in_code_is_warned"

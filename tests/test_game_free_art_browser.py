@@ -42,6 +42,17 @@ def run(code, files=FILES, art=ART):
     return P.probe_html(assemble.build_page(code, title='t', lang='en', art=art), files=files, passes=('computer', 'phone'))
 
 
+PIC, FILL = "Studio.art.backdrop(c, g, g.stage(0), { parallax: 0.2 }); ", "c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); "
+
+
+def rect(style, x, y, w, h):
+    return f"c.fillStyle = '{style}'; c.fillRect(g.W * {x}, g.H * {y}, g.W * {w}, g.H * {h}); "
+
+
+def spin(angle, x, y, w, h):
+    return f"c.save(); c.translate(g.W / 2, g.H / 2); c.rotate({angle}); c.fillStyle = '#884400'; c.fillRect({x}, {y}, {w}, {h}); c.restore(); "
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class TheGeneratedArt(unittest.TestCase):
     def test_a_game_that_draws_its_hero_and_backdrop_has_no_art_finding(self):
@@ -108,22 +119,7 @@ class TheGeneratedArt(unittest.TestCase):
         self.assertIn('art_unused', kinds(r), r['findings'])
         self.assertNotIn('art_unused', kinds(run(game(USING))))
 
-
-PIC, FILL = "Studio.art.backdrop(c, g, g.stage(0), { parallax: 0.2 }); ", "c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); "
-
-
-def rect(style, x, y, w, h):
-    return f"c.fillStyle = '{style}'; c.fillRect(g.W * {x}, g.H * {y}, g.W * {w}, g.H * {h}); "
-
-
-def spin(angle, x, y, w, h):
-    return f"c.save(); c.translate(g.W / 2, g.H / 2); c.rotate({angle}); c.fillStyle = '#884400'; c.fillRect({x}, {y}, {w}, {h}); c.restore(); "
-
-
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class WhatIsSeenOfAWorldDrawnInCode(unittest.TestCase):
-    """2026-12-25: the kit counts what the player still sees of the game's own fills when draw() ends. One page plays every case, one after the other."""
-
+    # 2026-12-25: the kit counts what the player still sees of the game's own fills when draw() ends. One page plays every case, one after the other.
     def warned(self, cases, files=FILES):
         """The names of the cases that the probe would warn about (world_code.big_rects grew while they were drawn)."""
         from playwright.sync_api import sync_playwright
