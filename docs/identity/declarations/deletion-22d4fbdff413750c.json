@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker.py",
+ "deleted_sha256": "7238885df3a9d30baa1e587ef5dee47824b00da73b4a3aa3f14214db321d69f3",
+ "reason": "the worker is built as MarkingWorker, which marks idle-gate activity when a job is taken and ends",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/preview_repository.py",
+ "deleted_sha256": "131eb88f301ce29b4ba2ebe9ae997f4a5b9e86f09fdee89dd35752b9d9e2d7cd",
+ "reason": "comment only: an expired preview is stopped within 2 h when idle, no longer within 30 minutes",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}

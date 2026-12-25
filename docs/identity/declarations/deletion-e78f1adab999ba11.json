@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/queueing.py",
+ "deleted_sha256": "e9be3db29ba03ab32887db538aa30fd602339e7bf855ae35ca61ef2655c6d1e6",
+ "reason": "enqueue_build returns through try/finally, so it tries to mark activity also when the enqueue failed",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/vercel_ignore_build.json",
+ "deleted_sha256": "3d4f8795d59044da96213dab2ed2cd6800489fd71745b361a75add7adf7c4d58",
+ "reason": "NC5 expects the two more tests that its mutation now fails; no control removed",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
