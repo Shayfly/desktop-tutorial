@@ -14,25 +14,33 @@
      "new": "                        pass\n"
     }
    ],
-   "targets": ["tests/test_rights_game_moves.py"],
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
    "expect_failed": [
-    "test_the_subject_ends_where_the_platforms_block_starts",
+    "test_other_move_descriptions_are_clear",
     "test_the_failed_builds_sentence_is_clear_with_and_without_the_brief_block",
-    "test_other_move_descriptions_are_clear"
+    "test_the_subject_ends_where_the_platforms_block_starts"
    ]
   },
   {
    "id": "NC2",
-   "what": "moves of a game are not generic words: the failed build's sentence is a REVIEW finding again",
+   "what": "no move exemption: the failed build's sentence is a REVIEW finding again",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    moves = _only_moves(subject)\n",
-     "new": "    moves = False\n"
+     "old": "                    if _is_move_reference(clean, match, breaks):\n",
+     "new": "                    if False:\n"
     }
    ],
-   "targets": ["tests/test_rights_game_moves.py"],
-   "expect_failed": ["test_the_failed_builds_sentence_is_clear_with_and_without_the_brief_block", "test_other_move_descriptions_are_clear"]
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_other_move_descriptions_are_clear",
+    "test_the_failed_builds_sentence_is_clear_with_and_without_the_brief_block",
+    "test_the_sentence_the_platform_copies_into_its_block_is_clear"
+   ]
   },
   {
    "id": "NC3",
@@ -44,34 +52,65 @@
      "new": "    return any(w in _MOVES for w in words)\n"
     }
    ],
-   "targets": ["tests/test_rights_game_moves.py"],
-   "expect_failed": ["test_a_named_work_next_to_the_moves_still_stops_the_build"]
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_named_work_next_to_the_moves_still_stops_the_build"
+   ]
   },
   {
    "id": "NC4",
-   "what": "the connectors alone count as a move",
+   "what": "a move word is a move even when nothing talks about moves: a brand (Kick, Dash) is cleared",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    return any(w in _MOVES for w in words) and all(",
-     "new": "    return bool(words) and all("
+     "old": "    if not _MOVE_TALK.search(re.split(r'[.,;!?]', clean[line_start:match.start()])[-1]):\n",
+     "new": "    if False:\n"
     }
    ],
-   "targets": ["tests/test_rights_game_moves.py"],
-   "expect_failed": ["test_connectors_without_a_move_are_not_a_move"]
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_move_word_that_is_not_talked_about_as_a_move_may_be_a_brand"
+   ]
   },
   {
    "id": "NC5",
-   "what": "the list after a comma is not read: any name after a move and a comma is cleared",
+   "what": "what follows the moves is not read: a name after them is cleared",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    return all(_only_moves(item) for item in sentence.split(','))\n",
+     "old": "    return _ends_as_a_move_list(clean[end:line_end])\n",
      "new": "    return True\n"
     }
    ],
-   "targets": ["tests/test_rights_game_moves.py"],
-   "expect_failed": ["test_a_named_work_next_to_the_moves_still_stops_the_build"]
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_different_reference_inside_the_block_is_not_a_copy",
+    "test_a_named_work_next_to_the_moves_still_stops_the_build",
+    "test_anything_after_the_moves_that_is_not_a_move_keeps_the_finding"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the sentence the block repeats is judged again with the next sentences joined to it",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "                            moves.add(phrase)\n",
+     "new": "                            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_the_sentence_the_platform_copies_into_its_block_is_clear"
+   ]
   }
  ]
 }

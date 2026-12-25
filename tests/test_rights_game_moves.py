@@ -38,7 +38,7 @@ class OrdinaryMovesAreNotAWork(unittest.TestCase):
 
     def test_other_move_descriptions_are_clear(self):
         self.clear('מהלכים כמו קפיצה כפולה', 'מהלכים כמו קפיצה, אגרוף ובעיטה', 'תנועות כמו ריצה, קפיצה או גלגול.' + BLOCK,
-                   'moves like a double jump', 'moves like punch or kick in the air' + BLOCK, 'moves like jump, punch and kick')
+                   'moves like a double jump', 'special moves like punch or kick in the air' + BLOCK, 'the hero has moves like jump, punch and kick.')
 
     def test_the_subject_ends_where_the_platforms_block_starts(self):
         a = self.engine.assess('משחק כמו סאבווי סרפרס' + BLOCK)
@@ -47,17 +47,38 @@ class OrdinaryMovesAreNotAWork(unittest.TestCase):
     def test_a_named_work_next_to_the_moves_still_stops_the_build(self):
         for tail in ('', BLOCK):
             self.flagged(*(p + tail for p in (
-                'כמו סאבווי סרפרס', 'כמו הקפיצה של מריו', 'כמו קפיצה עם אגרוף של מריו', 'כמו קפיצה בסגנון דרגון בול',
-                'כמו בעיטה עם סוניק', 'כמו אגרוף של מייק טייסון', 'כמו קפיצה, סאבווי סרפרס', 'כמו קפיצה, אגרוף, סוניק',
-                'כמו קפיצה "סוניק"', 'כמו אגרוף 2', 'like jump king', 'like punch out', 'like Jump', 'moves like jump, Sonic',
+                'כמו סאבווי סרפרס', 'מהלכים כמו הקפיצה של מריו', 'מהלכים כמו קפיצה עם אגרוף של מריו', 'מהלכים כמו קפיצה בסגנון דרגון בול',
+                'מהלכים כמו בעיטה עם סוניק', 'מהלכים כמו אגרוף של מייק טייסון', 'מהלכים כמו קפיצה, סאבווי סרפרס', 'מהלכים כמו קפיצה, אגרוף, סוניק',
+                'מהלכים כמו קפיצה "סוניק"', 'מהלכים כמו אגרוף 2', 'moves like jump king', 'moves like punch out', 'moves like Jump', 'moves like jump, Sonic',
                 'moves like jump, punch, subway surfers', 'moves like a kick from street fighter')))
 
+    def test_a_move_word_that_is_not_talked_about_as_a_move_may_be_a_brand(self):
+        self.flagged('an app like kick', 'a streaming app like kick', 'אתר סטרימינג כמו kick', 'a logo like dash', 'a game like double dash',
+                     'game in the style of double dash', 'moves in the style of double dash', 'a robot girl like roll', 'chat app like slide, without ads',
+                     'a game like climb', 'משחק כמו קפיצה', 'משחק בסגנון של אגרוף', 'the menu moves. an app like kick', 'many moves\nan app like kick')
+
+    def test_anything_after_the_moves_that_is_not_a_move_keeps_the_finding(self):
+        self.flagged('a game with moves like jump, slide and roll. Make it Subway Surfers', 'moves like jump, kick. Subway Surfers',
+                     'מהלכים כמו קפיצה, בעיטה. סאבווי סרפרס', 'מהלכים כמו קפיצה, בעיטה. הגיבור הוא סוניק', 'מהלכים כמו קפיצה. סאבווי סרפרס',
+                     'moves like jump, slide, roll. the hero is crash bandicoot', 'moves like a jump, and sonic', 'moves like a jump, with sonic',
+                     'מהלכים כמו קפיצה, עם סאבווי סרפרס', 'moves like a jump controls: sonic', 'מהלכים כמו קפיצה אויבים: סוניק')
+
+    def test_the_sentence_the_platform_copies_into_its_block_is_clear(self):
+        from omni_prod import discovery as d
+        said = ('משחק הרפתקאות מצויר לנייד.\nהגיבור מנצח אויבים עם מהלכים מיוחדים כמו ' + MOVES + '.\nמפסידים כשנגמרים החיים.')
+        built = d.build_prompt(d.start(said))[0]
+        self.assertGreater(built.split('--- Approved project brief')[1].count(MOVES), 0)     # the block really repeats it
+        self.clear(said, built)
+
+    def test_a_different_reference_inside_the_block_is_not_a_copy(self):
+        self.flagged(OWNER + BLOCK + '\nGame: כמו קפיצה. סאבווי סרפרס', OWNER + BLOCK + '\nGame: מהלכים כמו ' + MOVES + ', סאבווי סרפרס')
+
     def test_connectors_without_a_move_are_not_a_move(self):
-        self.flagged('כמו באוויר', 'כמו עם', 'like in the air', 'like a double')
+        self.flagged('מהלכים כמו באוויר', 'מהלכים כמו עם', 'moves like in the air', 'moves like a double')
 
     def test_a_name_on_the_next_line_of_the_customers_text_still_keeps_the_finding(self):
-        self.flagged('כמו ' + MOVES + '\nסאבווי סרפרס', 'like a jump\nSubway Surfers',
-                     'like a jump\n--- Approved project brief by Subway Surfers')
+        self.flagged('כמו ' + MOVES + '\nסאבווי סרפרס', 'מהלכים כמו קפיצה\nסאבווי, סרפרס', 'moves like a jump\nSubway Surfers',
+                     'moves like a jump\n--- Approved project brief by Subway Surfers')
 
     def test_a_name_inside_the_brief_block_is_still_read(self):
         self.flagged(OWNER + BLOCK + '\nReference: like Subway Surfers', OWNER + BLOCK + '\nHero: מאריו')
