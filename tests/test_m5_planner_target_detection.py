@@ -58,6 +58,25 @@ class MobileDetectionTests(unittest.TestCase):
                 self.assertNotIn("android", targets(prompt))
                 self.assertNotIn("target.android.source", capability_keys(prompt))
 
+    # With the bare word gone, these phrases alone carry an explicit order for an app
+    MOBILE_APP_ORDERS = ("אפליקציית מובייל לחדר כושר עם הזמנת אימונים", "אני רוצה אפליקציה למובייל, לא אתר",
+                         "אפליקציות מובייל לעסקים", "אפליקציה מובייל", "Build a mobile booking app for barbers",
+                         "Build a mobile fitness application")
+    NOT_AN_APP_ORDER = ("a mobile web app for a cafe", "a mobile game app page", "a mobile-friendly booking app",
+                        "a site that works on mobile and app like speed", "משחק מובייל", "אפליקציית ווב שנוחה במובייל")
+
+    def test_an_explicit_mobile_app_phrase_still_orders_an_app(self):
+        for prompt in self.MOBILE_APP_ORDERS:
+            with self.subTest(prompt=prompt):
+                self.assertTrue(mobile_intent(prompt))
+                self.assertIn("target.android.source", capability_keys(prompt))
+
+    def test_a_site_or_a_game_for_the_phone_is_no_app_order(self):
+        for prompt in self.NOT_AN_APP_ORDER:
+            with self.subTest(prompt=prompt):
+                self.assertFalse(mobile_intent(prompt))
+                self.assertNotIn("target.android.source", capability_keys(prompt))
+
     def test_ios_still_adds_ios_target(self):
         self.assertIn("ios", targets("iOS application"))
         self.assertNotIn("ios", targets("appointments CRM"))

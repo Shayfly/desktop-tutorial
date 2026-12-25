@@ -83,7 +83,11 @@ def has_hebrew_word(text: str, *terms: str) -> bool:
 MOBILE_APP_PHRASE = (
     r"(?<![a-z0-9])(?:mobile|native|smartphone|phone|iphone|ipad|ios|android|flutter|react[\s\-]+native)"
     r"[\s\-]+app(?:lication)?s?(?![a-z0-9])"
-    r"|אפליקציה (?:לנייד|לטלפון|לסמארטפון|לאייפון|לאנדרואיד|סלולרית)|אפליקצי[הת] מובייל"
+    r"|אפליקציה (?:לנייד|לטלפון|לסמארטפון|לאייפון|לאנדרואיד|סלולרית)|אפליקצי(?:ה|י?ת|ות) ל?מובייל(?![א-ת])"
+    # "mobile booking app": one word between. A site or a game played on a phone is no app order ("mobile web app"), and neither
+    # is "works on mobile and app ...".
+    r"|(?<![a-z0-9])mobile (?!(?:web|website|site|browser|pwa|html5?|responsive|friendly|first|gam(?:e|es|ing)|and|or|in|to|the|a|an|this|our|my|your)[\s\-])"
+    r"[a-z]+ app(?:lication)?s?(?![a-z0-9])"
 )
 _MOBILE_APP_PHRASE = re.compile(MOBILE_APP_PHRASE)
 
