@@ -602,7 +602,7 @@
     g.tween = function (obj, to, dur, ease, done) { var from = {}; Object.keys(to).forEach(function (k) { from[k] = obj[k]; });
       tweens.push({ o: obj, from: from, to: to, t: 0, d: Math.max(0.001, dur || 0.3), e: EASE[ease || 'out'] || fail('ease: ' + Object.keys(EASE).join(', ')), done: done }); };
     g.after = function (sec, fn) { timers.push({ t: sec, fn: fn }); };
-    g.camFollow = function (x, y, k, world) { if (world !== undefined || typeof x === 'object') { window.StudioPhysics.camera(g, x, y, k, world); return; } k = k === undefined ? 0.12 : k; g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
+    g.camFollow = function (x, y, k, world) { if (world !== undefined || x !== null && typeof x === 'object') { window.StudioPhysics.camera(g, x, y, k, world); return; } k = k === undefined ? 0.12 : k; g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
 
     // ---- drawing helpers
     var gfx = g.gfx = {

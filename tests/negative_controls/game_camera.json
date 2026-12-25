@@ -44,8 +44,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "s = g.steps <= 1 ? 1 :",
-     "new": "s ="
+     "old": "s = fresh || Math.abs",
+     "new": "s = Math.abs"
     }
    ],
    "targets": [
@@ -87,6 +87,80 @@
    ],
    "expect_failed": [
     "test_two_are_seen_together_and_when_they_are_too_far_apart_the_player_is"
+   ]
+  },
+  {
+   "id": "GC6",
+   "what": "a top alone hides the ground",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!world || world.bottom === undefined) w.bottom = Math.max(g.H, w.top + g.H);",
+     "new": "if (flat) w.bottom = g.H;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_camera.py::TheCameraHasLimits::test_only_a_top_is_enough_and_a_near_camera_keeps_the_ground"
+   ],
+   "expect_failed": [
+    "test_only_a_top_is_enough_and_a_near_camera_keeps_the_ground"
+   ]
+  },
+  {
+   "id": "GC7",
+   "what": "the camera travels across the world to a new place",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "fresh || Math.abs(goal - now) > size / 2 ? 1",
+     "new": "fresh ? 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_camera.py::TheCameraHasLimits::test_the_first_follow_after_a_choosing_screen_and_a_new_place_do_not_glide"
+   ],
+   "expect_failed": [
+    "test_the_first_follow_after_a_choosing_screen_and_a_new_place_do_not_glide"
+   ]
+  },
+  {
+   "id": "GC8",
+   "what": "the kit never calls the camera with limits",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (world !== undefined || x !== null",
+     "new": "if (false && x !== null"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_the_camera_of_the_kit_with_limits_and_without"
+   ],
+   "expect_failed": [
+    "test_the_camera_of_the_kit_with_limits_and_without"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GC9",
+   "what": "the plain follow goes the other way",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k);",
+     "new": "g.cam.x = lerp(g.cam.x, g.W / 2 / g.cam.zoom - x, k);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_the_camera_of_the_kit_with_limits_and_without"
+   ],
+   "expect_failed": [
+    "test_the_camera_of_the_kit_with_limits_and_without"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]
