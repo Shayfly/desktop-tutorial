@@ -530,9 +530,9 @@ class PostgresBuildRepository:
                 row = cur.fetchone()
                 if not row:
                     raise KeyError("Job not found or access denied")
-                if row[0] != 'QUEUED':
+                if row[0] != BuildStatus.QUEUED.value:
                     return None
-                cur.execute("SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('QUEUED', 'RUNNING') "
+                cur.execute("SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('queued', 'running') "
                             "AND created_at < %s AND id <> %s) + (SELECT count(*) FROM modification_requests "
                             "WHERE status IN ('QUEUED', 'RUNNING') AND created_at < %s)", (row[1], build_id, row[1]))
                 return int(cur.fetchone()[0])

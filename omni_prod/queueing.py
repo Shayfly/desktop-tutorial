@@ -156,7 +156,7 @@ def enqueue_build(
     )
     # Only after a success: a second round of timeouts on a hung Redis would be spent inside the customer's request.
     # A build or change whose enqueue failed is marked by its status poll (idle_gate.note_waiting).
-    idle_gate.mark(q.connection)
+    idle_gate.mark_url(redis_url)
     return job
 
 def ping(redis_url: str, **redis_kwargs) -> bool:

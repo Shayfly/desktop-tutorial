@@ -6,7 +6,9 @@ import io
 import json
 import os
 import pathlib
-import ast
+import importlib.util
+import socket
+import time
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -109,9 +111,25 @@ class Gate(unittest.TestCase):
     def test_the_setting_is_read_strictly(self):
         self.assertEqual(idle_gate.idle_seconds({}), 7200)
         self.assertEqual(idle_gate.idle_seconds({'OMNI_IDLE_SWEEP_SECONDS': '0'}), 0)
-        for bad in ('2h', '-1', '1.5'):
+        self.assertEqual(idle_gate.idle_seconds({'OMNI_IDLE_SWEEP_SECONDS': '14400'}), 14400)
+        for bad in ('2h', '-1', '1.5', '14401'):
             with self.assertRaises(RuntimeError):
                 idle_gate.idle_seconds({'OMNI_IDLE_SWEEP_SECONDS': bad})
+
+    def test_the_longest_idle_period_still_re_sends_a_lost_job(self):
+        worst = idle_gate.MAX_IDLE_SECONDS + 1800 + maintenance.LOST_QUEUED_MINUTES * 60
+        self.assertLess(worst, 6 * HOUR)
+
+    @unittest.skipUnless(importlib.util.find_spec('redis'), 'needs the redis client')
+    def test_a_hung_redis_holds_a_mark_for_seconds_not_tens(self):
+        server = socket.socket()
+        self.addCleanup(server.close)
+        server.bind(('127.0.0.1', 0))
+        server.listen(8)                              # accepts, never answers
+        start = time.monotonic()
+        with self.assertLogs('omni_prod.idle_gate', 'WARNING'):
+            idle_gate.mark_url(f'redis://127.0.0.1:{server.getsockname()[1]}/0')
+        self.assertLess(time.monotonic() - start, 3.5)
 
     def test_a_mark_that_fails_never_fails_the_enqueue(self):
         redis = Redis()
@@ -124,7 +142,8 @@ class Callers(unittest.TestCase):
     def test_every_enqueue_marks_the_activity(self):
         redis = Redis(None)
         q = mock.Mock(connection=redis)
-        with mock.patch.object(queueing, 'queue', return_value=q):
+        with mock.patch.object(queueing, 'queue', return_value=q), \
+                mock.patch.object(idle_gate, 'short_connection', lambda _u: redis):
             job = queueing.enqueue_build('redis://x', 'a.b', 'bld_1')
         self.assertIs(job, q.enqueue.return_value)
         self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
@@ -133,7 +152,8 @@ class Callers(unittest.TestCase):
         redis = Redis(None)
         q = mock.Mock(connection=redis)
         q.enqueue.side_effect = ConnectionError('down')
-        with mock.patch.object(queueing, 'queue', return_value=q), self.assertRaises(ConnectionError):
+        with mock.patch.object(queueing, 'queue', return_value=q), \
+                mock.patch.object(idle_gate, 'short_connection', lambda _u: redis), self.assertRaises(ConnectionError):
             queueing.enqueue_build('redis://x', 'a.b', 'bld_1')
         self.assertEqual(redis.values, {})
 
@@ -150,13 +170,45 @@ class Callers(unittest.TestCase):
         with mock.patch.dict(idle_gate._noted, clear=True), self.assertLogs('omni_prod.idle_gate', 'WARNING'):
             idle_gate.note_waiting('redis://127.0.0.1:1/0')       # the real client, a closed port
 
-    def test_both_status_polls_note_a_job_that_still_waits(self):
-        tree = ast.parse((ROOT / 'omni_prod/investor_app.py').read_text(encoding='utf-8'))
-        for name, var in (('v28_build_status', 'details'), ('v28_modification_status', 'd')):
-            fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
-            ifs = [n for n in ast.walk(fn) if isinstance(n, ast.If) and ast.unparse(n.test) == f"{var}.status == 'QUEUED'"]
-            self.assertEqual(len(ifs), 1, name)
-            self.assertIn('idle_gate.note_waiting(', ast.unparse(ifs[0].body[0]), name)
+    @unittest.skipUnless(importlib.util.find_spec('fastapi') and importlib.util.find_spec('psycopg'),
+                         'needs fastapi and psycopg')
+    def test_the_build_status_poll_notes_a_job_that_still_waits(self):
+        from omni_prod import investor_app as app
+        from omni_prod.job_repository import BuildJobDetails
+        from omni_prod.models import BuildStatus
+        for status, noted in ((BuildStatus.QUEUED.value, 1), (BuildStatus.RUNNING.value, 0)):
+            with self.subTest(status):
+                jobs = mock.Mock()
+                jobs.get_details.return_value = BuildJobDetails(
+                    build_id='bld_1', status=status, phase='P', message=None, error_message=None, repair_rounds=0,
+                    result_version_id=None, artifact_key=None, error_code=None, evidence={})
+                jobs.queue_ahead.return_value = 3
+                with mock.patch.object(app, '_v28') as v28, mock.patch.object(app, '_v28_pool', object()), \
+                        mock.patch.object(app, '_v28_bearer', return_value='t'), \
+                        mock.patch.object(app, '_build_screenshots', return_value=[]), \
+                        mock.patch('omni_prod.job_repository.PostgresBuildRepository', return_value=jobs), \
+                        mock.patch.object(app, 'PostgresBuildRepository', return_value=jobs), \
+                        mock.patch.object(idle_gate, 'note_waiting') as note:
+                    v28.resolve_project_key.return_value = ('usr', 'prj_a')
+                    out = app.v28_build_status('p', 'bld_1', mock.Mock())
+                self.assertEqual(note.call_count, noted)
+                self.assertEqual(out['queue_ahead'], 3 if noted else None)
+
+    @unittest.skipUnless(importlib.util.find_spec('fastapi') and importlib.util.find_spec('psycopg'),
+                         'needs fastapi and psycopg')
+    def test_the_modification_status_poll_notes_a_job_that_still_waits(self):
+        from omni_prod import investor_app as app
+        for status, noted in (('QUEUED', 1), ('RUNNING', 0)):
+            with self.subTest(status):
+                repo = mock.Mock()
+                repo.get_details.return_value = mock.Mock(status=status, evidence={}, error_code=None)
+                with mock.patch.object(app, '_require_durable_backend'), \
+                        mock.patch.object(app, '_modification_key', return_value='k'), \
+                        mock.patch.object(app, '_modification_error_words', return_value=None), \
+                        mock.patch.object(app, 'PostgresModificationRepository', return_value=repo), \
+                        mock.patch.object(idle_gate, 'note_waiting') as note:
+                    app.v28_modification_status('p', 'mod_1', mock.Mock())
+                self.assertEqual(note.call_count, noted)
 
     def test_a_missing_activity_key_counts_as_activity(self):
         clock, redis = Clock(), Redis(None)
@@ -193,6 +245,12 @@ class Callers(unittest.TestCase):
         self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
 
     def test_the_intake_loop_does_not_touch_the_database_when_idle(self):
+        self.assertEqual(self._intake_passes(fail=False), 1)     # one pass at start, then nothing was enqueued
+
+    def test_a_failed_intake_pass_runs_again_on_the_next_tick(self):
+        self.assertEqual(self._intake_passes(fail=True), 3)
+
+    def _intake_passes(self, *, fail):
         from omni_prod.intake import budget, reservation_worker as RW
         calls = []
 
@@ -202,6 +260,8 @@ class Callers(unittest.TestCase):
 
             def relay_once(self, enqueue):
                 calls.append('relay')
+                if fail:
+                    raise ConnectionError('down')
                 return []
 
             def reconcile(self):
@@ -220,11 +280,17 @@ class Callers(unittest.TestCase):
                 mock.patch.object(RW, '_StopFlag', Stop), mock.patch('omni_prod.queueing.redis_connection', return_value=Redis()), \
                 mock.patch.object(idle_gate.time, 'time', Clock()), \
                 mock.patch.dict(os.environ, {'OMNI_DATABASE_URL': 'postgres://x', 'OMNI_REDIS_URL': 'redis://x'}), \
-                redirect_stdout(io.StringIO()):
+                redirect_stdout(io.StringIO()), mock.patch('sys.stderr', io.StringIO()):
             self.assertEqual(RW.relay_main(['maintain', '--loop', '1800']), 0)
-        self.assertEqual(calls, ['relay'])            # one pass at start, then nothing was enqueued
+        return len(calls)
 
     def test_the_janitor_loop_does_not_touch_the_database_when_idle(self):
+        self.assertEqual(self._janitor_passes(errors=[]), 1)
+
+    def test_a_janitor_pass_that_failed_runs_again_on_the_next_tick(self):
+        self.assertEqual(self._janitor_passes(errors=['down']), 3)
+
+    def _janitor_passes(self, *, errors):
         import types
         calls = []
 
@@ -240,7 +306,7 @@ class Callers(unittest.TestCase):
 
         def run_once(**deps):
             calls.append(1)
-            return {'expired': 0, 'cleaned': 0, 'reaped': 0, 'redispatched': [], 'recovery': None, 'errors': []}
+            return {'expired': 0, 'cleaned': 0, 'reaped': 0, 'redispatched': [], 'recovery': None, 'errors': errors}
 
         ia = types.ModuleType('omni_prod.investor_app')
         ia._v28, ia._v28_pool = types.SimpleNamespace(subscriptions=None), object()
@@ -255,7 +321,7 @@ class Callers(unittest.TestCase):
             import omni_prod
             with mock.patch.object(omni_prod, 'investor_app', ia, create=True), self.assertRaises(Done):
                 maintenance.main()
-        self.assertEqual(len(calls), 1)
+        return len(calls)
 
 
 class VercelPreviews(unittest.TestCase):

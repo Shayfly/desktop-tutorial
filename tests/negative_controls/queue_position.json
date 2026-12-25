@@ -34,8 +34,8 @@
    "mutations": [
     {
      "file": "omni_prod/job_repository.py",
-     "old": "cur.execute(\"SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('QUEUED', 'RUNNING') \"",
-     "new": "cur.execute(\"SELECT (SELECT count(*) FROM build_jobs WHERE TRUE OR status IN ('QUEUED', 'RUNNING') \""
+     "old": "cur.execute(\"SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('queued', 'running') \"",
+     "new": "cur.execute(\"SELECT (SELECT count(*) FROM build_jobs WHERE TRUE OR status IN ('queued', 'running') \""
     }
    ],
    "targets": [
@@ -100,6 +100,48 @@
    ],
    "expect_failed": [
     "test_no_count_is_the_plain_line_never_a_guess"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the queue position compares the stored status in uppercase again: no build is ever queued",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "                if row[0] != BuildStatus.QUEUED.value:",
+     "new": "                if row[0] != 'QUEUED':"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_modifications_ahead_count_and_finished_jobs_do_not",
+    "test_next_in_line_is_zero_and_a_later_job_does_not_count",
+    "test_the_build_of_2026_11_09_had_one_job_ahead"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "builds ahead are not counted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "status IN ('queued', 'running') \"",
+     "new": "status IN ('QUEUED', 'RUNNING') \""
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_build_of_2026_11_09_had_one_job_ahead"
    ]
   }
  ]

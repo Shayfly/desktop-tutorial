@@ -27,6 +27,9 @@ import time
 ACTIVITY_KEY = 'omni:db-activity'
 IDLE_ENV = 'OMNI_IDLE_SWEEP_SECONDS'
 DEFAULT_IDLE_SECONDS = 2 * 3600
+# The janitor re-sends a lost queued job only while it is under 6 hours old (maintenance.queued_too_long), and an idle
+# loop can go one idle period plus one tick between passes: a longer period would strand such a job.
+MAX_IDLE_SECONDS = 4 * 3600
 # Longer than the longest thing a sweep watches: the owner's build is stale after queueing.OWNER_STALE_BUILD_MINUTES.
 ACTIVE_WINDOW_SECONDS = 4 * 3600
 NOTE_EVERY_SECONDS = 60
@@ -41,6 +44,9 @@ def idle_seconds(env=None) -> int:
         return DEFAULT_IDLE_SECONDS
     if not (raw.isascii() and raw.isdigit()):
         raise RuntimeError(f'{IDLE_ENV} must be a whole number of seconds (0 = sweep every tick), got {raw!r}')
+    if int(raw) > MAX_IDLE_SECONDS:
+        raise RuntimeError(f'{IDLE_ENV} must be at most {MAX_IDLE_SECONDS} (a lost queued job is re-sent only while '
+                           f'it is under 6 hours old), got {raw}')
     return int(raw)
 
 
@@ -52,27 +58,36 @@ def mark(conn, *, clock=time.time) -> None:
         _LOG.warning('idle gate: activity not marked (%s: %s); the idle sweep still runs', type(exc).__name__, exc)
 
 
+def short_connection(redis_url: str):
+    """For marking inside a customer's request: 1 s timeouts and no retry, so a hung Redis costs seconds, not tens."""
+    from redis import Redis
+    from redis.backoff import NoBackoff
+    from redis.retry import Retry
+    return Redis.from_url(redis_url, socket_timeout=1.0, socket_connect_timeout=1.0, retry=Retry(NoBackoff(), 0),
+                          retry_on_timeout=False)
+
+
+def mark_url(redis_url: str, *, connect=None, clock=time.time) -> None:
+    """mark() over its own short connection. Never fails the caller."""
+    try:
+        conn = (connect or short_connection)(redis_url)
+    except Exception as exc:                      # noqa: BLE001 - said, never raised into a request
+        _LOG.warning('idle gate: activity not marked (%s: %s); the idle sweep still runs', type(exc).__name__, exc)
+        return
+    mark(conn, clock=clock)
+
+
 _noted: dict = {}
 
 
 def note_waiting(redis_url: str, *, connect=None, clock=time.time) -> None:
     """The API saw a job still waiting to start (a status poll). Mark, at most once a minute per process: a failed
-    enqueue left no mark, and this one lands once Redis answers. On a hung Redis it can hold that one poll for about 4 s
-    (the client's retry and handshake on top of the 1 s timeouts)."""
+    enqueue left no mark, and this one lands once Redis answers."""
     now = clock()
     if not redis_url or now - _noted.get(redis_url, float('-inf')) < NOTE_EVERY_SECONDS:
         return
     _noted[redis_url] = now
-    try:
-        if connect is None:
-            from .queueing import redis_connection
-            conn = redis_connection(redis_url, socket_timeout_seconds=1.0, connect_timeout_seconds=1.0)
-        else:
-            conn = connect(redis_url)
-    except Exception as exc:                      # noqa: BLE001 - said, never raised into a status read
-        _LOG.warning('idle gate: activity not marked (%s: %s); the idle sweep still runs', type(exc).__name__, exc)
-        return
-    mark(conn, clock=clock)
+    mark_url(redis_url, connect=connect, clock=clock)
 
 
 class SweepGate:
