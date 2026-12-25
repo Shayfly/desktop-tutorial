@@ -3,6 +3,7 @@ the green is keyed out on the page, two characters play at the same time, and a 
 writer (game_motion.platform_mp4) in flat colours, so the canvas shows which video is on. NOT iPhone Safari. Mutations: tests/negative_controls/game_clips.json."""
 from __future__ import annotations
 
+import functools
 import os
 import socket
 import subprocess
@@ -11,6 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image, ImageDraw
 
@@ -147,6 +149,8 @@ class EveryMotionPlaysAsItsOwnVideo(unittest.TestCase):
               const look = () => { if (blue()) res(performance.now() - t0); else if (performance.now() - t0 > 2000) res(-1); else requestAnimationFrame(look); };
               t0 = performance.now(); cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); requestAnimationFrame(look); })""", list(BLUE))
             self.assertTrue(0 <= delay < 150, f'the strike took {delay} ms to show')          # an estimate of "no visible delay" on this machine; a phone is not measured
+            pg.wait_for_timeout(200)                               # the strike is on: the walk nobody draws is stopped, not running hidden behind it
+            self.assertEqual(sorted(p['src'] for p in pg.evaluate('() => window.__studio.clips().playing')), ['assets/148ai-clip-foe-walk.mp4', 'assets/148ai-clip-hero-strike-a.mp4'])
             pg.wait_for_timeout(1500)
             after = counts(pg)
             self.assertLess(after['blue'], 50, after)              # once, not again
@@ -179,6 +183,19 @@ class EveryMotionPlaysAsItsOwnVideo(unittest.TestCase):
             self.assertGreater(seen['magenta'], 500, seen)
             self.assertLess(seen['yellow'], 50, seen)
 
+
+    def test_with_phone_play_a_movement_game_has_its_stick_and_its_videos(self):
+        """The owner's builds have both flags on (review of #942, N3)."""
+        moving = GAME.replace("controls: { pointer: 'drag' }", "controls: { move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'hit' }] }").replace('input.pointer.justDown', "input.pressed('action')")
+        with mock.patch.object(assemble, 'build_page', functools.partial(assemble.build_page, phone=True)), Served(TWO, films(), moving % FOE) as pg:
+            start(pg)
+            self.assertIsNotNone(pg.query_selector('.stick'))
+            self.assertGreater(counts(pg)['yellow'], 500)
+            pg.tap('#touch .act')
+            pg.wait_for_function("() => window.__studio.clips().playing.some(p => p.src.endsWith('hero-strike-a.mp4'))", timeout=3000)
+            pg.wait_for_timeout(200)
+            self.assertNotIn('assets/148ai-clip-hero-walk.mp4', [p['src'] for p in pg.evaluate('() => window.__studio.clips().playing')])
+            self.assertGreater(counts(pg)['blue'], 500)
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

@@ -1,0 +1,1102 @@
+{
+ "pr": "game-phone-play",
+ "sha256": [
+  "tests/test_game_phone_play_browser.py",
+  "tests/test_game_phone_play.py"
+ ],
+ "controls": [
+  {
+   "id": "PP1",
+   "what": "a game with movement keeps its arrows",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (PHONE && moves) ctl.move = 'stick';",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_every_game_with_movement_has_a_stick_at_the_left_and_never_arrows"
+   ],
+   "expect_failed": [
+    "test_every_game_with_movement_has_a_stick_at_the_left_and_never_arrows"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP2",
+   "what": "the action buttons keep their old size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb.act{width:60px;height:60px;font-size:20px}",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_the_action_buttons_are_at_the_right_smaller_and_still_big_enough_for_a_finger"
+   ],
+   "expect_failed": [
+    "test_the_action_buttons_are_at_the_right_smaller_and_still_big_enough_for_a_finger"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP3",
+   "what": "a sideways-only stick also pushes up and down",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (PHONE && stickAxis === 'x' && !ROSTER) dy = 0;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_left_and_right_game_has_a_stick_that_only_slides_sideways"
+   ],
+   "expect_failed": [
+    "test_a_left_and_right_game_has_a_stick_that_only_slides_sideways"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP4",
+   "what": "phone play is on for every page",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var PHONE = window.__phone === true,",
+     "new": "var PHONE = true,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_without_the_flag_the_same_game_is_as_before"
+   ],
+   "expect_failed": [
+    "test_without_the_flag_the_same_game_is_as_before"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP8",
+   "what": "a finger-only board gets the nearer view of a movement game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var small = PHONE && moves &&",
+     "new": "var small = PHONE &&"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_a_game_played_with_the_finger_alone_is_turned_and_keeps_the_far_view"
+   ],
+   "expect_failed": [
+    "test_a_game_played_with_the_finger_alone_is_turned_and_keeps_the_far_view"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP9",
+   "what": "the view sideways is as far as before",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "PHONE_BASE = 420,",
+     "new": "PHONE_BASE = 600,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_the_view_is_nearer_and_the_controls_leave_the_floor_free"
+   ],
+   "expect_failed": [
+    "test_the_view_is_nearer_and_the_controls_leave_the_floor_free"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP10",
+   "what": "the camera looks at the player and not ahead",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (PHONE) { x += lookAhead(x); }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_the_camera_shows_what_is_ahead_of_the_player"
+   ],
+   "expect_failed": [
+    "test_the_camera_shows_what_is_ahead_of_the_player"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP11",
+   "what": "an impact does not move the view in",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "zoom: 0.16 * p }",
+     "new": "zoom: 0 }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AHitIsSeen::test_an_impact_holds_the_frame_moves_the_view_in_and_ends_on_a_turned_page_too"
+   ],
+   "expect_failed": [
+    "test_an_impact_holds_the_frame_moves_the_view_in_and_ends_on_a_turned_page_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP12",
+   "what": "a stick direction that does nothing passes the probe",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "dead.append((f'stick {way}', 'direction_dead'))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheProbe::test_a_direction_that_does_nothing_is_a_finding_and_names_the_direction"
+   ],
+   "expect_failed": [
+    "test_a_direction_that_does_nothing_is_a_finding_and_names_the_direction"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP13",
+   "what": "a hero at the edge is called a dead direction",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for first in (back, *across):",
+     "new": "for first in across:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheProbe::test_a_hero_at_the_edge_is_not_a_dead_direction"
+   ],
+   "expect_failed": [
+    "test_a_hero_at_the_edge_is_not_a_dead_direction"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP14",
+   "what": "a tiny hero passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if 0 < share < HERO_MIN_SHARE:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheProbe::test_a_tiny_hero_and_a_huge_one_are_findings"
+   ],
+   "expect_failed": [
+    "test_a_tiny_hero_and_a_huge_one_are_findings"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP20",
+   "what": "phone play reaches every account",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "return phone_play_mode(env) == 'owner' and bool(is_owner)",
+     "new": "return phone_play_mode(env) == 'owner'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheFlag::test_off_is_the_default_and_only_the_owner_gets_it"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_and_only_the_owner_gets_it"
+   ]
+  },
+  {
+   "id": "PP21",
+   "what": "an unknown flag value is found only after the build started to pay",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "phone_play = phone_play_enabled(owner)             # an unknown",
+     "new": "phone_play = False             # an unknown"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheFlag::test_an_unknown_value_raises_before_anything_is_paid_for"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_before_anything_is_paid_for"
+   ]
+  },
+  {
+   "id": "PP22",
+   "what": "the page never carries phone play",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "max_chars=limits_for(state.owner)[0], phone=_phone_play(state)))",
+     "new": "max_chars=limits_for(state.owner)[0]))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::ThePageAndTheModel::test_the_page_says_so_only_with_the_flag_and_only_for_the_owner"
+   ],
+   "expect_failed": [
+    "test_the_page_says_so_only_with_the_flag_and_only_for_the_owner"
+   ]
+  },
+  {
+   "id": "PP23",
+   "what": "the model never reads the phone rules",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "user = dict(user, phone_play=PHONE_PLAY)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::ThePageAndTheModel::test_the_model_reads_the_rules_only_with_the_flag"
+   ],
+   "expect_failed": [
+    "test_the_model_reads_the_rules_only_with_the_flag"
+   ]
+  },
+  {
+   "id": "PP24",
+   "what": "a page of the other flag value is played as if it were this one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if (PHONE_MARK in page_in_repo) != (PHONE_MARK in page):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::ThePageAndTheModel::test_a_page_of_the_other_flag_value_is_not_the_page_that_is_played"
+   ],
+   "expect_failed": [
+    "test_a_page_of_the_other_flag_value_is_not_the_page_that_is_played"
+   ]
+  },
+  {
+   "id": "PP27",
+   "what": "write-env.sh does not turn phone play on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PHONE_PLAY=.' .env || echo \"OMNI_GAME_PHONE_PLAY=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_phone_play_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "PP16",
+   "what": "a direction the game left out is still shown and judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "ways = WAYS.filter(function (w) { return ctl.ways.indexOf(w) >= 0; });",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheProbe::test_a_direction_the_game_leaves_out_is_not_shown_and_not_judged_but_is_still_read"
+   ],
+   "expect_failed": [
+    "test_a_direction_the_game_leaves_out_is_not_shown_and_not_judged_but_is_still_read"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP17",
+   "what": "a fighting game with a roster offers a down that does nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": ".filter(function (w) { return w !== 'down'; })",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_fighting_game_with_a_roster_shows_no_down_of_its_own"
+   ],
+   "expect_failed": [
+    "test_a_fighting_game_with_a_roster_shows_no_down_of_its_own"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP18",
+   "what": "a word runs out of its small button",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "b.style.fontSize = size + 'px';",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_word_stays_inside_its_small_button"
+   ],
+   "expect_failed": [
+    "test_a_word_stays_inside_its_small_button"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP30",
+   "what": "a push of the stick is never a press",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (on && !pushed[w] && !held[w]) edge[w] = true;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_push_of_the_stick_is_one_press_like_a_tap_on_an_arrow"
+   ],
+   "expect_failed": [
+    "test_a_push_of_the_stick_is_one_press_like_a_tap_on_an_arrow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP31",
+   "what": "a direction is judged only alone and after the opposite one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for first in (back, *across):",
+     "new": "for first in (back,):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheProbe::test_directions_that_mean_something_only_in_a_situation_are_not_dead"
+   ],
+   "expect_failed": [
+    "test_directions_that_mean_something_only_in_a_situation_are_not_dead"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP33",
+   "what": "a kept camera height needs the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (y === null || y === undefined) y =",
+     "new": "if (PHONE && (y === null || y === undefined)) y ="
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_a_camera_told_to_keep_its_height_keeps_it_with_the_flag_off_too"
+   ],
+   "expect_failed": [
+    "test_a_camera_told_to_keep_its_height_keeps_it_with_the_flag_off_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP35",
+   "what": "a character floats by the empty margin under its feet",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "im.bbox = whole ?",
+     "new": "if (!whole) return window.StudioArt.sprite(c, im, x, y, h, o); im.bbox = whole ?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_a_character_stands_with_its_feet_on_the_line_and_keeps_its_size"
+   ],
+   "expect_failed": [
+    "test_a_character_stands_with_its_feet_on_the_line_and_keeps_its_size"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP36",
+   "what": "a hero stands on the empty space above a platform",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "whole = thing &&",
+     "new": "whole = false &&"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_the_top_of_a_platform_is_where_the_game_thinks_it_is"
+   ],
+   "expect_failed": [
+    "test_the_top_of_a_platform_is_where_the_game_thinks_it_is"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP37",
+   "what": "sideways the buttons push the feet to the far edge of the path",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "g.safe = small && asp >= 1 ?",
+     "new": "g.safe = false ?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_on_a_phone_held_sideways_the_feet_are_on_the_path_and_not_at_its_far_edge"
+   ],
+   "expect_failed": [
+    "test_on_a_phone_held_sideways_the_feet_are_on_the_path_and_not_at_its_far_edge"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP38",
+   "what": "a trembling thumb is many presses",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "LET_GO = 0.12",
+     "new": "LET_GO = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made"
+   ],
+   "expect_failed": [
+    "test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP39",
+   "what": "a push during the pause of a hit is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "hitstop -= STEP; if (PHONE) stickPress(); return;",
+     "new": "hitstop -= STEP; return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheControls::test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made"
+   ],
+   "expect_failed": [
+    "test_a_trembling_thumb_a_key_under_it_and_a_push_in_a_hits_pause_are_the_presses_that_were_made"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP40",
+   "what": "a shot leaves its hit box",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (!thing && role !== 'hero' &&",
+     "new": "if (false &&"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow"
+   ],
+   "expect_failed": [
+    "test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP41",
+   "what": "a flat log grows wider than its box",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "&& b.w <= b.h * 1.02",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow"
+   ],
+   "expect_failed": [
+    "test_what_does_not_stand_is_drawn_as_before_and_a_flat_log_does_not_grow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP42",
+   "what": "the shadow lies under the feet",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "y: 0, w: im.naturalWidth, h: low * im.naturalHeight };\n      try { return window.StudioArt.sprite(c, im, x, y, whole ? h : h * low, o);",
+     "new": "y: 0, w: im.naturalWidth, h: im.naturalHeight };\n      try { return window.StudioArt.sprite(c, im, x, whole ? y : y + h * (1 - low), h, o);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::StandingOnTheGround::test_the_shadow_a_squash_and_the_playtest_have_the_feet_where_they_are"
+   ],
+   "expect_failed": [
+    "test_the_shadow_a_squash_and_the_playtest_have_the_feet_where_they_are"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP45",
+   "what": "the cards of the fighters lie under the stick and the buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "Math.max(0, (g.safe.right || 0) - m)",
+     "new": "0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheChoosingScreenOfFighters::test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each"
+   ],
+   "expect_failed": [
+    "test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP46",
+   "what": "the directions are judged on the choosing screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if page.evaluate('() => window.__studio.toTheFight(true)'):          # a roster of fighters: in the fight, not on the choosing screen\n                idle_runs.clear()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_the_directions_and_the_size_are_judged_in_the_fight"
+   ],
+   "expect_failed": [
+    "test_the_directions_and_the_size_are_judged_in_the_fight"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP47",
+   "what": "the fighter of the choosing screen is measured",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        page.evaluate('() => { window.__studio.start(); window.__studio.advance(30); }')\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_the_directions_and_the_size_are_judged_in_the_fight"
+   ],
+   "expect_failed": [
+    "test_the_directions_and_the_size_are_judged_in_the_fight"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP48",
+   "what": "the versus screen stands where the last fight scrolled to",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "still: function () { punch = null; if (PHONE) {",
+     "new": "still: function () { if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_the_versus_screen_is_not_where_the_last_fight_scrolled_to"
+   ],
+   "expect_failed": [
+    "test_the_versus_screen_is_not_where_the_last_fight_scrolled_to"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP49",
+   "what": "down does not reach a fighting game with a left and right stick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "stickAxis === 'x' && !ROSTER) dy = 0;",
+     "new": "stickAxis === 'x') dy = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_a_left_and_right_stick_still_says_down_for_the_special"
+   ],
+   "expect_failed": [
+    "test_a_left_and_right_stick_still_says_down_for_the_special"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP50",
+   "what": "a trembling thumb moves the choice many times",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "input[w] = !!held[w] || pushed[w];",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightingGameWithARoster::test_a_trembling_thumb_moves_the_choice_once"
+   ],
+   "expect_failed": [
+    "test_a_trembling_thumb_moves_the_choice_once"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP25",
+   "what": "the size alone refuses a version",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        return dict(result, ok=not rest, findings=rest, measures=measures)\n",
+     "new": "        return dict(result, measures=measures)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_time_for_repairs_is_over",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_developer_returns_the_same_code",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_no_model_answers_the_repair",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_repair_breaks_the_game",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_checker_refuses_the_repair",
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it"
+   ],
+   "expect_failed": [
+    "test_the_time_for_repairs_is_over",
+    "test_the_developer_returns_the_same_code",
+    "test_no_model_answers_the_repair",
+    "test_the_repair_breaks_the_game",
+    "test_the_checker_refuses_the_repair",
+    "test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it"
+   ]
+  },
+  {
+   "id": "PP26",
+   "what": "every finding next to the size is forgiven",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "rest = [f for f in result['findings'] if f['kind'] not in P.SIZE_KINDS]",
+     "new": "rest = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it"
+   ],
+   "expect_failed": [
+    "test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it"
+   ]
+  },
+  {
+   "id": "PP52",
+   "what": "the size never goes back to the developer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/size_return.py",
+     "old": "        adopted = self._one_return(core, result, repo, self._sizes(), [], self._measures())\n",
+     "new": "        adopted = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_size_goes_back_once_and_the_better_version_is_delivered"
+   ],
+   "expect_failed": [
+    "test_the_size_goes_back_once_and_the_better_version_is_delivered"
+   ]
+  },
+  {
+   "id": "PP53",
+   "what": "a return starts when the build has no time or no round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/size_return.py",
+     "old": "        short = self._no_time(core)\n        if short:",
+     "new": "        short = ''\n        if short:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_time_for_repairs_is_over"
+   ],
+   "expect_failed": [
+    "test_the_time_for_repairs_is_over"
+   ]
+  },
+  {
+   "id": "PP54",
+   "what": "a revision with the same size is delivered as a repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/size_return.py",
+     "old": "return 'the size of the hero is still outside the range' if look['findings'] else ''",
+     "new": "return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_size_goes_back_once_and_the_better_version_is_delivered"
+   ],
+   "expect_failed": [
+    "test_the_size_goes_back_once_and_the_better_version_is_delivered"
+   ]
+  },
+  {
+   "id": "PP55",
+   "what": "the replay judges a page by the flag of today",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "        stage.as_built = True ",
+     "new": "        stage.as_built = False "
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it"
+   ],
+   "expect_failed": [
+    "test_a_delivered_game_is_replayed_by_the_rule_that_delivered_it"
+   ]
+  },
+  {
+   "id": "PP56",
+   "what": "nobody tells the owner about the size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        lines = lines + size_lines(",
+     "new": "        size_lines("
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_owner_reads_one_line_about_it"
+   ],
+   "expect_failed": [
+    "test_the_owner_reads_one_line_about_it"
+   ]
+  },
+  {
+   "id": "PP57",
+   "what": "a round for something else does not tell the size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            findings += [{'id': 'GAME-SIZE'",
+     "new": "            _ = [{'id': 'GAME-SIZE'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it"
+   ],
+   "expect_failed": [
+    "test_a_round_for_something_else_tells_the_size_too_and_is_judged_without_it"
+   ]
+  },
+  {
+   "id": "PP58",
+   "what": "the height of the cards may be negative",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "h = Math.max(px(150), bottom - y),",
+     "new": "h = bottom - y,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TurnedOnTheChoosingScreen::test_the_game_goes_on_after_a_turn_upright_and_back"
+   ],
+   "expect_failed": [
+    "test_the_game_goes_on_after_a_turn_upright_and_back"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP59",
+   "what": "one error while drawing ends the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (broken < 10) requestAnimationFrame(frame);",
+     "new": "if (!broken) requestAnimationFrame(frame); else if (broken) return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::OneBadPicture::test_an_error_while_drawing_is_reported_and_the_game_goes_on"
+   ],
+   "expect_failed": [
+    "test_an_error_while_drawing_is_reported_and_the_game_goes_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP60",
+   "what": "a game that always fails spins",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (broken < 10) requestAnimationFrame(frame);",
+     "new": "if (true) requestAnimationFrame(frame);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::OneBadPicture::test_a_game_that_always_fails_does_not_spin"
+   ],
+   "expect_failed": [
+    "test_a_game_that_always_fails_does_not_spin"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP61",
+   "what": "the cards of a narrow phone are under a finger",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "if (wide && g.safe.left && (grid.w",
+     "new": "if (false && (grid.w"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheChoosingScreenOfFighters::test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each"
+   ],
+   "expect_failed": [
+    "test_the_cards_stand_between_the_stick_and_the_buttons_and_a_finger_reaches_each"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP62",
+   "what": "a change of a game built without phone play is judged by the flag of today",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "state.phone = B.PHONE_MARK in repository[B.PAGE_FILE]",
+     "new": "state.phone = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::AChangeAfterTheBuild::test_a_game_built_without_phone_play_is_changed_without_it"
+   ],
+   "expect_failed": [
+    "test_a_game_built_without_phone_play_is_changed_without_it"
+   ]
+  },
+  {
+   "id": "PP63",
+   "what": "a stopped build forgets what the size return spent",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "returns = {**size_return_evidence(engine), **returns}",
+     "new": "returns = dict(returns)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_evidence_of_a_stopped_build_keeps_what_the_return_spent"
+   ],
+   "expect_failed": [
+    "test_the_evidence_of_a_stopped_build_keeps_what_the_return_spent"
+   ]
+  },
+  {
+   "id": "PP64",
+   "what": "without phone play a hit zooms the HUD too",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var apart = PHONE || !!punch;",
+     "new": "var apart = PHONE;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AHitIsSeen::test_without_phone_play_an_impact_moves_the_world_and_never_the_hud"
+   ],
+   "expect_failed": [
+    "test_without_phone_play_an_impact_moves_the_world_and_never_the_hud"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP65",
+   "what": "a stop after a paid repair loses what it paid",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "paid.setdefault('spent', self._ledger_since(mark))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_stop_in_the_checks_after_a_paid_repair_keeps_its_spend"
+   ],
+   "expect_failed": [
+    "test_a_stop_in_the_checks_after_a_paid_repair_keeps_its_spend"
+   ]
+  },
+  {
+   "id": "PP66",
+   "what": "a phone page is known by its whole style",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "state.phone = B.PHONE_MARK in repository[B.PAGE_FILE]",
+     "new": "state.phone = __import__('omni_prod.game_free.assemble', fromlist=['PHONE_BLOCK']).PHONE_BLOCK in repository[B.PAGE_FILE]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::AChangeAfterTheBuild::test_a_game_built_with_an_older_style_is_still_a_phone_game"
+   ],
+   "expect_failed": [
+    "test_a_game_built_with_an_older_style_is_still_a_phone_game"
+   ]
+  },
+  {
+   "id": "PP67",
+   "what": "a continued build takes the flag of today",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "self.state.phone = PHONE_MARK in (repository.get(PAGE_FILE) or '')",
+     "new": "self.state.phone = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::AChangeAfterTheBuild::test_a_continued_build_keeps_the_phone_play_of_its_stored_page"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_keeps_the_phone_play_of_its_stored_page"
+   ]
+  },
+  {
+   "id": "PP68",
+   "what": "on a turned page the corners of the controls are measured in screen pixels",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return view.rot ? { left: r.top, right: r.bottom } : { left: r.left, right: r.right }; }",
+     "new": "return { left: r.left, right: r.right }; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_the_corners_the_controls_take_are_the_same_as_on_a_phone_held_sideways"
+   ],
+   "expect_failed": [
+    "test_the_corners_the_controls_take_are_the_same_as_on_a_phone_held_sideways"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP69",
+   "what": "the probe judges the directions again on the upright pass",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "bad_for_customer, m, ways=sideways)",
+     "new": "bad_for_customer, m)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_the_upright_pass_of_the_probe_does_not_judge_the_directions_a_second_time"
+   ],
+   "expect_failed": [
+    "test_the_upright_pass_of_the_probe_does_not_judge_the_directions_a_second_time"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
