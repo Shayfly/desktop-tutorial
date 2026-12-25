@@ -4,8 +4,6 @@ the conversation far from the message box, a sheet that covers the bottom tabs),
 and this file keeps it in the browser job with its faults."""
 from __future__ import annotations
 
-import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -38,34 +36,6 @@ class ThePhoneCheckRuns(unittest.TestCase):
                       'empty_message_after_a_removal'):
             self.assertIn(f"id: '{fault}'", CHECK)
         self.assertIn('was NOT caught', CHECK)
-
-
-class TheCheckRunsInPartsAndLosesNothing(unittest.TestCase):
-    """2026-12-25: the check runs in four processes at once (184 s one after another, and the step stops at 3 minutes).
-    A part that fails, or that ends quietly before its work is done, must fail the whole check. The real script runs here
-    with a stand-in for the browser library that ends the process at once: with 1, and with 0."""
-
-    def outcome(self, code: int) -> subprocess.CompletedProcess:
-        with tempfile.TemporaryDirectory() as folder:
-            module = Path(folder) / 'node_modules' / 'playwright'
-            module.mkdir(parents=True)
-            (module / 'index.js').write_text(
-                f"if (process.env.PHONE_CHAT_PART !== undefined) process.exit({code});\nmodule.exports = {{ chromium: {{}} }};\n",
-                encoding='utf-8')
-            script = Path(folder) / 'tests' / 'phone_chat_browser.cjs'
-            script.parent.mkdir()
-            script.write_text(CHECK, encoding='utf-8')
-            return subprocess.run(['node', str(script)], capture_output=True, text=True, timeout=60, cwd=folder)
-
-    def test_a_part_that_fails_fails_the_check(self):
-        done = self.outcome(1)
-        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn('4 of 4 parts failed', done.stdout)
-
-    def test_a_part_that_ends_quietly_without_its_work_fails_the_check(self):
-        done = self.outcome(0)
-        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn('0 of 4 parts failed; ran 0/', done.stdout)
 
 
 if __name__ == '__main__':

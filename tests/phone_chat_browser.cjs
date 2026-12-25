@@ -648,12 +648,13 @@ const CHECKS = {
 // PHONE_CHAT_PARTS=1 runs everything in one process, one after another (to look into a failure).
 const PARTS = Number(process.env.PHONE_CHAT_PARTS || 4);
 const PART = process.env.PHONE_CHAT_PART === undefined ? null : Number(process.env.PHONE_CHAT_PART);
+if (PART !== null && Number(process.env.PHONE_CHAT_PARENT) !== process.ppid) throw new Error('PHONE_CHAT_PART is set by the check itself, for its own parts');
 if (!Number.isInteger(PARTS) || PARTS < 1 || PARTS > 8) throw new Error(`PHONE_CHAT_PARTS must be 1 to 8, not ${process.env.PHONE_CHAT_PARTS}`);
 const share = (list, part) => list.filter((_, i) => i % PARTS === (part || 0));
 function inParts() {
   const { spawn } = require('child_process');
   const run = part => new Promise(done => {
-    const child = spawn(process.execPath, [__filename], { env: { ...process.env, PHONE_CHAT_PART: String(part) } });
+    const child = spawn(process.execPath, [__filename], { env: { ...process.env, PHONE_CHAT_PART: String(part), PHONE_CHAT_PARENT: String(process.pid) } });
     let out = '';
     child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
     child.on('error', e => done({ code: 1, out: String(e) }));
@@ -677,6 +678,7 @@ function inParts() {
   if (PART === null && PARTS > 1) return inParts();
   const mine = new Set(share([true, false].flatMap(phone => Object.keys(CHECKS).map(name => `${name}/${phone}`)), PART));
   const myFaults = new Set(share(FAULTS, PART).map(f => f.id));
+  let didChecks = 0, didFaults = 0;       // what this part really did, not what it was given
   const browser = await chromium.launch(browserOptions);
   const failures = [];
   try {
@@ -687,6 +689,7 @@ function inParts() {
       const problem = await check(page, phone);
       await page.context().close();
       if (problem) failures.push(`${name} (${phone ? 'phone' : 'computer'}): ${problem}`);
+      didChecks += 1;
     }
     for (const f of FAULTS) {
       if (!myFaults.has(f.id)) continue;
@@ -695,10 +698,11 @@ function inParts() {
       await page.context().close();
       if (!problem) failures.push(`fault ${f.id} was NOT caught by "${f.check}"`);
       else console.log(`::notice title=phone chat fault::${f.id}: caught (${problem.slice(0, 90)})`);
+      didFaults += 1;
     }
   } finally { await browser.close(); }
   if (failures.length) { for (const f of failures) console.log(`::error title=phone chat::${f}`); process.exit(1); }
-  if (PART !== null) return console.log(`part done: ${mine.size} checks ${myFaults.size} faults`);
+  if (PART !== null) return console.log(`part done: ${didChecks} checks ${didFaults} faults`);
   console.log(`::notice title=phone chat::${Object.keys(CHECKS).length} checks hold on the phone and the computer; `
     + `${FAULTS.length}/${FAULTS.length} faults caught`);
 })().catch(e => { console.error(e); process.exit(1); });
