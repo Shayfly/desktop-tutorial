@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_neon_schema_only_prune.py",
+ "deleted_sha256": "aeedb5dfa70709cba24a6c7a5801902d95f7e78b6edf00c0432c20af4d47fb39",
+ "reason": "the test follows the renamed workflow step; no assertion removed",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
