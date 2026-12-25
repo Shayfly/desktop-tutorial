@@ -2864,15 +2864,21 @@ class ConversationSupervisor:
         return [display_name(k, lang) for k in blocked if CD.releasable(k, blocked)]
 
     def _led_release(self, project_id, account_id, row, interp, message, lang):
-        """The model read the message as "go on without what holds the build" (rule 11). The model decides nothing: the removal is the one the words
-        "תשחרר" make (`_chat_removal`: only what blocks and may be released, the same record, the same sentence that names it), and only for the
-        parts the customer's own words let go (`chat_removal.led_parts`, per part and per clause). When the words let nothing go, the model's reply
-        ("fine, going on without it") is not said: the customer is told what still holds the build and is asked. Returns the row to go on with."""
+        """A release in a led turn. The model's reading (rule 11) and the customer's own words meet in `chat_removal.led_parts`: with the flag
+        the words can only narrow it, without it clear words decide alone, and a bare "yes" counts only when the previous assistant message
+        offered the release. The removal itself is the one the words "תשחרר" make (`_chat_removal`: the same record, the same sentence).
+        What was removed and what still holds the build is always said by code from the real state: the model's text never claims it. When
+        nothing went and the model said it goes on without something, its text is replaced by what holds the build and the question; when
+        something went, a model text about going on without is dropped (the code's sentence is the true one). Returns the row to go on with."""
         from . import chat_removal as CR
         from .. import capability_dismissal as CD
-        said = getattr(interp, 'release', None)
-        if row is None or self.admission is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get():
+        if row is None or self.admission is None or interp is None or not row.complete or not (message or '').strip() or _RELEASED.get():
             return row
+        said = getattr(interp, 'release', None)
+        flagged = said is True or (isinstance(said, list) and bool(said))
+        claims = bool(CR.CLAIMS.search(getattr(interp, 'reply', None) or ''))
+        if not (flagged or claims or CR.led_candidate(message)):
+            return row                                       # nothing about a release in this turn: no plan is computed
         try:
             blocked = CD.blocking(self.admission(project_id, row, lang) or {})
         except Exception:
@@ -2881,11 +2887,16 @@ class ConversationSupervisor:
         may = [k for k in blocked if CD.releasable(k, blocked)]
         if not may:
             return row
-        only = CR.led_parts(message, may, said, lang)
+        before = next((m for m in reversed(self.store.messages_for(project_id, limit=6)) if m.get('role') == 'assistant'), None)
+        offered = bool(before and CR.OFFERED.search(str(before.get('content') or '')))
+        only = CR.led_parts(message, may, said if flagged else None, lang, offered=offered)
         released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=only) if only else None
         if released is None:
-            interp.reply = CR.not_released(may, lang)
+            if flagged or claims:
+                interp.reply = CR.not_released(may, lang)
             return row
+        if claims:      # never empty: an empty reply reads as "the model did not answer"
+            interp.reply = CR.go_on_note(lang)
         _RELEASED.set(released[1])
         return released[0]
 

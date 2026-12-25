@@ -429,6 +429,15 @@ class WhatTheReviewFound(scheduled.Chat):
         back = CR.read('תחזיר את שליחת מיילים', plan_keys=[], blocked=[], dismissed=['outbound', 'integration.email'])
         self.assertEqual(back.keys, ['integration.email'])
 
+    def test_at_the_payment_question_the_mail_goes_and_the_payment_is_still_asked(self):
+        self.at_the_question(FLOWERS + ' וגם שליחת ניוזלטר שבועי במייל ללקוחות.')
+        turn = self.say('תשחרר את המיילים אבל תשאיר תשלום')
+        self.assertEqual((self.left_out(), self.dismissed()), ([], ['outbound']))
+        self.assertNotIn('עוד לא קיבלתי תשובה', turn.reply)
+        self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
+        self.assertIn('עדיין חסומה בגלל תשלום באתר', turn.reply)
+        self.assertEqual(turn.blocked, ['integration: payments'])
+
     def test_the_approval_button_is_promised_only_in_a_reply_that_has_it(self):
         self.at_the_question(FLOWERS + ' וגם דוח שבועי למנהל.')
         turn = self.say('תשחרר')
@@ -463,7 +472,8 @@ class WhatTheReviewFound(scheduled.Chat):
 
 
 # ---- by meaning: the model that already answers in the led chat says only THAT the message means "go on without it" ---------------------
-FREE = 'וואלה לא אכפת לי מהמיילים האלה, קדימה נתקדם עם מה שיש'      # no reader of words knows this sentence (TheSentences would not release on it)
+FREE = 'וואלה לא אכפת לי מהמיילים האלה, קדימה נתקדם עם מה שיש'      # no reader of whole sentences knows this one (TheSentences would not release on it)
+MEANT = 'המיילים פחות דחופים, נתקדם'      # no without/remove word at all: only the model's reading makes it a release
 
 
 # The table was written before the code (third review of #979): what the customer's own words allow when the led model says "release".
@@ -490,7 +500,19 @@ LED_TABLE = (
     ('תוסיף גם דוח שבועי במייל', []), ('I would like to keep both', []), ('לא לבטל', []), ('the emails are important to me', []),
     ('המיילים חשובים לי', []), ('is the payment included?', []), ('אני לא רוצה לוותר על המיילים', []), ('please add a newsletter', []),
     ('מה זה אומר שליחה החוצה', []), ('never remove the payment', []), ('תשאיר הכל כמו שזה', []),
+    # the last review: "ו" before a verb, a pronoun after the name, and a remove word about something else
+    ('תשאיר את התשלום ותוריד את המיילים', [M]), ('תוריד את המיילים ותשאיר את התשלום', [M]), ('המיילים האלה סתם, אז פשוט תוריד אותם', [M]),
+    ('תוריד את הדוא"ל וזהו תתחיל לבנות', [M]), ('go ahead without the payment part', [P]), ('המיילים פחות דחופים, נתקדם', [M]),
+    ('תוריד את התמונה מלמעלה', []), ('תבטל את הכפתור האדום ותשאיר את המיילים', []),
+    ('remove the pink background and make the emails look nicer', []), ('הלקוח צריך לבטל הזמנה ולקבל על זה מייל', []),
+    ('leave the emails in', []), ('אני לא מוותר על התשלום', []), ('בלי מיילים אין לי מה לעשות עם האתר הזה', []), ('תסביר לי מה חוסם', []),
+    # a bare answer is a release only to the question that offered it (BARE below); alone it is nothing
+    ('כן', []), ('כן, כחול', []), ('תודה', []), ('לא', []), ('יש לי לוגו', []), ('ok', []),
 )
+# with the model's flag FALSE the words decide when they are a clear release; these need the model's reading and stay
+NEEDS_MODEL = {'המיילים פחות דחופים, נתקדם', 'בוא נתקדם, נוותר על זה'}
+# (sentence, what goes) when the previous assistant message offered the release
+BARE = (('כן', [M, P]), ('yes please', [M, P]), ('יאללה', [M, P]), ('כן, כחול', []), ('תודה', []), ('לא', []), ('יש לי לוגו', []), ('no', []))
 
 
 class TheModelReadsTheMeaning(unittest.TestCase):
@@ -498,7 +520,7 @@ class TheModelReadsTheMeaning(unittest.TestCase):
     parser and validator (interpreter.validate_model_output), as in tests/test_led_conversation.py; the admission is a stand-in that reports
     what blocks from the brief's own record, because the led rehearsal supervisor has none. No model, network or paid call."""
 
-    def _run(self, last, said=FREE, blocked=('outbound',)):
+    def _run(self, last, said=FREE, blocked=('outbound',), before=None):
         import tests.test_led_conversation as led
         from omni_prod import conversation_rehearsal as R
         from omni_prod.pricing import OWNER_ACCOUNT_ID
@@ -506,6 +528,8 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         def script(n, message, ctx, brief):
             if message == said:
                 return last
+            if before and message == before[0]:
+                return before[1]
             return led.reply('הבנתי, מסעדה בשם הפלפל. איזה סגנון תרצו?') if n == 0 else led.reply('מצוין, אסכם.', ready=True)
 
         def admission(project_id, row, lang):
@@ -519,7 +543,7 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         with led.T._env('owner_led', **led.ENV):
             sup = R._Supervisor(model)
             sup.admission = admission
-            turns = [sup.turn(project_id=led.PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he') for m in (led.SITE, 'תחליטו אתם', said)]
+            turns = [sup.turn(project_id=led.PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he') for m in (led.SITE, 'תחליטו אתם', *([before[0]] if before else []), said)]
         return turns[-1], CD.dismissed_keys(sup.briefs.latest(led.PROJECT).brief), model.leds[-1]
 
     def test_the_sentence_is_one_no_reader_of_words_knows(self):
@@ -535,7 +559,7 @@ class TheModelReadsTheMeaning(unittest.TestCase):
     def test_the_model_not_saying_it_or_saying_it_as_text_releases_nothing(self):
         import tests.test_led_conversation as led
         for last in (led.reply('הבנתי.'), {**led.reply('הבנתי.'), 'release': False}, {**led.reply('הבנתי.'), 'release': 'true'}):
-            turn, dismissed, _ctx = self._run(last)
+            turn, dismissed, _ctx = self._run(last, said=MEANT)
             self.assertEqual(dismissed, [], last)
             self.assertNotIn('הסרתי מהתוכנית', turn.reply)
 
@@ -558,7 +582,7 @@ class TheModelReadsTheMeaning(unittest.TestCase):
     def test_a_name_the_model_made_up_releases_nothing(self):
         import tests.test_led_conversation as led
         for said in (['משהו אחר'], [], ['שליחה החוצה (מייל / הודעות)'] * 7, [5], ['x' * 81]):
-            turn, dismissed, _ctx = self._run({**led.reply('הבנתי.'), 'release': said})
+            turn, dismissed, _ctx = self._run({**led.reply('הבנתי.'), 'release': said}, said=MEANT)
             self.assertEqual(dismissed, [], said)
             self.assertNotIn('הסרתי מהתוכנית', turn.reply)
 
@@ -582,6 +606,13 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         for said, goes in LED_TABLE:
             with self.subTest(said=said):
                 self.assertEqual(CR.led_parts(said, [M, P], True), goes)
+        for said, goes in LED_TABLE:      # the flag is false: clear words decide alone (20 of 20 real releases were lost with the flag false)
+            with self.subTest(said=said, flag=False):
+                self.assertEqual(CR.led_parts(said, [M, P], False), [] if said in NEEDS_MODEL else goes)
+        for said, goes in BARE:
+            with self.subTest(said=said, offered=True):
+                self.assertEqual(CR.led_parts(said, [M, P], True, offered=True), goes)
+                self.assertEqual(CR.led_parts(said, [M, P], False, offered=True), [])
         mail = [display_name(M, 'he')]
         self.assertEqual(CR.led_parts('תעשה מה שאתה יכול', [M, P], mail, 'he'), [M])
         self.assertEqual(CR.led_parts('תשאיר את המיילים', [M, P], mail, 'he'), [])
@@ -603,6 +634,54 @@ class TheModelReadsTheMeaning(unittest.TestCase):
             self.assertNotIn('ממשיכים בלי זה', turn.reply)
             self.assertIn('לא הסרתי דבר מהתוכנית', turn.reply)
             self.assertIn('שליחה החוצה', turn.reply)        # what still holds the build, by name, and the question
+
+    def test_clear_words_release_although_the_models_flag_is_false(self):
+        import tests.test_led_conversation as led
+        for said, wrote in (('לא אכפת לי, תוריד את המיילים', 'בסדר, ממשיכים בלי זה.'), ('תשחרר', 'בסדר, ממשיכים בלי זה.'),
+                            ('אני רוצה את האתר בלי המיילים', 'הבנתי.'), ("I don't care, drop the emails", 'הבנתי.')):
+            turn, dismissed, _ctx = self._run(led.reply(wrote), said=said)
+            self.assertEqual(dismissed, ['outbound'], said)
+            self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
+
+    def test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further(self):
+        import tests.test_led_conversation as led
+        # nothing released, flag false, the model wrote that it goes on without it
+        turn, dismissed, _ctx = self._run(led.reply('בסדר, ממשיכים בלי זה.'), said='המיילים פחות דחופים')
+        self.assertEqual(dismissed, [])
+        self.assertNotIn('ממשיכים בלי זה', turn.reply)
+        self.assertIn('לא הסרתי דבר מהתוכנית', turn.reply)
+        # a partial release: the payment still holds the build, and the model's "without payment" is not said
+        turn, dismissed, _ctx = self._run({**led.reply('מעולה, ממשיכים בלי מיילים ובלי משימות.'), 'release': True}, said='לא אכפת לי, תוריד את המיילים',
+                                          blocked=('outbound', 'scheduled_http'))
+        self.assertEqual(dismissed, ['outbound'])
+        self.assertNotIn('בלי משימות', turn.reply)
+        self.assertNotIn('המודל לא ענה', turn.reply)
+        self.assertIn('עדיין חסומה בגלל משימות מתוזמנות', turn.reply)
+        # a reply that claims nothing is left as the model wrote it
+        turn, dismissed, _ctx = self._run(led.reply('איזה צבע תרצו לאתר?'), said='יש לי לוגו')
+        self.assertEqual(dismissed, [])
+        self.assertNotIn('לא הסרתי דבר', turn.reply)
+        turn, dismissed, _ctx = self._run({**led.reply('הבנתי.'), 'release': True}, said=MEANT)      # and with the model's reading it is a release
+        self.assertEqual(dismissed, ['outbound'])
+
+    def test_a_bare_yes_releases_only_when_the_previous_message_offered_it(self):
+        import tests.test_led_conversation as led
+        # the turn before said nothing about a release: "כן" with a wrong flag releases nothing
+        turn, dismissed, _ctx = self._run({**led.reply('מצוין.'), 'release': True}, said='כן')
+        self.assertEqual(dismissed, [])
+        # the turn before was the code's own question ("לבנות בלי זה?"): now "כן" is its answer
+        turn, dismissed, _ctx = self._run({**led.reply('מצוין.'), 'release': True}, said='כן', before=('תשאיר את המיילים', {**led.reply('בסדר.'), 'release': True}))
+        self.assertEqual(dismissed, ['outbound'])
+
+    def test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval(self):
+        import tests.test_led_conversation as led
+        for said in ('תוריד את הדוא"ל וזהו תתחיל לבנות', 'תוריד את המיילים ותתחיל לבנות', 'go ahead without the emails part'):
+            turn, dismissed, _ctx = self._run(led.reply('בסדר.'), said=said)
+            self.assertEqual(dismissed, ['outbound'], said)
+            self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
+        reading = CR.read('go ahead without the payment part', plan_keys=[P], blocked=[P], dismissed=[], own=[P])
+        self.assertEqual((reading.action, reading.keys), ('remove', [P]))
+        self.assertEqual(CR.led_parts('תשאיר את התשלום ותוריד את המיילים', [M], None), [M])      # the payment is not among what blocks: the mail still goes
 
     def test_true_from_the_model_takes_only_what_the_words_do_not_keep(self):
         import tests.test_led_conversation as led

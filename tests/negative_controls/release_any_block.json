@@ -18,9 +18,13 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
     "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
+    "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval",
+    "test_at_the_payment_question_the_mail_goes_and_the_payment_is_still_asked",
+    "test_clear_words_release_although_the_models_flag_is_false",
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
     "test_every_name_the_chat_shows_is_read_back",
     "test_every_way_of_saying_it_releases_all_that_blocks",
@@ -36,6 +40,7 @@
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
     "test_the_words_keep_one_part_and_release_the_other_without_a_model",
     "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
@@ -194,9 +199,13 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
+    "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval",
     "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
+    "test_at_the_payment_question_the_mail_goes_and_the_payment_is_still_asked",
+    "test_clear_words_release_although_the_models_flag_is_false",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
     "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval",
     "test_released_sending_out_leaves_no_mail_in_the_contract",
@@ -206,6 +215,7 @@
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
     "test_the_planner_honours_exactly_what_the_record_may_hold",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
     "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
@@ -261,9 +271,13 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
+    "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval",
     "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
+    "test_at_the_payment_question_the_mail_goes_and_the_payment_is_still_asked",
+    "test_clear_words_release_although_the_models_flag_is_false",
     "test_no_approval_is_promised_while_something_else_still_holds_the_build",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
     "test_one_plan_more_is_computed_only_to_check_the_promise",
@@ -273,6 +287,7 @@
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
     "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
@@ -325,10 +340,14 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
     "test_a_block_that_is_about_no_feature_releases_nothing",
     "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
+    "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval",
+    "test_clear_words_release_although_the_models_flag_is_false",
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
     "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
@@ -339,7 +358,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if row is None or self.admission is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get():",
+     "old": "        if row is None or self.admission is None or interp is None or not row.complete or not (message or '').strip() or _RELEASED.get():",
      "new": "        if True:"
     }
    ],
@@ -347,10 +366,13 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
     "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
+    "test_clear_words_release_although_the_models_flag_is_false",
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply"
    ]
   },
@@ -360,24 +382,26 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        only = CR.led_parts(message, may, said, lang)",
-     "new": "        only = list(may)"
+     "old": "        only = CR.led_parts(message, may, said if flagged else None, lang, offered=offered)",
+     "new": "        only = list(may) if flagged else CR.led_parts(message, may, None, lang, offered=offered)"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
     "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
     "test_a_name_the_model_made_up_releases_nothing",
     "test_a_question_is_never_a_release_whatever_the_model_says",
     "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote",
-    "test_the_model_names_which_to_drop_and_only_those_leave"
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further"
    ]
   },
   {
    "id": "NC18",
-   "what": "the text \"true\" from the model counts as a release (both checks gone: the validator and the supervisor)",
+   "what": "the text \"true\" from the model counts as a release (all three checks gone: the validator, the supervisor and the reader)",
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
@@ -386,15 +410,21 @@
     },
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "not (said is True or (isinstance(said, list) and said))",
-     "new": "not said"
+     "old": "        flagged = said is True or (isinstance(said, list) and bool(said))",
+     "new": "        flagged = bool(said)"
+    },
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    flagged = flag is True or (isinstance(flag, list) and bool(flag))",
+     "new": "    flagged = bool(flag)"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_name_the_model_made_up_releases_nothing"
+    "test_a_name_the_model_made_up_releases_nothing",
+    "test_the_model_not_saying_it_or_saying_it_as_text_releases_nothing"
    ]
   },
   {
@@ -608,7 +638,8 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_the_model_names_which_to_drop_and_only_those_leave"
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further"
    ]
   },
   {
@@ -766,8 +797,6 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
-    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote",
     "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
    ]
   },
@@ -795,7 +824,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "        if keep:\n            kept |= set(parts)\n            keep_all = keep_all or not parts\n",
+     "old": "        if keep:\n            kept |= set(spans)\n            keep_all = keep_all or (not spans and _whole(clause[keep.end():]))\n",
      "new": "        if keep:\n            pass\n"
     }
    ],
@@ -803,7 +832,6 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
     "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
    ]
   },
@@ -813,15 +841,17 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            interp.reply = CR.not_released(may, lang)",
-     "new": "            pass"
+     "old": "            if flagged or claims:\n                interp.reply = CR.not_released(may, lang)",
+     "new": "            if False:\n                interp.reply = CR.not_released(may, lang)"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part"
+    "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
+    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further"
    ]
   },
   {
@@ -864,8 +894,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "                if at < rel.start() and asked_first:",
-     "new": "                if False:"
+     "old": "                elif b <= rel.start() and asked_first:",
+     "new": "                elif False:"
     }
    ],
    "targets": [
@@ -881,8 +911,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "        if _NEG_REMOVE.search(clause):",
-     "new": "        if False:"
+     "old": "        neg = _NEG_REMOVE.search(clause)\n",
+     "new": "        neg = None\n"
     }
    ],
    "targets": [
@@ -908,6 +938,160 @@
    ],
    "expect_failed": [
     "test_the_words_keep_one_part_and_release_the_other_without_a_model"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "clear words release nothing when the model did not flag them",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not (flagged or claims or CR.led_candidate(message)):",
+     "new": "        if not (flagged or claims):"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_clear_words_release_although_the_models_flag_is_false"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a bare \"yes\" releases although nothing offered the release",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        return list(allowed) if offered and _YES_ALONE.fullmatch(text) else []",
+     "new": "        return list(allowed) if _YES_ALONE.fullmatch(text) else []"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
+    "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "a remove word about something else releases what blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "                other = True            # a remove word about something else",
+     "new": "                generic = True            # a remove word about something else"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "after a partial release the model's \"without payment\" is still said",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            interp.reply = CR.go_on_note(lang)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "the model wrote \"going on without it\" with no flag and nothing released, and it is said",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if flagged or claims:\n                interp.reply = CR.not_released(may, lang)",
+     "new": "            if flagged:\n                interp.reply = CR.not_released(may, lang)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "a removal followed by \"start building\" goes down the approval path",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    text = _plain_removal((message or '').strip())\n",
+     "new": "    text = (message or '').strip()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "at the payment question \"release the mail but keep the payment\" is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        text = kept_tail.group('head').strip()\n",
+     "new": "        text = kept_tail.group('head').strip() if kept else text\n"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_at_the_payment_question_the_mail_goes_and_the_payment_is_still_asked"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "\"without the emails I have nothing to do with this site\" releases the mail",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        if neg or _CANT.search(clause):",
+     "new": "        if neg:"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "a \"keep\" about something outside the plan keeps the whole plan",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "            keep_all = keep_all or (not spans and _whole(clause[keep.end():]))",
+     "new": "            keep_all = keep_all or not spans"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval"
    ]
   }
  ]

@@ -94,7 +94,7 @@ def _named(text: str, candidates) -> list[str]:
         if key in NOT_BY_NAME:
             continue
         # "אין צורך ב" is glued to its word ("אין צורך במשימות מתוזמנות"); every other cue is followed by a space
-        rx = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE + r'(?:(?<=צורך ב)|\s+)(?:את\s+|על\s+|the\s+)?ה?(?:' + _words(key) + r')'
+        rx = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE + r'(?:(?<=צורך ב)|\s+)(?:את\s+|על\s+|the\s+)?ה?(?:' + _words(key) + (('|' + _LOOSE[key]) if key in _LOOSE else '') + r')'
                         + _AND_UPDATE + r'[,.!\s]*', re.I)
         if rx.fullmatch(text):
             out.append(key)
@@ -147,7 +147,7 @@ GO_ON = re.compile(
     r'|(?:do|build|make)\s+(?:what(?:ever)?|as\s+much\s+as|the\s+best)\s+you\s+can'
     r'|(?:never\s*mind|forget\s+(?:it|that|about\s+it)|leave\s+it)[,.! ]+(?:just\s+)?(?:build|go\s+on|go\s+ahead|continue)(?:\s+(?:it\s+)?without(?:\s+it)?)?'
     r'|leave\s+(?:it|that)\s+out'
-    r'|(?:go\s+ahead|go\s+on|continue|carry\s+on|proceed|move\s+on)\s+without(?:\s+(?:it|that))?'
+    r'|(?:go\s+ahead|go\s+on|continue|carry\s+on|proceed|move\s+on)\s+without(?:\s+(?:it|that|them))?'
     r'|(?:i\s+)?(?:do\s*n[\'’]?t|dont)\s+need\s+(?:it|that)'
     r'|(?:ابن[ِي]?|اعمل|كمّ?ل)\s+(?:ما|اللي)\s+(?:تستطيع|تقدر|يمكن)|كمّ?ل\s+(?:بدونه|بدونها|من\s+دونه)'
     r')' + _AND_UPDATE + r'[,.!\s]*', re.I)
@@ -175,35 +175,71 @@ _PRE = r'(?<![\w' + _HE + r'])[ושהבלמכ]{0,3}'
 _END = r'(?![\w' + _HE + r'])'
 _LOOSE = {'integration.payment': r'תשלומים|תשלום|סליקה|payments?|checkout', 'outbound': r'מייל|דוא["״]ל|דואר\s+אלקטרוני|mails?|emails?',
           'integration.email': r'מיילים|מייל|דוא["״]ל|emails?|newsletter', 'integration.sms': r'הודעות\s+טקסט'}
-_REMOVE_VERB = (r'(?:[תלנ]בטלו?|[תלנ]שחררו?|[תלנ]?סירו?|להסיר|[תלנ]?ורידו?|להוריד|[תלנ]?וותרו?|לוותר|[תלנ]מחקו?|למחוק|[תלנ]דלגו?|תעי(?:ף|פו)|תזרקו?|'
+_REMOVE_VERB = (r'(?:[תלנ]בטלו?|[תלנ]שחררו?|מוותר\w*|[תלנ]?סירו?|להסיר|[תלנ]?ורידו?|להוריד|[תלנ]?וותרו?|לוותר|[תלנ]מחקו?|למחוק|[תלנ]דלגו?|תעי(?:ף|פו)|תזרקו?|'
                 r'remov(?:e|ing)|cancel(?:l?ing)?|drop(?:ping)?|releas(?:e|ing)|skip(?:ping)?|delet(?:e|ing)|unblock)')
 _NEG_REMOVE = re.compile(r'(?<![\w' + _HE + r'])(?:אל|לא|אסור|don[\'’]?t|do\s+not|never|not)\s+(?:(?:רוצה|רוצים|מוכן|מוכנה|want\s+to|wanna)\s+)?'
                          + _REMOVE_VERB + _END, re.I)
-_REL = re.compile(r'(?<![\w' + _HE + r'])(?:[ושה]{0,2}(?:בלי|ללא|בלעדי\w*)|without|w/o|' + _REMOVE_VERB + r'|עזוב|עזבו|תעזוב|שכח|תשכח|מוותר\w*|'
+_REL = re.compile(r'(?<![\w' + _HE + r'])(?:[ושה]{0,2}(?:בלי|ללא|בלעדי\w*)|without|w/o|' + _REMOVE_VERB + r'|עזוב|עזבו|תעזוב|שכח|תשכח|'
                   r'לא\s+(?:צריך|צריכה|צריכים|רוצה|רוצים|חייב\w*|אכפת|משנה|חשוב\w*|קריטי\w*)|אין\s+צורך|leave\s+(?:\S+\s+){0,3}?out|forget|never\s*mind|'
                   r'(?:do\s*n[\'’]?t|dont|do\s+not|no)\s+(?:need|want|care)|no\s+need|not\s+(?:important|needed|critical))' + _END, re.I)
 _KEEPW = re.compile(r'(?<![\w' + _HE + r'])(?:[ו]?תשאירו?|להשאיר|שיי?שאר\w*|יי?שאר\w*|לשמור|תשמו?רו?|חוץ\s+מ|מלבד|פרט\s+ל|keep(?:ing)?|except(?:\s+for)?|'
-                    r'apart\s+from|but\s+not|stays?|important|חשוב\w*|קריטי\w*)', re.I)
+                    r'apart\s+from|but\s+not|stays?|important|חשוב\w*|קריטי\w*|leave\s+(?:\S+\s+){1,3}?in\b)', re.I)
+# "בלי מיילים אין לי מה לעשות עם האתר": a without-word in a sentence that says it cannot be done without
+_CANT = re.compile(r'(?<![\w' + _HE + r'])(?:אין\s+(?:לי|לנו)\s+מה|אי[- ]?אפשר|לא\s+שווה|can[\'’]?t|cannot|useless|pointless|no\s+point)', re.I)
 _WISH = re.compile(r'(?<![\w' + _HE + r'])(?:רוצה|רוצים|רוצות|צריך|צריכה|צריכים|חייב\w*|תוסי(?:ף|פו)|להוסיף|want|need|would\s+like|add|must)' + _END, re.I)
 _WHY = re.compile(r'^\s*(?:(?:אז|ו|but|so|and)\s+)?(?:למה|מדוע|מתי|מי|כמה|מה(?!\s*ש)|why|what|when|who|which|how(?!\s+about))' + _END, re.I)
 _ONLY = re.compile(r'(?<![\w' + _HE + r'])(?:בלבד|רק|only|just\s+the)' + _END, re.I)
 _QUOTE = re.compile(r'(?<![\w' + _HE + r'])["“”„«»״\'‘’׳][^"“”„«»״\'‘’׳]{1,80}["“”„«»״\'‘’׳](?![\w' + _HE + r'])')
-_CUT = re.compile(r'[,.;!\n]+|\s+(?:אבל|אך|but|though|however)\s+|\s+ו(?=(?:לא|בלי|ללא)\s)|\s+and\s+(?=(?:no|not|without|don|drop|remove|skip)\b)|\s+(?=(?:חוץ\s+מ|מלבד\s|פרט\s+ל|except\s|apart\s+from\s))', re.I)
+_CUT = re.compile(r'[,.;!\n]+|\s+(?:אבל|אך|but|though|however)\s+|\s+ו(?=(?:לא|בלי|ללא)\s)|\s+ו(?:זהו\s+)?(?=' + _REMOVE_VERB + r'|תשאיר|תמשיכ|תבנ|תתחיל)'
+                  r'|\s+and\s+(?:then\s+)?(?=(?:no|not|without|don|drop|remove|skip|keep|cancel|release|leave|make|build|go|start)\b)'
+                  r'|\s+(?=(?:חוץ\s+מ|מלבד\s|פרט\s+ל|except\s|apart\s+from\s))', re.I)
+# between a without/remove word and the part it is about only such small words may stand ("תוותר על התשלום", "drop all of the emails");
+# anything else is the object ("תוריד את התמונה מלמעלה", "remove the pink background"), and then the clause is not about the plan at all
+_GAP = re.compile(r'(?:\s*(?:את|על|גם|לי|לנו|כל|כרגע|בינתיים|פשוט|the|all|of|my|our|your|this|that|those|these|any|both|on|about|just|me|us|it|for)(?![\w'
+                  + _HE + r']))*\s*', re.I)
+_ANY = re.compile(r'(?:זה|זאת|אותו|אותה|אותם|אותן|הכל|שני\s+הדברים|שניהם|מה\s*ש|ה?חסימה|ה?בעיה|it|that|this|them|those|everything|anything|both|'
+                  r'all\s+of\s+(?:it|them)|what(?:ever)?|the\s+block\w*|the\s+problem)(?![\w' + _HE + r'])', re.I)
+# said outright, with no model: everything, both, what blocks. A bare "it" ("תוריד את זה") needs the model's reading or the offer before it.
+_ALL = re.compile(r'(?:הכל|שני\s+הדברים|שניהם|מה\s*ש(?:חוסם|תוקע|עוצר|מעכב|מפריע)|ה?חסימה|everything|both|all\s+of\s+(?:it|them)|'
+                  r'what(?:ever)?\s+(?:is\s+)?(?:block|stuck|hold)\w*|the\s+block\w*)(?![\w' + _HE + r'])', re.I)
+_STRONG_PLAIN = re.compile(r'שחרר|בטל|תוריד|תסיר|תעיף|מה\s*ש(?:אתה|את|אתם)?\s*(?:יכול|אפשר)|איך\s+ש|(?:בלי|ללא)\s+זה|release|unblock|cancel|remove|drop|'
+                           r'what(?:ever)?\s+you\s+can|without\s+(?:it|that|them)|leave\s+it\s+out', re.I)
+_YES_ALONE = re.compile(r'(?:כן|יאללה|קדימה|בסדר|סבבה|אוקיי?|מאשרת?|לך\s+על\s+זה|תעשה\s+את\s+זה|ok(?:ay)?|yes|yep|yeah|sure|go\s+ahead|do\s+it|نعم|تمام)'
+                        r'(?:[,\s]+(?:בבקשה|please))?[.!\s]*', re.I)
+OFFERED = re.compile(r'(?<![\w' + _HE + r'])(?:בלי|ללא|לשחרר|תשחרר|without|release)(?![\w' + _HE + r'])', re.I)     # the last message offered a release
+CLAIMS = re.compile(r'(?<![\w' + _HE + r'])[ושה]{0,2}(?:בלי|ללא|הסרתי|הורדתי|שחררתי|ביטלתי|ויתרתי|without|removed|released|dropped|cancell?ed)(?![\w' + _HE + r'])',
+                    re.I)
 
 
 def _part(key: str) -> re.Pattern:
     return re.compile(_PRE + r'(?:' + _words(key) + (('|' + _LOOSE[key]) if key in _LOOSE else '') + r')', re.I)
 
 
-def led_parts(message: str, blocked: list[str], flag, lang: str = 'he') -> list[str]:
-    """Of the parts that hold the build (`blocked`, each may be released), those the customer's words let go when the led model said
-    "release" (`flag`: True, or the names the model gave). [] when the words do not release anything, whatever the model said."""
+def _whole(tail: str) -> bool:
+    """What follows a keep word names nothing in particular ("תשאיר", "keep it", "תשאיר הכל"): the whole plan is kept."""
+    rest = tail[_GAP.match(tail).end():].strip(' .!')
+    return not rest or bool(_ANY.match(rest) or _ALL.match(rest)) or bool(_ANY.match(tail.strip()))
+
+
+def led_candidate(message: str) -> bool:
+    """A cheap look at the words alone, before any plan is computed in a led turn: can they be a release without the model's flag?"""
+    text = (message or '').strip()
+    return (bool(text) and len(text) <= 4 * MAX_CHARS
+            and bool(RELEASE.fullmatch(text) or GO_ON.fullmatch(text) or any(_REL.search(c) for c in _CUT.split(text) if c)))
+
+
+def led_parts(message: str, blocked: list[str], flag, lang: str = 'he', *, offered: bool = False) -> list[str]:
+    """Of the parts that hold the build (`blocked`, each may be released), those the customer's words let go. `flag` is the led model's
+    reading: True, the names it gave, or nothing. With the flag the words can only narrow it; without it the words decide alone, and only
+    when they are a clear release (a sentence that is a release from end to end, or a without/remove word about a part or about "it",
+    "everything", "what blocks"). `offered`: the previous assistant message offered the release, so a bare "yes" is its answer."""
     from ..build_readiness import display_name
     text = (message or '').strip()
-    if not text or not blocked or not (flag is True or (isinstance(flag, list) and flag)):
+    if not text or not blocked:
         return []
+    flagged = flag is True or (isinstance(flag, list) and bool(flag))
     allowed = list(blocked)
-    if isinstance(flag, list):          # the names the model was given, and only those: a name it made up releases nothing
+    if isinstance(flag, list) and flag:      # the names the model was given, and only those: a name it made up releases nothing
         wanted = {str(n).strip().casefold() for n in flag}
         allowed = [k for k in blocked if display_name(k, lang).strip().casefold() in wanted]
         if not allowed:
@@ -213,39 +249,76 @@ def led_parts(message: str, blocked: list[str], flag, lang: str = 'he') -> list[
     asks = '?' in bare or '؟' in bare
     if _WHY.search(bare):
         return []
-    named, mentioned, kept, keep_all, any_release, any_wish = [], [], set(), False, False, False
+    named, mentioned, kept, keep_all, generic, other, any_wish, pronoun = [], [], set(), False, False, False, False, False
     for clause in (c.strip() for c in _CUT.split(bare)):
         if not clause:
             continue
-        parts = {k: m.start() for k in blocked for m in [_part(k).search(clause)] if m}
-        if _NEG_REMOVE.search(clause):
-            kept |= set(parts)
-            keep_all = keep_all or not parts
+        spans = {k: m.span() for k in blocked for m in [_part(k).search(clause)] if m}
+        neg = _NEG_REMOVE.search(clause)
+        if neg or _CANT.search(clause):       # "אל תבטל את ההזמנה" keeps nothing of the plan; "אל תבטל", "do not cancel anything" keep it all
+            kept |= set(spans)
+            keep_all = keep_all or (not spans and (not neg or _whole(clause[neg.end():])))
             continue
         rel, keep, wish = _REL.search(clause), _KEEPW.search(clause), _WISH.search(clause)
-        if rel and not (keep and keep.start() < rel.start() and not wish):
-            any_release = True
+        if rel and keep and not (keep.start() < rel.start() and not wish):
+            keep = None                 # "drop the newsletter" inside a clause that also says keep after it: read as the release it starts with
+        if rel and not keep:
+            tail = clause[rel.end():]
+            gap = _GAP.match(tail).end()
             asked_first = wish is not None and wish.start() < rel.start()
-            for k, at in parts.items():
-                if at < rel.start() and asked_first:      # "אני רוצה תשלום בלי מיילים": what is asked for before the "without" stays
+            here = []
+            for k, (a, b) in spans.items():
+                if a >= rel.end() and a - rel.end() <= gap:                         # its object: "בלי המיילים", "drop all of the emails"
+                    here.append(k)
+                elif b <= rel.start() and asked_first:                              # "אני רוצה תשלום בלי מיילים": asked for before the "without"
                     kept.add(k)
-                else:
-                    named.append(k)
+                elif b <= rel.start() and not clause[b:rel.start()].strip(' \t') or (b <= rel.start() and re.fullmatch(
+                        r'\s*(?:האלה|האלו|הזה|הזאת|באמת|ממש|כבר|לי|are|is|really)?\s*', clause[b:rel.start()], re.I)):
+                    here.append(k)                                                  # its subject: "המיילים לא חשובים לי"
+            if here:
+                named += here
+            elif not tail[gap:].strip() or _ANY.match(tail[gap:]) or _ANY.match(tail.strip()):
+                generic = True if (_ALL.match(tail[gap:]) or _ALL.match(tail.strip())) else (generic or 'weak')
+                pronoun = pronoun or bool(_ANY.match(tail[gap:]) or _ANY.match(tail.strip()))
+            else:
+                other = True            # a remove word about something else: a change to the product, not a release
+                kept |= set(spans)
             continue
         if keep:
-            kept |= set(parts)
-            keep_all = keep_all or not parts
+            kept |= set(spans)
+            keep_all = keep_all or (not spans and _whole(clause[keep.end():]))
         elif wish:
             any_wish = True
-            kept |= set(parts)
+            kept |= set(spans)
         else:
-            mentioned += list(parts)      # named with no word either way ("המיילים פחות דחופים"): the model's reading is about these
+            mentioned += list(spans)    # named with no word either way ("המיילים פחות דחופים"): the model's reading is about these
     plain = bool(RELEASE.fullmatch(text) or GO_ON.fullmatch(text))
-    if keep_all or (not any_release and not plain and (asks or quoted or any_wish or kept)):
+    named = [k for k in dict.fromkeys(named) if k not in kept]
+    if keep_all or (other and not named and not plain):
         return []
-    named = [k for k in dict.fromkeys(named or mentioned) if k not in kept]
+    # without the model: a part named with its without/remove word, everything said outright, or a whole release sentence that is not a
+    # short answer to some other question ("לא צריך", "עזוב, תבנה" are read only with the model's reading or after the offer)
+    clear = (bool(named) or generic is True or (plain and bool(offered or _STRONG_PLAIN.search(text)))
+             or (pronoun and any(k not in kept for k in mentioned)))      # "המיילים האלה סתם, אז פשוט תוריד אותם"
+    if not flagged:                     # the words alone: only a clear release, and only what it names
+        if not clear or asks and not named:
+            return []
+        if named:
+            return [k for k in allowed if k in named]
+        about = [k for k in dict.fromkeys(mentioned) if k not in kept]
+        return [k for k in allowed if (k in about if about else k not in kept)] if not _ONLY.search(bare) or plain else []
+    if not clear and not generic and not plain:
+        if asks or quoted or any_wish or kept:
+            return []
+        about = [k for k in dict.fromkeys(mentioned) if k not in kept]
+        if about:                       # the model read a sentence about these parts
+            return [k for k in allowed if k in about]
+        return list(allowed) if offered and _YES_ALONE.fullmatch(text) else []      # a bare answer: only to the question that offered it
     if named:
         return [k for k in allowed if k in named]
+    about = [k for k in dict.fromkeys(mentioned) if k not in kept]
+    if about:
+        return [k for k in allowed if k in about]
     if _ONLY.search(bare) and not plain:      # "only" with no part the words name: nothing is known to go
         return []
     return [k for k in allowed if k not in kept]
@@ -256,15 +329,32 @@ _NOT_RELEASED = {'he': 'לא הסרתי דבר מהתוכנית. מה שעוצר
                  'ar': 'لم أُزل شيئًا من الخطة. ما يوقف البناء الآن: {names}. هل نبني بدونه؟ اضغطوا "لم أطلب هذا" بجانبه في شاشة الخطة.'}
 
 
+_GO_ON_NOTE = {'he': 'נמשיך מכאן.', 'en': 'We go on from here.', 'ar': 'نكمل من هنا.'}
+
+
+def go_on_note(lang: str) -> str:
+    """In place of a model text about going on without something, after a release the code has already said in full."""
+    return _GO_ON_NOTE.get(lang) or _GO_ON_NOTE['en']
+
+
 def not_released(keys, lang: str) -> str:
     """Said in place of the model's reply when it read a release the customer's words do not make: what still holds the build, and the question."""
     from ..build_readiness import display_name
     return (_NOT_RELEASED.get(lang) or _NOT_RELEASED['en']).format(names=', '.join(dict.fromkeys(display_name(k, lang) for k in keys)))
 
 
+def _plain_removal(text: str) -> str:
+    """The same removal without what is said around it: "תוריד את המיילים ותתחיל לבנות", "go ahead without the payment part". Those words sent
+    the message down the approval path, where nothing was removed (last review of #979, 4)."""
+    text = re.sub(r'\s*,?\s+ו(?:זהו\s+)?(?:תתחילו?|תמשיכו?|תבנו|תבנה)(?:\s+לבנות)?[.!\s]*$', '', text)
+    text = re.sub(r'\s*,?\s+and\s+(?:then\s+)?(?:start|go\s+ahead|build|continue)(?:\s+(?:building|it))?[.!\s]*$', '', text, flags=re.I)
+    text = re.sub(r'^(?:go\s+ahead|go\s+on|continue|proceed)\s+(?=without\s+(?!it\b|that\b|them\b))', '', text, flags=re.I)
+    return re.sub(r'(?<=\w)\s+part(?=[.!\s]*$)', '', text, flags=re.I)
+
+
 def candidate(message: str) -> bool:
     """A cheap look at the words alone, before any plan is computed (review of #878, S8): can this message be a removal or a way back?"""
-    text = (message or '').strip()
+    text = _plain_removal((message or '').strip())
     if not text or len(text) > MAX_CHARS or '?' in text or '؟' in text:
         return False
     return bool(_BACK.fullmatch(text) or RELEASE.fullmatch(text) or GO_ON.fullmatch(text) or re.match(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE, text, re.I))
@@ -311,11 +401,11 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
     # "תבטל את הניוזלטר בלבד", "תשחרר את המיילים אבל תשאיר תשלום": the same removal, and what the tail keeps is not touched by it
     kept_tail = re.fullmatch(r'(?P<head>.+?)\s*,?\s+(?:אבל|but)\s+(?:ו?תשאירו?|keep)\s+(?:את\s+|the\s+)?(?P<kept>.+?)[.!\s]*', text, re.I)
     kept = []
-    if kept_tail:
+    if kept_tail:      # what the tail keeps may be in the open question and not among `blocked`: the head is the removal either way
         kept = [k for k in blocked if _part(k).search(kept_tail.group('kept'))]
-        if kept:
-            text = kept_tail.group('head').strip()
+        text = kept_tail.group('head').strip()
     text = re.sub(r'\s+(?:בלבד|only)[.!\s]*$', '', text, flags=re.I)
+    text = _plain_removal(text)
     # the way back
     back = _BACK.fullmatch(text)
     if back:

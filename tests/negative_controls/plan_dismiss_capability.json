@@ -294,6 +294,7 @@
     "tests/test_capability_dismissal_chat.py"
    ],
    "expect_failed": [
+    "test_a_part_that_must_stay_while_it_works_is_removed_while_it_blocks",
     "test_what_is_not_a_feature_is_never_removed_and_the_chat_says_so"
    ]
   },
