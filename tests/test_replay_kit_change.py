@@ -115,6 +115,16 @@ class WhoRecordsTheKit(unittest.TestCase):
         self.assertEqual(notes_of(again)[A.KIT_RECORD], A.kit_record(roster=False))
         self.assertTrue(play(again)[0].passed)
 
+    def test_the_record_goes_where_the_builder_writes_it(self):
+        repo = built()
+        notes = notes_of(repo)
+        del notes[A.KIT_RECORD]
+        notes['generated_art'] = {'roles': []}          # a game with pictures, built before the record existed
+        repo[B.NOTES_FILE] = json.dumps(notes)
+        stage = B.FreeRepairer.__new__(B.FreeRepairer)
+        stage.state = B.FreeState(build_id='b')
+        self.assertEqual(list(notes_of(stage.reassemble(repo)))[-2:], [A.KIT_RECORD, 'generated_art'])
+
     def test_a_change_after_the_build_records_the_kit_it_assembled_with(self):
         base = built()
         state = B.FreeState(build_id='b')

@@ -33,7 +33,7 @@ from .. import game_moves as MV
 from .. import game_roster as R
 from ..game_lines import VIDEO_LIVE, customer_lines, outcome_sentence, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
-from .assemble import KIT_RECORD, kit_record, stored_page_problem
+from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
@@ -762,7 +762,7 @@ class FreeRepairer:
                 return repository
             notes = json.loads(repository[NOTES_FILE])
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0])
-            notes = {**notes, KIT_RECORD: kit_record(roster=bool((art_paths(repository) or {}).get('roster')))}
+            notes = with_kit_record(notes, roster=bool((art_paths(repository) or {}).get('roster')))
             repository = {**repository, NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             logging.getLogger(__name__).warning('GAME_PAGE_NOT_REASSEMBLED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])

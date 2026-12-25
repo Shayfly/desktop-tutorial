@@ -202,6 +202,16 @@ def kit_record(*, roster: bool) -> dict:
     return {'studio': _digest(STUDIO), **({'roster': _digest(ROSTER_KIT)} if roster else {})}
 
 
+def with_kit_record(notes: dict, *, roster: bool) -> dict:
+    """.omni/design.json's record with today's kit digest, where the builder itself writes it (before generated_art): a stored version is
+    compared byte for byte with what the builder writes from it (collect_videos), so the order of the keys is part of the file."""
+    out = {k: v for k, v in notes.items() if k not in (KIT_RECORD, 'generated_art')}
+    out[KIT_RECORD] = kit_record(roster=roster)
+    if 'generated_art' in notes:
+        out['generated_art'] = notes['generated_art']
+    return out
+
+
 def _script_before(page: str, end: int, digest: str) -> int | None:
     """Where the script element that closes right before `end` starts, when its text has this digest; None otherwise."""
     close = end - len('</script>\n')
@@ -218,7 +228,9 @@ def _script_before(page: str, end: int, digest: str) -> int | None:
 
 def stored_page_problem(page: str, code: str, record, *, roster: bool) -> str | None:
     """Why a STORED page, assembled with an earlier kit, may not be played by the daily replay; None when it may. The game's script block
-    must hold game.js exactly, and the kit right before it must be the one the build recorded."""
+    must hold game.js exactly, and the kit right before it must be the one the build recorded. As with core(), nothing else on the page is
+    compared (the platform adds to it), and the record lives in the same repository as the page: this is not a proof against whoever can
+    write both."""
     if not isinstance(record, dict) or not isinstance(record.get('studio'), str) or (roster and not isinstance(record.get('roster'), str)):
         return 'no recorded kit digest: built before the kit digest was recorded'
     game = page.find('<script>\n' + code + '\n</script>\n')

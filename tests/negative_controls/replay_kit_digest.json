@@ -148,7 +148,8 @@
     "test_a_missing_digest_is_refused_in_its_own_words",
     "test_a_script_slipped_into_the_kit_block_is_refused",
     "test_an_older_kit_with_its_recorded_digest_is_played_as_stored",
-    "test_the_digest_is_never_taken_from_the_page"
+    "test_the_digest_is_never_taken_from_the_page",
+    "test_the_record_goes_where_the_builder_writes_it"
    ]
   },
   {
@@ -157,7 +158,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "            notes = {**notes, KIT_RECORD: kit_record(roster=bool((art_paths(repository) or {}).get('roster')))}\n",
+     "old": "            notes = with_kit_record(notes, roster=bool((art_paths(repository) or {}).get('roster')))\n",
      "new": ""
     }
    ],
@@ -165,7 +166,8 @@
     "tests/test_replay_kit_change.py"
    ],
    "expect_failed": [
-    "test_a_reassembled_page_records_the_kit_it_now_holds"
+    "test_a_reassembled_page_records_the_kit_it_now_holds",
+    "test_the_record_goes_where_the_builder_writes_it"
    ]
   },
   {
@@ -174,7 +176,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/edit.py",
-     "old": "        notes[KIT_RECORD] = kit_record(roster=bool((B.art_paths(base) or {}).get('roster')))",
+     "old": "        notes = with_kit_record(notes, roster=bool((B.art_paths(base) or {}).get('roster')))",
      "new": "        pass"
     }
    ],
@@ -183,6 +185,23 @@
    ],
    "expect_failed": [
     "test_a_change_after_the_build_records_the_kit_it_assembled_with"
+   ]
+  },
+  {
+   "id": "RKD12",
+   "what": "the record is appended after generated_art, so a continued game no longer equals what the builder writes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        out['generated_art'] = notes['generated_art']\n    return out\n",
+     "new": "        out['generated_art'] = notes['generated_art']\n        out[KIT_RECORD] = out.pop(KIT_RECORD)\n    return out\n"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_the_record_goes_where_the_builder_writes_it"
    ]
   }
  ]
