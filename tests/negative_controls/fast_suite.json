@@ -54,6 +54,92 @@
    "expect_failed": [
     "test_the_list_is_re_measured_when_the_suite_changed_by_100_files"
    ]
+  },
+  {
+   "id": "NC4",
+   "what": "every file of the tests folder is collected, listed or not",
+   "mutations": [
+    {
+     "file": "scripts/fast_suite_plugin.py",
+     "old": "in self.folders else True",
+     "new": "in self.folders else None"
+    }
+   ],
+   "targets": [
+    "tests/test_fast_suite.py"
+   ],
+   "expect_failed": [
+    "test_only_the_listed_files_run_in_every_folder"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a listed file that does not exist is passed over",
+   "mutations": [
+    {
+     "file": "scripts/fast_suite_plugin.py",
+     "old": "        self.refuse('does not exist', {f for f in self.files if not f.is_file()})\n",
+     "new": "        self.files = {f for f in self.files if f.is_file()}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_fast_suite.py"
+   ],
+   "expect_failed": [
+    "test_a_listed_file_that_is_missing_fails_and_is_named"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a listed file that pytest does not collect is passed over",
+   "mutations": [
+    {
+     "file": "scripts/fast_suite_plugin.py",
+     "old": "        self.refuse('is listed and was not collected', self.files - self.collected)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_fast_suite.py"
+   ],
+   "expect_failed": [
+    "test_a_listed_file_that_pytest_does_not_collect_fails_and_is_named"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "every listed file is named on the command line again, a walk of the folder for each",
+   "mutations": [
+    {
+     "file": "scripts/test_fast.sh",
+     "old": "--junitxml=\"$report\" tests\n",
+     "new": "--junitxml=\"$report\" \"${files[@]}\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_fast_suite.py"
+   ],
+   "expect_failed": [
+    "test_the_folder_is_walked_once",
+    "test_a_listed_file_that_pytest_does_not_collect_fails_and_is_named"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the scripts folder is put on the import path, so a test with a broken import passes",
+   "mutations": [
+    {
+     "file": "scripts/test_fast.sh",
+     "old": "timeout 60 python3",
+     "new": "PYTHONPATH=scripts timeout 60 python3"
+    }
+   ],
+   "targets": [
+    "tests/test_fast_suite.py"
+   ],
+   "expect_failed": [
+    "test_a_test_that_imports_a_module_only_scripts_has_fails_as_it_does_in_the_full_suite"
+   ]
   }
  ]
 }

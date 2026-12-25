@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_motion.json",
+ "deleted_sha256": "5158250cc384184c3548b9f737e8310a96404cacd655601d0dff633edaeead2f",
+ "reason": "Control GV41 follows the changed page line: the mutation is the same (the standing fallback is switched off).",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 8 declarations of #957 and push them, he answered \"כן, מאשר לחתום ולהעלות את #957\" (this one: #957)"
+}
