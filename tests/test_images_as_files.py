@@ -270,7 +270,7 @@ class D5ContentSite(unittest.TestCase):
         [payload] = self.runner.payloads
         self.assertTrue(RA.is_envelope(payload['repository']['assets/148ai-image-1.webp']))
         served = json.loads(stdout_line(self.runner.stdouts[0], 'PREVIEW-ASSETS '))
-        self.assertEqual(served, ['148ai-image-1.webp', '148ai-logo.png'])        # each checked: 200, type, bytes
+        self.assertEqual(served, ['148ai-image-1-small.webp', '148ai-image-1.webp', '148ai-logo.png'])        # each checked: 200, type, bytes
 
     def test_the_business_facts_are_inside_the_45000_characters_the_truth_gate_reads(self):
         page = self.ex.last_pages['/']
@@ -297,7 +297,7 @@ class TheGeneratedServer(unittest.TestCase):
         report, ex, _ = smoke(repo)
         self.assertFalse(report.passed)
         self.assertEqual(ex.last_smoke, {'status': 'FAIL'})
-        self.assertIn('GET /assets/148ai-image-1.webp answered HTTP 404', report.failures[0].message)
+        self.assertIn('GET /assets/148ai-image-1-small.webp answered HTTP 404', report.failures[0].message)
 
     def test_a_jpeg_is_served_as_image_jpeg(self):
         # image weight (2026-11-26): a photo is carried as a JPEG when the JPEG is its smaller conversion (a textured
