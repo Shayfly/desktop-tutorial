@@ -135,11 +135,11 @@
     function tall(where) { if (!(C.tall > 0)) no(where + ' needs the option tall: how tall he is drawn, in units'); return C.tall; }
     // where he can be hit: a box around him, lower while he crouches, higher in a jump; null on the ground and while he gets up
     a.body = function () { var t = tall('body'), h = a.state === 'crouch' ? t * LOW : t; return a.down ? null : { x: a.x - BODY * t, y: a.y - a.lift - h, w: 2 * BODY * t, h: h }; };
-    // seen from above: how far the target's place on the ground is, in the half circle he heads to; what is at his feet is reached whichever way he heads
+    // seen from above: how far the target's place on the ground is, ahead of him or beside him; what lies behind him only at his feet
     function ground(target, b, ball, reach, near) {
       var r = ball ? b.r : typeof target.body === 'function' ? BODY * target.limits.tall : 0, x = ball ? b.x : r ? target.x : clamp(a.x, b.x, b.x + b.w), y = ball ? b.y : r ? target.y : clamp(a.y, b.y, b.y + b.h), dx = x - a.x, dy = y - a.y, d = Math.hypot(dx, dy);
-      if (d >= reach + r || dx * a.dir.x + dy * a.dir.y < 0 && d >= near + r) return null; var k = d ? Math.max(0, d - r) / d : 0;
-      return { x: a.x + dx * k, y: a.y + dy * k, blocked: target.state === 'block' && target.dir.x * dx + target.dir.y * dy < 0 }; }
+      if (d >= reach + r || dx * a.dir.x + dy * a.dir.y < -near - r) return null; var k = d ? Math.max(0, d - r) / d : 0;
+      return { x: a.x + dx * k, y: a.y + dy * k, blocked: target.state === 'block' && target.dir.x * dx + target.dir.y * dy <= 0 }; }
     // does this strike reach the target (an actor, a box {x, y, w, h} from its top-left corner, or a ball {x, y, r})? Asked on the step of ev.contact. null, or { x, y: where they meet, blocked }
     a.hits = function (target, p) {
       p = p || {}; options(p, ['word', 'reach', 'low', 'high'], 'hits'); var word = p.word || act && act.word, t = tall('hits'); if (!word) no('hits is asked on the step of ev.contact, or with {word}'); known(word); if (NOT_A_STRIKE.indexOf(word) >= 0) no('hits: ' + word + ' is not a strike');
