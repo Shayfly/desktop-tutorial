@@ -401,6 +401,8 @@ def test_everyone_signing_in_is_not_told_others_need_not():
     'אתר לצימר. האורחים נכנסים עם קוד אישי ומקבלים הסבר איך להגיע',
     'אתר לסטודיו עם כפתור כניסה עם סיסמה למערכת ארבוקס',
     'אתר תדמית לחברת סייבר, אנחנו עוזרים לעסקים עם התחברות מאובטחת',
+    'אתר להזמנת עוגות. מיותר להתחבר לאתר, פשוט ממלאים טופס',
+    'אתר לקורס: סיכום איך להגן על חשבון, סיסמה אישית חזקה וטיפים',
 ])
 def test_a_sign_in_that_is_optional_or_somewhere_else_is_not_added(text):
     _brief, full, _contract = plan(text)
@@ -411,6 +413,8 @@ def test_a_sign_in_that_is_optional_or_somewhere_else_is_not_added(text):
     'אתר לחברת סליקה',
     'בלוג פיננסי עם מאמרים על כרטיסי אשראי, סליקה ועמלות',
     'אפליקציית הוצאות משפחתית, רושמים מי שילם באשראי וכמה',
+    'אתר לעסק. קישור התחברות למערכת חיצונית של סליקה וחשבוניות',
+    'גלריה. לא מוכרים באתר. הלקוח משלם באשראי אחרי שיחה',
 ])
 def test_cards_as_a_subject_plan_no_payment(text):
     _brief, _full, contract = plan(text)
