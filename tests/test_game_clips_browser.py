@@ -243,6 +243,39 @@ class AFightingGameHoldsOnlyTheClipsOfTheTwoWhoFight(unittest.TestCase):
             self.assertEqual(errors, [])
 
 
+ACTED = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
+         "controls: { pointer: 'drag' }, init: function (g) { g.state.p = Studio.actor(g, 'hero', { x: g.W * 0.3, y: g.H * 0.8 }); }, "
+         "update: function (g, dt, input) { var p = g.state.p; if (input.pointer.justDown) p.act('punch', { follow: 0.5 }); if (p.update(dt).contact) g.addScore(1); }, "
+         "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); g.state.p.draw(c, g.H * 0.3, { shadow: false }); } });")
+# every frame of the page after a press: the game's clock since the press, the score, and how much of each colour is on the canvas
+_WATCH = """([colors, count]) => new Promise(done => { const S = window.__studio, read = eval(count), out = [], t0 = S.stats().time; const cv = document.getElementById('game');
+  cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 400, clientY: 200 })); cv.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 400, clientY: 200 }));
+  const look = () => { const s = S.stats(); out.push([s.time - t0, s.score, read(colors)]); if (s.time - t0 > 1.5) done(out); else requestAnimationFrame(look); }; requestAnimationFrame(look); })"""
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AnActorsStrikeEntersTheVideoNearItsContact(unittest.TestCase):
+    def test_the_blow_is_seen_in_the_video_a_moment_after_the_press_every_time(self):
+        """Studio.actor: the fist of this clip arrives 0.9 s into it (blue before, orange after). A press shows the orange within half a second, from the VIDEO, and the video is not given up."""
+        frames = [Image.new('RGB', (128, 128), GREEN) for _ in range(38)]
+        for i, im in enumerate(frames):
+            ImageDraw.Draw(im).rectangle((30 + i % 2, 16, 94, 127), fill=BLUE if i < 21 else ORANGE)          # 24 frames a second: the 21st is at 0.9 s
+        punch = GM.platform_mp4(mp4_of(frames, fps=24), seconds=38 / 24, max_bytes=300_000)
+        strike = dict(motion('hero', 'strike-a', False, clip_s=1.6), frames=16, fps=10, hit=9)
+        motions = {'hero': {'idle': motion('hero', 'idle', True), 'strike-a': strike}}
+        made = {('hero', 'idle'): film(YELLOW), ('hero', 'strike-a'): punch}
+        with Served(motions, made, ACTED) as pg:
+            start(pg)
+            for n in (1, 2, 3):
+                seen = pg.evaluate(_WATCH, [[list(c) for c in (YELLOW, BLUE, ORANGE, MAGENTA, GREEN)], _COUNT])
+                orange = [t for t, _, c in seen if c[2] > 500]
+                self.assertTrue(orange, f'press {n}: the blow was never seen')
+                self.assertLess(orange[0], 0.5, f'press {n}')
+                self.assertEqual(seen[-1][1], n)                       # it landed, once
+                self.assertGreater(seen[-1][2][0], 500, seen[-1])      # and he stands again in his standing video
+            self.assertEqual(pg.evaluate('() => window.__studio.clips().failed'), 0)
+
+
 # a video that does not go on, three ways: its clock stands; play() is refused as interrupted for ever; every seek takes 400 ms and lands behind
 STANDS = "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return 0.1; }, set: function () {} });"
 ABORTS = "HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('interrupted', 'AbortError')); };"

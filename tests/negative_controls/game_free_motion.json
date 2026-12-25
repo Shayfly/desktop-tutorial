@@ -495,6 +495,26 @@
    ]
   },
   {
+   "id": "GV101",
+   "what": "an actor does not say from which frame its strike is shown: the wind-up of the clip is on the screen when the blow lands",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (s.since !== undefined) q.since = s.since;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AnActorShowsTheMotionOfWhatItDoes::test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once"
+   ],
+   "expect_failed": [
+    "test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
    "id": "GV41",
    "what": "a state the model was told, on a character none of whose motions came back, throws instead of standing",
    "mutations": [

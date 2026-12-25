@@ -1,0 +1,195 @@
+{
+ "pr": "game-actor",
+ "sha256": [
+  "tests/test_game_actor.py"
+ ],
+ "controls": [
+  {
+   "id": "GA1",
+   "what": "a strike is entered at the first frame of the clip: the blow comes 0.9 s after the press",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return (m.hitAt || 0) - q.windup; }",
+     "new": "return 0; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeLandsWhenTheArmIsThere::test_a_press_is_answered_at_once_and_contact_is_said_once_on_googles_frame_of_contact"
+   ],
+   "expect_failed": [
+    "test_a_press_is_answered_at_once_and_contact_is_said_once_on_googles_frame_of_contact"
+   ]
+  },
+  {
+   "id": "GA2",
+   "what": "a blow taken leaves the kept press: he strikes back out of his own hurt",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "want = null; a.vx = a.vy = 0; pushX = (p.dir",
+     "new": "a.vx = a.vy = 0; pushX = (p.dir"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::ABlowTaken::test_a_blow_stops_the_strike_and_what_had_not_landed_never_lands"
+   ],
+   "expect_failed": [
+    "test_a_blow_stops_the_strike_and_what_had_not_landed_never_lands"
+   ]
+  },
+  {
+   "id": "GA3",
+   "what": "a character pressed against an edge walks on the spot",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (speed > SLOW) { still = 0;",
+     "new": "if (speed > SLOW || went && (goX || goY)) { still = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::TheMotionIsWhatHeReallyDoes::test_who_is_stopped_by_an_edge_does_not_walk_on_the_spot"
+   ],
+   "expect_failed": [
+    "test_who_is_stopped_by_an_edge_does_not_walk_on_the_spot"
+   ]
+  },
+  {
+   "id": "GA4",
+   "what": "a character the game moves by itself is shown standing while he slides",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "var steered = !went && !a.vx && !a.vy, dx = a.x - lastX, dy = a.y - lastY;",
+     "new": "var steered = !went && !a.vx && !a.vy, dx = 0, dy = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::TheMotionIsWhatHeReallyDoes::test_a_character_the_game_moves_by_itself_walks_by_the_ground_he_covered"
+   ],
+   "expect_failed": [
+    "test_a_character_the_game_moves_by_itself_walks_by_the_ground_he_covered"
+   ]
+  },
+  {
+   "id": "GA5",
+   "what": "he can be hit while he lies on the ground",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (a.down) return false;\n      want = null;",
+     "new": "\n      want = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::ABlowTaken::test_he_falls_lies_gets_up_and_cannot_be_hit_meanwhile"
+   ],
+   "expect_failed": [
+    "test_he_falls_lies_gets_up_and_cannot_be_hit_meanwhile"
+   ]
+  },
+  {
+   "id": "GA6",
+   "what": "a press a little too early is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!a.down) want = q; return false; };",
+     "new": "return false; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeLandsWhenTheArmIsThere::test_a_press_a_little_too_early_is_kept_and_a_much_too_early_one_is_not"
+   ],
+   "expect_failed": [
+    "test_a_press_a_little_too_early_is_kept_and_a_much_too_early_one_is_not"
+   ]
+  },
+  {
+   "id": "GA7",
+   "what": "a press is kept for ever: he strikes long after the finger left",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "else if (want && (want.left -= dt) <= 0) want = null;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeLandsWhenTheArmIsThere::test_a_press_a_little_too_early_is_kept_and_a_much_too_early_one_is_not"
+   ],
+   "expect_failed": [
+    "test_a_press_a_little_too_early_is_kept_and_a_much_too_early_one_is_not"
+   ]
+  },
+  {
+   "id": "GA8",
+   "what": "the one who steps back turns his back on his opponent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!act && !looked && Math.abs(dx)",
+     "new": "if (!act && Math.abs(dx)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::TheMotionIsWhatHeReallyDoes::test_two_who_face_each_other_keep_facing_when_one_steps_back"
+   ],
+   "expect_failed": [
+    "test_two_who_face_each_other_keep_facing_when_one_steps_back"
+   ]
+  },
+  {
+   "id": "GA9",
+   "what": "a word the kit does not know is a strike nobody sees",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "g.poseRole(role, word, 0); }      // a move",
+     "new": "{} }      // a move"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::TheWordsAreHeld::test_a_wrong_word_option_or_number_is_an_error_at_once"
+   ],
+   "expect_failed": [
+    "test_a_wrong_word_option_or_number_is_an_error_at_once"
+   ]
+  },
+  {
+   "id": "GA10",
+   "what": "the checker does not see that a role is drawn by an actor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "(?:sprite|drawSprite|actor)",
+     "new": "(?:sprite|drawSprite)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::TheModelIsTold::test_a_game_with_an_actor_passes_the_checker_and_its_role_is_a_role_the_game_draws"
+   ],
+   "expect_failed": [
+    "test_a_game_with_an_actor_passes_the_checker_and_its_role_is_a_role_the_game_draws"
+   ]
+  },
+  {
+   "id": "GA11",
+   "what": "the first frame of a strike is said to be its contact",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!act.landed && t >= act.at)",
+     "new": "if (!act.landed)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeLandsWhenTheArmIsThere::test_a_press_is_answered_at_once_and_contact_is_said_once_on_googles_frame_of_contact"
+   ],
+   "expect_failed": [
+    "test_a_press_is_answered_at_once_and_contact_is_said_once_on_googles_frame_of_contact"
+   ]
+  }
+ ]
+}
