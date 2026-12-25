@@ -149,6 +149,31 @@ def written(saved):
     return json.loads(saved[0].get_bytes(ref['key'])) if ref else None
 
 
+def test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own(road):
+    """#990 continues a game from its saved code, this file from its kept answer. A build stopped during the clips has only the answer; the build that continues it saves the finished
+    game once, as 'code', without the answer beside it; and a build that continues from there writes nothing and buys nothing."""
+    with mock.patch.object(B, '_ensure_videos', side_effect=P.WorkerLost()):
+        stopped = road.build(first=said(), dies=True)
+    assert stopped[1]['stage'] == 'spec' and written(stopped)['answer']['code'] == GAME
+    real, stages = C.CheckpointWriter.record, []
+
+    def record(self, stage, payload):
+        got = real(self, stage, payload)
+        if self.build_id == 'bld_1':                                 # the build's own writer, not the copy this harness keeps
+            stages.append((stage, 'written' in got))
+        return got
+    with mock.patch.object(C.CheckpointWriter, 'record', record):
+        _, done = road.build(resume=stopped, build='second', record_at='code')
+    assert road.worker.outcome == 'ready', done.final.get('error_message')
+    assert stages[:2] == [('spec', True), ('code', False)] and [s for s, _ in stages].count('code') == 1, stages
+    code, before = road.worker.saved, (road.pictures, road.game.paid())
+    assert code[1]['stage'] == 'code' and 'written' not in code[1]
+    _, again = road.build(resume=code, build='third')
+    assert road.worker.outcome == 'ready', again.final.get('error_message')
+    assert (road.pictures, road.game.paid()) == before
+    assert road.files(again)['game.js'] == road.files(done)['game.js'] and len(videos(road.files(again))) == CLIPS
+
+
 def test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try(road):
     """The request may have been paid for, so the janitor's run of the same build must not send it again and stops. Google refused nothing: the answer stays, and the
     customer's next try asks for that one picture under a new key and buys nothing else twice."""
