@@ -2646,7 +2646,7 @@ class BuildGates:
         # business system come from a tested file of the platform, not from a new one in every build.
         from .business_kit import install as install_business_kit
         install_business_kit(engine, contract=request.get('build_contract'), is_game=_is_game_build(request),
-                             current=lambda: workspace.current(request['internal_project_id']))
+                             history=lambda: workspace.history(request['internal_project_id']))
         # The owner 2026-12-20 ("גוגל יצייר את הכול"), his account only (OMNI_SITE_ART=owner): Google draws the hero a site lacks, the brand
         # symbol of a site with no logo kit and the share scene. Before the asset plan, so a generated hero is placed like any other. Any other
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).

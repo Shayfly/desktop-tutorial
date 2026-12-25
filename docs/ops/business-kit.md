@@ -39,10 +39,12 @@ made with it on is built with the kit even if the flag is off by then.
   files with macros are refused. No virus scan is made.
 - **On the disk** a file has a random name. The name its user gave is kept in the database only.
 - **Limits:** 7 MB a file, 100 MB of files and 100 MB of records an organisation, 500 MB of files and 500 MB of database a
-  product, 30 uploads a minute a user, ten uploads on their way a user, three read at the same moment. Past them the answer is 413, 429 or 507, and what was
-  there stays. When the database is 90% full only signing in,
-  deleting and changes that make a record smaller go on. A line of the activity log takes about 200 bytes of the 100 MB of
-  its organisation and is never deleted: about 500,000 of them fill it.
+  product, 30 uploads a minute a user, ten uploads on their way a user, three read at the same moment, 1,000 open invitations
+  an organisation. An upload takes its room when it begins. It has five minutes to arrive, any other request 20 seconds. Past
+  a limit the answer is 408, 409, 413, 429 or 507, and what was there stays.
+- **When there is no more room** in the database (90%) or in the part of an organisation, only signing in, deleting,
+  cancelling and changes that save more than their line in the log go on. A line of the log takes about 110 bytes and its
+  texts, 200 to 1,000 together, of the 100 MB of its organisation. It is never deleted: 100,000 to 500,000 lines fill that part.
 - **Removal:** a file goes when its record goes or gets another file. One that no record took goes after a day.
 
 A form that visitors fill without signing in gets no kit, so uploads in it still need a storage service.
@@ -56,14 +58,15 @@ A product keeps its folder between versions, so a new version meets the records 
   nothing was changed.
 - **What is refused:** a field, table or role that was removed or renamed, a field given another type, a database at another
   path, tables that a later line of the code changes, and a required field with no value
-  for the old records (`fill`), and a path of the database that this file alone does not tell. The change fails its round with the reason, before the version meets the data.
+  for the old records (`fill`), and a path of the database that is outside `DATA_DIR` or that its file alone does not tell. The change fails its round with the reason, before the version meets the data.
 - **Going back** to the version before works as long as the values still fit it. Fields the older version does not know
   stay in the database. If the values do not fit, the older version does not start and the data stays whole.
 
 A project that is built again keeps its folder too: the new product is told of the tables that are there and is compared with
 them. A later change to a product that holds the kit is checked the same way, whatever the flag says at that time.
-While the flag is on, a project that holds the kit gets it again even when the new text no longer asks for it (not for a game
-or a site of content only). A project first built without the kit opens a new database, `business_kit.db`, beside its old one;
+While the flag is on, a project that holds the kit gets it again even when the new text no longer asks for it (not for a game,
+a site of content only or a product approved with no sign-in: their records stay in the folder and are not shown). It is
+compared with the newest of its last 30 versions that held the kit, also when an older one was restored since. A project first built without the kit opens a new database, `business_kit.db`, beside its old one;
 what was in the old one is not carried over.
 
 ## What is tested
@@ -71,6 +74,8 @@ what was in the old one is not carried over.
 checks of `site_auth_v2` (cookie flags, new token on every login, sign-out on the server, one error text, limits) and the
 two-organisation check (`docs/ops/tenant-isolation-check.md`). Mutations: `tests/negative_controls/business_kit*.json`.
 Measured on 2026-12-25 in the preview container (512 MB): 120 uploads of 7 MB sent at once peak at 296 MB and the product goes on.
+That was before uploads were kept on the disk until their turn; it was not measured again. A request made to fill the memory
+(a long list of small things in place of a file) is refused before it is opened: three at once peak at 59 MB outside a container.
 
 ## Known limits
 - **No password reset.** Products cannot send e-mail. An admin removes a member and invites them again; an organisation
@@ -90,6 +95,7 @@ Measured on 2026-12-25 in the preview container (512 MB): 120 uploads of 7 MB se
 - **A rename or a change of type is not converted.** It needs a new field beside the old one.
 - **No copy is made before an update.** That is stage 7. The daily copy is what there is to restore from.
 - **The acceptance of a change runs on an empty copy**, not on the real records; the conversion meets them at the start.
+- **Connections with no request** hold a thread of the product each, as in any server of Python's `http.server`.
 - **The limits on room are the kit's.** Code of the product that writes files by itself passes them; the preview folder of a
   product (`/data`) has no limit of its own on the server.
 - **The files are not in the daily copy's per-product restore** until stage 7; today's copy takes the preview folder whole.

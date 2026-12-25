@@ -3,6 +3,7 @@
 A real server on the kit answers here, over HTTP, and the whole acceptance judges it once. Mutations:
 tests/negative_controls/business_kit_files.json.
 """
+import contextlib
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import http.client
@@ -53,7 +54,7 @@ class Files(unittest.TestCase):
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 kit.handle(self)
-            do_POST = do_DELETE = do_GET
+            do_POST = do_DELETE = do_PATCH = do_GET
 
             def log_message(self, *a):
                 pass
@@ -160,15 +161,15 @@ class Files(unittest.TestCase):
         b, _ = self.join('b@x.example', organization='B')
         self.assertEqual(self.send(a, content=PDF + b'x' * kit_module.MAX_FILE)[0], 413)
         self.assertEqual(self.send(a, content=PDF + b'x' * (kit_module.MAX_FILE - len(PDF)))[0], 201)
-        with mock.patch.object(kit_module, 'MAX_FILE', 10_000), mock.patch.object(kit_module, 'MAX_ORG_FILES', 7_010_000), \
-                mock.patch.object(kit_module, 'MAX_ALL_FILES', 7_020_000):
+        with mock.patch.object(kit_module, 'MAX_FILE', 10_000):
             self.assertEqual(self.send(a, content=PDF + b'x' * 10_000)[0], 413)
+        with mock.patch.object(kit_module, 'MAX_ORG_FILES', 7_010_000), mock.patch.object(kit_module, 'MAX_ALL_FILES', 7_020_000):
             self.assertEqual([self.send(who, content=PDF + b'x' * 9_000)[0] for who in (a, a, b, b)], [201, 507, 201, 507])
         self.assertEqual(len(self.on_disk()), 3)
         with mock.patch.object(kit_module, 'MAX_ORG_FILES', 7_000_000 + 4096 * 3 + 9_020):                # a small file takes a whole block
             self.assertEqual([self.send(a)[0] for _ in range(4)], [201, 201, 201, 507])
         self.assertIn(429, [self.send(b)[0] for _ in range(31)])
-        with mock.patch.object(self.kit, '_length', side_effect=AssertionError('read')):                    # refused before it is read
+        with mock.patch.object(kit_module.tempfile, 'SpooledTemporaryFile', side_effect=AssertionError('read')):                    # refused before it is read
             self.assertEqual(self.send(b)[0], 429)
         self.assertEqual(self.ask('POST', '/auth/files', {'name': 'a.pdf', 'data': 'x' * 200_000})[0], 413)    # not signed in: not kept
         self.assertEqual(self.ask('POST', '/auth/files', {'name': 'a.pdf', 'data': ''})[0], 401)
@@ -205,9 +206,9 @@ class Files(unittest.TestCase):
 
         def arriving(n):
             end = time.monotonic() + 10
-            while sum(self.kit._arriving.values()) != n and time.monotonic() < end:
+            while len(self.kit._arriving) != n and time.monotonic() < end:
                 time.sleep(0.02)
-            self.assertEqual(sum(self.kit._arriving.values()), n)
+            self.assertEqual(len(self.kit._arriving), n)
         slow = [begin() for _ in range(10)]
         arriving(10)
         began = time.monotonic()
@@ -222,6 +223,76 @@ class Files(unittest.TestCase):
             self.assertEqual(self.send(a)[0], 408)
         self.assertEqual(len(self.on_disk()), 2)
 
+    def test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for(self):
+        a, _ = self.join('a@x.example', organization='A')
+        reader, _ = self.member(a, 'r@x.example', 'reader')
+
+        def begin(cookie, size, sent=b'{"name'):
+            conn = socket.create_connection(('127.0.0.1', self.port), timeout=20)
+            self.addCleanup(conn.close)
+            conn.sendall(f'POST /auth/files HTTP/1.0\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {size}\r\n\r\n'.encode() + sent)
+            return conn
+
+        def answer(conn):
+            return int(conn.makefile('rb').readline().split()[1])
+        with mock.patch.object(kit_module, 'DROP_SECONDS', 0.3):
+            with mock.patch.object(kit_module.tempfile, 'SpooledTemporaryFile', side_effect=AssertionError('kept')):
+                self.assertEqual(answer(begin(reader, 5000)), 403)         # may not add files: nothing is kept, or waited for
+            slow = begin(a, 9_000_000)
+            end = time.monotonic() + 10
+            while not any(size for _, _, size in list(self.kit._arriving.values())) and time.monotonic() < end:
+                time.sleep(0.02)
+            for limit in ('MAX_ORG_FILES', 'MAX_ALL_FILES'):
+                with mock.patch.object(kit_module, limit, 9_000_100):
+                    self.assertEqual(self.send(a, content=PDF + b'x' * 1000)[0], 507)
+            slow.close()
+            while self.kit._arriving and time.monotonic() < end:
+                time.sleep(0.02)
+            with mock.patch.object(kit_module, 'MAX_ORG_FILES', 9_000_100):
+                self.assertEqual(self.send(a)[0], 201)
+            self.assertEqual(answer(begin('x=1', 5000)), 408)              # nobody's request does not hold the server either
+
+    def test_a_request_of_many_small_things_is_refused_before_it_is_opened(self):
+        a, _ = self.join('a@x.example', organization='A')
+        with mock.patch.object(kit_module.json, 'loads', side_effect=AssertionError('opened')):
+            for small in ([{}] * 6000, [[[]]] * 3000):
+                self.assertEqual(self.ask('POST', '/auth/files', {'name': 'a.pdf', 'data': small}, a)[0], 400)
+
+    def test_nothing_an_organisation_does_without_end_passes_its_part(self):
+        a, store = self.join('a@x.example', organization='A')
+        note = store.create('notes', {'text': 'x' * 3000})
+        _, clerk = self.member(a, 'c@x.example', 'clerk')
+        used = self.used()
+        with mock.patch.object(kit_module, 'MAX_ORG_RECORDS', used - 1):
+            self.refused(507, store.update, 'notes', note['id'], {'text': 'x' * 2999})       # its line in the log is longer than that
+            store.update('notes', note['id'], {'text': 'x' * 2000})
+            self.assertLess(self.used(), used)
+        with mock.patch.object(kit_module, 'MAX_ORG_RECORDS', 10):
+            self.assertEqual(self.ask('POST', '/auth/invitations', {'role': 'clerk'}, a)[0], 507)
+            self.assertEqual(self.ask('PATCH', '/auth/members/' + clerk.user['id'], {'role': 'reader'}, a)[0], 507)
+            self.assertEqual(self.ask('DELETE', '/auth/members/' + clerk.user['id'], None, a)[0], 200)
+        with mock.patch.object(kit_module, 'MAX_INVITATIONS', 2):
+            self.assertEqual([self.ask('POST', '/auth/invitations', {'role': 'clerk'}, a)[0] for _ in range(3)], [201, 201, 409])
+
+    def used(self):
+        with contextlib.closing(sqlite3.connect(self.folder / 'app.db')) as db:
+            return db.execute('SELECT max(used) FROM kit_orgs').fetchone()[0]
+
+    def test_a_record_that_came_and_went_leaves_only_its_lines(self):
+        a, store = self.join('a@x.example', organization='A')
+        with contextlib.closing(sqlite3.connect(self.folder / 'app.db')) as db:
+            def lines():
+                return db.execute("SELECT sum(110 + length(email) + length(action) + length(coalesce(what, '')) + length(coalesce(record_id, '')) "
+                                  "+ length(fields)) FROM kit_log").fetchone()[0]
+            before = self.used() - lines()
+            row = store.create('cases', {'name': 'Dana'})                   # two empty fields
+            store.update('cases', row['id'], {'name': 'Dana Levi'})
+            later = Kit(str(self.folder / 'app.db'), tables={**self.TABLES, 'cases': {**self.TABLES['cases'], 'city': 'text required', 'memo': 'text'}},
+                        roles=self.ROLES, fill={'cases.city': 'Haifa'})
+            later.store({'Cookie': a}).update('cases', row['id'], {'city': 'Jerusalem'})
+            store.delete('cases', row['id'])                               # by the version that does not know the city
+            self.assertEqual(self.used() - lines(), before)
+
     def test_changes_alone_do_not_fill_the_product(self):
         a, store = self.join('a@x.example', organization='A')
         note = store.create('notes', {'text': 'on'})
@@ -230,7 +301,6 @@ class Files(unittest.TestCase):
                 store.update('notes', note['id'], {'text': ('no', 'on')[i % 2]})
         self.assertEqual((no.exception.status, i > 5), (507, True))
         with mock.patch.object(kit_module, 'MAX_ORG_RECORDS', 5_000):
-            store.update('notes', note['id'], {'text': ''})
             store.delete('notes', note['id'])
 
     def test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete(self):

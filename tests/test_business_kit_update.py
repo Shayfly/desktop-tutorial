@@ -97,6 +97,21 @@ class TheRecords(unittest.TestCase):
             self.assertEqual(list(db.iterdump()), before)
         self.assertEqual(store.get('orders', self.old['id'])['price'], '4.5')
 
+    def test_the_value_that_old_records_get_takes_room(self):
+        def used():
+            with sqlite3.connect(self.path) as db:
+                return db.execute('SELECT used FROM kit_orgs').fetchone()[0]
+        before = used()
+        self.version(V2, fill={'orders.status': 'x' * 500})
+        self.assertEqual(used(), before + 500)
+
+    def test_a_number_too_big_for_the_earlier_version_is_a_refusal(self):
+        first = Kit(self.path, tables=V1, roles=ROLES)
+        self.version({'orders': {**V1['orders'], 'amount': 'real'}}).create('orders', {'name': 'x', 'amount': 1e19})
+        with self.assertRaises(Refused) as no:
+            first.store(self.who)
+        self.assertEqual(no.exception.status, 409)
+
     def test_a_value_for_old_records_is_checked_like_any_other(self):
         for fill in ({'orders.nope': 'x'}, {'orders.amount': 'x'}, {'orders': 'x'}, {'orders.name': None}, {'orders.paper': 'x'}):
             with self.assertRaises((ValueError, Refused), msg=fill):
@@ -135,7 +150,7 @@ class TheChange(unittest.TestCase):
         for old, new, says in (('"app.db"', '"orders_v2.db"', 'the'), ('"member":', '"staff":', 'the'),
                                ('os.environ["DATA_DIR"]', '"/tmp"', 'the')):
             self.assertIn(old, self.APP)
-            self.assertEqual(self.why(self.FIELDS, self.APP.replace(old, new)), [('KIT_RECORDS_BROKEN', says)], new)
+            self.assertEqual(self.why(self.FIELDS, self.APP.replace(old, new)), [('KIT_PATH_UNREADABLE', 'the')] * (new == '"/tmp"') + [('KIT_RECORDS_BROKEN', says)], new)
         broken = {**kit_tests.product(self.APP.replace('tables={', 'tables=dict() or {')), B.FILE: B.SOURCE}
         self.assertEqual([f['code'] for f in B.check({**kit_tests.product(self.APP), B.FILE: B.SOURCE}, before=broken)], ['KIT_BEFORE_UNREADABLE'])
 
@@ -143,7 +158,7 @@ class TheChange(unittest.TestCase):
         built = {**kit_tests.product(self.APP), B.FILE: B.SOURCE}
         e, _ = kit_tests.engine()
         with kit_tests.flags(OMNI_BUSINESS_KIT='on'):
-            B.install(e, contract=kit_tests.SCOPE, current=lambda: SimpleNamespace(repository=lambda: built))
+            B.install(e, contract=kit_tests.SCOPE, history=lambda: (SimpleNamespace(repository=lambda: built),))
         told = {r.id: r.text for r in e.architect.create_spec('x').requirements}
         self.assertIn('"tasks.hours": "integer"', told['BUSINESS-KIT-RECORDS'])
         e.executor._inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
@@ -151,13 +166,13 @@ class TheChange(unittest.TestCase):
         self.assertEqual([f.message.split()[0] for f in e.executor.execute(repository=again, spec=None).failures], ['tasks.hours'])
         e, _ = kit_tests.engine()
         with kit_tests.flags(OMNI_BUSINESS_KIT='on'):
-            B.install(e, contract=kit_tests.SCOPE, current=lambda: None)
+            B.install(e, contract=kit_tests.SCOPE, history=lambda: ())
         self.assertNotIn('BUSINESS-KIT-RECORDS', [r.id for r in e.architect.create_spec('x').requirements])
 
-    def built_again(self, before, contract=kit_tests.SCOPE, **more):
+    def built_again(self, *before, contract=kit_tests.SCOPE, **more):
         e, _ = kit_tests.engine()
         with kit_tests.flags(OMNI_BUSINESS_KIT='on'):
-            answer = B.install(e, contract=contract, current=lambda: SimpleNamespace(repository=lambda: before), **more)
+            answer = B.install(e, contract=contract, history=lambda: [SimpleNamespace(repository=lambda r=r: r) for r in before], **more)
         return answer, e
 
     def test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one(self):
@@ -171,9 +186,33 @@ class TheChange(unittest.TestCase):
     def test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it(self):
         built, plain = {**kit_tests.product(self.APP), B.FILE: B.SOURCE}, {'prompt': 'יומן משימות עם התחברות', 'user_roles': ['admin']}
         self.assertFalse(B.applies(plain)[0])
-        self.assertEqual(self.built_again(built, plain)[0], 'on')
-        self.assertEqual(self.built_again({'app.py': 'x'}, plain)[0], 'not_applicable')
-        self.assertEqual(self.built_again(built, plain, is_game=True)[0], 'not_applicable')
+        self.assertEqual(self.built_again(built, contract=plain)[0], 'on')
+        self.assertEqual(self.built_again({'app.py': 'x'}, contract=plain)[0], 'not_applicable')
+        for text in ('יומן משימות. Sign-in: NONE', ):                       # no users, so nothing of the kit can be used
+            self.assertEqual(self.built_again(built, contract={'prompt': text, 'user_roles': []})[0], 'not_applicable')
+        self.assertEqual(self.built_again(built, contract=plain, is_game=True)[0], 'not_applicable')
+
+    def test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote(self):
+        built = {**kit_tests.product(self.APP), B.FILE: B.SOURCE}
+        _, e = self.built_again({'app.py': 'x'}, built, {'app.py': 'x'})
+        self.assertIn('"tasks.hours"', {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS'])
+        e.executor._inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
+        repo = e.repository_transform(kit_tests.product(self.APP.replace(self.FIELDS, '"title": "text required"')))
+        self.assertEqual([f.message.split()[0] for f in e.executor.execute(repository=repo, spec=None).failures], ['tasks.hours'])
+        plain = {'prompt': 'יומן משימות עם התחברות', 'user_roles': ['admin']}
+        self.assertEqual(self.built_again(built, {'app.py': 'x'}, contract=plain)[0], 'not_applicable')
+
+    def test_the_same_path_written_in_other_words_is_the_same_path(self):
+        path, folder = 'os.path.join(os.environ["DATA_DIR"], "app.db")', 'D = os.environ.get("DATA_DIR") or os.path.dirname(__file__)\n'
+        for say, before in (('os.path.join(os.environ.get("DATA_DIR", os.path.dirname(__file__)), "app.db")', ''), ('os.path.join(D, "app.db")', folder),
+                            ('f"{D}/app.db"', folder), ('D + "/app.db"', folder), ('str(Path(D) / "app.db")', 'from pathlib import Path\n' + folder),
+                            ('path.join(environ["DATA_DIR"], "app.db")', 'from os import environ, path\n'), ('os.path.abspath(os.getenv("DATA_DIR") + "/app.db")', '')):
+            app = self.APP.replace('kit = Kit(' + path, before + 'kit = Kit(' + say)
+            self.assertEqual(self.why(self.FIELDS, app), [], say)
+        for say in ('"app.db"', '"/tmp/app.db"', 'os.path.join(os.environ["DATA_DIR"], "/tmp/app.db")', 'os.path.join(os.environ["DATA_DIR"], "..", "app.db")',
+                    'os.path.join(os.environ["HOME"], "app.db")', 'os.path.dirname(os.environ["DATA_DIR"]) + "/app.db"', 'os.environ["DATA_DIR"]'):
+            app = {**kit_tests.product(self.APP.replace(path, say)), B.FILE: B.SOURCE}
+            self.assertEqual([f['code'] for f in B.check(app)], ['KIT_PATH_UNREADABLE'], say)
 
     def test_a_path_that_cannot_be_read_fails_and_says_how_to_write_it(self):
         path = 'os.path.join(os.environ["DATA_DIR"], "app.db")'

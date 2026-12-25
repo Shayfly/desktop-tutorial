@@ -15,7 +15,7 @@ checks. It has no password reset: products cannot send e-mail.
 from __future__ import annotations
 
 import ast
-import copy
+import contextlib
 import json
 from dataclasses import replace
 import logging
@@ -169,23 +169,46 @@ def _declared(repository: dict) -> dict | None:
         return None
 
 
-def _spelled(node, named: dict) -> str | None:
-    """The path of the database as the code writes it, with the names it uses replaced by their values, or None when one of them
-    is not known here (imported from another file, a parameter, the answer of a function)."""
-    class _Names(ast.NodeTransformer):
-        depth = 0
+def _spelled(node, named: dict, depth: int = 0) -> str | None:
+    """The path of the database that the code writes, as "$DATA_DIR/app.db" however it is written, or None when this file alone
+    does not tell it (a name of another file, a parameter, the answer of a function, a name given two values)."""
+    def of(n):
+        return _spelled(n, named, depth + 1)
 
-        def visit_Name(self, n):
-            if n.id not in named or self.depth > 5:
-                return n
-            self.depth += 1
-            try:
-                return self.visit(copy.deepcopy(named[n.id]))
-            finally:
-                self.depth -= 1
-    path = _Names().visit(copy.deepcopy(node))
-    known = {'os', 'Path', 'pathlib', 'str'}
-    return ast.unparse(path) if all(n.id in known for n in ast.walk(path) if isinstance(n, ast.Name)) else None
+    def together(parts, between=''):
+        if None in parts or between and any(p.startswith('/') for p in parts[1:]):      # that one would replace the folder
+            return None
+        return between.join(parts)
+    if depth > 20:
+        return None
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.Name):
+        return of(named[node.id]) if node.id in named else None
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):                  # the platform always gives DATA_DIR
+        return of(node.values[0]) if of(node.values[0]) == _FOLDER else None
+    if isinstance(node, ast.JoinedStr):
+        return together([of(v.value if isinstance(v, ast.FormattedValue) else v) for v in node.values])
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Div)):
+        return together([of(node.left), of(node.right)], '/' if isinstance(node.op, ast.Div) else '')
+    if isinstance(node, ast.Subscript):
+        return _FOLDER if ast.unparse(node.value) in ('os.environ', 'environ') and of(node.slice) == 'DATA_DIR' else None
+    if isinstance(node, ast.Call) and node.args:
+        what = ast.unparse(node.func)
+        if what in ('os.environ.get', 'environ.get', 'os.getenv', 'getenv'):
+            return _FOLDER if of(node.args[0]) == 'DATA_DIR' else None
+        if what in ('os.path.join', 'path.join', 'join', 'Path', 'pathlib.Path'):
+            return together([of(n) for n in node.args], '/')
+        if what in ('str', 'os.fspath', 'os.path.abspath', 'os.path.normpath', 'os.path.realpath'):
+            return of(node.args[0])
+    return None
+
+
+_FOLDER = '$DATA_DIR'
+
+
+def _kept(path: str | None) -> bool:
+    return path is not None and re.fullmatch(re.escape(_FOLDER) + r'(?:/+(?!\.\.?(?:/|$))[^/]+)+', path) is not None
 
 
 _WIDER = {('integer', 'real'), ('integer', 'text'), ('real', 'text')}
@@ -195,7 +218,7 @@ def _breaks_records(was: dict, now: dict) -> list[str]:
     """Why the records and the members of the running product would not fit the changed one."""
     before, after, fill, why = was['tables'], now['tables'], now['fill'], []
     if was['path'] != now['path']:
-        why.append(f"the database is opened at {now['path']} and was at {was['path']}: every user and record would disappear. Write it as it was")
+        why.append(f"the database is opened at {now['path']} and was at {was['path']}: every user and record would disappear. Open it where it was")
     why += [f'the role {role} was removed or renamed, and its members could not sign in. Keep it' for role in was['roles'] if role not in now['roles']]
     tables = {place.split('.')[0] for place in before}
     for place, text in before.items():
@@ -214,17 +237,50 @@ def _breaks_records(was: dict, now: dict) -> list[str]:
 _INSIDE = frozenset({'_read', '_write', '_connect', '_transaction', '_kit'})
 
 
-def _around_the_store(tree) -> str:
+def _last(node) -> str:
+    """`kit` of `kit`, `self.kit` and `server.kit`; `store()` of `kit.store(...)`."""
+    if isinstance(node, ast.Call):
+        return _last(node.func) + '()'
+    return getattr(node, 'id', getattr(node, 'attr', ''))
+
+
+def _names_of_the_kit(trees) -> set[str]:
+    """What the product calls its Kit and its stores, in any of its files."""
+    out = {'store', 'store()', 'Kit()'}
+    for tree in trees:
+        for n in ast.walk(tree):
+            if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and _last(n.value) in ('Kit()', 'store()'):
+                out |= {_last(t) for t in (n.targets if isinstance(n, ast.Assign) else [n.target])} - {''}
+    return out
+
+
+def _around_the_store(tree, kits: set[str]) -> str:
     """What this file takes from inside the kit: a query of its own there sees the records of every organisation. '' for nothing."""
-    modules = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == 'business_kit'}
+    modules = {(a.asname or a.name): a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    base = {'Kit', 'Store'}
     for n in ast.walk(tree):
         if isinstance(n, ast.ImportFrom) and (n.module or '').split('.')[-1] == 'business_kit':
+            base |= {a.asname or a.name for a in n.names if a.name in base}
             for a in n.names:
-                if a.name not in ('Kit', 'Refused'):
+                if a.name not in ('Kit', 'Refused', 'Store'):              # Store: for a type hint
                     return f'imports {a.name} from business_kit'
-        elif isinstance(n, ast.Attribute):
-            owner = n.value.id if isinstance(n.value, ast.Name) else ''
-            if n.attr in _INSIDE and owner not in ('self', 'cls') or owner in modules and n.attr not in ('Kit', 'Refused'):
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ClassDef) and any(_last(b) in base for b in n.bases):
+            return f'makes a class {n.name} from the kit\'s own'
+        if isinstance(n, ast.Call) and _last(n.func) == 'Store':
+            return 'makes a Store by itself and not with kit.store(self.headers)'
+        if isinstance(n, (ast.Attribute, ast.Subscript)) and not isinstance(n.ctx, ast.Load):
+            inner = n.value
+            while isinstance(inner, (ast.Attribute, ast.Subscript)) and _last(inner) not in kits:
+                inner = inner.value
+            if _last(inner) in kits:
+                return f'changes {ast.unparse(n)}'
+        if isinstance(n, ast.Attribute):
+            owner = _last(n.value)
+            if modules.get(owner, '').split('.')[-1] == 'business_kit' and n.attr not in ('Kit', 'Refused', 'Store'):
+                return f'uses {ast.unparse(n)}'
+            if n.attr.startswith('_') and not n.attr.startswith('__') and (owner in kits or (
+                    n.attr in _INSIDE and isinstance(n.value, ast.Name) and owner not in ('self', 'cls') and owner not in modules)):
                 return f'uses {ast.unparse(n)}'
     return ''
 
@@ -237,22 +293,24 @@ def check(repository: dict, source: str = SOURCE, before: dict | None = None) ->
     the product must hold (a later change of a product keeps the version it was built with). `before`: the product as it
     was before this change, or the version of the project that this build replaces."""
     from ..repair_contracts import _TEST_FILE
-    found, used, screen = [], False, False
+    found, used, screen, trees = [], False, False, {}
+    for path, text in repository.items():
+        if path != FILE and path.endswith('.py') and isinstance(text, str) and not _TEST_FILE.search(path):
+            with contextlib.suppress(SyntaxError):         # reported by the build's own compile check
+                trees[path] = ast.parse(text)
+    kits = _names_of_the_kit(trees.values())
     if repository.get(FILE) != source:
         found.append({'code': 'KIT_CHANGED', 'why': f'{FILE} is missing or was changed; it must stay as the platform wrote it'})
     for path, text in sorted(repository.items()):
         if path == FILE or not isinstance(text, str) or _TEST_FILE.search(path):
             continue
         screen = screen or (path.endswith(('.py', '.html', '.js')) and '/auth/activity' in text)
-        if not path.endswith('.py'):
+        if path not in trees:
             continue
-        try:
-            names = _imports(text)
-        except SyntaxError:
-            continue                                       # reported by the build's own compile check
+        names = _imports(text)
         used = used or 'business_kit' in names
         around = sorted(names & _DATABASES)
-        inside = f'imports {around[0]}' if around else _around_the_store(ast.parse(text))
+        inside = f'imports {around[0]}' if around else _around_the_store(trees[path], kits)
         if inside:
             found.append({'code': 'KIT_BYPASSED', 'why': f'{path} {inside}: every record goes through '
                           'kit.store(self.headers), which limits it to the organisation of the signed-in user. For totals it has '
@@ -264,11 +322,14 @@ def check(repository: dict, source: str = SOURCE, before: dict | None = None) ->
     if used and now is None:
         found.append({'code': 'KIT_TABLES_UNREADABLE', 'why': 'write exactly one call of Kit by that name, with `tables`, `roles` and `fill` as plain '
                       'dictionaries of texts, written once and not computed or changed later: a later version is compared with them'})
-    if now and now['path'] is None:
-        found.append({'code': 'KIT_PATH_UNREADABLE', 'why': 'write the path of the database in the call itself, not through another '
-                      'file, a parameter or a function: Kit(os.path.join(os.environ["DATA_DIR"], "app.db"), ...). A later version is compared with it'})
+    if now and not _kept(now['path']):
+        found.append({'code': 'KIT_PATH_UNREADABLE', 'why': (
+            f"the database is at {now['path']}, and only the folder DATA_DIR is kept" if now['path'] else
+            'the path of the database cannot be told from this file: a later version is compared with it, so it may not come from '
+            'another file, a parameter, a function of the product or a name that is given two values') +
+            '. Write Kit(os.path.join(os.environ["DATA_DIR"], "app.db"), ...)'})
     held = bool(before) and FILE in before
-    if now and before and not held and NEW_DATABASE not in (now['path'] or ''):
+    if now and before and not held and not (now['path'] or '').endswith('/' + NEW_DATABASE):
         found.append({'code': 'KIT_OLD_DATABASE', 'why': _beside(before)})
     was = _declared(before) if held else None
     if held and (was is None or was['path'] is None):
@@ -370,22 +431,27 @@ class BusinessKitArchitect:
         return ProductSpec.from_dict(data)
 
 
-def install(engine, *, contract, is_game: bool = False, current=None) -> str:
-    """'flag_off' (nothing touched), 'not_applicable', or 'on'. `current()` is the version the project has now, or None: a project
-    built again keeps its data folder, so the new product must fit the records in it."""
+MOST_VERSIONS = 30                                          # that a build looks back at; each is read from the storage
+
+
+def install(engine, *, contract, is_game: bool = False, history=None) -> str:
+    """'flag_off' (nothing touched), 'not_applicable', or 'on'. `history()` is every version of the project, the newest last: a
+    project built again keeps its data folder, so the new product must fit the records in it."""
     # A contract approved with its files inside the product is built that way: without the kit nothing would keep them.
     if not enabled() and not _holds_files(contract):
         return 'flag_off'
     core = getattr(engine, 'core', engine)
     ok, why = (False, 'game') if is_game else applies(contract)
-    version = current() if current is not None and not is_game else None
-    before = dict(version.repository()) if version is not None else None
-    if not ok and before and FILE in before and why != 'content_only_site':
+    versions = list(history())[::-1][:MOST_VERSIONS] if history is not None and not is_game else []
+    before = dict(versions[0].repository()) if versions else None
+    if not ok and before and FILE in before and why not in ('content_only_site', 'no sign-in was approved'):
         ok, why = True, 'the project already keeps its users and records in the kit'
     core.business_kit_decision = {'applies': ok, 'why': why}
     _LOG.info('BUSINESS_KIT applies=%s reason=%s', ok, why)
     if not ok:
         return 'not_applicable'
+    # The version of now may be an old one that was restored. What a later one with the kit wrote is in the folder all the same.
+    before = next((r for r in (dict(v.repository()) for v in versions) if FILE in r), before)
     holders = [h for h in (core, engine) if getattr(h, 'architect', None) is not None]
     if not holders:                                        # the generator would never hear of the kit it must use
         raise RuntimeError('the business kit cannot be installed: the build has no architect')

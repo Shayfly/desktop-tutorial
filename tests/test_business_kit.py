@@ -146,11 +146,18 @@ class TheBuild(unittest.TestCase):
         for old, new in (('return self.out(200, store.list("tasks"))', 'db = kit._read(); return self.out(200, [])'),
                          ('return self.out(200, store.list("tasks"))', 'store._kit; return self.out(200, [])'),
                          ('import Kit, Refused', 'import Kit, Refused, sqlite3'),
+                         ('return self.out(200, store.list("tasks"))', 'return self.out(200, kit._activity({"org_id": self.path}, "", 9))'),
+                         ('return self.out(200, store.list("tasks"))', 'store.user["org_id"] = self.path; return self.out(200, store.list("tasks"))'),
+                         ('return self.out(200, store.list("tasks"))', 'mine = kit.store(self.headers); mine.user = {}; return self.out(200, [])'),
+                         ('class H(', 'def rows(k): return k._read()\nclass H('),
+                         ('class H(', 'class My(Kit): pass\nclass H('),
+                         ('import Kit, Refused', 'import Kit, Refused, Store\ndef of(k, o): return Store(k, {"org_id": o})'),
                          ('import Kit, Refused', 'import Kit, Refused\nimport business_kit as b\nq = b.sqlite3')):
             self.assertIn(old, APP)
             self.assertEqual([f['code'] for f in B.check({**product(APP.replace(old, new)), B.FILE: B.SOURCE})], ['KIT_BYPASSED'], new)
-        own = APP.replace('    def handle_any(self):', '    def _read(self): return 1\n    def handle_any(self):\n        self._read(); store = 1')
-        self.assertEqual(B.check({**product(own), B.FILE: B.SOURCE}), [])
+        own = APP.replace('    def handle_any(self):', '    def _read(self): return 1\n    def handle_any(self):\n        self._read(); self.server._kit = kit; self.server._kit.store(self.headers); self.server.cache._read(); helpers._write(1)')
+        own = own.replace('import Kit, Refused', 'import Kit, Refused, Store\nimport helpers')
+        self.assertEqual(B.check({**product(own), B.FILE: B.SOURCE, 'helpers.py': 'def _write(x): pass\n'}), [])
 
     def test_the_platform_puts_its_own_file_back_after_every_step(self):
         e, _ = engine()
@@ -272,6 +279,12 @@ class TheKit(unittest.TestCase):
         self.refused(400, a.count, 'orders', {'org_id': 'x'})
         for field in ('done', 'nope', 'org_id'):
             self.assertRaises(ValueError, a.sum, 'orders', field)
+        kit = Kit(self.path + '3', tables={'visits': {'n': 'integer'}}, roles={'admin': '*'})
+        _, _, [(_, c)] = kit.auth('POST', '/auth/signup', {'email': 'a@x.example', 'password': 'long-enough', 'organization': 'A'}, {}, '')
+        visits = kit.store({'Cookie': c.split(';')[0]})
+        for _ in range(2):
+            visits.create('visits', {'n': 2 ** 63 - 1})
+        self.assertAlmostEqual(visits.sum('visits', 'n') / 2 ** 64, 1)
         code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
         member = self.join('m@x.example', invitation=code)[2]
         self.refused(403, member.count, 'orders')
@@ -305,6 +318,19 @@ class TheKit(unittest.TestCase):
             self.refused(503, a.create, 'customers', {'name': 'x'})
         db.execute('ROLLBACK')
         a.create('customers', {'name': 'x'})
+
+    def test_a_member_removed_before_the_password_is_looked_up_is_signed_out(self):
+        _, cookie, _ = self.join('a@x.example', organization='A')
+        code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
+        member, member_cookie, _ = self.join('m@x.example', invitation=code)
+        limit = self.kit._limit
+
+        def removed_meanwhile(key, *rest):
+            if key[0] == 'account':
+                self.assertEqual(self.ask('DELETE', '/auth/members/' + member['id'], None, cookie)[0], 200)
+            return limit(key, *rest)
+        with mock.patch.object(self.kit, '_limit', removed_meanwhile):
+            self.assertEqual(self.ask('POST', '/auth/password', {'password': 'long-enough', 'new_password': 'another-one'}, member_cookie)[0], 401)
 
     def test_a_member_removed_while_changing_the_password_is_signed_out(self):
         _, cookie, _ = self.join('a@x.example', organization='A')

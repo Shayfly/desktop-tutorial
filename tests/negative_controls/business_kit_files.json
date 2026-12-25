@@ -55,7 +55,7 @@
   },
   {
    "id": "NC2",
-   "what": "a file is served to a role that may not read its record; the browser may guess another type; an Office file with macros is taken; control and direction characters stay in a name; organisations and products have no limit on files; a full database is an error of the product",
+   "what": "a file is served to a role that may not read its record; the browser may guess another type; an Office file with macros is taken; control and direction characters stay in a name; a small file counts by its length and not by the room it takes; a full database is an error of the product",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -79,8 +79,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "+ len(content) > most:",
-     "new": "+ len(content) > most * 9:"
+     "old": "sum(max(size, 4096))",
+     "new": "sum(size)"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -107,7 +107,7 @@
   },
   {
    "id": "NC3",
-   "what": "a record takes the file of someone else; a file may run as a page; a small file counts by its length and not by the room it takes; the file stays when its record is deleted; files nobody used stay; the log keeps the name of a file",
+   "what": "a record takes the file of someone else; a file may run as a page; uploads have no rate limit; the file stays when its record is deleted; files nobody used stay; the log keeps the name of a file",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -121,8 +121,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "sum(max(size, 4096))",
-     "new": "sum(size)"
+     "old": "            self._limit((\"files\", user[\"id\"]), 30, 60)\n",
+     "new": ""
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -159,7 +159,7 @@
   },
   {
    "id": "NC4",
-   "what": "a file of a record is deleted by itself; uploads have no rate limit; the file stays when another took its place; a failed upload leaves a file; a product without the kit drops the requirement; a contract with files inside is built without the kit",
+   "what": "a file of a record is deleted by itself; the long request of a visitor is read; the file stays when another took its place; a failed upload leaves a file; a product without the kit drops the requirement; a contract with files inside is built without the kit",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -168,8 +168,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "            self._limit((\"files\", user[\"id\"]), 30, 60)         # before the file is read\n",
-     "new": ""
+     "old": "Kit._length(request, MAX_BODY)",
+     "new": "Kit._length(request, 10 ** 7)"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -211,13 +211,8 @@
   },
   {
    "id": "NC5",
-   "what": "the long request of a visitor is read; what a crash left stays; any number of files is read at once; a full product keeps no room for signing in; a text file holds what is not text; a store the customer named is replaced",
+   "what": "what a crash left stays; any number of files is read at once; a full product keeps no room for signing in; a request that is too long gets no answer that says so; a text file holds what is not text; a store the customer named is replaced",
    "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "Kit._length(request, MAX_BODY)",
-     "new": "Kit._length(request, 10 ** 7)"
-    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "- e.stat().st_mtime > 3600)",
@@ -232,6 +227,11 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "pages - free > most * FOR_RECORDS",
      "new": "False"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "            raise Refused(413, \"the request is too long\"",
+     "new": "            raise Refused(400, \"the request is too long\""
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -263,18 +263,8 @@
   },
   {
    "id": "NC6",
-   "what": "a role that may add no record adds files; what was deleted still counts; files the kit did not make are removed; a game is promised files nobody keeps; one user may send any number at once; the log grows without a limit",
+   "what": "files the kit did not make are removed; a game is promised files nobody keeps; a file may arrive for ever; a file is read before its sender may add one; a request of many small things is opened; invitations go on in a full organisation",
    "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "raise Refused(403, \"your role may not add files here\")",
-     "new": "pass"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "            self._kit._count(db, self.user[\"org_id\"], -300 - self._size({k: v for k, v in row.items() if k not in _OWN}))\n",
-     "new": ""
-    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "re.fullmatch(\"[0-9a-f]{32}\", e.name) and ",
@@ -287,45 +277,65 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "if self._arriving[user[\"id\"]] >= 10:",
-     "new": "if False:"
+     "old": "if not piece or time.monotonic() > end:",
+     "new": "if not piece:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "            if more >= 0:  ",
-     "new": "            if more > 0:  "
+     "old": "            self._may_upload(user)\n            self._limit",
+     "new": "            self._limit"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "(b\",\", b\"[\", b\"{\"))) > 5000:",
+     "new": "(b\",\", b\"[\", b\"{\"))) > 10 ** 9:"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "            self._room(db, user[\"org_id\"])\n            if db.execute(\"SELECT count",
+     "new": "            if db.execute(\"SELECT count"
     }
    ],
    "targets": [
-    "tests/test_business_kit_files.py::Files::test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
-    "tests/test_business_kit_files.py::Files::test_changes_alone_do_not_fill_the_product",
-    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_a_request_of_many_small_things_is_refused_before_it_is_opened",
+    "tests/test_business_kit_files.py::Files::test_nothing_an_organisation_does_without_end_passes_its_part",
     "tests/test_business_kit_files.py::Files::test_slow_senders_keep_nobody_else_waiting",
+    "tests/test_business_kit_files.py::Files::test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for",
     "tests/test_business_kit_files.py::Files::test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing",
     "tests/test_business_kit_files.py::TheRequest::test_a_product_that_does_not_get_the_kit_keeps_the_requirement"
    ],
    "expect_failed": [
     "test_a_product_that_does_not_get_the_kit_keeps_the_requirement",
-    "test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
-    "test_changes_alone_do_not_fill_the_product",
-    "test_each_limit_refuses_before_the_disk_fills",
+    "test_a_request_of_many_small_things_is_refused_before_it_is_opened",
+    "test_nothing_an_organisation_does_without_end_passes_its_part",
     "test_slow_senders_keep_nobody_else_waiting",
+    "test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for",
     "test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
    ]
   },
   {
    "id": "NC7",
-   "what": "a request that is too long gets no answer that says so; a file may arrive for ever; a file is served to another organisation; two records hold one file; a product with the kit still asks for a storage service; an organisation has no limit on records",
+   "what": "one user may send any number at once; files on their way take no room; any number of invitations is open; an empty field takes room; a file is served to another organisation; two records hold one file",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "            raise Refused(413, \"the request is too long\"",
-     "new": "            raise Refused(400, \"the request is too long\""
+     "old": "for u, _, _ in self._arriving.values()) >= 10:",
+     "new": "for u, _, _ in self._arriving.values()) >= 100:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "if not piece or time.monotonic() > end:",
-     "new": "if not piece:"
+     "old": "self._arriving[upload] = user[\"id\"], user[\"org_id\"], size",
+     "new": "pass"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "fetchone()[0] >= MAX_INVITATIONS:",
+     "new": "fetchone()[0] < 0:"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": " for v in values.values() if v is not None)",
+     "new": " for v in values.values())"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -336,25 +346,68 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "AND org_id = ? AND user_id = ? AND held_by IS NULL\",",
      "new": "AND org_id = ? AND user_id = ?\","
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "if r.kind == 'object_storage' and",
-     "new": "if False and"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "used and used[\"used\"] > MAX_ORG_RECORDS",
-     "new": "False"
     }
    ],
    "targets": [
     "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
     "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
-    "tests/test_business_kit_files.py::Files::test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
-    "tests/test_business_kit_files.py::Files::test_changes_alone_do_not_fill_the_product",
-    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_a_record_that_came_and_went_leaves_only_its_lines",
+    "tests/test_business_kit_files.py::Files::test_nothing_an_organisation_does_without_end_passes_its_part",
     "tests/test_business_kit_files.py::Files::test_slow_senders_keep_nobody_else_waiting",
+    "tests/test_business_kit_files.py::Files::test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for",
+    "tests/test_business_kit_files.py::TheRequest::test_a_built_product_with_files_passes_the_two_organisation_check"
+   ],
+   "expect_failed": [
+    "test_a_built_product_with_files_passes_the_two_organisation_check",
+    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "test_a_record_that_came_and_went_leaves_only_its_lines",
+    "test_nothing_an_organisation_does_without_end_passes_its_part",
+    "test_slow_senders_keep_nobody_else_waiting",
+    "test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a trickle of bytes has no end; a request that is refused is waited for without an end; changes of a role go on in a full organisation; a field that this version does not know takes room for good; any type is taken; a product with the kit still asks for a storage service",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                if not piece or time.monotonic() > end:",
+     "new": "                if not piece:"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                request.connection.settimeout(max(0.01, min(30, end - time.monotonic())))\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                self._room(db, user[\"org_id\"])\n                db.execute(\"UPDATE kit_users SET role",
+     "new": "                db.execute(\"UPDATE kit_users SET role"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "self._size({k: v for k, v in row.items() if k not in _OWN})",
+     "new": "self._size({k: v for k, v in gone.items() if k not in _OWN})"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "if \".\" not in name or ending not in _KINDS:",
+     "new": "if False:"
+    },
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "if r.kind == 'object_storage' and",
+     "new": "if False and"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_files.py::Files::test_a_record_that_came_and_went_leaves_only_its_lines",
+    "tests/test_business_kit_files.py::Files::test_nothing_an_organisation_does_without_end_passes_its_part",
+    "tests/test_business_kit_files.py::Files::test_slow_senders_keep_nobody_else_waiting",
+    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name",
+    "tests/test_business_kit_files.py::Files::test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for",
     "tests/test_business_kit_files.py::TheRequest::test_a_built_product_with_files_passes_the_two_organisation_check",
     "tests/test_business_kit_files.py::TheRequest::test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later",
     "tests/test_business_kit_files.py::TheRequest::test_a_request_with_uploads_needs_no_storage_service"
@@ -362,23 +415,22 @@
    "expect_failed": [
     "test_a_built_product_with_files_passes_the_two_organisation_check",
     "test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later",
-    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
-    "test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "test_a_record_that_came_and_went_leaves_only_its_lines",
     "test_a_request_with_uploads_needs_no_storage_service",
-    "test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
-    "test_changes_alone_do_not_fill_the_product",
-    "test_each_limit_refuses_before_the_disk_fills",
-    "test_slow_senders_keep_nobody_else_waiting"
+    "test_nothing_an_organisation_does_without_end_passes_its_part",
+    "test_slow_senders_keep_nobody_else_waiting",
+    "test_what_is_inside_decides_and_not_the_name",
+    "test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for"
    ]
   },
   {
-   "id": "NC8",
-   "what": "any type is taken; the flag off removes the requirement; a sender who left still counts",
+   "id": "NC9",
+   "what": "organisations and products have no limit on files; the flag off removes the requirement; what was deleted still counts; the log grows without a limit; a sender who left still counts; the file is saved under the name its user gave",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "if \".\" not in name or ending not in _KINDS:",
-     "new": "if False:"
+     "old": "+ size + more > most:",
+     "new": "+ size + more > 10 ** 12:"
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -387,29 +439,19 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "                self._arriving[user[\"id\"]] -= 1\n",
+     "old": "            self._kit._count(db, self.user[\"org_id\"], -300 - self._size({k: v for k, v in row.items() if k not in _OWN}))\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "if more + self._kit._line(self.user, \"changed\", table, record_id, changed) >= 0:",
+     "new": "if more > 0:"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                self._arriving.pop(upload, None)\n",
      "new": "                pass\n"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_slow_senders_keep_nobody_else_waiting",
-    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name",
-    "tests/test_business_kit_files.py::TheRequest::test_a_built_product_with_files_passes_the_two_organisation_check",
-    "tests/test_business_kit_files.py::TheRequest::test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later",
-    "tests/test_business_kit_files.py::TheRequest::test_a_request_with_uploads_needs_no_storage_service"
-   ],
-   "expect_failed": [
-    "test_a_built_product_with_files_passes_the_two_organisation_check",
-    "test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later",
-    "test_a_request_with_uploads_needs_no_storage_service",
-    "test_slow_senders_keep_nobody_else_waiting",
-    "test_what_is_inside_decides_and_not_the_name"
-   ]
-  },
-  {
-   "id": "NC9",
-   "what": "the file is saved under the name its user gave",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "        path = os.path.join(self.files, file_id)\n",
@@ -421,22 +463,68 @@
     "tests/test_business_kit_files.py::Files::test_a_file_is_a_download_and_never_a_page",
     "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
     "tests/test_business_kit_files.py::Files::test_a_hostile_name_or_address_reaches_no_other_file",
+    "tests/test_business_kit_files.py::Files::test_a_record_that_came_and_went_leaves_only_its_lines",
+    "tests/test_business_kit_files.py::Files::test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "tests/test_business_kit_files.py::Files::test_changes_alone_do_not_fill_the_product",
     "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_nothing_an_organisation_does_without_end_passes_its_part",
     "tests/test_business_kit_files.py::Files::test_only_a_few_files_are_in_memory_at_once",
     "tests/test_business_kit_files.py::Files::test_slow_senders_keep_nobody_else_waiting",
+    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name",
+    "tests/test_business_kit_files.py::Files::test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for",
     "tests/test_business_kit_files.py::Files::test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing",
-    "tests/test_business_kit_files.py::TheRequest::test_a_built_product_with_files_passes_the_two_organisation_check"
+    "tests/test_business_kit_files.py::TheRequest::test_a_built_product_with_files_passes_the_two_organisation_check",
+    "tests/test_business_kit_files.py::TheRequest::test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later",
+    "tests/test_business_kit_files.py::TheRequest::test_a_request_with_uploads_needs_no_storage_service"
    ],
    "expect_failed": [
     "test_a_built_product_with_files_passes_the_two_organisation_check",
+    "test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later",
     "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
     "test_a_file_is_a_download_and_never_a_page",
     "test_a_file_is_served_only_to_those_who_may_read_its_record",
     "test_a_hostile_name_or_address_reaches_no_other_file",
+    "test_a_record_that_came_and_went_leaves_only_its_lines",
+    "test_a_request_with_uploads_needs_no_storage_service",
+    "test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "test_changes_alone_do_not_fill_the_product",
     "test_each_limit_refuses_before_the_disk_fills",
+    "test_nothing_an_organisation_does_without_end_passes_its_part",
     "test_only_a_few_files_are_in_memory_at_once",
     "test_slow_senders_keep_nobody_else_waiting",
+    "test_what_is_inside_decides_and_not_the_name",
+    "test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for",
     "test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a role that may add no record adds files; an organisation has no limit on records",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "raise Refused(403, \"your role may not add files here\")",
+     "new": "pass"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "used and used[\"used\"] > MAX_ORG_RECORDS",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_files.py::Files::test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "tests/test_business_kit_files.py::Files::test_changes_alone_do_not_fill_the_product",
+    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_nothing_an_organisation_does_without_end_passes_its_part",
+    "tests/test_business_kit_files.py::Files::test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for"
+   ],
+   "expect_failed": [
+    "test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "test_changes_alone_do_not_fill_the_product",
+    "test_each_limit_refuses_before_the_disk_fills",
+    "test_nothing_an_organisation_does_without_end_passes_its_part",
+    "test_what_is_on_its_way_takes_room_and_what_is_refused_is_not_waited_for"
    ]
   }
  ]
