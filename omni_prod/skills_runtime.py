@@ -1605,7 +1605,7 @@ def static_findings(repository: dict, context: dict | None = None, *,
             elif evidence is not None:              # nothing was judged: the reasons are kept and the skill is not called executed
                 evidence.append({**skill.ref(), 'status': 'NO_STATIC_CHECKS', 'checks': records})
                 continue
-        if evidence is not None and checks and all(c['status'] == 'NOT_JUDGED' for c in checks):
+        if evidence is not None and skill.static_checks and all(c['status'] == 'NOT_JUDGED' for c in checks):
             evidence.append({**skill.ref(), 'status': 'NO_STATIC_CHECKS', 'checks': checks})   # no page to look at: nothing ran
             continue
         if evidence is not None:
