@@ -99,7 +99,7 @@
    "mutations": [
     {
      "file": "omni_prod/remote_sandbox.py",
-     "old": "if time.monotonic()-began+BUSY_PAUSE_SECONDS>=self.config.timeout_seconds:",
+     "old": "if self.config.timeout_seconds-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:",
      "new": "if time.monotonic()-began>=20:"
     }
    ],
@@ -227,6 +227,23 @@
    ],
    "expect_failed": [
     "test_a_runner_that_stays_busy_ends_inside_the_calls_own_time_with_the_same_words_each_time"
+   ]
+  },
+  {
+   "id": "RS14",
+   "what": "a call asks again with too little time left, and dies as a broken connection",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "LEAST_LEFT_SECONDS = 60.0 ",
+     "new": "LEAST_LEFT_SECONDS = 0.0 "
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::HowMany::test_with_the_real_numbers_a_waiting_call_ends_as_busy_and_never_as_a_broken_connection"
+   ],
+   "expect_failed": [
+    "test_with_the_real_numbers_a_waiting_call_ends_as_busy_and_never_as_a_broken_connection"
    ]
   }
  ]

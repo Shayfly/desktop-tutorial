@@ -47,6 +47,23 @@ class HowMany(unittest.TestCase):
                 self.assertEqual(r.stdout.strip() or None, said, r.stderr[-300:])
                 self.assertEqual('OMNI_SANDBOX_PARALLEL_RUNS must be' in r.stderr, said is None)
 
+    def test_with_the_real_numbers_a_waiting_call_ends_as_busy_and_never_as_a_broken_connection(self):
+        now, given = [0.0], []
+
+        def runner(req, timeout):
+            given.append(timeout)
+            now[0] += min(R.SLOT_WAIT_SECONDS, timeout)
+            if timeout <= R.SLOT_WAIT_SECONDS:
+                raise TimeoutError('timed out')
+            raise error.HTTPError(req.full_url, 503, 'busy', {R.BUSY_HEADER: 'busy'}, None)
+        client = R.RemoteSandboxRepositoryExecutor(R.RemoteSandboxConfig('http://x', SECRET), urlopen=runner)
+        clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        with mock.patch.object(R, 'time', clock), self.assertRaises(R.SandboxBusy):
+            client._run({'a.py': 'x = 1\n'}, ('python', 'a.py'), 'b1')
+        self.assertEqual((given[0], len(given)), (240, 6))
+        self.assertGreaterEqual(given[-1], R.LEAST_LEFT_SECONDS)
+        self.assertLessEqual(now[0], 240)
+
     def test_the_runners_container_gets_the_setting_that_its_client_reads(self):
         for path in ('infra/worker-host/docker-compose.yml', 'docker-compose.international.yml'):
             with self.subTest(path):
@@ -56,6 +73,9 @@ class HowMany(unittest.TestCase):
 
 
 class TheRunner(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.object(R, 'LEAST_LEFT_SECONDS', 0.5))             # the calls of these tests last a second or two
+
     def serve(self, runs: int, *, slot_wait=R.SLOT_WAIT_SECONDS, seconds=20):
         import uvicorn
         from omni_prod import sandbox_service as V

@@ -33,7 +33,8 @@ class TheJobRunsTheProductionRunner(unittest.TestCase):
 
     def test_the_runner_gets_the_composes_environment_and_volumes(self):
         runner = COMPOSE['sandbox-runner']
-        self.assertEqual(set(runner['environment']), {'OMNI_SANDBOX_SHARED_SECRET', 'TMPDIR'})
+        self.assertEqual(set(runner['environment']), {'OMNI_SANDBOX_SHARED_SECRET', 'TMPDIR', 'OMNI_SANDBOX_PARALLEL_RUNS'})
+        self.assertEqual(runner['environment']['OMNI_SANDBOX_PARALLEL_RUNS'], '${OMNI_SANDBOX_PARALLEL_RUNS:-1}')   # unset here: one, the same
         self.assertIn('-e OMNI_SANDBOX_SHARED_SECRET ', START)
         self.assertIn(f"-e TMPDIR={runner['environment']['TMPDIR']} ", START)
         for volume in runner['volumes']:

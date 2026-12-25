@@ -25,6 +25,8 @@ class SandboxBusy(RemoteSandboxError):
 BUSY_HEADER, ASKS_AGAIN = 'x-omni-sandbox', 'x-omni-busy-retry'
 SLOT_WAIT_SECONDS = 30.0
 BUSY_PAUSE_SECONDS = 1.0
+LEAST_LEFT_SECONDS = 60.0            # not asked again with less: the runner's whole wait and half a minute to run. A call that ends while it waits
+                                     # looks like a broken connection, not like a busy runner
 MOST_PARALLEL_RUNS = 4             # a thread each; asyncio.to_thread has CPUs + 4
 
 
@@ -102,7 +104,7 @@ class RemoteSandboxRepositoryExecutor:
             try:
                 return self._run_once(repository,argv,build_id,profile,left)
             except SandboxBusy as exc:
-                if time.monotonic()-began+BUSY_PAUSE_SECONDS>=self.config.timeout_seconds:
+                if self.config.timeout_seconds-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:
                     LOG.warning('sandbox runner busy for %.0f s: %s did not run',time.monotonic()-began,build_id)
                     raise SandboxBusy('the sandbox runner stayed busy; this command did not run') from exc   # the same words each time
                 time.sleep(BUSY_PAUSE_SECONDS)
