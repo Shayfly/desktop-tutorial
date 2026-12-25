@@ -54,6 +54,7 @@
    ],
    "expect_failed": [
     "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
     "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
    ]
   },
@@ -73,7 +74,9 @@
    "expect_failed": [
     "test_a_brief_with_no_language_at_all_builds",
     "test_a_brief_with_no_language_costs_no_correction",
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
     "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
     "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
    ]
   },
@@ -92,6 +95,7 @@
    ],
    "expect_failed": [
     "test_a_correction_does_not_turn_a_filled_choice_into_the_directors",
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
     "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
     "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
    ]
@@ -297,14 +301,15 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/page_developer.py",
-     "old": "        if 'language' in brief:",
-     "new": "        if False:"
+     "old": "body.update(language_words(brief))",
+     "new": "pass"
     }
    ],
    "targets": [
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
     "test_the_art_director_is_asked_and_the_developer_is_told"
    ]
   },
@@ -314,7 +319,7 @@
    "mutations": [
     {
      "file": "omni_prod/design_system.py",
-     "old": "'why': why[a].strip()[:200] if isinstance(why.get(a), str) else ''",
+     "old": "'why': _reason(why.get(a))",
      "new": "'why': ''"
     }
    ],
@@ -322,6 +327,8 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
+    "test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses",
     "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else"
    ]
   },
@@ -339,6 +346,9 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_correction_does_not_turn_a_filled_choice_into_the_directors",
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
+    "test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses",
     "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else"
    ]
   },
@@ -374,6 +384,143 @@
    ],
    "expect_failed": [
     "test_no_combination_changes_a_colour_or_which_text_counts_as_large"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a correction answer that leaves a choice out drops the first answer's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "answered = carry_language(said, answered)",
+     "new": "answered = answered"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_keeps_the_choices_the_first_answer_made"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a control or surrogate character of the reason reaches the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "category(c) not in ('Cc', 'Cs'))",
+     "new": "True)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a stored brief's unknown choice reaches the developer unsettled",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "language_lines(settle_language(brief)[0])} if 'language'",
+     "new": "language_lines(brief['language'])} if 'language'"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a raised language asks for no shared shadow rule",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/contract.py",
+     "old": "if contract['language']['surface'] == 'raised':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_code_builder_gets_the_language_in_its_contract",
+    "test_only_a_raised_language_asks_for_the_shared_shadow_rule"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the reviewer is not told the language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        **language_words(brief),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewer_and_the_developers_two_revisions"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a finding revision is not told the language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "**language_words(p['brief']), 'stylesheet': css, 'findings': asked,",
+     "new": "'stylesheet': css, 'findings': asked,"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewer_and_the_developers_two_revisions"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a review return is not told the language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "**language_words(p['brief']), 'stylesheet': css, 'reviewer_findings_data': asked,",
+     "new": "'stylesheet': css, 'reviewer_findings_data': asked,"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewer_and_the_developers_two_revisions"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the code builder's screenshot reviewer is not told the language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            **language_words(brief),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_screenshot_reviewer_of_the_code_builder_is_told_and_nobody_without_a_language"
    ]
   }
  ]

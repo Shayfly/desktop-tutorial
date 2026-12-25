@@ -285,7 +285,11 @@ class ArtDirector:
             _LOG.info('DESIGN_BRIEF_CORRECTION problems=%s', len(problems))
             user = json.dumps({**payload, 'instruction': CORRECTION, 'your_brief': said, 'problems': problems},
                               ensure_ascii=False)
-            said = self._ask(user, 'art_director_correction')
+            answered = self._ask(user, 'art_director_correction')
+            if self.language:
+                from ..design_system import carry_language
+                answered = carry_language(said, answered)
+            said = answered
             brief = self._settled(said)
             problems = check(brief)
         if problems:
