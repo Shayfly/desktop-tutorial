@@ -5,8 +5,9 @@ has ended (scrollend, or 200 ms of quiet where the browser has no scrollend: Saf
 
 The library's own page with motion, served as a site (index.html beside its vendored files, opened by file URL), in a real Chromium at 390 and
 1280 px: the first action is a menu link; an address with a hash on load; the back button after a link; and the same first click with scrollend
-taken away (the fallback). Runs in browser-python's visual-motion job, which fails on any skip. Mutations: tests/negative_controls/visual_motion.json
-(NC35-NC37)."""
+taken away (the fallback); and a click before the window's load event on a page with a parallax hero (a slow photo served over
+HTTP). Runs in browser-python's visual-motion job, which fails on any skip. Mutations: tests/negative_controls/motion_first_click.json
+(MF1-MF3, browser-python's motion-first-click-controls job)."""
 from __future__ import annotations
 
 import os
@@ -31,6 +32,54 @@ def site(tmp: str) -> str:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text, encoding='utf-8')
     return (root / 'public' / 'index.html').as_uri()
+
+
+class SlowHero:
+    """The page served over HTTP from a thread; its hero photo (img/p0.jpg) is held until release(): the window's load event comes when the
+    test says, so it can fall in the middle of the scroll a click started (at most 20 s)."""
+
+    def __init__(self, root: str):
+        import functools
+        import http.server
+        import threading
+        self.gate = gate = threading.Event()
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def do_GET(self):
+                if self.path.startswith('/img/p0.jpg'):
+                    gate.wait(20)
+                return super().do_GET()
+
+            def log_message(self, *args):
+                pass
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=root))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f'http://127.0.0.1:{self.server.server_port}/index.html'
+
+    def release(self):
+        self.gate.set()
+
+    def close(self):
+        self.gate.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def parallax_site(tmp: str) -> str:
+    """The library's page with the hero photo across the page (data-parallax: a ScrollTrigger exists from the start) and a real hero file."""
+    import io
+    from PIL import Image
+    html, _contract, _skipped = render_page(motion='scroll', placement='full')
+    assert 'data-parallax' in html and 'assets/motion.js' in html and f'href="#{TARGET}"' in html
+    root = Path(tmp) / 'public'
+    for path, text in {'public/index.html': html, **OR.site_files(html)}.items():
+        (Path(tmp) / path).parent.mkdir(parents=True, exist_ok=True)
+        (Path(tmp) / path).write_text(text, encoding='utf-8')
+    (root / 'img').mkdir(exist_ok=True)
+    out = io.BytesIO()
+    Image.new('RGB', (1600, 900), (40, 70, 90)).save(out, 'JPEG')
+    (root / 'img' / 'p0.jpg').write_bytes(out.getvalue())
+    return str(root)
 
 
 def chromium():
@@ -112,6 +161,7 @@ class TheFirstClick(unittest.TestCase):
                 page = self.page(width, height)
                 page.goto(self.url, wait_until='load')
                 self.assertEqual(page.evaluate('scrollY'), 0)
+                page.wait_for_timeout(400)                                                    # the motion has started (load, then 200 ms still)
                 self.spy(page)
                 self.click_menu_link(page, width)
                 m = self.settle(page)
@@ -128,12 +178,34 @@ class TheFirstClick(unittest.TestCase):
                 page = self.page(width, height, scrollend=False)
                 page.goto(self.url, wait_until='load')
                 self.assertFalse(page.evaluate("'onscrollend' in window"))
+                page.wait_for_timeout(400)                                                    # the motion has started (load, then 200 ms still)
                 self.spy(page)
                 self.click_menu_link(page, width)
                 m = self.settle(page)
                 self.landed(m, width)
                 page.wait_for_timeout(400)
                 self.refreshed_when_still(page, m)
+                page.wait_for_timeout(1200)
+                self.assertEqual(page.evaluate(WHERE, TARGET)['opacity'], 1)
+
+    def test_a_click_before_the_page_has_loaded_lands_on_a_parallax_page(self):
+        # the review of 2026-12-25: ScrollTrigger refreshes itself on the window's load event, which cancelled a scroll in progress; the hero
+        # photo here is held, the menu link is clicked, and the photo is let through while the page is scrolling (the scripts are deferred: the menu works before load)
+        for width, height in ((390, 844), (1280, 800)):
+            with self.subTest(width=width), tempfile.TemporaryDirectory() as tmp:
+                server = SlowHero(parallax_site(tmp))
+                self.addCleanup(server.close)
+                page = self.page(width, height)
+                page.goto(server.url, wait_until='domcontentloaded')
+                self.assertNotEqual(page.evaluate('document.readyState'), 'complete')
+                self.click_menu_link(page, width)
+                page.wait_for_timeout(120)                                                    # the smooth scroll is on its way
+                self.assertGreater(page.evaluate('scrollY'), 0)
+                server.release()                                                              # the photo arrives: load fires mid-scroll
+                page.wait_for_function('document.readyState === "complete"', timeout=15000)
+                m = self.settle(page)
+                self.assertEqual(page.evaluate('document.readyState'), 'complete')
+                self.landed(m, width)
                 page.wait_for_timeout(1200)
                 self.assertEqual(page.evaluate(WHERE, TARGET)['opacity'], 1)
 

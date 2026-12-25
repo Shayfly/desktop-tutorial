@@ -23,28 +23,24 @@
     whenStill(function () { S.refresh(); });
   }
   // The refresh waits until the scroll has ended: called during the first scroll it cancelled a smooth scroll in progress, so a visitor's
-  // first click on a menu link moved the page 2 px and stopped (2026-12-25). scrollend where the browser has it (Safari since 26.2), and a
-  // quiet time of 200 ms after the last scroll event everywhere (older Safari has no scrollend); whichever comes first, once.
+  // first click on a menu link moved the page 2 px and stopped (2026-12-25). scrollend where the browser has it (Safari since 26.2); where it
+  // has not (older Safari), 200 ms without a scroll event. With no scroll at all, 200 ms.
   function whenStill(fn) {
-    var done = false, t = 0;
+    var done = false, t = 0, native = "onscrollend" in window;
     function go() {
       if (done) return;
       done = true; clearTimeout(t);
-      window.removeEventListener("scroll", wait); window.removeEventListener("scrollend", go);
+      window.removeEventListener("scroll", moved); window.removeEventListener("scrollend", go);
       fn();
     }
-    function wait() { clearTimeout(t); t = setTimeout(go, 200); }
-    if ("onscrollend" in window) window.addEventListener("scrollend", go);
-    window.addEventListener("scroll", wait, { passive: true });
-    wait();
+    function moved() { clearTimeout(t); if (!native) t = setTimeout(go, 200); }   // with scrollend, only scrollend ends a scroll
+    if (native) window.addEventListener("scrollend", go);
+    window.addEventListener("scroll", moved, { passive: true });
+    t = setTimeout(go, 200);
   }
-  // An address with a hash: the browser scrolls to its section as the page loads. ScrollTrigger refreshes itself on the window's load event,
-  // which cancelled that scroll (the page stopped short and the section stayed hidden), so with a hash nothing starts before the page has
-  // loaded and stopped scrolling; the first scroll after that is the visitor's.
-  if (location.hash) {
-    var begin = function () { whenStill(start); };
-    if (document.readyState === "complete") begin(); else window.addEventListener("load", begin, { once: true });
-  } else {
-    start();
-  }
+  // Nothing starts before the page has loaded and stopped scrolling. ScrollTrigger refreshes itself on the window's load event, and a
+  // refresh during a scroll cancels it: a menu link clicked while a picture was still loading, or the browser's own scroll to the section of
+  // an address with a hash, stopped short (and the hash's section stayed hidden). The first scroll after the start is the visitor's.
+  function begin() { whenStill(start); }
+  if (document.readyState === "complete") begin(); else window.addEventListener("load", begin, { once: true });
 })();

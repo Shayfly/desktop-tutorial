@@ -837,6 +837,41 @@ jobs:
           NC_JOBS: "2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py click_flow
 
+  # 2026-12-25: the controls of a visitor's first menu click (vendor/motion.js: the refresh after the scroll, the start after load, the
+  # fallback without scrollend; tests/negative_controls/motion_first_click.json). The tests themselves run in visual-motion; its controls step
+  # already holds its own nine controls within that job's cap (tests/test_visual_motion_in_ci.py), so these three have a job of their own.
+  motion-first-click-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the first-click controls cannot run"
+          exit 1
+      - name: Negative controls (browser)
+        timeout-minutes: 9
+        env:
+          NC_ENV: browser
+          NC_JOBS: "1"
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py motion_first_click
+
   # The owner, 2026-11-27 (answer 11, 2D games): a game is BUILT by the real worker (the game agents on the autonomous engine,
   # the real gateway over loopback, real PostgreSQL) and PLAYED in a real Chromium at a computer's and a phone's width. It needs
   # both a database and a browser, which no other job has; locally the tests take about 50 s. A skip fails here too.
@@ -1467,7 +1502,8 @@ jobs:
                   # 2026-12-25: a visitor's first menu click, an address with a hash, the back button (tests/test_motion_first_click.py)
                   'test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section',
                   'test_without_scrollend_the_quiet_time_keeps_the_first_click',
-                  'test_an_address_with_a_hash_opens_at_its_section_and_stays', 'test_the_back_button_after_a_link_returns_to_the_top'}
+                  'test_an_address_with_a_hash_opens_at_its_section_and_stays', 'test_the_back_button_after_a_link_returns_to_the_top',
+                  'test_a_click_before_the_page_has_loaded_lands_on_a_parallax_page'}
           missing = sorted(need - {c.get('name') for c in cases})     # a renamed or deleted browser test fails here too
           print(f'::notice title=visual-motion::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} browser test(s) not run')
           for s in skipped:

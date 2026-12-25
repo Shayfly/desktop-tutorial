@@ -7,7 +7,6 @@
   "omni_prod/visual_qa.py",
   "omni_prod/worker.py",
   "omni_prod/worker_tasks.py",
-  "tests/test_motion_first_click.py",
   "tests/test_visual_motion.py"
  ],
  "controls": [
@@ -25,8 +24,8 @@
     },
     {
      "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "\"sha256\": \"06e9d8475f0d5698b1152f273386ace1e786c74508e74a9b7685d9491ed9be5d\",\n   \"bytes\": 2728,",
-     "new": "\"sha256\": \"6d61e0e93df52db92c61e001b5350e164f08dcde3c7def84a120616e197bb218\",\n   \"bytes\": 2663,"
+     "old": "\"sha256\": \"eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab\",\n   \"bytes\": 2781,",
+     "new": "\"sha256\": \"f000fcf93c81cbce3df935aea6184b0d3694dbc21f7e55e1a45bf4ec5bc9b3c4\",\n   \"bytes\": 2716,"
     }
    ],
    "targets": [
@@ -51,8 +50,8 @@
     },
     {
      "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "\"sha256\": \"06e9d8475f0d5698b1152f273386ace1e786c74508e74a9b7685d9491ed9be5d\",\n   \"bytes\": 2728,",
-     "new": "\"sha256\": \"e690034f268dfbe4998833e9cf3cb2bca3c43386ba8175377ac482a43d0106c5\",\n   \"bytes\": 2731,"
+     "old": "\"sha256\": \"eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab\",\n   \"bytes\": 2781,",
+     "new": "\"sha256\": \"0d5fc06f6501d78c8459523a6149bfe7ff1446ebbf370bb17bacaf93490874e1\",\n   \"bytes\": 2784,"
     }
    ],
    "targets": [
@@ -704,83 +703,6 @@
    "expect_failed": [
     "test_a_build_that_committed_a_version_the_rights_gate_did_not_release_says_no_releasable_version",
     "test_a_build_whose_gate_failed_says_why_the_motion_pass_did_not_run"
-   ]
-  },
-  {
-   "id": "NC35",
-   "what": "the refresh runs at the first scroll event again (a visitor's first menu click stops after 2 px)",
-   "envs": [
-    "browser"
-   ],
-   "mutations": [
-    {
-     "file": "omni_prod/section_library/vendor/motion.js",
-     "old": "    whenStill(function () { S.refresh(); });",
-     "new": "    S.refresh();"
-    },
-    {
-     "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "\"sha256\": \"06e9d8475f0d5698b1152f273386ace1e786c74508e74a9b7685d9491ed9be5d\",\n   \"bytes\": 2728,",
-     "new": "\"sha256\": \"52c6e6ac055234789b62bf868c6491ee297db0ce7f98236f276a3cb0acad59d7\",\n   \"bytes\": 2700,"
-    }
-   ],
-   "targets": [
-    "tests/test_motion_first_click.py::TheFirstClick::test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section",
-    "tests/test_motion_first_click.py::TheFirstClick::test_without_scrollend_the_quiet_time_keeps_the_first_click"
-   ],
-   "expect_failed": [
-    "test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section",
-    "test_without_scrollend_the_quiet_time_keeps_the_first_click"
-   ]
-  },
-  {
-   "id": "NC36",
-   "what": "an address with a hash starts the motion at once (its scroll is cancelled, the section stays hidden)",
-   "envs": [
-    "browser"
-   ],
-   "mutations": [
-    {
-     "file": "omni_prod/section_library/vendor/motion.js",
-     "old": "  if (location.hash) {",
-     "new": "  if (false) {"
-    },
-    {
-     "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "\"sha256\": \"06e9d8475f0d5698b1152f273386ace1e786c74508e74a9b7685d9491ed9be5d\",\n   \"bytes\": 2728,",
-     "new": "\"sha256\": \"10dc32667456f6dbe612075f9e38f13e04abc3b2cff94f399875fe8bd5b778f9\",\n   \"bytes\": 2720,"
-    }
-   ],
-   "targets": [
-    "tests/test_motion_first_click.py::TheFirstClick::test_an_address_with_a_hash_opens_at_its_section_and_stays"
-   ],
-   "expect_failed": [
-    "test_an_address_with_a_hash_opens_at_its_section_and_stays"
-   ]
-  },
-  {
-   "id": "NC37",
-   "what": "no quiet-time fallback: a browser without scrollend never refreshes",
-   "envs": [
-    "browser"
-   ],
-   "mutations": [
-    {
-     "file": "omni_prod/section_library/vendor/motion.js",
-     "old": "    function wait() { clearTimeout(t); t = setTimeout(go, 200); }",
-     "new": "    function wait() {}"
-    },
-    {
-     "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "\"sha256\": \"06e9d8475f0d5698b1152f273386ace1e786c74508e74a9b7685d9491ed9be5d\",\n   \"bytes\": 2728,",
-     "new": "\"sha256\": \"e76fbc37ba1fe786bbe01d10fa087224249f0f645f3080a894609a5f8d1148de\",\n   \"bytes\": 2685,"
-    }
-   ],
-   "targets": [
-    "tests/test_motion_first_click.py::TheFirstClick::test_without_scrollend_the_quiet_time_keeps_the_first_click"
-   ],
-   "expect_failed": [
-    "test_without_scrollend_the_quiet_time_keeps_the_first_click"
    ]
   }
  ]

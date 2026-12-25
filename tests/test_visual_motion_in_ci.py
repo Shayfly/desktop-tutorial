@@ -37,7 +37,8 @@ class TheMotionChecksRunWhereASkipFails(unittest.TestCase):
             self.assertIn(f'def {name}(', TESTS)
         first = (ROOT / 'tests' / 'test_motion_first_click.py').read_text(encoding='utf-8')
         for name in ('test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section', 'test_without_scrollend_the_quiet_time_keeps_the_first_click',
-                     'test_an_address_with_a_hash_opens_at_its_section_and_stays', 'test_the_back_button_after_a_link_returns_to_the_top'):
+                     'test_an_address_with_a_hash_opens_at_its_section_and_stays', 'test_the_back_button_after_a_link_returns_to_the_top',
+                     'test_a_click_before_the_page_has_loaded_lands_on_a_parallax_page'):
             self.assertIn(name, guard['run'])
             self.assertIn(f'def {name}(', first)
 
@@ -47,12 +48,9 @@ class TheMotionChecksRunWhereASkipFails(unittest.TestCase):
         self.assertEqual((step['env']['NC_ENV'], step['env']['NC_JOBS']), ('browser', '1'))
         self.assertEqual(step['run'].strip(), 'NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion')
         browser = [c['id'] for c in SPEC['controls'] if c.get('envs') == ['browser']]
-        self.assertEqual(browser, ['NC1', 'NC2', 'NC3', 'NC4', 'NC25', 'NC27', 'NC35', 'NC36', 'NC37'])
+        self.assertEqual(browser, ['NC1', 'NC2', 'NC3', 'NC4', 'NC25', 'NC27'])
         for c in SPEC['controls']:
             # the browser controls run the file this job runs; NC19 guards the modification worker's own test
-            if c['id'] in ('NC35', 'NC36', 'NC37'):      # the first menu click (2026-12-25): its own browser file, which this job runs too
-                self.assertTrue(all(t.startswith('tests/test_motion_first_click.py::') for t in c['targets']), c['id'])
-                continue
             self.assertEqual(c['targets'], ['tests/test_change_measurement.py'] if c['id'] == 'NC19'
                              else ['tests/test_visual_motion.py'], c['id'])
             self.assertTrue(c['expect_failed'], c['id'])

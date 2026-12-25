@@ -46,8 +46,8 @@
    "npm_integrity": "sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA=="
   },
   "motion.js": {
-   "sha256": "06e9d8475f0d5698b1152f273386ace1e786c74508e74a9b7685d9491ed9be5d",
-   "bytes": 2728,
+   "sha256": "eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab",
+   "bytes": 2781,
    "package": null,
    "version": null,
    "licence": "148AI",
