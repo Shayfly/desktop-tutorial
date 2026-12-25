@@ -53,6 +53,17 @@ def spin(angle, x, y, w, h):
     return f"c.save(); c.translate(g.W / 2, g.H / 2); c.rotate({angle}); c.fillStyle = '#884400'; c.fillRect({x}, {y}, {w}, {h}); c.restore(); "
 
 
+def holed(box):
+    """The stage picture with one see-through box."""
+    img, out = Image.new('RGBA', (320, 180), (60, 120, 200, 255)), io.BytesIO()
+    img.paste((0, 0, 0, 0), box)
+    img.save(out, format='PNG')
+    return out.getvalue()
+
+
+OFF, SHOW = "var o = new OffscreenCanvas(320, 180), x = o.getContext('2d'); ", "c.drawImage(o, 0, 0, g.W, g.H); "
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class TheGeneratedArt(unittest.TestCase):
     def test_a_game_that_draws_its_hero_and_backdrop_has_no_art_finding(self):
@@ -174,14 +185,28 @@ class TheGeneratedArt(unittest.TestCase):
         """Main measured a fill by the straight part of its transform. A quarter turn was never counted; that is not a new warning today either."""
         self.assertEqual(self.warned({'a quarter': PIC + spin('Math.PI / 2', 0, '-g.W / 2', 'g.H / 2', 'g.W'), 'a little': PIC + spin(0.1, '-g.W / 2', 0, 'g.W', 'g.H / 2')}), ['a little'])
 
+    def test_a_bar_for_the_score_and_a_picture_that_nearly_covers_are_not_warned(self):
+        """The four false alarms that were left, found by the review of 2026-12-25."""
+        bar = rect('#101820', 0, 0, 1, 0.12) + "c.fillStyle = '#ffffff'; c.fillText('Score 10', g.W * 0.1, g.H * 0.08); "
+        cases = {'a bar with the score': PIC + bar, 'a picture at 0.9': FILL + "c.save(); c.globalAlpha = 0.9; " + PIC + "c.restore(); ", 'a picture drawn off the screen first': FILL + OFF + "x.drawImage(g.stage(0), 0, 0, 320, 180); " + SHOW,
+                 'a picture with a clear corner': FILL + "if (g.stage(1)) c.drawImage(g.stage(1), 0, 0, g.W, g.H); "}
+        self.assertEqual(self.warned(cases, {**FILES, 'assets/148ai-stage-2.png': holed((0, 0, 30, 20))}), [])
+        self.assertEqual(self.warned({'the solid part of a picture with a hole': FILL + "if (g.stage(1)) c.drawImage(g.stage(1), 160, 0, 160, 180, 0, 0, g.W, g.H); "}, {**FILES, 'assets/148ai-stage-2.png': holed((0, 0, 110, 180))}), [])
+
+    def test_what_only_looks_like_a_bar_a_tint_or_a_picture_is_warned(self):
+        sky = "var q = c.createRadialGradient(g.W / 2, g.H / 2, 0, g.W / 2, g.H / 2, g.W); q.addColorStop(0, '#88aaff'); q.addColorStop(0.5, 'rgba(60, 90, 180, 0.6)'); q.addColorStop(1, '#203060'); c.fillStyle = q; c.fillRect(0, 0, g.W, g.H); "
+        word = "c.fillStyle = '#ffffff'; c.fillText('Level 1', g.W * 0.1, g.H * {}); "
+        cases = {'a floor by source-atop': PIC + "c.save(); c.globalCompositeOperation = 'source-atop'; " + rect('#884400', 0, 0.7, 1, 0.3) + "c.restore(); ", 'a round sky with one thinner stop': PIC + sky,
+                 'a strip without a text': PIC + rect('#101820', 0, 0, 1, 0.12), 'a floor with a text': PIC + rect('#884400', 0, 0.85, 1, 0.15) + word.format(0.95), 'half the screen with a text': PIC + rect('#335577', 0, 0, 1, 0.5) + word.format(0.1),
+                 'a text beside the strip': PIC + rect('#101820', 0, 0, 1, 0.12) + word.format(0.5), 'only code off the screen': FILL + OFF + "x.fillStyle = '#884400'; x.fillRect(0, 0, 320, 180); " + SHOW,
+                 'code over the picture off the screen': FILL + OFF + "x.drawImage(g.stage(0), 0, 0, 320, 180); x.fillStyle = '#884400'; x.fillRect(0, 90, 320, 90); " + SHOW, 'a small picture off the screen': FILL + OFF + "x.drawImage(g.stage(0), 0, 0, 60, 40); " + SHOW,
+                 'a picture with a large hole': FILL + "if (g.stage(1)) c.drawImage(g.stage(1), 0, 0, g.W, g.H); ", 'its clear part, enlarged': FILL + "if (g.stage(1)) c.drawImage(g.stage(1), 0, 0, 100, 170, 0, 0, g.W, g.H); "}
+        self.assertEqual(self.warned(cases, {**FILES, 'assets/148ai-stage-2.png': holed((0, 0, 110, 180))}), list(cases))
+
     def test_a_picture_that_does_not_load_or_has_holes_covers_nothing(self):
-        holes = Image.new('RGBA', (320, 180), (60, 120, 200, 255))
-        holes.paste((0, 0, 0, 0), (0, 0, 160, 180))
-        out = io.BytesIO()
-        holes.save(out, format='PNG')
         name, cases = 'assets/148ai-stage-1.png', {'fill, then the picture': FILL + "if (g.stage(0)) { " + PIC + "} "}
         self.assertEqual(self.warned(cases, {**FILES, name: b'not a picture'}), list(cases))
-        self.assertEqual(self.warned(cases, {**FILES, name: out.getvalue()}), list(cases))
+        self.assertEqual(self.warned(cases, {**FILES, name: holed((0, 0, 160, 180))}), list(cases))
 
     def test_nothing_is_counted_while_the_picture_is_on_its_way(self):
         """The first frames of every game: the fill is there for a moment before its picture is. A probe of the whole game, from its first frame."""
