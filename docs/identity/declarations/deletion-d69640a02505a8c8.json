@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/contract.py",
+ "deleted_sha256": "50d9ef47ddcbbe633a2283a7375f44cd754e927a2104ab32c08ba7a9e55ff27c",
+ "reason": "build() gains an optional design language; without it the tokens and the fingerprint are what they were",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}

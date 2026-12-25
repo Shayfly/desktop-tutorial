@@ -1,0 +1,63 @@
+"""Sentences for tests/test_design_language.py: what a customer wrote, and what a director who understood it writes back.
+The first groups are the review of 2026-12-25 (30 of its 74 phrasings were read wrongly by a word list)."""
+SHARP, ROUND, NO_SHADOW, CALM = ['square'], ['round', 'soft'], ['outlined', 'flat'], ['still', 'gentle']
+NOT_SHARP = ['soft', 'round']
+
+# (the customer's sentence, axis, the choices it leaves, the words it rests on)
+WISHES = (
+    ('sharp corners instead of rounded corners', 'corners', SHARP, 'sharp corners instead of rounded corners'),
+    ('I hate rounded corners', 'corners', SHARP, 'hate rounded corners'),
+    ('מעדיף פינות חדות על פני פינות עגולות', 'corners', SHARP, 'מעדיף פינות חדות'),
+    ('אני שונא פינות חדות', 'corners', NOT_SHARP, 'שונא פינות חדות'),
+    ('פינות חדות זה לא בשבילנו', 'corners', NOT_SHARP, 'פינות חדות זה לא בשבילנו'),
+    ('sharp corners? no thanks', 'corners', NOT_SHARP, 'sharp corners? no thanks'),
+    ('no flashy animations', 'motion', CALM, 'no flashy animations'),
+    ('בלי אנימציות מוגזמות', 'motion', CALM, 'בלי אנימציות מוגזמות'),
+    ('no shadow', 'surface', NO_SHADOW, 'no shadow'),
+    ('avoid shadows', 'surface', NO_SHADOW, 'avoid shadows'),
+    ('zero shadows', 'surface', NO_SHADOW, 'zero shadows'),
+    ('אל תשימו צללים', 'surface', NO_SHADOW, 'אל תשימו צללים'),
+    ('תורידו את הצללים', 'surface', NO_SHADOW, 'תורידו את הצללים'),
+    ('בלי שום צל', 'surface', NO_SHADOW, 'בלי שום צל'),
+    ('עיצוב שטוח', 'surface', ['flat'], 'עיצוב שטוח'),
+    ('rounded buttons', 'corners', ROUND, 'rounded buttons'),
+    ('פינות רכות', 'corners', ROUND, 'פינות רכות'),
+    # the author's own
+    ('sharp corners only, no shadows', 'corners', SHARP, 'sharp corners only'),
+    ('אתר עם פינות חדות ובלי צללים', 'surface', NO_SHADOW, 'בלי צללים'),
+    ('without shadows and sharp corners', 'surface', NO_SHADOW, 'without shadows'),
+    ('הפינות לא עגולות', 'corners', SHARP, 'הפינות לא עגולות'),
+    ('The corners should not be rounded', 'corners', SHARP, 'corners should not be rounded'),
+    ('rounded corners please.\nactually sharp corners', 'corners', SHARP, 'actually sharp corners'),
+    ('A website with rounded corners.', 'corners', ROUND, 'rounded corners'),
+    ('כרטיסים עם צל עדין', 'surface', ['raised'], 'צל עדין'),
+    ('דף לא צפוף, הרבה אוויר', 'density', ['airy'], 'הרבה אוויר'),
+    ('כותרות ענקיות', 'type', ['dramatic'], 'כותרות ענקיות'),
+    ('We don’t like “square” corners', 'corners', NOT_SHARP, 'don\'t like "square" corners'),
+)
+
+# what the net under a silent director reads, and nothing else of the above
+NET = {'אתר עם פינות חדות ובלי צללים': {'corners': SHARP, 'surface': NO_SHADOW},
+       'A website with rounded corners.': {'corners': ROUND}}
+
+# a known limit: the code reads the first sentence and does not understand the second, so the wish it finds is the one taken back
+TAKEN_BACK = 'sharp corners on the site. just kidding, rounded'
+
+BUSINESS = (
+    'אריחים. פינות ישרות, ללא צללים. משלוח חינם', 'Glass shelves. Rounded corners and no shadows',
+    'we make tables with rounded corners', 'שולחנות עם פינות מעוגלות', 'פינות אוכל עגולות', 'corner protectors for sharp corners',
+    'haircut with straight edges', 'lamps that leave no shadows', 'מנורות ללא צללים', 'the play has no shadows',
+    'soft shadows eye makeup', 'נעליים עם הרבה אוויר', 'ריקוד בלי אנימציות',
+    # the author's own
+    'No shadows.', 'ללא צללים', 'Rounded corners.', 'פינות חדות', 'פינות עגולות, ללא ברגים', 'Bright light, no shadows, long life',
+    'a shadow boxing club', 'גינה עם צל נעים ואולם מרווח', 'פינות ישיבה נעימות', 'a sharp-looking barber', 'פינת קפה עם צללים',
+    'We photograph products with no shadows', 'צילום מוצרים בלי צללים', 'Phone cases with rounded corners and no shadows',
+    'Business cards, rounded corners, 350 gsm', 'כרטיסי ביקור עם פינות עגולות', 'We round the corners of glass tables',
+    'ליטוש פינות חדות בזכוכית', 'Our studio makes animations for children', 'סטודיו לאנימציה', 'סרטים בלי אנימציות',
+    'A film with no animations and no shadows', 'Square corners for picture frames', 'מסגרות עם פינות ישרות',
+    'The corners of the room stay sharp', 'חדרים עם פינות חדות ובלי צללים', 'Sunglasses for people without shadows under the eyes',
+    'קונסילר ללא צללים', 'A site for tables with rounded corners', 'אתר לשולחנות עם פינות עגולות', 'אתר למנורות בלי צללים',
+    'a website for a lamp with no shadows', 'Is the website with rounded corners?', 'Compact kitchens', 'מטבחים צפופים וקטנים',
+    'Large titles from our book shop', 'ספרים עם כותרות גדולות', 'Flat roofs', 'גגות שטוחים', 'Children safety: no sharp corners',
+    'ריהוט בטיחותי, בלי פינות חדות', 'Quiet dance classes', 'התעמלות עדינה בלי קפיצות',
+)

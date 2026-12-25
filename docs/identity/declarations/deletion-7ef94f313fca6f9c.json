@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "04771bf0270d634dcc3b568a59c80f9a0f0122843026b378015f2b534bfb5d6c",
+ "reason": "the art director is told whether to ask for a design language (OMNI_SITE_DESIGN_LANGUAGE, off by default)",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}

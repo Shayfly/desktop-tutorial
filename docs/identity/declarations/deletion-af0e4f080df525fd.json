@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_stage.py",
+ "deleted_sha256": "7ae8f8f2b359b30b480f592022c1d89ecdf36364d71c2531f18922f93011df51",
+ "reason": "the code builder's brief check accepts the language key when it was asked for, and a resumed one always; the director's call also passes the approved request, read only when the flag is on",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}

@@ -54,6 +54,10 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              the game's brief first, on the `game` profile, and the game's definition must hold
                                              its colours, sound and art style (site_content/crew_game.py). 'owner' also needs
                                              crew_on(); there is no 'all'.
+  OMNI_SITE_DESIGN_LANGUAGE = off | owner  (default off; any other value raises) -- track E08, 2026-12-24: the art director's brief
+                                             also chooses the project's design language (type steps, density, corners, surface,
+                                             motion; design_system.LANGUAGE), and the contract writes it as the values of its
+                                             own tokens. Read only on a build the crew works on; it never fails one.
   OMNI_SITE_PAGE_WRITER_CEILING = owner | off (default owner; any other value raises) -- the page developer's cost ceiling per
                                              build: 8 USD on the owner's account (the owner, 2026-12-22), 4 USD on every other
                                              account and, with 'off', on his (page_developer.OWNER_MAX_COST_USD, MAX_COST_USD).
@@ -209,6 +213,19 @@ def crew_code_on(account_id) -> bool:
     code = crew_code_mode()
     crew = crew_on(account_id)
     return code == 'owner' and crew
+
+
+DESIGN_LANGUAGE_FLAG = 'OMNI_SITE_DESIGN_LANGUAGE'
+DESIGN_LANGUAGE_MODES = ('off', 'owner')
+
+
+def design_language_mode() -> str:
+    """OMNI_SITE_DESIGN_LANGUAGE: off | owner. Any other value raises; never a silent default. Read only where the crew is being
+    installed (crew_on or crew_code_on already said yes: the owner's account), so a bad value never touches another account."""
+    value = os.environ.get(DESIGN_LANGUAGE_FLAG, 'off').strip().lower()
+    if value not in DESIGN_LANGUAGE_MODES:
+        raise ValueError(f'{DESIGN_LANGUAGE_FLAG} must be one of {DESIGN_LANGUAGE_MODES}, not {value!r}')
+    return value
 
 
 CREW_GAME_FLAG = 'OMNI_SITE_CREW_GAME'
@@ -521,6 +538,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
     crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
     crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
+    language = (crew or crew_code) and design_language_mode() == 'owner'     # ... and a bad OMNI_SITE_DESIGN_LANGUAGE value, for the crew's builds only
     owner_ceiling = page_writer_owner_ceiling(_account(request))     # ... and a bad OMNI_SITE_PAGE_WRITER_CEILING value
     from ..site_motion import site_motion_enabled
     motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
@@ -558,7 +576,8 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
         from . import page_developer as PD
         from .page_reviewer import PageReviewer
         generator = A.ContentSiteGenerator(core, writer, rewriter,
-                                           art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')),
+                                           art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture'),
+                                                                    language=language),
                                            developer=PD.PageDeveloper(
                                                TaskTaggedGateway(gateway, 'codegen'),
                                                max_cost_usd=PD.OWNER_MAX_COST_USD if owner_ceiling else PD.MAX_COST_USD),

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/design_brief.py",
+ "deleted_sha256": "67ab6f3f333391f4bbeed15b71546306c7883b0b7663041c7cc4359d50bb9eb4",
+ "reason": "validate() takes language=; compile_contract passes the brief's language; a brief without one compiles as before",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}
