@@ -805,6 +805,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "DR41",
+   "what": "a strip of the background is taken for the hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " && h <= FIGURE_HIGH * H && (!hero",
+     "new": " && (!hero"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::BesideTheHero::test_a_camera_that_moves_hides_no_fighter"
+   ],
+   "expect_failed": [
+    "test_a_camera_that_moves_hides_no_fighter"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

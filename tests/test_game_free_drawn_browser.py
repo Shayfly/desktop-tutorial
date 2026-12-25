@@ -259,11 +259,16 @@ class BesideTheHero(unittest.TestCase):
                 ('he is there for a moment', HERO_LEFT + "if (s.t < 8) { " + WALKS + " }", ''),
                 ('he is far smaller than the hero', "g.drawSprite(c, 'man', W * 0.2, H * 0.95, H * 0.6, {}); " + WALKS, ''),
                 ('he stands still', HERO_LEFT + "x = W * 0.7; " + MAN, ''),
-                ('a flag of the world while the camera moves', HERO_LEFT + "x = W * 0.7; " + MAN, cam),
+                ('a flag of the world while the camera follows the hero', "g.drawSprite(c, 'man', g.cam.x + W * 0.2, H * 0.9, H * 0.3, {}); " + "x = W * 0.7; " + MAN, cam),
                 ('a button that stays on the screen while the camera moves', HERO_LEFT + "x = g.cam.x + W * 0.7; " + MAN, cam),
                 ('a sword that goes with the hero', "var h = W * (0.5 + 0.3 * Math.sin(s.t)); g.drawSprite(c, 'man', h, H * 0.9, H * 0.3, {}); x = h + 70 + 20 * Math.sin(s.t * 5); " + SWORD, '')):
             with self.subTest(name):
                 self.assertEqual(self.one(draw, update)[0], [])
+
+    def test_a_camera_that_moves_hides_no_fighter(self):
+        """At the edge of the world the kit draws a strip of the background, as high as the screen: it is not the hero."""
+        (row,), out = self.one(HERO_LEFT + WALKS, "g.cam.x = 150 * Math.sin(s.t * 0.7); ")
+        self.assertGreater(row['seconds'], 35, out)
 
     def test_known_missed_an_enemy_without_a_picture(self):
         rows, out = self.one(HERO_LEFT + WALKS, art={'stages': [STAGE], 'sprites': {'man': MAN_PICTURE}, 'kinds': {'man': 'hero'}})

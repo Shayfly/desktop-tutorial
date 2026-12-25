@@ -148,8 +148,8 @@ SCRIPT = r"""(function () {
       // a hat, a sword or an aura on a character that is a picture is no character
       return !ops.some(function (o) { return o.k === 'erase' && o.n === 'drawImage' && o.x1 - o.x0 <= 0.5 * W && Math.max(0, Math.min(o.x1, g.x1) - Math.max(o.x0, g.x0)) * Math.max(0, Math.min(o.y1, g.y1) - Math.max(o.y0, g.y0)) >= 0.5 * w * h; }); })
       .sort(function (a, b) { return b.ops.length - a.ops.length; }).slice(0, 4).filter(function (g) { var s = replay(function (o) { return g.ops.indexOf(o) >= 0; }); g.share = s.share; return s.share >= 0.0015; }); }
-  function company(W, H, people) {          // the hero's picture (the tallest of a character's size) and the upright figures of shapes that are there with him: where each stands on the screen and in the world
-    var hero = null; ops.forEach(function (o) { var h = o.y1 - o.y0; if (o.k === 'erase' && o.n === 'drawImage' && o.x1 - o.x0 <= 0.5 * W && h >= FIGURE_LOW * H && (!hero || h > hero.h)) hero = { x: (o.x0 + o.x1) / 2, y: o.y1, h: h }; });
+  function company(W, H, people) {          // the hero's picture (the tallest of a character's size; a strip of the background at the edge of the screen is taller) and the upright figures of shapes that are there with him: where each stands on the screen and in the world
+    var hero = null; ops.forEach(function (o) { var h = o.y1 - o.y0; if (o.k === 'erase' && o.n === 'drawImage' && o.x1 - o.x0 <= 0.5 * W && h >= FIGURE_LOW * H && h <= FIGURE_HIGH * H && (!hero || h > hero.h)) hero = { x: (o.x0 + o.x1) / 2, y: o.y1, h: h }; });
     var men = people.filter(function (g) { return !g.sure && g.full && upright(g) && !!hero && g.y1 - g.y0 >= BESIDE_LOW * hero.h && g.y1 - g.y0 <= BESIDE_HIGH * hero.h; });
     return men.map(function (g) { var x = (g.x0 + g.x1) / 2, y = g.y1; return { x: x, y: y, wx: x - base.e, wy: y - base.f, rx: x - hero.x, ry: y - hero.y, h: (g.y1 - g.y0) / H, hero: hero.h, W: W, shapes: g.ops.length }; }); }
   function beside() {
