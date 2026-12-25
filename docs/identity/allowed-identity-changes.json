@@ -1467,7 +1467,7 @@
   {
    "id": "preview-reads-the-whole-page",
    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
-   "to_digest": "820bf41df9ac2df38db1d04c1e15215324f874324ece4d157005208051a19402",
+   "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
    "added": [
     "omni_prod/game_parts.py"
    ],

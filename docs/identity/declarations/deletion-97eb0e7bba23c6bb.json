@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/preview_smoke.py",
+ "deleted_sha256": "45320fda03e52d45b5880ab959e378f9da138cf3aa176db228fd555cb821d1b8",
+ "reason": "Lines of the preview check written again: a page, a script and a stylesheet are read whole instead of their first 200000 bytes, and every picture a page names is checked instead of the first 50. The visible text is counted as before, and the note about what was not read stands after the server's output. Nothing the check asks for is removed.",
+ "pr": "#1010",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
