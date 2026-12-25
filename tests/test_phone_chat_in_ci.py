@@ -29,7 +29,9 @@ class ThePhoneCheckRuns(unittest.TestCase):
                       # 2026-12-25: the next message survives the answer, and the notice ends in whatever language it was said
                       'next_message_erased', 'failed_words_lost', 'failed_words_in_another_project', 'busy_notice_in_the_old_language',
                       'answering_never_said', 'answering_said_on_every_redraw', 'answering_left_after_the_answer',
-                      'answering_in_another_project', 'next_picture_erased'):
+                      'answering_in_another_project', 'next_picture_erased', 'short_failed_words_lost',
+                      'answering_behind_the_wide_box', 'pictures_sent_in_another_project', 'slow_picture_lost',
+                      'first_picture_lost_with_the_new_project', 'picture_skipped_after_a_removal'):
             self.assertIn(f"id: '{fault}'", CHECK)
         self.assertIn('was NOT caught', CHECK)
 

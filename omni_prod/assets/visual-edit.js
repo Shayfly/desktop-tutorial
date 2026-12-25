@@ -183,10 +183,15 @@ const VE = (() => {
     return api(`/api/v28/projects/${pid()}/attachments`, { method: 'POST', body: { kind, data_base64: await b64(blob), annotation: annotation || null } });
   }
   async function addFiles(files) {
+    const project = S.projectId;
     $('composerMsg').textContent = '';
     for (const f of files) {
       if (st.pending.length >= MAX_IMAGES) { $('composerMsg').textContent = t('imgMax'); break; }
-      try { st.pending.push(await prepare(f)); } catch (e) { $('composerMsg').textContent = e.message; }
+      try {
+        const p = await prepare(f);           // the list is read after the wait: a message sent meanwhile replaced it
+        if (project && S.projectId !== project) { URL.revokeObjectURL(p.url); return; }      // it was chosen for another project
+        st.pending.push(p);
+      } catch (e) { $('composerMsg').textContent = e.message; }
     }
     renderTray();
   }
@@ -201,11 +206,12 @@ const VE = (() => {
   async function uploadPending() {
     $('composerMsg').textContent = t('imgUploading');
     const ids = [];
-    for (const p of st.pending) {
+    for (const p of [...st.pending]) {
+      if (!st.pending.includes(p)) continue;                  // removed by the customer while another one went up
       // Retain successful uploads across a failed send/partial upload retry.
       if(p.uploadedProject !== S.projectId){p.uploadedId=null;p.uploadedProject=S.projectId;}
       if(!p.uploadedId)p.uploadedId=(await upload(p.blob,'image')).id;
-      ids.push(p.uploadedId);
+      if (st.pending.includes(p)) ids.push(p.uploadedId);
     }
     $('composerMsg').textContent = '';
     return ids;
@@ -483,7 +489,8 @@ const VE = (() => {
   }
   function onChangeAccepted() { st.lastStatus = null; watch(); renderResult(); }
   function reset() {
-    clearPending(); clearInterval(st.timer);
+    if (!S.keepAttachments) clearPending();       // the first message creates its project: its pictures go with it
+    clearInterval(st.timer);
     Object.assign(st, { inspecting: false, ready: false, selection: null, located: null, chosen: null, describe: false, shot: null, compare: false });
     if ($('annot')) { $('annot').hidden = true; $('stage').classList.remove('comparing'); $('cmpPane').hidden = true; $('cmpAfterLabel').hidden = true;
       $('inspectBar').hidden = true; $('edInstruction').value = ''; $('edMsg').textContent = ''; }

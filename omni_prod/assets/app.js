@@ -3155,20 +3155,22 @@ async function submitChat(e) {
   }
   if (S.chat && S.chat.fallback && !images) { startGuidedFallback(text); return; }
   let ids = [];
+  const project = S.projectId;
   if (images) {
     S.uploading = true;
     try { ids = await VE.uploadPending(); }
     catch (err) { $('composerMsg').textContent = explain(err); return; }
     finally { S.uploading = false; }
+    // moved to another project while the pictures went up: the words stayed the draft of their own project, and nothing is sent here
+    if (S.projectId !== project || (!text && !ids.length)) return;
   }
-  const project = S.projectId;
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
   if (sent && ids.length && window.VE) VE.clearPending(ids);
   // a send that failed gives the words back to the box (the project switch above had emptied it)
   // and before the words written meanwhile, never instead of them; after a move to another project they are the draft of their own
   if (sent || !text) return;
   const elsewhere = S.projectId !== project, now = (elsewhere ? projectDrafts.get(project) : $('chatInput').value) || '';
-  if (now.includes(text)) return;
+  if (`\n${now.trim()}\n`.includes(`\n${text}\n`)) return;      // whole lines only: a short answer may be part of another word
   const kept = now.trim() ? `${text}\n${now}` : text;
   if (elsewhere) projectDrafts.set(project, kept); else { $('chatInput').value = kept; autoGrow(); }
 }
@@ -4139,6 +4141,8 @@ function isolateComposer(expanded) {
   if (backdrop) backdrop.hidden = !expanded;
   const lines = [$('voiceStatus'), $('voiceNote')];
   if (expanded) form.append(...lines); else form.after(...lines);
+  // the wide writing box covers the line that says an answer is on its way: it goes in with the box, beside the buttons
+  if ($('chatAnswering')) { if (expanded) form.append($('chatAnswering')); else $('attachTray').before($('chatAnswering')); }
   if (message && anchor) (expanded ? form : anchor.parentNode).insertBefore(message, expanded ? null : anchor.nextSibling);
   if (expanded) {
     form.setAttribute('role', 'dialog');

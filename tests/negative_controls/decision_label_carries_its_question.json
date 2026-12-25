@@ -27,7 +27,8 @@
     "test_row_3118_gets_the_access_question_it_recorded_as_asked",
     "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full",
     "test_the_first_question_asked_is_the_one_the_label_announces",
-    "test_the_question_follows_in_the_language_of_the_reply"
+    "test_the_question_follows_in_the_language_of_the_reply",
+    "test_the_question_is_written_once_however_often_the_reply_is_checked"
    ]
   },
   {
@@ -53,7 +54,8 @@
     "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error",
     "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full",
     "test_the_first_question_asked_is_the_one_the_label_announces",
-    "test_the_question_follows_in_the_language_of_the_reply"
+    "test_the_question_follows_in_the_language_of_the_reply",
+    "test_the_question_is_written_once_however_often_the_reply_is_checked"
    ]
   },
   {
@@ -158,7 +160,8 @@
    ],
    "expect_failed": [
     "test_another_question_never_stands_for_the_decision",
-    "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full"
+    "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full",
+    "test_the_question_is_written_once_however_often_the_reply_is_checked"
    ]
   }
  ]

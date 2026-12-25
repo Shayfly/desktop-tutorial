@@ -69,7 +69,9 @@ const FAULTS = [
     js: ["if (body.message && $('chatInput').value.trim() === String(body.message).trim()) $('chatInput').value = '';",
          "if (body.message) $('chatInput').value = '';"] },
   { id: 'failed_words_lost', check: 'nextMessage',
-    js: ["  if (now.includes(text)) return;\n", "  if (now) return;\n"] },
+    js: ["  if (`\\n${now.trim()}\\n`.includes(`\\n${text}\\n`)) return;", "  if (now) return;"] },
+  { id: 'short_failed_words_lost', check: 'nextMessage',
+    js: ["  if (`\\n${now.trim()}\\n`.includes(`\\n${text}\\n`)) return;", "  if (now.includes(text)) return;"] },
   { id: 'failed_words_in_another_project', check: 'nextMessage',
     js: ["const elsewhere = S.projectId !== project,", "const elsewhere = false,"] },
   { id: 'answering_never_said', check: 'answering',
@@ -82,6 +84,16 @@ const FAULTS = [
     js: ["S.inFlight && S.inFlight.project === S.projectId ? t('chatAnswering')", "S.inFlight ? t('chatAnswering')"] },
   { id: 'next_picture_erased', check: 'nextPicture',
     js: ["VE.clearPending(ids);", "VE.clearPending();"] },
+  { id: 'answering_behind_the_wide_box', check: 'answering',
+    js: ["if (expanded) form.append($('chatAnswering')); else ", ""] },
+  { id: 'pictures_sent_in_another_project', check: 'pictureMoves',
+    js: ["    if (S.projectId !== project || (!text && !ids.length)) return;\n", ""] },
+  { id: 'slow_picture_lost', check: 'pictureMoves',
+    ve: ["        const p = await prepare(f);", "        const list = st.pending, p = await prepare(f); if (list !== st.pending) return;"] },
+  { id: 'first_picture_lost_with_the_new_project', check: 'pictureMoves',
+    ve: ["    if (!S.keepAttachments) clearPending();", "    clearPending();"] },
+  { id: 'picture_skipped_after_a_removal', check: 'pictureMoves',
+    ve: ["    for (const p of [...st.pending]) {", "    for (const p of st.pending) {"] },
   { id: 'busy_notice_in_the_old_language', check: 'nextMessage',
     js: ["$('composerMsg').textContent === busyNotice)", "$('composerMsg').textContent === t('chatStillAnswering'))"] },
   { id: 'catch_render_unguarded', check: 'approve',
@@ -92,13 +104,17 @@ const FAULTS = [
 ];
 
 function served(fault) {
-  let app = read('app.js'), css = read('app.css');
+  let app = read('app.js'), css = read('app.css'), ve = read('visual-edit.js');
   if (fault && fault.css) css += fault.css;
   if (fault && fault.js) {
     if (app.split(fault.js[0]).length !== 2) throw new Error(`fault ${fault.id}: its text is not in app.js exactly once`);
-    app = app.replace(fault.js[0], fault.js[1]);
+    app = app.replace(fault.js[0], () => fault.js[1]);
   }
-  return { app, css };
+  if (fault && fault.ve) {
+    if (ve.split(fault.ve[0]).length !== 2) throw new Error(`fault ${fault.id}: its text is not in visual-edit.js exactly once`);
+    ve = ve.replace(fault.ve[0], () => fault.ve[1]);
+  }
+  return { app, css, ve };
 }
 
 async function open(browser, files, phone) {
@@ -114,18 +130,24 @@ async function open(browser, files, phone) {
     if (p === '/fixture') return route.fulfill({ contentType: 'text/html', body: read('index.html') });
     if (p === '/assets/app.js') return route.fulfill({ contentType: 'application/javascript', body: files.app });
     if (p === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: files.css });
+    if (p === '/assets/visual-edit.js') return route.fulfill({ contentType: 'application/javascript', body: files.ve });
     if (p.startsWith('/assets/')) return route.fulfill({ path: path.join(ROOT, 'omni_prod', p) });
     if (p === '/api/v28/me') return j({ email: 'noa@example.test' });
     if (p === '/api/v28/m5/status') return j({ blockers: [] });
+    if (p === '/api/v28/projects' && req.method() === 'POST') return j({ id: 'p3', title: 'חדש' });
     if (p === '/api/v28/projects') return j({ projects: [{ id: 'p1', title: 'ShayFly' }] });
-    if (/\/attachments$/.test(p) && req.method() === 'POST') { page.uploads = (page.uploads || 0) + 1; return j({ id: `att${page.uploads}` }); }
+    if (/\/attachments$/.test(p) && req.method() === 'POST') {
+      page.uploads = (page.uploads || 0) + 1;
+      if (page.uploadDelay) await new Promise(r => setTimeout(r, page.uploadDelay));
+      return j({ id: `att${page.uploads}` });
+    }
     if (/\/spec-approval$/.test(p)) {
       page.approvals = (page.approvals || 0) + 1;
       if (page.approvalDelay) await new Promise(r => setTimeout(r, page.approvalDelay));
       return j({ messages: [], turn: { actions: [] } });
     }
     if (/\/conversation$/.test(p) && req.method() === 'POST') {
-      page.sent += 1;
+      page.sent += 1; page.lastBody = req.postDataJSON();
       if (page.failNext) { page.failNext = false; await new Promise(r => setTimeout(r, 600)); return route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"x"}' }); }
       if (page.replyDelay) await new Promise(r => setTimeout(r, page.replyDelay));
       return j({ messages: [], turn: { actions: [] }, ...(page.replyLanguage ? { language: page.replyLanguage } : {}) });
@@ -316,6 +338,15 @@ const CHECKS = {
     };
     const both = await fail('הודעה שלישית');
     if (both !== 'הודעה שנכשלה\nהודעה שלישית') return `after a failed send the box holds "${both}"`;
+    await page.evaluate(() => { S.projectId = S.lastShownProject = 'p1'; });
+    page.failNext = true;
+    await page.locator('#chatInput').fill('לא');
+    await page.evaluate(() => { submitChat(); });
+    await page.waitForTimeout(150);
+    await page.locator('#chatInput').fill('מה קורה לאחר התשלום?');
+    await page.waitForTimeout(900);
+    const short = await page.locator('#chatInput').inputValue();
+    if (short !== 'לא\nמה קורה לאחר התשלום?') return `a short answer that failed was taken for a part of a word (the box holds "${short}")`;
     const other = await fail('', () => { S.projectId = 'p2'; S.lastShownProject = 'p2'; document.getElementById('chatInput').value = ''; });
     const draft = await page.evaluate(() => projectDrafts.get('p1'));
     if (other) return `the words of a failed send landed in another project's box ("${other}")`;
@@ -344,6 +375,17 @@ const CHECKS = {
     await page.waitForTimeout(1100);
     if (await line()) return 'the line stayed after the answer';
     const said = await page.evaluate(() => window.said);
+    page.replyDelay = 900;
+    await page.locator('#chatInput').fill('הודעה');
+    const wide = await page.evaluate(async () => {
+      setComposerExpanded(true); submitChat();
+      await new Promise(r => setTimeout(r, 200));
+      const el = document.getElementById('chatAnswering'), r = el.getBoundingClientRect();
+      return { on: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)), dialog: Boolean(el.closest('[aria-modal]')), text: el.textContent };
+    });
+    if (!wide.on || !wide.dialog || wide.text !== 'עונה...') return `in the wide writing box the line is ${JSON.stringify(wide)}`;
+    await page.waitForTimeout(1100);
+    if (await page.evaluate(() => document.getElementById('chatAnswering').closest('form') !== null)) return 'the line stayed in the box after it closed';
     if (said.length !== 2) return `the line changed ${said.length} times in one turn (${JSON.stringify(said)})`;
     page.failNext = true;
     await page.locator('#chatInput').fill('הודעה');
@@ -374,6 +416,57 @@ const CHECKS = {
     const left = await page.evaluate(() => VE._state.pending.map(p => p.uploadedId || 'not sent'));
     if (page.uploads !== 1) return `expected one upload, got ${page.uploads}`;
     if (JSON.stringify(left) !== '["not sent"]') return `after the answer the tray holds ${JSON.stringify(left)}, not only the picture attached meanwhile`;
+    return null;
+  },
+  // the pictures follow their own message: through a move, a slow photo, a new project and a removal
+  async pictureMoves(page) {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const attach = (...names) => page.locator('#attachInput').setInputFiles(names.map(name => ({ name, mimeType: 'image/png', buffer: png })));
+    const tray = () => page.evaluate(() => VE._state.pending.length);
+    const send = text => page.evaluate(t => { document.getElementById('chatInput').value = t; submitChat(); }, text);
+    const last = () => JSON.stringify((page.lastBody || {}).attachment_ids || []);
+    // a slow photo, still being prepared when the answer of a message with a picture arrives
+    page.replyDelay = 500;
+    await attach('one.png');
+    await page.waitForTimeout(200);
+    await send('ראשונה');
+    await page.evaluate(() => { const Img = window.Image; window.restoreImage = () => { window.Image = Img; };
+      window.Image = function () { const i = new Img(), d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+        Object.defineProperty(i, 'src', { set: v => setTimeout(() => d.set.call(i, v), 900), get: () => d.get.call(i) }); return i; }; });
+    await attach('slow.png');
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => window.restoreImage());
+    if (await tray() !== 1) return `a photo that was still being prepared when the answer came was lost (${await tray()} in the tray)`;
+    // two pictures, the first removed while it goes up: the second one is sent
+    page.replyDelay = 0; page.uploadDelay = 400;
+    await attach('second.png');
+    await page.waitForTimeout(200);
+    const before = page.uploads;
+    await send('שתי תמונות');
+    await page.waitForTimeout(150);
+    await page.locator('#attachTray button').first().click();
+    await page.waitForTimeout(1300);
+    if (last() !== `["att${before + 2}"]`) return `after the first of two pictures was removed the message went with ${last()}`;
+    // a move to another project while a picture goes up: nothing is sent there
+    await attach('moved.png');
+    await page.waitForTimeout(200);
+    const sent = page.sent;
+    await send('של הפרויקט הראשון');
+    await page.waitForTimeout(100);
+    await page.evaluate(() => { selectProject('p2'); });
+    await page.waitForTimeout(1000);
+    const draft = await page.evaluate(() => projectDrafts.get('p1'));
+    if (page.sent !== sent) return 'the message of one project was sent in another';
+    if (draft !== 'של הפרויקט הראשון') return `the words of the move were lost ("${draft}")`;
+    // the first message of a new project, with a picture
+    page.uploadDelay = 0;
+    await page.evaluate(() => selectProject(''));
+    await attach('first.png');
+    await page.waitForTimeout(200);
+    const uploads = page.uploads;
+    await send('פרויקט חדש עם תמונה');
+    await page.waitForTimeout(900);
+    if (last() !== `["att${uploads + 1}"]`) return `the first message of a new project went with ${last()} instead of its picture`;
     return null;
   },
   async expandedWriting(page) {
