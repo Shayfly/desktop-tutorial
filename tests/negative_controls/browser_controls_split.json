@@ -72,7 +72,8 @@
     "tests/test_browser_cost_table.py"
    ],
    "expect_failed": [
-    "test_each_half_is_planned_at_no_more_than_half_of_its_step"
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
    ]
   },
   {
