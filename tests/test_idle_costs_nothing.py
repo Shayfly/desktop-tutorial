@@ -6,7 +6,6 @@ import io
 import json
 import os
 import pathlib
-import shutil
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -257,7 +256,6 @@ class Prune(unittest.TestCase):
         self.assertIn('--min-age-hours "$MIN_AGE_HOURS" $flag', step['run'])
 
 
-@unittest.skipUnless(shutil.which('node'), 'node runs the Vercel ignore step')
 class VercelPreviews(unittest.TestCase):
     def test_what_the_deployed_function_leaves_out_needs_no_preview(self):
         names = ['tests/test_x.py', 'smoke/a.md', 'BRAND_PACK/logo.png', 'inbox/017-x.md', 'docs/a.md']
