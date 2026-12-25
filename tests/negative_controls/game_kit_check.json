@@ -217,8 +217,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/picture_returns.py",
-     "old": " if not k.startswith(KIT) or _on_legs(self.stage.state.request or ''))",
-     "new": ")"
+     "old": "for a in added) and not _on_legs(",
+     "new": "for a in added) and False and not _on_legs("
     }
    ],
    "targets": [

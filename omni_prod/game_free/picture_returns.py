@@ -496,7 +496,9 @@ class PictureReturns(CR.ReviewStage):
         if _assets(repo) != _assets(candidate):
             return 'the revision changed the picture files of the game'
         after = self._measures()
-        added = sorted(f'{k} ({w})' for w, k in advice(after) - advice(before) if not k.startswith(KIT) or _on_legs(self.stage.state.request or ''))
+        added = sorted(f'{k} ({w})' for w, k in advice(after) - advice(before))
+        if any(a.startswith(KIT) for a in added) and not _on_legs(self.stage.state.request or ''):
+            added = [a for a in added if not a.startswith(KIT)]          # a ship that is not on the kit is no reason to throw a repair away
         if added:
             return 'the probe measured something new on the revision: ' + ', '.join(added[:8])
         worse = chain_worse(chain, chain_after)
