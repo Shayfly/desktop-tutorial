@@ -878,6 +878,22 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
     return out
 
 
+NO_BUILD_ID = 'the build has no id to key its pictures by, so nothing was asked (the worker sets site_art_build_id before the gates)'
+
+
+def no_build_id(engine, request: dict, prompt: str) -> None:
+    """The owner's flag is on but the worker gave no build id: no picture can be keyed (idempotency key = build + role), so nothing is
+    asked. Said in the build's evidence, one fallback per role with the reason, instead of a silent skip (review of #843, 2026-12-21)."""
+    core = getattr(engine, 'core', engine)
+    from .game_kit.builder import is_game_build
+    if is_game_build(request) or not is_site(request.get('prompt') or prompt):     # as install(): a game or an app has no site pictures to fall back from
+        core.site_art = {'skipped': [{'role': r, 'reason': 'not a website or landing page'} for r in ROLES]}
+        return
+    core.site_art = {'skipped': [], 'failed': [], 'images': [],
+                     'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': NO_BUILD_ID} for r in ROLES]}
+    _LOG.warning('SITE_ART_FALLBACK build=None %s', NO_BUILD_ID)
+
+
 # What a picture of food must never show, from what the customer wrote about the kitchen (the owner, 2026-12-22: a kosher or pareve restaurant has no
 # shrimp, octopus, seafood, cheese or meat in its pictures; the same for vegan and gluten-free). Review of #910, the rule is now this:
 #   * a word counts only when it is affirmed: "לא כשר", "אינו כשר", "ללא תעודת כשרות", "בלי כשרות", "לא טבעוני", "לא חלבי", "not kosher", "non-vegan" are
