@@ -69,7 +69,10 @@ def left_over(before: dict, after: dict) -> set:
 
 
 def would_return(seen: dict) -> list[dict]:
-    """RECORDED ONLY: the figure of shapes beside the hero that would be sent back, and the roles whose picture was never drawn while it was there. No repair, no money, no word to the customer: it is
+    """NOTHING MAY ACT ON THIS RECORD while one case is open: a boss who comes later than the play is recorded wrongly when something else of a man's size moves meanwhile
+    (test_known_wrong_a_boss_who_comes_later_while_something_else_moves). Close that case first, and only then turn it into a repair.
+
+    RECORDED ONLY: the figure of shapes beside the hero that would be sent back, and the roles whose picture was never drawn while it was there. No repair, no money, no word to the customer: it is
     here so that false alarms can be counted on real builds before anybody decides to send it back."""
     b, roles = seen.get('beside'), seen.get('never_drawn') or []
     return [{'kind': 'character', 'picture': PICTURE, 'roles': list(roles), 'seconds': b['seconds'], 'looks': b['looks'], 'tall': b['tall'], 'moved': b['moved'], 'sent_back': False}] if b and b['moves'] and roles else []
