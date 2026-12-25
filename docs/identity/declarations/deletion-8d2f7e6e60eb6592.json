@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/physics.js",
+ "deleted_sha256": "b0de96899d5e25522863cbce210313451f8a3783c280a35d1dab1460c82d80e0",
+ "reason": "Lines of Studio.actor written again so that a rival of Studio.foes can move him: the same checks, with what the rivals need added.",
+ "pr": "#976",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
