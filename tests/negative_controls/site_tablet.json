@@ -612,8 +612,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "R.Rendered(*_fluid(route, design_css, lambda css: R.render(",
-     "new": "R.Rendered(*(lambda _r, c, render: render(c))(route, design_css, lambda css: R.render("
+     "old": "R.Rendered(*_fluid(route, design_css, lambda design_css: R.render(",
+     "new": "R.Rendered(*(lambda _r, c, render: render(c))(route, design_css, lambda design_css: R.render("
     }
    ],
    "targets": [
