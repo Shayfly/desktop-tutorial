@@ -121,8 +121,8 @@ MAYBE = {
     'a question a little larger than a panel': ('world', STAGED + fill('#446', 'W * 0.22', 'H * 0.2', 'W * 0.55', 'H * 0.5') + words('What is it?', 'W / 2', 'H * 0.4') + HERO),
     'a chess board under pictures': ('world', STAGED + "var q = H * 0.11; for (var i = 0; i < 64; i++) { c.fillStyle = (i + (i >> 3)) % 2 ? '#eed' : '#753'; c.fillRect(W / 2 - q * 4 + (i % 8) * q, H * 0.06 + (i >> 3) * q, q, q); } "
                                               "for (i = 0; i < 16; i++) g.drawSprite(c, 'man', W / 2 - q * 3.5 + (i % 8) * q, H * 0.06 + ((i >> 3) + 1) * q, q * 0.9, {});"),
-    'a wall of gems from side to side': ('world', STAGED + "for (var i = 0; i < 80; i++) { c.fillStyle = ['#e55', '#5c5', '#55e', '#fc5'][i * 7 % 4]; c.fillRect((i % 16) * W / 16, H * 0.5 + (i >> 4) * H * 0.1, W / 16 + 1, H * 0.1 + 1); } "),
-    'a well of falling blocks': ('world', STAGED + fill('#446', 'W * 0.35', '0', 'W * 0.3', 'H')),
+    'a wall of gems from side to side': ('world', STAGED + "for (var i = 0; i < 80; i++) { c.fillStyle = ['#e55', '#5c5', '#55e', '#fc5'][i * 7 % 4]; c.fillRect((i % 16) * W / 16, H * 0.5 + (i >> 4) * H * 0.1, W / 16 + 1, H * 0.1 + 1); } " + HERO),
+    'a well of falling blocks': ('world', STAGED + fill('#446', 'W * 0.35', '0', 'W * 0.3', 'H') + HERO),
     'a dark night': ('world', STAGED + fill('rgba(0,0,90,0.75)', '0', '0', 'W', 'H') + HERO),
     'a black cave with a lamp': ('world', STAGED + "c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, W, H); c.arc(s.x, H * 0.75, H * 0.35, 0, 7, true); c.fill('evenodd');" + HERO),
     'a thin floor': ('world', STAGED + fill('#282', '0', 'H * 0.88', 'W', 'H * 0.12') + HERO),
