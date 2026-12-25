@@ -20,10 +20,12 @@
       ],
       "expect_failed": [
         "test_a_broken_check_is_left_out_of_the_pass_rate",
+        "test_a_damaged_record_is_not_judged_and_never_an_error",
         "test_a_restarted_worker_judges_stored_code_and_never_a_lost_repair",
         "test_a_round_an_outer_gate_refused_is_not_a_pass_though_the_ledger_row_says_so",
         "test_cost_and_time_are_per_completed_task_and_include_the_failed_ones",
         "test_each_task_is_judged_by_the_round_that_follows_it",
+        "test_what_a_reviewer_sends_back_after_the_checks_passed_was_returned",
         "test_what_refused_the_round"
       ]
     },
@@ -158,6 +160,57 @@
     },
     {
       "id": "NC9",
+      "what": "work a later reviewer sent back stays a first-try pass",
+      "mutations": [
+        {
+          "file": "omni_prod/model_quality.py",
+          "old": "                        unit['result'] = RETURNED",
+          "new": "                        pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_model_quality.py"
+      ],
+      "expect_failed": [
+        "test_what_a_reviewer_sends_back_after_the_checks_passed_was_returned"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "one damaged evidence row takes the page down",
+      "mutations": [
+        {
+          "file": "omni_prod/model_quality.py",
+          "old": " if isinstance(evidence, dict) else None",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_model_quality.py"
+      ],
+      "expect_failed": [
+        "test_a_damaged_record_is_not_judged_and_never_an_error"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the cost of work nobody judged is spread over the tasks that passed",
+      "mutations": [
+        {
+          "file": "omni_prod/model_quality.py",
+          "old": "[u for u in units if u['result'] not in (NOT_JUDGED, CHECK_BROKE)] if checked else None",
+          "new": "None"
+        }
+      ],
+      "targets": [
+        "tests/test_model_quality.py"
+      ],
+      "expect_failed": [
+        "test_a_build_nobody_could_judge_does_not_make_the_others_dearer"
+      ]
+    },
+    {
+      "id": "NC12",
       "what": "a repair lost with its worker is judged by a check that never saw it",
       "mutations": [
         {
@@ -174,7 +227,7 @@
       ]
     },
     {
-      "id": "NC10",
+      "id": "NC13",
       "what": "the product is credited to code that was never checked",
       "mutations": [
         {
@@ -191,7 +244,7 @@
       ]
     },
     {
-      "id": "NC11",
+      "id": "NC14",
       "what": "a failed build counts as a product that passed",
       "mutations": [
         {
@@ -209,7 +262,7 @@
       ]
     },
     {
-      "id": "NC12",
+      "id": "NC15",
       "what": "a build still running is counted as finished",
       "mutations": [
         {
@@ -226,7 +279,7 @@
       ]
     },
     {
-      "id": "NC13",
+      "id": "NC16",
       "what": "a file read twice counts its build again without a word",
       "mutations": [
         {
@@ -243,7 +296,7 @@
       ]
     },
     {
-      "id": "NC14",
+      "id": "NC17",
       "what": "on the real engine: a round the outer gate refused counts as a pass",
       "envs": [
         "pg"
@@ -263,7 +316,7 @@
       ]
     },
     {
-      "id": "NC15",
+      "id": "NC18",
       "what": "the owner's page reads no round record",
       "envs": [
         "pg"
@@ -271,7 +324,7 @@
       "mutations": [
         {
           "file": "omni_prod/owner_costs.py",
-          "old": "(_json(b[9]) or {}).get('round_snapshots')",
+          "old": "model_quality.rounds_of(_json(b[9]))",
           "new": "None"
         }
       ],
@@ -283,7 +336,7 @@
       ]
     },
     {
-      "id": "NC16",
+      "id": "NC19",
       "what": "the export lists the workers of a recovered build by id and not by time",
       "envs": [
         "pg"
@@ -303,7 +356,7 @@
       ]
     },
     {
-      "id": "NC17",
+      "id": "NC20",
       "what": "the page lists the workers of a recovered build by id and not by time",
       "envs": [
         "pg"
@@ -323,7 +376,7 @@
       ]
     },
     {
-      "id": "NC18",
+      "id": "NC21",
       "what": "the owner's page loses the quality section",
       "envs": [
         "pg"

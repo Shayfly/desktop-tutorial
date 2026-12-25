@@ -44,7 +44,8 @@ def figure(value, complete: bool, form: str) -> str:
 def render(report: dict) -> str:
     out = [f"Finished builds: {report['builds']}. Left out: {report['unfinished_builds']} not finished, "
            f"{report['builds_without_calls']} with no call recorded. "
-           f"Tasks not judged in {report['builds_not_judged']} builds: their rounds are missing or do not match their checks.",
+           f"{report['builds_not_judged']} builds hold tasks nobody judged (never checked, or the rounds do not match the checks); "
+           f"their cost is not in the cost per completed task.",
            'Cost and time are per completed task and include the tasks that failed.', '', 'Tasks judged by the checks']
     figures = lambda r: (f"cost {figure(r['cost_per_completed_usd'], r['cost_complete'], '${}')}; "
                          f"time {figure(r['seconds_per_completed'], r['time_complete'], '{} s')}")

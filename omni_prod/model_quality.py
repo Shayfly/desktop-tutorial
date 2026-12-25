@@ -17,7 +17,7 @@ What is counted:
     its tasks: they are NOT_JUDGED, never guessed.
   * Every other stage has no check of its own. Its unit is one call, "completed" means only that the model answered, and the
     row says so (`judged_by`): it is not a quality score.
-  * Cost per completed task = the known cost of ALL the row's tasks, failed ones included, over the completed ones.
+  * Cost per completed task = the known cost of the row's tasks whose result is known, failed ones included, over the completed ones.
     None when nothing was completed. `cost_complete` is False when a call's cost is unknown: the figure is then a minimum.
   * per_writer follows a product to the end: the model whose code was checked, whether the BUILD ended ready, and what the code, the
     repairs and the reviews together cost per product that did.
@@ -76,11 +76,17 @@ def _continuation(row: dict) -> bool:
     return CONTINUATION_MARK in str(row.get('selection_reason') or '')
 
 
+def rounds_of(evidence):
+    """The stored rounds of a build's evidence; None when the evidence is not a record."""
+    return evidence.get('round_snapshots') if isinstance(evidence, dict) else None
+
+
 def _round_result(entry: dict) -> str:
     """What one round of the engine says about the work it checked."""
     if entry.get('decision') == 'passed':
         return PASSED
-    failing = [str(x) for x in entry.get('failing_all') or entry.get('failing') or () if x != SUMMARY_ID]
+    failing = entry.get('failing_all') or entry.get('failing')
+    failing = [str(x) for x in failing if x != SUMMARY_ID] if isinstance(failing, list) else []
     ran = [x for x in failing if not x.endswith(NOT_RUN)]
     if failing and not ran:
         return CHECK_BROKE
@@ -91,7 +97,7 @@ def _verdicts(rows: list[dict], rounds) -> list[str]:
     """One result for every verification row of the build, in order. The two records must agree: as many runs as rounds, and no round
     that passed over a run that failed."""
     runs = [r.get('verification_class') for r in rows if r.get('kind') == 'verification']
-    rounds = [r for r in rounds or () if isinstance(r, dict)]
+    rounds = [r for r in rounds if isinstance(r, dict)] if isinstance(rounds, (list, tuple)) else []
     results = [_round_result(r) for r in rounds]
     if len(runs) != len(results) or any(a == PASSED and b != 'PASS' for a, b in zip(results, runs)):
         return [NOT_JUDGED] * len(runs)
@@ -121,11 +127,15 @@ def work_units(rows: Iterable[dict], rounds=()) -> list[dict]:
     """The tasks of ONE build, in order. `rows` is in the order of ATTEMPTS_SQL, `rounds` is the build's round_snapshots.
 
     Code a worker wrote and died before checking is stored (a checkpoint) and judged by the next worker's first verification. A repair
-    in the same place is lost with its worker, so nothing judges it."""
+    in the same place is lost with its worker, so nothing judges it.
+
+    A repair asked for after a round that PASSED comes from a reviewer that runs once the checks are done (the site crew's, a game's
+    picture review): what passed was returned."""
     rows = list(rows)
     verdicts = iter(_verdicts(rows, rounds))
     units: list[dict] = []
     unchecked_code: list[dict] = []
+    just_passed: list[dict] = []
     for run in _worker_runs(rows):
         open_calls: dict[str, list] = {}
 
@@ -133,8 +143,10 @@ def work_units(rows: Iterable[dict], rounds=()) -> list[dict]:
             fresh = [_unit(stage, calls, result) for stage, calls in open_calls.items()]
             open_calls.clear()
             units.extend(fresh)
-            for unit in () if fresh else unchecked_code:
+            judged = fresh or list(unchecked_code)
+            for unit in () if fresh else judged:
                 unit.update(result=result, checked=checked)
+            just_passed[:] = [u for u in judged if u['result'] == PASSED]
             unchecked_code.clear()
             for unit in fresh:
                 unit['checked'] = checked
@@ -146,6 +158,10 @@ def work_units(rows: Iterable[dict], rounds=()) -> list[dict]:
                 close(next(verdicts), True)
             elif not _refused(row):                     # nothing was asked and nothing was held for it: nothing to judge
                 stage = stage_of(row.get('task_type'), row.get('selection_reason'))
+                if stage == 'repair':
+                    for unit in just_passed:
+                        unit['result'] = RETURNED
+                    just_passed.clear()
                 if stage in CHECKED_STAGES:
                     open_calls.setdefault(stage, []).append(row)
                 elif _continuation(row) and units and units[-1]['stage'] == stage:
@@ -164,8 +180,8 @@ def _money(value: Decimal | None) -> str | None:
 
 
 def _row(units: list[dict], completed: int, priced: list[dict] | None = None) -> dict:
-    """`priced`: the tasks whose cost and time are spread over the completed ones (default: all). A build nobody could judge has no
-    completed task by definition, so its cost there would only make the others look dearer."""
+    """`priced`: the tasks whose cost and time are spread over the completed ones (default: all). A task whose result is
+    not known cannot be a completed one, so its cost there would only make the others look dearer."""
     priced = units if priced is None else priced
     cost, ms = sum((u['cost'] for u in priced), Decimal('0')), sum(u['ms'] for u in priced)
     return {'tasks': len(units), 'completed': completed, 'calls': sum(u['calls'] for u in units),
@@ -193,11 +209,8 @@ def quality_report(builds: dict[str, tuple]) -> dict:
             left_out['builds_without_calls'] += 1
             continue
         counted += 1
-        checked = [r for r in rows if r.get('kind') == 'verification']
-        no_record = bool(checked) and NOT_JUDGED in _verdicts(rows, rounds)
-        unmatched += no_record
+        unmatched += any(u['result'] == NOT_JUDGED for u in units)
         for unit in units:
-            unit['priced'] = not no_record
             by_model[unit['stage'], unit['model']].append(unit)
         written = [u for u in units if u['stage'] == 'codegen' and u['result'] != NO_ANSWER]
         if written:
@@ -213,7 +226,7 @@ def quality_report(builds: dict[str, tuple]) -> dict:
         judged = results[PASSED] + results[FAILED] + results[RETURNED]
         completed = results[PASSED] if checked else len(units) - results[NO_ANSWER]
         rows.append({'stage': stage, 'model': model, 'judged_by': 'verification' if checked else 'answer only',
-                     **_row(units, completed, [u for u in units if u['priced']] if checked else None),
+                     **_row(units, completed, [u for u in units if u['result'] not in (NOT_JUDGED, CHECK_BROKE)] if checked else None),
                      **({'results': results, 'judged': judged,
                          'pass_rate': round(results[PASSED] / judged, 4) if judged else None} if checked
                         else {'results': {NO_ANSWER: results[NO_ANSWER]}, 'judged': 0, 'pass_rate': None})})
@@ -263,7 +276,7 @@ def render_html(report: dict | None) -> str:
     name = lambda r: _STAGE_HE.get(r['stage'], r['stage'])
     return (
         f"<h2>איכות לפי מודל וסוג משימה</h2><p>{report['builds']} בניות שהסתיימו. עלות וזמן הם למשימה שהושלמה, כולל מה שעלו הניסיונות שנכשלו. "
-        f"לא נספרו: {report['unfinished_builds']} שעוד לא הסתיימו, {report['builds_without_calls']} בלי קריאות. ב-{report['builds_not_judged']} בניות רישום הסבבים חסר או לא תואם, והמשימות שלהן לא נשפטו.</p>"
+        f"לא נספרו: {report['unfinished_builds']} שעוד לא הסתיימו, {report['builds_without_calls']} בלי קריאות. ב-{report['builds_not_judged']} בניות יש משימות שלא נשפטו: לא נבדקו, או שרישום הסבבים חסר או לא תואם. העלות שלהן לא נכנסת לעלות למשימה שעברה.</p>"
         + table(('משימה', 'מודל', 'משימות', 'עברו בדיקה', 'נכשלו בבדיקה', 'חזרו מהמבקר', 'בלי תוצאת בדיקה', 'קריאות למשימה', 'עלות למשימה שהושלמה', 'זמן'),
                 [(name(r), r['model'], r['tasks'], r['results'][PASSED], r['results'][FAILED], r['results'][RETURNED],
                   r['results'][CHECK_BROKE] + r['results'][NOT_JUDGED] + r['results'][NO_ANSWER], r['calls_per_task'], *figures(r)) for r in checked])

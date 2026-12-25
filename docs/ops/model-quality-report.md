@@ -13,11 +13,11 @@ Both use `omni_prod/model_quality.py`. The export has a new field, `model_attemp
 
 - **One task** (code, repair, change) = all calls of that stage between two verification runs of one worker run. A retry, a fallback, a continuation or the steps of one repair are one task.
 - **Its result** comes from the build's round record (`evidence_json.round_snapshots`), not from the ledger's own check row. That row is written inside the skill, picture, window and site gates and says `PASS` for a round one of them refused.
-  - passed; failed a check; returned by review (only the product or design review refused it); check broke (the check itself could not run); not judged; no answer.
+  - passed; failed a check; returned by review (only the product or design review refused it, or it passed and the reviewer that runs after the checks, the site crew's or a game's picture review, asked for a repair); check broke (the check itself could not run); not judged; no answer.
   - Only the first three enter the pass rate.
-- **Not judged:** when a build's checks and rounds do not match one to one, none of its tasks is judged and its cost stays out of "per completed task". The report counts these builds.
+- **Not judged:** when a build's checks and rounds do not match one to one, none of its tasks is judged. The same holds for work that was never checked. The report counts these builds.
 - **Its model** is the one that gave the last answer. The cost and the time of another model's failed try stay in the task.
-- **Cost per completed task** = known cost of the judged builds' tasks / tasks that passed. With no pass it is "none completed", not 0. If one call's cost is unknown the figure is marked "at least".
+- **Cost per completed task** = known cost of the tasks whose result is known / tasks that passed. A task that was not judged, or whose check broke, is outside it; its cost still shows in the row's total and in the products table. With no pass it is "none completed", not 0. If one call's cost is unknown the figure is marked "at least".
 - **Cost of a call** = what the provider reported, else tokens x price. The authorized amount is never a cost.
 - **Time** = seconds inside model calls, not wall time.
 - **By the model that wrote the code**: products, how many builds ended ready (and how many of those passed the first check), repairs per product, and the cost of code, repairs, reviews and a game's picture review per ready product.
@@ -28,7 +28,7 @@ Both use `omni_prod/model_quality.py`. The export has a new field, `model_attemp
 
 - A repair that passes gets the credit even when earlier repairs did most of the work. The table "by the model that wrote the code" is the fairer comparison of writers.
 - Models did not get the same tasks: a stronger model is sent the harder ones. The rows show what happened, not which model is better on equal work. Compare rows only with enough tasks (the count is always shown).
-- **Builds with tasks that are not judged:** a build stopped by time, money or the customer (it stores no round record), one whose round failed to be stored, one checked again after its last round (the crew review, a game's late videos), and one continued as a new build. Their ready or failed status still counts in the products table.
+- **Builds with tasks that are not judged:** a build stopped by time, money or the customer (it stores no round record), one whose round failed to be stored, one whose late check left no round (a reviewer's return that crashed, a game's rejected late videos), and one continued as a new build whose rounds do not match. Their ready or failed status still counts in the products table.
 - "Returned by review" includes the code findings the product review raises under its own id. A round refused by the review **and** by another check counts as a failed check.
 - Code and a pre-check repair with no verification between them share one verdict. So do two repair rounds when the first produced nothing to check.
 - A task keeps the verdict of the round that judged it, also when newer code later passes the same version.

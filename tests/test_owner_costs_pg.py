@@ -436,6 +436,15 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
         for text in (json.dumps(report['model_quality']), json.dumps(out['model_attempts'])):
             self.assertNotIn('Ronit', text)
 
+    def test_a_build_whose_evidence_is_damaged_never_takes_the_page_down(self):
+        for damaged in ([1], 5, {'round_snapshots': 5}):
+            build_id = f'bld_{uuid.uuid4().hex}'
+            self.finished_build(build_id, 'failed', [])
+            with self.pool.connection() as conn:
+                conn.execute('UPDATE build_jobs SET evidence_json=%s WHERE id=%s', (json.dumps(damaged), build_id))
+                conn.commit()
+            self.assertIn(build_id, [b['build_id'] for b in self.report()['builds']])
+
     def test_quality_reads_the_workers_of_a_recovered_build_in_the_order_they_started(self):
         """The first worker writes the code and dies; the second, whose trace id sorts first, checks it."""
         from omni_prod.attempt_ledger import AttemptRecord, AttemptRecorder, persist_attempts

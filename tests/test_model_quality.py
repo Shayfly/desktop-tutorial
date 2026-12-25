@@ -10,7 +10,7 @@ import pathlib
 import tempfile
 import unittest
 
-from omni_prod.model_quality import COLUMNS, quality_report, render_html, report_from_rows, work_units
+from omni_prod.model_quality import COLUMNS, quality_report, render_html, rounds_of, report_from_rows, work_units
 from scripts import model_quality_report as script
 
 
@@ -60,6 +60,22 @@ class WorkUnits(unittest.TestCase):
             self.assertEqual(self.results([call('codegen', 'a'), check(FAIL)], rnd(*failing)), [('codegen', 'a', result)], failing)
         silent = rnd(decision='initial')              # a failed round that names nothing is a failed round
         self.assertEqual(self.results([call('codegen', 'a'), check(FAIL)], silent), [('codegen', 'a', 'failed_check')])
+
+    def test_what_a_reviewer_sends_back_after_the_checks_passed_was_returned(self):
+        rows = [call('codegen', 'a'), check(), call('review', 'r'), call('repair', 'b'), check()]
+        want = [('codegen', 'a', 'returned_by_review'), ('review', 'r', None), ('repair', 'b', 'passed')]
+        self.assertEqual(self.results(rows, OK, OK), want)
+        self.assertEqual(self.results(rows[:-1], OK), want[:2] + [('repair', 'b', 'not_judged')])      # a return nobody checked
+        # newer code refused the version that had passed: the repair answers that check, not a reviewer
+        self.assertEqual(self.results([call('codegen', 'a'), check(), check(FAIL, 't2'), call('repair', 'b', trace='t2'), check(trace='t2')],
+                                      OK, rnd('A1'), OK), [('codegen', 'a', 'passed'), ('repair', 'b', 'passed')])
+
+    def test_a_damaged_record_is_not_judged_and_never_an_error(self):
+        for rounds in (5, 'x', {'round': 0}, [1], None):
+            self.assertEqual([u['result'] for u in work_units([call('codegen', 'a'), check()], rounds)], ['not_judged'], rounds)
+        self.assertEqual(self.results([call('codegen', 'a'), check(FAIL)], {'decision': 'adopted', 'failing': 5}),
+                         [('codegen', 'a', 'failed_check')])
+        self.assertEqual([rounds_of(e) for e in ([1], 5, 'x', None, {}, {'round_snapshots': [OK]})], [None] * 5 + [[OK]])
 
     def test_when_the_two_records_do_not_match_nothing_is_guessed(self):
         rows = [call('codegen', 'a'), check(FAIL), call('repair', 'b'), check()]
@@ -131,10 +147,11 @@ class Report(unittest.TestCase):
 
     def test_a_build_nobody_could_judge_does_not_make_the_others_dearer(self):
         report = quality_report({'b1': ('ready', [call('codegen', 'a', '0.10', 1000), check()], [OK]),
-                                 'b2': ('failed', [call('codegen', 'a', '9', 9000), check()], None)})
+                                 'b2': ('failed', [call('codegen', 'a', '9', 9000), check()], None),
+                                 'b3': ('failed', [call('codegen', 'a', '5', 5000)], None)})          # stopped before its first check
         row = rows_of(report, 'codegen')['a']
-        self.assertEqual((row['cost_per_completed_usd'], row['seconds_per_completed'], row['known_cost_usd']), ('0.100000', 1.0, '9.100000'))
-        self.assertEqual((row['judged'], row['results']['not_judged'], report['builds_not_judged']), (1, 1, 1))
+        self.assertEqual((row['cost_per_completed_usd'], row['seconds_per_completed'], row['known_cost_usd']), ('0.100000', 1.0, '14.100000'))
+        self.assertEqual((row['judged'], row['results']['not_judged'], report['builds_not_judged']), (1, 2, 2))
 
     def test_an_unknown_cost_makes_the_figure_a_minimum_and_never_a_zero(self):
         report = quality_report({'b': ('ready', [call('codegen', 'a', '0.10'), call('codegen', 'a', None), check()], [OK])})
