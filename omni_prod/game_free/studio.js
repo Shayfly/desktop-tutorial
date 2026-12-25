@@ -231,19 +231,22 @@
     // The ground of a stage picture: the art manifest declares, per stage, walk_top and walk_bottom (0..1 of the picture's height from the top; declared by the request to the painter, never measured: window.__art.walk[i]).
     // g.groundY(i, frac, fallback) is the world y of the line at frac (0 = the far edge of that band, 1 = the near edge) for the picture of stage i, laid out the way Studio.art.backdrop lays it out on THIS screen
     // (cover fit, anchored to the BOTTOM; it ignores the camera, so keep g.cam.y at 0 and g.cam.zoom at 1 on a stage picture; call it every update or draw, never store it), so after a turn or at another size the feet stay on the drawn floor. Without the declaration, while the picture loads, or for a frac that is not a number it returns fallback (the game's own line), else null.
+    // The declared band of stage i and the height its picture is drawn at, or null: no band, a band that is not one, or a picture that has not loaded.
+    function laid(i) {
+      var w = (ART.walk || [])[i], im = stageImgs[i];
+      if (!w || typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im)) return null;
+      return { w: w, im: im, h: im.naturalHeight * Math.max(g.H / im.naturalHeight, g.W / im.naturalWidth) }; }
     g.groundY = function (i, frac, fallback) {
-      var w = (ART.walk || [])[i], im = stageImgs[i], f = frac === undefined ? 1 : frac, fb = typeof fallback === 'number' ? fallback : null;
-      if (!w || typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im) || typeof f !== 'number' || !isFinite(f)) return fb;
-      var h = im.naturalHeight * Math.max(g.H / im.naturalHeight, g.W / im.naturalWidth);
+      var a = laid(i), f = frac === undefined ? 1 : frac, fb = typeof fallback === 'number' ? fallback : null;
+      if (!a || typeof f !== 'number' || !isFinite(f)) return fb;
+      var w = a.w, im = a.im, h = a.h;
       return g.H - h - g.stageLift(im) + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };
     // THE FLOOR MEETS THE BUTTONS: on a touch screen the buttons can begin above the far edge of a generated floor (a d-pad is three rows high) and the hero stood behind them. The picture is then drawn that much
     // higher (Studio.art.backdrop, which fills the bottom with its own mirror, under the buttons) and g.groundY moves with it. 0 without a declared band, without a finger, and for a game that draws the stage itself.
     var ownStage = false;
     g.stageLift = function (im) {
-      var w = (ART.walk || [])[stageImgs.indexOf(im)];
-      if (ownStage || !isTouchScreen() || !w || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im)) return 0;
-      var h = im.naturalHeight * Math.max(g.H / im.naturalHeight, g.W / im.naturalWidth);
-      return Math.max(0, g.safe.bottom - h * (1 - w.walk_top)); };
+      var a = laid(stageImgs.indexOf(im));
+      return ownStage || !a || !isTouchScreen() ? 0 : Math.max(0, g.safe.bottom - a.h * (1 - a.w.walk_top)); };
     // every other generated picture (game_studio_art.draw_sprites): a transparent sprite per role the game named. g.drawSprite draws the picture, or calls the
     // game's own code-drawn fallback ONLY when that role has no picture (it fell back, or it has not loaded); both are counted per role for the probe.
     var spriteImgs = {}, spriteUse = {};
