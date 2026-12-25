@@ -307,7 +307,7 @@ def _risky(text: str) -> bool:
 
 
 def _move_words(text: str) -> list[str]:
-    return [w[1:] if len(w) > 3 and w[0] in 'הו' and w[1:] in _MOVES | _MOVE_FILLER else w for w in _words(text.lower())]
+    return [w[1:] if len(w) > 3 and w.startswith(('ה', 'ו')) and w[1:] in _MOVES | _MOVE_FILLER else w for w in _words(text.lower())]
 
 
 def _only_moves(text: str) -> bool:
