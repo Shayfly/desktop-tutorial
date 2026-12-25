@@ -80,6 +80,7 @@
    "expect_failed": [
     "test_a_changed_mind_in_a_real_conversation",
     "test_a_list_holds_the_other_questions_and_the_line_holds_this_one",
+    "test_a_list_of_items_is_never_lost_in_silence",
     "test_a_no_about_something_else_is_said_back_and_never_stored",
     "test_after_the_short_line_a_number_and_words_are_read",
     "test_the_access_question_is_written_out_twice_and_not_twelve_times"
