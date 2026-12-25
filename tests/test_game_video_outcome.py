@@ -109,4 +109,4 @@ def test_a_limit_that_lifts_every_time_never_stops_the_step(monkeypatch):
     assert not art.report['motions_failed'] and len(art.motions['pilot']) == 11
     art.report['motions_failed'] = [{'role': 'pilot', 'motion': 'jump', 'reason': 'not asked: time', 'asked': False}]
     state = types.SimpleNamespace(art=art, backgrounds_asked=[])
-    assert 'did not come back or were refused' not in B._art_warning(state)
+    assert 'were refused or were not asked' in B._art_warning(state)          # the count includes what was never asked, and the sentence says so

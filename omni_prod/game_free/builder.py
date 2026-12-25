@@ -806,12 +806,12 @@ def _art_warning(state) -> str:
     missing = outcome_sentence(video_outcome(art, getattr(state, 'backgrounds_asked', ())))
     text = ' '.join(x for x in (text, missing) if x)
     notes = [str(video[k])[:240] for k in ('blocked', 'error', 'not_asked_reason') if video.get(k)]
-    failed = sum(x.get('asked', True) is not False for x in (*rep.get('motions_failed', []), *rep.get('live_failed', [])))          # what was never asked is in the outcome line as not asked, not here
+    failed = len(rep.get('motions_failed', [])) + len(rep.get('live_failed', []))
     caps = [str(x.get('reason')) for x in rep.get('motions_failed', []) + rep.get('live_failed', []) if str(x.get('reason')).startswith('cap')]
     if caps:
         notes.append('the spend cap of the build stopped the video step: ' + caps[0][:120])
     if failed:
-        notes.append(f'{failed} motion(s) or live background(s) did not come back or were refused and are not in the game (the report lists each with its reason)')
+        notes.append(f'{failed} motion(s) or live background(s) are not in the game: they did not come back, were refused or were not asked (the report lists each with its reason)')
     if video.get('genre') == 'fight' and not video.get('blocked') and R.sentence(art):
         notes.append(R.sentence(art))
     notes += MV.gaps(art, getattr(state, 'code', '') or '')[:12]
