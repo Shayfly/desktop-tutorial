@@ -14,7 +14,7 @@ from typing import Iterable
 
 from .auth import issue_token, verify_token, AuthError
 from .demo_project import demo_spec, create_demo_repository
-from .intent_terms import has_term, mobile_intent
+from .intent_terms import card_payment, has_exact_word, has_hebrew_word, has_term, mobile_intent, shop_orders, technician_works
 from .native_source import android_project, game_project
 from .repository_patch import FilePatch, apply_patch, parse_patch
 from .workspace import ProjectWorkspace, ProjectVersion
@@ -48,29 +48,34 @@ class UnifiedPromptPlanner:
     """
 
     def plan(self, prompt: str) -> UnifiedPlan:
+        from .intake.families import without_sold_games
         clean = re.sub(r'\s+', ' ', prompt).strip()
         if not clean:
             raise ValueError('prompt cannot be empty')
         modules: list[str] = []
         rules = (
             ('customers', ('customer', 'customers', 'לקוח', 'לקוחות')),
-            ('drivers', ('driver', 'drivers', 'נהג', 'נהגים')),
+            ('drivers', ('driver', 'drivers')),
             ('rides', ('ride', 'rides', 'trip', 'נסיעה', 'נסיעות')),
             ('payments', ('payment', 'payments', 'checkout', 'תשלום', 'תשלומים')),
         )
         for name, terms in rules:
-            if _contains(clean, *terms):
+            if (_contains(clean, *terms) or (name == 'drivers' and has_exact_word(clean, 'driver'))
+                    or (name == 'payments' and card_payment(clean))):
                 modules.append(name)
+        if technician_works(clean):
+            modules += [m for m in ('customers', 'jobs', 'team') if m not in modules]
 
         lower = clean.lower()
         if not modules:
             if _contains(lower, 'crm', 'customer', 'technician', 'לקוח', 'טכנאי'):
                 modules = ['customers', 'jobs', 'team']
-            elif _contains(lower, 'booking', 'reservation', 'appointment', 'הזמנה', 'תור'):
-                modules = ['customers', 'availability', 'bookings']
-            elif _contains(lower, 'marketplace', 'market place', 'שוק', 'ספקים'):
+            elif _contains(lower, 'booking', 'reservation', 'appointment', 'הזמנה') or has_hebrew_word(lower, 'תור', 'תורים'):
+                modules = (['customers', 'products', 'orders'] if shop_orders(lower)
+                           else ['customers', 'availability', 'bookings'])
+            elif _contains(lower, 'marketplace', 'market place', 'ספקים') or has_hebrew_word(lower, 'שוק', 'שווקים'):
                 modules = ['customers', 'providers', 'orders']
-            elif _contains(lower, 'game', 'משחק'):
+            elif _contains(without_sold_games(lower), 'game', 'משחק'):
                 modules = ['players', 'matches', 'progression']
             else:
                 modules = ['users', 'items', 'activity']
@@ -82,7 +87,7 @@ class UnifiedPromptPlanner:
             caps.add('realtime')
         if _contains(clean, 'notification', 'notifications', 'התראה', 'התראות'):
             caps.add('notifications')
-        if _contains(clean, 'payment', 'payments', 'checkout', 'תשלום', 'תשלומים'):
+        if _contains(clean, 'payment', 'payments', 'checkout', 'תשלום', 'תשלומים') or card_payment(clean):
             caps.add('payments')
         if _contains(clean, 'chat', 'message', 'צ׳אט', 'צאט', 'הודעות'):
             caps.add('messaging')

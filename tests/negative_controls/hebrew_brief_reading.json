@@ -1,0 +1,271 @@
+{
+ "pr": "hebrew-brief-reading",
+ "sha256": [
+  "tests/test_hebrew_brief_reading.py",
+  "omni_prod/intent_terms.py",
+  "omni_prod/product_architect.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an asked sign-in is closed as none again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    if asks_sign_in(prompt or ''):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_sign_in_the_customer_asked_for_is_built[Shift planner for my team. Everyone logs in with their own password.]",
+    "test_a_sign_in_the_customer_asked_for_is_built[\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d4 \\u05dc\\u05e0\\u05d9\\u05d4\\u05d5\\u05dc \\u05de\\u05e9\\u05d9\\u05de\\u05d5\\u05ea \\u05dc\\u05e6\\u05d5\\u05d5\\u05ea, \\u05db\\u05e0\\u05d9\\u05e1\\u05d4 \\u05e2\\u05dd \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea]",
+    "test_a_sign_in_the_customer_asked_for_is_built[\\u05de\\u05e2\\u05e8\\u05db\\u05ea \\u05dc\\u05e0\\u05d9\\u05d4\\u05d5\\u05dc \\u05ea\\u05d5\\u05e8\\u05d9\\u05dd. \\u05e6\\u05e8\\u05d9\\u05da \\u05dc\\u05d4\\u05ea\\u05d7\\u05d1\\u05e8 \\u05dc\\u05e4\\u05e0\\u05d9 \\u05e9\\u05e8\\u05d5\\u05d0\\u05d9\\u05dd \\u05d0\\u05ea \\u05d4\\u05d9\\u05d5\\u05de\\u05df.]",
+    "test_a_sign_in_the_customer_asked_for_is_built[\\u05ea\\u05d1\\u05e0\\u05d4 \\u05dc\\u05d9 \\u05de\\u05e2\\u05e8\\u05db\\u05ea \\u05dc\\u05e0\\u05d9\\u05d4\\u05d5\\u05dc \\u05de\\u05e9\\u05de\\u05e8\\u05d5\\u05ea. \\u05db\\u05dc \\u05d0\\u05d7\\u05d3 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e9\\u05dd \\u05de\\u05e9\\u05ea\\u05de\\u05e9 \\u05d5\\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05de\\u05e9\\u05dc\\u05d5.]",
+    "test_a_technician_who_signs_in_is_a_role",
+    "test_readers_without_a_sign_in_keep_the_writers_sign_in"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the readers' words switch off the recorded sign-in",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    if line:\n        return line.group(1) == \"NONE\"\n",
+     "new": "    if False:\n        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_the_recorded_add_login_answer_is_not_undone_by_the_customers_words"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a refused sign-in is read as asked",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "return bool(_SIGN_ASKED.search(_SIGN_WAIVED.sub(\" . \", _own_words(text))))",
+     "new": "return bool(_SIGN_ASKED.search(_own_words(text)))"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_or_unasked_sign_in_stays_out[A menu page, no login and no passwords.]",
+    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d9\\u05ea \\u05e8\\u05e9\\u05d9\\u05de\\u05ea \\u05e7\\u05e0\\u05d9\\u05d5\\u05ea, \\u05d1\\u05dc\\u05d9 \\u05d4\\u05e8\\u05e9\\u05de\\u05d4 \\u05d0\\u05d5 \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea]",
+    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05d5\\u05d2 \\u05e9\\u05dc\\u05d9 \\u05d1\\u05dc\\u05d9 \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05d5\\u05d1\\u05dc\\u05d9 \\u05e1\\u05d9\\u05e1\\u05de\\u05d0\\u05d5\\u05ea]",
+    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e1\\u05e2\\u05d3\\u05d4, \\u05dc\\u05d0 \\u05e6\\u05e8\\u05d9\\u05da \\u05dc\\u05d4\\u05ea\\u05d7\\u05d1\\u05e8]",
+    "test_a_refused_or_unasked_sign_in_stays_out[\\u05d3\\u05e3 \\u05d0\\u05d9\\u05e8\\u05d5\\u05e2. \\u05d0\\u05d9\\u05df \\u05e6\\u05d5\\u05e8\\u05da \\u05d1\\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea.]"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a card is no payment",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return any(not _NEGATED_BEFORE.search(low[max(0, m.start() - 40):m.start()]) for m in _CARD.finditer(low))",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_payment_asked_next_to_a_refused_one_stays",
+    "test_paying_by_card_plans_a_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d5\\u05e8\\u05e1, \\u05d4\\u05e0\\u05e8\\u05e9\\u05de\\u05d9\\u05dd \\u05d9\\u05e9\\u05dc\\u05de\\u05d5 \\u05d1\\u05db\\u05e8\\u05d8\\u05d9\\u05e1 \\u05d0\\u05e9\\u05e8\\u05d0\\u05d9]",
+    "test_paying_by_card_plans_a_payment[\\u05d7\\u05e0\\u05d5\\u05ea \\u05d0\\u05d5\\u05e0\\u05dc\\u05d9\\u05d9\\u05df \\u05dc\\u05e9\\u05e8\\u05e9\\u05e8\\u05d0\\u05d5\\u05ea. \\u05d4\\u05dc\\u05e7\\u05d5\\u05d7 \\u05d1\\u05d5\\u05d7\\u05e8 \\u05d5\\u05de\\u05e9\\u05dc\\u05dd \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9.]",
+    "test_paying_by_card_plans_a_payment[\\u05d7\\u05e0\\u05d5\\u05ea \\u05e0\\u05e8\\u05d5\\u05ea \\u05e2\\u05dd \\u05e1\\u05dc\\u05d9\\u05e7\\u05d4]"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "paying elsewhere plans a payment",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return _PAY_WORDS.sub(\" \", _NOT_THROUGH_THE_SITE.sub(\" \", sentence))",
+     "new": "    return sentence"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_paying_outside_the_site_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d4\\u05d6\\u05de\\u05e0\\u05ea \\u05e2\\u05d5\\u05d2\\u05d5\\u05ea. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d1\\u05d9\\u05d8 \\u05d0\\u05d5 \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df \\u05d1\\u05e2\\u05ea \\u05d4\\u05d0\\u05d9\\u05e1\\u05d5\\u05e3, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8.]",
+    "test_paying_outside_the_site_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e1\\u05e4\\u05e8\\u05d4. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05de\\u05e1\\u05e4\\u05e8\\u05d4 \\u05d1\\u05dc\\u05d1\\u05d3, \\u05dc\\u05d0 \\u05d1\\u05d0\\u05ea\\u05e8.]"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a payment asked in the same sentence is cut",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "or _STILL_PAYS_THERE.search(_NOT_THROUGH_THE_SITE.sub(\" \", sentence)):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_payment_asked_next_to_a_refused_one_stays"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "refused messages are planned",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "_NOT_SENDING.sub(\" \", line))",
+     "new": "line)"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_refused_messages_plan_no_messaging[A task tracker. Don't send any messages.]",
+    "test_refused_messages_plan_no_messaging[\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d4 \\u05dc\\u05e0\\u05d9\\u05d4\\u05d5\\u05dc \\u05de\\u05e9\\u05d9\\u05de\\u05d5\\u05ea. \\u05dc\\u05d0 \\u05dc\\u05e9\\u05dc\\u05d5\\u05d7 \\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea.]",
+    "test_refused_messages_plan_no_messaging[\\u05de\\u05e2\\u05e8\\u05db\\u05ea \\u05dc\\u05e0\\u05d9\\u05d4\\u05d5\\u05dc \\u05d7\\u05d5\\u05d2\\u05d9\\u05dd, \\u05d0\\u05dc \\u05ea\\u05e9\\u05dc\\u05d7\\u05d5 \\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea \\u05dc\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea.]"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "what must be kept is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/persistence.py",
+     "old": "    cues += ('יישמר',) if must_be_kept(text) else ()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_what_must_be_kept_is_kept[\\u05d3\\u05e3 \\u05e9\\u05d1\\u05d5 \\u05e8\\u05d5\\u05e9\\u05de\\u05d9\\u05dd \\u05de\\u05d4 \\u05e2\\u05e9\\u05d9\\u05e0\\u05d5 \\u05d4\\u05d9\\u05d5\\u05dd, \\u05d5\\u05e9\\u05d9\\u05d9\\u05e9\\u05de\\u05e8]",
+    "test_what_must_be_kept_is_kept[\\u05dc\\u05d5\\u05d7 \\u05e9\\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05db\\u05ea\\u05d5\\u05d1 \\u05d1\\u05d5 \\u05d5\\u05d4\\u05db\\u05dc \\u05d9\\u05d9\\u05e9\\u05de\\u05e8]"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a shop's orders are bookings",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        if \"bookings\" in result and shop_orders(low):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_shops_orders_are_orders"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a picture if there is one asks for a list",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/one_page.py",
+     "old": "    if _IF_THERE_IS.search(clause):\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_if_there_is_one_asks_for_no_list"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the technician is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return bool(_TECHNICIAN.search(str(text)) and _WORK.search(str(text)))",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_technician_who_signs_in_is_a_role",
+    "test_the_technician_is_read_next_to_the_customer"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a phone form takes no leads",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return bool(_LEAD_FORM.search(\" \".join(str(text).split())))",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_name_and_phone_form_is_leads_behind_a_sign_in[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e2\\u05e1\\u05e7 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05e9\\u05d1\\u05d5 \\u05de\\u05e9\\u05d0\\u05d9\\u05e8\\u05d9\\u05dd \\u05e9\\u05dd \\u05d5\\u05d8\\u05dc\\u05e4\\u05d5\\u05df]",
+    "test_a_name_and_phone_form_is_leads_behind_a_sign_in[\\u05d3\\u05e3 \\u05dc\\u05e7\\u05dc\\u05d9\\u05e0\\u05d9\\u05e7\\u05d4 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1: \\u05e9\\u05dd, \\u05d8\\u05dc\\u05e4\\u05d5\\u05df \\u05d5\\u05d4\\u05d5\\u05d3\\u05e2\\u05d4]"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "words inside words are read again",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return bool(_EXACT_HE[kind].search(\" \".join(str(text).split())))",
+     "new": "    return {\"driver\": \"נהג\", \"server\": \"שרת\", \"publish\": \"פרסם\"}[kind] in str(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_word_inside_another_word_is_not_that_word[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e4\\u05e8\\u05e1\\u05dd \\u05e2\\u05e6\\u05de\\u05d0\\u05d9-None-forbidden_keys1]",
+    "test_a_word_inside_another_word_is_not_that_word[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d5\\u05e1\\u05de\\u05d8\\u05d9\\u05e7\\u05d0\\u05d9\\u05ea \\u05de\\u05ea\\u05e7\\u05e9\\u05e8\\u05ea-None-forbidden_keys5]",
+    "test_a_word_inside_another_word_is_not_that_word[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dc \\u05d4\\u05ea\\u05e0\\u05d4\\u05d2\\u05d5\\u05ea \\u05db\\u05dc\\u05d1\\u05d9\\u05dd-drivers-forbidden_keys2]",
+    "test_a_word_inside_another_word_is_not_that_word[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dc \\u05de\\u05e0\\u05d4\\u05d2 \\u05e2\\u05ea\\u05d9\\u05e7-drivers-forbidden_keys3]",
+    "test_a_word_inside_another_word_is_not_that_word[\\u05d0\\u05ea\\u05e8 \\u05e9\\u05e0\\u05d5\\u05e2\\u05d3 \\u05dc\\u05e9\\u05e8\\u05ea \\u05d0\\u05ea \\u05d4\\u05e7\\u05d4\\u05d9\\u05dc\\u05d4-None-forbidden_keys6]"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "sold board games are a game",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return _SOLD_GAMES.sub(' חנות ', text or '')",
+     "new": "    return text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_word_inside_another_word_is_not_that_word[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05e0\\u05d5\\u05ea \\u05de\\u05e9\\u05d7\\u05e7\\u05d9 \\u05e7\\u05d5\\u05e4\\u05e1\\u05d4-matches-forbidden_keys8]",
+    "test_a_word_inside_another_word_is_not_that_word[\\u05d7\\u05e0\\u05d5\\u05ea \\u05de\\u05e9\\u05d7\\u05e7\\u05d9 \\u05e7\\u05d5\\u05e4\\u05e1\\u05d4-matches-forbidden_keys9]"
+   ]
+  }
+ ]
+}

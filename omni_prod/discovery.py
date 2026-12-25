@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
+from .intent_terms import asks_sign_in, waives_sign_in
 
 # the language of the conversation being served (set by the supervisor around a turn): a default that follows the customer's language reads
 # it from here and never from `brief.prompt`, which grows with the platform's own Hebrew lines
@@ -467,6 +468,12 @@ def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
             hints[fld] = value
     if re.search(r'(לקוחות|ציבור)', prompt or '') and re.search(r'(צוות|עובדים|מנהל)', prompt or ''):
         hints['audience'] = 'both'
+    # 2026-12-25: a sign-in the request asks for is never closed as "none": under "you decide" the brief then told the
+    # builders to add no sign-in at all. A hint: the question is still asked, pre-selected.
+    if asks_sign_in(prompt or ''):
+        if (known.get('login') or {}).get('value') == 'none':
+            del known['login']
+        hints.setdefault('login', 'simple')
     known.update(_game_facts(prompt))
     palette = colour_palette(prompt)
     if palette:
@@ -1612,6 +1619,9 @@ def requirements_text(brief: Brief) -> str:
     lines.append('Sign-in: ' + {'none': 'NONE. Do not add login, sessions, users or roles.',
                                 'simple': 'simple sign-in, all users have the same rights.',
                                 'roles': 'users with different roles (e.g. admin and staff).'}.get(login, login))
+    if login != 'none' and asks_sign_in(brief.prompt) and waives_sign_in(brief.prompt):
+        lines.append('Access: sign-in is only for the people the request says sign in; everyone else uses the public pages '
+                     'without signing in.')
     if scope == 'internal_link':
         lines.append('Access: internal tool; only the owner gets the link (no public pages).')
     if scope == 'declared_default' and (brief.assets.get('lead_explicit') or {}).get('defaults', {}).get('access_scope'):

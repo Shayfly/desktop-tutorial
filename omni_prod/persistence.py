@@ -15,7 +15,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from .intent_terms import has_term
+from .intent_terms import has_term, lead_form, must_be_kept
 
 NONE, RECORDS, STALE = 'none', 'records', 'stale'
 PAGE, APP = 'page', 'app'
@@ -73,7 +73,10 @@ def strong_cues(customer_text: str) -> tuple[str, ...]:
     """The strong cues in what the CUSTOMER wrote. What they exclude is not a cue: "בלי התחברות" is no sign-in."""
     from .intake.contract import strip_negated
     text = strip_negated(customer_text or '') or ''
-    return tuple(t for t in STRONG_TERMS if has_term(text, t))
+    cues = tuple(t for t in STRONG_TERMS if has_term(text, t))
+    # 2026-12-25: "ושיישמר" and a form that takes a phone, which no term above holds
+    cues += ('יישמר',) if must_be_kept(text) else ()
+    return cues + (('טופס פרטים',) if lead_form(text) else ())
 
 
 def read_decision(full_prompt: str, *, legacy_content_only: bool = False) -> Decision:

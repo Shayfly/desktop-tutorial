@@ -115,6 +115,16 @@ def _asks_for_an_app(t: str) -> bool:
     return any(not _NEGATION.search(t[max(0, m.start() - 40):m.start()]) for m in _APP_CUES.finditer(t))
 
 
+# 2026-12-25: a shop that sells board games asks for no game ("חנות משחקי קופסה" was planned as one).
+_SOLD_GAMES = re.compile(r'(?<![א-ת])[ובהלמש]{0,3}(?:חנות|חנויות|מכירת|למכירת|מוכרים|מוכר|מוכרת)\s+(?:של\s+)?'
+                         r'משחקי\s+(?:ה)?(?:קופסה|קופסא|לוח|קלפים|חברה|שולחן)(?![א-ת])')
+
+
+def without_sold_games(text: str) -> str:
+    """The text without the games a shop sells: goods, not a game to build."""
+    return _SOLD_GAMES.sub(' חנות ', text or '')
+
+
 _RULES = (
     ('game', r'(משחק|גיים|game\b|games\b|platformer|multiplayer|מולטיפלייר|שלבים במשחק)'),
     ('3d_experience', r'(תלת[- ]?מימד|\b3d\b|three\.?js|מודל תלת)'),
@@ -225,7 +235,7 @@ def _classify_family(text: str) -> str:
     if _describes_a_game_unnamed(t) and not _NAMES_A_SITE.search(t):
         return 'game'
     for family, pattern in _RULES:
-        if re.search(pattern, t, re.I):
+        if re.search(pattern, without_sold_games(t) if family == 'game' else t, re.I):
             if family == 'game' and _opens_with_a_game(t):
                 return 'game'          # the brief OPENS with the product ("משחק: ..."): a league table or a list in it does not make it an app
             if family == 'game' and _asks_for_an_app(t) and not _plays_like_a_game(t):

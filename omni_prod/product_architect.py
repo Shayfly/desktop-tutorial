@@ -21,6 +21,7 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
+from .intent_terms import asks_sign_in, card_payment, has_exact_word, has_hebrew_word, lead_form, shop_orders, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
 # stdlib-only dependency policy #25): real embedded persistence, verified by
@@ -198,8 +199,18 @@ _NO_LOGIN = re.compile(r"(בלי|ללא|אין צורך ב|לא צריך)\s*-?\s
                        r"sign-in:\s*none", re.I)
 
 
+_BRIEF_SIGN_IN = re.compile(r"Sign-in: (NONE\b|simple sign-in|users with different roles)")
+
+
 def no_login_requested(prompt: str) -> bool:
-    return bool(_NO_LOGIN.search(prompt or ''))
+    """The "Sign-in:" line of the LAST server-written brief block decides; without one, the customer's words. A sentence
+    about readers who need no account used to switch off the sign-in the brief recorded for the staff (2026-12-25)."""
+    text = " ".join((prompt or '').split())
+    markers = list(re.finditer(r"--- Approved project brief \(binding; fingerprint [a-f0-9]{16}\) ---", text))
+    line = _BRIEF_SIGN_IN.search(text, markers[-1].end()) if markers else None
+    if line:
+        return line.group(1) == "NONE"
+    return bool(_NO_LOGIN.search(prompt or '')) and not asks_sign_in(prompt or '')
 
 
 def _collects_visitor_contact_data(prompt: str) -> bool:
@@ -214,7 +225,7 @@ def _collects_visitor_contact_data(prompt: str) -> bool:
                "newsletter signup", "newsletter form", "signup form",
                "lead capture", "lead form", "contact form",
                "collect email", "collect phone", "collect leads")
-    return any(term in low for term in capture)
+    return any(term in low for term in capture) or lead_form(low)
 
 
 # A WhatsApp *link* (wa.me / "קישור לוואטסאפ" / "whatsapp button") is a plain hyperlink, not a messaging
@@ -806,13 +817,15 @@ class ProductArchitect:
             ("manager", ("manager", "מנהל")),
             ("agent", (" agent", "סוכן")),
             ("customer", ("customer", "client", "לקוח")),
-            ("driver", ("driver", "נהג")),
+            ("driver", ("driver",)),
             ("member", ("member", "team member", "עובד", "צוות")),
         )
         roles: list[str] = []
         for role, terms in role_terms:
-            if any(term in low for term in terms):
+            if any(term in low for term in terms) or (role == "driver" and has_exact_word(low, "driver")):
                 roles.append(role)
+        if technician_works(low):
+            roles.append("technician")
         defaults: list[str] = []
         if "admin" not in roles:
             roles.insert(0, "admin")
@@ -830,11 +843,11 @@ class ProductArchitect:
         vocabulary = (
             ("customers", ("customer", "customers", "client", "clients", "לקוח", "לקוחות")),
             ("bookings", ("booking", "bookings", "reservation", "reservations", "הזמנה", "הזמנות")),
-            ("leads", ("lead", "leads", "ליד", "לידים")),
+            ("leads", ("lead", "leads")),
             ("orders", ("order", "orders", "הזמנות מוצר")),
             ("products", ("product", "products", "מוצרים")),
             ("inventory", ("inventory", "stock", "מלאי")),
-            ("drivers", ("driver", "drivers", "נהג", "נהגים")),
+            ("drivers", ("driver", "drivers")),
             ("rides", ("ride", "rides", "trip", "trips", "נסיעה", "נסיעות")),
             ("messages", ("message", "messages", "chat", "הודעות")),
             ("invoices", ("invoice", "invoices", "חשבונית", "חשבוניות")),
@@ -842,6 +855,15 @@ class ProductArchitect:
         for name, terms in vocabulary:
             if any(term in low for term in terms):
                 result.append(name)
+        # Hebrew read as whole words: "ליד" is also "next to", "נהג" stands inside "התנהגות"
+        if has_hebrew_word(low, "לידים", "ליד חדש") or lead_form(low):
+            result.append("leads")
+        if has_exact_word(low, "driver"):
+            result.append("drivers")
+        if technician_works(low):
+            result.append("jobs")
+        if "bookings" in result and shop_orders(low):
+            result = ["orders" if name == "bookings" else name for name in result]
         return tuple(dict.fromkeys(result))
 
     @staticmethod
@@ -867,7 +889,7 @@ class ProductArchitect:
         direct = (
             ("email", ("email", "e-mail", "מייל", "דוא")) if _requires_outbound_delivery(prompt, lined) else ("email", ()),
             ("webhook", ("webhook", "web hook")),
-            ("payments", ("payment", "payments", "checkout", "תשלום")),
+            ("payments", ("payment", "payments", "checkout", "תשלום", *(("אשראי", "סליק") if card_payment(low) else ()))),
             ("maps", ("map", "maps", "gps", "מפה")),
             # A WhatsApp button/link is not a messaging integration (2026-11-09); sending messages is.
             ("messaging", ("send message", "whatsapp message", "whatsapp notification", "reminder", "messaging", "sms",

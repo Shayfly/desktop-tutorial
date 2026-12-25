@@ -1,0 +1,254 @@
+"""How a Hebrew brief is read (planning check of 2026-12-25 on main 6a6a0e8).
+
+Every test goes the real way: the customer's words -> discovery.start (the "you decide" mode) -> requirements_text ->
+ProductArchitect.compile. Each pair holds the fault and the reading next to it that must not change."""
+from __future__ import annotations
+
+import pytest
+
+from omni_prod import discovery as d
+from omni_prod.intake import families as F
+from omni_prod.product_architect import ProductArchitect
+
+ARCHITECT = ProductArchitect()
+
+
+def plan(text: str, **answers):
+    brief = d.start(text, d.RECOMMEND)
+    if answers:
+        brief = d.answer(brief, answers)
+    full = brief.prompt + '\n' + d.requirements_text(brief)
+    return brief, full, ARCHITECT.compile(full, project_id='p', contract_version=1)
+
+
+def kinds(contract):
+    return {r.kind for r in contract.infrastructure}
+
+
+def keys(contract):
+    return {r.key for r in contract.capability_plan.requirements}
+
+
+def sign_in_line(full: str) -> str:
+    return next(line for line in full.splitlines() if line.startswith('Sign-in: '))
+
+
+# ---- 1: a sign-in the customer asked for --------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'תבנה לי מערכת לניהול משמרות. כל אחד נכנס עם שם משתמש וסיסמה משלו.',
+    'אפליקציה לניהול משימות לצוות, כניסה עם התחברות',
+    'מערכת לניהול תורים. צריך להתחבר לפני שרואים את היומן.',
+    'Shift planner for my team. Everyone logs in with their own password.',
+])
+def test_a_sign_in_the_customer_asked_for_is_built(text):
+    brief, full, contract = plan(text)
+    assert brief.values()['login'] == 'simple'
+    assert not sign_in_line(full).startswith('Sign-in: NONE')
+    assert 'auth_session' in kinds(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'אתר לחוג שלי בלי התחברות ובלי סיסמאות',
+    'דף אירוע. אין צורך בהתחברות.',
+    'אתר למסעדה, לא צריך להתחבר',
+    'אפליקציית רשימת קניות, בלי הרשמה או התחברות',
+    'בדף הקפה כתוב: הסיסמה לוויי-פיי נמצאת בדלפק',
+    'A menu page, no login and no passwords.',
+])
+def test_a_refused_or_unasked_sign_in_stays_out(text):
+    brief, full, contract = plan(text)
+    assert brief.values().get('login') == 'none'
+    assert sign_in_line(full).startswith('Sign-in: NONE')
+    assert 'auth_session' not in kinds(contract)
+
+
+# ---- 2: readers without a sign-in do not switch the staff's sign-in off --------------------------
+NEWS = 'אתר חדשות. הקוראים קוראים בלי הרשמה, בלי סיסמאות. הכתבים נכנסים עם סיסמה ומפרסמים כתבות.'
+
+
+def test_readers_without_a_sign_in_keep_the_writers_sign_in():
+    brief, full, contract = plan(NEWS)
+    assert brief.values()['login'] == 'simple'
+    assert 'auth_session' in kinds(contract)
+    assert 'everyone else uses the public pages without signing in' in full
+
+
+def test_the_recorded_add_login_answer_is_not_undone_by_the_customers_words():
+    brief, full, contract = plan('אתר לחוג הקרמיקה. ההורים קוראים בלי הרשמה ובלי סיסמאות.',
+                                 audience='public', personal_data='yes', access_scope='add_login')
+    assert sign_in_line(full).startswith('Sign-in: simple')
+    assert 'auth_session' in kinds(contract)
+
+
+# ---- 3 and 4: paying ----------------------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'חנות אונליין לשרשראות. הלקוח בוחר ומשלם באשראי.',
+    'אתר לקורס, הנרשמים ישלמו בכרטיס אשראי',
+    'חנות נרות עם סליקה',
+])
+def test_paying_by_card_plans_a_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'payments' in contract.required_integrations
+    assert 'integration.payment' in keys(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'אתר להזמנת עוגות. התשלום בביט או במזומן בעת האיסוף, לא דרך האתר.',
+    'אתר למספרה. התשלום במספרה בלבד, לא באתר.',
+    'חנות שבה לא משלמים באשראי, רק במזומן',
+    'אתר לצימר. משלמים באשראי בקופה כשמגיעים.',
+])
+def test_paying_outside_the_site_plans_no_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'payments' not in contract.required_integrations
+    assert 'integration.payment' not in keys(contract)
+
+
+def test_a_payment_asked_next_to_a_refused_one_stays():
+    _brief, _full, contract = plan('את ההזמנה הראשונה משלמים במזומן ולא דרך האתר. כרטיסים למופע משלמים באשראי באתר.')
+    assert 'integration.payment' in keys(contract)
+    _brief, _full, contract = plan('את הפיקדון משלמים במזומן ולא דרך האתר, ובאתר משלמים באשראי')
+    assert 'integration.payment' in keys(contract)
+    _brief, _full, contract = plan('התשלום לא דרך האתר של הבנק אלא דרך האתר שלנו')
+    assert 'integration.payment' in keys(contract)
+
+
+# ---- 5: "do not send messages" ------------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'אפליקציה לניהול משימות. לא לשלוח הודעות.',
+    'מערכת לניהול חוגים, אל תשלחו הודעות ללקוחות.',
+    "A task tracker. Don't send any messages.",
+])
+def test_refused_messages_plan_no_messaging(text):
+    _brief, _full, contract = plan(text)
+    assert 'messaging' not in contract.required_integrations
+    assert 'integration.messaging' not in keys(contract)
+    assert 'outbound' not in kinds(contract)
+
+
+def test_messages_that_need_approval_are_still_messages():
+    _brief, _full, contract = plan('אפליקציה לניהול משימות. לא לשלוח הודעות בלי אישור מנהל.')
+    assert 'messaging' in contract.required_integrations
+
+
+# ---- 6: "it must be kept" -----------------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'דף שבו רושמים מה עשינו היום, ושיישמר',
+    'לוח שאפשר לכתוב בו והכל יישמר',
+])
+def test_what_must_be_kept_is_kept(text):
+    _brief, _full, contract = plan(text)
+    assert contract.persistence == 'records'
+    assert 'persistence' not in [q.id for q in contract.unresolved_questions]
+
+
+def test_a_design_that_stays_the_same_stores_nothing():
+    _brief, _full, contract = plan('דף נחיתה, ושהעיצוב יישמר בכל המסכים')
+    assert contract.persistence == 'none'
+
+
+# ---- 7: a shop's orders are not bookings --------------------------------------------------------
+def test_a_shops_orders_are_orders():
+    _brief, _full, contract = plan('חנות נרות אונליין עם ניהול הזמנות')
+    assert 'orders' in contract.data_requirements
+    assert 'bookings' not in contract.data_requirements
+
+
+@pytest.mark.parametrize('text', [
+    'מערכת הזמנות שולחן למסעדה',
+    'חנות ומספרה: ניהול הזמנות ותורים',
+])
+def test_bookings_stay_bookings(text):
+    _brief, _full, contract = plan(text)
+    assert 'bookings' in contract.data_requirements
+
+
+# ---- 8: "a picture if there is one" -------------------------------------------------------------
+def test_a_picture_if_there_is_one_asks_for_no_list():
+    _brief, _full, contract = plan('רשימת ספרים שקראתי. לכל ספר שם, מחבר ותמונה של הכריכה אם יש')
+    assert 'image_items' not in [q.id for q in contract.unresolved_questions]
+
+
+def test_a_picture_for_each_item_still_asks_for_the_list():
+    _brief, _full, contract = plan('אתר לספרים שלי. לכל ספר תמונה של הכריכה.')
+    assert 'image_items' in [q.id for q in contract.unresolved_questions]
+
+
+# ---- 9: the technician --------------------------------------------------------------------------
+def test_the_technician_is_read_next_to_the_customer():
+    _brief, _full, contract = plan('מערכת לקריאות שירות. הלקוח פותח קריאה והטכנאי מעדכן סטטוס.')
+    assert {'customers', 'jobs'} <= set(contract.data_requirements)
+    assert 'team' in ARCHITECT.brain.planner.plan('הלקוח פותח קריאה והטכנאי מעדכן סטטוס').modules
+
+
+def test_a_technicians_page_is_not_a_work_system():
+    _brief, _full, contract = plan('דף נחיתה לטכנאי מזגנים בחיפה')
+    assert contract.persistence == 'none'
+    assert 'jobs' not in contract.data_requirements
+
+
+# ---- 10: a form that takes a name and a phone ---------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'אתר לעסק עם טופס שבו משאירים שם וטלפון',
+    'דף לקליניקה עם טופס: שם, טלפון והודעה',
+])
+def test_a_name_and_phone_form_is_leads_behind_a_sign_in(text):
+    _brief, _full, contract = plan(text)
+    assert 'leads' in contract.data_requirements
+    assert contract.persistence == 'records'
+    # nobody who holds the link may read what visitors left
+    assert 'auth_session' in kinds(contract)
+
+
+def test_a_page_that_shows_its_own_phone_takes_no_leads():
+    _brief, _full, contract = plan('אתר לעסק עם שם וטלפון ליצירת קשר')
+    assert 'leads' not in contract.data_requirements
+
+
+# ---- words inside longer words ------------------------------------------------------------------
+@pytest.mark.parametrize('text, forbidden_data, forbidden_keys', [
+    ('אתר עם כפתור גדול', 'bookings', ()),
+    ('אתר למפרסם עצמאי', None, ('publish.web', 'software.deploy.web')),
+    ('אתר על התנהגות כלבים', 'drivers', ()),
+    ('אתר על מנהג עתיק', 'drivers', ()),
+    ('אתר לחנות שוקולד', 'providers', ()),
+    ('אתר לקוסמטיקאית מתקשרת', None, ('target.backend',)),
+    ('אתר שנועד לשרת את הקהילה', None, ('target.backend',)),
+    ('חנות פרחים ליד הכניסה לקניון', 'leads', ()),
+    ('אתר לחנות משחקי קופסה', 'matches', ('target.game.3d',)),
+    ('חנות משחקי קופסה', 'matches', ('target.game.3d',)),
+])
+def test_a_word_inside_another_word_is_not_that_word(text, forbidden_data, forbidden_keys):
+    _brief, _full, contract = plan(text)
+    modules = ARCHITECT.brain.planner.plan(text).modules
+    if forbidden_data:
+        assert forbidden_data not in contract.data_requirements and forbidden_data not in modules
+    assert not set(forbidden_keys) & keys(contract)
+    assert 'driver' not in contract.user_roles
+
+
+@pytest.mark.parametrize('text, data, key', [
+    ('אתר לקביעת תור לספר', 'bookings', None),
+    ('אתר שמראה לנהג את הנסיעות', 'drivers', None),
+    ('שוק ספקים לחקלאים', 'providers', None),
+    ('אפליקציה עם צד שרת', None, 'target.backend'),
+    ('בנה דף ואז תפרסם אותו', None, 'publish.web'),
+    ('מערכת לניהול לידים', 'leads', None),
+])
+def test_the_word_itself_is_still_read(text, data, key):
+    _brief, _full, contract = plan(text)
+    if data:
+        modules = ARCHITECT.brain.planner.plan(text).modules
+        assert data in contract.data_requirements or data in modules
+    if key:
+        assert key in keys(contract)
+
+
+def test_a_board_game_to_play_is_still_a_game():
+    assert F.is_game_request('תבנה לי משחק לוח לשני שחקנים')
+    assert F.is_game_request('חנות קטנה: משחק שבו מוכרים גלידה')
+
+
+def test_a_technician_who_signs_in_is_a_role():
+    _brief, _full, contract = plan('מערכת קריאות שירות עם התחברות. הלקוח פותח קריאה והטכנאי מעדכן סטטוס.')
+    assert {'customer', 'technician'} <= set(contract.user_roles)
