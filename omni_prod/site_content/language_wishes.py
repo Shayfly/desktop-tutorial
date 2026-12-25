@@ -8,7 +8,7 @@ style they approved. No model call of its own; design_system.settle_language app
   approved_style(prompt)  clean | warm | formal | playful of the approved Design line; None when 148AI chose it for them
 
 Telling a wish from a product ("tables with rounded corners"), a comparison or a dislike takes understanding, so it is the
-director's work. `stated` never guesses: a sentence counts only when ALL of it is a wish about the site, so one unknown word, a
+director's work. `stated` never guesses: a sentence counts only when ALL of it is a wish and it names the site, so one unknown word, a
 question or a comparison leaves the whole sentence to the director. A wrong reading is worse than none: do not add wordings here.
 """
 from __future__ import annotations
@@ -42,7 +42,6 @@ _WANT = r"(?:(?:please|(?:i|we) (?:want|need|would like)|i'd like|build|make|א�
 _SITE = r'(?:(?:a |the )?(?:website|site|landing page)|the design|ה?אתר|דף נחיתה|העיצוב)'
 _ON_SITE = re.compile(rf'{_WANT}{_SITE} (?:(?:should have |must have )?(?:with )?|(?:יהיה |צריך להיות )?(?:עם )?)(?P<list>{_LIST})(?: please| בבקשה)?')
 _IN_SITE = re.compile(rf'{_WANT}(?P<list>{_LIST}) (?:(?:on|in|across|throughout) (?:the )?(?:website|site|landing page|design)|ב(?:כל ה)?אתר|בעיצוב)(?: please| בבקשה)?')
-_ALONE = re.compile(rf'{_WANT}(?P<list>{_LIST})(?: please| בבקשה)?')
 # the plural only: a club may be called "Blue Corner"
 _NOUN = {'corners': re.compile(r'corners|פינות'), 'surface': re.compile(r'shadow|צל(?![א-ת])|צלל|הצלל'), 'motion': re.compile(r'animat|אנימצ')}
 
@@ -79,21 +78,17 @@ def quoted(brief, prompt: str) -> dict:
 def _wishes_in(sentence: str) -> list[tuple[str, tuple, str]]:
     """[(axis, allowed, words)] of a sentence that is nothing but wishes about the site; [] for any other."""
     m = _ON_SITE.fullmatch(sentence) or _IN_SITE.fullmatch(sentence)
-    alone = None if m else _ALONE.fullmatch(sentence)
-    if not (m or alone):
-        return []
-    said, rest = (m or alone).group('list'), []
+    if not m:
+        return []                                                  # "rounded corners, no shadows" may be about glass shelves
+    said, rest = m.group('list'), []
     for axis, pattern, allowed in reversed(_WISHES):               # the negated wordings hold the plain ones
         for found in pattern.finditer(said):
             rest.append((found.start(), axis, allowed, found.group(0)))
         said = pattern.sub(lambda f: ' ' * len(f.group(0)), said)
     rest.sort()
     for (_, _, _, a), (at, _, _, b) in zip(rest, rest[1:]):
-        if re.match(_NOT, a) and not re.match(_NOT, b) and not re.search(r'(?:with|עם) $', (m or alone).group('list')[:at]):
+        if re.match(_NOT, a) and not re.match(_NOT, b) and not re.search(r'(?:with|עם) $', m.group('list')[:at]):
             return []                                              # "without shadows and sharp corners"
-    axes = {axis for _, axis, _, _ in rest}
-    if alone and not ('corners' in axes and len(axes) > 1):
-        return []                                                  # "no shadows" alone may be about a lamp
     return [(axis, allowed, words) for _, axis, allowed, words in rest]
 
 

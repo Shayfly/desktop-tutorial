@@ -37,11 +37,14 @@ WISHES = (
 )
 
 # what the net under a silent director reads, and nothing else of the above
-NET = {'sharp corners only, no shadows': {'corners': SHARP, 'surface': NO_SHADOW},
-       'אתר עם פינות חדות ובלי צללים': {'corners': SHARP, 'surface': NO_SHADOW},
+NET = {'אתר עם פינות חדות ובלי צללים': {'corners': SHARP, 'surface': NO_SHADOW},
        'A website with rounded corners.': {'corners': ROUND}}
 
+# a known limit: the code reads the first sentence and does not understand the second, so the wish it finds is the one taken back
+TAKEN_BACK = 'sharp corners on the site. just kidding, rounded'
+
 BUSINESS = (
+    'אריחים. פינות ישרות, ללא צללים. משלוח חינם', 'Glass shelves. Rounded corners and no shadows',
     'we make tables with rounded corners', 'שולחנות עם פינות מעוגלות', 'פינות אוכל עגולות', 'corner protectors for sharp corners',
     'haircut with straight edges', 'lamps that leave no shadows', 'מנורות ללא צללים', 'the play has no shadows',
     'soft shadows eye makeup', 'נעליים עם הרבה אוויר', 'ריקוד בלי אנימציות',

@@ -603,7 +603,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
-    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one"
+    "test_an_axis_named_twice_is_read_only_when_both_agree"
    ]
   },
   {
@@ -793,12 +793,12 @@
     "test_a_sentence_about_the_business_says_nothing_about_the_design",
     "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one"
    ],
-   "what": "a bare phrase that may be about a product is read",
+   "what": "a fragment that names no site is read as a wish",
    "mutations": [
     {
      "file": "omni_prod/site_content/language_wishes.py",
-     "old": "    if alone and not ('corners' in axes and len(axes) > 1):",
-     "new": "    if False:"
+     "old": "{_WANT}{_SITE} (?:(?:should",
+     "new": "{_WANT}(?:{_SITE} )?(?:(?:should"
     }
    ]
   },

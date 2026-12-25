@@ -381,8 +381,8 @@ class WhatTheCustomerDecided(unittest.TestCase):
     def test_their_words_win_over_the_default_and_over_the_art_director(self):
         warm = DS.LANGUAGE_BY_DIRECTION['warm']
         self.assertEqual((warm['corners'], warm['surface']), ('round', 'raised'))
-        for words, quoted in (('sharp corners only, no shadows', ('sharp corners', 'no shadows')),
-                              ('אני רוצה פינות חדות, בלי צללים', ('פינות חדות', 'בלי צללים'))):
+        for words, quoted in (('A website with sharp corners only, no shadows', ('sharp corners', 'no shadows')),
+                              ('אני רוצה אתר עם פינות חדות, בלי צללים', ('פינות חדות', 'בלי צללים'))):
             for answer in (None, B.brief(B.BAKERY)):                # the director said nothing; the director said round and raised
                 with self.subTest(words=words, director=bool(answer)):
                     got, source = self.language(B.BAKERY, answer, words=words)
@@ -466,11 +466,12 @@ class WhatTheCustomerDecided(unittest.TestCase):
         self.assertEqual(DS.carry_language({'language_wishes': first}, {'language_wishes': again})['language_wishes'], again)
 
     def test_an_axis_named_twice_is_read_only_when_both_agree(self):
-        for text, wanted in (('sharp corners, no shadows. I hate rounded corners', {'surface': L.NO_SHADOW}),
-                             ('sharp corners, no shadows.\nA website with rounded corners', {'surface': L.NO_SHADOW}),
-                             ('sharp corners, no shadows.\nA website with no rounded corners', {'corners': L.SHARP, 'surface': L.NO_SHADOW}),
-                             ('no shadows but with sharp corners', {'corners': L.SHARP, 'surface': L.NO_SHADOW}),
-                             ('sharp corners, no shadows?', {})):
+        for text, wanted in (('A site with sharp corners, no shadows. I hate rounded corners', {'surface': L.NO_SHADOW}),
+                             ('A site with sharp corners, no shadows.\nA website with rounded corners', {'surface': L.NO_SHADOW}),
+                             ('A site with sharp corners, no shadows.\nA website with no rounded corners', {'corners': L.SHARP, 'surface': L.NO_SHADOW}),
+                             ('A site with no shadows but with sharp corners', {'corners': L.SHARP, 'surface': L.NO_SHADOW}),
+                             ('A site with sharp corners, no shadows?', {}), ('A site without shadows and sharp corners', {}),
+                             (L.TAKEN_BACK, {'corners': L.SHARP})):
             self.assertEqual({a: v['allowed'] for a, v in W.stated(asking(B.GYM, text)).items()}, wanted, text)
 
     def test_the_approved_style_sets_what_the_director_left_out(self):
@@ -611,7 +612,7 @@ class TheCodeBuildersCrew(unittest.TestCase):
         self.assertEqual(engine.apple_gate.contract['language'], DS.LANGUAGE_BY_DIRECTION['warm'])
 
     def test_the_customers_words_win_on_the_code_builder_too(self):
-        with mock.patch.object(W, 'customer_words', lambda prompt: 'פינות חדות, בלי צללים'):
+        with mock.patch.object(W, 'customer_words', lambda prompt: 'אתר עם פינות חדות, בלי צללים'):
             _, engine, outcome = T.run_worker(env=self.ENV, briefs=[T.code_brief(language=self.PICKS)])
         self.assertEqual(outcome, 'ready')
         self.assertEqual(engine.apple_gate.contract['language'], {**self.PICKS, 'corners': 'square', 'surface': 'outlined'})
