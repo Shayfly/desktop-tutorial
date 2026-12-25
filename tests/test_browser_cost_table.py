@@ -50,6 +50,11 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
                 m = re.fullmatch(r'(?:NC_SCOPE=(\w+) )?python scripts/run_negative_controls\.py (\w+)', str(step.get('run', '')).strip())
                 if not m or m.group(2) != prefix:
                     continue
+                # nothing around the step may switch it off, let it fail quietly or change what it runs
+                self.assertEqual({k for k in ('if', 'needs', 'continue-on-error', 'env', 'strategy') if k in job}, set(), name)
+                self.assertNotIn('continue-on-error', step, name)
+                self.assertEqual(step.get('if'), 'always()' if name == self.SPLIT[prefix][0] else None, name)
+                self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'], name)
                 env = {'NC_SCOPE': m.group(1) or 'all', 'NC_SHARD': '', 'NC_COSTS': '', **step['env']}
                 spec_ = importlib.util.spec_from_file_location('nc_split', ROOT / 'scripts' / 'run_negative_controls.py')
                 nc = importlib.util.module_from_spec(spec_)
@@ -59,7 +64,7 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
                           for p in sorted((ROOT / 'tests/negative_controls').glob(f'{prefix}*.json'))]
                 index, count = nc.SHARD or (1, 1)
                 mine = nc.plan(loaded, count)[index - 1]
-                here = {(p.name, c['id']) for p, spec in loaded for c in spec['controls'] if nc.runs_here(c)}
+                here = [(p.name, c['id']) for p, spec in loaded for c in spec['controls'] if nc.runs_here(c)]
                 out.append((name, [(loaded[u[0]][0].name, loaded[u[0]][1]['controls'][ci]['id']) for u in mine for ci in u[3]],
                             sum(u[4] for u in mine), step, here))
         return out
@@ -71,6 +76,16 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
                 self.assertEqual(tuple(s[0] for s in shares), names)
                 self.assertGreater(len(shares[0][4]), 0)
                 self.assertEqual(sorted(c for s in shares for c in s[1]), sorted(shares[0][4]))
+
+    def test_the_cost_table_measured_the_controls_the_specs_have_today(self):
+        """The runner takes the seconds of this table as they are: a spec that grew, or a new one that is not listed, would be planned too short."""
+        table = json.loads((ROOT / 'scripts/nc_browser_costs_2vcpu.json').read_text(encoding='utf-8'))
+        have = {}
+        for prefix in self.SPLIT:
+            for spec, _ in self.shares(prefix)[0][4]:
+                have[spec] = have.get(spec, 0) + 1
+        self.assertEqual(table['controls'], have, 'measure the step again in CI and write its seconds and its number of controls')
+        self.assertEqual(set(table['costs']), set(have))
 
     def test_each_half_is_planned_at_no_more_than_half_of_its_step(self):
         for prefix in self.SPLIT:

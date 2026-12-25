@@ -91,6 +91,80 @@
    "expect_failed": [
     "test_the_two_jobs_together_run_every_control_exactly_once"
    ]
+  },
+  {
+   "id": "NC6",
+   "what": "the job game-kit-controls is switched off: half of the game controls run nowhere",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  game-kit-controls:\n    runs-on: ubuntu-latest\n",
+     "new": "  game-kit-controls:\n    runs-on: ubuntu-latest\n    if: false\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the job visual-motion-controls may fail without failing the workflow",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  visual-motion-controls:\n    runs-on: ubuntu-latest\n",
+     "new": "  visual-motion-controls:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the job game-kit-controls sets NC_SCOPE for itself: its half is cut from another list and controls fall between the halves",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  game-kit-controls:\n    runs-on: ubuntu-latest\n",
+     "new": "  game-kit-controls:\n    runs-on: ubuntu-latest\n    env: {NC_SCOPE: declared}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "visual_motion grew since it was measured and the table was not: the halves are planned too short",
+   "mutations": [
+    {
+     "file": "scripts/nc_browser_costs_2vcpu.json",
+     "old": "\"visual_motion.json\": 6\n",
+     "new": "\"visual_motion.json\": 5\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
   }
  ]
 }
