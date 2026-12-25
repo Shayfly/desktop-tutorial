@@ -312,8 +312,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/drawn.py",
-     "old": "used.concat(letters(W, H), ",
-     "new": "used.concat("
+     "old": "letters(W, H), board",
+     "new": "board"
     }
    ],
    "targets": [
@@ -581,6 +581,66 @@
    ],
    "expect_failed": [
     "test_a_game_that_ends_at_once_is_not_measured"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR30",
+   "what": "what lies over the game is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "first < 0 ? [] : ops.slice(first)",
+     "new": "[]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR31",
+   "what": "a man of shapes beside a picture is a character for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (firstPicture(W) >= 0) return false;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR32",
+   "what": "a card on a zone of a quiz is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (firstPicture(W) >= 0) return; } });",
+     "new": "return; } });"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
    ],
    "envs": [
     "browser"

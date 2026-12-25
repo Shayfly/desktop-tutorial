@@ -7,9 +7,10 @@ gradients, many small shapes, a drawing made off the screen first. The game, the
 
   * WORLD: one connected painted area of at least WORLD_SHARE of the screen that spans half of its width or height, or a scenery call of the kit's art library that is seen.
   * CHARACTER: Studio.art.character, or at least FIGURE_CALLS shapes of FIGURE_COLOURS colours that touch each other, of a character's size, not lying on a picture.
-  * SURE, the only thing that is ever sent back: a world that is opaque, not black, fills its frame, reaches both sides of the screen and its top or its bottom, covers SURE_SHARE, and is no
-    board of large equal squares and no panel with letters; a character of the library, or shapes that stand upright (SURE_TALL), are not mostly circles and do not all lie inside one of them.
-    Everything else that is found is kept with sure=False: a chess board, a dialog, a map, a dark cave, a fireball, a car. It is written in the evidence and never repaired.
+  * SURE, the only thing that is ever sent back: a world that is opaque, not black, fills its frame, reaches both sides of the screen and its top or its bottom, covers SURE_SHARE, is no
+    board of large equal squares and no panel with letters, and was painted before the first picture of a character (what is painted later lies over the game: an inventory, a fog, touch
+    zones); a character of the library, or, while no picture of a character is on the screen, shapes that stand upright (SURE_TALL), are not mostly circles and do not all lie inside one of them.
+    Everything else that is found is kept with sure=False: a chess board, a dialog, a map, a dark cave, a fireball, a car, and so is a man of shapes beside a hero that is a picture. It is written in the evidence and never repaired.
   * Either must be seen in at least HALF of the moments looked at, so a flash, an explosion or a splash is none.
   * NOT counted: letters, a panel or a button (a shape with letters on it), a bar with letters at the top edge, everything see-through (a shadow, a glow, a night tint), what the kit
     draws after draw() (particles, the score), a ball, a coin, a star or a flag of the library, and drawUI.
@@ -106,17 +107,19 @@ SCRIPT = r"""(function () {
       for (var i = at - 1; i >= 0; i--) { var o = ops[i]; if (o.k !== 'add' || t.x < o.x0 || t.x > o.x1 || t.y < o.y0 || t.y > o.y1) continue; var w = (o.x1 - o.x0) / W, h = (o.y1 - o.y0) / H;
         if (w * h > 0.25 || w > 0.6 && !(o.y0 <= H * 0.01 && h <= 0.16)) return;
         ops.forEach(function (p) { if (p.k === 'add' && p.x0 >= o.x0 - W * 0.01 && p.x1 <= o.x1 + W * 0.01 && p.y0 >= o.y0 - H * 0.02 && p.y1 <= o.y1 + H * 0.02) p.panel = true; }); return; } }); }
+  function firstPicture(W) {          // where in the drawing the first picture of a character (not of a background) comes; -1 while there is none
+    for (var i = 0; i < ops.length; i++) if (ops[i].k === 'erase' && ops[i].n === 'drawImage' && ops[i].x1 > ops[i].x0 && ops[i].x1 - ops[i].x0 <= 0.5 * W) return i; return -1; }
   function letters(W, H) {          // the shapes with letters on them that are too large for panels(): a dialog, a question, or a floor with a word on it
-    var out = []; ops.forEach(function (t, at) { if (t.k !== 'text') return; for (var i = at - 1; i >= 0; i--) { var o = ops[i]; if (o.k !== 'add' && o.k !== 'erase' || t.x < o.x0 || t.x > o.x1 || t.y < o.y0 || t.y > o.y1) continue; if (o.k === 'add' && (o.x1 - o.x0) * (o.y1 - o.y0) < 0.9 * W * H) out.push(o); return; } });
+    var out = []; ops.forEach(function (t, at) { if (t.k !== 'text') return; for (var i = at - 1; i >= 0; i--) { var o = ops[i]; if (o.k !== 'add' && o.k !== 'erase' || t.x < o.x0 || t.x > o.x1 || t.y < o.y0 || t.y > o.y1) continue; if (o.k === 'add' && (o.x1 - o.x0) * (o.y1 - o.y0) < 0.9 * W * H) out.push(o); if (firstPicture(W) >= 0) return; } });          // no character at all: a quiz, whose letters stand on a card on a panel
     return out; }
   function board(W, H) {          // three rows and three columns, or more, of equal large pieces: a board, a well, a wall of gems
     var by = {}, out = []; ops.forEach(function (o) { if (o.k !== 'add' || o.panel) return; var w = o.x1 - o.x0, h = o.y1 - o.y0; if (w < CELL * W || h < CELL * H || w > 0.34 * W) return; var key = Math.round(w / 3) + 'x' + Math.round(h / 3), b = by[key] = by[key] || { xs: {}, ys: {}, ops: [] }; b.xs[Math.round(o.x0 / 3)] = 1; b.ys[Math.round(o.y0 / 3)] = 1; b.ops.push(o); });
     Object.keys(by).forEach(function (k) { if (Object.keys(by[k].xs).length >= 3 && Object.keys(by[k].ys).length >= 3) out = out.concat(by[k].ops); }); return out; }
   function sureWorld(W, H, used) {
-    var not = used.concat(letters(W, H), board(W, H)), a = areas(replay(function (o) { return !o.panel && !o.clear && !o.dark && not.indexOf(o) < 0; }))[0];
+    var first = firstPicture(W), over = first < 0 ? [] : ops.slice(first), not = used.concat(over, letters(W, H), board(W, H)), a = areas(replay(function (o) { return !o.panel && !o.clear && !o.dark && not.indexOf(o) < 0; }))[0];
     return !!a && a.share >= SURE_SHARE && a.x0 <= SURE_EDGE && a.x1 >= 1 - SURE_EDGE && (a.y0 <= SURE_EDGE || a.y1 >= 1 - SURE_EDGE) && a.share >= SURE_FULL * (a.x1 - a.x0) * (a.y1 - a.y0); }
-  function sureFigure(g) {
-    if (g.ops.some(function (o) { return PERSON[o.lib]; })) return true;
+  function sureFigure(g, W) {
+    if (g.ops.some(function (o) { return PERSON[o.lib]; })) return true; if (firstPicture(W) >= 0) return false;          // a sword, a hoop or a flag beside the hero
     var w = g.x1 - g.x0, h = g.y1 - g.y0, round = g.ops.filter(function (o) { return o.path && o.path.n && o.path.list.slice(0, o.path.n).every(function (s) { return s[0] === 'arc' || s[0] === 'ellipse' || s[0] === 'moveTo' || s[0] === 'closePath'; }); }).length;
     var inside = g.ops.some(function (o) { return o.x1 - o.x0 >= 0.94 * w && o.y1 - o.y0 >= 0.94 * h; });          // a gauge, a door, a card: one shape holds the others
     return g.full && h >= SURE_TALL * w && round < ROUND * g.ops.length && !inside; }
@@ -145,7 +148,7 @@ SCRIPT = r"""(function () {
     return found; }
   function look() {
     var W = main.canvas.width, H = main.canvas.height, out = { scenery: [] }; panels(W, H);
-    var people = figures(W, H), used = []; people.forEach(function (g) { g.sure = sureFigure(g); if (g.full) used = used.concat(g.ops); }); people.sort(function (a, b) { return b.sure - a.sure; });
+    var people = figures(W, H), used = []; people.forEach(function (g) { g.sure = sureFigure(g, W); if (g.full) used = used.concat(g.ops); }); people.sort(function (a, b) { return b.sure - a.sure; });
     if (people.length) out.figure = { n: people.length, shapes: people[0].ops.length, tall: (people[0].y1 - people[0].y0) / H, sure: people[0].sure, library: people.some(function (g) { return g.ops.some(function (o) { return PERSON[o.lib]; }); }) };
     var one = lone(W, H, used); if (one) out.single = one;
     var rest = replay(function (o) { return !o.panel && used.indexOf(o) < 0; }), all = areas(rest); out.painted = rest.share;

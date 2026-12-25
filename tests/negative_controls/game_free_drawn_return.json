@@ -292,6 +292,57 @@
    "expect_failed": [
     "test_a_character_that_the_ground_of_code_hid_is_no_new_drawing"
    ]
+  },
+  {
+   "id": "DN18",
+   "what": "a world that only became smaller counts as repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "doubt = {n['kind'] for n in look['not_sure']} - ",
+     "new": "doubt = {n['kind'] for n in look['not_sure']} & {'character'} - "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_world_that_only_became_smaller_is_not_repaired"
+   ],
+   "expect_failed": [
+    "test_a_world_that_only_became_smaller_is_not_repaired"
+   ]
+  },
+  {
+   "id": "DN19",
+   "what": "a new world is taken for one that was hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "new == {'character'} and 'world' in entry['fixed']",
+     "new": "new and entry['fixed']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_new_world_is_never_taken_for_one_that_was_hidden"
+   ],
+   "expect_failed": [
+    "test_a_new_world_is_never_taken_for_one_that_was_hidden"
+   ]
+  },
+  {
+   "id": "DN20",
+   "what": "a look that breaks after the game passed stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "            stage.kinds = []\n            stage._failed(exc)",
+     "new": "            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::WhatShips::test_a_look_that_breaks_never_stops_a_finished_game_and_the_owners_stop_goes_up"
+   ],
+   "expect_failed": [
+    "test_a_look_that_breaks_never_stops_a_finished_game_and_the_owners_stop_goes_up"
+   ]
   }
  ]
 }

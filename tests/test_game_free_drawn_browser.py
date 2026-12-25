@@ -60,21 +60,22 @@ def game(draw, ui='', update=''):
 
 
 STAGED = "A.backdrop(c, g, g.stage(0)); "
-CLEAN = STAGED + "g.drawSprite(c, 'man', s.x, H * 0.9, H * 0.3, {}); "
+HERO = "g.drawSprite(c, 'man', s.x, H * 0.9, H * 0.3, {}); "
+CLEAN = STAGED + HERO
 MAN = ("[['#222', x - 14, y - 60, 12, 60], ['#222', x + 4, y - 60, 12, 60], ['#c33', x - 18, y - 130, 38, 72], ['#fc9', x - 30, y - 126, 12, 50], ['#fc9', x + 20, y - 126, 12, 50]]"
        ".forEach(function (r) { c.fillStyle = r[0]; c.fillRect(r[1], r[2], r[3], r[4]); }); c.fillStyle = '#fc9'; c.beginPath(); c.arc(x, y - 148, 20, 0, 7); c.fill(); ")
 GRASS = "for (var i = 0; i < 40; i++) { c.fillStyle = i % 2 ? '#2a2' : '#292'; c.fillRect(i * W / 40, H * 0.89, W / 40 + 1, H * 0.11); } "
 OFF_SCREEN = "s.cv = s.cv || new OffscreenCanvas(100, 100); var q = s.cv.getContext('2d'); q.fillStyle = '#484'; q.fillRect(0, 0, 100, 100); "
 
 WORLDS = {          # what is drawn, and the share of the screen it covers
-    'a floor as one path': (CLEAN + "c.fillStyle = '#282'; c.beginPath(); c.moveTo(0, H); c.lineTo(0, H * 0.7); c.lineTo(W, H * 0.7); c.lineTo(W, H); c.fill();", 0.3),
+    'a floor as one path': (STAGED + "c.fillStyle = '#282'; c.beginPath(); c.moveTo(0, H); c.lineTo(0, H * 0.7); c.lineTo(W, H * 0.7); c.lineTo(W, H); c.fill();" + HERO, 0.3),
     'a sky as a gradient': (STAGED + "c.fillStyle = g.gfx.vgrad(c, 0, H * 0.5, [[0, '#0b1a3a'], [1, '#1d3b73']]); c.fillRect(0, 0, W, H * 0.5);", 0.5),
-    'a pitch of six hundred tiles': (CLEAN + "for (var i = 0; i < 60; i++) for (var j = 0; j < 10; j++) { c.fillStyle = (i + j) % 2 ? '#2a2' : '#292'; c.fillRect(i * W / 60, H * 0.7 + j * H * 0.03, W / 60 + 1, H * 0.03 + 1); }", 0.3),
-    'bushes of circles that meet': (CLEAN + "for (var i = 0; i < 30; i++) { c.fillStyle = '#383'; c.beginPath(); c.arc(i * W / 28, H * 0.92, H * 0.09, 0, 7); c.fill(); }", 0.168),
-    'a floor made off the screen': (CLEAN + OFF_SCREEN + "c.drawImage(s.cv, 0, H * 0.6, W, H * 0.4);", 0.4),
-    'a floor of a pattern made in code': (CLEAN + OFF_SCREEN + "c.fillStyle = c.createPattern(s.cv, 'repeat'); c.fillRect(0, H * 0.7, W, H * 0.3);", 0.3),
+    'a pitch of six hundred tiles': (STAGED + "for (var i = 0; i < 60; i++) for (var j = 0; j < 10; j++) { c.fillStyle = (i + j) % 2 ? '#2a2' : '#292'; c.fillRect(i * W / 60, H * 0.7 + j * H * 0.03, W / 60 + 1, H * 0.03 + 1); }" + HERO, 0.3),
+    'bushes of circles that meet': (STAGED + "for (var i = 0; i < 30; i++) { c.fillStyle = '#383'; c.beginPath(); c.arc(i * W / 28, H * 0.92, H * 0.09, 0, 7); c.fill(); }" + HERO, 0.168),
+    'a floor made off the screen': (STAGED + OFF_SCREEN + "c.drawImage(s.cv, 0, H * 0.6, W, H * 0.4);" + HERO, 0.4),
+    'a floor of a pattern made in code': (STAGED + OFF_SCREEN + "c.fillStyle = c.createPattern(s.cv, 'repeat'); c.fillRect(0, H * 0.7, W, H * 0.3);" + HERO, 0.3),
     'a picture cut above a floor in code': ("c.fillStyle = '#282'; c.fillRect(0, 0, W, H); c.save(); c.beginPath(); c.rect(0, 0, W, H * 0.6); c.clip(); " + STAGED + "c.restore();", 0.4),
-    'a floor that moves with the camera': ("g.cam.x = s.x; " + CLEAN + "c.fillStyle = '#282'; c.fillRect(g.cam.x, H * 0.75, W, H * 0.25);", 0.25),
+    'a floor that moves with the camera': ("g.cam.x = s.x; " + STAGED + "c.fillStyle = '#282'; c.fillRect(g.cam.x, H * 0.75, W, H * 0.25); " + HERO, 0.25),
 }
 NOTHING = {
     'pictures only': CLEAN,
@@ -113,26 +114,29 @@ def words(text, x, y):
 
 # found, and never sent back for a repair: what each is taken for ('world' or 'character'), always with sure=False
 MAYBE = {
-    'a bar of buttons at the bottom': ('world', CLEAN + fill('#446', '0', 'H * 0.82', 'W', 'H * 0.18') + words('HP 80', 'W * 0.2', 'H * 0.9')),
-    'a dialog': ('world', CLEAN + fill('#446', 'W * 0.05', 'H * 0.7', 'W * 0.9', 'H * 0.26') + words('Hello traveller', 'W / 2', 'H * 0.8')),
-    'a question a little larger than a panel': ('world', CLEAN + fill('#446', 'W * 0.22', 'H * 0.2', 'W * 0.55', 'H * 0.5') + words('What is it?', 'W / 2', 'H * 0.4')),
+    'a bar of buttons at the bottom': ('world', STAGED + fill('#446', '0', 'H * 0.82', 'W', 'H * 0.18') + words('HP 80', 'W * 0.2', 'H * 0.9') + HERO),
+    'a dialog': ('world', STAGED + fill('#446', 'W * 0.05', 'H * 0.7', 'W * 0.9', 'H * 0.26') + words('Hello traveller', 'W / 2', 'H * 0.8') + HERO),
+    'a question a little larger than a panel': ('world', STAGED + fill('#446', 'W * 0.22', 'H * 0.2', 'W * 0.55', 'H * 0.5') + words('What is it?', 'W / 2', 'H * 0.4') + HERO),
     'a chess board under pictures': ('world', STAGED + "var q = H * 0.11; for (var i = 0; i < 64; i++) { c.fillStyle = (i + (i >> 3)) % 2 ? '#eed' : '#753'; c.fillRect(W / 2 - q * 4 + (i % 8) * q, H * 0.06 + (i >> 3) * q, q, q); } "
                                               "for (i = 0; i < 16; i++) g.drawSprite(c, 'man', W / 2 - q * 3.5 + (i % 8) * q, H * 0.06 + ((i >> 3) + 1) * q, q * 0.9, {});"),
     'a wall of gems from side to side': ('world', STAGED + "for (var i = 0; i < 80; i++) { c.fillStyle = ['#e55', '#5c5', '#55e', '#fc5'][i * 7 % 4]; c.fillRect((i % 16) * W / 16, H * 0.5 + (i >> 4) * H * 0.1, W / 16 + 1, H * 0.1 + 1); } "),
     'a well of falling blocks': ('world', STAGED + fill('#446', 'W * 0.35', '0', 'W * 0.3', 'H')),
-    'a dark night': ('world', CLEAN + fill('rgba(0,0,90,0.75)', '0', '0', 'W', 'H')),
-    'a black cave with a lamp': ('world', CLEAN + "c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, W, H); c.arc(s.x, H * 0.75, H * 0.35, 0, 7, true); c.fill('evenodd');"),
-    'a thin floor': ('world', CLEAN + fill('#282', '0', 'H * 0.88', 'W', 'H * 0.12')),
-    'a band across the middle': ('world', CLEAN + fill('#446', '0', 'H * 0.3', 'W', 'H * 0.2')),
-    'a net of thick lines': ('world', CLEAN + "c.strokeStyle = '#fff'; c.lineWidth = 9; for (var i = 0; i <= 20; i++) { c.beginPath(); c.moveTo(i * W / 20, 0); c.lineTo(i * W / 20, H); c.stroke(); } "
-                                      "for (i = 0; i <= 11; i++) { c.beginPath(); c.moveTo(0, i * H / 11); c.lineTo(W, i * H / 11); c.stroke(); }"),
-    'a target': ('character', CLEAN + "['#fff', '#111', '#28f', '#e33', '#fd0'].forEach(function (k, i) { c.fillStyle = k; c.beginPath(); c.arc(W * 0.7, H * 0.4, H * (0.14 - i * 0.027), 0, 7); c.fill(); });"),
-    'a trail of circles': ('character', CLEAN + "for (var i = 0; i < 14; i++) { c.fillStyle = ['#fff', '#adf', '#5af'][i % 3]; c.beginPath(); c.arc(W * 0.7 + Math.sin(i * 0.15) * 30, H * 0.3 + i * 12, 16 - i, 0, 7); c.fill(); }"),
+    'a dark night': ('world', STAGED + fill('rgba(0,0,90,0.75)', '0', '0', 'W', 'H') + HERO),
+    'a black cave with a lamp': ('world', STAGED + "c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, W, H); c.arc(s.x, H * 0.75, H * 0.35, 0, 7, true); c.fill('evenodd');" + HERO),
+    'a thin floor': ('world', STAGED + fill('#282', '0', 'H * 0.88', 'W', 'H * 0.12') + HERO),
+    'a band across the middle': ('world', STAGED + fill('#446', '0', 'H * 0.3', 'W', 'H * 0.2') + HERO),
+    'a net of thick lines': ('world', STAGED + "c.strokeStyle = '#fff'; c.lineWidth = 9; for (var i = 0; i <= 20; i++) { c.beginPath(); c.moveTo(i * W / 20, 0); c.lineTo(i * W / 20, H); c.stroke(); } "
+                                      "for (i = 0; i <= 11; i++) { c.beginPath(); c.moveTo(0, i * H / 11); c.lineTo(W, i * H / 11); c.stroke(); }" + HERO),
+    'a target': ('character', STAGED + "['#fff', '#111', '#28f', '#e33', '#fd0'].forEach(function (k, i) { c.fillStyle = k; c.beginPath(); c.arc(W * 0.7, H * 0.4, H * (0.14 - i * 0.027), 0, 7); c.fill(); });"),
+    'a trail of circles': ('character', STAGED + "for (var i = 0; i < 14; i++) { c.fillStyle = ['#fff', '#adf', '#5af'][i % 3]; c.beginPath(); c.arc(W * 0.7 + Math.sin(i * 0.15) * 30, H * 0.3 + i * 12, 16 - i, 0, 7); c.fill(); }"),
     'a car from above': ('character', STAGED + fill('#c22', 'W * 0.45', 'H * 0.7', '60', '110') + fill('#fff', 'W * 0.45 + 8', 'H * 0.72', '44', '20') + fill('#111', 'W * 0.45 - 6', 'H * 0.71', '8', '24')
                          + fill('#111', 'W * 0.45 + 58', 'H * 0.71', '8', '24') + fill('#fd0', 'W * 0.45 + 4', 'H * 0.7', '10', '6')),
-    'a gauge that stands': ('character', CLEAN + fill('#eee', 'W * 0.9', 'H * 0.3', '40', '200') + "['#e33', '#fa0', '#fd0', '#5c5'].forEach(function (k, i) { c.fillStyle = k; c.fillRect(W * 0.9 + 4, H * 0.3 + 4 + i * 48, 32, 46); });"),
+    'a gauge that stands': ('character', STAGED + fill('#eee', 'W * 0.9', 'H * 0.3', '40', '200') + "['#e33', '#fa0', '#fd0', '#5c5'].forEach(function (k, i) { c.fillStyle = k; c.fillRect(W * 0.9 + 4, H * 0.3 + 4 + i * 48, 32, 46); });"),
     'a man of strokes in one colour': ('character', STAGED + "c.strokeStyle = '#111'; c.lineWidth = 9; c.beginPath(); c.arc(x, y - 150, 22, 0, 7); c.stroke(); [[0, -128, 0, -60], [0, -60, -24, 0], [0, -60, 24, 0], [0, -115, -30, -80], [0, -115, 30, -80]]"
                                                     ".forEach(function (l) { c.beginPath(); c.moveTo(x + l[0], y + l[1]); c.lineTo(x + l[2], y + l[3]); c.stroke(); });"),
+    'an inventory with pictures over the game': ('world', CLEAN + fill('#446', '0', 'H * 0.8', 'W', 'H * 0.2') + "for (var i = 0; i < 4; i++) g.drawSprite(c, 'man', W * (0.2 + i * 0.2), H * 0.99, H * 0.17, {});"),
+    'a quiz of a card on a zone': ('world', STAGED + fill('#446', '0', '0', 'W', 'H * 0.4') + fill('#fff', 'W * 0.2', 'H * 0.1', 'W * 0.6', 'H * 0.2') + words('What is it?', 'W / 2', 'H * 0.2')),
+    'a man of shapes beside a hero that is a picture': ('character', STAGED + "g.drawSprite(c, 'man', W * 0.8, H * 0.9, H * 0.3, {}); " + MAN),
 }
 
 
@@ -143,7 +147,7 @@ class TheTable(unittest.TestCase):
             with self.subTest(name):
                 out = measured(game(draw))
                 self.assertIsNotNone(out['world'], out)
-                self.assertAlmostEqual(out['world']['share'], share, delta=0.02)
+                self.assertAlmostEqual(out['world']['share'], share, delta=0.03)          # the character stands in front of a little of it
                 self.assertTrue(out['world']['sure'], out)
                 self.assertIsNone(out['character'])
 
@@ -209,7 +213,7 @@ class TheTable(unittest.TestCase):
         """OffscreenCanvas stays a name a game may use: refusing it would refuse games that were delivered with it. What it draws is measured as what it is, the game's own drawing, also as an ImageBitmap."""
         for name, how in (('the canvas', 's.cv'), ('an ImageBitmap', 's.cv.transferToImageBitmap()')):
             with self.subTest(name):
-                self.assertAlmostEqual(measured(game(CLEAN + OFF_SCREEN + "c.drawImage(" + how + ", 0, H * 0.6, W, H * 0.4);"))['world']['share'], 0.4, delta=0.02)
+                self.assertAlmostEqual(measured(game(STAGED + OFF_SCREEN + "c.drawImage(" + how + ", 0, H * 0.6, W, H * 0.4);"))['world']['share'], 0.4, delta=0.02)
 
     def test_a_character_that_stands_on_a_ground_of_code_is_seen_beside_it(self):
         out = measured(game(GRASS + MAN))

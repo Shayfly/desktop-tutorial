@@ -126,11 +126,11 @@ class DrawnReturn(X.PictureReturns):
         if look['status'] != 'REVIEWED':
             return f"the revision could not be measured: {look['reason']}"
         now, before = {f['kind'] for f in look['findings']}, {f['kind'] for f in known}
-        # a character that became one shape nobody can name was not repaired
-        doubt = {n['kind'] for n in look['not_sure']} & {'character'} - {n['kind'] for n in self.record['looks'][0]['not_sure']}
+        # a character that became one shape nobody can name, or a world that only became smaller or darker, was not repaired
+        doubt = {n['kind'] for n in look['not_sure']} - {n['kind'] for n in self.record['looks'][0]['not_sure']}
         entry['fixed'] = [f['kind'] for f in agreed if f['kind'] not in now | doubt]
         new = now - before
-        if new and entry['fixed'] and self._paints(self.stage_repo) < self._paints(self.returned_from):
+        if new == {'character'} and 'world' in entry['fixed'] and self._paints(self.stage_repo) < self._paints(self.returned_from):
             entry['uncovered'], new = sorted(new), set()          # less is drawn than before: it was there, joined to what is gone. It is said to the customer
         if new:
             return 'the revision draws something new with code: ' + ', '.join(sorted(new))
@@ -170,8 +170,7 @@ class DrawnReturn(X.PictureReturns):
         adopted = self._one_return(core, result, repo, back, look['findings'], self._measures())
         if adopted:
             self._keep(adopted[2])
-            if 'character' not in self.record['returns'][-1]['fixed'] and any(f['kind'] == 'character' for f in back) and 'character' not in self.kinds:
-                self.kinds.append('character')          # it is one shape now: still code
+            self.kinds += [f['kind'] for f in back if f['kind'] not in (*self.record['returns'][-1]['fixed'], *self.kinds)]          # returned, and now something nobody can name: still code
             self.record['status'] = 'partly_repaired' if self.kinds else 'repaired_not_sure' if adopted[2]['not_sure'] else 'repaired'
             yield adopted[0], adopted[1]
 
@@ -191,7 +190,8 @@ class DrawnReturn(X.PictureReturns):
         if self.shipped and X.CR._sha(repo) != self.shipped:          # the picture reviewer replaced the version that was measured: what is said is about the one that ships
             look = self._look(X.CR._sha(repo), 'shipped', repo)
             self.kinds = [f['kind'] for f in look['findings']]
-            self.record['shipped'] = 'measured' if look['status'] == 'REVIEWED' else f"the version that ships was not measured, nothing is said about it: {look['reason']}"
+            self.record.pop('open_findings', None)
+            self.record['shipped_look'] = 'measured' if look['status'] == 'REVIEWED' else f"the version that ships was not measured, nothing is said about it: {look['reason']}"
         row, state = self.stage.last_behavior, self.stage.state
         lines = game_lines.drawn_lines(self.kinds, state.lang)
         if row and lines:
@@ -215,7 +215,11 @@ def run(engine, result, *, resumed_stage: str | None = None, recovered: bool = F
 def say(engine, result) -> None:
     stage = _stage(engine)
     if stage:
-        stage.say(result.repository)
+        try:
+            stage.say(result.repository)
+        except Exception as exc:        # noqa: BLE001 -- the game passed and is delivered; a control exception goes up from _failed
+            stage.kinds = []
+            stage._failed(exc)
 
 
 def evidence(engine) -> dict:

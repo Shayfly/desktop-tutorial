@@ -154,6 +154,14 @@ class OneRepair(Case):
         self.assertEqual((self.ev['still_drawn'], len(self.lines)), (['character'], 1))
         self.ships(self.build([seen(character=MAN, single=one), seen(single=one)]), 2, 'repaired_not_sure')          # the shape was there before the repair
 
+    def test_a_world_that_only_became_smaller_is_not_repaired(self):
+        self.ships(self.build([seen(WORLD), seen(dict(WORLD, share=0.14, sure=False))]), 1, 'revision_rejected')
+        self.assertEqual(self.ev['still_drawn'], ['world'])
+
+    def test_a_new_world_is_never_taken_for_one_that_was_hidden(self):
+        first = V1.replace('// version 1', 'function old(c) { c.fillRect(0, 0, 9, 9); }\n// version 1')
+        self.ships(self.build([seen(character=MAN), seen(WORLD)], first=first), 1, 'revision_rejected')
+
     def test_a_character_that_the_ground_of_code_hid_is_no_new_drawing(self):
         first = V1.replace('// version 1', 'function old(c) { c.fillRect(0, 0, 9, 9); }\n// version 1')
         self.ships(self.build([seen(WORLD), seen(None, MAN)], first=first), 2, 'partly_repaired')
@@ -174,12 +182,22 @@ class WhatShips(Case):
 
     def test_what_is_said_is_about_the_version_that_ships(self):
         ev, lines = self.shipped([CLEAN, seen(WORLD)])
-        self.assertEqual((ev['still_drawn'], ev['shipped'], len(lines)), (['world'], 'measured', 1))
+        self.assertEqual((ev['still_drawn'], ev['shipped_look'], len(lines)), (['world'], 'measured', 1))
         ev, lines = self.shipped([seen(WORLD), CLEAN], stages=0)
         self.assertEqual((ev['still_drawn'], lines), ([], []))
         ev, lines = self.shipped([seen(WORLD), {'status': 'NOT_RUN', 'reason': 'no browser'}], stages=0)
         self.assertEqual((ev['still_drawn'], lines), ([], []))
-        self.assertIn('was not measured', ev['shipped'])
+        self.assertIn('was not measured', ev['shipped_look'])
+
+    def test_a_look_that_breaks_never_stops_a_finished_game_and_the_owners_stop_goes_up(self):
+        self.build([CLEAN])
+        drawn, other = self.engine.game_drawn_return, dataclasses.replace(self.passed, repository=dict(self.passed.repository, **{'index.html': 'x'}))
+        drawn.clock = mock.Mock(side_effect=RuntimeError('no clock'))
+        DR.say(self.engine, other)
+        self.assertEqual((X.evidence(self.engine)['game_drawn_return']['status'], drawn.kinds), ('failed', []))
+        drawn.clock = mock.Mock(side_effect=BuildCancelled('stop'))
+        with self.assertRaises(BuildCancelled):
+            DR.say(self.engine, other)
 
     def test_both_stages_are_in_the_evidence(self):
         self.build([CLEAN])
