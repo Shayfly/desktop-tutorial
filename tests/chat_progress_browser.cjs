@@ -12,6 +12,8 @@
  *   unsent    the message never reaches the server: the line says it is sending, then that the connection dropped, never that a
  *             reply is awaited
  *   pace      the stage is asked about every second and a half, not at all while the tab is hidden
+ *   dropped_blind  a read that fails while the connection is down leaves the line saying it dropped
+ *   hidden_count   the ticks of a hidden tab are not counted among the 80 requests
  *   used_up   the asking ends after 80 requests, a resend included, and the line then says only that it waits
  *   resent    after a resend one follower asks, not two
  *   retried   a failed read ends the asking; a resend starts it again
@@ -38,6 +40,8 @@ const FAULTS = [
   { id: 'nothing_said_at_once', check: 'waiting', js: ["  chatStage(turn, 'chatStSending');\n", ''] },
   { id: 'stage_never_read', check: 'waiting', js: ['key = CHAT_STAGES[stage] || key;', ''] },
   { id: 'unsent_message_called_waiting', check: 'unsent', js: ["      if (stage === 'unknown') continue;", ''] },
+  { id: 'failed_read_overwrites_dropped', check: 'dropped_blind', js: [" && turn.stage !== 'chatStRetrying';", ';'] },
+  { id: 'hidden_ticks_use_the_count', check: 'hidden_count', js: ["    if (document.visibilityState === 'hidden') continue;\n    turn.reads += 1;\n", "    turn.reads += 1;\n    if (document.visibilityState === 'hidden') continue;\n"] },
   { id: 'polls_every_50ms', check: 'pace', js: ['CHAT_PROGRESS_EVERY_MS = 1500', 'CHAT_PROGRESS_EVERY_MS = 50'] },
   { id: 'polls_a_hidden_tab', check: 'pace', js: ["    if (document.visibilityState === 'hidden') continue;\n", ''] },
   { id: 'polls_without_end', check: 'used_up', js: ['CHAT_PROGRESS_MAX = 80', 'CHAT_PROGRESS_MAX = Infinity'] },
@@ -248,6 +252,39 @@ const CHECKS = {
     if (!polls) return 'the stage was never asked about';
     if ((await state(base)).messages.length) return 'the server got the message';
     return said.join('|') === 'שולח…|החיבור נותק. מנסה שוב…' ? null : `the line said ${said}`;
+  },
+  async dropped_blind(ctx, base, f) {
+    await reset(base, 'seconds=1');
+    let polls = 0;
+    const page = await open(ctx, base, f, async (route, req, u) => {
+      if (u.pathname.endsWith('/conversation/progress')) { polls += 1; await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); return true; }
+      if (req.method() !== 'POST' || !u.pathname.endsWith('/conversation')) return false;
+      await new Promise(r => setTimeout(r, 1500));                                   // a read fails while the line says the connection dropped
+      await route.abort('connectionreset');
+      return true;
+    });
+    await send(page);
+    await page.waitForFunction(() => document.getElementById('composerMsg').textContent && !document.getElementById('chatSend').disabled, null, { timeout: 25000 });
+    const said = (await seen(page)).line.map(x => x.text);
+    if (polls < 2) return `only ${polls} read(s): none while the connection was down`;
+    return said.join('|') === 'שולח…|החיבור נותק. מנסה שוב…' ? null : `the line said ${said}`;
+  },
+  async hidden_count(ctx, base, f) {
+    await reset(base, 'seconds=1');
+    await ctx.addInitScript(() => {                                                   // the two waits of the asking, 50 times shorter
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 600 || ms === 1500 ? ms / 50 : ms, ...rest);
+    });
+    let polls = 0;
+    const page = await open(ctx, base, f, held(() => { polls += 1; }));
+    await page.evaluate(() => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__hidden ? 'hidden' : 'visible' }));
+    await page.evaluate(() => { window.__hidden = true; });
+    await send(page);
+    await page.waitForTimeout(4500);                                                  // more than 80 ticks of the shortened wait
+    if (polls) return `a hidden tab asked ${polls} time(s)`;
+    await page.evaluate(() => { window.__hidden = false; });
+    for (let i = 0; i < 100 && polls < 80; i++) await page.waitForTimeout(200);
+    return polls === 80 ? null : `after the tab came back the stage was asked about ${polls} times`;
   },
   async pace(ctx, base, f) {
     await reset(base, 'seconds=1');
