@@ -15,10 +15,14 @@ import json
 
 from .autonomous_core import AcceptanceFailure, ExecutionReport
 from .preview_runtime import NotPreviewable, parse_preview_contract
+from .sandbox_request_policy import MAX_REPO_BYTES
 from .sandbox_script import staged_script
 
 PREVIEW_FAILURE_ID = 'PREVIEW'
 SMOKE_SECONDS = 20
+# How much of one page, script or stylesheet the smoke reads. A file the product carries is never longer: a repository over
+# MAX_REPO_BYTES in all never reaches the sandbox. So this stops only a server that never stops sending, and it fails no build.
+READ_BYTES = MAX_REPO_BYTES
 
 PREVIEW_SHAPE = (
     'The preview contract lives in the same .omni/project.json as top-level keys: "schema_version": 2, '
@@ -39,6 +43,21 @@ c = json.load(open(".omni/project.json"))
 port, path = int(c["port"]), c.get("health_path", "/")
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
 p = subprocess.Popen(c["start"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+# A page, a script or a stylesheet is read whole (2026-12-25: only the first 200000 bytes were, and a broken picture named after them
+# passed). A server that never stops sending is left after %(bytes)d bytes, or %(seconds)d seconds of reading in all, and the output says so.
+cut, reading = [], [%(seconds)d]
+def whole_body(r, what):
+    parts, size, began = [], 0, time.time()
+    while size <= %(bytes)d and time.time() - began < reading[0]:
+        part = r.read(65536)
+        if not part:
+            break
+        parts.append(part)
+        size += len(part)
+    else:
+        cut.append("%%s: only the first %%d bytes were read and checked" %% (what, min(size, %(bytes)d)))
+    reading[0] -= time.time() - began
+    return b"".join(parts)[:%(bytes)d].decode("utf-8", "replace")
 deadline, verdict = time.time() + %(seconds)d, "no answer within %(seconds)ds"
 while time.time() < deadline:
     if p.poll() is not None:
@@ -58,7 +77,7 @@ if verdict == "OK":
     # health string (Golden E2E #1: "/" answered "OK" and the UI did not exist).
     try:
         with urllib.request.urlopen("http://127.0.0.1:%%d/" %% port, timeout=3) as r:
-            ctype, page = r.headers.get("Content-Type", ""), r.read(200000).decode("utf-8", "replace")
+            ctype, page = r.headers.get("Content-Type", ""), whole_body(r, "GET /")
             base = r.geturl()
         low = page.lower()
         # The UI may live in same-origin scripts/styles the page loads
@@ -70,7 +89,7 @@ if verdict == "OK":
                 continue
             try:
                 with urllib.request.urlopen("http://127.0.0.1:%%d/%%s" %% (port, ref.lstrip("./")), timeout=3) as a:
-                    assets += a.read(200000).decode("utf-8", "replace")
+                    assets += whole_body(a, ref)
             except Exception:
                 pass
         whole = low + assets.lower()
@@ -135,7 +154,7 @@ if verdict == "OK" and names:
         # the whole reference: the name plus what is written before it (../, /, a host), at most 200 characters back.
         # Found from the name backwards so that a long token (an inline data: URI) costs nothing.
         found = []
-        for m in list(carried.finditer(text))[:50]:
+        for m in carried.finditer(text):
             i = m.start()
             while i > 0 and m.start() - i < 200 and text[i - 1] not in " \t\r\n\"'`()<>=,;":
                 i -= 1
@@ -147,7 +166,7 @@ if verdict == "OK" and names:
         if u.startswith(origin):
             try:
                 with urllib.request.urlopen(u, timeout=3) as a:
-                    sources.append((a.geturl(), a.read(200000).decode("utf-8", "replace")))
+                    sources.append((a.geturl(), whole_body(a, ref)))
             except Exception:
                 pass
     seen, checked = set(), 0
@@ -192,13 +211,15 @@ try:
 except Exception:
     p.kill(); out = b""
 print("PREVIEW-SMOKE " + verdict)
+for note in cut:
+    print("PREVIEW-CUT " + note)
 print(out.decode("utf-8", "replace")[-1500:])
 if verdict == "OK":
     # 2026-11-10 (Michael): the gates judge the page the product SERVES, not its source. The rendered page and its
     # same-origin assets go back to the review as the last line (stdout keeps its tail).
     print("PREVIEW-PAGE " + json.dumps({"/": page[:45000], "assets": assets[:20000]}, ensure_ascii=False))
 sys.exit(0 if verdict == "OK" else 1)
-''' % {'seconds': SMOKE_SECONDS}
+''' % {'seconds': SMOKE_SECONDS, 'bytes': READ_BYTES}
 
 
 SERVED_CUT = 45_000     # _SMOKE prints at most this many characters of GET / (the line rides in the stdout tail)
@@ -285,6 +306,9 @@ class PreviewReadyExecutor:
                                    report.build_log)
         if int(result.get('returncode', 1)) == 0:
             self.last_smoke = {'status': 'PASS'}
+            cut = [x[len('PREVIEW-CUT '):] for x in str(result.get('stdout', '')).splitlines() if x.startswith('PREVIEW-CUT ')]
+            if cut:
+                self.last_smoke['not_read_whole'] = cut         # a pass that did not see everything says so in the evidence
             self.last_pages = _rendered_pages(str(result.get('stdout', '')))
             if self.trim_cut and self.last_pages:
                 served = repository.get(self.trim_cut)

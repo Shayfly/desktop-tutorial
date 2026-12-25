@@ -1,0 +1,95 @@
+{
+ "pr": "preview-reads-whole",
+ "sha256": [
+  "tests/test_preview_reads_whole.py"
+ ],
+ "controls": [
+  {
+   "id": "PW1",
+   "what": "the smoke reads only the first 200000 bytes of the page again (a picture named after them is never checked)",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "whole_body(r, \"GET /\")",
+     "new": "r.read(200000).decode(\"utf-8\", \"replace\")"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_missing_picture_is_found_wherever_the_page_names_it",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so"
+   ],
+   "expect_failed": [
+    "test_a_missing_picture_is_found_wherever_the_page_names_it",
+    "test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so"
+   ]
+  },
+  {
+   "id": "PW2",
+   "what": "the smoke reads only the first 200000 bytes of a stylesheet again",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "sources.append((a.geturl(), whole_body(a, ref)))",
+     "new": "sources.append((a.geturl(), a.read(200000).decode(\"utf-8\", \"replace\")))"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_missing_picture_is_found_wherever_a_stylesheet_names_it"
+   ],
+   "expect_failed": [
+    "test_a_missing_picture_is_found_wherever_a_stylesheet_names_it"
+   ]
+  },
+  {
+   "id": "PW3",
+   "what": "the smoke reads only the first 200000 bytes of a script again (its controls are not seen: the page is called a placeholder)",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "assets += whole_body(a, ref)",
+     "new": "assets += a.read(200000).decode(\"utf-8\", \"replace\")"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_long_script_that_makes_the_controls_at_its_end_is_not_a_placeholder"
+   ],
+   "expect_failed": [
+    "test_a_long_script_that_makes_the_controls_at_its_end_is_not_a_placeholder"
+   ]
+  },
+  {
+   "id": "PW4",
+   "what": "only the first 50 pictures a page names are checked again",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "in carried.finditer(text):",
+     "new": "in list(carried.finditer(text))[:50]:"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_every_picture_a_page_names_is_checked_not_the_first_fifty"
+   ],
+   "expect_failed": [
+    "test_every_picture_a_page_names_is_checked_not_the_first_fifty"
+   ]
+  },
+  {
+   "id": "PW5",
+   "what": "a page that was not read whole passes and nothing says so",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "self.last_smoke['not_read_whole'] = cut",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so"
+   ],
+   "expect_failed": [
+    "test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so"
+   ]
+  }
+ ]
+}
