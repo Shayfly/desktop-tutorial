@@ -109,7 +109,8 @@ LANGUAGE_RULE = (
     'request), and choose from it in `language`. Read what they mean: of "sharp corners instead of rounded corners" the wish is '
     'sharp, a dislike rules a name out, "no flashy animations" still leaves gentle motion. Words about what the business makes, '
     'sells or does (tables with rounded corners, a lamp with no shadows) are not a wish; with no wish write {}. '
-    'What `language_from_customer.stated` names was already read: choose only from it. '
+    'What `language_from_customer.stated` names was already read: choose only from it, unless they take it back later in the request '
+    '("just kidding, rounded"): then the later words are the wish, and the quote. '
     '`language_from_customer.style` is the style they approved and what it stands for: start there, and leave it on an axis only '
     'for a reason in their words. In `language_why` write for each axis one short reason that quotes or points at the customer\'s words.')
 
