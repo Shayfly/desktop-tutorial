@@ -1,0 +1,353 @@
+{
+ "pr": "redact-quoted-names",
+ "sha256": [
+  "tests/test_redaction_single_layer.py",
+  "omni_prod/secret_redaction.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "quoted names are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    for pattern in _QUOTED:",
+     "new": "    for pattern in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_cut_assignment_at_the_end_keeps_the_json",
+    "test_a_cut_value_in_a_list_keeps_the_next_item",
+    "test_a_name_at_the_end_of_a_json_string_keeps_the_json",
+    "test_a_second_value_on_the_line",
+    "test_a_value_is_not_taken_for_a_message",
+    "test_every_way_a_named_value_is_written",
+    "test_json_stays_json",
+    "test_the_value_is_removed_and_the_rest_stays"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the *_KEY family is not read in NAME=value text",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = _key_named(lambda m: m.group('name') + '[REDACTED]', out)      # after the URLs: a password in one may hold a comma\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_name_inside_a_json_string_keeps_the_json",
+    "test_a_url_under_a_key_name_is_removed_whole",
+    "test_eight_characters_is_a_value",
+    "test_the_value_is_removed_and_the_rest_stays"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a quote inside the value ends it (nested JSON leaks the rest)",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "\\\\(?:\\\\(?P=c)(?P=q)(?!' + _GOES_ON + r')|\\\\|(?P=q))'",
+     "new": "\\\\(?:\\\\)'"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_every_way_a_named_value_is_written",
+    "test_json_stays_json",
+    "test_the_value_is_removed_and_the_rest_stays"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "every *_key name counts, so primary_key is redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(?:secret|private(?<!",
+     "new": "(?:primary|secret|private(?<!"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_an_ordinary_line_is_unchanged"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a status word after a key name is taken for a value",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "([^\\s,;\"\\'\\\\]{8,})",
+     "new": "([^\\s,;\"\\'\\\\]{1,})"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_an_ordinary_line_is_unchanged",
+    "test_eight_characters_is_a_value"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a sentence about the field is taken for its value",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "if _field_message(m.group('value')):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_an_ordinary_line_is_unchanged",
+    "test_what_a_form_says_stays"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "JSON inside JSON inside JSON is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(?P<name>(?P<b>\\\\{0,8})",
+     "new": "(?P<name>(?P<b>\\\\{0,1})"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_every_way_a_named_value_is_written",
+    "test_json_stays_json"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a value in a JSON string takes the closing quote with it",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "([^\\s,;\"\\'\\\\]{8,})",
+     "new": "([^\\s,;]{8,})"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_cut_assignment_at_the_end_keeps_the_json",
+    "test_a_name_at_the_end_of_a_json_string_keeps_the_json",
+    "test_a_name_inside_a_json_string_keeps_the_json",
+    "test_every_way_a_named_value_is_written"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a sentence about the field needs no word of a form",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(?:must|should",
+     "new": "(?:[a-z]|must|should"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_value_is_not_taken_for_a_message"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a sentence about the field may hold any number",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(?!(?:\\D{0,200}\\d){5})",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_value_is_not_taken_for_a_message"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a word of a sentence may be of any length",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(?:[,.]? (?:[a-z]{1,14}",
+     "new": "(?:[,.]? (?:[a-z]{1,99}"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_value_is_not_taken_for_a_message"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a quote of the other kind does not end a NAME=value",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(_JSON_GOES_ON + r'(?!\\\\{0,8}[\"\\']$)')",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_cut_assignment_at_the_end_keeps_the_json",
+    "test_a_name_at_the_end_of_a_json_string_keeps_the_json",
+    "test_every_way_a_named_value_is_written"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the value must have the escape of its name, also before the other kind of quote",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "|\\\\{0,8}(?=[\"\\'])(?!(?P=k)))",
+     "new": "|(?!))"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_second_value_on_the_line",
+    "test_every_way_a_named_value_is_written"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a quote after more escapes ends the value",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "\\\\(?P=c)(?P=q)(?!' + _GOES_ON + r')|",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_every_way_a_named_value_is_written"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a value ends where JSON could go on, although it has its own closing quote",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(?>' + _CHARACTER + r'+)(?=(?P=c)(?P=q))|",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_every_way_a_named_value_is_written"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a cut value runs over the JSON around it",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "_VALUE % _JSON_GOES_ON)",
+     "new": "_VALUE % '')"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_every_way_a_named_value_is_written"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a bare quote does not end the string around a cut value",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "|(?<!\\\\)(?P=q))[^",
+     "new": ")[^"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_cut_value_in_a_list_keeps_the_next_item"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the next name on the line does not end a value",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "){0,3}[\\w.-]{1,60}=|,\\s{0,8}[\\w.-]{1,60}:)')",
+     "new": "){9}[\\w.-]{1,60}=)')"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_second_value_on_the_line"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a cut NAME=value at the end takes the closing quote of the JSON",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(_JSON_GOES_ON + r'(?!\\\\{0,8}[\"\\']$)')",
+     "new": "_JSON_GOES_ON"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_cut_assignment_at_the_end_keeps_the_json"
+   ]
+  }
+ ]
+}
