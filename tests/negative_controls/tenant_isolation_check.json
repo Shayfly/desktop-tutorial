@@ -348,7 +348,7 @@
    "id": "NC8"
   },
   {
-   "what": "an address that was sent is a leak; a page that a header opens is the same request for both; an answer that was given is read like a refusal; an accepted change to a record without a text field is not a finding; a header that names an organisation is sent with the own one only; running out of time is a pass",
+   "what": "an address that was sent is a leak; an accepted change to a record without a text field is not a finding; running out of time is a pass; only the marker of the record tells it; a list that shows no mark is not compared; any answer to a request of the plan is accepted while the record stays",
    "mutations": [
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
@@ -357,55 +357,13 @@
     },
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "return not same_for_both(step)\n        its_own",
-     "new": "return not same_for_both(step)\n        return False\n        its_own"
-    },
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "who.said, signs, not given)",
-     "new": "who.said, signs, True)"
-    },
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
      "old": "        if accepted and not read and not creates and not is_marked(step)",
      "new": "        if False and not is_marked(step)"
     },
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "self.variables if header_values is None else header_values",
-     "new": "self.variables"
-    },
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
      "old": "        if time.monotonic() > self.end:\n            raise _OutOfTime(",
      "new": "        if False:\n            raise _OutOfTime("
-    }
-   ],
-   "targets": [
-    "tests/test_tenant_isolation_check.py::NotCheckedIsNotIsolated::test_a_check_that_ran_out_of_time_is_not_a_pass",
-    "tests/test_tenant_isolation_products.py::Echo::test_what_was_sent_and_is_repeated_is_an_echo",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_company_that_its_short_name_opens",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_profile_of_an_organisation_that_a_header_names",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_record_of_numbers_beside_one_with_text",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_an_organisation_that_is_named_in_the_request"
-   ],
-   "expect_failed": [
-    "test_a_check_that_ran_out_of_time_is_not_a_pass",
-    "test_a_company_that_its_short_name_opens",
-    "test_a_profile_of_an_organisation_that_a_header_names",
-    "test_a_record_of_numbers_beside_one_with_text",
-    "test_an_organisation_that_is_named_in_the_request",
-    "test_what_was_sent_and_is_repeated_is_an_echo"
-   ],
-   "id": "NC9"
-  },
-  {
-   "what": "a value that was sent excuses what is beside it; only the marker of the record tells it; a list that shows no mark is not compared; a mark that is gone is read again until it passes; a sign that was sent anywhere is excused everywhere; any answer to a request of the plan is accepted while the record stays",
-   "mutations": [
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "(?<![\\w.@-])",
-     "new": ""
     },
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
@@ -419,96 +377,70 @@
     },
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "            if id(s) in now and lost(",
-     "new": "            if False and lost("
-    },
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "any(sign in _without(text, who.said, signs, not given) for sign in signs)",
-     "new": "any(sign not in json.dumps(who.said) and sign in text for sign in signs)"
-    },
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
      "old": "        return f'must answer 403",
      "new": "        return '' and f'must answer 403"
     }
    ],
    "targets": [
-    "tests/test_tenant_isolation_check.py::TwoOrganisations::test_a_dropped_connection_is_not_a_refusal_and_keeps_the_other_results",
+    "tests/test_tenant_isolation_check.py::NotCheckedIsNotIsolated::test_a_check_that_ran_out_of_time_is_not_a_pass",
     "tests/test_tenant_isolation_products.py::Echo::test_what_was_sent_and_is_repeated_is_an_echo",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_company_that_its_short_name_opens",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_deleted_record_is_noticed_also_where_the_page_goes_on_changing",
     "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_list_without_the_marked_field_and_a_list_of_numbers",
+    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_record_of_numbers_beside_one_with_text",
+    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_write_that_names_only_the_organisation",
     "tests/test_tenant_isolation_products.py::LeaksAreFound::test_records_that_are_called_companies"
    ],
    "expect_failed": [
-    "test_a_company_that_its_short_name_opens",
-    "test_a_deleted_record_is_noticed_also_where_the_page_goes_on_changing",
-    "test_a_dropped_connection_is_not_a_refusal_and_keeps_the_other_results",
+    "test_a_check_that_ran_out_of_time_is_not_a_pass",
     "test_a_list_without_the_marked_field_and_a_list_of_numbers",
+    "test_a_record_of_numbers_beside_one_with_text",
+    "test_a_write_that_names_only_the_organisation",
     "test_records_that_are_called_companies",
     "test_what_was_sent_and_is_repeated_is_an_echo"
+   ],
+   "id": "NC9"
+  },
+  {
+   "what": "a page that a header opens is the same request for both",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "return not same_for_both(step)\n        its_own",
+     "new": "return not same_for_both(step)\n        return False\n        its_own"
+    }
+   ],
+   "targets": [
+    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_profile_of_an_organisation_that_a_header_names"
+   ],
+   "expect_failed": [
+    "test_a_profile_of_an_organisation_that_a_header_names"
    ],
    "id": "NC10"
   },
   {
-   "what": "two records with one number are one record; a tip that changes is a record that changed; a record changed by another organisation is not noticed; an answer that shows the record of another organisation is accepted",
+   "what": "an answer that was given is read like a refusal",
    "mutations": [
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "(same_for_both(step) and 0 < status < 500)",
-     "new": "False"
-    },
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "            for again in range(4):",
-     "new": "            for again in range(1):"
-    },
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "[] if _is_read(step) else changed()",
-     "new": "[]"
-    },
-    {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "        if shows(who, step, response):\n",
-     "new": "        if False:\n"
+     "old": "who.said, signs, not given)",
+     "new": "who.said, signs, True)"
     }
    ],
    "targets": [
-    "tests/test_tenant_isolation_products.py::CorrectOnesPass::test_a_catalogue_that_all_share_and_a_public_booking_form",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_change_of_a_record_that_only_a_list_shows",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_deleted_record_is_noticed_also_where_the_page_goes_on_changing",
-    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_list_by_a_date_every_plan_may_use"
+    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_company_that_its_short_name_opens"
    ],
    "expect_failed": [
-    "test_a_catalogue_that_all_share_and_a_public_booking_form",
-    "test_a_change_of_a_record_that_only_a_list_shows",
-    "test_a_deleted_record_is_noticed_also_where_the_page_goes_on_changing",
-    "test_a_list_by_a_date_every_plan_may_use"
+    "test_a_company_that_its_short_name_opens"
    ],
    "id": "NC11"
   },
   {
-   "what": "a page that all share is a record where a header names the organisation",
+   "what": "a value that was sent excuses what is beside it; the other organisation asks about its own address only; a change is looked for only where a record has a page of its own; only the first kind of record is tried; a check that could not run is a pass; a visitor who is not signed in is not tried",
    "mutations": [
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "return id(step) not in its_own or not _same(",
-     "new": "return id(step) not in its_own or _same("
-    }
-   ],
-   "targets": [
-    "tests/test_tenant_isolation_products.py::CorrectOnesPass::test_a_catalogue_that_all_share_where_a_header_names_the_organisation"
-   ],
-   "expect_failed": [
-    "test_a_catalogue_that_all_share_where_a_header_names_the_organisation"
-   ],
-   "id": "NC12"
-  },
-  {
-   "what": "the other organisation asks about its own address only; a change is looked for only where a record has a page of its own; only the first kind of record is tried; a check that could not run is a pass; a visitor who is not signed in is not tried",
-   "mutations": [
+     "old": "(?<![\\w.@-])",
+     "new": ""
+    },
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
      "old": "        yield '', path, owners, owner.variables\n",
@@ -537,6 +469,7 @@
    ],
    "targets": [
     "tests/test_tenant_isolation_check.py::NotCheckedIsNotIsolated::test_a_check_that_ran_out_of_time_is_not_a_pass",
+    "tests/test_tenant_isolation_products.py::Echo::test_what_was_sent_and_is_repeated_is_an_echo",
     "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_list_without_the_marked_field_and_a_list_of_numbers",
     "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_record_of_numbers_beside_one_with_text",
     "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_search_or_a_printout_that_is_a_post",
@@ -547,9 +480,126 @@
     "test_a_list_without_the_marked_field_and_a_list_of_numbers",
     "test_a_record_of_numbers_beside_one_with_text",
     "test_a_search_or_a_printout_that_is_a_post",
-    "test_a_write_that_names_only_the_organisation"
+    "test_a_write_that_names_only_the_organisation",
+    "test_what_was_sent_and_is_repeated_is_an_echo"
+   ],
+   "id": "NC12"
+  },
+  {
+   "what": "a header that names an organisation is sent with the own one only",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "self.variables if header_values is None else header_values",
+     "new": "self.variables"
+    }
+   ],
+   "targets": [
+    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_an_organisation_that_is_named_in_the_request"
+   ],
+   "expect_failed": [
+    "test_an_organisation_that_is_named_in_the_request"
    ],
    "id": "NC13"
+  },
+  {
+   "what": "two records with one number are one record; a record changed by another organisation is not noticed; an answer that shows the record of another organisation is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "(same_for_both(step) and 0 < status < 500)",
+     "new": "False"
+    },
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "[] if _is_read(step) else changed()",
+     "new": "[]"
+    },
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "        if shows(who, step, response):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_tenant_isolation_products.py::CorrectOnesPass::test_a_catalogue_that_all_share_and_a_public_booking_form",
+    "tests/test_tenant_isolation_products.py::CorrectOnesPass::test_a_page_with_a_tip_that_changes",
+    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_change_of_a_record_that_only_a_list_shows"
+   ],
+   "expect_failed": [
+    "test_a_catalogue_that_all_share_and_a_public_booking_form",
+    "test_a_change_of_a_record_that_only_a_list_shows",
+    "test_a_page_with_a_tip_that_changes"
+   ],
+   "id": "NC14"
+  },
+  {
+   "what": "a tip that changes is a record that changed",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "            for again in range(4):",
+     "new": "            for again in range(1):"
+    }
+   ],
+   "targets": [
+    "tests/test_tenant_isolation_products.py::CorrectOnesPass::test_a_page_with_a_tip_that_changes"
+   ],
+   "expect_failed": [
+    "test_a_page_with_a_tip_that_changes"
+   ],
+   "id": "NC15"
+  },
+  {
+   "what": "a mark that is gone is read again until it passes",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "            if id(s) in now and lost(",
+     "new": "            if False and lost("
+    }
+   ],
+   "targets": [
+    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_deleted_record_is_noticed_also_where_the_page_goes_on_changing"
+   ],
+   "expect_failed": [
+    "test_a_deleted_record_is_noticed_also_where_the_page_goes_on_changing"
+   ],
+   "id": "NC16"
+  },
+  {
+   "what": "a page that all share is a record where a header names the organisation",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "return id(step) not in its_own or not _same(",
+     "new": "return id(step) not in its_own or _same("
+    }
+   ],
+   "targets": [
+    "tests/test_tenant_isolation_products.py::CorrectOnesPass::test_a_catalogue_that_all_share_where_a_header_names_the_organisation"
+   ],
+   "expect_failed": [
+    "test_a_catalogue_that_all_share_where_a_header_names_the_organisation"
+   ],
+   "id": "NC17"
+  },
+  {
+   "what": "a sign that was sent anywhere is excused everywhere",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "any(sign in _without(text, who.said, signs, not given) for sign in signs)",
+     "new": "any(sign not in json.dumps(who.said) and sign in text for sign in signs)"
+    }
+   ],
+   "targets": [
+    "tests/test_tenant_isolation_products.py::LeaksAreFound::test_a_company_that_its_short_name_opens"
+   ],
+   "expect_failed": [
+    "test_a_company_that_its_short_name_opens"
+   ],
+   "id": "NC18"
   },
   {
    "what": "a record without a text field is not compared",
@@ -566,7 +616,7 @@
    "expect_failed": [
     "test_records_that_every_organisation_numbers_from_one"
    ],
-   "id": "NC14"
+   "id": "NC19"
   },
   {
    "what": "the usual address of a record is not tried when the plan does not name it",
@@ -583,7 +633,7 @@
    "expect_failed": [
     "test_a_change_of_a_record_that_only_a_list_shows"
    ],
-   "id": "NC15"
+   "id": "NC20"
   },
   {
    "what": "only the first id of a record is tried",
@@ -600,7 +650,7 @@
    "expect_failed": [
     "test_a_change_of_a_record_that_only_a_list_shows"
    ],
-   "id": "NC16"
+   "id": "NC21"
   },
   {
    "what": "the second user signs in as the first when the field has another name",
@@ -617,7 +667,7 @@
    "expect_failed": [
     "test_a_catalogue_that_all_share_and_a_public_booking_form"
    ],
-   "id": "NC17"
+   "id": "NC22"
   },
   {
    "what": "the attacker opens no organisation of its own when that is a step after sign-up",
@@ -634,7 +684,7 @@
    "expect_failed": [
     "test_a_catalogue_that_all_share_and_a_public_booking_form"
    ],
-   "id": "NC18"
+   "id": "NC23"
   },
   {
    "what": "both organisations sign up with the same data",
@@ -651,7 +701,7 @@
    "expect_failed": [
     "test_a_catalogue_that_all_share_and_a_public_booking_form"
    ],
-   "id": "NC19"
+   "id": "NC24"
   }
  ]
 }
