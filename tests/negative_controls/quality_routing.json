@@ -1,0 +1,222 @@
+{
+  "pr": "e04-quality-routing",
+  "sha256": [
+    "tests/test_quality_routing.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "the flag is on when nobody set it",
+      "mutations": [
+        {
+          "file": "omni_prod/intelligence/task_policy.py",
+          "old": "(os.getenv('OMNI_QUALITY_ROUTING') or 'off')",
+          "new": "(os.getenv('OMNI_QUALITY_ROUTING') or 'on')"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_off_is_the_default_and_every_repair_routes_as_before"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "an unknown value is read as off",
+      "mutations": [
+        {
+          "file": "omni_prod/intelligence/task_policy.py",
+          "old": "    if mode not in QUALITY_ROUTING_MODES:\n",
+          "new": "    if False:  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_an_unknown_value_stops_the_gateway_and_the_worker"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "refused work goes back to the model that wrote it",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "        if self._quality_escalates(task):      # E04, OMNI_QUALITY_ROUTING: off by default\n            return True\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_a_cheaper_writer_goes_one_step_up_and_not_straight_to_the_strong_model",
+        "test_an_unknown_writer_changes_nothing_in_round_one_and_goes_up_from_round_two",
+        "test_the_decision_holds_for_the_whole_round",
+        "test_the_engines_repairs_go_to_the_strong_model_after_a_failed_check_and_after_the_reviewer",
+        "test_the_money_cap_holds_and_a_smaller_answer_is_asked_before_giving_the_strong_model_up",
+        "test_the_strongest_refused_writer_counts_and_not_the_last",
+        "test_when_the_strong_model_fails_the_usual_one_repairs",
+        "test_work_of_the_strong_model_stays_with_it"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "a cheap writer's refused work skips the ladder and goes straight to the strong model",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "            routes = self._stronger_first(routes)",
+          "new": "            pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_a_cheaper_writer_goes_one_step_up_and_not_straight_to_the_strong_model",
+        "test_a_worker_without_the_strong_model_routes_as_before_and_does_not_claim_otherwise",
+        "test_the_decision_holds_for_the_whole_round"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "the owner's stage plan is overridden",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "task == 'repair' and not self._staged(task) and bool(self._quality_round)",
+          "new": "task == 'repair' and bool(self._quality_round)"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_the_plans_own_use_of_the_strong_model_keeps_its_money_rule"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a pre-flight fix in the same round counts as a refusal and climbs again",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "        if self.quality_routing and number != self._quality_round:",
+          "new": "        if self.quality_routing:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_the_decision_holds_for_the_whole_round"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a pre-flight before the first check forgets who wrote the code",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "            if number:\n                self._refused_writers, self._writers",
+          "new": "            if True:\n                self._refused_writers, self._writers"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_the_strongest_refused_writer_counts_and_not_the_last"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "round 1 of an unknown writer is escalated too",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "(bool(self._refused_writers) or self._quality_round > 1)",
+          "new": "True"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_an_unknown_writer_changes_nothing_in_round_one_and_goes_up_from_round_two"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the strong model is dropped when its full answer does not fit the budget",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "            minimum = self.MIN_FITTED_OUTPUT.get(task)      # its quality 0",
+          "new": "            pass      # its quality 0"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_the_money_cap_holds_and_a_smaller_answer_is_asked_before_giving_the_strong_model_up"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the attempt record does not say why the strong model repaired",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "                why = self._quality_reason(route, task) or why",
+          "new": "                pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_an_unknown_writer_changes_nothing_in_round_one_and_goes_up_from_round_two",
+        "test_the_engines_repairs_go_to_the_strong_model_after_a_failed_check_and_after_the_reviewer"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the record claims an escalation that did not happen",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "        if name != self.strong_lead and self._strength(name) <= max(map(self._strength, refused), default=100):\n            return None\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_a_worker_without_the_strong_model_routes_as_before_and_does_not_claim_otherwise"
+      ]
+    },
+    {
+      "id": "NC12",
+      "what": "a wrong value is found by the first build and not by the worker",
+      "mutations": [
+        {
+          "file": "omni_prod/worker.py",
+          "old": "    quality_routing_mode()                        # E04",
+          "new": "    pass                                          # E04"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_an_unknown_value_stops_the_gateway_and_the_worker"
+      ]
+    }
+  ]
+}

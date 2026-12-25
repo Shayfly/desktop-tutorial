@@ -164,6 +164,21 @@ class QualityRouting(unittest.TestCase):
         gw.begin_repair_round(1)
         self.assertEqual(self.ask(gw, 'repair'), [SONNET_5_6])
 
+    def test_the_plans_own_use_of_the_strong_model_keeps_its_money_rule(self):
+        from omni_prod import stage_routing as S
+        cut = {}
+        for flag in ('off', 'on'):
+            gw = self.gateway(flag)
+            with _on():
+                S.bind(gw, OWNER, {})
+            self.ask(gw, 'codegen')
+            gw.begin_repair_round(3)
+            route, kwargs, option = next(r for r in gw.ranked_routes({'max_tokens': 32000}, 'repair') if r[0].endpoint.name == OPUS)
+            gw.bind_budget(Decimal('0.50'))                   # 32,000 tokens of it cost 0.64
+            gw.state.external_spend_usd = Decimal('0')
+            cut[flag] = gw.fit_to_budget(route, {**kwargs, 'max_tokens': 32000}, option, 'repair', 32000)
+        self.assertEqual(cut, {'off': None, 'on': None})
+
     # ---- limits that still hold
     def test_when_the_strong_model_fails_the_usual_one_repairs(self):
         gw = self.gateway()
