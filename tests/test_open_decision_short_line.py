@@ -1,0 +1,187 @@
+"""A decision only the customer makes is written out in full twice; after that the reply says in one short line that it is still open.
+
+Found 2026-12-25 on main 3779bb41 with the test doubles (no production data): after "yes" to storing people's details, ten messages
+about other things ("add a team page", "dark blue") got the whole access question 12 times in a row, and the content-only question ten.
+CARD_LIMIT stops only a question that has a safe default; these two have none, or it contradicts the customer.
+The rule counts and compares fields: no default is chosen, nothing new is blocked, and the question stays recorded as asked."""
+import os
+import unittest
+from unittest import mock
+
+from omni_prod import discovery as d
+from omni_prod.conversation import supervisor as S
+from omni_prod.conversation.store import MemoryConversationStore
+from omni_prod.conversation.supervisor import ConversationSupervisor
+from omni_prod.intake.interpreter import DeterministicInterpreter
+from omni_prod.pricing import OWNER_ACCOUNT_ID
+from tests.test_conversation_os import MemoryBriefs
+
+LIST = 'אתר למספרה "רון" ללקוחות, רשימת לקוחות עם שם וטלפון שנשמרת'
+FORM = 'אתר תדמית למשרד עורכי דין "כהן ושות" ללקוחות, עם טופס צור קשר ששומר שם וטלפון של הפונים'
+PLAIN = 'אתר תדמית למשרד עורכי דין "כהן ושות" ללקוחות'
+OTHER = ['תוסיף עמוד צוות', 'אני רוצה צבע כחול כהה', 'תוסיף גם עמוד מאמרים', 'יש לנו שני סניפים', 'תוסיף גלריה',
+         'הכותרת תהיה גדולה', 'תוסיף מפה', 'גם באנגלית בבקשה', 'תוסיף שעות פתיחה', 'הטון רשמי']
+ACCESS_LINE = 'עדיין פתוח: מי רואה את הפרטים. אפשר לענות מתי שנוח, לפני הסיכום.'
+CONTENT_LINE = 'עדיין פתוח: האם האתר רק מציג מידע או גם שומר נתונים. אפשר לענות מתי שנוח, לפני הסיכום.'
+
+ACCESS_LINES = (ACCESS_LINE, 'לפני הסיכום אצטרך את תשובתכם על: מי רואה את הפרטים. אפשר מתי שנוח.')
+CONTENT_LINES = (CONTENT_LINE, 'לפני הסיכום אצטרך את תשובתכם על: האם האתר רק מציג מידע או גם שומר נתונים. אפשר מתי שנוח.')
+
+
+class Model(DeterministicInterpreter):
+    def interpret(self, message, brief=None):
+        out = super().interpret(message, brief)
+        out.interpreter, out.reply = 'model+deterministic', 'הבנתי, רשמתי.'
+        return out
+
+
+class Chat(unittest.TestCase):
+    def setUp(self):
+        for p in (mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1', 'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_CONVERSATION': 'off'}),
+                  mock.patch.object(ConversationSupervisor, '_interpreter', lambda *a, **k: Model())):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def talk(self, *messages, account='a', lang='he'):
+        """The stored replies, one per message (what the customer reads after a reload)."""
+        self.briefs = MemoryBriefs()
+        self.sup = ConversationSupervisor(briefs=self.briefs, store=MemoryConversationStore(), credits=10, context=lambda p: {})
+        for m in messages:
+            self.sup.turn(project_id='p', account_id=account, lang=lang, message=m)
+        return [m for m in self.sup.store.messages_for('p', limit=500) if m['role'] == 'assistant']
+
+    def field(self, name):
+        return self.briefs.latest('p').brief.fields.get(name) or {}
+
+    @staticmethod
+    def full(replies, qid, lang='he'):
+        return sum(d.BY_ID[qid].text(lang) in r['content'] for r in replies)
+
+
+class TheLoop(Chat):
+    def test_the_access_question_is_written_out_twice_and_not_twelve_times(self):
+        said = self.talk(LIST, 'כן', *OTHER)
+        self.assertEqual(self.full(said, 'access_scope'), S.ASK_IN_FULL)
+        for r in said[3:]:
+            self.assertTrue(r['content'].endswith(ACCESS_LINES), r['content'])
+            self.assertTrue(r['content'].startswith('הבנתי, רשמתי.'), r['content'])          # what the customer asked is answered
+            self.assertEqual(r['interpretation']['asked'], ['access_scope'])                  # still the question that waits
+        self.assertEqual(self.field('access_scope'), {})                                      # never decided for the customer
+
+    def test_the_content_only_question_is_not_written_out_ten_times(self):
+        said = self.talk(FORM, *OTHER)
+        self.assertEqual(self.full(said, 'content_only'), S.ASK_IN_FULL)
+        self.assertTrue(all(r['content'].endswith(CONTENT_LINES) for r in said[3:]), [r['content'][-90:] for r in said])
+        self.assertEqual(self.field('content_only'), {})
+
+    def test_the_same_message_is_never_sent_twice_in_a_row(self):
+        said = [r['content'] for r in self.talk(LIST, 'כן', *OTHER)]           # the model says the same words every time
+        self.assertTrue(said[3].endswith(ACCESS_LINE), said[3])                # the first short line is the approved wording
+        for before, after in zip(said, said[1:]):
+            self.assertNotEqual(before, after)
+
+    def test_dont_know_again_and_again_is_not_a_loop_either(self):
+        said = self.talk(LIST, 'כן', *['לא יודע'] * 6)
+        self.assertEqual(self.full(said, 'access_scope'), S.ASK_IN_FULL)
+
+    def test_the_line_is_in_the_language_of_the_conversation(self):
+        for lang in ('en', 'ar'):
+            said = self.talk(LIST, 'כן', *OTHER[:3], lang=lang)
+            for r, form in zip(said[-2:], (S.STILL_OPEN, S.STILL_OPEN_AGAIN)):
+                self.assertTrue(r['content'].endswith(form[lang].format(topics=S.OPEN_TOPIC[lang]['access_scope'])), (lang, r['content']))
+        self.assertEqual({k: set(v) for k, v in S.OPEN_TOPIC.items()}, dict.fromkeys(('he', 'en', 'ar'), set(S.OPEN_TOPIC['he'])))
+
+    def test_a_question_not_yet_asked_twice_is_asked_in_full_beside_the_short_line(self):
+        sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+        brief = d.start(PLAIN, d.GUIDED)
+        for _ in range(2):
+            sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x', interpretation={'asked': ['content_only']})
+        both = [d.BY_ID['personal_data'], d.BY_ID['content_only']]
+        self.assertEqual([q.id for q in sup._quiet_decisions('p', brief, both, 'תוסיף מפה')], ['content_only'])
+
+
+class AskedInFullAgain(Chat):
+    def test_when_the_customer_changes_their_mind(self):
+        brief = d.Brief.from_dict(d.start(LIST, d.GUIDED).to_dict())
+        brief = d.answer(brief, {'personal_data': 'yes'})
+        sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+        when = sup._decision_stamps(brief)
+        for _ in range(5):
+            sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
+                                  interpretation={'asked': ['access_scope'], 'asked_when': when})
+        ask = [d.BY_ID['access_scope']]
+        self.assertEqual(sup._quiet_decisions('p', brief, ask, 'תוסיף מפה'), ask)
+        changed = d.answer(d.Brief.from_dict(brief.to_dict()), {'personal_data': 'no'})
+        self.assertEqual(sup._quiet_decisions('p', changed, ask, 'בעצם לא לשמור'), [])
+
+    def test_a_changed_mind_in_a_real_conversation(self):
+        said = self.talk(LIST, 'כן', *OTHER[:3], 'לא לשמור פרטים', 'כן', 'בעצם כן לשמור שם וטלפון של לקוחות')
+        self.assertTrue(said[4]['content'].endswith(ACCESS_LINES))
+        self.assertFalse(said[-1]['content'].endswith(ACCESS_LINES), said[-1]['content'])
+
+    def test_when_the_customer_asks_what_it_means_or_what_is_missing(self):
+        for words in ('לא הבנתי', 'מה זאת אומרת?', 'למה אתה שואל?', 'מה חסר?'):
+            said = self.talk(LIST, 'כן', *OTHER[:3], words, OTHER[4])
+            self.assertIn(d.BY_ID['access_scope'].text('he'), said[-2]['content'], words)
+            self.assertTrue(said[-1]['content'].endswith(ACCESS_LINES), words)                 # once, not the loop again
+
+    def test_when_the_customer_wants_the_summary_or_the_build(self):
+        for words in ('תראה לי סיכום', 'תבנה את זה'):
+            said = self.talk(LIST, 'כן', *OTHER[:3], words)
+            self.assertIn(d.BY_ID['access_scope'].text('he'), said[-1]['content'], words)
+
+    def test_when_two_answers_contradict_each_other(self):
+        # its own question (storage_intent): it is not a decision of the short line, so it is always written out
+        self.assertNotIn('storage_intent', S.OPEN_TOPIC['he'])
+        sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+        for _ in range(4):
+            sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x', interpretation={'asked': ['storage_intent']})
+        self.assertEqual(sup._quiet_decisions('p', d.start(PLAIN, d.GUIDED), [d.BY_ID['storage_intent']], 'תוסיף מפה'), [])
+
+
+class ALateAnswerIsRead(Chat):
+    def test_after_the_short_line_a_number_and_words_are_read(self):
+        for words in ('2', 'לא לשמור פרטים'):
+            said = self.talk(LIST, 'כן', *OTHER[:4], words)
+            self.assertTrue(said[-2]['content'].endswith(ACCESS_LINES))
+            confirm = said[-1]['interpretation'].get('confirm') or {}
+            self.assertEqual(confirm.get('field'), 'access_scope', (words, said[-1]['content']))
+
+    def test_a_bare_yes_or_no_never_answers_a_question_the_line_only_mentioned(self):
+        for words in ('כן', 'לא'):
+            said = self.talk(FORM, *OTHER[:4], words)
+            self.assertTrue(said[-2]['content'].endswith(CONTENT_LINES))
+            self.assertEqual(self.field('content_only'), {}, words)
+            self.assertIn(d.BY_ID['content_only'].text('he'), said[-1]['content'], words)      # asked in full, so the next yes / no is an answer
+        self.sup.turn(project_id='p', account_id='a', lang='he', message='לא')
+        self.assertEqual(self.field('content_only').get('value'), 'no')
+
+    def test_a_number_beside_a_full_question_belongs_to_the_full_question(self):
+        self.talk(PLAIN)
+        self.sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
+                                   interpretation={'asked': ['personal_data', 'content_only'], 'still_open': ['content_only']})
+        self.assertEqual(self.sup._answer_ids('p', '2'), ['personal_data'])
+        self.assertEqual(self.sup._answer_ids('p', 'כן'), ['personal_data'])
+        self.assertEqual(self.sup._answer_ids('p', 'האתר רק מציג מידע'), ['personal_data', 'content_only'])
+
+
+class NothingElseChanges(Chat):
+    def test_the_summary_waits_as_before_and_no_default_is_chosen(self):
+        said = self.talk(LIST, 'כן', *OTHER)
+        self.assertFalse(any(a['type'] == 'approve_spec' for r in said for a in r['interpretation']['actions']))
+        self.assertFalse(any(r['interpretation'].get('blocked') for r in said))
+        self.assertFalse(self.briefs.latest('p').complete)
+
+    def test_the_free_conversation_agent_keeps_its_own_bound(self):
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_CONVERSATION': 'owner'}):
+            said = self.talk(LIST, 'כן', *OTHER[:4], account=OWNER_ACCOUNT_ID)
+        self.assertFalse(any({'still_open', 'asked_when'} & set(r['interpretation']) or r['content'].endswith(ACCESS_LINES) for r in said))
+
+    def test_without_the_agent_nothing_is_added(self):
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '0'}):
+            said = self.talk(LIST, 'כן', *OTHER[:4])
+        self.assertFalse(any({'still_open', 'asked_when'} & set(r['interpretation']) for r in said))
+
+
+if __name__ == '__main__':
+    unittest.main()

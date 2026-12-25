@@ -660,6 +660,23 @@ SHORT = {
 }
 _TXT['ar'] = AR_.TXT
 SHORT['ar'] = AR_.SHORT
+# 2026-12-25: a decision only the customer makes was written out in full in EVERY reply until it had a value (12 replies in a row
+# while the customer added pages and colours). After ASK_IN_FULL full asks with nothing new about it, the reply only says that it is still
+# open and that the summary waits for it (_quiet_decisions). A question with no entry here keeps its existing behaviour.
+ASK_IN_FULL = 2
+OPEN_TOPIC = {
+    'he': {'access_scope': 'מי רואה את הפרטים', 'personal_data': 'האם נשמרים פרטים אישיים של אנשים',
+           'content_only': 'האם האתר רק מציג מידע או גם שומר נתונים'},
+    'en': {'access_scope': 'who sees the details', 'personal_data': 'whether people\'s personal details are stored',
+           'content_only': 'whether the site only shows information or also stores data'},
+    'ar': AR_.OPEN_TOPIC,
+}
+STILL_OPEN = {'he': 'עדיין פתוח: {topics}. אפשר לענות מתי שנוח, לפני הסיכום.',
+              'en': 'Still open: {topics}. You can answer whenever it suits you, before the summary.', 'ar': AR_.STILL_OPEN}
+# the same message is never sent twice in a row (warehouse 113): when the whole reply would be the previous one again
+STILL_OPEN_AGAIN = {'he': 'לפני הסיכום אצטרך את תשובתכם על: {topics}. אפשר מתי שנוח.',
+                    'en': 'Before the summary I will need your answer on: {topics}. No rush, whenever it suits you.', 'ar': AR_.STILL_OPEN_AGAIN}
+_WANTS_SUMMARY_RX = r'סיכום|\bsummary\b|ملخص'
 
 
 def _L(lang) -> str:
@@ -2189,7 +2206,7 @@ class ConversationSupervisor:
             # form, so EVERY question asked last turn is read, each in the customer's own words.
             # FAIL-CLOSED (third review of #615): free text may only PROPOSE a value for a sensitive field; the agent says
             # the proposal back as one question, and only an explicit yes to THAT question sets it.
-            ids = [qid for qid in self._awaiting_ordered(project_id) if qid in d.BY_ID]
+            ids = [qid for qid in self._answer_ids(project_id, message) if qid in d.BY_ID]
             awaited = [d.BY_ID[qid] for qid in ids if qid not in {x.id for x in d.IMAGE_QUESTIONS}
                        and (d.BY_ID[qid].kind == 'choice' or len(ids) > 1)]
             confirm = self._pending_confirm(project_id)
@@ -2199,7 +2216,7 @@ class ConversationSupervisor:
                     and d.is_website(row.brief)
                     and self._current_content_confirmation(project_id, row.revision, message, confirm)):
                 verdict = 'yes'
-            shown_lines = len(self._awaiting_ordered(project_id))     # every line the last message showed, any kind
+            shown_lines = len(self._answer_ids(project_id, message))     # every line the last message showed, any kind
             got = {}
             if confirm and verdict == 'yes':
                 got = {f: v for f, v in self._confirm_pairs(confirm)}   # the customer said yes to the one question
@@ -2677,6 +2694,18 @@ class ConversationSupervisor:
         # reason to withhold the list. Only a check against a value already set ("you said X, now it sounds like Y") is
         # said in its own sentence, and it stands alone (the owner, 2026-11-30: a bakery got two lead-ins, one question)
         stands_alone = [c for c in res.conflicts if c['current'] is not None]
+        quiet = ([] if stands_alone or not turn.questions else
+                 self._quiet_decisions(project_id, row.brief, list(turn.questions) + self._still_open(row.brief, turn.questions, held_open), message))
+        if quiet:
+            shown_ids = {q.id for q in quiet}
+            if any(q.id in shown_ids for q in turn.questions):
+                said = reply_before_limit if card_limited else turn.reply     # not the card limit's own full question
+                for leftover in (T['ask_one'], T['ask'] + ':', T['decide']):
+                    said = said.replace(leftover, '')
+                turn.reply, card_limited = _no_question(said.strip()) if said.strip() else '', False
+            turn.questions = [q for q in turn.questions if q.id not in shown_ids] \
+                or [q for q in self._still_open(row.brief, turn.questions, held_open) if q.id not in shown_ids][:1]
+            held_open = list(held_open) + sorted(shown_ids)
         card_limited = card_limited or FC.scoped()      # the free-conversation agent asks ONE question, never the numbered list
         if agent.enabled() and turn.questions and not stands_alone and not card_limited:
             # the owner, 2026-11-30: everything still missing is asked in ONE numbered message -- never one question
@@ -2726,7 +2755,56 @@ class ConversationSupervisor:
                 turn.reply = self._reask(project_id, q, turn.reply, lang, T)
             turn.asked_in_words = [x.id for x in turn.questions]
             turn.questions = []
+        if quiet:
+            topics = '; '.join(OPEN_TOPIC[_L(lang)][q.id] for q in quiet)
+            before = next((str(m.get('content') or '') for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), '')
+            first, other = ((turn.reply.strip() + ' ' + form[_L(lang)].format(topics=topics)).strip() for form in (STILL_OPEN, STILL_OPEN_AGAIN))
+            turn.reply = other if before.strip() == first else first
+            # still recorded as asked, after what was asked in full: a late answer is read (_answer_ids)
+            turn.asked_in_words = list(getattr(turn, 'asked_in_words', None) or ()) + [q.id for q in quiet]
+            turn.interpretation = {**(turn.interpretation or {}), 'still_open': [q.id for q in quiet]}
+        if agent.enabled() and not FC.scoped() and set(getattr(turn, 'asked_in_words', None) or ()) & set(OPEN_TOPIC['en']):
+            turn.interpretation = {**(turn.interpretation or {}), 'asked_when': self._decision_stamps(row.brief)}
         return turn
+
+    @classmethod
+    def _decision_stamps(cls, brief) -> dict:
+        """What the customer had said about the decisions of OPEN_TOPIC and the fields they depend on: a later change asks again in full."""
+        stated = cls._stated(brief)
+        return {f: FC.stamp(stated.get(f)) for f in sorted(set().union(*(FC.related_fields(x) for x in OPEN_TOPIC['en'])))}
+
+    def _quiet_decisions(self, project_id, brief, asking, message) -> list:
+        """The open decisions of `asking` this reply only mentions in one short line: asked ASK_IN_FULL times already, with nothing new about
+        them since. Asked in full again when the customer changed the decision or a field it depends on, asks what it means, asks for the
+        summary, or wrote a bare yes / no that settled nothing. ("What is missing?" and "build it"
+        are answered elsewhere, in full.) It only counts and compares fields: no default is chosen and nothing new is blocked. The
+        free-conversation agent has its own bound (_fc_finish)."""
+        from ..intake import conversation_agent as agent
+        if not agent.enabled() or FC.scoped():
+            return []
+        said = message or ''
+        if FC.asks_to_explain(said) or re.search(_NOT_UNDERSTOOD_RX, said.strip(), re.I) or re.search(_WANTS_SUMMARY_RX, said, re.I):
+            return []
+        if agent.explicit_yesno(said):
+            return []           # an attempt to answer (a list, the short line, a value read back) that settled nothing
+        metas = [m.get('interpretation') or {} for m in self._messages(project_id) if m.get('role') == 'assistant']
+        now = self._decision_stamps(brief)
+
+        def times(q):       # asks since the last change of a related field (a reply stored without a stamp counts as unchanged)
+            return sum(1 for m in metas if q.id in (m.get('asked') or ())
+                       and all((m.get('asked_when') or now).get(f) == now.get(f) for f in FC.related_fields(q.id)))
+        return [q for q in d.one_question_per_field(list(asking)) if q.id in OPEN_TOPIC['en'] and times(q) >= ASK_IN_FULL]
+
+    def _answer_ids(self, project_id, message) -> list:
+        """The questions a typed message may answer: those of the last reply. One that was only mentioned in the short line showed no yes / no
+        and no number, so a bare yes / no never answers it, and a number does only when it was the one thing the reply asked."""
+        from ..intake import conversation_agent as agent
+        ids = self._awaiting_ordered(project_id)
+        last = next((m for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), None)
+        short = [x for x in ((last or {}).get('interpretation') or {}).get('still_open') or () if x in ids]
+        if short and (agent.explicit_yesno(message) or (len(ids) > 1 and re.search(r'\d', message or ''))):
+            return [x for x in ids if x not in short]
+        return ids
 
     # ------------------------------------------------------------------------------ the model-led turn (OMNI_INTAKE_CONVERSATION=owner_led)
     # The model's reply STANDS; this layer checks it (the customer's quotes, the declared defaults, what the platform cannot build, the price, the
