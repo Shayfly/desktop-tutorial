@@ -75,14 +75,15 @@
   // what a word plays: the first of these the character has a motion for (its video was refused, or its kind never had one)
   var PLAYS = { idle: ['idle'], walk: ['walk', 'run'], run: ['run', 'walk'], jump: ['jump'], block: ['block'], crouch: ['crouch'], win: ['win'], hit: ['hit'], fall: ['fall', 'hit'], 'get-up': ['get-up'],
                 punch: ['strike-a', 'attack', 'strike-b'], kick: ['strike-b', 'strike-a', 'attack'], 'strike-a': ['strike-a', 'attack', 'strike-b'], 'strike-b': ['strike-b', 'strike-a', 'attack'],
-                attack: ['attack', 'strike-a', 'strike-b'], action: ['strike-a', 'attack', 'strike-b'], special: ['special', 'strike-a', 'attack'] };
+                attack: ['attack', 'strike-a', 'strike-b'], action: ['strike-a', 'attack', 'strike-b'], special: ['special', 'strike-a', 'attack'], 'throw': ['strike-b', 'strike-a', 'attack'] };
+  var SPORT_KICK = ['strike-a', 'strike-b', 'attack'];      // in a ball game Google is asked for a kick as strike-a and for a throw as strike-b (game_motion.SPORT_STRIKES): the option sport
   var NOT_A_STRIKE = ['idle', 'walk', 'run', 'jump', 'block', 'crouch', 'win', 'hit', 'fall', 'get-up'], HELD = ['block', 'crouch', 'win'];
   function actor(g, role, o) {
     function no(m) { throw new Error('Studio.actor: ' + m); }
     function number(v, name, least) { if (typeof v !== 'number' || v !== v || v < least) no(name + ' must be a number' + (least === 0 ? ' from 0' : '')); return v; }
     function options(p, names, where) { Object.keys(p).forEach(function (k) { if (names.indexOf(k) < 0) no(where + ': unknown option ' + k + '; options: ' + names.join(', ')); }); }
     if (!g || typeof g.poseRole !== 'function' || typeof role !== 'string' || !role) no('call Studio.actor(g, "the role of a sprite", {x, y})');
-    options(o || {}, ['x', 'y', 'face', 'id'].concat(Object.keys(ACTOR)), 'Studio.actor');
+    options(o || {}, ['x', 'y', 'face', 'id', 'sport'].concat(Object.keys(ACTOR)), 'Studio.actor');
     var C = Object.assign({}, ACTOR, o || {}); ['x', 'y'].concat(Object.keys(ACTOR)).forEach(function (k) { number(C[k], k, ['x', 'y', 'left', 'right', 'top', 'bottom'].indexOf(k) < 0 ? 0 : -Infinity); });
     if (C.left > C.right || C.top > C.bottom) no('left must not be beyond right, nor top beyond bottom');
     var a = { role: role, limits: C }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
@@ -95,7 +96,7 @@
 
     // the motion a word plays on this character: { state, own, seconds, hitAt }. Without one he is shown standing, or in the still pose of a game that has no videos (`pose`)
     function find(word, pose) {
-      var names = PLAYS[word] || [word], m;
+      var names = word === 'kick' && C.sport ? SPORT_KICK : PLAYS[word] || [word], m;
       for (var i = 0; i < names.length; i++) { m = g.motionInfo(role, names[i]); if (m && m.own) return { state: names[i], own: true, seconds: m.seconds, hitAt: m.hitAt }; }
       return { state: g.motionInfo(role, 'idle') ? 'idle' : pose || 'idle', own: false, seconds: 0, hitAt: null }; }
     function known(word) { if (typeof word !== 'string') no('a motion is named by a word'); if (!Object.prototype.hasOwnProperty.call(PLAYS, word)) g.poseRole(role, word, 0); }      // a move of the role's own; a word the kit does not know is its error, at once
@@ -139,13 +140,13 @@
         else { ev.ended = act.word; act = null; a.down = false; pushX = 0; } }
       if (had && !act && !want) ends = (ends + 1) % TRACKS;      // his strike or blow is over NOW: the next motion is another track of the kit's, which would else play the old clip to its end while he walks
       if (want && !act) { strike(want); act.said = true; ev.began = want.word; want = null; } else if (want && (want.left -= dt) <= 0) want = null;
-      if (held && !held.now) held = null;
+      if (held && (!held.now || a.air || a.lift > 0)) held = null;          // nobody crouches or guards in the air
       var share = act ? (act.kind === 'strike' ? act.moving : 0) : held ? 0 : 1, top = (fast && C.run ? C.run : C.walk) * share, k = (goX || goY) && share ? C.accel : C.friction;
       var steered = !went && !a.vx && !a.vy, dx = a.x - lastX, dy = a.y - lastY;          // steered: the game moves him itself (a body of Studio.platformer, a team-mate): the ground since the last step
-      if (steered) { if (Math.hypot(dx, dy) > JUMP_CUT) dx = dy = 0; }                      // put somewhere else, not walked there
+      if (steered) { if (Math.hypot(dx, dy) > JUMP_CUT) dx = dy = 0; if (airSince !== null) dy = 0; }                      // put somewhere else, not walked there
       else { a.vx = approach(a.vx, goX * top, k * dt); a.vy = approach(a.vy, goY * top, k * dt); dx = a.x; dy = a.y;
-        a.x = clamp(a.x + a.vx * dt, C.left, C.right); a.y = clamp(a.y + a.vy * dt, C.top, C.bottom); dx = a.x - dx; dy = a.y - dy; if (!dx) a.vx = 0; if (!dy) a.vy = 0; }      // an edge stops him
-      if (pushX) { a.x = clamp(a.x + pushX * dt, C.left, C.right); pushX = approach(pushX, 0, PUSH_FRICTION * dt); }
+        a.x = clamp(a.x + a.vx * dt, Math.min(C.left, a.x), Math.max(C.right, a.x)); a.y = clamp(a.y + a.vy * dt, Math.min(C.top, a.y), Math.max(C.bottom, a.y)); dx = a.x - dx; dy = a.y - dy; if (!dx) a.vx = 0; if (!dy) a.vy = 0; }      // an edge stops him; who was put beyond it (an opponent who comes in from outside) may only come in
+      if (pushX) { a.x = clamp(a.x + pushX * dt, Math.min(C.left, a.x), Math.max(C.right, a.x)); pushX = approach(pushX, 0, PUSH_FRICTION * dt); }
       lastX = a.x; lastY = a.y; var speed = dt ? Math.hypot(dx, dy) / dt : 0;
       if (a.lift > 0) { a.lift = Math.max(0, a.lift + rise * dt - C.gravity * dt * dt / 2); rise -= C.gravity * dt; }
       if (!act && !looked && Math.abs(dx) > SLOW * dt) a.face = dx > 0 ? 1 : -1;

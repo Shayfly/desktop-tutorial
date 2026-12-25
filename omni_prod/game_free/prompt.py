@@ -92,9 +92,10 @@ CHARACTERS THAT MOVE AND FIGHT (do not write this yourself): every character tha
      accel, friction, left, right, top, bottom (where he may stand; change them later in s.p.limits), windup, follow, moving (below), jump 620 (its speed) and gravity 1700.
      Several players drawn from one sprite: draw them in the same order in every frame (do not sort them by y).
   in update, in this order: s.p.lookAt(s.r.x) (a fight: the two always face each other; without it he looks where he walks); s.p.go(input.x) or s.p.go(input.x, input.y, running) (y: a pitch or a street seen from above);
-     if (input.pressed('action')) s.p.act('punch');  act takes 'punch' | 'kick' | 'attack' | 'special' or a move of the role; options {windup: 0.16 (seconds from the press until it lands; 0.45 for an opponent, whose
+     if (input.pressed('action')) s.p.act('punch');  act takes 'punch' | 'kick' | 'throw' | 'attack' | 'special' or a move of the role (a ball game: give every player the option sport: true, so that
+     'kick' is his kick at the ball); options {windup: 0.16 (seconds from the press until it lands; 0.45 for an opponent, whose
      strike the player must see coming), follow: 0.26 (seconds after it until he is free), moving: 0.25 (his share of walking speed during it; 1 for a kick while running)}. A press a little too early is kept for him.
-     s.p.hold('block') in every step the button is held ('crouch' and 'win' too).  A jump: if (input.pressed('up')) s.p.jump();  the actor takes him up and down, and s.p.lift is his height above the ground now;
+     s.p.hold('block') in every step the button is held ('crouch' and 'win' too).  A jump: if (input.pressed('up') || input.y < -0.6) s.p.jump();  with controls.move 'stick' or 'dpad' ('lr' has no up on a phone: use a button);  the actor takes him up and down, and s.p.lift is his height above the ground now;
      x, y (his place on the ground), vx and vy are the actor's: never write them in a jump.
      var ev = s.p.update(dt);  ONCE a step, for every actor. ev.contact is 'punch' (the word) on the one step the fist or the foot arrives, else null: the blow, the kicked ball, the sound, g.hitstop and g.shake happen THEN, never at the press:
         if (ev.contact && Math.abs(s.r.x - s.p.x) < reach && s.r.state !== 'block') { if (s.r.hurt({dir: s.p.face, push: 300})) { health, sound, g.hitstop(70), g.burst } }      a kicked ball: if (ev.contact === 'kick' && near) { ball.vx = ... }

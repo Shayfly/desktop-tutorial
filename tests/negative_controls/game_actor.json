@@ -214,8 +214,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "if (pushX) { a.x = clamp(a.x + pushX * dt, C.left, C.right);",
-     "new": "if (pushX) { a.x = a.x + pushX * dt;"
+     "old": "a.x = clamp(a.x + pushX * dt, Math.min(C.left, a.x), Math.max(C.right, a.x));",
+     "new": "a.x = a.x + pushX * dt;"
     }
    ],
    "targets": [
@@ -325,6 +325,74 @@
    ],
    "expect_failed": [
     "test_a_game_without_generated_pictures_must_say_how_he_is_drawn"
+   ]
+  },
+  {
+   "id": "GA20",
+   "what": "a kick at the ball plays the throw",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "word === 'kick' && C.sport ? SPORT_KICK : PLAYS",
+     "new": "PLAYS"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_a_kick_in_a_ball_game_is_googles_kick"
+   ],
+   "expect_failed": [
+    "test_a_kick_in_a_ball_game_is_googles_kick"
+   ]
+  },
+  {
+   "id": "GA21",
+   "what": "who comes in from outside is thrown to the edge at once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "a.x = clamp(a.x + a.vx * dt, Math.min(C.left, a.x), Math.max(C.right, a.x));",
+     "new": "a.x = clamp(a.x + a.vx * dt, C.left, C.right);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_who_is_put_outside_walks_in_and_is_not_thrown_in"
+   ],
+   "expect_failed": [
+    "test_who_is_put_outside_walks_in_and_is_not_thrown_in"
+   ]
+  },
+  {
+   "id": "GA22",
+   "what": "he crouches in the air",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(!held.now || a.air || a.lift > 0)",
+     "new": "(!held.now)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_nobody_crouches_in_the_air_and_a_jump_is_not_begun_in_a_strike_or_a_guard"
+   ],
+   "expect_failed": [
+    "test_nobody_crouches_in_the_air_and_a_jump_is_not_begun_in_a_strike_or_a_guard"
+   ]
+  },
+  {
+   "id": "GA23",
+   "what": "he walks a moment after he lands straight down",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (airSince !== null) dy = 0;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_a_body_of_the_games_own_that_lands_straight_down_does_not_walk"
+   ],
+   "expect_failed": [
+    "test_a_body_of_the_games_own_that_lands_straight_down_does_not_walk"
    ]
   }
  ]
