@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "5fae814d5e2dc2efa225df400f8aede9f254fea87324a93d2993a26a68748f9f",
+ "reason": "PR #993: controls S135, S136 and S138 mutate the code as it is now (the report lists the needed roles; the account and flag checks moved into no_build_id; the worker's no-id line is 'if not _site_build:'). Each keeps its target test; S136 mutates both checks and its expected failures grew by the new customer-with-a-mistyped-flag parameter.",
+ "pr": "993",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

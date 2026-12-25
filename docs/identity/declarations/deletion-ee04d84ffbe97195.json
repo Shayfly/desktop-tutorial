@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "2bdcc3f1481019967e37aa5002eeb1ab4422845d68307ba9441b5b2f79297e44",
+ "reason": "PR #993: the helper _gates gains two optional parameters (request_extra, attrs), so its signature line and the lines that build the request and set the id are extended; and the parametrize of the customer/flag-off test gains a third case (a customer with a mistyped flag). No assertion is removed; every existing call is unchanged.",
+ "pr": "993",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

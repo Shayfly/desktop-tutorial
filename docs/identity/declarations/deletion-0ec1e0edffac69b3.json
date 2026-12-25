@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "ad5b7b0d29b289dee2fae3e443183ddcdde729f5704c6dcf51b86578d1d02ff7",
+ "reason": "PR #993: the worker's no-id line no longer calls site_art_enabled before no_build_id (it raised on a mistyped flag for an owner's build with no id, which went on before the guard); no_build_id checks the account first and then the flag. S140 restores the old line and fails; S145 and S149 guard the account check.",
+ "pr": "993",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}
