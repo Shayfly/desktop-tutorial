@@ -15,7 +15,7 @@ SAID = [
     'Use c (the 2D context) for save/restore, transforms and globalAlpha around the pictures.',
     'THE PICTURES. Every person, animal, object, background and piece of ground the player sees in this game is a picture made for it, never a drawing of yours. The input says which pictures there '
     'are and the call that draws each. What has no picture is left out of the game.',
-    'The health, energy or rounds of each player are words in the HUD: g.hud.line(\'p1\', \'Dan 80\'), written again when they change. An aim line and a mark around what is chosen may be lines of yours.',
+    'The health, energy or rounds of each player are words in the HUD: g.hud.line(\'p1\', \'Dan 80\'), one line for each player with all of it, written again when it changes. An aim line and a mark around what is chosen may be lines of yours.',
     '  draw each with c.drawImage where the request asks for it, and never leave one unused.',
     ' - LOOK: the pictures are the look. Fill the screen with the background of the stage, stand the characters on its floor at a size that reads on a phone, keep everything alive in motion, and put',
     '   no ground, sky, building, plant or character painted by code in it. Text and effects (g.burst, g.floatText, g.flash) use a few chosen colours that suit them.']
@@ -72,7 +72,8 @@ def test_the_input_of_a_build_with_pictures_teaches_no_drawing_in_code():
     from omni_prod import game_studio_art as GA
     on = json.loads(first_call(GA.ArtPlan(photo_provider(PhotoTransport()), lambda x: x, PHOTO, CONSENT), photos=two)['user'])
     use = on['customer_photos'][0]['use']
-    assert 'c.arc(x, y, r, 0, 7); c.clip(); c.drawImage(g.photo(0), x - r, y - r, 2 * r, 2 * r); c.restore()' in use and 'Studio.art.character' not in json.dumps(on)          # a whole photo, never a rectangle standing in the world
+    assert use.endswith('var p = g.photo(0); if (p) { var q = Math.min(p.width, p.height); c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); '
+                        'c.drawImage(p, (p.width - q) / 2, (p.height - q) / 2, q, q, x - r, y - r, 2 * r, 2 * r); c.restore(); }') and 'Studio.art.character' not in json.dumps(on)          # a whole photo, never a rectangle standing in the world
 
 
 def test_a_build_with_no_pictures_reads_what_it_always_did():
@@ -123,6 +124,14 @@ def test_a_build_that_continues_with_its_pictures_reads_it_though_the_flag_went_
     assert state.art_plan is None and state.art.sprites
     call = _repair(state)
     assert call['system'] == PR.SYSTEM_PICTURES and PR.KEEP in json.loads(call['user'])['instruction']
+
+
+def test_a_build_that_continues_is_one_with_pictures_by_any_kind_of_picture_and_by_nothing_else():
+    from omni_prod import game_studio_art as GA
+    state = B.FreeState(build_id='b9')
+    for art, prompt in ((GA.ArtResult(), PR.SYSTEM), (None, PR.SYSTEM), (GA.ArtResult(stages=['a']), PR.SYSTEM_PICTURES), (GA.ArtResult(hero='a'), PR.SYSTEM_PICTURES), (GA.ArtResult(sprites={'a': 'a'}), PR.SYSTEM_PICTURES)):
+        state.art = art
+        assert B._system(state) == prompt
 
 
 def test_a_build_with_googles_videos_reads_it_too():

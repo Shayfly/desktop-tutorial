@@ -664,8 +664,9 @@ def _user(state: FreeState, base: dict) -> dict:
         several = ' One picture became the cartoon hero; the other picture(s) listed here are the customer\'s own and are also available as g.photo(i): use them too.'
     else:
         several = ' The customer gave more than one picture, so none was made into a cartoon hero (which of them shows the person is not known); each is available as g.photo(i).' if (state.art_plan is not None and len(state.photos) > 1) else ''
-    return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': ('g.photo(%d) is an Image (null until loaded): it is a whole photo with its background, so show it cut round: '
-                                         'c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); c.drawImage(g.photo(%d), x - r, y - r, 2 * r, 2 * r); c.restore()' if state.art_plan is not None else
+    return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': ('g.photo(%d) is an Image (null until loaded): it is a whole photo with its background, so show a square from its middle, cut round: '
+                                         'var p = g.photo(%d); if (p) { var q = Math.min(p.width, p.height); c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); '
+                                         'c.drawImage(p, (p.width - q) / 2, (p.height - q) / 2, q, q, x - r, y - r, 2 * r, 2 * r); c.restore(); }' if state.art_plan is not None else
                                          'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
                                          'puts it on a hero, or draw it yourself with c.drawImage') % (i, i)} for i, (_d, _m, what) in enumerate(kept)],
                 photo_rule='The customer gave these pictures to be IN the game (a child as the hero, a pet, a logo). Use every one, prominently, and keep the game playable if a picture has not loaded yet.' + several)

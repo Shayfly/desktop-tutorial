@@ -165,7 +165,7 @@ def _with_pictures() -> str:
              'Use c (the 2D context) for save/restore, transforms and globalAlpha around the pictures.\n\n\n'
              'THE PICTURES. Every person, animal, object, background and piece of ground the player sees in this game is a picture made for it, never a drawing of yours. The input says which pictures there '
              'are and the call that draws each. What has no picture is left out of the game.\n'
-             'The health, energy or rounds of each player are words in the HUD: g.hud.line(\'p1\', \'Dan 80\'), written again when they change. An aim line and a mark around what is chosen may be lines of yours.\n'),
+             'The health, energy or rounds of each player are words in the HUD: g.hud.line(\'p1\', \'Dan 80\'), one line for each player with all of it, written again when it changes. An aim line and a mark around what is chosen may be lines of yours.\n'),
             (_part(', {}, function (c) { A.character(c, s.p.x', '  read: s.p.x, y, face, state'), ').'),          # an actor is his pictures
             ("put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.",
              'draw each with c.drawImage where the request asks for it, and never leave one unused.'),
