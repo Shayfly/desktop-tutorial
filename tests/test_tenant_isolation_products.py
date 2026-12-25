@@ -239,6 +239,19 @@ if p == "/api/tasks" and M == "GET" and me:
         self.check(('trash', found, trash % 1, steps), ('trash, correct', [], trash % 0, steps),
                    ('tip', ['other_organisation_put_create'], tip % (0, 1, 0), steps), ('tip, correct', [], tip % (0, 0, 0), steps))
 
+    def test_an_organisation_that_is_named_in_the_request(self):
+        team = '''
+want = s.headers.get("X-Organization")
+if p == "/api/team" and me:
+    if want != orgs[org] and not %d: return E(403)
+    return s.out(200, [u["email"] for u in users.values() if orgs[u["org"]] == want])
+if want and me and want != orgs[org]: return E(403)
+''' + SAFE
+        login = {**START[3], 'capture': {**START[3].get('capture', {}), 'company': 'company'}}
+        steps = [*START[:3], login, *START[4:], *({**s, 'headers': {'X-Organization': '${company}'}}
+                                                 for s in (CREATE, LIST, ONE, read('team', '/api/team'), UPDATE, DELETE))]
+        self.check(('leak', ['other_organisation_team'], team % 1, steps), ('correct', [], team % 0, steps))
+
     def test_a_refusal_that_tells_the_record(self):
         refusal = 't = tasks.get(int(p.split("/")[-1])) if M == "GET" and re.fullmatch("/api/tasks/[0-9]+", p) else None\nif t and t["org"] != org: return s.out(%s)\n' + SAFE
         self.check(('403', ['other_organisation_one'], refusal % '403, {"error": t["title"] + " is not yours"}', FULL),
@@ -260,6 +273,11 @@ if me and M == "PUT" and tasks[int(p.split("/")[-1])]["org"] != org: return s.ou
         login = {**START[3], 'capture': {**START[3].get('capture', {}), 'company': 'company'}}
         steps = [*({**s, 'headers': {'X-Organization': '${company}'}} for s in (CREATE, LIST, ONE)), {**UPDATE, 'json': {'about': 'x' * 400, 'title': '${company}'}}, DELETE]
         self.check(('correct', [], route, [*START[:3], login, *START[4:], *steps]))
+
+    def test_a_page_that_shows_one_record_at_a_time(self):
+        page = 'if p == "/api/home" and me: last.append(0); some = ["Plan your week"] + [t["title"] for t in tasks.values() if t["org"] == org]; return s.out(200, {"idea": some[len(last) %% %d %% len(some)]})\n' + SAFE
+        steps = [*FULL[:-1], read('home', '/api/home'), DELETE]
+        self.check(*((f'one of {n}', [], page % n, steps) for n in (2, 3, 4)))
 
     def test_a_page_that_counts_the_seconds(self):
         page = 'if M != "GET": time.sleep(1.1)\nif p == "/api/home": return s.out(200, {"up": int(time.monotonic()) % 1000, "tasks": [t["title"] for t in tasks.values() if t["org"] == org]})\n' + SAFE
@@ -321,6 +339,14 @@ if p == "/api/cancel":
         booking = {**CREATE, 'id': 'book', 'path': '/api/book/${org}', 'json': {'customer_name': 'Gadi'}, 'capture': {}}
         self.check(('catalogue', [], catalogue + SAFE, [*START, CREATE, LIST, ONE, *use, UPDATE, DELETE]),
                    ('form', [], SAFE, [*START, CREATE, booking, LIST, ONE, UPDATE, DELETE], form))
+
+
+class Echo(unittest.TestCase):
+    def test_only_the_whole_value_that_was_sent_is_an_echo(self):
+        for sent, answer, left in (('Acme bcdf', '{"error": "you are not in Acme bcdf."}', False), ('bcdf', '{"error": "no bcdf here"}', False),
+                                   ('כהן "bcdf"', json.dumps({'error': 'no כהן "bcdf"'}), False), ('Call Avi', 'Call Avi bcdf', True),
+                                   ('bcdf', '["dana.bcdf@acme.example"]', True), ('bcdf', '["dana@bcdf"]', True), ('bcdf', 'bcdf-2', True)):
+            self.assertEqual('bcdf' in tenants._without(answer, ['/x', {'H': sent}, None], ('bcdf',)), left, (sent, answer))
 
 
 class Time(unittest.TestCase):

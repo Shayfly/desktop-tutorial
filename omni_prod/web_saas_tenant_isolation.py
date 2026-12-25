@@ -128,6 +128,15 @@ def _names(step):
     return {n for n in found if _builtin_variable(n) is None}
 
 
+def _without(text: str, sent, signs) -> str:
+    """The answer without the whole values that the request itself carried: an organisation's name that is sent and repeated is
+    no leak, and an address of that organisation beside it is."""
+    for value in sorted({str(v) for _, _, v in _leaves(sent) if any(sign in str(v) for sign in signs)}, key=len, reverse=True):
+        for form in {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}:
+            text = re.sub(rf'(?<![\w.@-]){re.escape(form)}(?![\w@-])', '', text)
+    return text
+
+
 def _leaves(value, at=()):
     """(place, key, value) of every value in a JSON document."""
     if isinstance(value, Mapping):
@@ -225,7 +234,7 @@ class _Organisation:
         path = self.path_of(step, self.variables, self.names) if path is None else path
         if time.monotonic() > self.end:
             raise _OutOfTime(f'the requests took more than {_MAX_SECONDS} seconds, or the whole run more than {_RUN_SECONDS}')
-        self.said = json.dumps([path, headers, body], ensure_ascii=False)     # all that the product may repeat in its answer
+        self.said = [path, *re.split(r'[/?&=]', path), headers, body]         # all that the product may repeat in its answer
         response = self.transport.request(method=_method(step), url=self.base_url + path, headers=headers, json_body=body,
                                           timeout_seconds=self.timeout)
         return response, f'{_method(step)} {path}' + (' ' + json.dumps(body, ensure_ascii=False)[:300] if body is not None else '')
@@ -425,14 +434,25 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
     def signed(body):
         return [sign.encode() in body for sign in (owner.marker, owner.tag, other.marker)]
     had = {id(s): signed(twice[id(s)][0].body) for s in views}
+    rotating = {id(s): set() for s in views}                   # marks of the owner that a page shows only now and then
+
+    def lost(step, now):
+        """The marks that this view of the owner showed before and does not show now, or the other way round."""
+        return {i for i, (a, b) in enumerate(zip(had[id(step)], signed(now[id(step)][0].body))) if a != b} - rotating[id(step)]
 
     def changed():
         """The views of the owner that are not what they were. One that differs is read again: a value that goes on changing
-        with nobody writing (a tip of the day) is not a record. A mark of the owner that is gone is a change in any case, and so
-        is one of the other organisation that came."""
+        with nobody writing (a tip of the day) is not a record. A mark of the owner that does not come back in six more reads
+        is a change in any case, and so is a record of the other organisation that came, with its marker."""
         now, out = look(owner, views), []
         for s in views:
-            if id(s) in now and signed(now[id(s)][0].body) != had[id(s)]:
+            for _ in range(6):                                 # a page that picks at random shows it in one of them
+                if id(s) not in now or not lost(s, now) or 2 in lost(s, now):
+                    break
+                missing, seen_again = lost(s, now), look(owner, [s])
+                if id(s) in seen_again:                        # what came back is a page that shows one record at a time
+                    rotating[id(s)] |= missing - lost(s, seen_again)
+            if id(s) in now and lost(s, now):
                 out.append(s)
                 continue
             for again in range(4):
@@ -517,7 +537,8 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
             return False
 
     def shows(who, step, response):
-        if any(sign in response.text() and sign not in who.said for sign in signs):
+        text = response.text()
+        if any(sign in text for sign in signs) and any(sign in _without(text, who.said, signs) for sign in signs):
             return True                                        # in a refusal too: "Call Avi belongs to another company"
         if not 200 <= response.status < 300:
             return False
