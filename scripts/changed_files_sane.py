@@ -10,7 +10,8 @@ A finding is FILE:LINE and a kind. THE VALUE IS NEVER PRINTED: the repository an
 Only added lines, so an old fixture does not fail the pull request that touches its file. The redactor is generous (it
 removes `token=anything`); a gate is not, so a value counts only when it can be a real one: see _literal. A fixture says
 what it is inside the value (example, fixture, fake, dummy ...) or is put together at run time ('AIza' + 'x' * 35).
-Not covered: personal data inside an image or an archive, and a value added by one commit of a branch and removed by a later
+Not covered: personal data inside an image, a PDF or an archive (_NO_TEXT), a bare
+word in a string of several lines of code, and a value added by one commit of a branch and removed by a later
 one: it is absent from the diff but stays in the public history, so revoke it."""
 import json
 import re
@@ -33,16 +34,24 @@ _MID = re.compile(r'^=======$', re.M)
 _VALUE = {'_BEARER': 2, '_NAMED': 2, '_KEY_NAME': 2, '_PGURL': 2, '_URL_CREDENTIALS': 3, '_COOKIE': 0, '_AUTH_OTHER': 0}
 _MIN = {'_PGURL': 8, '_URL_CREDENTIALS': 8}                       # a database password; everything else 16, as secret_scan
 _PATTERNS = {n: p for n, p in vars(secret_redaction).items() if isinstance(p, re.Pattern)}
-# Names the redactor's _NAMED does not read (it stops at `secret=`): OMNI_SECRET_KEY=..., signing_key: ...
+# The *_KEY names
 _PATTERNS['_KEY_NAME'] = re.compile(r'(?i)((?:secret|private|signing|encryption)[_-]?key\s*[=:]\s*)([^\s,;]+)')
 _MARKED = re.compile(r'example|fixture|placeholder|dummy|fake|sample|change[_-]?me|redacted|your[_-]|not[_-]?a[_-]?real', re.I)
 _CODE = ('.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx')
-_JSON_KEY = re.compile(r'\\?["\']([\w.-]+)\\?["\']\]?\s*([:=])')                 # "password": "x", env["password"] = "x" -> password: "x"
-_AUTH_QUOTE = re.compile(r'(?i)(authorization:\s*)\\?["\'`]')         # "Authorization": "Bearer x" -> Authorization: Bearer x
+_JSON_KEY = re.compile(r'\\?["\']([^"\'\\]{1,80})\\?["\']\]?\s{0,8}([:=])')      # "password": "x", env["password"] = "x" -> password: "x"
+# "Authorization": "Bearer x", h["Authorization"] = "Bearer x", set("Authorization", "Bearer x") -> Authorization: Bearer x
+_AUTH_QUOTE = re.compile(r'(?i)\b(authorization)\\?["\'`]?\]?\s{0,8}[:=,]\s{0,8}[bfru]{0,2}\\?["\'`]')
+# password: str = "v", env.TOKEN || "v"
+_TYPED = re.compile(r'(\w)(?:\s{0,8}:\s{0,8}[\w\[\]., |]{1,40}?=|["\']?[\])]?\s{0,8}(?:\|\||\?\?))\s{0,8}(?=["\'`])')
+_MARKUP = re.compile(r'\*\*|</?(?:code|b|i|em|strong|kbd|span|pre)(?:\s[^<>]{0,120})?>')                       # **password:** v
+_URLS = ('_PGURL', '_URL_CREDENTIALS')
 _STRING_START = re.compile(r'(?:[bBrRfFuU]{0,2}|\\)["\'`]+')
+_TO_THE_QUOTE = re.compile(r'([!-~]{1,200}?)\\?["\'`]')           # printable, no space
+_TEMPLATE = re.compile(r'[${<\[(%]\s?[{(A-Za-z_]|[<>;,]|\)$')         # ${x}, {x}, <x>, f(x): code or a template, not a value
 _IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*')
 _WORD = r'(?:[a-z]{1,14}\d{0,2}|[a-z]{0,3}\d{1,4}[a-z]{0,2})'
-_WORDS = re.compile(rf'{_WORD}(?:[-_./]{_WORD}){{2,}}')            # color-primary-500-dark, tests/test_x2.py: a name, not a key
+_WORDS = re.compile(rf'{_WORD}(?:[-_./]{_WORD}){{2,12}}')         # bounded: unbounded, the two forms of _WORD double the time per word
+_A_NAME = re.compile(r'(?:color|font|space|size|radius|shadow|sk)-.*|.*\.[a-z]{1,5}\d?', re.S)      # color-primary-500, tests/test_x2.py
 _PEM_BODY = re.compile(r'[A-Za-z0-9+/=]{40}')
 _NO_TEXT = ('.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.pdf', '.zip', '.gz', '.woff', '.woff2', '.mp4', '.mp3')
 PERSONAL_PATHS = ('docs/evidence/', 'smoke/')
@@ -59,19 +68,24 @@ def _luhn(digits: str) -> bool:
     return sum(sum(divmod(int(d) * (1 + i % 2), 10)) for i, d in enumerate(reversed(digits))) % 10 == 0
 
 
-def _literal(value: str, path: str, least: int, before: str = '') -> bool:
+def _literal(value: str, path: str, least: int, before: str = '', digit: bool = True) -> bool:
     """Can this be a real credential written in the file? Not a template, a marked fixture, a variable or a name.
     `before` is the line up to the value: in code, a bare identifier is an expression unless it is in a comment or string."""
     start = _STRING_START.match(value)
     text = value[start.end():] if start else value
     token = re.match(r'[A-Za-z0-9._~+/=$!@#%^&*-]*', text).group()
-    if len(token) < least or not re.search(r'\d', token) or not re.search(r'[A-Za-z]', token):
+    whole = _TO_THE_QUOTE.match(text) if start else None          # "Xk7?mQ2)v": the quote ends the value, not its punctuation
+    if whole and not _TEMPLATE.search(whole.group(1)):
+        token = whole.group(1)
+    if len(token) < least or digit and not re.search(r'\d', token) or not re.search(r'[A-Za-z]', token):
         return False
     if _MARKED.search(token) or _is_filler(token) or _looks_placeholder(token) or token.startswith('$'):
         return False
-    if least > 8 and _WORDS.fullmatch(token.lstrip('./')):
+    if least > 8 and _A_NAME.fullmatch(token) and _WORDS.fullmatch(token.lstrip('./')):
         return False
     if start or not path.endswith(_CODE):
+        return True
+    if text[len(token):].startswith('</'):                        # <p>password: x</p>
         return True
     if text[len(token):][:1] in ('(', '[', '{'):                  # a call or an index, also in code quoted by a test
         return False
@@ -80,20 +94,20 @@ def _literal(value: str, path: str, least: int, before: str = '') -> bool:
 
 
 def _matches(name: str, pattern: re.Pattern, text: str):
-    if name != '_URL_CREDENTIALS':
+    if name not in _URLS:
         yield from pattern.finditer(text)
         return
     for at in re.finditer('://', text):                           # its scheme is unbounded: quadratic on one long line
-        m = pattern.search(text[max(0, at.start() - 20):at.start() + 600])
-        if m:
-            yield m
+        yield from pattern.finditer(text[max(0, at.start() - 20):at.start() + 300])
 
 
 def secrets_in(lines: list[tuple[int, str]], path: str) -> list[tuple[int, str]]:
     """[(line number, kind)] for the added lines [(number, text)] of one file."""
     out = []
     for i, (number, text) in enumerate(lines):
-        text = _AUTH_QUOTE.sub(r'\1', _JSON_KEY.sub(r'\1\2', text))
+        if not path.endswith(_CODE):
+            text = _MARKUP.sub('', text)
+        text = _JSON_KEY.sub(r'\1\2', _TYPED.sub(r'\1=', _AUTH_QUOTE.sub(r'\1: ', text)))
         for name, pattern in _PATTERNS.items():
             for m in _matches(name, pattern, text):
                 if name == '_PEM':                                # the header alone is a word in a doc or a regex
@@ -106,7 +120,7 @@ def secrets_in(lines: list[tuple[int, str]], path: str) -> list[tuple[int, str]]
                     parts = [c.partition('=')[2] for c in value.split(';')] if name == '_COOKIE' else [value]
                     real = any(_literal('"' + v, path, _MIN.get(name, 16)) for v in parts)
                 else:
-                    real = _literal('"' + m.group(), path, 9)
+                    real = _literal('"' + m.group(), path, 9, digit=name not in ('_AWS_KEY', 'STRIPE_KEY'))
                 if real:
                     out.append((number, name.strip('_').lower()))
                     break
@@ -148,7 +162,7 @@ def leaks(anchor: str, paths: list[str], root: Path) -> list[str]:
     out = []
     for p in paths:
         lines = added(anchor, p, root)
-        named = [(0, p.rsplit('.', 1)[0])] if (root / p).exists() else []       # line 0: the file's own name
+        named = [(0, p), (0, p.rsplit('.', 1)[0])] if (root / p).exists() else []       # line 0: the file's own name
         found = [(n, f'a credential ({k})') for n, k in secrets_in(named, '') + secrets_in(lines, p)]
         if p.startswith(PERSONAL_PATHS):
             readable = [] if p.lower().endswith(_NO_TEXT) else lines
@@ -181,8 +195,8 @@ def problems(paths: list[str], root: Path) -> list[str]:
         if p.endswith('.json'):
             try:
                 json.loads(text)
-            except ValueError as exc:
-                out.append(f'{p}: invalid json ({exc})'[:200])
+            except (ValueError, RecursionError) as exc:
+                out.append(f'{p}: invalid json ({exc})')
     return out
 
 
@@ -193,7 +207,7 @@ def main(argv: list[str]) -> int:
                                          text=True, check=True, cwd=root).stdout.split('\0') if p]
     found = withheld(problems(changed, root) + leaks(argv[0], changed, root), changed)
     for line in found:
-        print(f'::error title=changed files::{line}')
+        print(f'::error title=changed files::{line}'[:400])               # cut after a name is withheld, never before
     print(f'::notice title=changed files::{len(changed)} changed, {len(found)} problem(s)')
     return 1 if found else 0
 

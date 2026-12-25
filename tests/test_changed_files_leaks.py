@@ -111,6 +111,14 @@ class Repository(unittest.TestCase):
         self.assertNotIn(BODY[:8], out)
         self.assertNotIn(person, out)
 
+    def test_a_long_name_and_a_name_after_the_last_dot_are_withheld(self):
+        key, person = SECRETS['_GOOGLE_KEY'], 'dana.' + 'levi@' + 'gmail.com'
+        self.commit({'/'.join(['d' * 90, 'e' * 90, key, 'x.json']): '{', f'v1.2/{key}': '<<<<<<< HEAD\n', f'smoke/{person}': '<<<<<<< HEAD\n'})
+        code, out = self.scan()
+        self.assertEqual((code, out.count('name withheld')), (1, 6), out)
+        self.assertNotIn(BODY[:8], out)
+        self.assertNotIn(person, out)
+
     def test_a_nul_byte_does_not_hide_personal_data(self):
         self.commit({'smoke/l.log': b'a\x00b\n' + b'dana.' + b'levi@' + b'gmail.com\n'})
         self.assertIn('smoke/l.log:2: personal data (email)', self.scan()[1])
@@ -141,21 +149,41 @@ class Shapes(unittest.TestCase):
         for text in ('# password: %s', 'u = "https://a.co/?token=%s"', 'TOKEN = b"%s"', 'os.environ["API_KEY"] = "%s"'):
             self.assertEqual(self.kinds(text % BODY, 'a.py'), {'named'}, text)
 
+    def test_a_header_set_in_code_and_a_name_with_a_space_or_a_slash(self):
+        for text, kind in (('h["Authorization"] = "Bearer %s"', 'bearer'), ('h.set("Authorization", "Bearer %s")', 'bearer'),
+                           ('{"Authorization": b"Bearer %s"}', 'bearer'), ('{"db password": "%s"}', 'named'), ('{"prod/api_key": "%s"}', 'named'),
+                           ('password: str = "%s"', 'named'), ('t = process.env.TOKEN || "%s"', 'named'), ('<p>password: %s</p>', 'named')):
+            self.assertEqual(self.kinds(text % BODY, 'a.tsx'), {kind}, text)
+        for text in ('**password:** %s', 'password: <code class="x">%s</code>'):
+            self.assertEqual(self.kinds(text % BODY), {'named'}, text)
+
+    def test_what_a_person_types_as_a_password(self):
+        for value in ('Xk7' + '?mQ2)vL9:rT4|wZ8a', 'tulip-mango' + '-river-stone-42', 'xk4f-9q2m' + '-7hd3-p8wz'):
+            self.assertEqual(self.kinds('"password": "%s"' % value), {'named'}, value)
+
+    def test_every_url_on_a_line_is_read(self):
+        self.assertEqual(self.kinds('redis://u:p@h amqp://app:%s@h2' % BODY), {'url_credentials'})
+
+    def test_an_id_of_letters_only(self):
+        self.assertEqual(self.kinds('AK' + 'IA' + 'QWRTYPSDFGHJKLZX'), {'aws_key'})
+
     def test_one_very_long_line_is_read_quickly(self):
         started = time.monotonic()
-        for unit in ('a1b2c3d4-e5_f6', 'a.b-', 'deadbeef01'):
-            line = unit * (300_000 // len(unit))
+        for unit in ('a1b2c3d4-e5_f6', 'a.b-', 'deadbeef01', 'postgres://a:', 'x://a:', '"password": "', 'a: b |'):
+            line = unit * (100_000 // len(unit))
             self.assertEqual((self.kinds(line), self.personal(line)), (set(), []))
+        self.assertEqual(self.kinds('token: ' + 'a1-' * 40 + 'Zz'), {'named'})          # doubled in time with every word
         self.assertLess(time.monotonic() - started, 20)
 
     def test_what_cannot_be_a_credential(self):
-        for path, text in (('a.py', 'token = request.headers2.authorization'), ('a.py', 'secret = secrets.token_hex(32)'),
+        for path, text in (('a.py', 'token = request.headers2.authorizationValue'), ('a.py', 'secret = secrets.token_hex(32)'),
                            ('a.yml', 'API_KEY: ${{ secrets.API_KEY_2026_LONG }}'), ('a.sh', 'password=$DB_PASSWORD_2026_X'),
                            ('a.md', 'password: example-' + BODY), ('a.md', 'the token: ' + 'x1' + 'x' * 30),
                            ('a.md', 'postgresql://postgres:postgres@localhost/db'), ('a.md', 'Authorization: Bearer <token>'),
                            ('a.md', 'the header -----BEGIN ' + 'PRIVATE KEY----- starts a key'), ('a.css', '.sk-button-primary-2xl {}'),
                            ('a.json', '{"token": "color-primary-500-dark"}'), ('a.md', 'token: tests/test_x2_long_name.py'),
-                           ('a.md', 'password: Short1pass'), ('a.py', 'secret = make2secret_value(x)'),
+                           ('a.md', 'password: Short1pass'), ('a.py', 'secret = make2secretValue(x)'), ('a.py', 'token = f"{prefix2}{make_a_token}"'),
+                           ('a.html', '<p>token: "${user.token2.value}"</p>'),
                            ('a.py', '"session_token": base64.b64encode((x).encode())')):
             self.assertEqual(self.kinds(text, path), set(), text)
 

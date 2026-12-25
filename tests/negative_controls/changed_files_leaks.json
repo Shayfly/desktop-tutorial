@@ -20,6 +20,7 @@
    ],
    "expect_failed": [
     "test_a_file_name_is_read_and_withheld",
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld",
     "test_a_nul_byte_does_not_hide_personal_data",
     "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed",
     "test_only_added_lines_count",
@@ -78,6 +79,7 @@
    ],
    "expect_failed": [
     "test_a_file_name_is_read_and_withheld",
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld",
     "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed",
     "test_personal_data_only_in_the_evidence_folders"
    ]
@@ -123,17 +125,18 @@
    "mutations": [
     {
      "file": "scripts/changed_files_sane.py",
-     "old": "_AUTH_QUOTE.sub(r'\\1', _JSON_KEY.sub(r'\\1\\2', text))",
-     "new": "_AUTH_QUOTE.sub(r'\\1', text)"
+     "old": "_JSON_KEY.sub(r'\\1\\2', _TYPED.sub(r'\\1=', _AUTH_QUOTE.sub(r'\\1: ', text)))",
+     "new": "_TYPED.sub(r'\\1=', _AUTH_QUOTE.sub(r'\\1: ', text))"
     }
    ],
    "targets": [
     "tests/test_changed_files_leaks.py"
    ],
    "expect_failed": [
+    "test_a_header_set_in_code_and_a_name_with_a_space_or_a_slash",
     "test_a_json_key_and_a_quoted_literal_in_code",
     "test_a_literal_in_code_that_is_not_plainly_quoted",
-    "test_a_quoted_header_and_a_value_before_markup"
+    "test_what_a_person_types_as_a_password"
    ]
   },
   {
@@ -151,6 +154,7 @@
    ],
    "expect_failed": [
     "test_a_file_name_is_read_and_withheld",
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld",
     "test_a_nul_byte_does_not_hide_personal_data",
     "test_personal_data_only_in_the_evidence_folders"
    ]
@@ -178,14 +182,15 @@
    "mutations": [
     {
      "file": "scripts/changed_files_sane.py",
-     "old": "_AUTH_QUOTE.sub(r'\\1', _JSON_KEY.sub(r'\\1\\2', text))",
-     "new": "_JSON_KEY.sub(r'\\1\\2', text)"
+     "old": "_JSON_KEY.sub(r'\\1\\2', _TYPED.sub(r'\\1=', _AUTH_QUOTE.sub(r'\\1: ', text)))",
+     "new": "_JSON_KEY.sub(r'\\1\\2', _TYPED.sub(r'\\1=', text))"
     }
    ],
    "targets": [
     "tests/test_changed_files_leaks.py"
    ],
    "expect_failed": [
+    "test_a_header_set_in_code_and_a_name_with_a_space_or_a_slash",
     "test_a_quoted_header_and_a_value_before_markup"
    ]
   },
@@ -220,7 +225,93 @@
     "tests/test_changed_files_leaks.py"
    ],
    "expect_failed": [
-    "test_a_file_name_is_read_and_withheld"
+    "test_a_file_name_is_read_and_withheld",
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a name is read only up to its last dot",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "[(0, p), (0, p.rsplit",
+     "new": "[(0, p.rsplit"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a long name is cut before it is withheld",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "invalid json ({exc})')",
+     "new": "invalid json ({exc})'[:200])"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "punctuation ends a quoted password",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "if whole and not",
+     "new": "if False and not"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_what_a_person_types_as_a_password"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "every group of small words is a name, not a passphrase",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "_A_NAME.fullmatch(token) and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_what_a_person_types_as_a_password"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "markup hides the value after a bold name",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "            text = _MARKUP.sub('', text)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_header_set_in_code_and_a_name_with_a_space_or_a_slash"
    ]
   }
  ]
