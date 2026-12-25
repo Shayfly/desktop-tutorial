@@ -23,6 +23,7 @@ test FAILS only on what breaks a page of ours (upstream_findings): a family a pa
 no longer serves a weight a pair loads, or states another licence than the one our rights record cites. Every other
 upstream difference is written to NOTICES_FILE as a ::notice line, which the job prints."""
 import copy
+import http.client
 import os
 import re
 import time
@@ -84,19 +85,34 @@ def write_notices(notes: list[str], path: str = NOTICES_FILE) -> None:
             out.write(f'::notice title=font-range upstream::{note}\n')
 
 
-# Seconds before the second, third and fourth request for one url. raw.githubusercontent.com answered some of the 62 families with
-# "503 Backend.max_conn reached" and turned font-range red (jobs 159881962322 of #949 and 159907966168 of #928, 2026-12-25).
-FETCH_WAITS = (2, 5, 10)
+class Retries:
+    """When a url that could not be read is asked again: after each of `waits` seconds, and only within `budget` seconds of the first
+    failure of the whole test. raw.githubusercontent.com answered some of the 62 families with "503 Backend.max_conn reached" and turned
+    font-range red (jobs 159881962322 of #949 and 159907966168 of #928, 2026-12-25). The budget is shared, so that a network that is
+    down, or times out on every url, still ends in our own words before the step's time limit cuts the test."""
+
+    def __init__(self, waits=(2, 5, 10), budget=45):
+        self.waits, self.budget, self.until = waits, budget, None
+
+    def allow(self, wait: float) -> bool:
+        now = time.monotonic()
+        if self.until is None:
+            self.until = now + self.budget
+        return now + wait < self.until
 
 
-def fetch(url: str, absent_ok: bool = False, waits: tuple = FETCH_WAITS) -> str | None:
-    """The body. A server that is busy or out of order (HTTP 429 and 5xx) and a connection that fails are asked again after each of
-    `waits`; the last answer counts, so a server that stays away still fails."""
-    for wait in waits:
+REQUEST_SECONDS = 30
+RETRIES = Retries()
+
+
+def fetch(url: str, absent_ok: bool = False) -> str | None:
+    """The body. A server that is busy or out of order (HTTP 429 and 5xx) and a connection that fails are asked again (RETRIES); the
+    last answer counts, so a server that stays away still fails."""
+    for wait in RETRIES.waits:
         try:
             return fetch_once(url, absent_ok)
         except Unread as exc:
-            if not exc.passing:
+            if not exc.passing or not RETRIES.allow(wait):
                 raise
             time.sleep(wait)
     return fetch_once(url, absent_ok)
@@ -115,13 +131,13 @@ def fetch_once(url: str, absent_ok: bool) -> str | None:
     family that is gone). Any other failure -- the host cannot be reached -- fails, never a fallback."""
     req = urllib.request.Request(url, headers={'User-Agent': UA})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=REQUEST_SECONDS) as r:
             return r.read().decode('utf-8', 'replace')
     except urllib.error.HTTPError as exc:
         if absent_ok and exc.code in (400, 404):
             return None
         raise Unread(url, exc, passing=exc.code == 429 or exc.code >= 500) from exc
-    except (urllib.error.URLError, OSError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
         raise Unread(url, exc, passing=True) from exc
 
 
