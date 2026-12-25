@@ -1,0 +1,735 @@
+{
+ "pr": "game-depth-layers",
+ "sha256": [
+  "tests/test_game_layers.py",
+  "tests/test_game_layers_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "GLY1",
+   "what": "the layers are made for every account, not the owner's alone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    return raw != 'off' and bool(is_owner)",
+     "new": "    return raw != 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_the_flag_is_off_by_default_the_owners_alone_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_the_flag_is_off_by_default_the_owners_alone_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "GLY2",
+   "what": "an unknown value of the flag is read only after the pictures were paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        depth_enabled(state.owner)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_bad_flag_value_stops_the_build_before_it_pays"
+   ],
+   "expect_failed": [
+    "test_a_bad_flag_value_stops_the_build_before_it_pays"
+   ]
+  },
+  {
+   "id": "GLY3",
+   "what": "a layer takes the room of a motion clip that may still come",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": " - _still_to_come(rep)\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_motion_clip_that_may_still_come_keeps_its_room_before_any_layer"
+   ],
+   "expect_failed": [
+    "test_a_motion_clip_that_may_still_come_keeps_its_room_before_any_layer[failed and open]",
+    "test_a_motion_clip_that_may_still_come_keeps_its_room_before_any_layer[never asked]"
+   ]
+  },
+  {
+   "id": "GLY4",
+   "what": "the layers take the pictures kept for a repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "GA.MAX_IMAGES - KEPT_PICTURES - len(used)",
+     "new": "GA.MAX_IMAGES - len(used)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_the_layers_never_pass_the_cap_of_pictures_and_leave_some_for_a_repair"
+   ],
+   "expect_failed": [
+    "test_the_layers_never_pass_the_cap_of_pictures_and_leave_some_for_a_repair"
+   ]
+  },
+  {
+   "id": "GLY5",
+   "what": "a layer is asked although the files of the game have no room for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "elif full is None and room < len(LAYERS)",
+     "new": "elif full is None and 0 > len(LAYERS)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_only_the_stages_that_fit_the_files_of_the_game_are_asked"
+   ],
+   "expect_failed": [
+    "test_only_the_stages_that_fit_the_files_of_the_game_are_asked"
+   ]
+  },
+  {
+   "id": "GLY6",
+   "what": "a stage keeps one layer when the other did not come",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "            elif not whole:",
+     "new": "            elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+   ]
+  },
+  {
+   "id": "GLY7",
+   "what": "a layer that did not come is not said in the log",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "        log.warning('GAME_LAYER_MISSING",
+     "new": "        log.debug('GAME_LAYER_MISSING"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+   ]
+  },
+  {
+   "id": "GLY8",
+   "what": "a picture whose ground is not the flat magenta is taken as a layer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "    if top < MIN_CLEAR_TOP:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+   ]
+  },
+  {
+   "id": "GLY9",
+   "what": "dirty, half transparent edges are taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "    if soft > MAX_SOFT:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_what_is_not_a_layer_is_refused_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_what_is_not_a_layer_is_refused_with_the_reason[dirty]"
+   ]
+  },
+  {
+   "id": "GLY10",
+   "what": "a build that continues loses the layers it paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        paths += GL.asset_paths(at)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_the_game_carries_its_layers_and_a_later_build_reads_them_back"
+   ],
+   "expect_failed": [
+    "test_the_game_carries_its_layers_and_a_later_build_reads_them_back"
+   ]
+  },
+  {
+   "id": "GLY11",
+   "what": "the layers are drawn before the motion clips",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))\n        _ensure_layers(self.state, self.gateway)          # last: motion clips come before depth\n",
+     "new": "        _ensure_layers(self.state, self.gateway)\n        _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_the_layers_are_drawn_after_the_motion_clips_and_only_in_the_first_round"
+   ],
+   "expect_failed": [
+    "test_the_layers_are_drawn_after_the_motion_clips_and_only_in_the_first_round"
+   ]
+  },
+  {
+   "id": "GLY12",
+   "what": "the middle layer moves at the speed of the picture behind it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(world - o.pan) * DEPTH_MID",
+     "new": "0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_between_two_places_of_the_camera_the_three_layers_move_by_three_distances"
+   ],
+   "expect_failed": [
+    "test_between_two_places_of_the_camera_the_three_layers_move_by_three_distances"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY13",
+   "what": "the near layer moves at the speed of the picture behind it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "pan = d.world * DEPTH_NEAR",
+     "new": "pan = d.far"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_between_two_places_of_the_camera_the_three_layers_move_by_three_distances"
+   ],
+   "expect_failed": [
+    "test_between_two_places_of_the_camera_the_three_layers_move_by_three_distances"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY14",
+   "what": "the near layer is drawn over the player",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.max(g.H - h, depthLow, g.groundY(d.stage, 0.5, g.H * 0.81))",
+     "new": "g.H - h"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_near_layer_never_covers_the_player_wherever_he_stands"
+   ],
+   "expect_failed": [
+    "test_the_near_layer_never_covers_the_player_wherever_he_stands"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY15",
+   "what": "a stage with one loaded layer is drawn with it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "!ready(l.mid.im) || !ready(l.near.im)) return;",
+     "new": "!ready(l.mid.im)) return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_a_layer_that_does_not_load_leaves_the_stage_as_it_is_without_layers"
+   ],
+   "expect_failed": [
+    "test_a_layer_that_does_not_load_leaves_the_stage_as_it_is_without_layers"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY16",
+   "what": "the frames the page draws by itself change a replay",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (!passive) nearTrack =",
+     "new": "nearTrack ="
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_same_play_gives_the_same_picture"
+   ],
+   "expect_failed": [
+    "test_the_same_play_gives_the_same_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY17",
+   "what": "the near layer jumps back up in one frame",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (t && t.stage === d.stage && t.top > top) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_layer_goes_down_at_once_and_comes_back_slowly"
+   ],
+   "expect_failed": [
+    "test_the_layer_goes_down_at_once_and_comes_back_slowly"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY18",
+   "what": "the probe does not say that a layer did not load",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if lay and lay['loaded'] < lay['declared']:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_probe_says_when_a_layer_did_not_load_and_refuses_nothing_for_it"
+   ],
+   "expect_failed": [
+    "test_the_probe_says_when_a_layer_did_not_load_and_refuses_nothing_for_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY19",
+   "what": "a clip that was left out for lack of room loses it to a layer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": " | {(x['role'], x.get('motion')) for x in left if 'role' in x}",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_motion_clip_that_may_still_come_keeps_its_room_before_any_layer"
+   ],
+   "expect_failed": [
+    "test_a_motion_clip_that_may_still_come_keeps_its_room_before_any_layer[never asked]"
+   ]
+  },
+  {
+   "id": "GLY20",
+   "what": "the layers spend the money of the clips and of the repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "money is not None and money < fresh",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_the_layers_stay_under_the_money_cap_after_the_clips_and_the_repair"
+   ],
+   "expect_failed": [
+    "test_the_layers_stay_under_the_money_cap_after_the_clips_and_the_repair"
+   ]
+  },
+  {
+   "id": "GLY21",
+   "what": "a stopped build still buys layers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "        if stopped():\n            return False, 'the build was stopped: not asked', note\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_build_already_stopped_buys_no_layer_and_stops"
+   ],
+   "expect_failed": [
+    "test_a_build_already_stopped_buys_no_layer_and_stops[BuildCancelled]",
+    "test_a_build_already_stopped_buys_no_layer_and_stops[BuildDeadline]"
+   ]
+  },
+  {
+   "id": "GLY22",
+   "what": "the stop is noticed and the build goes on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "                if stopped():\n                    raise halted[0]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_build_already_stopped_buys_no_layer_and_stops"
+   ],
+   "expect_failed": [
+    "test_a_build_already_stopped_buys_no_layer_and_stops[BuildCancelled]",
+    "test_a_build_already_stopped_buys_no_layer_and_stops[BuildDeadline]"
+   ]
+  },
+  {
+   "id": "GLY23",
+   "what": "a stop inside a request is written down as a failed picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "            from .verification_verdict import reraise_control\n            reraise_control(exc)\n            return False",
+     "new": "            return False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_stop_that_comes_up_inside_a_request_is_not_a_failed_picture"
+   ],
+   "expect_failed": [
+    "test_a_stop_that_comes_up_inside_a_request_is_not_a_failed_picture"
+   ]
+  },
+  {
+   "id": "GLY24",
+   "what": "the build swallows the stop that came out of the layers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        reraise_control(exc)                  # the owner's stop and the time limit end the build\n        logging.getLogger(__name__).exception('GAME_LAYERS_FAILED",
+     "new": "        logging.getLogger(__name__).exception('GAME_LAYERS_FAILED"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_build_already_stopped_buys_no_layer_and_stops"
+   ],
+   "expect_failed": [
+    "test_a_build_already_stopped_buys_no_layer_and_stops[BuildCancelled]",
+    "test_a_build_already_stopped_buys_no_layer_and_stops[BuildDeadline]"
+   ]
+  },
+  {
+   "id": "GLY25",
+   "what": "a live log that is down loses the paid layers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "                    except Exception as exc:                  # noqa: BLE001 -- a sign of life",
+     "new": "                    except ZeroDivisionError as exc:                  # noqa: BLE001 -- a sign of life"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_sign_of_life_that_fails_loses_no_paid_layer"
+   ],
+   "expect_failed": [
+    "test_a_sign_of_life_that_fails_loses_no_paid_layer"
+   ]
+  },
+  {
+   "id": "GLY26",
+   "what": "a stray dot costs a good layer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "shown.mean(axis=1) >= SPECK",
+     "new": "shown.mean(axis=1) > 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_stray_dot_above_a_layer_does_not_cost_the_layer"
+   ],
+   "expect_failed": [
+    "test_a_stray_dot_above_a_layer_does_not_cost_the_layer"
+   ]
+  },
+  {
+   "id": "GLY27",
+   "what": "a wall with no gaps is taken as the middle layer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "float(shown.mean()) > MAX_WALL:",
+     "new": "False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_what_is_not_a_layer_is_refused_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_what_is_not_a_layer_is_refused_with_the_reason[wall]"
+   ]
+  },
+  {
+   "id": "GLY28",
+   "what": "the near layer covers the screen where a fighter is chosen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (codeDrawing) depthNow = {",
+     "new": "depthNow = {"
+    }
+   ],
+   "envs": [
+    "browser"
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_screen_where_a_fighter_is_chosen_is_never_covered"
+   ],
+   "expect_failed": [
+    "test_the_screen_where_a_fighter_is_chosen_is_never_covered"
+   ]
+  },
+  {
+   "id": "GLY29",
+   "what": "a text is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "watch('fillText', function (a) { words(a, 0); }); ",
+     "new": ""
+    }
+   ],
+   "envs": [
+    "browser"
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_whatever_the_game_draws_low_is_not_covered_a_picture_a_text_a_button_or_a_panel"
+   ],
+   "expect_failed": [
+    "test_whatever_the_game_draws_low_is_not_covered_a_picture_a_text_a_button_or_a_panel"
+   ]
+  },
+  {
+   "id": "GLY30",
+   "what": "a button drawn as a path is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "watch('fill', painted(false)); ",
+     "new": ""
+    }
+   ],
+   "envs": [
+    "browser"
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_whatever_the_game_draws_low_is_not_covered_a_picture_a_text_a_button_or_a_panel"
+   ],
+   "expect_failed": [
+    "test_whatever_the_game_draws_low_is_not_covered_a_picture_a_text_a_button_or_a_panel"
+   ]
+  },
+  {
+   "id": "GLY31",
+   "what": "a picture is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "depthSeen = true; return; } var q",
+     "new": "depthSeen = true; return; } return; var q"
+    }
+   ],
+   "envs": [
+    "browser"
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_whatever_the_game_draws_low_is_not_covered_a_picture_a_text_a_button_or_a_panel"
+   ],
+   "expect_failed": [
+    "test_whatever_the_game_draws_low_is_not_covered_a_picture_a_text_a_button_or_a_panel"
+   ]
+  },
+  {
+   "id": "GLY32",
+   "what": "the layer rises over the walkway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": ", g.groundY(d.stage, 0.5, g.H * 0.81)), t = nearTrack",
+     "new": ", 0), t = nearTrack"
+    }
+   ],
+   "envs": [
+    "browser"
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_layer_never_rises_over_the_walkway"
+   ],
+   "expect_failed": [
+    "test_the_layer_never_rises_over_the_walkway"
+   ]
+  },
+  {
+   "id": "GLY33",
+   "what": "a wash of colour takes the layer away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (wash && ",
+     "new": "if (false && "
+    }
+   ],
+   "envs": [
+    "browser"
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_a_wash_of_colour_over_the_whole_screen_does_not_take_the_layer_away"
+   ],
+   "expect_failed": [
+    "test_a_wash_of_colour_over_the_whole_screen_does_not_take_the_layer_away"
+   ]
+  },
+  {
+   "id": "GLY34",
+   "what": "the near layer is slower than the world when the game moves the picture itself",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var world = g.cam.x || o.camX,",
+     "new": "var world = o.camX,"
+    }
+   ],
+   "envs": [
+    "browser"
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_layers_keep_their_order_when_the_game_locks_or_slows_the_picture_itself"
+   ],
+   "expect_failed": [
+    "test_the_layers_keep_their_order_when_the_game_locks_or_slows_the_picture_itself"
+   ]
+  },
+  {
+   "id": "GLY35",
+   "what": "layers that are never seen are not said",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            elif lay and lay['seen'] and not lay['last']:",
+     "new": "            elif False:"
+    }
+   ],
+   "envs": [
+    "browser"
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_probe_says_when_the_layers_are_loaded_and_never_seen"
+   ],
+   "expect_failed": [
+    "test_the_probe_says_when_the_layers_are_loaded_and_never_seen"
+   ]
+  },
+  {
+   "id": "GLY36",
+   "what": "a panel near the edges is taken for a wash and covered",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "b[1] <= g.H * 0.01 && b[3] >= g.H * 0.99",
+     "new": "b[1] <= g.H * 0.05 && b[3] >= g.H * 0.95"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "b[0] <= g.W * 0.01 && b[2] >= g.W * 0.99",
+     "new": "b[0] <= g.W * 0.05 && b[2] >= g.W * 0.95"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_a_panel_near_the_edges_and_a_ground_are_not_taken_for_a_wash"
+   ],
+   "expect_failed": [
+    "test_a_panel_near_the_edges_and_a_ground_are_not_taken_for_a_wash"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY37",
+   "what": "the width of a line is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "b[3] += pen || 0; ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_whatever_the_game_draws_low_is_not_covered_a_picture_a_text_a_button_or_a_panel"
+   ],
+   "expect_failed": [
+    "test_whatever_the_game_draws_low_is_not_covered_a_picture_a_text_a_button_or_a_panel"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY38",
+   "what": "a game is blamed for a stage that was never reached",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "lay['seen'] and not lay['last']",
+     "new": "not lay['last']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_probe_blames_nobody_when_only_a_later_stage_has_depth"
+   ],
+   "expect_failed": [
+    "test_the_probe_blames_nobody_when_only_a_later_stage_has_depth"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY39",
+   "what": "a journal that cannot be read hides the stop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "        except Exception:                                     # noqa: BLE001 -- the journal",
+     "new": "        except ZeroDivisionError:                                     # noqa: BLE001 -- the journal"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_journal_that_cannot_be_read_hides_no_stop_and_loses_no_layer"
+   ],
+   "expect_failed": [
+    "test_a_journal_that_cannot_be_read_hides_no_stop_and_loses_no_layer"
+   ]
+  }
+ ]
+}

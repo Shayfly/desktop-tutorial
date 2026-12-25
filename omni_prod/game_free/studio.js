@@ -574,6 +574,62 @@
     var isolatedFill = c2.fillText, isolatedStroke = c2.strokeText;          // the two wrappers above, which isolate counters; these two only note where a text is drawn
     c2.fillText = function () { noteText(arguments); return isolatedFill.apply(c2, arguments); };
     c2.strokeText = function () { noteText(arguments); return isolatedStroke.apply(c2, arguments); };
+    // Depth layers (omni_prod/game_layers.py, OMNI_GAME_DEPTH): ART.layers[i] = { mid, near } of stage i, or null. The stage's picture is the FAR layer. The mid one is drawn right over it, standing on
+    // the far edge of the walkway, at a speed between the picture's and the world's; the near one is drawn over the game, along the bottom of the screen, faster than the world. A stage whose two pictures
+    // are not both loaded is drawn flat, as without them. The game's code does nothing for it: Studio.art.backdrop calls g.depthMid, render() calls depthNear.
+    // The near layer never covers the game: `low` is the bottom of the lowest thing the game drew in this frame (pictures, texts, rectangles, filled and stroked paths; not the stage's own picture and
+    // not a wash over the whole screen). The layer starts under it, at once, stays there NEAR_HOLD steps and comes back up slowly (counted in steps, so a replay that draws on the same steps gives the same picture); it is
+    // not drawn when less than NEAR_LEAST is left, and not over the kit's own screens (the choice of a fighter), which are not the game's drawing. A path given as a Path2D cannot be measured: no near
+    // layer in that frame.
+    var DEPTH_MID = 0.35, DEPTH_NEAR = 1.3, NEAR_LEAST = 0.02, NEAR_RISE = 0.25, NEAR_HOLD = 90, layers = (ART.layers || []).map(function (l) {
+      if (!l) return null; var out = {}; ['mid', 'near'].forEach(function (k) { var im = new Image(); im.src = l[k].path; out[k] = { im: im, h: l[k].h }; }); return out; });
+    var depthOn = layers.some(function (l) { return !!l; }), depthNow = null, depthLow = 0, nearTrack = null, depthLast = null, depthPath = null, depthMost = 0, depthSeen = false;
+    function depthReach(box, x0, y0, x1, y1) {        // grows box ([left, top, right, bottom] of the screen, in world units) by a rectangle of the current transform
+      var m = c2.getTransform();
+      for (var i = 0; i < 4; i++) { var x = i % 2 ? x1 : x0, y = i > 1 ? y1 : y0, sx = (m.a * x + m.c * y + m.e - screenM.e) / screenM.a, sy = (m.b * x + m.d * y + m.f - screenM.f) / screenM.d;
+        if (!isFinite(sx + sy)) return; box[0] = Math.min(box[0], sx); box[1] = Math.min(box[1], sy); box[2] = Math.max(box[2], sx); box[3] = Math.max(box[3], sy); } }
+    function depthBox() { return [Infinity, Infinity, -Infinity, -Infinity]; }
+    function depthTake(b, wash) {
+      if (!(b[2] > 0 && b[0] < g.W && b[3] > 0 && b[1] < g.H)) return;                                             // off the screen, or nothing
+      if (wash && b[0] <= g.W * 0.01 && b[2] >= g.W * 0.99 && b[1] <= g.H * 0.01 && b[3] >= g.H * 0.99) return;    // a wash of colour over the whole screen is not a thing to stand clear of
+      depthLow = Math.max(depthLow, b[3]); }
+    function depthPen() { var m = c2.getTransform(); return c2.lineWidth / 2 * Math.hypot(m.b, m.d) / Math.abs(screenM.d); }      // half of the line that is about to be drawn, on the screen
+    function depthNote(x0, y0, x1, y1, wash, pen) { var b = depthBox(); depthReach(b, x0, y0, x1, y1); b[3] += pen || 0; depthTake(b, wash); }
+    function strip(im, pan, y, w, h) {       // side by side across the screen: the picture, its mirror, and so on (as Studio.art.backdrop)
+      for (var k = Math.floor(pan / w); k * w - pan < g.W; k++) { var x = k * w - pan; c2.save(); c2.translate(k % 2 === 0 ? x : x + w, y); if (k % 2 !== 0) c2.scale(-1, 1); rawDraw.call(c2, im, 0, 0, w, h); c2.restore(); } }
+    if (depthOn) {
+      g.depthMid = function (c, img, o) {
+        var i = stageImgs.indexOf(img), l = layers[i]; depthNow = null;
+        if (c !== c2 || !l || !ready(l.mid.im) || !ready(l.near.im)) return;
+        var world = g.cam.x || o.camX, walks = ART.walk || [], w = walks[i], h = o.h * l.mid.h, pan = o.pan + (world - o.pan) * DEPTH_MID;      // between the picture, wherever the game moved it, and the world
+        strip(l.mid.im, pan, o.y0 + o.h * (w ? w.walk_top : 0.67) - h, o.w, h);
+        if (codeDrawing) depthNow = { stage: i, world: world, w: o.w, h: o.h, far: o.pan, mid: pan }; };
+      // The measuring below only looks, and only while the game draws and until something reaches the bottom of the screen: every call goes on to the canvas as it came.
+      var watch = function (name, look) { var was = c2[name]; if (!was) return; c2[name] = function () { if (codeDrawing && screenM && depthLow < g.H) look(arguments); return was.apply(c2, arguments); }; };
+      var inPath = function (x0, y0, x1, y1) { depthReach(depthPath = depthPath || depthBox(), x0, y0, x1, y1); };
+      var painted = function (pad) { return function (a) { if (a[0] && typeof a[0] === 'object') { depthLow = g.H; return; } if (!depthPath) return;
+        var b = depthPath.slice(); if (pad) b[3] += depthPen(); depthTake(b, !pad); }; };
+      var words = function (a, pen) { var m = c2.measureText(String(a[0])); depthNote(a[1] - m.actualBoundingBoxLeft, a[2] - m.actualBoundingBoxAscent, a[1] + m.actualBoundingBoxRight, a[2] + m.actualBoundingBoxDescent, false, pen); };
+      watch('beginPath', function () { depthPath = null; });
+      ['moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo'].forEach(function (n) { watch(n, function (a) { for (var i = 0; i + 1 < a.length; i += 2) inPath(a[i], a[i + 1], a[i], a[i + 1]); }); });
+      watch('arcTo', function (a) { inPath(a[0], a[1], a[2], a[3]); });
+      ['rect', 'roundRect'].forEach(function (n) { watch(n, function (a) { inPath(a[0], a[1], a[0] + a[2], a[1] + a[3]); }); });
+      watch('arc', function (a) { inPath(a[0] - a[2], a[1] - a[2], a[0] + a[2], a[1] + a[2]); });
+      watch('ellipse', function (a) { var r = Math.max(a[2], a[3]), rx = a[4] ? r : a[2], ry = a[4] ? r : a[3]; inPath(a[0] - rx, a[1] - ry, a[0] + rx, a[1] + ry); });
+      watch('fill', painted(false)); watch('stroke', painted(true));
+      watch('fillRect', function (a) { depthNote(a[0], a[1], a[0] + a[2], a[1] + a[3], true); }); watch('strokeRect', function (a) { depthNote(a[0], a[1], a[0] + a[2], a[1] + a[3], false, depthPen()); });
+      watch('fillText', function (a) { words(a, 0); }); watch('strokeText', function (a) { words(a, depthPen()); });
+      watch('drawImage', function (a) { var i = stageImgs.indexOf(a[0]); if (i >= 0) { if (layers[i] && g.status !== 'title') depthSeen = true; return; } var q = a.length >= 9 ? 5 : 1; depthNote(a[q], a[q + 1], a[q] + (a.length >= 5 ? a[q + 2] : a[0].width), a[q + 1] + (a.length >= 5 ? a[q + 3] : a[0].height)); });
+    }
+    function depthNear() {
+      var d = depthNow; if (!d || g.status === 'title') return;
+      var l = layers[d.stage].near, h = d.h * l.h, top = Math.max(g.H - h, depthLow, g.groundY(d.stage, 0.5, g.H * 0.81)), t = nearTrack, held = g.steps;      // never above the middle of the walkway either
+      if (t && t.stage === d.stage && t.top > top) {        // room again: it waits, then rises
+        held = t.held; top = Math.max(top, t.top - g.H * NEAR_RISE * Math.max(0, g.steps - Math.max(t.step, held + NEAR_HOLD)) / 60); }
+      if (!passive) nearTrack = { stage: d.stage, top: top, step: g.steps, held: held };
+      var shown = g.H - top >= g.H * NEAR_LEAST, pan = d.world * DEPTH_NEAR;
+      if (shown) { c2.save(); c2.setTransform(screenM); c2.globalAlpha = 1; strip(l.im, pan, top, d.w, h); c2.restore(); depthMost = Math.max(depthMost, 1 - top / g.H); }
+      depthLast = { stage: d.stage, far: d.far, mid: d.mid, near: pan, low: depthLow, top: top, shown: shown }; }
     function findDrawnControls() {
       var out = [], low = view.ch * 0.4;
       drawnArcs.forEach(function (a, i) {
@@ -821,6 +877,7 @@
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
+      nearTrack = null; depthLast = null; depthMost = 0; depthSeen = false;
       tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
@@ -945,6 +1002,7 @@
     g.toScreen = function (c) { if (c === c2 && screenM) c.setTransform(screenM); };
     function render() {
       codeDrawing = false; callIdx = {}; warmBodies(); rosterSweep();
+      depthNow = null; depthLow = 0; depthPath = null;
       if (clipsWaiting && document.body) { clipsWaiting = false; Object.keys(motionImgs).forEach(function (r) { Object.keys(motionImgs[r]).forEach(function (m) { if (motionImgs[r][m].d.clip) clipMake(motionImgs[r][m].d); }); }); }
       drawnArcs = []; drawnTexts = []; readTopInset();
       var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
@@ -955,6 +1013,7 @@
       codeDrawing = true;
       if (g.status !== 'title') def.draw(g, c); else if (def.draw) { try { def.draw(g, c); } catch (e) { /* a title screen before init draws nothing */ } }
       codeDrawing = false;
+      if (depthOn) depthNear();
       parts.forEach(function (p) { c.globalAlpha = clamp(p.t / p.life, 0, 1); c.fillStyle = p.c;
         if (p.glow) gfx.glow(c, p.x, p.y, p.s * 4, p.c, c.globalAlpha * 0.6);
         if (p.shape === 'square') c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); else { c.beginPath(); c.arc(p.x, p.y, p.s / 2, 0, 7); c.fill(); } });
@@ -984,6 +1043,7 @@
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
+                                    depth: depthOn ? { declared: layers.filter(Boolean).length, loaded: layers.filter(function (l) { return l && ready(l.mid.im) && ready(l.near.im); }).length, last: depthLast, most: depthMost, seen: depthSeen } : null,
                                     hud: { box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end (and every `every` steps when it is given: the probe's look at an animation).

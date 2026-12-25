@@ -166,6 +166,7 @@
     // repeat itself every few seconds).
     for (; k * w - pan < g.W; k++) { var x = k * w - pan;
       if (k % 2 === 0) c.drawImage(img, x, y0, w, h); else { c.save(); c.translate(x + w, 0); c.scale(-1, 1); c.drawImage(img, 0, y0, w, h); c.restore(); } }
+    if (g.depthMid) g.depthMid(c, img, { pan: pan, camX: o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0, parallax: o.parallax === undefined ? 0.2 : o.parallax, y0: y0, w: w, h: h });      // the depth layers of this stage, when the build made them
     c.restore(); }
   window.StudioArt = {
     sprite: sprite, backdrop: backdrop, INK: INK, shade: shade, mix: mix, lin: lin, shadow: shadow, ball: ball, character: character, tree: tree, cloud: cloud, coin: coin, star: star, block: block, flag: flag, blob: blob,

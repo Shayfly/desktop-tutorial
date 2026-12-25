@@ -753,6 +753,22 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_clips
+      # The depth layers of a stage (OMNI_GAME_DEPTH, tests/test_game_layers_browser.py): a skipped test fails the step.
+      - name: Depth layer tests
+        if: always()
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          python -m pytest -q -rs tests/test_game_layers_browser.py | tee layers.txt
+          if grep -q skipped layers.txt; then echo "::error title=game-layers::a browser test was skipped"; exit 1; fi
+      - name: Negative controls (browser, depth layers)
+        if: always()
+        timeout-minutes: 8
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_layers
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages

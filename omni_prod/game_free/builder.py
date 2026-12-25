@@ -28,12 +28,14 @@ from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import probe as P
 from .. import game_studio_art as GA
+from .. import game_layers as GL
 from .. import game_motion as GM
 from .. import game_moves as MV
 from .. import game_roster as R
 from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
+from .flag import depth_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
 
@@ -336,6 +338,8 @@ def art_paths(repository: dict) -> dict:
     found = {'hero': hero[0] if hero else None, 'stages': ordered, 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
     if isinstance(doc, dict) and (doc.get('motions') or doc.get('live') or doc.get('video')):          # only a build that asked for video (OMNI_GAME_VIDEO=owner) carries these keys
         found.update(GM.paths_from_file(doc, repository))
+    if isinstance(doc, dict) and doc.get('layers'):          # only a build that asked for depth layers (OMNI_GAME_DEPTH=owner) carries the key
+        found['layers'] = GL.page_layers(doc['layers'], repository)
     found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)
     return found
 
@@ -485,12 +489,29 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     _say_videos(state, note)
 
 
+def _ensure_layers(state: 'FreeState', gateway) -> None:
+    """OMNI_GAME_DEPTH=owner: the two depth layers of every stage (game_layers), once, after the pictures and the motion clips and only in what they left. Never stops a build."""
+    if state.art_plan is None or state.art is None or not depth_enabled(state.owner):
+        return
+    try:
+        limits = _video_limits(gateway)
+        GL.draw_layers(state.art_plan.provider, state.art, build_id=state.picture_build_id, chars_limit=_repo_chars(state), held_chars=_photo_chars(state), progress=_progress_of(gateway),
+                       time_left=limits['time_left'], stop=limits['stop'], studio=getattr(state.art_plan, 'video', None))
+    except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the stages stay as they are
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)                  # the owner's stop and the time limit end the build
+        logging.getLogger(__name__).exception('GAME_LAYERS_FAILED build=%s', state.build_id)
+        state.art.report.setdefault('layers', [])
+        state.art.report.setdefault('layers_failed', []).append({'stage': None, 'layer': None, 'reason': f'{type(exc).__name__}: {str(exc)[:240]}', 'asked': None})
+
+
 def _check_flags(state: 'FreeState') -> None:
     """With generated art on, read the flags the art code reads, HERE, outside the broad `except` of _ensure_sprites: a value it does not know (OMNI_GAME_SHEETS=yes) stops the
     build with the ValueError instead of being logged as a failed sprite step and ignored (review of #888, B2)."""
     if state.art_plan is not None:
         GA.sheets_mode()
         clips_enabled(state.owner)
+        depth_enabled(state.owner)
 
 
 def _stop_on_art_failure(state: 'FreeState') -> None:
@@ -534,6 +555,8 @@ def _files(state: FreeState) -> dict[str, str]:
         art['walk'] = stage_walk(list(state.art.stages), art_file(state)['stages'])
         if 'video' in state.art.report:                       # the build asked for Google video (even when nothing came back: the page then knows the states are legal)
             art.update(GM.paths_of(state.art))
+        if state.art.report.get('layers'):
+            art['layers'] = GL.page_layers(state.art.report['layers'], state.art.files)
     return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
@@ -576,6 +599,7 @@ def art_file(state: FreeState) -> dict:
         out['sheet_numbers'] = {'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_difference': GA.SHEET_MIN_DIFFERENCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge': GA.SHEET_EDGE, 'grid': list(GA.SHEET_GRID), 'ratio': GA.SHEET_RATIO, 'basis': GA.SHEET_BASIS}
     if 'video' in state.art.report:                                                 # only a build that asked for video says so: with the flag off the file is main's, letter for letter
         out.update(GM.file_entries(state.art))
+    out.update(GL.file_entries(rep))          # only a build that asked for depth layers says so
     return out
 
 
@@ -597,6 +621,7 @@ def restore_state(state: FreeState, repository: dict) -> None:
     if report is not None:
         at = art_paths(repository)
         paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(at)]
+        paths += GL.asset_paths(at)
         rows = [r for r in report.get('roles', []) if r.get('kind') != 'background' and not (at['hero'] and r.get('path') == at['hero'])]
         pending = lambda r: str(r.get('reason') or '').startswith(GA.ART_NOT_DONE)
         art = GA.ArtResult(files={p: (decode(p, repository[p]), EXT_MIME['.' + p.rsplit('.', 1)[1]]) for p in paths}, hero=at['hero'], stages=list(at['stages']), report=report,
@@ -735,6 +760,7 @@ class FreeGenerator:
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
+        _ensure_layers(self.state, self.gateway)          # last: motion clips come before depth
         return _patch(self.state, got)
 
 
@@ -847,6 +873,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             photos, art = photo_paths(repository), art_paths(repository)
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art))
+            assets += tuple(GL.asset_paths(art))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
@@ -908,6 +935,8 @@ class FreeProbeExecutor(GameProbeExecutor):
         outcome = video_outcome(art, self.state.backgrounds_asked) if art is not None else None
         if self.last_behavior and outcome:
             self.last_behavior = dict(self.last_behavior, video_outcome=outcome)          # asked, received, failed and not asked, each with its reason: the build's evidence
+        if self.last_behavior and art is not None and 'layers' in art.report:
+            self.last_behavior = dict(self.last_behavior, depth_layers=GL.file_entries(art.report))          # which stages have depth, and why the others stayed flat
         if self.last_behavior and art is not None and self.state.fight_choice is not None:
             self.last_behavior = dict(self.last_behavior, roster_choice=dict(self.state.fight_choice))          # with the quoted words of the request: the build's evidence only, never a file of the game
         if self.last_behavior and lines:

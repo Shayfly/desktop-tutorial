@@ -7,6 +7,7 @@ import json
 import re
 from pathlib import Path
 
+from ..game_layers import check as check_layers
 from ..game_roster import STRIKES
 from .guard import MAX_CODE_CHARS, check_code
 
@@ -123,10 +124,15 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
     video = {k: art[k] for k in ('motions', 'live', 'video_on', 'moves', 'roster', 'roster_gone') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
+    layers = art.get('layers')          # the depth layers of the stages (game_layers), checked by their own rules
+    art = {k: v for k, v in art.items() if k != 'layers'}
     art = {k: v for k, v in art.items() if k not in video}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
     _check_video_art(video)
+    if layers is not None:
+        check_layers(layers, stages=len(art.get('stages') or ()))
+        video['layers'] = layers
     walk = [] if art.get('walk') is None else art['walk']
     if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()):
         raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom}')

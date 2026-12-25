@@ -602,6 +602,14 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             minor = sorted(set(gone) - set(critical))
             if minor:
                 m['art_warnings'] = [*m.get('art_warnings', []), f'art_role_missing: no picture for {", ".join(minor[:8])}; nothing is drawn for them']
+            lay = page.evaluate('() => window.__studio.stats().depth')          # the depth layers of the stages (game_layers): a stage whose two did not load is drawn flat, so it is said and never refused
+            if lay and lay['loaded'] < lay['declared']:
+                m['art_warnings'] = [*m.get('art_warnings', []), f"depth_layer_not_loaded: {lay['declared'] - lay['loaded']} of {lay['declared']} stages with depth are drawn flat: a layer's file is missing or is not an image"]
+            # Said apart from art_warnings and art_info: picture_returns.advice reads those two, and a good repair of a picture is not to be refused for a decoration.
+            elif lay and lay['seen'] and not lay['last']:
+                m['depth_info'] = ['depth_not_drawn: a stage with depth was drawn and its layers were not: the game does not draw it with Studio.art.backdrop']
+            elif lay and lay['last'] and lay['most'] < 0.05:          # of the screen's height; an estimate of what a player notices
+                m['depth_info'] = [f"depth_near_hidden: the near layer showed at most {lay['most']:.1%} of the screen's height: what the game draws reaches lower"]
             # a role that has an animation sheet and was drawn in the probe's play without the engine ever playing a frame of it: the game draws it some other way (a drawImage of its own), or it
             # never moved. INFO only in step 1 (m['art_info'], never a refusal): the count is what the engine saw, so a role that stood still all the play is listed too
             unplayed = sorted(r for r, x in (spr.get('roles') or {}).items() if x.get('sheets') and x.get('draws') and not x.get('animated'))
