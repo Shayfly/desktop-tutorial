@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_failing_tests_reported.py",
+ "deleted_sha256": "876a845e16ef71484f7a12429736d9f99a08cd43b0d45f00641c87aca58b8252",
+ "reason": "the client's test secret becomes the shared transport's, which now checks the signature",
+ "pr": "e16-real-sandbox-doubles",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

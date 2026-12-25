@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_plan_drives_build_pg.py",
+ "deleted_sha256": "46c61c0ed8f51f881c43baf91b378d8451908a7c260c0d5f500578d93c7b1352",
+ "reason": "uses the shared double with the real request policy instead of the fake imported from another test file; no assertion changes",
+ "pr": "e16-real-sandbox-doubles",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

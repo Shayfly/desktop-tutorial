@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_acceptance_coverage.py",
+ "deleted_sha256": "97c27767541b60acaca6d67b607d96b6b840c58695706bb2a35a2ca70faa5a29",
+ "reason": "the fake _run that skipped the sandbox request policy is replaced by tests/sandbox_double.py (the real RemoteSandboxRepositoryExecutor._run); no assertion is removed, the recorded calls are read from the validated requests",
+ "pr": "e16-real-sandbox-doubles",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

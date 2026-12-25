@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_sandbox_callers_real_policy.py",
+ "deleted_sha256": "94c494eec39f1657c8b8ed9b7621925ef22c24639dd1542ad9176842cd99612e",
+ "reason": "StubRunner's own transport code is replaced by the shared Transport of tests/sandbox_double.py (same validation, plus the signature); its unused imports go",
+ "pr": "e16-real-sandbox-doubles",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
