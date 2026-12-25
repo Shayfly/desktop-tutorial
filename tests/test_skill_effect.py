@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from omni_prod import skill_effect as E
 from omni_prod.product_review import ProductReviewExecutor
-from omni_prod.skills_runtime import WEB_SKILLS, applied_skills, registered_skills
+from omni_prod.skills_runtime import WEB_SKILLS, applied_skills, registered_skills, static_findings
 from omni_prod.worker_tasks import _skills_evidence
 from tests.test_skills_runtime_and_review import BAD, CLEAN, _Inner, _Reviewer, _spec
 
@@ -79,9 +79,30 @@ class Effect(unittest.TestCase):
         found = round_('FINDINGS', [{**_f(self.K, 'a.html:3'), 'probe': 'one'}])
         self.assertEqual(self.eff(found, round_('NOT_RUN')), E.FINDING_OPEN)
         self.assertEqual(self.eff(found, round_('NO_FINDINGS')), E.FINDING_CLEARED)
+        for silent in ('NOT_JUDGED', 'REPORTED_BY_GATE'):
+            self.assertEqual(self.eff(found, round_(silent)), E.FINDING_OPEN, silent)
 
     def test_guidance_only_never_counts(self):
         self.assertEqual(self.eff(_round({self.K: 'NO_STATIC_CHECKS'})), E.GUIDANCE_ONLY)
+
+
+class NoPageToJudge(unittest.TestCase):
+    PAGE_ONLY = {'skill.visual_design', 'skill.accessibility', 'skill.copy_quality'}
+
+    def test_a_page_check_with_no_page_did_not_run(self):
+        for context in ({}, {'rendered_pages': {'/': '{"ok": true}'}}):
+            evidence = []
+            static_findings({'api.py': 'print(1)\n'}, context, evidence=evidence)
+            ran = {a['key'] for a in applied_skills(evidence)}
+            self.assertEqual(ran & self.PAGE_ONLY, set(), context)
+            self.assertIn('skill.security_basics', ran)
+            statuses = {c['status'] for r in evidence if r['key'] in self.PAGE_ONLY for c in r['checks']}
+            self.assertEqual(statuses, {'NOT_JUDGED'})
+
+    def test_a_page_that_was_looked_at_is_applied(self):
+        evidence = []
+        static_findings({'index.html': '<html><body><p>ok</p></body></html>'}, {}, evidence=evidence)
+        self.assertLessEqual(self.PAGE_ONLY, {a['key'] for a in applied_skills(evidence)})
 
 
 class Applied(unittest.TestCase):

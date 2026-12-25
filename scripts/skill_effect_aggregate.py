@@ -29,6 +29,8 @@ FROM build_jobs AS b
 CROSS JOIN LATERAL jsonb_each_text(COALESCE(b.evidence_json -> 'skills_effect', '{}'::jsonb)) AS s(key, value)
 WHERE b.finished_at IS NOT NULL
   AND b.finished_at > now() - make_interval(days => %s)
+  AND b.evidence_json ->> 'release_ready' = 'true'
+  AND COALESCE(b.evidence_json -> 'economics_quote' -> 'components' ->> 'nightly_selftest', 'false') <> 'true'
 GROUP BY 1, 2, 3
 ORDER BY 1, 2, 3
 """.strip()

@@ -170,6 +170,8 @@ class RuntimeSkillStatus(unittest.TestCase):
         lock = {f'{commit}|{rel}': ra._current_digest(path) for commit, rel in ra.evidence_files() if rel == path}
         key = 'skill.request_fidelity'
         self.assertEqual(self.status((), lock)[key], ra.IMPLEMENTED)
+        cell = [r[4] for r in ra.skill_rows(lock) if r[0].startswith(key + '@')][0]
+        self.assertNotIn('VERIFIED for:', cell)      # the cell must not say more than the status beside it
         self.assertEqual(self.status([('web', key, 'FINDING_CLEARED', 3)], lock)[key], ra.VERIFIED)
 
 

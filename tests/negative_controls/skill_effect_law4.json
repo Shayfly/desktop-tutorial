@@ -2,6 +2,7 @@
  "pr": "skill-effect-law4",
  "sha256": [
   "tests/test_skill_effect.py",
+  "tests/test_skill_effect_aggregate.py",
   "tests/test_registry_audit.py",
   "tests/test_skills_runtime_and_review.py"
  ],
@@ -151,6 +152,7 @@
     "tests/test_skills_runtime_and_review.py"
    ],
    "expect_failed": [
+    "test_a_page_check_with_no_page_did_not_run",
     "test_blocking_findings_go_to_repair_then_become_advisory",
     "test_the_production_round_applied_seven_of_twenty",
     "test_worker_evidence_lists_only_executed_skills"
@@ -267,6 +269,74 @@
     "test_no_review_round_means_nothing_applied",
     "test_two_real_rounds_bad_then_clean",
     "test_worker_evidence_lists_only_executed_skills"
+   ]
+  },
+  {
+   "id": "NC-nopage",
+   "what": "A page check with no page is recorded as run and clean.",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "looked = bool(found) or check not in _PAGE_CHECKS or _has_page(repository, context)",
+     "new": "looked = True"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_page_check_with_no_page_did_not_run"
+   ]
+  },
+  {
+   "id": "NC-silent",
+   "what": "A check that did not judge clears a finding.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "if c.get('status') in ('FINDINGS', 'NO_FINDINGS')}",
+     "new": "if c.get('status') in ('FINDINGS', 'NO_FINDINGS', 'NOT_JUDGED', 'REPORTED_BY_GATE')}"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_another_check_of_the_same_skill_clears_nothing"
+   ]
+  },
+  {
+   "id": "NC-notready",
+   "what": "Builds that delivered nothing are counted.",
+   "mutations": [
+    {
+     "file": "scripts/skill_effect_aggregate.py",
+     "old": "  AND b.evidence_json ->> 'release_ready' = 'true'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect_aggregate.py"
+   ],
+   "expect_failed": [
+    "test_only_delivered_customer_builds_are_counted"
+   ]
+  },
+  {
+   "id": "NC-cell",
+   "what": "A row held at IMPLEMENTED still prints VERIFIED in its verification cell.",
+   "mutations": [
+    {
+     "file": "omni_prod/registry_audit.py",
+     "old": "            if vstatus == VERIFIED:     # the cell must not say more than the status beside it",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_registry_audit.py"
+   ],
+   "expect_failed": [
+    "test_fresh_live_evidence_alone_is_not_verified"
    ]
   }
  ]

@@ -1563,6 +1563,16 @@ def measure_crew(css: str, pages: dict[str, str]) -> list[dict]:
     return out
 
 
+# Checks that judge a page. With no page they return [] without having looked at anything, which is not a pass.
+_PAGE_CHECKS = (_styled_page, _rtl_for_hebrew, _time_ranges_isolated, _placeholder_copy, _invented_contact,
+                _images_without_alt, _unlabelled_inputs)
+
+
+def _has_page(repository: dict, context: dict) -> bool:
+    return any('<html' in text.lower() or re.search(r'<(?:body|main|div|section|form|input|img|p|h1)\b', text, re.I)
+               for text in _pages(repository, context).values())
+
+
 def checklist_for_review() -> list[dict]:
     return [{'skill': s.key, 'checks': list(s.checklist)} for s in skills_for(ROLE_REVIEWER)]
 
@@ -1582,8 +1592,9 @@ def static_findings(repository: dict, context: dict | None = None, *,
             found = [dataclasses.replace(f, probe=check.__name__) for f in check(repository, context)]
             out.extend(found)
             if evidence is not None:
+                looked = bool(found) or check not in _PAGE_CHECKS or _has_page(repository, context)
                 checks.append({'probe': check.__name__,
-                               'status': 'FINDINGS' if found else 'NO_FINDINGS',
+                               'status': 'FINDINGS' if found else 'NO_FINDINGS' if looked else 'NOT_JUDGED',
                                'findings': len(found),
                                'blocking': sum(f.severity == 'blocking' for f in found)})
         if skill.owner_checks and context.get('skill_checks'):
@@ -1594,6 +1605,9 @@ def static_findings(repository: dict, context: dict | None = None, *,
             elif evidence is not None:              # nothing was judged: the reasons are kept and the skill is not called executed
                 evidence.append({**skill.ref(), 'status': 'NO_STATIC_CHECKS', 'checks': records})
                 continue
+        if evidence is not None and checks and all(c['status'] == 'NOT_JUDGED' for c in checks):
+            evidence.append({**skill.ref(), 'status': 'NO_STATIC_CHECKS', 'checks': checks})   # no page to look at: nothing ran
+            continue
         if evidence is not None:
             evidence.append({**skill.ref(), 'status': 'STATIC_CHECKS_COMPLETED' if checks else 'NO_STATIC_CHECKS',
                              'checks': checks})

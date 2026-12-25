@@ -319,6 +319,8 @@ def skill_rows(lock: Mapping[str, str] | None = None, builds=()) -> list[list[st
             status = VERIFIED if vstatus == VERIFIED else CONNECTED
         else:                       # nothing shows that it ran and changed a result, whatever a run id claims
             status = STALE if vstatus == STALE else IMPLEMENTED
+            if vstatus == VERIFIED:     # the cell must not say more than the status beside it
+                vtext = 'run evidence only, no stored build proves it: ' + vtext.removeprefix('VERIFIED for: ')
         rows.append([f'{skill.key}@{skill.version}', 'INSTRUCTION' + (' + VALIDATOR' if skill.static_checks else ''),
                      status, 'injected into: ' + ', '.join(skill.roles), vtext,
                      '; '.join(e.ref + (f' — {e.note}' if e.note else '') for e in evidence) or 'tests/test_skills_runtime_and_review.py',

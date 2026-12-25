@@ -4,7 +4,8 @@
 (`product_review[].skill_execution` and `.findings`) and says, per skill, one of:
 
   NOT_RUN             no review round recorded the skill (the review never ran, or ran before the record existed)
-  GUIDANCE_ONLY       the review recorded it, but it has no executable check: it is prompt text, nothing was run
+  GUIDANCE_ONLY       the review recorded it, but no check of it ran: it has none (it is prompt text), or its checks had
+                      nothing to judge (NOT_JUDGED, e.g. a page check on a product with no page)
   CHECKS_RAN_CLEAN    its static checks completed in every round and found nothing
   FINDING_CLEARED     a check found something in an earlier round, and in the LAST round that completed the skill's
                       checks the same check ran again and the skill has no static finding (the repair loop acted; the
