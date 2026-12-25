@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_continue_save_point.py",
+ "line_sha256": "4b533aa3a5b336ca7ddfcc7048827f870f466d1bf7c7dd3771715b420516e721",
+ "count": 1,
+ "reason": "The class runs app.js in node and is skipped where node is not installed, as the other app.js tests are.",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e1f039a1 (2026-12-23)."
+}

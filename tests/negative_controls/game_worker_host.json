@@ -245,6 +245,363 @@
    "expect_failed": [
     "test_write_env_carries_every_name_the_hero_preview_path_reads_on_the_worker"
    ]
+  },
+  {
+   "id": "NC16",
+   "what": "write-env.sh no longer turns OMNI_GAME_FREE_EDIT on (the change of a built game)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo \"OMNI_GAME_FREE_EDIT=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_change_of_a_built_game_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "write-env.sh overwrites an explicit OMNI_GAME_FREE_EDIT=off (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo \"OMNI_GAME_FREE_EDIT=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_GAME_FREE_EDIT=/d' .env; echo \"OMNI_GAME_FREE_EDIT=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_change_of_a_built_game_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "write-env.sh sets OMNI_GAME_FREE_EDIT=all instead of owner (widening: the code raises on it)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo \"OMNI_GAME_FREE_EDIT=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo \"OMNI_GAME_FREE_EDIT=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_change_of_a_built_game_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "write-env.sh no longer turns OMNI_SITE_MOTION on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_MOTION=.' .env || echo \"OMNI_SITE_MOTION=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_site_motion_pack_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "write-env.sh sets OMNI_SITE_MOTION=all instead of owner (widening: the code raises on it)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_MOTION=.' .env || echo \"OMNI_SITE_MOTION=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_SITE_MOTION=.' .env || echo \"OMNI_SITE_MOTION=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_site_motion_pack_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "write-env.sh no longer turns OMNI_GAME_PLAYTEST on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo \"OMNI_GAME_PLAYTEST=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_playtest_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "write-env.sh sets OMNI_GAME_PLAYTEST=all instead of owner (the code raises on it)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo \"OMNI_GAME_PLAYTEST=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo \"OMNI_GAME_PLAYTEST=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_playtest_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "write-env.sh overwrites an explicit OMNI_GAME_PLAYTEST=off (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo \"OMNI_GAME_PLAYTEST=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_GAME_PLAYTEST=/d' .env; echo \"OMNI_GAME_PLAYTEST=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_playtest_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "write-env.sh no longer turns the animation sheets on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_SHEETS=.' .env || echo \"OMNI_GAME_SHEETS=on\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_animation_sheets_on_where_the_art_is_the_owners"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "write-env.sh sets OMNI_GAME_SHEETS=owner (the code raises on it)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_SHEETS=.' .env || echo \"OMNI_GAME_SHEETS=on\" >> .env\n",
+     "new": "grep -q '^OMNI_GAME_SHEETS=.' .env || echo \"OMNI_GAME_SHEETS=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_animation_sheets_on_where_the_art_is_the_owners"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "write-env.sh overwrites an explicit OMNI_GAME_SHEETS=off (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_SHEETS=.' .env || echo \"OMNI_GAME_SHEETS=on\" >> .env\n",
+     "new": "sed -i '/^OMNI_GAME_SHEETS=/d' .env; echo \"OMNI_GAME_SHEETS=on\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_animation_sheets_on_where_the_art_is_the_owners"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "write-env.sh no longer turns OMNI_GAME_PLAYTEST_RETURNS on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST_RETURNS=.' .env || echo \"OMNI_GAME_PLAYTEST_RETURNS=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_reviewers_returns_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "write-env.sh sets OMNI_GAME_PLAYTEST_RETURNS=all instead of owner (the code raises on it)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST_RETURNS=.' .env || echo \"OMNI_GAME_PLAYTEST_RETURNS=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_GAME_PLAYTEST_RETURNS=.' .env || echo \"OMNI_GAME_PLAYTEST_RETURNS=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_reviewers_returns_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "write-env.sh overwrites an explicit OMNI_GAME_PLAYTEST_RETURNS=off (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST_RETURNS=.' .env || echo \"OMNI_GAME_PLAYTEST_RETURNS=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_GAME_PLAYTEST_RETURNS=/d' .env; echo \"OMNI_GAME_PLAYTEST_RETURNS=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_reviewers_returns_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "write-env.sh no longer turns OMNI_CODEGEN_TOOLS on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_CODEGEN_TOOLS=.' .env || echo \"OMNI_CODEGEN_TOOLS=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_code_writers_tools_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "write-env.sh sets OMNI_CODEGEN_TOOLS=all instead of owner (the code raises on it)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_CODEGEN_TOOLS=.' .env || echo \"OMNI_CODEGEN_TOOLS=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_CODEGEN_TOOLS=.' .env || echo \"OMNI_CODEGEN_TOOLS=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_code_writers_tools_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "write-env.sh overwrites an explicit OMNI_CODEGEN_TOOLS=off (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_CODEGEN_TOOLS=.' .env || echo \"OMNI_CODEGEN_TOOLS=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_CODEGEN_TOOLS=/d' .env; echo \"OMNI_CODEGEN_TOOLS=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_code_writers_tools_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "write-env.sh no longer turns OMNI_GAME_PLAYTEST_REVIEW on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo \"OMNI_GAME_PLAYTEST_REVIEW=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_picture_reviewer_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "write-env.sh sets OMNI_GAME_PLAYTEST_REVIEW=all instead of owner (the code raises on it)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo \"OMNI_GAME_PLAYTEST_REVIEW=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo \"OMNI_GAME_PLAYTEST_REVIEW=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_picture_reviewer_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "write-env.sh overwrites an explicit OMNI_GAME_PLAYTEST_REVIEW=off (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo \"OMNI_GAME_PLAYTEST_REVIEW=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_GAME_PLAYTEST_REVIEW=/d' .env; echo \"OMNI_GAME_PLAYTEST_REVIEW=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_picture_reviewer_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "write-env.sh overwrites an explicit OMNI_SITE_MOTION=off (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_MOTION=.' .env || echo \"OMNI_SITE_MOTION=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_SITE_MOTION=/d' .env; echo \"OMNI_SITE_MOTION=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_site_motion_pack_on_for_the_owner_only"
+   ]
   }
  ]
 }

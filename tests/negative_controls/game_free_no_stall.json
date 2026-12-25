@@ -1,0 +1,462 @@
+{
+ "pr": "game-build-no-stall",
+ "sha256": [
+  "tests/test_game_free_no_stall.py"
+ ],
+ "controls": [
+  {
+   "id": "NS1",
+   "what": "an unknown outcome is not asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if patient and new_key and key_role is None and _new_key_worthwhile(exc)",
+     "new": "if False and _new_key_worthwhile(exc)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_an_unknown_outcome_is_asked_once_more_under_a_new_key_and_the_first_stays_counted",
+    "tests/test_game_free_no_stall.py::test_a_picture_that_is_not_transparent_is_asked_once_more"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_is_not_transparent_is_asked_once_more",
+    "test_an_unknown_outcome_is_asked_once_more_under_a_new_key_and_the_first_stays_counted[503]",
+    "test_an_unknown_outcome_is_asked_once_more_under_a_new_key_and_the_first_stays_counted[timeout]"
+   ]
+  },
+  {
+   "id": "NS2",
+   "what": "an unknown outcome is asked again and again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if patient and new_key and key_role is None and _new_key_worthwhile(exc)",
+     "new": "if patient and new_key and _new_key_worthwhile(exc)"
+    },
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "first, key_role = first or exc, role + NEW_KEY",
+     "new": "first, key_role = first or exc, (key_role or role) + NEW_KEY"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_second_unknown_outcome_ends_the_asking"
+   ],
+   "expect_failed": [
+    "test_a_second_unknown_outcome_ends_the_asking"
+   ]
+  },
+  {
+   "id": "NS3",
+   "what": "a 429 that outlasts the backoff stops the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if not waits or (deadline",
+     "new": "if True or (deadline"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_429_that_outlasts_the_backoff_is_waited_for_and_asked_again_and_costs_nothing"
+   ],
+   "expect_failed": [
+    "test_a_429_that_outlasts_the_backoff_is_waited_for_and_asked_again_and_costs_nothing"
+   ]
+  },
+  {
+   "id": "NS4",
+   "what": "a refused 429 is held as money spent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            spend['quoted'] -= price\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_429_that_never_ends_is_bounded"
+   ],
+   "expect_failed": [
+    "test_a_429_that_never_ends_is_bounded"
+   ]
+  },
+  {
+   "id": "NS5",
+   "what": "the new ask takes no slot of the cap of pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "and (art is None or _take_slot(art, provider, build_id, role + NEW_KEY))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_the_new_ask_is_held_by_the_cap_of_pictures_and_by_the_money_cap"
+   ],
+   "expect_failed": [
+    "test_the_new_ask_is_held_by_the_cap_of_pictures_and_by_the_money_cap"
+   ]
+  },
+  {
+   "id": "NS6",
+   "what": "the customer's photo is sent again after an unknown outcome",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "new_key=ph is None,",
+     "new": "new_key=True,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_the_customers_photo_is_never_sent_again_after_an_unknown_outcome"
+   ],
+   "expect_failed": [
+    "test_the_customers_photo_is_never_sent_again_after_an_unknown_outcome"
+   ]
+  },
+  {
+   "id": "NS7",
+   "what": "a long look sends the game back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            look = at_word(look.strip(), MAX_LOOK_CHARS)\n",
+     "new": "            look = look.strip()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_long_look_and_a_long_title_are_cut_at_a_word"
+   ],
+   "expect_failed": [
+    "test_a_long_look_and_a_long_title_are_cut_at_a_word"
+   ]
+  },
+  {
+   "id": "NS8",
+   "what": "a long role is renamed in the list only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        code = fixed\n        taken |= set(names.values())\n",
+     "new": "        taken |= set(names.values())\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_long_role_is_shortened_in_the_list_and_in_the_code_together"
+   ],
+   "expect_failed": [
+    "test_a_long_role_is_shortened_in_the_list_and_in_the_code_together"
+   ]
+  },
+  {
+   "id": "NS9",
+   "what": "a role is renamed although the code cannot be followed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if (drawn and not count) or any(old in rest for old in names):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model"
+   ],
+   "expect_failed": [
+    "test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model[built]",
+    "test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model[inside]",
+    "test_a_long_role_that_cannot_be_renamed_safely_goes_back_to_the_model[not-drawn]"
+   ]
+  },
+  {
+   "id": "NS10",
+   "what": "a fifth pose sends the game back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if inside and poses < MAX_POSES:\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_fifth_pose_is_dropped_and_the_code_draws_the_standing_figure"
+   ],
+   "expect_failed": [
+    "test_a_fifth_pose_is_dropped_and_the_code_draws_the_standing_figure"
+   ]
+  },
+  {
+   "id": "NS11",
+   "what": "a plan over the cap is refused again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GA.parse_sprites(data.get('sprites'), heroes, plan=True)",
+     "new": "GA.parse_sprites(data.get('sprites'), heroes)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_plan_over_the_cap_is_prioritised_and_not_sent_back"
+   ],
+   "expect_failed": [
+    "test_a_plan_over_the_cap_is_prioritised_and_not_sent_back"
+   ]
+  },
+  {
+   "id": "NS12",
+   "what": "a round of forty has the time of a round of four",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    scaled = max(ART_BUDGET_S, -(-n // parallel) * ART_SECONDS_PER_PICTURE)\n",
+     "new": "    scaled = ART_BUDGET_S\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_the_budget_grows_with_the_round_and_is_held_by_the_time_of_the_build"
+   ],
+   "expect_failed": [
+    "test_the_budget_grows_with_the_round_and_is_held_by_the_time_of_the_build"
+   ]
+  },
+  {
+   "id": "NS13",
+   "what": "a paid request still running is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            waited(left, min(time.monotonic() + drain_s, hard_end))",
+     "new": "            waited(left, deadline)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_request_already_sent_is_collected_and_a_role_not_sent_is_said_in_the_warning"
+   ],
+   "expect_failed": [
+    "test_a_request_already_sent_is_collected_and_a_role_not_sent_is_said_in_the_warning"
+   ]
+  },
+  {
+   "id": "NS14",
+   "what": "a late role is not said to the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            rep['failed'].append({'role': role, 'reason': why})          # the customer's art warning",
+     "new": "            pass          # the customer's art warning"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_request_already_sent_is_collected_and_a_role_not_sent_is_said_in_the_warning"
+   ],
+   "expect_failed": [
+    "test_a_request_already_sent_is_collected_and_a_role_not_sent_is_said_in_the_warning"
+   ]
+  },
+  {
+   "id": "NS15",
+   "what": "the props are asked before the characters",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            ordered = sorted(batch, key=lambda s: PLAN_ORDER.index(s['kind']) if s['kind'] in PLAN_ORDER else len(PLAN_ORDER))",
+     "new": "            ordered = list(batch)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_the_characters_are_asked_first_and_the_report_keeps_the_games_order"
+   ],
+   "expect_failed": [
+    "test_the_characters_are_asked_first_and_the_report_keeps_the_games_order"
+   ]
+  },
+  {
+   "id": "NS16",
+   "what": "the customer's brief in English is written into a file the game serves",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:",
+     "new": "    out['english'] = state.art.english\n    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_no_file_of_the_game_holds_the_english_line_and_a_continued_build_translates_again"
+   ],
+   "expect_failed": [
+    "test_no_file_of_the_game_holds_the_english_line_and_a_continued_build_translates_again"
+   ]
+  },
+  {
+   "id": "NS17",
+   "what": "a phone photo is sent on its side",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            im = ImageOps.exif_transpose(im)",
+     "new": "            im = im"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_phone_photo_is_sent_upright"
+   ],
+   "expect_failed": [
+    "test_a_phone_photo_is_sent_upright"
+   ]
+  },
+  {
+   "id": "NS18",
+   "what": "a stop during the translation becomes failed art",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "                reraise_control(exc)          # the owner's stop",
+     "new": "                pass          # the owner's stop"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_stop_during_the_translation_ends_the_build_as_what_it_is"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_the_translation_ends_the_build_as_what_it_is[cancelled]",
+    "test_a_stop_during_the_translation_ends_the_build_as_what_it_is[deadline]"
+   ]
+  },
+  {
+   "id": "NS19",
+   "what": "a stop in the sprite step is recorded as failed art",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        reraise_control(exc)\n        logging",
+     "new": "        logging"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_stop_during_the_sprite_step_is_not_recorded_as_failed_art"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_the_sprite_step_is_not_recorded_as_failed_art"
+   ]
+  },
+  {
+   "id": "NS20",
+   "what": "a second ask that fails stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        except (ImagePromptError, ModelPolicyViolation) as exc:\n            if not said:",
+     "new": "        except (ImagePromptError, ModelPolicyViolation) as exc:\n            if getattr(exc, 'translation_failed', True) or not said:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_second_ask_that_fails_leaves_the_first_answer_less_its_foreign_words"
+   ],
+   "expect_failed": [
+    "test_a_second_ask_that_fails_leaves_the_first_answer_less_its_foreign_words[outage]",
+    "test_a_second_ask_that_fails_leaves_the_first_answer_less_its_foreign_words[budget]"
+   ]
+  },
+  {
+   "id": "NS21",
+   "what": "a game's translator asks for 200 tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "max_tokens=max_tokens, task='general')",
+     "new": "max_tokens=200, task='general')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_games_translator_asks_for_room_for_its_line_and_other_pictures_do_not"
+   ],
+   "expect_failed": [
+    "test_a_games_translator_asks_for_room_for_its_line_and_other_pictures_do_not"
+   ]
+  },
+  {
+   "id": "NS22",
+   "what": "a long round says nothing to the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                progress()\n        return futures",
+     "new": "                pass\n        return futures"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_long_round_tells_the_build_it_moves"
+   ],
+   "expect_failed": [
+    "test_a_long_round_tells_the_build_it_moves"
+   ]
+  },
+  {
+   "id": "NS23",
+   "what": "a refused model policy stops a site's build over one gallery picture",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "if policy_goes_up or not isinstance(exc, ModelPolicyViolation):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_refused_model_policy_drops_a_sites_picture_and_the_site_goes_on"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_policy_drops_a_sites_picture_and_the_site_goes_on"
+   ]
+  },
+  {
+   "id": "NS24",
+   "what": "a game's refused budget is recorded as failed art",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "if policy_goes_up or not isinstance(exc, ModelPolicyViolation):",
+     "new": "if not isinstance(exc, ModelPolicyViolation):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_a_refused_model_policy_goes_up_from_a_games_build_translator"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_policy_goes_up_from_a_games_build_translator"
+   ]
+  },
+  {
+   "id": "NS25",
+   "what": "the collection of paid pictures runs past the time of the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "waited(left, min(time.monotonic() + drain_s, hard_end))",
+     "new": "waited(left, time.monotonic() + drain_s)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_the_collection_of_paid_pictures_ends_inside_the_time_of_the_build"
+   ],
+   "expect_failed": [
+    "test_the_collection_of_paid_pictures_ends_inside_the_time_of_the_build"
+   ]
+  },
+  {
+   "id": "NS26",
+   "what": "the hero preview waits out a lasting 429 inside its web request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "patient=False, stages=0",
+     "new": "stages=0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_no_stall.py::test_the_hero_preview_waits_no_longer_than_the_connector_and_asks_once"
+   ],
+   "expect_failed": [
+    "test_the_hero_preview_waits_no_longer_than_the_connector_and_asks_once"
+   ]
+  }
+ ]
+}

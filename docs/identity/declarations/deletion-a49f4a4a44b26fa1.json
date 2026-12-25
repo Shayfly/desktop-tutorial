@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_stream_build_stop.py",
+ "deleted_sha256": "1f706cab407e7d2d8104aae25a06e4c57de9f299e69fc57f6f8a6e0d55c1e71b",
+ "reason": "the scripted provider plays the new first codegen model",
+ "pr": "claude/models-5-6-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 55f9a695 (2026-12-22)."
+}

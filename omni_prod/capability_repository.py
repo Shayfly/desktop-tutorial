@@ -104,6 +104,36 @@ def retry_requirement_problem(original: Mapping[str, Any] | None, requirement) -
     return None
 
 
+# What a build that continues another one takes over from it (adopt_requirements): the external work that is done, and the optional work that
+# build already went on without (capability_executor.OPTIONAL_LEFT_OUT) -- asking for it now would give the page another prompt than the saved one.
+ADOPTED_DONE = 'VERIFIED'
+
+
+def adoptable(row: Mapping[str, Any]) -> bool:
+    from .capability_executor import DEGRADED_RATE_LIMITED, OPTIONAL_LEFT_OUT
+    if row['status'] == ADOPTED_DONE:
+        return True
+    left_out = row['status'] in OPTIONAL_LEFT_OUT and not row['required']
+    return left_out or (row['status'] == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED)
+
+
+def same_requirement(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+    return all(a[k] == b[k] for k in ('capability_key', 'purpose', 'required', 'quantity')) and \
+        dict(a['constraints']) == dict(b['constraints']) and list(a['dependency_ids']) == list(b['dependency_ids'])
+
+
+def to_adopt(own: list, source: list, skip_keys) -> tuple[list, list]:
+    """(rows to take over, retry rows to add) of the source build. Only a requirement that is IDENTICAL in both plans, and only onto a row this
+    build has not begun (PLANNED); a retry only with its original."""
+    mine = {r['requirement_id']: r for r in own}
+    take = [s for s in source if s['capability_key'] not in skip_keys and not is_retry_row(s['constraints']) and adoptable(s)
+            and s['requirement_id'] in mine and mine[s['requirement_id']]['status'] == 'PLANNED' and same_requirement(mine[s['requirement_id']], s)]
+    taken = {s['requirement_id'] for s in take}
+    retries = [s for s in source if is_retry_row(s['constraints']) and str(s['constraints']['retry_of']) in taken and adoptable(s)
+               and s['requirement_id'] not in mine]
+    return take, retries
+
+
 def is_retry_row(constraints: Mapping[str, Any] | None) -> bool:
     return bool((constraints or {}).get('retry_of'))
 
@@ -176,6 +206,14 @@ class MemoryCapabilityRepository:
             "selected_provider": None, "pricing_version": None, "artifact_key": None, "verification": {},
         }
         return True
+
+    def adopt_requirements(self, *, build_id: str, source_build_id: str, skip_keys=frozenset()) -> list[str]:
+        """Take over what `source_build_id` already bought (to_adopt). No usage event and no attempt is written: nothing is paid by this
+        build, so its settlement does not count it. Idempotent. Returns the requirement ids taken over."""
+        take, retries = to_adopt(self.requirements(build_id=build_id), self.requirements(build_id=source_build_id), skip_keys)
+        for s in take + retries:
+            self._requirements[(build_id, s['requirement_id'])] = {**s, 'build_id': build_id, 'evidence': {**(s.get('evidence') or {}), 'taken_over_from': source_build_id}}
+        return [s['requirement_id'] for s in take + retries]
 
     # V2 canonical name. Keep save_plan as an adapter for executor code.
     def save_plan(self, build_id: str, plan: CapabilityPlan) -> None:
@@ -491,6 +529,49 @@ class PostgresCapabilityRepository:
                                 int(requirement.quantity), dict(requirement.constraints)):
                             raise ValueError(f'retry drift for {requirement.id}')
                     return added
+
+    def adopt_requirements(self, *, build_id: str, source_build_id: str, skip_keys=frozenset()) -> list[str]:
+        """The memory twin's adopt_requirements in one transaction; no schema change. The costs are copied with the row (the caps that read the rows
+        of this build then count them: build_image_spend) and no provider_usage_events row is written (the settlement reads those)."""
+        take, retries = to_adopt(self.requirements(build_id=build_id), self.requirements(build_id=source_build_id), skip_keys)
+        note, done = json.dumps({'taken_over_from': source_build_id}), []
+        if not take and not retries:
+            return done
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    for s in take:
+                        cur.execute(
+                            """
+                            UPDATE build_capability_requirements AS t
+                            SET status=s.status, selected_provider=s.selected_provider, pricing_version=s.pricing_version,
+                                estimated_cost_usd=s.estimated_cost_usd, maximum_cost_usd=s.maximum_cost_usd, actual_cost_usd=s.actual_cost_usd,
+                                artifact_key=s.artifact_key, verification_json=s.verification_json,
+                                evidence_json=s.evidence_json || %s::jsonb, updated_at=now()
+                            FROM build_capability_requirements AS s
+                            WHERE t.build_id=%s AND t.requirement_id=%s AND t.status='PLANNED'
+                              AND s.build_id=%s AND s.requirement_id=t.requirement_id
+                            RETURNING t.requirement_id
+                            """, (note, build_id, s['requirement_id'], source_build_id))
+                        if cur.fetchone() is not None:
+                            done.append(s['requirement_id'])
+                    for s in retries:
+                        cur.execute(
+                            """
+                            INSERT INTO build_capability_requirements(
+                                build_id, requirement_id, capability_key, purpose, required, quantity, constraints_json, dependency_ids_json,
+                                status, selected_provider, pricing_version, estimated_cost_usd, maximum_cost_usd, actual_cost_usd,
+                                artifact_key, verification_json, evidence_json)
+                            SELECT %s, requirement_id, capability_key, purpose, required, quantity, constraints_json, dependency_ids_json,
+                                status, selected_provider, pricing_version, estimated_cost_usd, maximum_cost_usd, actual_cost_usd,
+                                artifact_key, verification_json, evidence_json || %s::jsonb
+                            FROM build_capability_requirements WHERE build_id=%s AND requirement_id=%s
+                            ON CONFLICT (build_id, requirement_id) DO NOTHING
+                            RETURNING requirement_id
+                            """, (build_id, note, source_build_id, s['requirement_id']))
+                        if cur.fetchone() is not None:
+                            done.append(s['requirement_id'])
+        return done
 
     def save_plan(self, build_id: str, plan: CapabilityPlan) -> None:
         self.create_plan(build_id=build_id, plan=plan)
@@ -934,3 +1015,37 @@ class PostgresCapabilityRepository:
                         ),
                     )
                     return cur.rowcount == 1
+
+
+# What the capability planner's pictures of one build already cost, for a cap that spans the whole build (site_art, the owner's account). Read only.
+IMAGE_CAPABILITY_KEY = 'media.image.generate'
+IMAGE_NOT_SENT = frozenset({'PLANNED', 'QUOTED', 'BLOCKED', 'SKIPPED', 'NOT_CONFIGURED'})
+
+
+def build_image_spend(repository, build_id: str, *, picture_cap: Decimal) -> tuple[int, Decimal]:
+    """(pictures, USD) of the image requirements of `build_id`. A requirement counts unless its status says nothing was sent (IMAGE_NOT_SENT), or
+    it is ONE picture that ended FAILED and marked degraded: provider_rate_limited (nothing was created or paid, capability_executor.DEGRADED_RATE_LIMITED;
+    of several pictures the first may have been paid before the refusal, so such a requirement counts whole); every
+    other failure counts, and an unknown status counts (conservative). Its cost is the actual cost when known, else the maximum, else
+    `picture_cap` per picture; a requirement with an unpriced pricing_version (its 0 placeholders are not a price) counts `picture_cap` per
+    picture: a picture is never counted as free. A retry is a row of its own, so it counts. Raises on a row it cannot read (the caller fails closed)."""
+    from .capability_executor import DEGRADED_RATE_LIMITED
+    from .provider_contracts import unpriced
+    images, usd = 0, Decimal('0')
+    for row in repository.requirements(build_id=build_id):
+        if row.get('capability_key') != IMAGE_CAPABILITY_KEY or row.get('status') in IMAGE_NOT_SENT:
+            continue
+        count = max(int(row.get('quantity') or 1), 1)
+        if count == 1 and row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:
+            continue
+        cost = None if unpriced(row.get('pricing_version')) else row.get('actual_cost_usd')
+        if cost is None and not unpriced(row.get('pricing_version')):
+            cost = row.get('maximum_cost_usd')
+        if cost is None:
+            cost = picture_cap * count
+        cost = Decimal(str(cost))
+        if not cost.is_finite() or cost < 0:
+            raise ValueError(f'requirement {row.get("requirement_id")!r} has an unusable cost {cost!r}')
+        images += count
+        usd += cost
+    return images, usd

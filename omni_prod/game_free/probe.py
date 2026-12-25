@@ -53,10 +53,61 @@ import re
 import tempfile
 from pathlib import Path
 
+# The probe is shipped to the browser sandbox as ONE file (see sandbox_script below), so it imports nothing from the package: this table is a copy of
+# omni_prod/game_serve.IMAGE_TYPES, and tests/test_game_serve.py keeps the two equal.
+IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
+
+# The kinds of picture a player cannot do without: the hero, the enemies, the boss, the things to collect (collectible, powerup) and the obstacles (a gate, a goal). A prop, an npc, a projectile or a pose that has no picture is only a warning.
+CRITICAL_ART_KINDS = ('hero', 'enemy', 'boss', 'collectible', 'powerup', 'obstacle')
+
 DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
 MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
+# The tallest figure the game draws with the art library, against the height of its playing area, on a phone held upright. ADVISORY (a measure, never a refusal). 0.08 is an ESTIMATE: it was
+# chosen from the owner's complaint ("the characters are very small") and has NOT been measured on a real game. One name, so that it can be changed without a search.
+PLAYER_MIN_SHARE = 0.08
+HUD_OVERLAP_PX = 4         # two boxes must overlap by more than this in both directions to count (an edge that touches is not a collision)
+HUD_OVERLAP_MAX_MESSAGES = 3
+
+
+def _overlaps(a, b):
+    return min(a['x1'], b['x1']) - max(a['x0'], b['x0']) > HUD_OVERLAP_PX and min(a['y1'], b['y1']) - max(a['y0'], b['y0']) > HUD_OVERLAP_PX
+
+
+def hud_overlap_advice(st, chips, w) -> list:
+    """hud_overlap (advisory): a string the GAME draws while it plays (measured by the kit from measureText) lies over the kit's HUD box or over the pause and sound buttons, or over another
+    string of the game in the top quarter of the screen. The fix is g.hud.line(key, text): the kit writes the line inside its own HUD."""
+    box = (st.get('hud') or {}).get('box')
+    rects = st.get('textRects') or []
+    if not rects:
+        return []
+    targets = ([('the HUD', {'x0': box['x'], 'y0': box['y'], 'x1': box['x'] + box['w'], 'y1': box['y'] + box['h']})] if box else []) + [('the pause or sound button', c) for c in chips]
+    out, seen = [], set()
+    for r in rects:
+        for name, t in targets:
+            if _overlaps(r, t) and r['t'] not in seen:
+                seen.add(r['t'])
+                out.append(f"hud_overlap (information): the game draws \"{r['t']}\" over {name} ({r['x0']:.0f},{r['y0']:.0f} to {r['x1']:.0f},{r['y1']:.0f} px); put the game's own HUD words in g.hud.line(key, text) and draw nothing of your own in the band above g.safe.top")
+    top = [r for r in rects if r['y1'] <= w['voy'] + 0.25 * w['H'] * w['s']]
+    for i, a in enumerate(top):
+        for b in top[i + 1:]:
+            if a['t'] != b['t'] and _overlaps(a, b) and (a['t'], b['t']) not in seen:
+                seen.add((a['t'], b['t']))
+                out.append(f"hud_overlap (information): the game draws \"{a['t']}\" and \"{b['t']}\" over each other near the top of the screen; one line each through g.hud.line(key, text)")
+    return out[:HUD_OVERLAP_MAX_MESSAGES]
+
+
+def player_too_small_advice(st, play, w) -> list:
+    """player_too_small (advisory, ESTIMATE of the floor): on a phone held upright the tallest figure drawn with the art library is under PLAYER_MIN_SHARE of the playing area's height."""
+    fig = st.get('figures') or {}
+    if not play or not fig.get('count') or w['W'] >= w['H']:
+        return []
+    play_px = play['h'] * w['s']
+    if play_px > 0 and fig['maxPx'] < PLAYER_MIN_SHARE * play_px:
+        return [f"player_too_small (information, the floor is an estimate): the tallest figure the game draws is {fig['maxPx']:.0f} px, {fig['maxPx'] / play_px:.1%} of the playing area's {play_px:.0f} px height; "
+                f"at least {PLAYER_MIN_SHARE:.0%} reads on a phone (a character at scale 1 is about 100 units)"]
+    return []
 SQUARE_MIN_AREA = 0.25       # a board that spans a whole side of the screen (a square puzzle on a phone) may cover less than MIN_PLAY_AREA, never less than this
 SPANS = 0.75                 # "spans a side": this share of the screen's width or height (a square board under the HUD)
 BOARD_RATIO = (0.7, 1.4)     # and only a board (width over height near 1) may use that: a strip across the screen is not a board
@@ -88,6 +139,7 @@ _CANVAS_BOX = """() => { const r = document.getElementById('game').getBoundingCl
   return { cw: r.width, ch: r.height, vw: v ? v.width : innerWidth, vh: v ? v.height : innerHeight }; }"""
 _STICK_VISIBLE = """() => { const e = document.querySelector('.stick'); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e);
   return s.display !== 'none' && s.visibility !== 'hidden' && r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }"""
+_CHIP_RECTS = """() => ['mute', 'pausebtn'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; })"""
 _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
   return { w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
            visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
@@ -438,6 +490,11 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if sb > 0 and pl and pl['y'] + pl['h'] > w['H'] - sb + UNDER_CONTROLS_SLACK * w['H']:
                 m['layout_warnings'] = [f"play_under_controls: g.play reaches {pl['y'] + pl['h']:.0f} of {w['H']:.0f} units, and the on-screen controls cover everything below {w['H'] - sb:.0f} (g.H - g.safe.bottom): "
                                         "keep the playing area, and what moves in it, above g.H - g.safe.bottom"]
+            # ADVISORY ONLY (2026-12-21, the owner's "it still looks like code"): two findings that are information in the measures, never a refusal. A gate no model can repair fails a build
+            # for nothing, and these two have not been measured on a real game yet.
+            advice = hud_overlap_advice(st, page.evaluate(_CHIP_RECTS), w) + player_too_small_advice(st, decl.get('play'), w)
+            if advice:
+                m['layout_warnings'] = (m.get('layout_warnings') or []) + advice
         # determinism and input effect: the same seed, scripted input, the picture compared
         W, H = w['W'], w['H']
 
@@ -473,6 +530,12 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if h != idle1:
                 changed.append(name)
         m['inputs_that_change_the_picture'] = changed
+        if changed:     # the replays above draw once, at the end of a play: a role that walks is seen walking only by a play that draws while it moves (here every 3rd step, after the comparisons)
+            by_name = dict(_scripts(W, H, ''))
+            # right and left both, when both moved the picture: a hero at the left wall is only seen walking by the right key and one at the right wall by the left; else the first that did
+            for nm in [n for n in ('right', 'left') if n in changed] or [next(n for n in by_name if n in changed)]:
+                page.evaluate('() => window.__studio.start()')
+                page.evaluate('([n, s]) => window.__studio.run(n, s, 3)', [RUN_STEPS, by_name[nm]])
         if not changed:
             bad('input_ignored', 'no ' + ('control a finger has (drag, tap, buttons, stick)' if phone else 'key, drag or tap') + ' changed the picture compared with a play that does nothing')
         if phone:
@@ -521,6 +584,29 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         if spr['declared'] and spr['loaded'] == spr['declared'] and spr['drawn'] == 0:
             # enforced: at least one generated sprite is visibly drawn in the probe's play. NOT enforced per role: a boss of the last level may never appear in it
             bad('art_unused', f"{spr['declared']} sprite(s) were drawn by Google for this game and the game never draws one visibly: draw each role with g.drawSprite(c, role, x, feetY, height, opts, fallback)")
+        if hero['declared'] or stg['declared'] or spr['declared']:
+            # generated art is on: the world is meant to be Google's pictures. A WARNING in measures.art_warnings, never a refusal (the owner 2026-12-21; the first step)
+            wc = page.evaluate('() => window.__studio.worldCode()')
+            m['world_code'] = wc
+            if wc['big_rects']:
+                m['art_warnings'] = [f"world_drawn_in_code: the game's own draw() filled {wc['big_rects']} large rectangle(s) with code (the largest {wc['largest_share']:.0%} of the screen) while generated art is on: "
+                                     'a floor, a wall or a backdrop is a picture from the art studio (g.stage(i), g.drawSprite), not a fillRect']
+            # a role the build decided and did not draw (cut by the planner, or named late) that the game still asks for: the kit draws NOTHING for it (no fallback with generated art on).
+            # An object the player needs (CRITICAL_ART_KINDS) that is not seen is a gameplay bug: a finding, so a repair round names it, and if it stays the build stops.
+            gone = {r: x for r, x in (spr.get('roles') or {}).items() if not x.get('declared') and x.get('fallback')}
+            critical = sorted(r for r, x in gone.items() if x.get('kind') in CRITICAL_ART_KINDS)
+            if critical:
+                bad('art_role_missing', f'the game asks for {", ".join(critical[:8])} and has no picture for it (the planner cut it or it was named late); with generated art on nothing is drawn for a role without a picture, '
+                                        'so the player cannot see it: use the roles that have a picture, or drop it from the game')
+            m['art_unknown_roles'] = sorted(r for r, x in gone.items() if not x.get('kind'))      # no kind: nobody decided it (a role a change after the build added): builder.FreeProbeExecutor._report blocks it on that road
+            minor = sorted(set(gone) - set(critical))
+            if minor:
+                m['art_warnings'] = [*m.get('art_warnings', []), f'art_role_missing: no picture for {", ".join(minor[:8])}; nothing is drawn for them']
+            # a role that has an animation sheet and was drawn in the probe's play without the engine ever playing a frame of it: the game draws it some other way (a drawImage of its own), or it
+            # never moved. INFO only in step 1 (m['art_info'], never a refusal): the count is what the engine saw, so a role that stood still all the play is listed too
+            unplayed = sorted(r for r, x in (spr.get('roles') or {}).items() if x.get('sheets') and x.get('draws') and not x.get('animated'))
+            if unplayed:
+                m['art_info'] = [f'sheet_not_played: {", ".join(unplayed[:8])} {"has" if len(unplayed) == 1 else "have"} an animation sheet and the probe saw the role drawn but never a frame of its walk: it stood still, or the game draws it without g.drawSprite']
         _save_checks(page, bad, m, W, H, where)
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)
@@ -547,6 +633,8 @@ def serve_dir(directory: str):
     import threading
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
+        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES}     # as the game's own app.py serves them (omni_prod/game_serve.py)
+
         def log_message(self, *args):
             pass
 
@@ -561,7 +649,232 @@ def serve_dir(directory: str):
     return server, f'http://127.0.0.1:{server.server_port}/index.html'
 
 
-def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True) -> dict:
+# ---- the playtest pass (OMNI_GAME_PLAYTEST, owner's account): what a person sees in the first minute on a phone and the measured probe does not ----
+# A game is turned sideways while it plays, tapped fast and pinched. Every answer is INFORMATION: measures['playtest']['info'] holds the findings, they are not in
+# `findings`, so they refuse nothing and start no repair round. A pass that could not run says why (status NOT_RUN); it never raises and never claims a pass.
+PLAYTEST_RAPID_TAPS = 12                 # taps on the same spot, one every PLAYTEST_TAP_GAP_MS
+PLAYTEST_TAP_GAP_MS = 45
+PLAYTEST_ZOOM_TOLERANCE = 1.01           # visualViewport.scale above this is a page the player has zoomed
+PLAYTEST_MIN_UNIT_RATIO = 0.5            # a screen unit that shrinks to under half after the turn
+PLAYTEST_SHOTS = ('open', 'sideways', 'after_taps')   # the pictures kept as evidence of a build (PR3): where the playtest stands when each is taken
+PLAYTEST_SHOT_CHARS = 24_000              # one picture's base64 at most: the sandbox keeps the LAST 100,000 characters of stdout, and the result line must come through whole
+SHOT_PREFIX = 'OMNI_FREE_GAME_SHOT '
+# The feet-against-the-floor measure (the owner's order, 2026-12-21, after his soccer build: the characters stood at the height of the balconies, above the grass).
+# .omni/art.json declares, per stage picture, the band of its height where the characters stand (walk_top, walk_bottom: what the request to Google SAYS, nobody measured the
+# picture: walk_basis). A hook on drawImage records where each picture is drawn (canvas pixels); the feet of a drawn character picture are the bottom of its rectangle. The keyed hero and
+# the sprites are canvases (named canvas:WxH). Only pictures drawn with drawImage are seen: a character the game's code draws itself (a fallback) has no rectangle here. Information only, with its basis in the evidence.
+PLAYTEST_FLOOR_TOLERANCE = 0.10        # of the band's height: feet this far outside the band are reported (the declared band is a request, not a measurement)
+PLAYTEST_FLOOR_FRESH_MS = 600          # a picture not drawn in this long is not on the screen now
+PLAYTEST_FLOOR_ROWS = 6
+PLAYTEST_PREFIX = 'OMNI_FREE_GAME_PLAYTEST '        # the pass's own result, on a line of its own AFTER the measurement's result line (2026-12-22)
+PLAYTEST_START = 'OMNI_FREE_GAME_PLAYTEST_START'     # printed (flushed) once the measurement is complete: everything after it belongs to the pass
+SANDBOX_STEP_SECONDS = 150                          # omni_prod/sandbox_service.py: the browser profile's timeout; the measurement and the pass share it
+PLAYTEST_BUDGET_SECONDS = 120                       # seconds from the script's start until the pass is given up (a margin of 30 s for the start and the end of the sandbox)
+PLAYTEST_MIN_SECONDS = 15                           # less than this left after the measurement: the pass is not started
+PLAYTEST_OP_MS = 8_000                              # one page operation of the pass
+_DRAW_HOOK = """(() => { const P = CanvasRenderingContext2D.prototype, orig = P.drawImage; window.__draws = {};
+  P.drawImage = function (img, ...a) { try { const cv = typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement && img !== this.canvas, src = cv ? 'canvas' : img && (img.currentSrc || img.src || '');
+    if (src && src.slice(0, 5) !== 'data:' && (cv ? img.width : img.naturalWidth)) { const nw = cv ? img.width : img.naturalWidth, nh = cv ? img.height : img.naturalHeight; let sx = 0, sy = 0, sw = nw, sh = nh, dx, dy, dw, dh;
+      if (a.length >= 8) { [sx, sy, sw, sh, dx, dy, dw, dh] = a; } else if (a.length >= 4) { [dx, dy, dw, dh] = a; } else { [dx, dy] = a; dw = nw; dh = nh; }
+      const m = this.getTransform(), y0 = m.b * dx + m.d * dy + m.f, y1 = m.b * (dx + dw) + m.d * (dy + dh) + m.f, x0 = m.a * dx + m.c * dy + m.e, x1 = m.a * (dx + dw) + m.c * (dy + dh) + m.e;
+      const path = cv ? 'canvas:' + nw + 'x' + nh : decodeURIComponent(new URL(src, location.href).pathname).replace(/^[/]/, '');         // the keyed hero and sprites are canvases: named by their size
+      if (Object.keys(window.__draws).length < 60 || window.__draws[path]) window.__draws[path] = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0), sy: sy, sh: sh, nh: nh, ch: this.canvas.height, cw: this.canvas.width, t: performance.now() }; } } catch (e) {}
+    return orig.call(this, img, ...a); }; })();"""
+_PT_DRAWS = "() => { const now = performance.now(), o = {}; for (const k in (window.__draws || {})) { const d = window.__draws[k]; o[k] = Object.assign({}, d, { age: now - d.t }); } return o; }"
+
+
+def floor_report(draws: dict, art: dict | None, *, tolerance: float = PLAYTEST_FLOOR_TOLERANCE) -> dict:
+    """Where the feet of the drawn characters are against the band of the stage picture that was DECLARED for them (art: .omni/art.json). Pure: draws are the
+    hook's rows ({path: {x, y, w, h, sy, sh, nh, ch, age}}). A status says what could not be measured; nothing here is a verdict."""
+    stages = [st for st in ((art or {}).get('stages') or []) if isinstance(st, dict) and isinstance(st.get('path'), str)]
+    if not stages:
+        return {'status': 'no_art', 'reason': 'the game has no generated stage picture declared in .omni/art.json'}
+    fresh = {k: d for k, d in (draws or {}).items() if isinstance(d, dict) and d.get('age', 1e9) <= PLAYTEST_FLOOR_FRESH_MS}
+    declared = {st['path']: st for st in stages}
+    shown = [(k, d) for k, d in fresh.items() if k in declared or any(k.endswith('/' + p) or p.endswith('/' + k) for p in declared)]
+    if not shown:
+        return {'status': 'no_stage_drawn', 'reason': 'no declared stage picture was drawn with drawImage in the last moments'}
+    path, back = max(shown, key=lambda kd: kd[1]['w'] * kd[1]['h'])
+    st = declared.get(path) or next(declared[p] for p in declared if path.endswith('/' + p) or p.endswith('/' + path))
+    try:
+        top, bottom = float(st['walk_top']), float(st['walk_bottom'])
+    except (KeyError, TypeError, ValueError):
+        return {'status': 'no_band', 'reason': 'the stage picture declares no walk_top / walk_bottom'}
+    if not (0 <= top < bottom <= 1) or not back.get('sh') or not back.get('nh') or back['h'] <= 0:
+        return {'status': 'no_band', 'reason': 'the declared band or the drawn rectangle is not usable'}
+
+    def to_screen(frac: float) -> float:              # a fraction of the picture's height -> a canvas pixel row, whatever part of the picture the game drew
+        return back['y'] + ((frac * back['nh'] - back['sy']) / back['sh']) * back['h']
+    band_top, band_bottom = to_screen(top), to_screen(bottom)
+    height = band_bottom - band_top
+    ch = float(back.get('ch') or 0) or 1.0
+    rows, above, below = [], 0, 0
+    for k, d in fresh.items():
+        if k == path or k in declared or not (0.04 * ch <= d['h'] <= 0.6 * ch):
+            continue
+        feet = d['y'] + d['h']
+        off = (feet - band_top) / height if feet < band_top else (feet - band_bottom) / height if feet > band_bottom else 0.0
+        where = 'above' if feet < band_top - tolerance * height else 'below' if feet > band_bottom + tolerance * height else 'in'
+        above += where == 'above'
+        below += where == 'below'
+        rows.append({'picture': k[-80:], 'where': where, 'feet_of_canvas': round(feet / ch, 3), 'off_band': round(off, 3)})
+    rows.sort(key=lambda r: (r['where'] == 'in', -abs(r['off_band'])))
+    return {'status': 'measured', 'stage': path[-80:], 'band_of_canvas': [round(band_top / ch, 3), round(band_bottom / ch, 3)], 'basis': st.get('walk_basis'),
+            'characters': len(rows), 'above': above, 'below': below, 'rows': rows[:PLAYTEST_FLOOR_ROWS]}
+
+
+_FIT_VISIBLE = "() => { const b = document.getElementById('screen-fit'); return !!b && !b.hidden && b.offsetParent !== null; }"
+_FIT_CENTRE = "() => { const r = document.getElementById('screen-fit').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"
+_PT_STATE = """() => { const v = window.visualViewport, S = window.__studio, w = S.world(), st = S.stats(), d = S.declared(), r = document.getElementById('game').getBoundingClientRect();
+  return { scale: v ? v.scale : 1, iw: innerWidth, ih: innerHeight, sx: scrollX, sy: scrollY, W: w.W, H: w.H, s: w.s, status: st.status, frames: st.frames,
+           cw: r.width, ch: r.height, tracked: d.tracked, play: d.play }; }"""
+
+
+def _pt_where(page) -> tuple[float, float]:
+    """A spot a finger would press: the middle of the first visible on-screen button, else the middle of the canvas."""
+    rects = page.evaluate(_CONTROL_RECTS)
+    for r in rects:
+        if r['visible']:
+            return r['x'], r['y']
+    box = page.evaluate(_CANVAS_BOX)
+    return box['cw'] / 2, box['ch'] / 2
+
+
+def playtest(browser, url: str, art: dict | None = None) -> dict:
+    out = {'status': 'done', 'info': [], 'measures': {}}
+
+    def note(kind: str, message: str) -> None:
+        out['info'].append({'kind': kind, 'message': message})
+    ctx = browser.new_context(viewport=PHONE, has_touch=True, is_mobile=True, device_scale_factor=1)
+    page = ctx.new_page()
+    page.set_default_timeout(PLAYTEST_OP_MS)
+    errors: list[str] = []
+    page.on('pageerror', lambda e: errors.append(str(e)[:300]))
+    page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
+    has_art = bool(isinstance(art, dict) and art.get('stages'))
+    if has_art:
+        page.add_init_script(_DRAW_HOOK)             # only a game with generated stage pictures is hooked: a game without them is played exactly as before
+
+    def floor(label: str) -> None:
+        """The feet against the declared floor band, where this phase left the game: measures only, one information line when feet are outside the band."""
+        if not has_art:
+            return
+        rep = floor_report(page.evaluate(_PT_DRAWS), art)
+        out['measures'].setdefault('floor', {})[label] = rep
+        if rep.get('status') == 'measured' and (rep['above'] or rep['below']):
+            worst = next(r for r in rep['rows'] if r['where'] != 'in')
+            note('feet_outside_floor_band', f"{label}: {rep['above']} character picture(s) have their feet above and {rep['below']} below the floor band of the stage picture "
+                                           f"({worst['picture']}: {worst['off_band']:+.2f} band heights); the band is {rep.get('basis') or 'declared'}")
+
+    def snap(name: str) -> None:
+        """One JPEG of the screen as the player has it, small enough to travel (PLAYTEST_SHOT_CHARS); one that cannot be made small enough is said, not dropped silently."""
+        import base64
+        try:
+            for quality in (50, 30, 15):
+                data = base64.b64encode(page.screenshot(type='jpeg', quality=quality, full_page=False)).decode()
+                if len(data) <= PLAYTEST_SHOT_CHARS:
+                    out.setdefault('shots', {})[name] = data
+                    return
+            out['measures'].setdefault('shots_skipped', []).append(f'{name}: more than {PLAYTEST_SHOT_CHARS} characters at JPEG quality 15')
+        except Exception as exc:        # noqa: BLE001 -- a picture that was not taken is said, and never decides the pass
+            out['measures'].setdefault('shots_skipped', []).append(f'{name}: {type(exc).__name__}: {str(exc)[:120]}')
+    try:
+        page.goto(url, wait_until='load')
+        page.wait_for_timeout(350)
+        if not page.evaluate('() => !!(window.Studio && window.__studio)'):
+            return {'status': 'NOT_RUN', 'reason': 'the page has no running Studio game', 'info': [], 'measures': {}}
+        page.evaluate('() => window.__studio.start()')
+        page.wait_for_timeout(1500)
+        snap('open')
+        floor('open')
+        before = page.evaluate(_PT_STATE)
+        out['measures']['before'] = {k: before[k] for k in ('W', 'H', 's', 'scale', 'status')}
+        # 1. turned sideways while it plays, and back
+        for label, vp in (('sideways', PHONE_SIDEWAYS), ('upright_again', PHONE)):
+            page.set_viewport_size(vp)
+            page.wait_for_timeout(700)
+            if page.evaluate(_FIT_VISIBLE):
+                # the kit (2026-12-21) keeps a running world whole when the phone turns and asks the player to fit it to the screen: the player taps it, so the pass does, and
+                # measures the game as the player then has it. That the notice came up is a measure, not a fault.
+                out['measures'].setdefault('turn_notice', []).append(label)
+                page.touchscreen.tap(*page.evaluate(_FIT_CENTRE))
+                page.wait_for_timeout(700)
+            f0 = page.evaluate('() => window.__studio.stats().frames')
+            page.wait_for_timeout(400)
+            now = page.evaluate(_PT_STATE)
+            out['measures'][label] = {k: now[k] for k in ('W', 'H', 's', 'scale', 'status', 'cw', 'ch')}
+            if label == 'sideways':
+                snap('sideways')
+                floor('sideways')
+            if before['status'] == 'playing' and now['status'] == 'playing' and now['frames'] <= f0:
+                note('frozen_after_turn', f'the game stopped drawing after the phone turned ({label})')
+            if now['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+                note('zoomed_after_turn', f"the page is zoomed to {now['scale']:.2f} after the phone turned ({label})")
+            turned_cover = (now['cw'] * now['ch']) / max(1.0, now['iw'] * now['ih'])
+            if turned_cover < MIN_AREA:
+                note('canvas_not_refit_after_turn', f"the canvas covers {turned_cover:.0%} of the window after the phone turned ({label}); at least {MIN_AREA:.0%}")
+            world = (now['W'] * now['s']) * (now['H'] * now['s']) / max(1.0, now['iw'] * now['ih'])
+            if world < MIN_AREA:
+                note('world_not_refit_after_turn', f"the game's world fills {world:.0%} of the window after the phone turned ({label}); at least {MIN_AREA:.0%}")
+            for t in now['tracked']:
+                x, y = t.get('x'), t.get('y')
+                if isinstance(x, (int, float)) and isinstance(y, (int, float)) and (x < 0 or x > now['W'] or y < 0 or y > now['H']):
+                    note('tracked_outside_after_turn', f"something the game declared (g.track) is at {x:.0f},{y:.0f}, outside the {now['W']:.0f} x {now['H']:.0f} world after the phone turned ({label})")
+                    break
+            if before['s'] > 0 and now['s'] / before['s'] < PLAYTEST_MIN_UNIT_RATIO:
+                note('units_shrink_after_turn', f"one world unit is {now['s'] / before['s']:.0%} of its size before the turn ({label}): what the game draws in units gets that much smaller")
+        # 2. tapped fast on the same spot, then pinched
+        base = page.evaluate(_PT_STATE)
+        x, y = _pt_where(page)
+        for _ in range(PLAYTEST_RAPID_TAPS):
+            page.touchscreen.tap(x, y)
+            page.wait_for_timeout(PLAYTEST_TAP_GAP_MS)
+        page.wait_for_timeout(300)
+        taps = page.evaluate(_PT_STATE)
+        out['measures']['after_taps'] = {k: taps[k] for k in ('scale', 'iw', 'ih', 'sx', 'sy')}
+        snap('after_taps')
+        if taps['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+            note('zoomed_after_rapid_taps', f"{PLAYTEST_RAPID_TAPS} quick taps on one spot left the page zoomed to {taps['scale']:.2f}")
+        if taps['sx'] != base['sx'] or taps['sy'] != base['sy']:
+            note('scrolled_after_rapid_taps', f"the page scrolled to {taps['sx']:.0f},{taps['sy']:.0f} after quick taps")
+        try:
+            cdp = ctx.new_cdp_session(page)
+            cdp.send('Input.synthesizePinchGesture', {'x': taps['iw'] / 2, 'y': taps['ih'] / 2, 'scaleFactor': 2.0, 'relativeSpeed': 600})
+            page.wait_for_timeout(400)
+            pinch = page.evaluate(_PT_STATE)
+            out['measures']['after_pinch'] = {'scale': pinch['scale']}
+            if pinch['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+                note('zoomed_after_pinch', f"a two-finger pinch zoomed the page to {pinch['scale']:.2f}")
+        except Exception as exc:        # noqa: BLE001 -- no pinch in this browser: say so, never read it as a pass
+            out['measures']['after_pinch'] = {'not_run': f'{type(exc).__name__}: {str(exc)[:160]}'}
+        for e in errors[:3]:
+            note('page_error_during_playtest', e)
+    except Exception as exc:            # noqa: BLE001 -- a pass that broke is NOT_RUN, never a finding about the game and never a pass
+        return {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {str(exc)[:300]}', 'info': out['info'], 'measures': out['measures']}
+    finally:
+        ctx.close()
+    return out
+
+
+def _playtest_safely(browser, url: str, art: dict | None) -> dict:
+    """playtest() never decides the build: whatever it raises (a browser that cannot open a context, a context that cannot be closed) is one information line and a NOT_RUN, never an error of the probe."""
+    try:
+        return playtest(browser, url, art)
+    except Exception as exc:            # noqa: BLE001 -- information only: a pass that broke is said, and the verdict of the build is the one it had without the pass
+        message = f'{type(exc).__name__}: {str(exc)[:200]}'
+        return {'status': 'NOT_RUN', 'reason': message, 'info': [{'kind': 'playtest_error', 'message': message}], 'measures': {}}
+
+
+def _read_art(directory: str) -> dict | None:
+    """.omni/art.json next to the page (the stages' declared walkways), or None: a game without it is not measured against a floor."""
+    try:
+        data = json.loads((Path(directory) / '.omni' / 'art.json').read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True, play: bool = False, on_measured=None) -> dict:
     """Play the page in `directory` on every pass (or only the named ones). A game with pictures next to it is served over HTTP."""
     server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
     if (Path(directory) / 'assets').is_dir():
@@ -577,6 +890,11 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = Tr
                     f, m = _run(browser, url, phone=phone, sideways=sideways, where=where, bot=bot)
                     findings += f
                     measures[where] = m
+                skip = on_measured({'ok': not findings, 'findings': findings, 'measures': measures}) if (play and on_measured) else None   # the measurement is complete: the caller may print it now
+                if play and skip:
+                    measures['playtest'] = {'status': 'NOT_RUN', 'reason': str(skip)[:300], 'info': [], 'measures': {}}
+                elif play:
+                    measures['playtest'] = _playtest_safely(browser, url, _read_art(directory))         # information only: never in `findings`
             finally:
                 browser.close()
     finally:
@@ -686,7 +1004,7 @@ def missing_move_control(request: str, result: dict) -> list[dict]:
     return out
 
 
-def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True) -> dict:
+def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True, play: bool = False) -> dict:
     """`files` are the other files of the game ({'assets/148ai-photo-1.jpg': bytes}), written next to the page so its pictures load as they will."""
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
@@ -696,7 +1014,7 @@ def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tup
                 raise ValueError(f'free_probe: {name!r} is outside the game')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        return probe_dir(d, launch=launch, passes=passes, bot=bot)
+        return probe_dir(d, launch=launch, passes=passes, bot=bot, play=play)
 
 
 _GAME_CODE = "() => { const s = document.scripts; return s.length ? s[s.length - 1].textContent : ''; }"
@@ -874,6 +1192,19 @@ def wants_saved_progress(request: str) -> bool:
     return False
 
 
+def unknown_art_roles(result: dict) -> list[dict]:
+    """A change AFTER the build (edit.py) that makes the game draw a role through g.drawSprite that has no picture and that nobody decided (no kind): with generated art on nothing is drawn for it,
+    so "add a dragon" would ship an invisible dragon. A finding that FAILS the step, naming the roles (a repair round gets the names; one still there in the last round is not ready). A normal build
+    does not use this: there an undecided role is only a warning, as before."""
+    out = []
+    for where, m in (result.get('measures') or {}).items():
+        roles = (m or {}).get('art_unknown_roles') or []
+        if roles:
+            out.append({'kind': 'art_role_missing', 'where': where, 'message': f'the change makes the game draw {", ".join(roles[:8])} with g.drawSprite and there is no picture for it: with generated art on nothing '
+                        'is drawn, so the player cannot see it. A change cannot add a new picture: use a role that already has one (see existing_art.sprite_roles), or leave that part out'})
+    return out
+
+
 def missing_save(request: str, result: dict) -> list[dict]:
     """A WORD CHECK on the brief that FAILS the step: the customer asked the game to keep the player's progress on the device and the game never calls g.save
     (the code has no g.save call and none ran). A game that saves but only on an event the probe's bot never reaches is NOT judged: the code has the call."""
@@ -888,12 +1219,80 @@ def missing_save(request: str, result: dict) -> list[dict]:
 
 RESULT_PREFIX = 'OMNI_FREE_GAME_PROBE '
 _FUTURE = 'from __future__ import annotations\n'
+
+
+_LINE_BREAKS = (('\x85', '\\u0085'), ('\u2028', '\\u2028'), ('\u2029', '\\u2029'))      # what str.splitlines() splits on that json.dumps(ensure_ascii=False) leaves as it is
+
+
+def one_line(value) -> str:
+    """The JSON of a result on ONE line for ever: a game's error text with U+2028, U+2029 or U+0085 in it was cut in two by the reader's splitlines() and the result
+    was lost (2026-12-22, the independent reviewer). The three are written as their JSON escapes, so the text reads back the same."""
+    text = json.dumps(value, ensure_ascii=False)
+    for raw, escaped in _LINE_BREAKS:
+        text = text.replace(raw, escaped)
+    return text
+
+
+def sandbox_main(play: bool, *, started: float | None = None, budget: float = PLAYTEST_BUDGET_SECONDS, probe=None, emit=None, exit_now=None) -> None:
+    """What the sandbox runs (the game is the working directory). Without the pass: one measurement and ONE result line, as before. With it (2026-12-22): the
+    measurement's result line is printed and flushed the moment the measurement is complete, then PLAYTEST_START, then the pass runs under its own clock (the budget
+    is counted from `started`; the pass is not started when PLAYTEST_MIN_SECONDS are not left, and a watchdog gives it up and ends the process with exit 0 when the
+    budget runs out), then the pictures, the pass's result on a line of its own, and the measurement's result line AGAIN last (the sandbox keeps the tail of stdout)."""
+    import threading
+    import time
+    started = time.monotonic() if started is None else started
+    exit_now = exit_now or os._exit
+    lock = threading.Lock()
+    gate = threading.Lock()                 # who finishes the run: the watchdog or the pass (only one of them does)
+    state = {'over': False}
+
+    def out(line: str) -> None:
+        with lock:
+            (emit or (lambda text: print(text, flush=True)))(line)
+    if not play:
+        out(RESULT_PREFIX + one_line(probe('.') if probe else probe_dir('.')))
+        return
+    timer: list = []
+
+    def give_up() -> None:
+        with gate:
+            first, state['over'] = not state['over'], True
+        if first:
+            out(PLAYTEST_PREFIX + json.dumps({'status': 'NOT_RUN', 'reason': f'the pass did not finish within {budget:.0f} s of the start; it was given up', 'info': [], 'measures': {}}))
+            exit_now(0)
+
+    def measured(first: dict) -> str | None:
+        out(RESULT_PREFIX + one_line(first))
+        out(PLAYTEST_START)
+        left = budget - (time.monotonic() - started)
+        if left < PLAYTEST_MIN_SECONDS:
+            return f'only {max(0.0, left):.0f} s were left after the measurement (the pass needs {PLAYTEST_MIN_SECONDS})'
+        timer.append(threading.Timer(left, give_up))
+        timer[0].daemon = True
+        timer[0].start()
+        return None
+    result = (probe or probe_dir)('.', play=True, on_measured=measured)
+    if timer:
+        timer[0].cancel()
+    with gate:
+        first, state['over'] = not state['over'], True
+    if not first:
+        return
+    pt = (result.get('measures') or {}).pop('playtest', None)
+    shots = (pt.pop('shots', None) if isinstance(pt, dict) else None) or {}
+    for name, b64 in shots.items():          # one picture a line, BEFORE the lines that must come through whole
+        out(SHOT_PREFIX + json.dumps({'name': name, 'b64': b64}))
+    out(PLAYTEST_PREFIX + one_line(pt if isinstance(pt, dict) else {'status': 'NOT_RUN', 'reason': 'the pass returned nothing', 'info': [], 'measures': {}}))
+    out(RESULT_PREFIX + one_line(result))
+
+
 _MAIN = '''
 
 if __name__ == '__main__':      # staged into the sandbox: the game is the working directory
-    import json as _json
-    print(%r + _json.dumps(probe_dir('.'), ensure_ascii=False))
-''' % RESULT_PREFIX
+    import sys as _sys
+    _budget = [a[7:] for a in _sys.argv[1:] if a.startswith('budget=')]
+    sandbox_main('playtest' in _sys.argv[1:], **({'budget': float(_budget[0])} if _budget else {}))
+'''
 
 
 def sandbox_script() -> str:
@@ -904,6 +1303,27 @@ def sandbox_script() -> str:
     return src.replace(_FUTURE, '', 1) + _MAIN
 
 
+def parse_shots(stdout: str) -> dict[str, bytes]:
+    """{name: JPEG bytes} of the playtest's pictures in a sandbox's stdout. Only the names PLAYTEST_SHOTS, only a real JPEG, at most PLAYTEST_SHOT_CHARS each:
+    a line that is cut, not JSON, not base64 or not a JPEG is left out (the sandbox keeps the tail of stdout, so a cut line is expected, never an error)."""
+    import base64
+    import binascii
+    import json
+    out: dict[str, bytes] = {}
+    for line in (stdout or '').splitlines():
+        if not line.startswith(SHOT_PREFIX):
+            continue
+        try:
+            row = json.loads(line[len(SHOT_PREFIX):])
+            name, text = row['name'], row['b64']
+            data = base64.b64decode(text, validate=True) if isinstance(text, str) and len(text) <= PLAYTEST_SHOT_CHARS else b''
+        except (ValueError, KeyError, TypeError, binascii.Error):
+            continue
+        if name in PLAYTEST_SHOTS and data[:3] == b'\xff\xd8\xff' and name not in out:
+            out[name] = data
+    return out
+
+
 def parse_result(stdout: str) -> dict | None:
     import json
     for line in reversed((stdout or '').splitlines()):
@@ -911,7 +1331,28 @@ def parse_result(stdout: str) -> dict | None:
             try:
                 out = json.loads(line[len(RESULT_PREFIX):])
             except ValueError:
-                return None
+                continue                # a cut or partial line is not a result: the complete copy printed earlier (with the pass on) is
             return out if (isinstance(out, dict) and isinstance(out.get('ok'), bool) and isinstance(out.get('findings'), list)
                            and isinstance(out.get('measures'), dict)) else None
+    return None
+
+
+def playtest_started(stdout: str) -> bool:
+    """The measurement was complete (and printed) before the pass began: only then may a process that did not end well still hand over its result."""
+    return PLAYTEST_START in (stdout or '').splitlines()
+
+
+def parse_playtest(stdout: str) -> dict | None:
+    """The pass's own result line, or None when there is none. A line that is cut, not JSON or of another shape is NOT_RUN with the reason, never an exception."""
+    for line in reversed((stdout or '').splitlines()):
+        if not line.startswith(PLAYTEST_PREFIX):
+            continue
+        try:
+            row = json.loads(line[len(PLAYTEST_PREFIX):])
+        except ValueError:
+            continue
+        if (isinstance(row, dict) and row.get('status') in ('done', 'NOT_RUN') and isinstance(row.get('info'), list) and isinstance(row.get('measures'), dict)
+                and all(isinstance(i, dict) for i in row['info'])):
+            return row
+        return {'status': 'NOT_RUN', 'reason': 'the pass returned a result of a shape that is not understood', 'info': [], 'measures': {}}
     return None

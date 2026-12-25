@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from .a4 import ITEM_PURPOSE
 from .capabilities import CapabilityPlan, CapabilityRequirement
 from .capability_registry import CapabilityRegistry
-from .intent_terms import ai_agent_intent, has_term
+from .intent_terms import ai_agent_intent, has_hebrew_word, has_term
 from .media_pipeline import AssetKind, is_default_hero
 
 
@@ -745,6 +745,7 @@ class CapabilityPlanner:
         ):
             add(key, "minimum real-product build lifecycle")
 
+        from .intake.families import plans_3d
         explicit_2d = any(term in low for term in ("2d game", "2-d game", "משחק 2d", "משחק דו ממד"))
         for target in unified_plan.targets:
             if target == "web":
@@ -757,11 +758,13 @@ class CapabilityPlanner:
                 add("target.ios.source", "iOS source target")
                 if self._has_any(low, "publish", "release", "signed", "app store", "ipa", "פרסום", "חתום"):
                     add("target.ios.build", "iOS release/build target")
-            elif target == "game3d" and not explicit_2d:
+            elif target == "game3d" and not explicit_2d and plans_3d(prompt.split("--- Approved project brief")[0]):
+                # 2026-12-20 ("שליח הכוכבים"): every game was a "3D game target", so a 2D phone game was told a 3D game cannot be
+                # built. The unified plan's `game3d` means "a game"; the 3D target is planned only when the customer's words ask for 3D.
                 add("target.game.3d", "3D game target")
 
-        if explicit_2d:
-            add("target.game.2d", "2D game target")
+        # The owner, 2026-12-20: every game is built in 2D by the game kit on the web target. A game that SAYS "2D" was given the unpriced
+        # target.game.2d and told "a 2D game cannot be built" (the review of #840); it is planned exactly as any other game.
         if "saas" in low:
             add("target.saas", "SaaS product target")
         if self._has_any(low, "backend", "api", "rest api", "graphql", "שרת", "ממשק api"):
@@ -794,7 +797,8 @@ class CapabilityPlanner:
         if (self._asks_multiplayer("\n".join(" ".join(ln.split()) for ln in lines.lower().split("\n"))) if lines
                 else self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים")):
             add("game.multiplayer", "multiplayer gameplay")
-        if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים", "לובי"):
+        # "לובי" as a whole word: as a substring it was found in "שילובי מכות" (combos) and blocked a fighting game (2026-12-24)
+        if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים") or has_hebrew_word(low, "לובי", "לובים", "לוביים"):
             add("game.matchmaking", "player matchmaking")
 
         unified_capability_map = {

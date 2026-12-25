@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "6e24cf4fc165e1e718bb2c10698188adefcb8fce30ae61cd4e129394856036b1",
+ "reason": "Two lines of the test that pins the game-free job's lists are replaced. Line 28 (the world_fit browser file assertIn) loses only its trailing #883 comment; the assertIn for the new sheets browser test file is a new line. Line 42 (the negative-controls command) is rewritten to add game_free_sheets to the list; its trailing comment still names only #883.",
+ "pr": "888",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 886b4985 (2026-12-22)."
+}

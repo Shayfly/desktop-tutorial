@@ -19,7 +19,8 @@ content and checked by sha256 when it is read back:
   build-checkpoints/<build>/state-<round>-<sha16>.json    the repair loop's state and the verification history
 
 The record (version 1):
-  stage            'spec' | 'round' | 'finished'  (autonomous_core.RESUME_STAGES)
+  stage            'spec' | 'code' | 'round' | 'finished'  (autonomous_core.RESUME_STAGES); 'code' names a snapshot and
+                   no state, and is written only when a plan drives the build
   round            repair rounds covered (0 = round 0); None for 'spec'
   spec             {key, sha256 of the bytes, fingerprint of the spec}
   snapshot, state  {key, sha256, ...} for 'round' and 'finished'
@@ -28,14 +29,18 @@ The record (version 1):
   resumable        False with `why_not` when the build cannot continue from it (later content-route rounds keep the
                    document in memory); a spec checkpoint is resumable because generation can be rerun from it
   epoch, worker, written_at (the database's clock)
+  source_commit, code_sha256   the code that wrote it, by name (None = not known) and by its bytes: what its checks said is believed only by the same code (same_code)
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
+import os
 import re
-from dataclasses import dataclass
+from pathlib import Path
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from .evidence_json import dumps_evidence
@@ -52,6 +57,30 @@ class CheckpointUnusable(RuntimeError):
     """A recovered build that was requeued to continue cannot: its checkpoint is missing, of another version, does not
     belong to this build's approval or prompt, or its stored bytes do not match the sha256 it recorded. The build fails
     by name (checkpoint_unusable) -- it never starts over in silence, and never continues from bytes it cannot trust."""
+
+
+def source_commit() -> str | None:
+    """The commit this worker runs (OMNI_SOURCE_COMMIT, written by the deploy). None when it is not known."""
+    value = (os.getenv('OMNI_SOURCE_COMMIT') or '').strip()
+    return value if value and value != 'unknown' else None
+
+
+@functools.lru_cache(maxsize=1)
+def code_sha256() -> str:
+    """The files this process really runs (every file of the package, by path and bytes). After a deploy that failed and was rolled back,
+    OMNI_SOURCE_COMMIT can name the new commit while the old code is running: the bytes cannot."""
+    root, out = Path(__file__).resolve().parent, hashlib.sha256()
+    for p in sorted(p for p in root.rglob('*') if p.is_file() and '__pycache__' not in p.parts):
+        out.update(p.relative_to(root).as_posix().encode('utf-8') + b'\0' + hashlib.sha256(p.read_bytes()).digest())
+    return out.hexdigest()
+
+
+def same_code(record: dict) -> bool:
+    """The checkpoint was written by the very code that reads it. A deploy between the two may have changed a check, so the stored
+    results are then not believed and the version is verified again. A commit that is not known, on either side, is not the same,
+    and neither is a commit whose files are not the ones that wrote it (code_sha256)."""
+    now = source_commit()
+    return now is not None and record.get('source_commit') == now and record.get('code_sha256') == code_sha256()
 
 
 def sha256_hex(data: bytes) -> str:
@@ -74,7 +103,7 @@ def prompt_sha256(prompt: str) -> str:
 def label(record: dict) -> str:
     """How a checkpoint is named in the evidence: 'spec', 'round 2', 'finished after round 3'."""
     stage, rounds = record.get('stage'), record.get('round')
-    return 'spec' if stage == 'spec' else (f'round {rounds}' if stage == 'round' else f'finished after round {rounds}')
+    return stage if stage in ('spec', 'code') else (f'round {rounds}' if stage == 'round' else f'finished after round {rounds}')
 
 
 def usable(record) -> tuple[bool, str]:
@@ -96,7 +125,11 @@ def usable(record) -> tuple[bool, str]:
     if not (spec.get('key') and _HEX64.match(str(spec.get('sha256', ''))) and
             _HEX64.match(str(spec.get('fingerprint', '')))):
         return False, 'the checkpoint names no stored spec with its sha256'
-    if stage != 'spec':
+    if stage == 'code':
+        snap = record.get('snapshot') if isinstance(record.get('snapshot'), dict) else {}
+        if not snap.get('key') or not all(_HEX64.match(str(snap.get(f, ''))) for f in ('sha256', 'zip_sha256')):
+            return False, 'the checkpoint names no stored snapshot with its sha256'
+    elif stage != 'spec':
         rounds = record.get('round')
         if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 0:
             return False, f'the checkpoint names no round ({rounds!r})'
@@ -108,6 +141,44 @@ def usable(record) -> tuple[bool, str]:
             if not ref.get('key') or not all(_HEX64.match(str(ref.get(f, ''))) for f in fields):
                 return False, f'the checkpoint names no stored {part} with its sha256'
     return True, ''
+
+
+def can_continue(status, error_code) -> bool:
+    """Whether a build that ended this way may be continued by a new approved build: it failed, or its owner stopped it (the owner 2026-12-23).
+    A build a gate stopped for a person to look at (gate_escalation) was not stopped by its owner: continuing it would meet the same gate."""
+    status = str(getattr(status, 'value', status) or '').lower()
+    return status == 'failed' or (status == 'cancelled' and error_code == 'cancelled_by_user')
+
+
+def continue_from(evidence, *, build_id: str, status, error_code) -> str | None:
+    """The build id a customer's "try again" continues from, or None when there is nothing to continue: the build that wrote the save point
+    this build's evidence carries, else the one it was given and never got to work on. A save point a worker refused to trust
+    (checkpoint_unusable) is not offered again: the next build would stop on it too, so it starts from the beginning."""
+    evidence = evidence if isinstance(evidence, dict) else {}
+    if not can_continue(status, error_code) or error_code == 'checkpoint_unusable':
+        return None
+    if usable(evidence.get('checkpoint'))[0]:
+        return str(evidence.get('checkpoint_build_id') or build_id)
+    given = evidence.get('resume_from') if isinstance(evidence.get('resume_from'), dict) else {}
+    return str(given['build_id']) if given.get('build_id') and usable(given.get('checkpoint'))[0] else None
+
+
+def picture_build(resume_from, build_id: str) -> str:
+    """The build whose id the pictures of `build_id` are kept, counted and capped under: its own, unless it continues another build. Then it is
+    the FIRST build of the chain, which every checkpoint carries on (`picture_build_id`), so what that build bought is read and never bought
+    again, and one cap holds for all the builds that continue each other."""
+    given = resume_from if isinstance(resume_from, dict) else {}
+    checkpoint = given.get('checkpoint') if isinstance(given.get('checkpoint'), dict) else {}
+    return str(checkpoint.get('picture_build_id') or given.get('build_id') or build_id)
+
+
+def picture_build_of(pool, build_id: str) -> str:
+    """picture_build, read from the build's own row (a game's pictures are set up before the claim is read)."""
+    if pool is None:
+        return build_id
+    with pool.connection() as conn:
+        row = conn.execute("SELECT evidence_json->'resume_from' FROM build_jobs WHERE id = %s", (build_id,)).fetchone()
+    return picture_build(row[0] if row else None, build_id)
 
 
 def not_resumable_reason(engine) -> str:
@@ -193,11 +264,16 @@ def read_claim(pool, build_id: str) -> dict:
     if row is None:
         raise KeyError(f'build {build_id} has no job row')
     manual = row[3] if isinstance(row[3], dict) else None
-    if manual:
-        return {'epoch': int(row[0] or 0), 'checkpoint': manual.get('checkpoint'),
+    recovery = row[2] if isinstance(row[2], dict) else {}
+    # A worker of this continued build was lost after the build wrote a save point of its own: that one is the newest, not the one it was given.
+    own = bool(row[0]) and recovery.get('decision') == 'resume' and usable(row[1])[0]
+    if manual and not own:
+        return {'epoch': int(row[0] or 0), 'checkpoint': manual.get('checkpoint'), 'picture_build_id': picture_build(manual, build_id),
                 'checkpoint_build_id': manual.get('build_id'), 'recovery': {
-                    'decision': 'resume', 'recovery_attempt': int(row[0] or 0), 'manual': True}}
-    return {'epoch': int(row[0] or 0), 'checkpoint': row[1], 'recovery': row[2]}
+                    'decision': 'resume', 'recovery_attempt': int(row[0] or 0), 'manual': True},
+                # what THIS build's lost worker used of the writer's tools (write_used); never the source build's, inside its checkpoint
+                'own_codegen_tools': (row[1] or {}).get('codegen_tools') or manual.get('codegen_tools')}
+    return {'epoch': int(row[0] or 0), 'checkpoint': row[1], 'recovery': row[2], 'picture_build_id': picture_build(manual, build_id)}
 
 
 def resume_record(claim: dict | None) -> dict | None:
@@ -215,6 +291,16 @@ def resume_record(claim: dict | None) -> dict | None:
     return claim['checkpoint']
 
 
+def codegen_tools_of(claim: dict | None) -> dict | None:
+    """The code writer's tool stage of this build's EARLIER worker (codegen_tools), whether the build continues or starts over:
+    its money and time were spent either way. A build that goes on from ANOTHER build's checkpoint reads only what its own lost worker
+    used, None when there was none."""
+    claim = claim or {}
+    manual = (claim.get('recovery') or {}).get('manual')
+    said = claim.get('own_codegen_tools') if manual else (claim.get('checkpoint') or {}).get('codegen_tools')
+    return dict(said) if isinstance(said, dict) else None
+
+
 def write_record(pool, build_id: str, epoch: int, record: dict) -> dict | None:
     """Store the build's last checkpoint. Fenced: only while the build is RUNNING under this worker's recovery epoch, so
     a worker the janitor gave up on can never overwrite the checkpoint of the worker that continues. Returns the stored
@@ -228,6 +314,23 @@ def write_record(pool, build_id: str, epoch: int, record: dict) -> dict | None:
                 "RETURNING evidence_json->'checkpoint'",
                 (dumps_evidence(record), build_id, int(epoch))).fetchone()
     return row[0] if row else None
+
+
+def write_used(pool, build_id: str, epoch: int, used: dict) -> bool:
+    """The writer's tool stage, when a new checkpoint could not be written: its limits belong to the build, so the next worker
+    must read what was used even when it goes on from an older version. It is written inside the checkpoint the build ALREADY
+    has; a build that continues another one and has no checkpoint of its own keeps it beside the one it was given
+    (`resume_from`), where read_claim finds it. The same fence as write_record. False when nothing was written: neither is
+    there (a build that paid a provider and has none ends, maintenance.recover_lost_running, and starts no new stage), or the
+    build is no longer this worker's."""
+    with pool.connection() as conn:
+        with conn.transaction():
+            return conn.execute(
+                "UPDATE build_jobs SET evidence_json = jsonb_set(evidence_json, CASE WHEN jsonb_typeof(evidence_json->'checkpoint') "
+                "= 'object' THEN '{checkpoint,codegen_tools}'::text[] ELSE '{resume_from,codegen_tools}'::text[] END, %s::jsonb, true) "
+                "WHERE 'object' IN (jsonb_typeof(evidence_json->'checkpoint'), jsonb_typeof(evidence_json->'resume_from')) "
+                "AND id = %s AND status = 'running' AND recovery_attempts = %s",
+                (dumps_evidence(used), build_id, int(epoch))).rowcount == 1
 
 
 def completed_paid_calls(pool, build_id: str) -> dict:
@@ -359,6 +462,31 @@ def capture_executors(engine) -> dict:
     return out
 
 
+def capture_round_evidence(engine, checksums) -> dict:
+    """What the checks said about the versions this checkpoint holds (worker_tasks.RoundEvidence, by the version's own sha256). A build
+    that continues after its loop ended runs no check again, and without this the release policy reads every required check of a
+    version that passed them all as NOT_RUN: the worker died after the last check and the good product ended FAILED. Evidence that
+    cannot be stored never costs the checkpoint itself: it is logged, and the resumed build says NOT_RUN as before."""
+    rounds = getattr(getattr(engine, 'round_evidence', None), 'rounds', None)
+    if not isinstance(rounds, dict):
+        return {}
+    try:
+        return {sha: json.loads(dumps_evidence(rounds[sha])) for sha in checksums if sha in rounds}
+    except Exception as exc:
+        _LOG.warning('CHECKPOINT_ROUND_EVIDENCE_NOT_STORED %s: %s', type(exc).__name__, exc)
+        return {}
+
+
+def restore_round_evidence(engine, saved: dict) -> list[str]:
+    """Put it back on the new worker's tracker, under the sha256 it was recorded for: a version with other bytes never reads it."""
+    rounds = getattr(getattr(engine, 'round_evidence', None), 'rounds', None)
+    if not isinstance(rounds, dict):
+        return []
+    for sha, kept in (saved or {}).items():
+        rounds.setdefault(sha, kept)
+    return sorted(saved or {})
+
+
 def restore_executors(engine, saved: dict) -> list[str]:
     """Put the carried history back on the new worker's chain. Returns what could not be restored (named in the
     evidence and logged: a chain without that executor), never a silent drop."""
@@ -384,10 +512,12 @@ class CheckpointWriter:
     previous checkpoint, if any, stays the one a recovery would use."""
 
     def __init__(self, *, pool, build_id: str, epoch: int, store, zip_repo, contract_fingerprint, prompt: str, engine,
-                 round_snapshots: list, flush=None, worker: str | None = None, why_not: str = ''):
+                 round_snapshots: list, flush=None, worker: str | None = None, why_not: str = '',
+                 picture_build_id: str | None = None):
         self.pool, self.build_id, self.epoch = pool, build_id, int(epoch)
         self.store, self.zip_repo, self.engine = store, zip_repo, engine
         self.contract_fingerprint = contract_fingerprint
+        self.picture_build_id = picture_build_id or build_id
         self.prompt_sha256 = prompt_sha256(prompt)
         self.round_snapshots, self.flush, self.worker, self.why_not = round_snapshots, flush, worker, why_not
         self.last: dict | None = None
@@ -430,14 +560,23 @@ class CheckpointWriter:
         record = {'version': CHECKPOINT_VERSION, 'stage': stage, 'round': None if loop is None else int(loop['rounds']),
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
+                  'source_commit': source_commit(), 'code_sha256': code_sha256(),
+                  'picture_build_id': self.picture_build_id,         # whose id the pictures are kept under, for the build that continues this one
                   'resumable': resumable, 'why_not': None if resumable else self.why_not}
+        from .codegen_tools import evidence_of
+        record.update(evidence_of(self.engine))      # OMNI_CODEGEN_TOOLS: what its stage used; no key when the flag is off
         verdicts = getattr(getattr(self.engine, 'core', self.engine), 'image_match', None)
         if isinstance(verdicts, list):      # the image check ran before the architect; a resume replays it (ReplayVision)
             record['image_match'] = json.loads(dumps_evidence(verdicts))
             record['image_questions'] = [dict(q) for q in getattr(getattr(self.engine, 'core', self.engine),
                                                                   'image_questions', None) or ()]
-        if stage != 'spec':
+        if stage == 'code':
+            record.update(snapshot=self._snapshot_ref(payload['repository']), draft=bool(payload.get('draft')))
+        elif stage != 'spec':
+            from .workspace import _checksum
+            versions = [_checksum(r) for r in (payload['repository'], payload.get('best_repository')) if r is not None]
             state = {'loop': loop, 'executors': capture_executors(self.engine),
+                     'round_evidence': capture_round_evidence(self.engine, versions),
                      'round_snapshots': [dict(e) for e in self.round_snapshots]}
             data = canonical(state)
             digest = sha256_hex(data)
@@ -454,11 +593,17 @@ class CheckpointWriter:
 
     def __call__(self, stage: str, payload: dict) -> None:
         rounds = (payload.get('loop') or {}).get('rounds')
+        if stage != 'spec' and self.why_not:
+            # A record no build can continue from must not replace the one it can: the content route's rounds wrote over its spec, and a
+            # build that could have gone on from the spec had nothing to go on from.
+            _LOG.info('CHECKPOINT_KEPT build=%s stage=%s round=%s is not resumable: %s', self.build_id, stage, rounds, self.why_not)
+            return
         try:
             stored = write_record(self.pool, self.build_id, self.epoch, self.record(stage, payload))
         except Exception as exc:
             self.errors.append({'stage': stage, 'round': rounds, 'error': f'{type(exc).__name__}: {exc}'[:300]})
             _LOG.warning('CHECKPOINT_NOT_WRITTEN build=%s stage=%s round=%s: %s', self.build_id, stage, rounds, exc)
+            self._keep_used(stage, rounds)
             return
         if stored is None:
             self.errors.append({'stage': stage, 'round': rounds,
@@ -468,6 +613,23 @@ class CheckpointWriter:
             return
         self.last = stored
 
+    def _keep_used(self, stage: str, rounds) -> None:
+        """The checkpoint was not written (the object storage failed): what the writer's tools used is still written, into the
+        checkpoint that stays. Nothing without OMNI_CODEGEN_TOOLS. A second failure is listed too and never raised."""
+        from .codegen_tools import evidence_of
+        used = evidence_of(self.engine).get('codegen_tools')
+        if not used:
+            return
+        try:
+            if write_used(self.pool, self.build_id, self.epoch, used):
+                self.last = self.last and {**self.last, 'codegen_tools': used}
+                return
+            why = 'there is no checkpoint to write it into, or the build is no longer running under this worker'
+        except Exception as exc:
+            why = f'{type(exc).__name__}: {exc}'[:300]
+        self.errors.append({'stage': stage, 'round': rounds, 'error': f'the use of the writer\'s tools was not written: {why}'})
+        _LOG.error('CODEGEN_TOOLS_USE_NOT_WRITTEN build=%s stage=%s: %s', self.build_id, stage, why)
+
 
 # ------------------------------------------------------------------------------------------------------- the loader
 @dataclass(frozen=True)
@@ -476,6 +638,7 @@ class Loaded:
     record: dict
     executors: dict
     round_snapshots: list
+    round_evidence: dict = field(default_factory=dict)      # sha256 of a stored version -> what its checks said
 
     def resumed_from(self, **extra) -> dict:
         r = self.record
@@ -486,6 +649,7 @@ class Loaded:
                 'state_sha256': (r.get('state') or {}).get('sha256'),
                 'spec_sha256': r['spec']['sha256'], 'spec_fingerprint': r['spec']['fingerprint'],
                 'written_at': r.get('written_at'), 'written_by_worker': r.get('worker'), 'written_in_epoch': r.get('epoch'),
+                'source_commit': r.get('source_commit'), 'resumed_on_commit': source_commit(),
                 'paid_calls_at_checkpoint': (r.get('paid_calls') or {}).get('count'), **extra}
 
 
@@ -543,7 +707,6 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
         raise CheckpointUnusable('the stored spec is not the spec the checkpoint fingerprinted')
     if record['stage'] == 'spec':
         return Loaded(ResumePoint('spec', spec), record, {}, [])
-    state_ref = record['state']
 
     def repository(snap: dict, what: str) -> dict:
         archive = _read(store, snap['key'], snap['zip_sha256'], what)
@@ -556,6 +719,9 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
                                      f"recorded {snap['sha256']}")
         return repo
     repo = repository(record['snapshot'], 'repository archive')
+    if record['stage'] == 'code':
+        return Loaded(ResumePoint('code', spec, 0, repo, draft=record.get('draft') is True), record, {}, [])
+    state_ref = record['state']
     best = repository(record['best_snapshot'], 'best version archive') if record.get('best_snapshot') else None
     try:
         state = json.loads(_read(store, state_ref['key'], state_ref['sha256'], 'loop state').decode('utf-8'))
@@ -566,7 +732,8 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
         raise CheckpointUnusable(f'the stored loop state does not load: {exc}') from exc
     if int(state['loop']['rounds']) != int(record['round']):
         raise CheckpointUnusable(f"the loop state is of round {state['loop']['rounds']}, the record of {record['round']}")
-    return Loaded(resume, record, dict(state.get('executors') or {}), list(state.get('round_snapshots') or ()))
+    return Loaded(resume, record, dict(state.get('executors') or {}), list(state.get('round_snapshots') or ()),
+                  dict(state.get('round_evidence') or {}))
 
 
 class FencedBilling:

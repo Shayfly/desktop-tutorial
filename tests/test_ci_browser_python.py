@@ -16,6 +16,10 @@ BROWSER_ONLY = ('test_every_variant_in_every_direction_passes_every_gate_and_nev
                 'test_round_two_holds_on_every_palette_at_phone_and_desktop_width',
                 # caps-a 2 (2026-11-26): ItemMaxima renders the largest page in Chromium (skipTest without playwright)
                 'test_the_largest_page_fits_every_width_and_stays_readable',
+                # site-art PR3b: the same page with a picture on every service and step
+                'test_the_largest_page_with_a_picture_on_every_service_and_step_fits_every_width',
+                # site-art 40: the price list with a picture on every dish
+                'test_the_largest_price_list_with_a_picture_on_every_dish_fits_every_width',
                 'test_the_production_visual_check_finds_nothing_it_enforces_on_a_phone_or_a_desktop',
                 'test_the_purged_page_is_pixel_identical_to_the_full_stylesheet',
                 'test_the_render_check_sees_every_element_settled_after_300ms',
@@ -112,6 +116,7 @@ class TheBrowserJob(unittest.TestCase):
             ('hero_overlay_stacking', None, 'declared'),
             ('font_load_deterministic', None, 'declared'),
             ('site_crew_design', None, 'declared'),     # #737: GC-49..GC-51 mutate the browser check of the crew's page
+            ('site_google_art', None, 'declared'),      # site art 5: the repair round places the item pictures again (SF1)
             ('float_overlap', None, 'declared')], key=str))     # 2026-12-13: FO1-FO10, FO15-FO20, FO23-FO26 and FO30-FO36 drive the floating-element scan in Chromium
         for k in self.shards():
             self.assertTrue(self.nc_runs(k), f'shard {k} runs no control')

@@ -146,6 +146,15 @@ def transparent_price(env) -> Decimal | None:
                   'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': env.get('OMNI_GOOGLE_IMAGE_PRICE_SOURCE', '')})
 
 
+def api_key(env) -> str:
+    """The key as it is sent, for pictures and video. A secret saved with a line end is cleaned; a key with a character no header can carry
+    is refused here, without its text: Python's own error would print the whole key."""
+    key = str(env.get('GEMINI_API_KEY', '')).strip()
+    if not key or not all('!' <= c <= '~' for c in key):
+        raise ValueError('GEMINI_API_KEY is empty or holds a character that cannot be sent; nothing was sent')
+    return key
+
+
 def readiness(env):
     model = str(env.get('OMNI_GOOGLE_IMAGE_MODEL', '')).strip()
     missing = [name for name in ('GEMINI_API_KEY',) if not str(env.get(name, '')).strip()]
@@ -298,9 +307,13 @@ class GoogleImageProvider:
         if reference is not None:       # (data, mime, sha256) from _reference: the image after the text, as Google's example
             parts.append({'inlineData': {'mimeType': reference[1], 'data': reference[0]}})
         body = {'contents': [{'role': 'user', 'parts': parts}], 'generationConfig': config}
+        try:
+            key = api_key(self.env)
+        except ValueError as exc:
+            raise GoogleImageRefused(str(exc), definite=True) from None
         req = request.Request('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
                               data=json.dumps(body).encode(), method='POST',
-                              headers={'Content-Type': 'application/json', 'x-goog-api-key': self.env['GEMINI_API_KEY'],
+                              headers={'Content-Type': 'application/json', 'x-goog-api-key': key,
                                        'User-Agent': '148AI-google-image/1'})
         attempt, waited = 0, 0.0
         while True:

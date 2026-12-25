@@ -48,6 +48,7 @@ PLACES = ('icon', 'hero', 'story', 'products', 'gallery')
 PAGE_IMAGE_BUDGET_BYTES = 1_500_000     # all images of the page together, as carried (web_rendition keeps each light)
 ITEM_PURPOSE = 'picture of one item'    # the purpose of a generated picture of one item the customer named
 GALLERY_PURPOSE = 'gallery pictures'    # the purpose of the pictures of a gallery the customer asked for ("גלריה של 6 תמונות")
+STORY_PURPOSE = 'story picture'         # the purpose of the picture Google draws for the "our story" section (site_art, the owner's account)
 _LOG = logging.getLogger(__name__)
 _PLACE_EN = {'icon': 'in the header, next to the business name', 'hero': 'the first image of the page, in its top area',
              'story': 'inside the "our story" section', 'products': 'inside the products section',
@@ -124,6 +125,8 @@ def plan(uploaded=(), generated=()) -> list[dict]:
             slots.append(_slot(img, 'generated', 'products', 'a picture of one item goes next to that item'))
         elif getattr(img, 'purpose', '') == GALLERY_PURPOSE:
             slots.append(_slot(img, 'generated', 'gallery', 'a picture the customer asked for in the gallery'))
+        elif getattr(img, 'purpose', '') == STORY_PURPOSE:
+            slots.append(_slot(img, 'generated', 'story', 'the picture made for the "our story" section'))
         elif not hero_taken:
             hero_taken = True
             slots.append(_slot(img, 'generated', 'hero', 'the first generated picture is the main image'))

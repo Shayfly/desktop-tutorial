@@ -242,9 +242,12 @@ def recover_lost_running(pool, *, subscriptions, enqueue, busy_ids=lambda: (), m
                     resumable, why, checkpoint = False, 'a change has no checkpoint', None
                     if kind == 'build':
                         from .build_checkpoint import usable
-                        checkpoint = conn.execute("SELECT evidence_json->'checkpoint' FROM build_jobs WHERE id = %s",
-                                                  (item,)).fetchone()[0]
+                        checkpoint, given = conn.execute("SELECT evidence_json->'checkpoint', evidence_json->'resume_from'->'checkpoint' "
+                                                         "FROM build_jobs WHERE id = %s", (item,)).fetchone()
                         resumable, why = usable(checkpoint)
+                        if not resumable and usable(given)[0]:
+                            # a build that continues another one and was lost before its own first save point: the one it was given still stands
+                            checkpoint, resumable, why = given, True, ''
                     from .subscription_store import provider_exposure
                     with conn.cursor() as cur:
                         exposed = provider_exposure(cur, item)

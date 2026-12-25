@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "PROVIDER_MATRIX.json",
+ "deleted_sha256": "652f56ea37e427d5501b71624d4252860fab922f08a39d2423ee35eeaf1d71e4",
+ "reason": "game video release: generated file (omni_prod.intelligence.matrix --write). Its two lines follow the rewritten sentences of omni_prod/intelligence/inventory.py.",
+ "pr": "claude/game-video-animation-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f603db16 (2026-12-23)."
+}

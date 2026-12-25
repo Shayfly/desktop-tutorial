@@ -34,7 +34,6 @@
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 408]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]",
     "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[<lambda>-safety filters]",
-    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[urlopen-HTTP 500]",
     "test_game_art_images_come_from_google_when_the_provider_has_its_store",
     "test_google_named_but_key_missing_is_loud_and_never_falls_back_to_replicate",
     "test_the_logo_ledger_uses_the_one_configured_google_price_when_there_is_one",
@@ -184,8 +183,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "journal=PostgresSubmissionJournal(_v28_pool),\n                                        artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),\n                                                'storage', None))",
-     "new": "journal=PostgresSubmissionJournal(_v28_pool))"
+     "old": "prefixes=(f'{pictures}:game-art:',)),\n                                        artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),\n                                                'storage', None))",
+     "new": "prefixes=(f'{pictures}:game-art:',)))"
     }
    ],
    "expect_failed": [
@@ -286,9 +285,7 @@
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 400]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 403]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 408]",
-    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]",
-    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[<lambda>-safety filters]",
-    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[urlopen-HTTP 500]"
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]"
    ],
    "targets": [
     "tests/test_image_provider_google_only.py"

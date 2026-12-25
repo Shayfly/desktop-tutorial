@@ -1,0 +1,194 @@
+{
+ "pr": "game-art-long-brief",
+ "sha256": [
+  "tests/test_game_look_choice.py",
+  "tests/test_site_crew_game.py"
+ ],
+ "controls": [
+  {
+   "id": "GLB1",
+   "what": "a long brief stops the build again: the line is refused, not shortened",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "    if room is not None and len(whole := ' '.join(english.split())) > room:\n",
+     "new": "    if False and len(whole := ' '.join(english.split())) > room:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_long_brief_is_shortened_and_its_pictures_are_drawn",
+    "tests/test_game_look_choice.py::test_a_long_english_brief_is_shortened_too"
+   ],
+   "expect_failed": [
+    "test_a_long_brief_is_shortened_and_its_pictures_are_drawn",
+    "test_a_long_english_brief_is_shortened_too"
+   ]
+  },
+  {
+   "id": "GLB2",
+   "what": "a game has the 400 characters of a web picture again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "GAME_ENGLISH_CHARS = 1500 ",
+     "new": "GAME_ENGLISH_CHARS = 400 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_long_brief_is_shortened_and_its_pictures_are_drawn",
+    "tests/test_game_look_choice.py::test_a_whole_brief_of_a_thousand_characters_is_not_cut"
+   ],
+   "expect_failed": [
+    "test_a_long_brief_is_shortened_and_its_pictures_are_drawn",
+    "test_a_whole_brief_of_a_thousand_characters_is_not_cut"
+   ]
+  },
+  {
+   "id": "GLB3",
+   "what": "one early full stop leaves a prompt of two letters",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "        if at >= limit // 2:\n",
+     "new": "        if at > 0:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_line_with_no_mark_is_cut_at_a_word"
+   ],
+   "expect_failed": [
+    "test_a_line_with_no_mark_is_cut_at_a_word"
+   ]
+  },
+  {
+   "id": "GLB4",
+   "what": "the translator of a game is not told what the pictures need",
+   "mutations": [
+    {
+     "file": "omni_prod/game_look_choice.py",
+     "old": "    return GAME_RULE + (TRANSLATOR_RULE if line == STYLE_WINS else '')\n",
+     "new": "    return TRANSLATOR_RULE if line == STYLE_WINS else ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_after_a_change_of_look_every_picture_says_the_approved_look_decides",
+    "tests/test_game_look_choice.py::test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing",
+    "tests/test_game_look_choice.py::test_with_no_other_look_or_no_approved_line_the_prompts_are_as_before"
+   ],
+   "expect_failed": [
+    "test_after_a_change_of_look_every_picture_says_the_approved_look_decides",
+    "test_a_usual_look_after_an_arcade_one_refuses_the_arcade_drawing",
+    "test_with_no_other_look_or_no_approved_line_the_prompts_are_as_before"
+   ]
+  },
+  {
+   "id": "GLB5",
+   "what": "one Hebrew word in the translation stops the game at once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    for attempt in (1, 2):\n        try:\n            return line(heard)\n",
+     "new": "    for attempt in (1,):\n        try:\n            return line(heard)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_hebrew_word_in_the_answer_is_asked_again_and_then_taken_out",
+    "tests/test_game_look_choice.py::test_an_answer_that_describes_nothing_still_stops_and_a_model_that_failed_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_word_in_the_answer_is_asked_again_and_then_taken_out",
+    "test_an_answer_that_describes_nothing_still_stops_and_a_model_that_failed_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "GLB6",
+   "what": "the foreign word is not taken out after the second answer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            return line(lambda _: without_foreign_words(answer))\n",
+     "new": "            return line(lambda _: answer)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_a_hebrew_word_in_the_answer_is_asked_again_and_then_taken_out"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_word_in_the_answer_is_asked_again_and_then_taken_out"
+   ]
+  },
+  {
+   "id": "GLB7",
+   "what": "a model that did not answer is asked again by the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if not said:\n                raise\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if getattr(exc, 'translation_failed', False) or isinstance(exc, ModelPolicyViolation):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_look_choice.py::test_an_answer_that_describes_nothing_still_stops_and_a_model_that_failed_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_describes_nothing_still_stops_and_a_model_that_failed_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "GLB8",
+   "what": "a refused design brief stops a free game again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "self._direct_free() if free_game(self.core) else self._direct()",
+     "new": "self._direct()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::AFreeGameIsNeverStoppedByTheBrief::test_a_refused_brief_is_recorded_and_the_game_is_written"
+   ],
+   "expect_failed": [
+    "test_a_refused_brief_is_recorded_and_the_game_is_written"
+   ]
+  },
+  {
+   "id": "GLB9",
+   "what": "the colours of the clothes are locked again as the page's colours",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "                locked = []\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::AFreeGameIsNeverStoppedByTheBrief::test_the_colours_of_clothes_are_not_colours_the_brief_must_hold"
+   ],
+   "expect_failed": [
+    "test_the_colours_of_clothes_are_not_colours_the_brief_must_hold"
+   ]
+  },
+  {
+   "id": "GLB10",
+   "what": "the owner's stop is swallowed with the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "            reraise_control(exc)\n            self.went_on = True\n",
+     "new": "            self.went_on = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::AFreeGameIsNeverStoppedByTheBrief::test_the_owners_stop_still_stops"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_still_stops"
+   ]
+  }
+ ]
+}

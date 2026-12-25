@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "24567152eb20f1804186711de4bf1cade49e5af008dd29fb980d4525d0b4ecf2",
+ "reason": "the mutation texts that quote the shard matrix and the NC_SHARD divisor follow the 32-entry matrix (same mutations, same expected failing tests)",
+ "pr": "859",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 4995f6ba (2026-12-20)."
+}

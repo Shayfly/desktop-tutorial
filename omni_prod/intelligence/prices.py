@@ -124,6 +124,10 @@ SCHEDULE: tuple[PriceRow, ...] = (
     _row('anthropic', 'claude-sonnet-5-5', src=ANTHROPIC, inp='2.00', cached='0.10', out='10.00'),
     _row('anthropic', 'claude-haiku-5-5', src=ANTHROPIC, inp='0.10', cached='0.01', out='0.50', note='<=100k prompt tokens'),
     _row('anthropic', 'claude-opus-5-5', src=ANTHROPIC, inp='4.00', cached='0.20', out='20.00'),
+    # The owner's stage plan (stage_routing, 2026-12-22): read on ANTHROPIC's page on 2026-12-22. Both rows start with the other
+    # stage-only enrolments (2026-11-18); that is not a claim about the launch date, and no call before 12-22 can use them.
+    _row('anthropic', 'claude-opus-5-6', src=ANTHROPIC, frm='2026-11-18', inp='4.00', cached='0.20', out='20.00', verified='2026-12-22'),
+    _row('anthropic', 'claude-sonnet-5-6', src=ANTHROPIC, frm='2026-11-18', inp='2.00', cached='0.10', out='10.00', verified='2026-12-22'),
     # Additional direct-provider routes requested by the owner, 2026-11-18.
     # These are effective-dated standard short-context prices. Catalog routes
     # remain disabled until account access and the request dialect are verified.

@@ -1,5 +1,8 @@
 # System-wide gap audit: Conversation → Chief Architect → Agent execution → Verified product (2026-10-11)
 
+> **Note, 2026-12-23:** `OMNI_PLAN_DRIVEN=1` is written below as it was on the day of the document. The value is now `owner` (the owner's
+> account only); `1` and every other value stop the deploy and fail the build by name.
+
 Baseline: integration branch `milestone/pre-staging-2026-10-05` @ `2a2bba6` (PR #14 merged) plus this branch (`claude/plan-driven-execution-2026-10-11`). Statuses follow the master directive:
 - **IMPLEMENTED**: the code exists.
 - **TESTED**: automated tests pass. They use real PostgreSQL/Redis where stated, and test doubles for providers.

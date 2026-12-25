@@ -45,7 +45,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Install PostgreSQL client
-        run: sudo apt-get update -qq && sudo apt-get install -y postgresql-client
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          sudo apt-get update -qq && sudo apt-get install -y postgresql-client
       - name: Apply the complete bootstrap to a fresh database
         run: psql -X -v ON_ERROR_STOP=1 -f infra/staging/bootstrap_neon_empty.sql
       - name: Verify migration checksums, application tables, and rerun guard

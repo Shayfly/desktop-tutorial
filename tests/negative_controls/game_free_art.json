@@ -167,7 +167,7 @@
     "tests/test_game_free_art.py::test_a_quote_that_is_not_a_finite_number_of_at_least_zero_makes_no_request",
     "tests/test_game_free_art.py::test_an_unpriced_quote_makes_no_request_either",
     "tests/test_game_free_art.py::test_the_art_of_one_build_stops_at_its_own_cap",
-    "tests/test_game_free_art.py::test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
+    "tests/test_game_free_art.py::test_when_the_provider_is_down_the_build_stops_loudly_and_draws_nothing_in_code"
    ],
    "expect_failed": [
     "test_a_failed_background_is_recorded_and_absent_never_replaced",
@@ -187,7 +187,7 @@
     "test_a_quote_that_is_not_a_finite_number_of_at_least_zero_makes_no_request[abc]",
     "test_an_unpriced_quote_makes_no_request_either",
     "test_the_art_of_one_build_stops_at_its_own_cap",
-    "test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
+    "test_when_the_provider_is_down_the_build_stops_loudly_and_draws_nothing_in_code"
    ]
   },
   {
@@ -312,13 +312,13 @@
     "tests/test_game_free_art.py::test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told",
     "tests/test_game_free_art.py::test_the_builder_puts_the_generated_art_in_the_repository_and_tells_the_model",
     "tests/test_game_free_art.py::test_the_designs_public_file_has_no_account_id_and_no_photo_digest",
-    "tests/test_game_free_art.py::test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
+    "tests/test_game_free_art.py::test_when_the_provider_is_down_the_build_stops_loudly_and_draws_nothing_in_code"
    ],
    "expect_failed": [
     "test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told",
     "test_the_builder_puts_the_generated_art_in_the_repository_and_tells_the_model",
     "test_the_designs_public_file_has_no_account_id_and_no_photo_digest",
-    "test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
+    "test_when_the_provider_is_down_the_build_stops_loudly_and_draws_nothing_in_code"
    ]
   },
   {
@@ -466,7 +466,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "    if spend['quoted'] + price > MAX_BUILD_USD:",
+     "old": "    if spend['quoted'] + price > (cap := build_cap(provider)):",
      "new": "    if False:"
     }
    ],

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/crash_resume_harness.py",
+ "deleted_sha256": "c65ad04e8b6ec08e0f7462d185b3568ded4b5a283cb26a7f246023e137fce5c8",
+ "reason": "the harness can admit a build of a named account with an approved plan; its defaults are unchanged",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 29ace1c7 (2026-12-23)."
+}
