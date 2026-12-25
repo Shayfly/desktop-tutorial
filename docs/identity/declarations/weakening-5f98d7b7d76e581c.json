@@ -1,7 +1,7 @@
 {
  "kind": "weakening",
  "path": "scripts/test_fast.sh",
- "line_sha256": "7cc5fa4c2be55caaacf5ff800779b847262b0523f8d58902828790311e05c1e2",
+ "line_sha256": "5dc7141e0b7ab5b9f0b50bb45f4b70de62504d0f838a8e21d5cfb9a446bfb00d",
  "count": 1,
  "reason": "The one pytest line of the fast suite is replaced: it names the tests folder once and scripts/fast_suite_plugin.py keeps the files of tests/fast_suite.txt. The same 907 tests run; a listed file that is missing or not collected now fails.",
  "pr": "966",
