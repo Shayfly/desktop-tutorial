@@ -27,8 +27,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "        first, last = [j for j in jobs if not later(j)], [j for j in jobs if later(j)]\n",
-     "new": "        first, last = jobs, []\n"
+     "old": "        first, last = [j for j in others if not later(j)], [j for j in others if later(j)]\n",
+     "new": "        first, last = others, []\n"
     }
    ],
    "targets": [

@@ -314,5 +314,5 @@ def test_a_journal_that_cannot_be_read_counts_nothing_as_paid(monkeypatch):
     def broken(studio, name):
         raise ConnectionError('pool timeout')
     monkeypatch.setattr(GM.R, 'is_paid', broken)
-    art = game_at(monkeypatch, CAST + NPCS, 4_800_000, genre='action', stages=1, backgrounds=['water flows'])          # the loop does not fit: nothing later is bought
-    assert art.motions and not art.live and not art.motions.get('npc0')
+    art = game_at(monkeypatch, CAST + NPCS, 4_800_000, genre='action', stages=1, backgrounds=['water flows'])          # a clip of higher priority is left out for room: nothing later is bought
+    assert any(x.get('role') not in ('npc0', 'npc1', 'npc2') for x in art.report['video']['not_asked']) and not art.motions.get('npc0')
