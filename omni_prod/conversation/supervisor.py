@@ -1567,6 +1567,7 @@ class ConversationSupervisor:
             T = {**T, 'attached_note': T['attached_bound' if intent in ('answer', 'requirements')
                                          and _bindable_images(attachments) else 'attached_kept']}
         if attachments and intent != 'attachment':
+            self._label_carries_its_question(turn, lang)          # before the note: after it, a label with no question is no longer the last words
             turn.reply = (turn.reply + ' ' + T['attached_note'].format(n=T['images'](len(attachments)))).strip()
             unread = ML.unread_note(attachments, lang) if getattr(turn, 'led', False) else ''
             if unread:                    # a picture with no reading is said so by the platform, whatever the model wrote
@@ -1938,8 +1939,13 @@ class ConversationSupervisor:
             # in the language of the label's own table, which is the reply's: a conversation in a language without a
             # table (ru) is answered from the English one, and its question must be English too (q.text('ru') is Hebrew)
             text = (q.text(key) or '').strip() if q is not None else ''
-            if text and (text in reply or agent.reply_raises(q.id, reply[:-len(label)])):
+            if text and text in reply:
                 turn.reply = reply[:-len(label)].rstrip()             # asked already: the label alone goes
+            elif text and not turn.questions and agent.reply_raises(q.id, reply[:-len(label)]):
+                # judged by its words, so it is said in the log; with a card the question is always written out (as before
+                # 2026-12-12): asked twice is a smaller harm than a question the customer never saw
+                logging.getLogger(__name__).warning('ASK_LABEL_DROPPED question=%s: read as asked in the reply', q.id)
+                turn.reply = reply[:-len(label)].rstrip()
             elif text:
                 turn.reply = reply + ' ' + text
             else:

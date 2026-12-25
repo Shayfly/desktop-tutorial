@@ -51,20 +51,25 @@ const FAULTS = [
   { id: 'expanded_background_has_no_backdrop', check: 'expandedWriting',
     js: ['  if (backdrop) backdrop.hidden = !expanded;\n', ''] },
   { id: 'busy_click_is_silent', check: 'approve',
-    js: ["  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return false; }\n",
+    js: ["  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); return false; }\n",
          "  if (chatBusy) return false;\n"] },
   { id: 'pending_drawn_outside_the_try', check: 'approve',
     js: ["  try {\n    // inside the try (2026-12-11)",
          "  if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }\n"
        + "  try {\n    // inside the try (2026-12-11)"] },
   { id: 'busy_click_returns_true', check: 'approve',
-    js: ["  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return false; }\n",
-         "  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return true; }\n"] },
+    js: ["  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); return false; }\n",
+         "  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); return true; }\n"] },
   { id: 'busy_notice_erased_early', check: 'approve',
-    js: ["  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return false; }\n",
-         "  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); setTimeout(() => { $('composerMsg').textContent = ''; }, 400); return false; }\n"] },
+    js: ["  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); return false; }\n",
+         "  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); setTimeout(() => { $('composerMsg').textContent = ''; }, 400); return false; }\n"] },
   { id: 'busy_notice_left_after_answer', check: 'approve',
-    js: ["    if ($('composerMsg').textContent === t('chatStillAnswering')) $('composerMsg').textContent = '';\n", ''] },
+    js: ["    if (busyNotice && $('composerMsg').textContent === busyNotice) $('composerMsg').textContent = '';\n", ''] },
+  { id: 'next_message_erased', check: 'nextMessage',
+    js: ["if (body.message && $('chatInput').value.trim() === String(body.message).trim()) $('chatInput').value = '';",
+         "if (body.message) $('chatInput').value = '';"] },
+  { id: 'busy_notice_in_the_old_language', check: 'nextMessage',
+    js: ["$('composerMsg').textContent === busyNotice)", "$('composerMsg').textContent === t('chatStillAnswering'))"] },
   { id: 'catch_render_unguarded', check: 'approve',
     js: ["try { renderChat(); } catch { /* said below */ } }", "renderChat(); }"] },
   { id: 'language_restores_expand_label', check: 'expandedWriting',
@@ -104,7 +109,11 @@ async function open(browser, files, phone) {
       if (page.approvalDelay) await new Promise(r => setTimeout(r, page.approvalDelay));
       return j({ messages: [], turn: { actions: [] } });
     }
-    if (/\/conversation$/.test(p) && req.method() === 'POST') { page.sent += 1; return j({ messages: [], turn: { actions: [] } }); }
+    if (/\/conversation$/.test(p) && req.method() === 'POST') {
+      page.sent += 1;
+      if (page.replyDelay) await new Promise(r => setTimeout(r, page.replyDelay));
+      return j({ messages: [], turn: { actions: [] }, ...(page.replyLanguage ? { language: page.replyLanguage } : {}) });
+    }
     if (/\/conversation$/.test(p)) return j({ messages: [{ role: 'customer', content: 'אתר לסוכן נסיעות' }], turn: { actions: [] } });
     if (/\/builds\/latest$/.test(p)) return j({ build: null });
     if (p.startsWith('/api/')) return j({});
@@ -256,6 +265,28 @@ const CHECKS = {
     await page.evaluate(() => { renderChat = window.realRenderChat; });
     const told = (await page.locator('#composerMsg').textContent() || '').trim();
     if (!told) return 'a drawing error while the click was taken back left the customer with no word';
+    return null;
+  },
+  // what the customer writes while the answer is on its way is the next message: the answer never erases it (2026-12-25)
+  async nextMessage(page) {
+    page.sent = 0; page.replyDelay = 1000; page.replyLanguage = 'en';      // the answer also changes the language of the screen
+    await page.locator('#chatInput').fill('הודעה ראשונה');
+    await page.locator('#chatSend').click();
+    await page.waitForTimeout(150);
+    await page.locator('#chatInput').fill('הודעה שנייה');
+    await page.evaluate(() => submitChat());
+    const said = await page.locator('#composerMsg').textContent();
+    await page.waitForTimeout(1400);
+    const left = await page.locator('#chatInput').inputValue(), after = await page.locator('#composerMsg').textContent();
+    if (page.sent !== 1) return `expected one request, got ${page.sent}`;
+    if (!/עוד עונה/.test(said || '')) return `a message sent while the answer is on its way said nothing ("${said}")`;
+    if (left !== 'הודעה שנייה') return `the message written meanwhile was erased by the answer (the box holds "${left}")`;
+    if ((after || '').trim()) return `the notice stayed after the answer changed the language ("${after}")`;
+    page.replyDelay = 0; page.replyLanguage = null;
+    await page.evaluate(() => submitChat());
+    await page.waitForTimeout(300);
+    if (page.sent !== 2) return 'the second message did not go out after the answer';
+    if (await page.locator('#chatInput').inputValue()) return 'a message that was sent stayed in the box';
     return null;
   },
   async expandedWriting(page) {

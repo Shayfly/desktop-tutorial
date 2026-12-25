@@ -859,17 +859,21 @@ ASKS_ABOUT = {
     'page_type': r'סוג|עמוד|דף|type|kind|page|نوع|صفحة',
     # a decision, not a page field (2026-12-12, production row 3124): who may see the details the site keeps is asked
     # around the password, in the catalogue question and in the model's own words alike
-    'access_scope': r'סיסמ|גישה|רשאי|לראות אות|password|access|who (?:can|may|should|will) (?:see|view)|see them|'
-                    r'كلمة (?:ال)?مرور|الوصول|يرى|رؤيتها|парол|доступ|кто (?:может|будет) (?:видеть|просматривать)',
+    'access_scope': r'סיסמ|(?<![א-ת])ה?גישה ל(?:פרטים|מידע|נתונים|רשימה)|רשאי(?:ם|ת)? (?:לראות|לצפות)|לראות אות[םן]|password|'
+                    r'access to (?:\w+ )?(?:details|data|information|list)|who (?:can|may|should|will) (?:see|view)|'
+                    r'كلمة (?:ال)?مرور|الوصول إلى (?:ال)?(?:بيانات|تفاصيل|معلومات)|من يرى|يمكنه رؤيتها|парол|'
+                    r'доступ к (?:\w+ )?(?:данн|сведен|информац)|кто (?:может|будет) (?:видеть|просматривать)',
     # the other decisions the "one question / one decision" label can announce (2026-12-12, review of #724: a decision
-    # asked in the model's own words was asked a second time under the label)
+    # asked in the model's own words was asked a second time under the label). Whole phrases, never a loose part of a word:
+    # "wheelchair access", "נגישה", "What is your store name?", "a blog in the site" and "designing" are not decisions, and a
+    # stem that takes them for one drops a question the customer never saw (review of ef83959a, 2026-12-25)
     'personal_data': r'פרטים אישיים|פרטים של (?:אנשים|לקוחות|מבקרים)|(?:ישמור|יישמרו|שומר|לשמור)[^.?]*(?:שמות|טלפונ|מייל)|personal (?:details|data|information)|'
-                     r'(?:stor|sav|keep)\w*[^.?]*\b(?:names?|phones?|e-?mails?)\b|بيانات شخصية|معلومات شخصية|'
+                     r'\b(?:stor(?:e|es|ing)|sav(?:e|es|ing)|keep(?:s|ing)?)\b[^.?]*\b(?:names|phones|phone numbers|e-?mails)\b|بيانات شخصية|معلومات شخصية|'
                      r'تفاصيل شخصية|личн\w+ (?:данн|информац)|персональн',
-    'login': r'התחברות|להתחבר|סיסמ|sign-?in|log[- ]?in|password|تسجيل الدخول|كلمة (?:ال)?مرور|вход|логин|парол|авторизац',
+    'login': r'התחברות|להתחבר|סיסמ|\bsign[- ]?in\b|\blog[- ]?in\b|password|تسجيل الدخول|كلمة (?:ال)?مرور|вход (?:по|на сайт|в (?:систему|аккаунт))|логин|парол|авторизац',
     'content_only': r'אתר תוכן|תוכן בלבד|שומר כלום|content[- ]only|stores? nothing|محتوى فقط|لا يحفظ|'
                     r'только контент|ничего не сохран',
-    'storage_intent': r'שומר כלום|קודם אמרתם|stores? nothing|nothing from visitors|you said|ذكرتم سابقا|ранее вы сказали|ничего не сохран',
+    'storage_intent': r'שומר כלום|stores? nothing|nothing from visitors|لا يحفظ|ничего не сохран',
 }
 # the facts a customer states anywhere in a message (a reader finds them in any text): when two or more are missing they are
 # asked in ONE numbered message (the owner, 2026-11-30: never one question per turn); a field whose answer is the customer's reply
@@ -901,6 +905,11 @@ _VAGUE_QUESTION = re.compile(r'מתאים|מעדיפ|תעדיפו|נכון|הח�
                              r'ناسب|تفضل|подходит|предпочит|верно|правильно', re.I)
 
 
+# ... unless it names a subject of its own ("which colour do you prefer?" after a sentence about a password)
+_OWN_SUBJECT = re.compile(r'איז(?:ה|ו) (?!אפשרות|מהן|מהם|מביניהן)[א-ת]|אילו |\b(?:which|what) (?!one|option|is|are|suits?|fits?|works|do|does|would|of)[a-z]|'
+                          r'أيّ? (?!خيار)|как(?:ой|ая|ое|ие) (?!вариант)', re.I)
+
+
 def reply_raises(field_: str, reply: str) -> bool:
     """Does a question of the reply raise this field? The question sentence names it, or (2026-12-12, production row
     3124: the model said why the details need a password in one sentence and asked "מה מתאים לכם?" in the next) the
@@ -914,7 +923,7 @@ def reply_raises(field_: str, reply: str) -> bool:
         sentence = _LAST_SENTENCE.search(passage[:-1]).group(0) + passage[-1]
         if re.search(rx, sentence, re.I):
             return True
-        if _VAGUE_QUESTION.search(sentence) and re.search(rx, passage, re.I):
+        if _VAGUE_QUESTION.search(sentence) and not _OWN_SUBJECT.search(sentence) and re.search(rx, passage, re.I):
             return True
     return False
 

@@ -21,8 +21,10 @@ The rows below are the stored texts, read-only from Neon; their sha256 is checke
 production stored. Row 3122 is stored AFTER the guard removed the label, so its input here is the stored text plus the
 label (reconstructed, said so)."""
 import hashlib
+import os
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 from omni_prod import discovery as d
 from omni_prod.conversation import supervisor as S
@@ -207,6 +209,68 @@ class AQuestionAskedInWordsIsNotAskedAgainUnderTheLabel(unittest.TestCase):
         self.assertTrue(A.reply_raises('access_scope', 'Without a password anyone with the link sees it. What suits you?'))
         self.assertTrue(A.reply_raises('access_scope', 'بدون كلمة مرور يراها الجميع. ما الذي يناسبكم؟'))
         self.assertFalse(A.reply_raises('access_scope', 'Without a password anyone sees it.\n\nWhat suits you?'))
+
+
+class AQuestionTheCustomerNeverSawIsNotDropped(unittest.TestCase):
+    """Review of ef83959a (2026-12-25): loose stems took another question for the decision, and the decision was dropped with no log."""
+    OTHER_QUESTIONS = (('personal_data', 'en', 'What is your store name?'),
+                       ('personal_data', 'en', 'Do you want to keep the business name in English?'),
+                       ('access_scope', 'en', 'Is there wheelchair access at the clinic?'),
+                       ('access_scope', 'en', 'Which accessories do you want on the page?'),
+                       ('access_scope', 'en', 'I will show two designs. Would you like to see them?'),
+                       ('access_scope', 'he', 'האם הכניסה לקליניקה נגישה לכיסאות גלגלים?'),
+                       ('access_scope', 'he', 'מה הגישה הטיפולית שלכם?'),
+                       ('access_scope', 'he', 'איפה אפשר לראות אותנו?'),
+                       ('access_scope', 'he', 'אוסיף אזור ניהול עם סיסמה. איזה צבע אתם מעדיפים?'),
+                       ('access_scope', 'en', 'The admin area has a password. Which colour do you prefer?'),
+                       ('access_scope', 'ar', 'كيف يمكن الوصول إلى المحل؟'),
+                       ('login', 'en', 'Do you want a blog in the site?'),
+                       ('login', 'en', 'What are you designing the site for?'),
+                       ('login', 'ru', 'Где находится вход в магазин?'),
+                       ('storage_intent', 'en', 'You said the shop is in Haifa. Is that right?'))
+
+    def test_another_question_never_stands_for_the_decision(self):
+        for qid, lang, reply in self.OTHER_QUESTIONS:
+            key = lang if lang in S._TXT else 'en'
+            t = turn(reply + ' ' + S._TXT[key]['decide'], asked=[qid])
+            ConversationSupervisor._label_carries_its_question(t, lang)
+            self.assertTrue(t.reply.endswith(d.BY_ID[qid].text(key)), (qid, t.reply))
+
+    def test_a_drop_judged_by_words_is_said_in_the_log(self):
+        t = turn(ROW_3124, asked=['access_scope'])
+        with self.assertLogs(S.__name__, level='WARNING') as logs:
+            ConversationSupervisor._label_carries_its_question(t, 'he')
+        self.assertIn('ASK_LABEL_DROPPED question=access_scope', logs.output[0])
+
+    def test_with_a_card_the_question_is_always_written_out(self):
+        t = turn('האם תרצו שהאתר ישמור שמות וטלפונים של פונים? ' + HE['ask_one'], asked=[])
+        t.questions = [d.BY_ID['personal_data']]
+        ConversationSupervisor._label_carries_its_question(t, 'he')
+        self.assertTrue(t.reply.endswith(d.BY_ID['personal_data'].text('he')), t.reply)
+
+    def test_a_picture_note_does_not_hide_a_label_with_no_question(self):
+        from omni_prod.conversation.store import MemoryConversationStore
+        from omni_prod.intake.interpreter import DeterministicInterpreter
+        from tests.test_conversation_os import MemoryBriefs
+
+        class Model(DeterministicInterpreter):
+            def interpret(self, message, brief=None):
+                out = super().interpret(message, brief)
+                out.interpreter, out.reply = 'model+deterministic', 'הבנתי. האם הכניסה נגישה לכיסאות גלגלים?'
+                return out
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1', 'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_CONVERSATION': 'off'}), \
+                mock.patch.object(ConversationSupervisor, '_interpreter', lambda *a, **k: Model()):
+            sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+            for message in ('דף נחיתה למאפייה "לחם" ללקוחות', 'בעצם צריך התחברות עם סיסמה', 'כן'):
+                last = message == 'כן'
+                sup.turn(project_id='p', account_id='a', lang='he', message=message,
+                         **({'attachments': [{'id': 'x', 'kind': 'image', 'mime': 'image/png', 'name': 'a.png'}]} if last else {}))
+        stored = sup.store.messages_for('p')[-1]
+        self.assertIn('שמרתי', stored['content'])                              # the note is there
+        for label in (HE['ask_one'], HE['decide']):
+            self.assertNotIn(label + ' (', stored['content'])
+        asked = [x for x in stored['interpretation']['asked'] if x in d.BY_ID]
+        self.assertTrue(asked and d.BY_ID[asked[0]].text('he') in stored['content'], stored['content'][-250:])
 
 
 if __name__ == '__main__':

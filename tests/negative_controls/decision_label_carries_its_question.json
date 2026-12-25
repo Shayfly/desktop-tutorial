@@ -21,9 +21,11 @@
    ],
    "expect_failed": [
     "test_a_catalogue_question_already_in_the_reply_is_not_repeated_even_with_no_stems",
+    "test_a_drop_judged_by_words_is_said_in_the_log",
     "test_a_label_with_no_question_at_all_is_still_the_loud_bug",
     "test_a_password_statement_before_an_unrelated_question_does_not_count_as_asking_access",
     "test_a_question_only_begun_in_the_reply_is_still_asked_whole",
+    "test_another_question_never_stands_for_the_decision",
     "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
     "test_no_stored_reply_ends_with_any_label_in_any_language",
     "test_row_3118_gets_the_access_question_it_recorded_as_asked",
@@ -46,9 +48,12 @@
     "tests/test_decision_label_carries_its_question.py"
    ],
    "expect_failed": [
+    "test_a_drop_judged_by_words_is_said_in_the_log",
     "test_a_label_after_an_unrelated_question_still_gets_its_own",
     "test_a_password_statement_before_an_unrelated_question_does_not_count_as_asking_access",
+    "test_a_picture_note_does_not_hide_a_label_with_no_question",
     "test_a_question_only_begun_in_the_reply_is_still_asked_whole",
+    "test_another_question_never_stands_for_the_decision",
     "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
     "test_no_stored_reply_ends_with_any_label_in_any_language",
     "test_row_3118_gets_the_access_question_it_recorded_as_asked",
@@ -64,8 +69,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if text and (text in reply or agent.reply_raises(q.id, reply[:-len(label)])):",
-     "new": "            if text and agent.reply_raises(q.id, reply[:-len(label)]):"
+     "old": "            if text and text in reply:",
+     "new": "            if False:"
     }
    ],
    "targets": [
@@ -81,8 +86,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if text and (text in reply or agent.reply_raises(q.id, reply[:-len(label)])):",
-     "new": "            if text and text in reply:"
+     "old": "            elif text and not turn.questions and agent.reply_raises(q.id, reply[:-len(label)]):",
+     "new": "            elif False:"
     }
    ],
    "targets": [
@@ -91,7 +96,8 @@
    "expect_failed": [
     "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
     "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes",
-    "test_the_issue_example_is_asked_once"
+    "test_the_issue_example_is_asked_once",
+    "test_a_drop_judged_by_words_is_said_in_the_log"
    ]
   },
   {
@@ -100,8 +106,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    'access_scope': r'סיסמ|גישה|רשאי|",
-     "new": "    'access_scope_x': r'סיסמ|גישה|רשאי|"
+     "old": "    'access_scope': r'סיסמ|",
+     "new": "    'access_scope_x': r'סיסמ|"
     }
    ],
    "targets": [
@@ -111,7 +117,8 @@
     "test_a_vague_question_after_the_reason_still_counts",
     "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
     "test_row_3118_asked_only_the_phone_so_its_question_is_not_taken_as_access",
-    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes"
+    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes",
+    "test_a_drop_judged_by_words_is_said_in_the_log"
    ]
   },
   {
@@ -128,6 +135,7 @@
     "tests/test_decision_label_carries_its_question.py"
    ],
    "expect_failed": [
+    "test_another_question_never_stands_for_the_decision",
     "test_the_question_follows_in_the_language_of_the_reply"
    ]
   },
@@ -154,8 +162,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if text and (text in reply or agent.reply_raises(q.id, reply[:-len(label)])):",
-     "new": "            if text and (text[:30] in reply or agent.reply_raises(q.id, reply[:-len(label)])):"
+     "old": "            if text and text in reply:",
+     "new": "            if text and text[:30] in reply:"
     }
    ],
    "targets": [
@@ -223,7 +231,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "        if _VAGUE_QUESTION.search(sentence) and re.search(rx, passage, re.I):",
+     "old": "        if _VAGUE_QUESTION.search(sentence) and not _OWN_SUBJECT.search(sentence) and re.search(rx, passage, re.I):",
      "new": "        if re.search(rx, passage, re.I):"
     }
    ],
@@ -231,7 +239,8 @@
     "tests/test_decision_label_carries_its_question.py"
    ],
    "expect_failed": [
-    "test_a_password_statement_before_an_unrelated_question_does_not_count_as_asking_access"
+    "test_a_password_statement_before_an_unrelated_question_does_not_count_as_asking_access",
+    "test_another_question_never_stands_for_the_decision"
    ]
   },
   {
@@ -249,6 +258,91 @@
    ],
    "expect_failed": [
     "test_a_vague_question_after_the_reason_still_counts"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a loose stem (\"access\", \"נגישה\") takes another question for the access decision",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    'access_scope': r'סיסמ|",
+     "new": "    'access_scope': r'access|גישה|סיסמ|"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_another_question_never_stands_for_the_decision"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a question with a subject of its own (\"which colour?\") is read as pointing back at a password",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": " and not _OWN_SUBJECT.search(sentence) and",
+     "new": " and"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_another_question_never_stands_for_the_decision"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "with a card, a question judged as asked by its words is dropped from the message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            elif text and not turn.questions and agent.reply_raises(q.id, reply[:-len(label)]):",
+     "new": "            elif text and agent.reply_raises(q.id, reply[:-len(label)]):"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_with_a_card_the_question_is_always_written_out"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a question dropped by judging the words is not said in the log",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": ".warning('ASK_LABEL_DROPPED",
+     "new": ".debug('ASK_LABEL_DROPPED"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_drop_judged_by_words_is_said_in_the_log"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the label is checked only after the picture note, which hides it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            self._label_carries_its_question(turn, lang)          # before the note",
+     "new": "            pass          # before the note"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_note_does_not_hide_a_label_with_no_question"
    ]
   }
  ]

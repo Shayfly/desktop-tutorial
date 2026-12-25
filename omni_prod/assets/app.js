@@ -3072,10 +3072,11 @@ function whenVisible() {
     if (document.visibilityState !== 'hidden') { document.removeEventListener('visibilitychange', f); r(); }
   }));
 }
+let busyNotice = '';      // the exact words shown: the answer may change the language of the screen before they are cleared
 async function sendChat(body, shownText, path) {
   if (!S.projectId) return false;
   // the owner, 2026-12-11: a second click while the first message is answered is said, never a silent nothing
-  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return false; }
+  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); return false; }
   const retrySignature=JSON.stringify([S.projectId,body]);
   if(!S.chatRetry || S.chatRetry.signature!==retrySignature)S.chatRetry={signature:retrySignature,key:newKey()};
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
@@ -3108,7 +3109,8 @@ async function sendChat(body, shownText, path) {
     if (S.projectId !== project) { if ((projectDrafts.get(project) || '').trim() === S.inFlight.text) projectDrafts.delete(project); return true; }
     S.forceScroll = true;
     applyConversation(view);
-    if (body.message) $('chatInput').value = '';
+    // only what was sent leaves the box: words written while the answer was on its way are the next message (2026-12-25)
+    if (body.message && $('chatInput').value.trim() === String(body.message).trim()) $('chatInput').value = '';
     autoGrow();
     if (S.projectId === project) setComposerExpanded(false);
     return true;
@@ -3119,7 +3121,8 @@ async function sendChat(body, shownText, path) {
   } finally {
     chatBusy = false; S.inFlight = null; $('chatSend').disabled = false;
     // review of #724: the "still answering" notice of a click made meanwhile ends with the answer (an error says its own)
-    if ($('composerMsg').textContent === t('chatStillAnswering')) $('composerMsg').textContent = '';
+    if (busyNotice && $('composerMsg').textContent === busyNotice) $('composerMsg').textContent = '';
+    busyNotice = '';
   }
 }
 async function submitChat(e) {

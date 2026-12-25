@@ -25,7 +25,9 @@ class ThePhoneCheckRuns(unittest.TestCase):
                       # the review of #724: a busy send is no approval; the notice lasts until the answer and no longer;
                       # a second drawing error is still said
                       'busy_click_returns_true', 'busy_notice_erased_early', 'busy_notice_left_after_answer',
-                      'catch_render_unguarded'):
+                      'catch_render_unguarded',
+                      # 2026-12-25: the next message survives the answer, and the notice ends in whatever language it was said
+                      'next_message_erased', 'busy_notice_in_the_old_language'):
             self.assertIn(f"id: '{fault}'", CHECK)
         self.assertIn('was NOT caught', CHECK)
 
