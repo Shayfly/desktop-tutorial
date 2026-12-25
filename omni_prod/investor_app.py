@@ -4736,8 +4736,10 @@ def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Re
 async def v28_voice(request: Request, project_id: str = '', lang: str = 'he') -> dict:
     """The words of one recording (the body is the audio), for the person to edit in the box. Nothing is sent to the conversation. The
     account is the session's; a project must be its own, and none is needed before the first message creates one."""
+    import time
     from starlette.concurrency import run_in_threadpool
     from .intake import voice
+    began = time.monotonic()                                # the function's limit counts the upload too
 
     def who():
         if project_id:
@@ -4761,7 +4763,8 @@ async def v28_voice(request: Request, project_id: str = '', lang: str = 'he') ->
         from .queueing import redis_connection
         store = voice.Store(redis_connection(os.environ['OMNI_REDIS_URL'].strip()))
         text = await run_in_threadpool(voice.transcribe, reservations, store, enqueue, account_id=account.id,
-                                       project_id=project_id or voice.NO_PROJECT, data=bytes(data), lang=lang)
+                                       project_id=project_id or voice.NO_PROJECT, data=bytes(data), lang=lang,
+                                       wait=voice.WAIT_SECONDS - (time.monotonic() - began))
     except voice.VoiceFailed as exc:
         logging.getLogger(__name__).warning('VOICE_FAILED %s', exc)        # a code and a reservation id, never audio or words
         raise HTTPException(exc.status, detail={'error': f'voice_{exc.code}'}) from exc

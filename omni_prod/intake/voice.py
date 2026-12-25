@@ -9,14 +9,16 @@ The rules, each one a check in the code and a test:
      and the worker deletes it when it is done, on failure too. The words are in Redis for TEXT_TTL seconds, so that a reply the phone lost
      is not paid for twice. The database holds the length of the text and the seconds, never the text.
   3. the same recording sent again is the same reservation while its words are kept or it is still running; only an attempt that ended
-     without words is followed by a new one, MAX_ATTEMPTS in all.
-  4. the cost is the seconds the provider reports times the price table's rate; no seconds reported is an UNKNOWN cost, never $0."""
+     without words is followed by a new one, MAX_ATTEMPTS that may have cost money and MAX_ROWS in all.
+  4. the cost is the seconds the provider reports times the price table's rate; no seconds reported is an UNKNOWN cost, never $0. The one
+     exception is a request OpenAI refused (REFUSED): nothing was transcribed, so it is $0, as a refusal of Venice is (2026-11-19)."""
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from decimal import ROUND_CEILING, Decimal
@@ -35,14 +37,17 @@ MAX_CALLS = 2                           # with the language hint, and once witho
 QUOTED_SECONDS = MAX_SECONDS + 60       # the recorder stops at the bound; a file a little longer is still covered
 PROJECT_USD = Decimal('2')              # about seven hours of speech in one project
 AUDIO_TTL, TEXT_TTL, PIECE = 300, 300, 512 * 1024
-MAX_ATTEMPTS = 5
+MAX_ATTEMPTS = 5                        # of those that may have cost money
+MAX_ROWS = 40                           # with those that cost nothing: given back, or refused by OpenAI
+REFUSED = (400, 401, 402, 403, 404, 413, 415, 422, 429)     # the request was turned away before any transcription
 CALL_SECONDS = 70                       # the provider calls of one attempt, together; under the worker's lease of 90 s
-WAIT_SECONDS = 100                      # the API's wait; under the function's 120 s
+WAIT_SECONDS = 100                      # the API's wait, from the start of the request; under the function's 120 s
 LANGS = ('he', 'en', 'ar')
 NAMES = {'audio/webm': 'speech.webm', 'audio/ogg': 'speech.ogg', 'audio/mpeg': 'speech.mp3', 'audio/wav': 'speech.wav',
          'audio/mp4': 'speech.mp4'}
 URL = 'https://api.openai.com/v1/audio/transcriptions'
-FAILURES = {'empty': 422, 'unsupported_type': 415, 'too_large': 413, 'not_connected': 503, 'cap': 402, 'late': 504, 'failed': 502}
+FAILURES = {'empty': 422, 'unsupported_type': 415, 'too_large': 413, 'not_connected': 503, 'cap': 402,
+            'cap_daily': 402, 'busy': 503, 'late': 504, 'failed': 502}
 
 
 class VoiceFailed(Exception):
@@ -113,17 +118,19 @@ class Store:
         return f'voice:text:{rid}'
 
     def put_audio(self, rid: str, data: bytes) -> None:
-        key = self._audio(rid)
-        self.redis.delete(key)
+        key, part = self._audio(rid), f'{self._audio(rid)}:{uuid.uuid4().hex}'
         for at in range(0, len(data), PIECE):
             pipe = self.redis.pipeline(transaction=True)       # the piece and the expiry together: no piece is ever without one
-            pipe.rpush(key, data[at:at + PIECE])
-            pipe.expire(key, AUDIO_TTL)
+            pipe.rpush(part, data[at:at + PIECE])
+            pipe.expire(part, AUDIO_TTL)
             pipe.execute()
+        self.redis.rename(part, key)              # whole or not at all: the same recording sent again never empties what the worker is reading
 
     def audio(self, rid: str) -> bytes:
+        """The whole recording, or b'' when any piece of it is gone."""
         key = self._audio(rid)
-        return b''.join(self.redis.lindex(key, i) or b'' for i in range(self.redis.llen(key)))
+        pieces = [self.redis.lindex(key, i) for i in range(self.redis.llen(key))]
+        return b'' if None in pieces else b''.join(pieces)
 
     def drop_audio(self, rid: str) -> None:
         self.redis.delete(self._audio(rid))
@@ -154,27 +161,34 @@ def transcribe(svc, store: Store, enqueue, *, account_id: str, project_id: str, 
         raise VoiceFailed('too_large', f'{len(data)} bytes')
     if sniff_audio(data) is None:
         raise VoiceFailed('unsupported_type')
+    if wait <= 0:                                 # the upload took all the time there was: nothing is reserved
+        raise VoiceFailed('late', 'the upload')
+    deadline = clock() + wait
     lang = lang if lang in LANGS else 'he'
     caps = B.Caps(project_usd=PROJECT_USD, daily_usd=B.OWNER_INTAKE_SAFETY_USD)
     key = f'{TASK}:{account_id}:{project_id}:{hashlib.sha256(data).hexdigest()}'
     done = (B.SETTLED, B.UNKNOWN, B.RELEASED)
-    for attempt in range(MAX_ATTEMPTS):
+    tried = 0
+    for attempt in range(MAX_ROWS):
         try:
             r = svc.reserve(idempotency_key=f'{key}:{attempt}', account_id=account_id, project_id=project_id, quote_=quote(), caps=caps,
                             purpose=PURPOSE, payload={'task': TASK, 'lang': lang})
         except B.BudgetExceeded as exc:
-            raise VoiceFailed('cap', exc.scope.split(':')[0]) from exc
+            raise VoiceFailed({'daily': 'cap_daily', 'busy': 'busy'}.get(exc.kind, 'cap'), exc.scope.split(':')[0]) from exc
         except Exception as exc:
             raise VoiceFailed('not_connected', type(exc).__name__) from exc
         if r.state not in done:
-            return _run(svc, store, enqueue, r, data, wait, sleep, clock)
+            return _run(svc, store, enqueue, r, data, deadline, sleep, clock)
         kept = store.text(r.id)                   # the reply was lost on its way: the words are still here, and are not paid for again
         if kept is not None:
             return kept
-    raise VoiceFailed('failed', f'{MAX_ATTEMPTS} attempts ended without words')
+        tried += r.state != B.RELEASED and r.cost_state != B.CONFIRMED_ZERO
+        if tried == MAX_ATTEMPTS:
+            break
+    raise VoiceFailed('failed', f'{attempt + 1} attempts ended without words, {tried} of them may have cost money')
 
 
-def _run(svc, store, enqueue, r, data, wait, sleep, clock) -> str:
+def _run(svc, store, enqueue, r, data, deadline, sleep, clock) -> str:
     if r.state == B.RESERVED:
         try:
             store.put_audio(r.id, data)
@@ -184,10 +198,10 @@ def _run(svc, store, enqueue, r, data, wait, sleep, clock) -> str:
             svc.release(r.id, reason=f'enqueue failed: {type(exc).__name__}')
             _drop(store, r.id)
             raise VoiceFailed('not_connected', f'queue: {type(exc).__name__}') from exc
-    deadline = clock() + wait
     while True:
         now = svc.get(r.id, account_id=r.account_id)
         if now is None or now.state in (B.SETTLED, B.UNKNOWN, B.RELEASED):
+            _drop(store, r.id)                    # a second request may have put it there after the worker had finished
             break
         if clock() >= deadline:
             # a call that never started is given back and will not start; one that is running settles by itself
@@ -217,6 +231,25 @@ def _post(url: str, headers: dict, body: bytes, timeout: float) -> tuple[int, di
             return exc.code, {}
 
 
+def _within(seconds: float, ask, *args):
+    """ask(*args), or TimeoutError after `seconds` in all: the timeout of urlopen bounds each read and write, not their sum."""
+    box: dict = {}
+
+    def run():
+        try:
+            box['answer'] = ask(*args)
+        except Exception as exc:
+            box['error'] = exc
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise TimeoutError(f'no answer in {seconds:.0f} s')
+    if 'error' in box:
+        raise box['error']
+    return box['answer']
+
+
 def _form(fields: list[tuple[str, str]], name: str, mime: str, data: bytes) -> tuple[str, bytes]:
     mark = uuid.uuid4().hex
     parts = [f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields]
@@ -226,8 +259,9 @@ def _form(fields: list[tuple[str, str]], name: str, mime: str, data: bytes) -> t
 
 
 def call(data: bytes, lang: str, api_key: str, *, post=None, clock=time.monotonic) -> dict:
-    """One transcription: {'text', 'seconds'} or {'error'}, and in both 'calls' and the 'hint' of the last one. The languages are a hint. OpenAI refuses a code it does not take, and whether
-    it takes Hebrew could not be read from its documentation, so a refused hint is dropped and the request is made once without it."""
+    """One transcription: {'text', 'seconds'} or {'error', 'refused'}, and in both 'calls' and the 'hint' of the last one. The languages are
+    a hint. OpenAI refuses a code it does not take, and whether it takes Hebrew could not be read from its documentation, so a refused hint
+    is dropped and the request is made once without it."""
     post, end = post or _post, clock() + CALL_SECONDS
     mime = sniff_audio(data)
     hints = (tuple(dict.fromkeys((lang, 'en'))), ())            # a Hebrew brief is full of English names
@@ -235,7 +269,8 @@ def call(data: bytes, lang: str, api_key: str, *, post=None, clock=time.monotoni
         form = {'calls': calls, 'hint': ','.join(hint) or 'none'}
         fields = [('model', MODEL), ('response_format', 'json')] + [('languages[]', code) for code in hint]
         kind, body = _form(fields, NAMES[mime], mime, data)
-        status, answer = post(URL, {'Authorization': f'Bearer {api_key}', 'Content-Type': kind}, body, max(1.0, end - clock()))
+        left = max(1.0, end - clock())
+        status, answer = _within(left, post, URL, {'Authorization': f'Bearer {api_key}', 'Content-Type': kind}, body, left)
         answer = answer if isinstance(answer, dict) else {}
         if status == 200 and isinstance(answer.get('text'), str):
             usage = answer.get('usage') if isinstance(answer.get('usage'), dict) else {}
@@ -248,7 +283,7 @@ def call(data: bytes, lang: str, api_key: str, *, post=None, clock=time.monotoni
         if not (hint and status == 400 and str(error.get('param')).startswith('language')):
             break
         _LOG.warning('VOICE_LANGUAGE_HINT_REFUSED %s', ','.join(hint))
-    return {'error': said, **form}
+    return {'error': said, 'refused': status in REFUSED, **form}
 
 
 def execute(svc, r, payload: dict, *, store: Store | None = None, post=None) -> dict:
@@ -290,7 +325,8 @@ def execute(svc, r, payload: dict, *, store: Store | None = None, post=None) -> 
             except Exception as exc:
                 error = f'words not delivered: {type(exc).__name__}'
         known = seconds is not None
-        settled = svc.settle(r, cost_state=B.ESTIMATED if known else B.COST_UNKNOWN, actual_usd=cost(seconds) if known else None,
+        state, amount = (B.CONFIRMED_ZERO, Decimal('0')) if out.get('refused') else (B.ESTIMATED, cost(seconds)) if known else (B.COST_UNKNOWN, None)
+        settled = svc.settle(r, cost_state=state, actual_usd=amount,
                              failure_reason=error or (None if known else 'the provider reported no duration'),
                              provider='openai', model=MODEL,
                              result={'ok': error is None, 'error': error, 'chars': len(out.get('text') or '')},

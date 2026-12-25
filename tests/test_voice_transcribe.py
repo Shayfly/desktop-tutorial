@@ -3,6 +3,7 @@ real PostgreSQL and real Redis is tests/test_voice_transcribe_pg.py. No paid cal
 from __future__ import annotations
 
 import os
+import threading
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
@@ -75,7 +76,15 @@ class TheCall(unittest.TestCase):
     def test_another_refusal_is_not_repeated_and_quotes_nothing(self):
         out = V.call(MP4, 'he', 'k', post=self.post((400, {'error': {'code': 'bad', 'param': 'file', 'message': 'מה שנאמר'}})))
         self.assertEqual(len(self.sent), 1)
-        self.assertEqual(out, {'error': 'HTTP 400 bad file', 'calls': 1, 'hint': 'he,en'})
+        self.assertEqual(out, {'error': 'HTTP 400 bad file', 'refused': True, 'calls': 1, 'hint': 'he,en'})
+
+    def test_only_a_request_that_was_turned_away_is_a_refusal(self):
+        for status, refused in ((401, True), (429, True), (408, False), (500, False), (200, False)):
+            self.assertIs(V.call(MP4, 'he', 'k', post=self.post((status, {})))['refused'], refused, status)
+
+    def test_an_answer_that_never_ends_is_cut_at_the_bound_of_the_attempt(self):
+        with mock.patch.object(V, 'CALL_SECONDS', 0.0), self.assertRaises(TimeoutError):
+            V.call(MP4, 'he', 'k', post=lambda *a: threading.Event().wait(5))
 
     def test_no_duration_is_an_unknown_cost_never_zero(self):
         for usage in (None, {'type': 'tokens', 'seconds': 3}, {'type': 'duration'}):
@@ -111,6 +120,7 @@ class TheRoute(unittest.TestCase):
         with flag('owner'):
             res = self.send()
         self.assertEqual((res.status_code, res.json()), (200, {'text': 'שלום'}))
+        self.assertTrue(0 < self.asked[0]['wait'] < V.WAIT_SECONDS)      # the upload is counted
         self.assertEqual((self.asked[0]['data'], self.asked[0]['project_id'], self.asked[0]['account_id']), (MP4, V.NO_PROJECT, OWNER_ACCOUNT_ID))
 
     def test_nobody_else_and_nothing_when_off(self):

@@ -67,6 +67,7 @@ class PG(unittest.TestCase):
         self.enqueued.append(rid)
         self.ttl = self.redis.ttl(self.store._audio(rid))
         RW.execute_reservation(self.pool, rid)
+        self.left = self.redis.exists(self.store._audio(rid))      # by the worker itself, before the API host looks
 
     def say(self, enqueue=None, **kw):
         args = {'account_id': OWNER_ACCOUNT_ID, 'project_id': self.project, 'data': self.data, 'lang': 'he', 'wait': 0.5, **kw}
@@ -87,7 +88,7 @@ class PG(unittest.TestCase):
         self.assertIn(self.data, self.calls[0])
         self.assertTrue(0 < self.ttl <= V.AUDIO_TTL)
         self.assertEqual(self.rows(), [('SETTLED', 'ESTIMATED', Decimal('0.009'), None)])
-        self.assertFalse(self.redis.exists(self.store._audio(self.enqueued[0])))
+        self.assertFalse(self.left)
         self.assertTrue(0 < self.redis.ttl(self.store._text(self.enqueued[0])) <= V.TEXT_TTL)
 
     def test_neither_the_words_nor_the_audio_reach_the_database(self):
@@ -109,7 +110,7 @@ class PG(unittest.TestCase):
         self.answer = TimeoutError()
         self.fails('failed')
         self.assertEqual(self.rows(), [('UNKNOWN', 'UNKNOWN', None, 'TimeoutError')])
-        self.assertFalse(self.redis.exists(self.store._audio(self.enqueued[0])))
+        self.assertFalse(self.left)
         self.answer = (200, {'text': WORDS, 'usage': {'type': 'duration', 'seconds': 60}})
         self.assertEqual(self.say(), WORDS)
         self.assertEqual(len(self.calls), 2)
@@ -119,6 +120,54 @@ class PG(unittest.TestCase):
         for _ in range(7):
             self.fails('failed')
         self.assertEqual(len(self.calls), 5)
+
+    def test_a_refusal_costs_nothing_and_does_not_use_up_the_recording(self):
+        for status in (401, 429, 400, 401, 429, 401):
+            self.answer = (status, {'error': {'code': 'x'}})
+            self.fails('failed')
+        self.assertEqual({r[:3] for r in self.rows()}, {('SETTLED', 'CONFIRMED_ZERO', Decimal('0'))})
+        self.answer = (200, {'text': WORDS, 'usage': {'type': 'duration', 'seconds': 60}})
+        self.assertEqual(self.say(), WORDS)
+
+    def test_attempts_that_were_given_back_do_not_use_up_the_recording(self):
+        for _ in range(6):
+            self.fails('late', enqueue=self.enqueued.append)
+        self.assertEqual(self.say(), WORDS)
+
+    def test_free_attempts_have_a_bound_too(self):
+        with mock.patch.object(V, 'MAX_ROWS', 3):
+            for _ in range(5):
+                self.fails('late' if len(self.enqueued) < 3 else 'failed', enqueue=self.enqueued.append)
+        self.assertEqual(len(self.rows()), 3)
+
+    def test_the_same_recording_sent_again_never_empties_what_the_worker_reads(self):
+        rid, seen, real = f'irs_{uuid.uuid4().hex}', [], self.redis.pipeline
+        self.store.put_audio(rid, self.data)
+
+        def pipeline(**kw):
+            seen.append(self.store.audio(rid) == self.data)
+            return real(**kw)
+        with mock.patch.object(self.redis, 'pipeline', pipeline):
+            self.store.put_audio(rid, self.data)
+        self.assertEqual((seen, self.store.audio(rid) == self.data), ([True] * 3, True))
+        self.assertTrue(0 < self.redis.ttl(self.store._audio(rid)) <= V.AUDIO_TTL)
+        self.store.drop_audio(rid)
+        self.assertEqual(self.redis.keys(f'voice:audio:{rid}*'), [])
+
+    def test_a_piece_that_is_gone_is_no_recording(self):
+        rid = f'irs_{uuid.uuid4().hex}'
+        self.store.put_audio(rid, self.data)
+        with mock.patch.object(self.redis, 'llen', lambda key: 4):
+            self.assertEqual(self.store.audio(rid), b'')
+        self.store.drop_audio(rid)
+
+    def test_the_wait_counts_from_the_start_and_an_upload_that_took_it_all_reserves_nothing(self):
+        self.fails('late', wait=-1)
+        self.assertEqual(self.rows(), [])
+
+    def test_the_daily_budget_is_not_called_the_projects(self):
+        with mock.patch.object(B, 'OWNER_INTAKE_SAFETY_USD', Decimal('0.000001')):
+            self.fails('cap_daily')
 
     def test_words_without_a_reported_duration_arrive_with_an_unknown_cost(self):
         self.answer = (200, {'text': WORDS})
@@ -135,7 +184,7 @@ class PG(unittest.TestCase):
                 with mock.patch.dict(os.environ, change):
                     self.worker(rid)
             self.fails('not_connected', enqueue=worker)
-            self.assertFalse(self.redis.exists(self.store._audio(self.enqueued[-1])))
+            self.assertFalse(self.left)
         self.assertEqual(self.calls, [])
         self.assertEqual({r[0] for r in self.rows()}, {'RELEASED'})
 

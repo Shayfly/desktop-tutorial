@@ -62,6 +62,15 @@ const FAULTS = [
   { id: 'words_in_another_project', check: 'recordOtherProject', js: ['  if (S.lastShownProject !== id) voiceDrop();', ''] },
   { id: 'send_drops_the_recording', check: 'sendWhileRecording', js: ['  if (voiceBusy()) { voiceStop(); return; }', '  '] },
   { id: 'refusal_of_microphone_silent', check: 'recordDenied', js: ["if (mine()) voiceFail(session, VOICE_MIC_ERRORS[e && e.name] || 'voiceErrStart');", ''] },
+  { id: 'send_loses_ready_words', check: 'sendKeepsWords', js: ['  if (voiceKept() && voiceSession.words) { if (!chatBusy) voicePut(voiceSession); return; }', '  '] },
+  { id: 'microphone_loses_ready_words', check: 'micKeepsWords', js: ['    if (voiceSession.words) voicePut(voiceSession);\n', ''] },
+  { id: 'message_loses_recording', check: 'sendKeepsRecording', js: ['S.voiceAside = null; voiceBack(kept);', 'S.voiceAside = null;'] },
+  { id: 'recording_left_in_no_project', check: 'sendMakesProject', js: ['S.voiceAside.project = S.projectId;', 'void 0;'] },
+  { id: 'cancel_does_nothing', check: 'cancel', js: ['if (s.sending) { voiceCancel(s); return; }', 'if (s.sending) return;'] },
+  { id: 'cancelled_words_arrive', check: 'cancel', js: [' && session.run === run;', ';'] },
+  { id: 'recorder_never_stops', check: 'recorderHangs', js: ["session.sending = false; voiceRelease(session); voiceFail(session, 'voiceErrLost');", ''] },
+  { id: 'waits_three_times', check: 'noAnswer', js: ["if (err.detail === 'timeout') throw err;", ''] },
+  { id: 'daily_named_as_project', check: 'dailyBudget', js: ["voice_cap_daily: 'voiceErrDay'", "voice_cap_daily: 'voiceErrCap'"] },
   { id: 'small_button', check: 'size', css: '\n.composer #micBtn{min-width:30px!important;min-height:30px!important;width:30px;height:30px}' },
 ];
 
@@ -98,7 +107,7 @@ const RECORDER = opts => {
     static isTypeSupported(x) { return x.startsWith('audio/mp4'); }
     constructor(stream, o) { this.state = 'inactive'; this.mimeType = o.mimeType; this.audioBitsPerSecond = opts.bits || o.audioBitsPerSecond; window.__made.push(this); }
     start() { this.state = 'recording'; }
-    stop() { this.state = 'inactive'; setTimeout(() => { this.ondataavailable({ data: new Blob(['spoken-' + window.__made.length]) }); this.onstop(); }, 10); }
+    stop() { this.state = 'inactive'; if (opts.hangs) return; setTimeout(() => { this.ondataavailable({ data: new Blob(['spoken-' + window.__made.length]) }); this.onstop(); }, 10); }
   };
 };
 // the server's side of a recording: each answer is a string (the words), a status with a code, or 'drop'
@@ -290,6 +299,72 @@ const CHECKS = {
     if (await page.locator('#voiceBar').isVisible()) return 'the other project shows the first one\'s recording';
     h.go(); await settle(page);
     return await box(page) === '' && !await page.locator('#voiceBar').isVisible() ? null : `the words reached another project ("${await box(page)}")`;
+  } },
+  sendKeepsWords: { ...REC, make: () => { let go; const wait = new Promise(r => { go = r; }); return { go, ...voiceServer({ wait, text: 'מאוחר' }) }; },
+  async run(page, h) {
+    await tap(page); await settle(page); await tap(page); await settle(page);
+    await page.locator('#chatInput').fill('הקלדתי');
+    h.go(); await settle(page);
+    await page.locator('#chatSend').tap(); await settle(page);
+    return !page.sent.length && await box(page) === 'הקלדתי מאוחר' ? null : `send with words waiting: sent ${page.sent.length}, box "${await box(page)}"`;
+  } },
+  micKeepsWords: { ...REC, make: () => { let go; const wait = new Promise(r => { go = r; }); return { go, ...voiceServer({ wait, text: 'מאוחר' }) }; },
+  async run(page, h) {
+    await tap(page); await settle(page); await tap(page); await settle(page);
+    await page.locator('#chatInput').fill('הקלדתי');
+    h.go(); await settle(page);
+    await tap(page); await settle(page);
+    return await box(page) === 'הקלדתי מאוחר' && await pressed(page) === 'true' ? null : `a new recording: box "${await box(page)}"`;
+  } },
+  sendKeepsRecording: { ...REC, make: () => voiceServer([502, 'voice_failed'], 'אתר'), async run(page, h) {
+    await spoken(page);
+    await page.locator('#chatInput').fill('שלום');
+    await page.locator('#chatSend').tap(); await settle(page); await settle(page);
+    if (page.sent.length !== 1) return `the typed message was sent ${page.sent.length} times`;
+    if (!await page.locator('#voiceAct').isVisible()) return 'the recording was lost to a typed message';
+    await page.locator('#voiceAct').tap(); await settle(page);
+    return h.got.length === 2 && h.got[1].body === h.got[0].body && await box(page) === 'אתר' ? null : `after the message: "${await box(page)}"`;
+  } },
+  sendMakesProject: { ...REC, make: () => { const p = newProjects(), v = voiceServer([502, 'voice_failed'], 'אתר'); p.state.fail = false;
+    return { got: v.got, api: async (path_, req) => await v.api(path_, req) || p.api(path_, req) }; },
+  async run(page, h) {
+    await page.evaluate(() => selectProject('')); await page.clock.runFor(100);
+    await spoken(page);
+    await page.locator('#chatInput').fill('שלום'); await send(page); await settle(page);
+    if (await page.evaluate(() => S.projectId) !== 'n1') return 'no project was made';
+    if (!await page.locator('#voiceAct').isVisible()) return 'the recording was lost when the first message made the project';
+    await page.locator('#voiceAct').tap(); await settle(page);
+    return /project_id=n1&/.test(h.got[1].url) && await box(page) === 'אתר' ? null : `sent to ${h.got[1] && h.got[1].url}, box "${await box(page)}"`;
+  } },
+  cancel: { ...REC, make: () => { let go; const wait = new Promise(r => { go = r; }); return { go, ...voiceServer({ wait, text: 'ראשון' }, 'שני') }; },
+  async run(page, h) {
+    await tap(page); await settle(page); await tap(page); await settle(page);
+    if (await page.locator('#voiceAct').textContent() !== 'ביטול') return 'no way to stop waiting';
+    await page.locator('#voiceAct').tap(); await settle(page);
+    await page.clock.runFor(2000); await settle(page);
+    if (h.got.length !== 1) return `the cancelled request was sent again (${h.got.length})`;
+    if (!/נעצר/.test(await msg(page))) return `after cancel: "${await msg(page)}"`;
+    await page.locator('#voiceAct').tap(); await settle(page);
+    h.go(); await settle(page);
+    return await box(page) === 'שני' ? null : `after cancel and again the box holds "${await box(page)}"`;
+  } },
+  recorderHangs: { recorder: { hangs: true }, make: () => voiceServer('אתר'), async run(page) {
+    await tap(page); await settle(page); await tap(page); await settle(page);
+    await page.clock.runFor(9000); await settle(page);
+    if (!/לא נשמרה/.test(await msg(page))) return `a recorder that never stops says "${await msg(page)}"`;
+    await tap(page); await settle(page);
+    return await pressed(page) === 'true' ? null : 'the microphone stays shut';
+  } },
+  noAnswer: { ...REC, make: () => { let go; const wait = new Promise(r => { go = r; }); return { go, ...voiceServer({ wait, text: 'x' }) }; }, async run(page, h) {
+    await tap(page); await settle(page); await tap(page); await settle(page);
+    await page.clock.runFor(126000); await settle(page); await page.clock.runFor(3000); await settle(page);
+    const said = await msg(page), sent = h.got.length;
+    h.go();
+    return sent === 1 && /לא הצליח/.test(said) ? null : `no answer: sent ${sent} times, says "${said}"`;
+  } },
+  dailyBudget: { ...REC, make: () => voiceServer([402, 'voice_cap_daily']), async run(page) {
+    await spoken(page);
+    return /היומי/.test(await msg(page)) && await page.locator('#voiceAct').isVisible() ? null : `the daily budget is said as "${await msg(page)}"`;
   } },
   sendWhileRecording: { ...REC, make: () => voiceServer('אתר'), async run(page) {
     await page.locator('#chatInput').fill('שלום');

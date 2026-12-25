@@ -890,6 +890,10 @@ Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקל�
   voiceErrSend:'התמלול לא הצליח. ההקלטה עדיין כאן: אפשר לשלוח אותה שוב בלי לדבר שוב.',
   voiceErrOff:'התמלול לא זמין כרגע. ההקלטה עדיין כאן: אפשר לנסות שוב.',
   voiceErrCap:'נגמר התקציב לתמלול בפרויקט הזה. אפשר להקליד.',
+  voiceErrDay:'נגמר התקציב היומי. ההקלטה עדיין כאן: אפשר לנסות שוב מאוחר יותר.',
+  voiceCancel:'ביטול',
+  voiceStopped:'התמלול נעצר. ההקלטה עדיין כאן.',
+  voiceErrLost:'ההקלטה לא נשמרה. לחצו על המיקרופון ודברו שוב.',
   voiceErrBig:'ההקלטה גדולה מדי לשליחה. הקליטו קטע קצר יותר.',
   voiceErrFormat:'אי אפשר לתמלל את סוג ההקלטה של הדפדפן הזה. אפשר להקליד.' });
 Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
@@ -909,6 +913,10 @@ Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Rec
   voiceErrSend:'Transcription failed. The recording is still here: you can send it again without speaking again.',
   voiceErrOff:'Transcription is not available right now. The recording is still here: you can try again.',
   voiceErrCap:'The transcription budget of this project is used up. You can type.',
+  voiceErrDay:'The daily budget is used up. The recording is still here: you can try again later.',
+  voiceCancel:'Cancel',
+  voiceStopped:'Transcription stopped. The recording is still here.',
+  voiceErrLost:'The recording was not kept. Tap the microphone and speak again.',
   voiceErrBig:'The recording is too large to send. Record a shorter part.',
   voiceErrFormat:'This browser records in a format that cannot be transcribed. You can type.' });
 Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
@@ -928,6 +936,10 @@ Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceLis
   voiceErrSend:'فشل تحويل الكلام إلى نص. التسجيل ما زال هنا: يمكنكم إرساله مرة أخرى دون التحدث من جديد.',
   voiceErrOff:'تحويل الكلام إلى نص غير متاح الآن. التسجيل ما زال هنا: يمكنكم المحاولة مرة أخرى.',
   voiceErrCap:'انتهت ميزانية تحويل الكلام إلى نص في هذا المشروع. يمكنكم الكتابة.',
+  voiceErrDay:'انتهت الميزانية اليومية. التسجيل ما زال هنا: يمكنكم المحاولة لاحقا.',
+  voiceCancel:'إلغاء',
+  voiceStopped:'توقف تحويل الكلام إلى نص. التسجيل ما زال هنا.',
+  voiceErrLost:'لم يُحفظ التسجيل. اضغطوا على الميكروفون وتحدثوا مرة أخرى.',
   voiceErrBig:'التسجيل أكبر من أن يُرسل. سجّلوا مقطعا أقصر.',
   voiceErrFormat:'لا يمكن تحويل صيغة التسجيل في هذا المتصفح إلى نص. يمكنكم الكتابة.' });
 // warehouse 132: what a finding of the feasibility gate says when the server sent no words for it (an older server), and the
@@ -3151,9 +3163,14 @@ async function sendChat(body, shownText, path) {
   } finally { chatBusy = false; S.inFlight = null; $('chatSend').disabled = false; }
 }
 async function submitChat(e) {
+  const kept = S.voiceAside = voiceKept();   // a recording that still waits for its words is not lost to a typed message
+  try { await submitText(e); } finally { S.voiceAside = null; voiceBack(kept); }
+}
+async function submitText(e) {
   if (e) e.preventDefault();
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
+  if (voiceKept() && voiceSession.words) { if (!chatBusy) voicePut(voiceSession); return; }   // ready and not yet in the box: put there, to be read before they are sent
   if (voiceBusy()) { voiceStop(); return; }   // still recording or transcribing: the words come first, and the person sends them
   if (!text && !images) return;
   voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box
@@ -3165,6 +3182,7 @@ async function submitChat(e) {
     try { await createProject(titleFrom(text)); }
     catch (err) { $('chatInput').value = text; autoGrow(); $('composerMsg').textContent = explain(err); return; }
     finally { S.creatingProject = false; S.keepAttachments = false; }
+    if (S.voiceAside && !S.voiceAside.project) S.voiceAside.project = S.projectId;
     const kept = voiceStored();         // words dictated before the project existed are now its draft
     if (kept && kept.project === '') voiceStore(kept.text, S.projectId);
   }
@@ -4334,6 +4352,10 @@ function voiceWrite(session, results) {
   if (cut) { voiceStop(); voiceSession = null; voiceShow(false, 'voiceErrLimit', { failed: true }); }
 }
 function voiceStart() {
+  if (voiceKept()) {                      // words that wait are put in the box first; while a message is on its way nothing is lost
+    if (S.uploading || S.creatingProject || chatBusy) return;
+    if (voiceSession.words) voicePut(voiceSession);
+  }
   voiceDrop();
   if (chatBusy || S.creatingProject || S.uploading) { voiceShow(false, 'voiceErrBusy', { failed: true }); return; }   // no words over a message on its way
   $('composerMsg').textContent = '';
@@ -4384,11 +4406,24 @@ const VOICE_TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=op
 const VOICE_BITS = 32000, VOICE_BITS_UNKNOWN = 256000;    // asked for; assumed when the browser does not say what it records at
 const VOICE_CODES = { voice_cap: 'voiceErrCap', voice_too_large: 'voiceErrBig', voice_unsupported_type: 'voiceErrFormat',
   voice_empty: 'voiceErrSilence' };
+const VOICE_SAID = { voice_cap_daily: 'voiceErrDay' };      // the recording stays
 const VOICE_OFF = ['voice_not_connected', 'voice_not_enabled'];
 const VOICE_MIC_ERRORS = { NotAllowedError: 'voiceErrDenied', SecurityError: 'voiceErrDenied', NotFoundError: 'voiceErrNoMic',
   NotReadableError: 'voiceErrNoMic' };
 const voiceRecords = () => Boolean(S.me && S.me.voice && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const voiceBusy = () => Boolean(voiceSession && voiceSession.record && (voiceSession.listening || voiceSession.sending));
+// The session whose recording, or whose words, still wait here.
+const voiceKept = () => (voiceSession && voiceSession.record && !voiceBusy() && (voiceSession.audio || voiceSession.words) ? voiceSession : null);
+function voiceBack(kept) {                 // after a typed message: the recording is offered again, in its own project
+  if (!kept || voiceSession || !kept.audio || !S.me || kept.project !== S.projectId) return;
+  voiceSession = kept;
+  voiceFail(kept, 'voiceStopped', 'voiceAgain');
+}
+function voiceCancel(session) {            // the person stops waiting; the recording stays and can be sent again
+  session.run += 1; session.sending = false; session.status = '';
+  if (session.upload) session.upload.abort();
+  voiceShow(false, 'voiceStopped', { act: 'voiceAgain' });
+}
 function voiceButton() { $('micBtn').hidden = !voiceApi() && !voiceRecords(); }
 function voiceRelease(session) {           // the microphone closes, and so does an upload nobody waits for
   clearInterval(session.clock); clearTimeout(session.timer);
@@ -4402,7 +4437,7 @@ function voiceSeconds(rec, limits) {
   return Math.min(limits.max_seconds, Math.floor(limits.max_bytes * 8 * 0.9 / bits));
 }
 async function voiceRecord() {
-  const session = { record: true, base: $('chatInput').value, project: S.projectId, listening: true, sending: false, parts: [] };
+  const session = { record: true, base: $('chatInput').value, project: S.projectId, listening: true, sending: false, run: 0, parts: [] };
   voiceSession = session;
   const mine = () => voiceSession === session;
   voiceShow(true, 'voiceAsking');
@@ -4441,10 +4476,15 @@ function voiceRecordStop(session, status) {
   if (!session.rec) { voiceDrop(); return; }                   // the permission was never answered: nothing was recorded
   session.sending = true; session.status = status;
   voiceShow(false, status);
+  session.timer = setTimeout(() => {                           // a recorder that never says it stopped
+    if (voiceSession !== session) return;
+    session.sending = false; voiceRelease(session); voiceFail(session, 'voiceErrLost');
+  }, 8000);
   try { session.rec.stop(); } catch { session.sending = false; voiceFail(session, 'voiceErrStart'); }
 }
 async function voicePost(session) {
-  const ctl = session.upload = new AbortController(), timer = setTimeout(() => ctl.abort(), 125000);
+  let late = false;
+  const ctl = session.upload = new AbortController(), timer = setTimeout(() => { late = true; ctl.abort(); }, 125000);
   try {
     const res = await fetch(`/api/v28/voice?project_id=${encodeURIComponent(session.project)}&lang=${S.lang}`, { method: 'POST',
       credentials: 'same-origin', headers: { 'Content-Type': session.audio.type || 'application/octet-stream' }, body: session.audio, signal: ctl.signal });
@@ -4452,18 +4492,19 @@ async function voicePost(session) {
     try { data = await res.json(); } catch { /* not ours: judged by its status */ }
     if (res.ok && data && typeof data.text === 'string') return data.text;
     throw new ApiError(res.ok ? 502 : res.status, data && data.detail);
-  } catch (e) { throw e instanceof ApiError ? e : new ApiError(0, 'network'); }
-  finally { clearTimeout(timer); session.upload = null; }
+  } catch (e) { throw e instanceof ApiError ? e : new ApiError(0, late ? 'timeout' : 'network'); }
+  finally { clearTimeout(timer); if (session.upload === ctl) session.upload = null; }
 }
 async function voiceSend(session) {
-  const mine = () => voiceSession === session;
+  const run = session.run += 1, mine = () => voiceSession === session && session.run === run;
   session.sending = true; session.failed = false;
-  voiceShow(false, session.status || 'voiceTranscribing');
+  voiceShow(false, session.status || 'voiceTranscribing', { act: 'voiceCancel' });
   try {
     let text;
     for (let attempt = 0; ; attempt++) {
       try { text = await voicePost(session); break; }
       catch (err) {                      // a phone drops an open request in the background; the same recording is not paid for twice
+        if (err.detail === 'timeout') throw err;             // it had its whole time: the person decides
         if (!mine() || err.status !== 0 || attempt >= 2) throw err;
         await whenVisible();
         await new Promise(r => setTimeout(r, 1500));
@@ -4482,7 +4523,7 @@ async function voiceSend(session) {
     if (err.status === 401) { signOutLocal(); return; }
     const code = err.detail && err.detail.error, final = VOICE_CODES[code];
     if (final) session.audio = null;
-    voiceFail(session, final || (VOICE_OFF.includes(code) ? 'voiceErrOff' : 'voiceErrSend'), final ? null : 'voiceAgain');
+    voiceFail(session, final || VOICE_SAID[code] || (VOICE_OFF.includes(code) ? 'voiceErrOff' : 'voiceErrSend'), final ? null : 'voiceAgain');
   }
 }
 function voicePut(session) {              // after whatever the box holds now
@@ -4496,8 +4537,10 @@ function wireVoice() {
   voiceButton();
   $('voiceAct').addEventListener('click', () => {
     const s = voiceSession;
-    if (!s || !s.record || s.listening || s.sending || chatBusy) return;
-    if (s.words) voicePut(s); else if (s.audio) voiceSend(s);
+    if (!s || !s.record || s.listening) return;
+    if (s.sending) { voiceCancel(s); return; }
+    if (chatBusy) return;
+    if (s.words) voicePut(s); else if (s.audio) { s.base = $('chatInput').value; voiceSend(s); }
   });
   $('micBtn').addEventListener('click', () => {
     if (voiceSession && voiceSession.listening) voiceStop(); else if (!voiceBusy()) voiceStart();
