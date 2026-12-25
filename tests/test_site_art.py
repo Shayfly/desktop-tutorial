@@ -1268,3 +1268,72 @@ def test_pr4_the_real_worker_helper_reads_the_pool_of_the_build(monkeypatch):
     monkeypatch.setattr(capability_repository, 'PostgresCapabilityRepository', Fake)
     app = type('A', (), {'_v28_pool': 'the-pool'})()
     assert worker_tasks._site_planner_spend(app, 'b1') == (1, D('0.0336')) and seen == ['the-pool']
+
+
+# ---- the build id crosses the worker seam (review of #843, 2026-12-21) ----------------------------------------------------------------
+# The real BuildGates.install on the worker's own chain; only site_art.install, the callee, is replaced to see what it was given.
+def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT):
+    import os
+    from unittest import mock
+    from omni_prod import worker_tasks as W
+    from omni_prod.consistency_gate import ConsistencyGateExecutor
+    from omni_prod.dependency_policy import DependencyGateExecutor
+    from omni_prod.preview_smoke import PreviewReadyExecutor
+    from omni_prod.quality_gate import QualityAwareExecutor
+    from omni_prod.verification_group import VerificationGroup
+    threshold = DependencyGateExecutor(ConsistencyGateExecutor(SimpleNamespace(execute=None)))
+    base = QualityAwareExecutor(VerificationGroup(threshold, (PreviewReadyExecutor(threshold),)), minimum_score=80)
+    eng = SimpleNamespace(executor=base)
+    if core_build_id is not None:
+        eng.site_art_build_id = core_build_id
+    calls = []
+
+    def seen(engine, **kw):
+        calls.append(kw)
+        return kw['prompt']
+    monkeypatch.setattr(SA, 'install', seen)
+    env = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_')}
+    env.update(env_extra)
+    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(W, 'carries_own_pictures', lambda e: True):
+        W.install_build_gates(eng, build_prompt=prompt, prompt=prompt, request={'user_id': user, 'public_project_id': None},
+                              attempt_pool=None, workspace=None, gateway=None)
+    return eng, calls
+
+
+def test_the_worker_hands_site_art_the_build_id_it_set(monkeypatch):
+    eng, calls = _gates('build-843', OWNER, ON, monkeypatch)
+    assert [c['build_id'] for c in calls] == ['build-843']               # exactly the id the job set, once
+    assert not hasattr(eng, 'site_art')                                  # the callee writes the report, not the worker
+
+
+def test_the_owners_build_without_an_id_asks_nothing_and_says_why(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch)
+    assert calls == []                                                   # no id: no picture can be keyed, nothing is asked
+    assert eng.site_art['images'] == [] and eng.site_art['failed'] == []
+    assert [(f['role'], f['reason']) for f in eng.site_art['fallbacks']] == [(r, SA.NO_BUILD_ID) for r in SA.ROLES]
+    assert [f['kept'] for f in eng.site_art['fallbacks']] == [SA.FALLBACK[r] for r in SA.ROLES]
+
+
+def test_no_id_on_a_build_that_is_not_a_site_says_so_and_writes_no_fallback(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, prompt='a command line tool that renames files')
+    assert calls == [] and 'fallbacks' not in eng.site_art
+    assert [(s['role'], s['reason']) for s in eng.site_art['skipped']] == [(r, 'not a website or landing page') for r in SA.ROLES]
+
+
+@pytest.mark.parametrize('user, env_extra', [(CUSTOMER, ON), (OWNER, {})])
+def test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing(monkeypatch, user, env_extra):
+    eng, calls = _gates(None, user, env_extra, monkeypatch)
+    assert calls == [] and not hasattr(eng, 'site_art')                  # as on main: no report, no call
+
+
+def test_an_empty_id_is_no_id(monkeypatch):
+    # The reviewer's note on #856 (2026-12-21): an id of '' keys nothing, so it is read as no id, not handed to site_art.install.
+    eng, calls = _gates('', OWNER, ON, monkeypatch)
+    assert calls == [] and [f['reason'] for f in eng.site_art['fallbacks']] == [SA.NO_BUILD_ID] * len(SA.ROLES)
+
+
+def test_the_missing_id_is_logged_for_the_operator(monkeypatch, caplog):
+    import logging
+    with caplog.at_level(logging.WARNING, logger=SA._LOG.name):
+        _gates(None, OWNER, ON, monkeypatch)
+    assert [r.getMessage() for r in caplog.records if r.name == SA._LOG.name] == ['SITE_ART_FALLBACK build=None ' + SA.NO_BUILD_ID]

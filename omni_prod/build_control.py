@@ -315,6 +315,7 @@ def install(engine, gateway, control: BuildControl):
         gateway.on_progress = control.progress      # the owner 2026-12-12: a streamed byte is progress
         gateway.on_build_stop = control.log_stopped_in_a_model_step
         gateway.stop_check = control.checkpoint     # a step that buys for minutes asks before each paid request (the game's videos)
+        gateway.on_note = control.log               # a step says in the live log what it got (the game's videos)
         gateway.optional_time_left = control.room_for_optional_work
     if getattr(engine, 'executor', None) is not None:
         engine.executor = ControlledExecutor(engine.executor, control)
