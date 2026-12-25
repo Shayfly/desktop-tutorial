@@ -48,6 +48,8 @@ class Service(L.LedService):
 
 
 class ASlowLedCall(unittest.TestCase):
+    alive = staticmethod(lambda now: False)          # is a worker of the queue alive at this second?
+
     def turn(self, *calls):
         from omni_prod.conversation import supervisor as S
         svc = Service(*calls)
@@ -55,12 +57,16 @@ class ASlowLedCall(unittest.TestCase):
         def sleep(seconds):
             svc.now += seconds
 
+        def enqueue(rid):
+            return None
+        enqueue.worker_alive = lambda: self.alive(svc.now)
+
         class Route(W.ReservedWorkerInterpreter):
             def __init__(self, *a, **kw):
                 super().__init__(*a, **{**kw, 'sleep': sleep, 'clock': lambda: svc.now})
         with L.T._env('owner_led', **L.ENV, **L.H_TheMoney.MODEL_ON), mock.patch.object(W, 'ReservedWorkerInterpreter', Route):
             base = L.R._Supervisor(L.H.ScriptedModel())
-            sup = S.ConversationSupervisor(briefs=base.briefs, store=base.store, reservations=svc, enqueue=lambda rid: None)
+            sup = S.ConversationSupervisor(briefs=base.briefs, store=base.store, reservations=svc, enqueue=enqueue)
             with self.assertLogs('omni_prod', 'INFO') as logs:
                 out = sup.turn(project_id=L.PROJECT, account_id=L.OWNER_ACCOUNT_ID, message=L.SITE, lang='he', request_key='rk')
         return out, svc, '\n'.join(logs.output)
@@ -138,6 +144,46 @@ class ASlowLedCall(unittest.TestCase):
         out, svc, logs, taken = run(None)                            # claimed and stuck there, then taken: never answered in time
         self.assertEqual((taken, len(svc.reserved), out.cost_state), (['irs_led0'], 1, 'PENDING'))
         self.assertIn('state=EXECUTING', logs)
+
+    def queue_for(self, seconds, ends, alive):
+        """A turn whose call waits in the queue for `seconds` and is then taken."""
+        real, taken, asked = Service.get, [], []
+
+        def release(svc, rid, *, reason):
+            taken.append(svc.now)
+            return True
+
+        def get(svc, rid, account_id=None):
+            row = real(svc, rid, account_id)
+            waiting = row.state == B.EXECUTING and svc.now < seconds
+            return B.Reservation(rid, 'k', 'a', 'p', 'production', None, Decimal('0.004'), B.RESERVED) if waiting else row
+
+        def asked_alive(now):
+            asked.append(now)
+            return alive(now)
+        with mock.patch.object(Service, 'release', release, create=True), mock.patch.object(Service, 'get', get), \
+                mock.patch.object(self, 'alive', asked_alive):
+            return self.turn((ends, True)) + (taken, asked)
+
+    def test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused(self):
+        out, svc, _logs, taken, asked = self.queue_for(55.0, 85.0, lambda now: True)
+        self.assertEqual((taken, len(svc.reserved), out.reply), ([], 1, REPLY['reply']))
+        self.assertEqual(len(asked), 3)                              # at 30, 40 and 50 s: not at every read of the reservation
+
+    def test_l_a_worker_that_stops_meanwhile_is_noticed_before_the_end_of_the_wait(self):
+        out, svc, _logs, taken, _asked = self.queue_for(1000.0, None, lambda now: now < 45)
+        self.assertEqual((len(taken), len(svc.reserved), out.reply), (1, 1, ML.NO_ANSWER['he'][0]))
+        self.assertLess(svc.now, 45 + W.WORKER_CHECK_EVERY_SECONDS + 1)
+
+    def test_m_not_being_able_to_ask_about_the_worker_is_no_reason_to_give_up_early(self):
+        def broken(now):
+            raise ConnectionError('redis')
+        out, svc, logs, taken, _asked = self.queue_for(55.0, 85.0, broken)
+        self.assertEqual((taken, out.reply), ([], REPLY['reply']))
+        self.assertIn('INTAKE_WORKER_UNKNOWN', logs)
+        out, svc, logs, taken, _asked = self.queue_for(1000.0, None, broken)
+        self.assertEqual(len(taken), 1)                              # and the turn's own wait still ends it, unpaid
+        self.assertLessEqual(svc.now, ML.LED_TURN_WAIT_SECONDS + 1)
 
     def test_i_a_call_the_worker_has_taken_is_waited_for_past_that_time(self):
         out, svc, _logs = self.turn((W.NOT_TAKEN_SECONDS + 40, True))

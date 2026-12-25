@@ -148,8 +148,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/worker_route.py",
-     "old": "else NOT_TAKEN_SECONDS)",
-     "new": "else None)"
+     "old": "give_up=None if self.wait_until is None else self._nobody_there())",
+     "new": "give_up=None)"
     }
    ],
    "targets": [
@@ -181,9 +181,9 @@
    "what": "a call that is already being answered is given up on early",
    "mutations": [
     {
-     "file": "omni_prod/intake/budget.py",
-     "old": "current.state == RESERVED and waited",
-     "new": "waited"
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "            if row.state != B.RESERVED or waited < due:",
+     "new": "            if waited < due:"
     }
    ],
    "targets": [
@@ -242,6 +242,57 @@
    ],
    "expect_failed": [
     "test_a_queued_call_outside_a_led_turn_is_not_taken_back"
+   ]
+  },
+  {
+   "id": "SL15",
+   "what": "a busy worker is read as a dead one, and the second customer is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "return alive is not None and not alive()",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused"
+   ],
+   "expect_failed": [
+    "test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused"
+   ]
+  },
+  {
+   "id": "SL16",
+   "what": "Redis is asked about the workers at every read of the reservation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "            due = waited + WORKER_CHECK_EVERY_SECONDS\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused"
+   ],
+   "expect_failed": [
+    "test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused"
+   ]
+  },
+  {
+   "id": "SL17",
+   "what": "an unanswered question about the workers is read as a dead worker",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "type(exc).__name__)\n                return False\n        return give_up",
+     "new": "type(exc).__name__)\n                return True\n        return give_up"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_m_not_being_able_to_ask_about_the_worker_is_no_reason_to_give_up_early"
+   ],
+   "expect_failed": [
+    "test_m_not_being_able_to_ask_about_the_worker_is_no_reason_to_give_up_early"
    ]
   }
  ]

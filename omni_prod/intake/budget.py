@@ -295,14 +295,14 @@ _COLS = ('id, idempotency_key, account_id, project_id, lane, campaign_id, quoted
 POLL_SECONDS, POLL_QUICK_FOR_SECONDS, POLL_SLOW_SECONDS = 0.1, 10.0, 0.3
 
 
-def wait_until_final(service, reservation_id: str, *, account_id: str, seconds: float, sleep, clock, queued_for: float | None = None) -> 'Reservation | None':
-    """The reservation once it is SETTLED, UNKNOWN or RELEASED, or as it stands after `seconds` (the caller says that loudly);
-    or, with `queued_for`, still RESERVED after that many seconds: no worker has taken it, and there is no answer on its way to wait for."""
+def wait_until_final(service, reservation_id: str, *, account_id: str, seconds: float, sleep, clock, give_up=None) -> 'Reservation | None':
+    """The reservation once it is SETTLED, UNKNOWN or RELEASED, or as it stands after `seconds` (the caller says that loudly),
+    or once `give_up(row, waited)` says that there is no answer on its way to wait for."""
     start = clock()
     current = service.get(reservation_id, account_id=account_id)
     while current is not None and current.state not in (SETTLED, UNKNOWN, RELEASED):
         waited = clock() - start
-        if waited >= seconds or (queued_for is not None and current.state == RESERVED and waited >= queued_for):
+        if waited >= seconds or (give_up is not None and give_up(current, waited)):
             break
         sleep(POLL_SECONDS if waited < POLL_QUICK_FOR_SECONDS else POLL_SLOW_SECONDS)
         current = service.get(reservation_id, account_id=account_id)

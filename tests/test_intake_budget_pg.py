@@ -485,6 +485,32 @@ class OutboxAndQueueTests(PG):
         self.assertEqual(Transport.calls, 1)
         self.assertEqual(sum(1 for x in results if x.get('skipped')), 49)
 
+    def test_real_redis_a_live_intake_worker_is_told_from_a_dead_one(self):
+        if not REDIS_URL:
+            self.skipTest('BLOCKED: OMNI_TEST_REDIS_URL (real Redis) not configured')
+        import redis
+        from datetime import datetime, timedelta, timezone
+        from rq import Queue, SimpleWorker
+        from rq.defaults import DEFAULT_JOB_MONITORING_INTERVAL
+        from unittest import mock
+        from omni_prod.intake import worker_route as W
+        conn, name = redis.Redis.from_url(REDIS_URL), f'intake-alive-{uuid.uuid4().hex[:6]}'
+        with mock.patch.object(W, 'INTAKE_QUEUE', name):
+            alive = W.rq_enqueue(REDIS_URL).worker_alive
+            self.assertFalse(alive())                                             # nobody
+            other, mine = (SimpleWorker([Queue(q, connection=conn)], connection=conn) for q in (f'{name}-builds', name))
+            other.register_birth()
+            mine.register_birth()
+            try:
+                self.assertTrue(alive())
+                later = datetime.now(timezone.utc) + timedelta(seconds=W.WORKER_BEAT_MAX_AGE_SECONDS + 1)
+                self.assertFalse(W.intake_worker_alive(REDIS_URL, now=later))     # killed: still registered, and its beat is old
+                mine.register_death()
+                self.assertFalse(alive())                                         # stopped in order; the worker of another queue does not count
+            finally:
+                other.register_death()
+        self.assertGreaterEqual(W.WORKER_BEAT_MAX_AGE_SECONDS, 2 * DEFAULT_JOB_MONITORING_INTERVAL)      # one late beat is not a death
+
     def test_real_redis_rq_duplicate_jobs(self):
         if not REDIS_URL:
             self.skipTest('BLOCKED: OMNI_TEST_REDIS_URL (real Redis) not configured')
@@ -641,9 +667,8 @@ class SlowLedCallTests(PG):
     def test_a_call_the_worker_never_took_is_taken_back_and_is_not_paid_for_later(self):
         from unittest import mock
         from omni_prod.intake import model_led as ML
-        from omni_prod.intake import worker_route as W
         transport = LedTransport(self.REPLY, reported=Decimal('0.001'))
-        with mock.patch.object(W, 'NOT_TAKEN_SECONDS', 1.0), mock.patch.object(RW, 'execute_reservation', lambda *a, **k: None):
+        with mock.patch.object(ML, 'LED_TURN_WAIT_SECONDS', 1.0), mock.patch.object(RW, 'execute_reservation', lambda *a, **k: None):
             out, rows = self.turn(transport)                                     # the worker is busy with other jobs for the whole wait
         self.assertEqual([state for _k, state in rows], [B.RELEASED], rows)
         self.assertEqual(out.reply, ML.NO_ANSWER['he'][0])

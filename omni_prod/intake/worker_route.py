@@ -37,9 +37,13 @@ def execute(message: str, **_ignored) -> dict:
     """Legacy unreserved job (Wave A2). Refuses: every paid call needs a reservation."""
     return {'ok': False, 'error': 'unreserved intake model calls are disabled (Issue #12); use reservations'}
 
-# A led turn's call that no worker has taken for this long is taken back and the customer is told (2026-12-25): with the worker down there is nothing to
-# wait the whole turn for, and a call that was not taken costs nothing. An estimate: the one worker may also be busy with another call for up to 75 s.
-NOT_TAKEN_SECONDS = 30.0
+# A led turn's call that nobody has taken for this long, with NO live worker, is taken back and the customer is told (2026-12-25): there is nothing to
+# wait the whole turn for, and a call that was not taken costs nothing. A worker that is alive and busy with another customer's call is waited for, within
+# the turn's own wait: it is asked about again every few seconds, since it may stop meanwhile. The two numbers of the wait are estimates.
+NOT_TAKEN_SECONDS, WORKER_CHECK_EVERY_SECONDS = 30.0, 10.0
+# a working RQ worker beats every 30 s (its job monitor) and at the start and the end of each job; an idle one beats less often, but takes a waiting
+# call at once, so a call that is still waiting and an older beat mean that nobody is there
+WORKER_BEAT_MAX_AGE_SECONDS = 75.0
 NOT_TAKEN = 'not taken by the worker in time'
 
 
@@ -63,6 +67,24 @@ class ReservedWorkerInterpreter:
         self.wait_until = None          # a led turn: the time (of `clock`) until which its calls may be waited for, in place of `wait` for each call
         self.sleep, self.clock = sleep, clock
         self.fallback = DeterministicInterpreter()
+
+    def _nobody_there(self):
+        """The rule of `wait_until_final` for a led turn: give up on a call that still waits in the queue when no worker is alive to take it. Not being
+        able to tell (no way to ask, Redis did not answer) is no reason to give up: the turn's own wait still ends it."""
+        due = NOT_TAKEN_SECONDS
+
+        def give_up(row, waited) -> bool:
+            nonlocal due
+            if row.state != B.RESERVED or waited < due:
+                return False
+            due = waited + WORKER_CHECK_EVERY_SECONDS
+            alive = getattr(self.enqueue, 'worker_alive', None)
+            try:
+                return alive is not None and not alive()
+            except Exception as exc:
+                logging.getLogger(__name__).warning('INTAKE_WORKER_UNKNOWN reservation=%s: %s', row.id, type(exc).__name__)
+                return False
+        return give_up
 
     def _key(self, message: str) -> str:
         digest = hashlib.sha256(message.encode('utf-8')).hexdigest()[:24]
@@ -131,7 +153,7 @@ class ReservedWorkerInterpreter:
         started = self.clock()
         seconds = self.wait if self.wait_until is None else max(0.0, self.wait_until - self.clock())
         current = B.wait_until_final(self.svc, r.id, account_id=self.account_id, seconds=seconds, sleep=self.sleep, clock=self.clock,
-                                     queued_for=None if self.wait_until is None else NOT_TAKEN_SECONDS)
+                                     give_up=None if self.wait_until is None else self._nobody_there())
         base.reservation_id = r.id
         if self.wait_until is not None and current is not None and current.state in (B.RESERVED, B.CLAIMED):
             if self.svc.release(r.id, reason=NOT_TAKEN):
@@ -168,9 +190,26 @@ class ReservedWorkerInterpreter:
                      cost_state=current.cost_state, reservation_id=r.id)
 
 
+def intake_worker_alive(redis_url: str, *, now=None) -> bool:
+    """Is a worker of the intake queue registered with a recent beat? (WORKER_BEAT_MAX_AGE_SECONDS)"""
+    from datetime import datetime, timezone
+    from rq import Worker
+    from ..queueing import redis_connection
+    now = now or datetime.now(timezone.utc)
+    for w in Worker.all(connection=redis_connection(redis_url)):
+        beat = w.last_heartbeat
+        if INTAKE_QUEUE not in w.queue_names() or beat is None:
+            continue
+        beat = beat if beat.tzinfo else beat.replace(tzinfo=timezone.utc)
+        if (now - beat).total_seconds() <= WORKER_BEAT_MAX_AGE_SECONDS:
+            return True
+    return False
+
+
 def rq_enqueue(redis_url: str):
     from ..queueing import enqueue_build
 
     def enqueue(reservation_id: str):
         enqueue_build(redis_url, JOB, reservation_id, job_id=reservation_id, queue_name=INTAKE_QUEUE, timeout=120)
+    enqueue.worker_alive = lambda: intake_worker_alive(redis_url)
     return enqueue
