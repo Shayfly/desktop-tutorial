@@ -194,6 +194,16 @@ _GENERIC_DESCRIPTORS = frozenset({
     'commercial', 'polished', 'premium', 'impressive', 'excellent', 'strong', 'real', 'realistic',
 })
 _GENERIC_FILLER = _GENERIC_FILLER | _GENERIC_DESCRIPTORS
+# Moves of a game (2026-12-25: a cartoon adventure brief said "מהלכים מיוחדים כמו קפיצה עם אגרוף או בעיטה באוויר", "such as a jump with a punch
+# or a kick in the air", and the build stopped at REVIEW). A move counts as a category noun; the connectors are read only in a phrase that
+# holds a move, so "like in the air" stays a finding. Every other word still keeps the finding, so a name next to a move is found.
+_MOVES = frozenset({
+    'ריצה', 'קפיצה', 'קפיצות', 'אגרוף', 'אגרופים', 'בעיטה', 'בעיטות', 'גלגול', 'זינוק', 'התכופפות', 'החלקה', 'טיפוס',
+    'jump', 'jumps', 'punch', 'punches', 'kick', 'kicks', 'dash', 'slide', 'roll', 'climb',
+})
+_MOVE_FILLER = frozenset({'עם', 'או', 'וגם', 'באוויר', 'כפולה', 'כפולות', 'a', 'an', 'the', 'with', 'or', 'and', 'in', 'air', 'double'})
+# The line 148AI writes above the approved brief. A reference typed by the customer ends before it.
+_BRIEF_LINE = re.compile(r'--- Approved project brief \(binding; fingerprint [a-f0-9]{16}\) ---')
 _CAP = 80                                     # the {2,80} of the style patterns
 _AFTER = 200                                  # how far after the subject the line is read (the work stays linear)
 # a quote mark of any kind; a straight or curly apostrophe counts only when it is not inside a word (children's)
@@ -292,6 +302,27 @@ def _risky(text: str) -> bool:
     return bool(_QUOTE.search(text) or _DIGIT.search(text) or _MARKER.search(text) or _HINTS.search(low))
 
 
+def _word_base(w: str, vocabulary: frozenset) -> str:
+    return w[1:] if len(w) > 3 and w[0] in 'הו' and w[1:] in vocabulary else w
+
+
+def _only_moves(text: str) -> bool:
+    """The words are moves and their connectors, at least one of them a move."""
+    words = [_word_base(w, _MOVES | _MOVE_FILLER) for w in _words(text.lower())]
+    return any(w in _MOVES for w in words) and all(w in _MOVES or w in _MOVE_FILLER for w in words)
+
+
+def _rest_of_a_move_list(after: str) -> bool:
+    """", punch and kick": the sentence after a comma lists only more moves. A name in the list is an unknown word and keeps the finding."""
+    after = after.strip()
+    if not after.startswith(','):
+        return False
+    sentence = re.split(r'[.!?]', after[1:], maxsplit=1)[0]
+    if _risky(sentence) or _CAPITALISED.search(sentence) or not _CLAUSE.fullmatch(sentence.replace(',', ' ')):
+        return False
+    return all(_only_moves(item) for item in sentence.split(','))
+
+
 def _follows_benignly(after: str, hebrew: bool, cut: bool = False) -> bool:
     """What stands on the line after the subject: nothing, or a comma / full stop and a benign opener and one clause without a name signal."""
     after = after.strip()
@@ -344,14 +375,18 @@ def _is_generic_reference(clean: str, match, breaks: tuple = ()) -> bool:
         if field == -1 or before and before[-1] not in '.!?' or not _fields_clean(after[field:], bool(_HEB.search(subject))):
             return False                                 # a label that may introduce a name, one after a comma, or a field whose value holds a name
         after = before                                   # the next field of a brief on the same line: not read
-    if not _follows_benignly(after, heb or not lat, end + _AFTER < line_end):
+    moves = _only_moves(subject)
+    if not (_follows_benignly(after, heb or not lat, end + _AFTER < line_end)
+            or moves and end + _AFTER >= line_end and _rest_of_a_move_list(after)):
         return False
+    if moves:
+        return True
     words = _words(subject.lower())
     if not words:
         return False
     nouns = 0
     for w in words:
-        base = w[1:] if len(w) > 3 and w[0] in 'הו' and w[1:] in _GENERIC_NOUNS | _GENERIC_FILLER else w
+        base = _word_base(w, _GENERIC_NOUNS | _GENERIC_FILLER)
         if base in _GENERIC_NOUNS:
             nouns += 1
         elif base not in _GENERIC_FILLER:
@@ -417,6 +452,8 @@ class RightsEngine:
                     breaks.append(pos)
                 pos += len(line) + 1
         breaks = tuple(breaks)
+        # Where the platform's brief block starts (the last such line, which is the platform's own).
+        block = next((b for b in reversed(breaks) if _BRIEF_LINE.match(clean, b)), None)
         findings: list[RightsFinding] = []
         seen: set[tuple[str, str]] = set()
 
@@ -435,6 +472,12 @@ class RightsEngine:
             finder, at = re.compile(pattern), 0
             while (match := finder.search(clean, at)) is not None:
                 at = match.end()
+                if block is not None and match.start() < block < match.end():
+                    # The subject ran from the customer's text into the platform's block: read it again, ending where the block starts.
+                    # When nothing stands before the block the old, longer match is kept (fail closed).
+                    cut = finder.search(clean, match.start(), block - 1)
+                    if cut is not None and cut.start() == match.start():
+                        match, at = cut, block
                 own = _own_picture_end(clean, match, breaks) if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW else None
                 if own is not None:
                     at = own                     # what follows the phrase is read again: a name there is still found

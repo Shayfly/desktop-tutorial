@@ -1,0 +1,77 @@
+{
+ "pr": "rights-game-moves",
+ "sha256": [
+  "tests/test_rights_game_moves.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the subject runs into the platform's brief line again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "                        match, at = cut, block\n",
+     "new": "                        pass\n"
+    }
+   ],
+   "targets": ["tests/test_rights_game_moves.py"],
+   "expect_failed": [
+    "test_the_subject_ends_where_the_platforms_block_starts",
+    "test_the_failed_builds_sentence_is_clear_with_and_without_the_brief_block",
+    "test_other_move_descriptions_are_clear"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "moves of a game are not generic words: the failed build's sentence is a REVIEW finding again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    moves = _only_moves(subject)\n",
+     "new": "    moves = False\n"
+    }
+   ],
+   "targets": ["tests/test_rights_game_moves.py"],
+   "expect_failed": ["test_the_failed_builds_sentence_is_clear_with_and_without_the_brief_block", "test_other_move_descriptions_are_clear"]
+  },
+  {
+   "id": "NC3",
+   "what": "one move word is enough: a name next to a move is cleared",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    return any(w in _MOVES for w in words) and all(w in _MOVES or w in _MOVE_FILLER for w in words)\n",
+     "new": "    return any(w in _MOVES for w in words)\n"
+    }
+   ],
+   "targets": ["tests/test_rights_game_moves.py"],
+   "expect_failed": ["test_a_named_work_next_to_the_moves_still_stops_the_build"]
+  },
+  {
+   "id": "NC4",
+   "what": "the connectors alone count as a move",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    return any(w in _MOVES for w in words) and all(",
+     "new": "    return bool(words) and all("
+    }
+   ],
+   "targets": ["tests/test_rights_game_moves.py"],
+   "expect_failed": ["test_connectors_without_a_move_are_not_a_move"]
+  },
+  {
+   "id": "NC5",
+   "what": "the list after a comma is not read: any name after a move and a comma is cleared",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    return all(_only_moves(item) for item in sentence.split(','))\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": ["tests/test_rights_game_moves.py"],
+   "expect_failed": ["test_a_named_work_next_to_the_moves_still_stops_the_build"]
+  }
+ ]
+}
