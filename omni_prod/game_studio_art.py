@@ -567,11 +567,11 @@ def fit_answer(data, *, art: bool, heroes=(), known=(), photo_hero: bool = False
     return out
 
 
-SPRITE_CALL = re.compile(r"""\b(?:sprite|drawSprite)\s*\(\s*(?:[A-Za-z_$][\w$]*\s*,\s*)?['"]([^'"]*)['"]""")
+SPRITE_CALL = re.compile(r"""(?:\b(?:sprite|drawSprite)\s*\(\s*(?:[A-Za-z_$][\w$]*\s*,\s*)?|\bStudio\s*\.\s*actor\s*\(\s*[\w$.]+\s*,\s*)['"]([^'"]*)['"]""")
 
 
 def sprite_roles_in(code: str) -> set:
-    """The roles the game's code names literally in g.sprite('role') or g.drawSprite(c, 'role', ...)."""
+    """The roles the game's code names literally in g.sprite('role'), g.drawSprite(c, 'role', ...) or Studio.actor(g, 'role', ...)."""
     return set(SPRITE_CALL.findall(code or ''))
 
 
