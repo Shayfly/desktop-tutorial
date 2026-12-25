@@ -176,6 +176,19 @@ class AskedInFullAgain(Chat):
             said = self.talk(FORM, *OTHER[:4], words)
             self.assertFalse(said[-1]['content'].endswith(CONTENT_LINES), (words, said[-1]['content']))
 
+    def test_i_am_done_and_go_on_bring_it_back(self):
+        # second review, R1: the summary is what the customer asks for with these words
+        for words in ('סיימתי', 'זהו', 'תמשיך', 'יאללה', 'הלאה', 'זה הכול', 'סיימנו, אפשר להמשיך', 'תראה לי מה הבנת', "I'm done", 'that is all',
+                      'continue', 'next', 'make the site', 'انتهيت', 'تابع', 'لا أفهم'):
+            said = self.talk(LIST, 'כן', *OTHER[:3], words)
+            self.assertFalse(said[-1]['content'].endswith(ACCESS_LINES), (words, said[-1]['content']))
+
+    def test_odd_stored_values_are_ignored(self):
+        self.talk(LIST, 'כן', *OTHER[:2])
+        for odd in ('x', ['x'], 5):
+            self.sup.store.messages[-1]['interpretation'].update(asked_when=odd, still_open=odd)
+            self.sup.turn(project_id='p', account_id='a', lang='he', message='תוסיף מפה')
+
     def test_replies_stored_before_this_rule_are_not_counted(self):
         said = self.talk(LIST, 'כן', *OTHER[:2])
         for m in self.sup.store.messages:
@@ -212,6 +225,21 @@ class ALateAnswerIsRead(Chat):
         self.sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
                                    interpretation={'asked': ['access_scope'], 'still_open': ['access_scope'], 'blocked': ['sign-in (simple)']})
         self.assertIn('access_scope', self.sup._answer_ids('p', '2'))
+
+    def test_two_numbered_answers_are_both_read(self):
+        # second review, R2: one question in full, one in the short line, and the customer answers both by number
+        self.talk(PLAIN)
+        for asked, short, words, ids in ((['personal_data', 'content_only'], ['content_only'], '1 כן, 2 לא', ['personal_data', 'content_only']),
+                                         (['personal_data', 'content_only'], ['content_only'], '1. yes\n2. no', ['personal_data', 'content_only']),
+                                         (['personal_data', 'content_only'], ['content_only'], '1 כן', ['personal_data'])):
+            self.sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x', interpretation={'asked': asked, 'still_open': short})
+            self.assertEqual(self.sup._answer_ids('p', words), ids, words)
+        self.sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
+                                   interpretation={'asked': ['personal_data', 'content_only'], 'still_open': ['content_only']})
+        self.sup.turn(project_id='p', account_id='a', lang='he', message='1 כן, 2 לא')
+        confirm = self.sup.store.messages[-1]['interpretation'].get('confirm') or {}
+        self.assertIn('personal_data', str(confirm) + str(self.field('personal_data')))
+        self.assertIn('content_only', str(confirm) + str(self.field('content_only')))
 
     def test_the_same_message_is_not_repeated_with_pictures_either(self):
         # review of 3e26c3eb, S4: the note about the picture hid the repeat

@@ -681,6 +681,12 @@ _ASK_IN_FULL_RX = re.compile(
     r'|explain|understand|unclear|summar|sum it up|missing|\bopen\b|\bbuild\b|let\'?s go|go ahead|\bstart\b|approve|the plan'
     r'|لم أفهم|اشرح|غير واضح|ملخص|لخص|تلخيص|الناقص|ناقص|بقي|ابن|ابدأ|البناء|أوافق'
     r'|^\s*\d+\b.{0,12}$', re.I)
+# "I am done" / "go on": the summary is what comes next, so these ask for it too
+_GO_ON_RX = re.compile(
+    r'סיימ(?:תי|נו)|זה הכו?ל|תמשיך|להמשיך|להתקדם|נתקדם|תתקדם|סיכמנו|מה הבנת|התו?כנית|תשאל שוב|תפרסם|תייצר|^\W*(?:זהו|יאללה|הלאה|מוכן|מוכנה)\W*$'
+    r'|\bi\W?a?m (?:done|ready)|that\W?i?s (?:all|it)\b|\bcontinue\b|\bproceed\b|\blaunch\b|wrap up|\brecap\b|ask me again'
+    r'|\b(?:make|create) (?:it|the site)\b|^\W*(?:next|done|ready|finish(?:ed)?)\W*$'
+    r'|انتهيت|لنبدأ|تابع|نفذ|أنشئ|خلاصة|ماذا تقصد|لماذا تسأل|لا أفهم|^\W*هيا\W*$', re.I)
 _ON_TOPIC_RX = {
     'access_scope': re.compile(
         r'סיסמ|התחבר|כניס|נכנס|גיש|לראות|רוא[הי]|יראו|אראה|פרטים|פנימי|קישור|מנהל|הצוות|העובדים|כולם|לבד|רק (?:אני|אנחנו|לי|לנו)|^\s*(?:אני|אנחנו)\W*$'
@@ -2812,13 +2818,13 @@ class ConversationSupervisor:
         if not self._words_only():
             return []
         said = message or ''
-        if agent.explicit_yesno(said) or _ASK_IN_FULL_RX.search(said):
+        if agent.explicit_yesno(said) or _ASK_IN_FULL_RX.search(said) or _GO_ON_RX.search(said):
             return []
         metas = [m.get('interpretation') or {} for m in self._messages(project_id) if m.get('role') == 'assistant']
         now = self._decision_stamps(brief)
 
         def times(q):       # asks since the last change of a related field
-            return sum(1 for m in metas if m.get('asked_when') and q.id in (m.get('asked') or ())
+            return sum(1 for m in metas if isinstance(m.get('asked_when'), dict) and m['asked_when'] and q.id in (m.get('asked') or ())
                        and all(m['asked_when'].get(f) == now.get(f) for f in FC.related_fields(q.id)))
         return [q for q in d.one_question_per_field(list(asking))
                 if q.id in _ON_TOPIC_RX and not _ON_TOPIC_RX[q.id].search(said) and times(q) >= ASK_IN_FULL
@@ -2827,7 +2833,8 @@ class ConversationSupervisor:
     def _only_mentioned(self, project_id) -> list:
         """The ids the last reply only mentioned in the short line."""
         last = next((m for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), None)
-        return list(((last or {}).get('interpretation') or {}).get('still_open') or ())
+        ids = ((last or {}).get('interpretation') or {}).get('still_open')
+        return [x for x in ids if isinstance(x, str)] if isinstance(ids, list) else []
 
     def _answer_ids(self, project_id, message) -> list:
         """What the last reply asked or blocked on, without a decision it only mentioned when the message cannot be its answer: the short line
@@ -2835,6 +2842,8 @@ class ConversationSupervisor:
         from ..intake import conversation_agent as agent
         ids, short = self._awaiting_ordered(project_id), self._only_mentioned(project_id)
         in_full = [x for x in ids if x in d.BY_ID and x not in short]
+        if len(re.findall(r'(?:^|[\s,;.])\d+\s*[.):\-]?\s*[^\W\d]', message or '')) > len(in_full) > 0:
+            return ids                  # "1 כן, 2 לא": more numbered parts than full questions, so the mentioned one was answered too
         if short and (agent.explicit_yesno(message) or (in_full and re.search(r'\d', message or ''))):
             return [x for x in ids if x not in short]
         return ids

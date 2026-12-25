@@ -106,8 +106,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "agent.explicit_yesno(said) or _ASK_IN_FULL_RX.search(said):",
-     "new": "agent.explicit_yesno(said):"
+     "old": "_ASK_IN_FULL_RX.search(said) or ",
+     "new": ""
     }
    ],
    "targets": [
@@ -185,7 +185,8 @@
     "tests/test_open_decision_short_line.py"
    ],
    "expect_failed": [
-    "test_a_number_beside_a_full_question_belongs_to_the_full_question"
+    "test_a_number_beside_a_full_question_belongs_to_the_full_question",
+    "test_two_numbered_answers_are_both_read"
    ]
   },
   {
@@ -335,6 +336,57 @@
    ],
    "expect_failed": [
     "test_a_list_holds_the_other_questions_and_the_line_holds_this_one"
+   ]
+  },
+  {
+   "id": "OD18",
+   "what": "\"I am done\" / \"go on\" asks in full again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " or _GO_ON_RX.search(said):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_i_am_done_and_go_on_bring_it_back"
+   ]
+  },
+  {
+   "id": "OD19",
+   "what": "two numbered answers are both read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " > len(in_full) > 0:",
+     "new": " > 99:"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_two_numbered_answers_are_both_read"
+   ]
+  },
+  {
+   "id": "OD20",
+   "what": "odd stored values are ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if isinstance(m.get('asked_when'), dict) and m['asked_when'] and",
+     "new": "if m.get('asked_when') and"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_odd_stored_values_are_ignored"
    ]
   }
  ]
