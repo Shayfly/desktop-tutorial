@@ -141,13 +141,20 @@ def _amount(line) -> int:
     return len((m[1] or m[2]).split(',')) if m else 1
 
 
+def _off_the_kit(m: dict) -> list[str]:
+    """The characters the probe's line names (probe._outside_kit)."""
+    return [r for line in m.get('kit_info') or [] if _kind(line) == KIT for r in re.findall(r'([\w-]+) \(moved in ', str(line))]
+
+
 def advice(measures) -> Counter:
     """Everything the probe says about a version that passed it, (where, kind) -> how much: what a revision may not add to."""
     out = Counter()
     for where, m in _where_rows(measures):
-        for key in ('layout_warnings', 'art_warnings', 'art_info', 'kit_info'):
+        for key in ('layout_warnings', 'art_warnings', 'art_info'):
             for x in m.get(key) or []:
                 out[where, _kind(x)] += _amount(x)
+        for role in _off_the_kit(m):
+            out['play', f'{KIT} {role}'] = 1             # who it is, once, whatever the screen: a count of drawings that crosses the line on one screen more is not news
         if where == 'playtest':
             for x in m.get('info') or []:
                 if isinstance(x, dict):
@@ -222,8 +229,12 @@ def returnable(look: dict, measures) -> list[dict]:
     return out
 
 
-def kit_finding(measures) -> list[dict]:
-    """The probe's own line about characters moved outside the kit, in the shape of a finding; [] when it measured none."""
+def kit_finding(measures, request: str = '') -> list[dict]:
+    """The probe's own line about characters moved outside the kit, in the shape of a finding; [] when it measured none, and in a game that is neither a fight nor a ball game: there
+    the hero may be a ship, a car or a bird, and a repair would teach it to walk. The genre is the build's own guess (game_motion.genre_of)."""
+    from ..game_motion import genre_of
+    if genre_of(request) not in ('fight', 'sport'):
+        return []
     for _where, m in _where_rows(measures):
         for line in m.get('kit_info') or []:
             if _kind(line) == KIT:
@@ -296,6 +307,9 @@ class PictureReturns(CR.ReviewStage):
 
     def _measures(self) -> dict:
         return (getattr(self.stage, 'last_probe', None) or {}).get('measures') or {}
+
+    def _kit(self) -> list[dict]:
+        return kit_finding(self._measures(), self.stage.state.request or '')
 
     def _look(self, sha: str, purpose: str) -> dict:
         shots = getattr(self.stage, 'last_playtest_shots', None) or {}
@@ -399,7 +413,7 @@ class PictureReturns(CR.ReviewStage):
             self._open(look)                         # until a revision replaces this version
             measures = self._measures()
             first = [f for f in returnable(look, measures) if not any(_same(f, g) for g in record.get('not_handled', []))]
-            kit = [] if first or any(f['kind'] == KIT for r in record['returns'] for f in r.get('findings', [])) else kit_finding(measures)
+            kit = [] if first or any(f['kind'] == KIT for r in record['returns'] for f in r.get('findings', [])) else self._kit()
             if not first and not kit:
                 record['status'] = 'passed' if not record['returns'] else 'partly_repaired' if self.left else 'repaired'
                 return
@@ -489,7 +503,7 @@ class PictureReturns(CR.ReviewStage):
     def _look_is_not_a_gain(self, look: dict, agreed: list, known: list, entry: dict) -> str:
         if look['status'] != 'REVIEWED':
             return f"the look at the revision did not complete ({look['status']}): a revision nobody saw is not delivered"
-        entry['fixed'] = [f for f in agreed if not (kit_finding(self._measures()) if f['kind'] == KIT else still_seen(f, look))]
+        entry['fixed'] = [f for f in agreed if not (self._kit() if f['kind'] == KIT else still_seen(f, look))]
         # every sure finding counts here, also one that may not be returned; it is not new only when a look at the version before it was as sure of it. A game that
         # maybe cannot be seen (UNSEEN) is enough to refuse, also when the reviewer only wrote it under not_sure.
         fresh = [f for f in noted(look) if not any(_same(f, g) and _RANK[g['certainty']] >= _RANK[f['certainty']] for g in known)]

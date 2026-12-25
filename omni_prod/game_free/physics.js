@@ -202,7 +202,7 @@
   // game's own code, and there also when it was drawn standing (it slides). It only counts: the probe reads it (__studio.movers) and says it as information. Tests: tests/test_game_kit_check.py.
   var MOVES = [20, 1600], WATCHED = 40;      // units a second: slower is a breath or a shake, faster is a new place; at most this many figures of one role
   function watch(g) {
-    var seen = {}, draw = g.drawSprite;
+    var seen = Object.create(null), draw = g.drawSprite;          // a role may be called anything, `constructor` too
     g.drawSprite = function (c, role, x, y) {
       var word = String(role).split('@'), pose = /^(.+)-(walk-a|walk-b|jump|action)$/.exec(word[0]), base = pose ? pose[1] : word[0], stands = !pose && (!word[1] || word[1] === 'idle');
       if (g.status === 'playing' && isFinite(x + y)) {
