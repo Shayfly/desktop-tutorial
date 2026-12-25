@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "c79637927217a31602e6ea522cd3fd0fce386415fa3fb68246ceb264cb839677",
+ "reason": "Lines replaced: #957's builder changes plus this pull request: a continued game made without video says so also with no generated art, and unanimated roles are named.",
+ "pr": "961",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}
