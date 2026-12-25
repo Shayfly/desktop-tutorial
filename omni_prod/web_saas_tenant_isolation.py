@@ -95,6 +95,7 @@ _NOT_TEXT_KEY = re.compile(r'type|file|mime|user|login|slug|phone|mail|code|stat
 _SECRET = re.compile(r'token|secret|session|share|csrf|auth|cookie|jwt|api[-_]?key|(?:cancel\w*|verif\w*|confirm\w*|access|invit\w*|manage\w*)_?code', re.I)
 _REFUSED = (403, 404)
 _MAX_SECONDS = 90
+_STARTED, _RUN_SECONDS = time.monotonic(), 150      # this file is read when the sandbox run begins; the run is stopped at 180
 
 
 class _CannotCheck(Exception):
@@ -223,7 +224,7 @@ class _Organisation:
                 headers[name] = _resolve(value, self.variables if header_values is None else header_values)
         path = self.path_of(step, self.variables, self.names) if path is None else path
         if time.monotonic() > self.end:
-            raise _OutOfTime(f'the requests took more than {_MAX_SECONDS} seconds')
+            raise _OutOfTime(f'the requests took more than {_MAX_SECONDS} seconds, or the whole run more than {_RUN_SECONDS}')
         response = self.transport.request(method=_method(step), url=self.base_url + path, headers=headers, json_body=body,
                                           timeout_seconds=self.timeout)
         return response, f'{_method(step)} {path}' + (' ' + json.dumps(body, ensure_ascii=False)[:300] if body is not None else '')
@@ -349,7 +350,7 @@ def _not_checked(reason):
 
 def _attack(runner, base_url, personas, checks):
     """Adds the results to `checks`, so that those that were reached stay when the rest cannot be carried out."""
-    plans, end = _plans(runner, personas), time.monotonic() + _MAX_SECONDS
+    plans, end = _plans(runner, personas), min(time.monotonic() + _MAX_SECONDS, _STARTED + _RUN_SECONDS)
     if not plans:
         raise _CannotCheck('the plan has no sign-up step (POST to a sign-up or register path). Every new organisation needs one, '
                            'and this check opens two through it')
@@ -421,9 +422,20 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
     before = {id(s): told(s, twice[id(s)][1]) for s in views}
 
     def changed():
-        """The views of the owner that are not what they were."""
-        now = look(owner, views)
-        return [s for s in views if id(s) not in now or not _same(before[id(s)], told(s, now[id(s)][1]))]
+        """The views of the owner that are not what they were. One that differs is read again: a value that goes on changing
+        with nobody writing (a tip of the day) is not a record."""
+        now, out = look(owner, views), []
+        for s in views:
+            for again in range(4):
+                if id(s) in now and _same(told(s, before[id(s)]), told(s, now[id(s)][1])):
+                    break
+                seen_again = look(owner, [s]) if again < 3 else {}
+                if id(s) in now and id(s) in seen_again:
+                    a, b = now[id(s)][1], seen_again[id(s)][1]
+                    unstable[id(s)] |= {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+            else:
+                out.append(s)
+        return out
 
     def remember():
         now = look(owner, views)
@@ -495,10 +507,10 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
             return False
 
     def shows(step, response, sent):
+        if any(sign in response.text() and sign not in sent for sign in signs):
+            return True                                        # in a refusal too: "Call Avi belongs to another company"
         if not 200 <= response.status < 300:
             return False
-        if any(sign in response.text() and sign not in sent for sign in signs):
-            return True
         if any(isinstance(k, int) for k in before.get(id(step), ())) and is_marked(step):
             return False                                       # a page without the mark is an empty frame, filled by the browser
         return any(step is s for s in by_answer) and not same_for_both(step) and _same(before[id(step)], told(step, _content(response)))

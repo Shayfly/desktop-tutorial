@@ -219,8 +219,22 @@ if m: return s.out(200, {"text": tasks[int(m.group(1))]["title"]}) if not me or 
         self.check(('leak', ['other_organisation_get_create'], PROJECTS + '\n' + TASKS % (1, 0, 0), [*START, *many, CREATE, LIST]),
                    ('id inside', ['other_organisation_get_create'], inner + TASKS % (1, 0, 0), nested))
 
+    def test_a_refusal_that_tells_the_record(self):
+        refusal = 't = tasks.get(int(p.split("/")[-1])) if M == "GET" and re.fullmatch("/api/tasks/[0-9]+", p) else None\nif t and t["org"] != org: return s.out(%s)\n' + SAFE
+        self.check(('403', ['other_organisation_one'], refusal % '403, {"error": t["title"] + " is not yours"}', FULL),
+                   ('404', ['other_organisation_one'], refusal % '404, shown(t)', FULL), ('correct', [], refusal % '403, {"error": "not yours"}', FULL))
+
 
 class CorrectOnesPass(Shapes):
+    def test_a_page_with_a_tip_that_changes(self):
+        tip = 'if p == "/api/home": last.append(0); return s.out(200, {"tip": "A" if len(orgs) < 3 else str(len(last)), "tasks": [t["title"] for t in tasks.values() if t["org"] == org%s]})\n' + SAFE
+        steps = [*FULL[:-1], read('home', '/api/home'), DELETE]
+        self.check(('correct', [], tip % '', steps), ('leak', ['other_organisation_home'], tip % ' or 1', steps))
+
+    def test_a_page_that_counts_the_seconds(self):
+        page = 'if M != "GET": time.sleep(1.1)\nif p == "/api/home": return s.out(200, {"up": int(time.monotonic()) % 1000, "tasks": [t["title"] for t in tasks.values() if t["org"] == org]})\n' + SAFE
+        self.check(('correct', [], page, [*FULL[:-1], read('home', '/api/home'), DELETE]))
+
     def test_a_freed_hour_that_is_booked_again_and_two_bookings_at_once(self):
         taken = 'if M == "POST" and any(t["org"] == org and t["slot"] == B["slot"] for t in tasks.values()): return E(409)\n' + SAFE
         book = {**CREATE, 'json': {'customer_name': 'Avi', 'slot': '${date_plus_2} 10:00'}}
@@ -283,6 +297,7 @@ class Time(unittest.TestCase):
     def test_a_slow_product_ends_the_check_and_keeps_the_results_of_the_plan(self):
         from pathlib import Path
         source = open('omni_prod/web_saas_tenant_isolation.py', encoding='utf-8').read().replace('_MAX_SECONDS = 90', '_MAX_SECONDS = 2')
+        late = open('omni_prod/web_saas_tenant_isolation.py', encoding='utf-8').read().replace('time.monotonic(), 150', 'time.monotonic(), 0')
         slow = 'time.sleep(0.4 if M == "GET" else 0)\n' + SAFE
         lists = [read(f'list_{i}', f'/api/tasks?page={i}') for i in range(8)]
         with mock.patch.object(Path, 'read_text', lambda self, **k: source), mock.patch.dict(os.environ, {tenants.TENANT_FLAG: 'on'}):
@@ -290,6 +305,8 @@ class Time(unittest.TestCase):
         self.assertEqual(failed, {'two_organisations'})
         self.assertIn('more than 2 seconds', next(c['detail'] for c in report['checks'] if not c['passed']))
         self.assertGreater(len([c for c in report['checks'] if c['passed']]), 10)
+        with mock.patch.object(Path, 'read_text', lambda self, **k: late), mock.patch.dict(os.environ, {tenants.TENANT_FLAG: 'on'}):
+            self.assertEqual(run(SAFE, FULL)[0], {'two_organisations'})          # the plan took the time of the whole run
 
     def test_which_difference_between_two_answers_is_a_clock(self):
         for was, now, same in (('10:00', '11:00', False), ('10:00', '10:01', True), ('10:01', '10:00', False), (1766640000, 1766640030, True),
