@@ -135,6 +135,17 @@ def test_a_module_that_w_cannot_test_is_run_by_another_job():
     assert sorted(set(files) - runs - needs_pg - no_package) == []
 
 
+def test_a_module_in_which_w_runs_nothing_has_no_weight(tmp_path):
+    (tmp_path / 'tests').mkdir()
+    for name in ('heavy_empty', 'one', 'two'):
+        (tmp_path / 'tests' / f'test_{name}.py').write_text('x = 1\n')
+    table = tmp_path / 'costs.json'
+    table.write_text('{"costs": {"tests/test_heavy_empty.py": 100, "tests/test_one.py": 50, "tests/test_two.py": 50}}')
+    part_of = {m: k for k, part in enumerate(P.split(['tests.test_heavy_empty', 'tests.test_one', 'tests.test_two'], 2, table,
+                                                     {'tests.test_heavy_empty'}, tmp_path)) for m in part}
+    assert len(part_of) == 3 and part_of['tests.test_one'] != part_of['tests.test_two']
+
+
 def test_a_module_whose_tests_are_all_skipped_does_not_count_as_run(tmp_path):
     (tmp_path / 'test_off.py').write_text('import pytest\npytestmark = pytest.mark.skip(reason="x")\ndef test_a():\n    pass\n')
     (tmp_path / 'test_half.py').write_text('import pytest\n@pytest.mark.skipif(True, reason="x")\ndef test_a():\n    pass\ndef test_b():\n    pass\n')

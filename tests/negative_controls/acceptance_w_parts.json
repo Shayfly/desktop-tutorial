@@ -26,7 +26,8 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
     "test_the_parts_together_are_the_whole_list_each_module_once"
@@ -53,7 +54,8 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
     "test_the_parts_together_are_the_whole_list_each_module_once"
@@ -80,7 +82,8 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
     "test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
@@ -108,7 +111,8 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
     "test_w_fails_on_an_empty_module_that_nothing_accounts_for"
@@ -135,10 +139,11 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
-    "test_the_halves_weigh_the_same_by_the_measured_seconds"
+    "test_a_module_in_which_w_runs_nothing_has_no_weight"
    ]
   },
   {
@@ -162,7 +167,8 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
     "test_w_fails_on_an_empty_module_that_nothing_accounts_for",
@@ -190,7 +196,8 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
     "test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in[1]",
@@ -235,7 +242,8 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
     "test_neither_part_is_skipped_where_the_server_packages_are_installed"
@@ -262,7 +270,8 @@
     "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
     "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
     "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
-    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error"
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight"
    ],
    "expect_failed": [
     "test_a_module_whose_tests_are_all_skipped_does_not_count_as_run"
