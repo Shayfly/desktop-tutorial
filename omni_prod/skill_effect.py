@@ -42,7 +42,8 @@ def _judged(record: dict) -> set:
 
 def connected_skills(builds: Iterable[tuple]) -> set[str]:
     """The skills that stored builds show running and changing a result. `builds` are the rows of
-    scripts/skill_effect_aggregate.py: (kind, skill, status, number of builds)."""
+    scripts/skill_effect_aggregate.py: (kind, skill, status, number of builds), which leaves out the nightly self-test
+    and internal QA builds and keeps the owner's own builds."""
     ran: dict[str, int] = {}
     cleared = set()
     for _kind, skill, status, count in builds:

@@ -67,6 +67,7 @@ class TestAggregate(unittest.TestCase):
     def test_only_delivered_customer_builds_are_counted(self):
         self.assertIn("evidence_json ->> 'release_ready' = 'true'", S.SQL)
         self.assertIn("'nightly_selftest', 'false') <> 'true'", S.SQL)
+        self.assertIn("-> 'economics_quote' -> 'funding' ->> 'funding_source', '') <> 'internal_qa'", S.SQL)
 
     def test_print_sql_connects_to_nothing(self):
         out, connect = io.StringIO(), mock.Mock()

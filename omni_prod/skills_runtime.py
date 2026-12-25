@@ -1568,8 +1568,14 @@ _PAGE_CHECKS = (_styled_page, _rtl_for_hebrew, _time_ranges_isolated, _placehold
                 _images_without_alt, _unlabelled_inputs)
 
 
-def _has_page(repository: dict, context: dict) -> bool:
-    return any('<html' in text.lower() or re.search(r'<(?:body|main|div|section|form|input|img|p|h1)\b', text, re.I)
+# Of those, the ones that skip a file without <html: a template fragment is no page to them, so it is not a look either.
+_DOCUMENT_CHECKS = (_styled_page, _rtl_for_hebrew, _time_ranges_isolated)
+
+
+def _has_page(check, repository: dict, context: dict) -> bool:
+    """Is there anything this check would look at?"""
+    return any('<html' in text.lower() or (check not in _DOCUMENT_CHECKS
+                                           and re.search(r'<(?:body|main|div|section|form|input|img|p|h1)\b', text, re.I))
                for text in _pages(repository, context).values())
 
 
@@ -1592,7 +1598,7 @@ def static_findings(repository: dict, context: dict | None = None, *,
             found = [dataclasses.replace(f, probe=check.__name__) for f in check(repository, context)]
             out.extend(found)
             if evidence is not None:
-                looked = bool(found) or check not in _PAGE_CHECKS or _has_page(repository, context)
+                looked = bool(found) or check not in _PAGE_CHECKS or _has_page(check, repository, context)
                 checks.append({'probe': check.__name__,
                                'status': 'FINDINGS' if found else 'NO_FINDINGS' if looked else 'NOT_JUDGED',
                                'findings': len(found),

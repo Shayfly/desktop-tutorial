@@ -99,6 +99,20 @@ class NoPageToJudge(unittest.TestCase):
             statuses = {c['status'] for r in evidence if r['key'] in self.PAGE_ONLY for c in r['checks']}
             self.assertEqual(statuses, {'NOT_JUDGED'})
 
+    def test_a_fragment_does_not_clear_an_unstyled_page(self):
+        """The reviewer's case on #949: round 1 an unstyled page, round 2 only a template fragment the check skips."""
+        def review(repo):
+            evidence = []
+            found = static_findings(repo, {}, evidence=evidence)
+            return {'skill_execution': evidence, 'findings': [f.to_dict() for f in found]}
+        bad = review({'index.html': '<html><body><p>hi</p></body></html>'})
+        fragment = review({'templates/row.html': '<div>row</div>'})
+        self.assertEqual(E.skill_effects([bad, fragment], [{'key': 'skill.visual_design'}])['skill.visual_design'], E.FINDING_OPEN)
+        judged = {c['probe']: c['status'] for r in fragment['skill_execution'] for c in r['checks']}
+        for probe in ('_styled_page', '_rtl_for_hebrew', '_time_ranges_isolated'):
+            self.assertEqual(judged[probe], 'NOT_JUDGED', probe)
+        self.assertEqual(judged['_images_without_alt'], 'NO_FINDINGS', 'a check that reads fragments did look')
+
     def test_a_page_that_was_looked_at_is_applied(self):
         evidence = []
         static_findings({'index.html': '<html><body><p>ok</p></body></html>'}, {}, evidence=evidence)

@@ -277,7 +277,7 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "looked = bool(found) or check not in _PAGE_CHECKS or _has_page(repository, context)",
+     "old": "looked = bool(found) or check not in _PAGE_CHECKS or _has_page(check, repository, context)",
      "new": "looked = True"
     }
    ],
@@ -337,6 +337,40 @@
    ],
    "expect_failed": [
     "test_fresh_live_evidence_alone_is_not_verified"
+   ]
+  },
+  {
+   "id": "NC-fragment",
+   "what": "A template fragment counts as a page the design check looked at.",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "(check not in _DOCUMENT_CHECKS\n",
+     "new": "(True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_fragment_does_not_clear_an_unstyled_page"
+   ]
+  },
+  {
+   "id": "NC-qa",
+   "what": "Builds paid by the internal QA budget are counted.",
+   "mutations": [
+    {
+     "file": "scripts/skill_effect_aggregate.py",
+     "old": "  AND COALESCE(b.evidence_json -> 'economics_quote' -> 'funding' ->> 'funding_source', '') <> 'internal_qa'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect_aggregate.py"
+   ],
+   "expect_failed": [
+    "test_only_delivered_customer_builds_are_counted"
    ]
   }
  ]
