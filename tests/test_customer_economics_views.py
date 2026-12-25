@@ -158,6 +158,32 @@ class PlanViewTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("fastapi"), "FastAPI not installed")
 class HTTPPlanViewTests(unittest.TestCase):
+    def test_build_status_endpoint_does_not_return_stage_timing(self):
+        """E13: the evidence a real worker run wrote, served by the real route and repository; the owner's export keeps it."""
+        from types import SimpleNamespace
+        from unittest import mock
+        from fastapi.testclient import TestClient
+        from omni_prod import evidence_export, investor_app
+        from tests.test_build_timing import build
+        stored = json.loads(json.dumps(build()[0]["evidence_json"], default=str))
+        self.assertIn("stage_timing", stored)
+        row = ("ready", "READY", None, None, 0, None, None, None, stored)
+        pool = mock.MagicMock()
+        pool.connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value.fetchone.return_value = row
+        with mock.patch.object(investor_app, "_v28_pool", pool), \
+                mock.patch.object(investor_app, "_v28_bearer", return_value="t"), \
+                mock.patch.object(investor_app._v28, "resolve_project_key", return_value=(None, "key")), \
+                mock.patch.object(investor_app, "_build_screenshots", return_value=[]):
+            answer = TestClient(investor_app.app).get("/api/v28/projects/prj_1/builds/bld_1")
+        self.assertEqual(answer.status_code, 200, answer.text)
+        self.assertEqual(answer.json()["status"], "ready")
+        self.assertNotIn("stage_timing", answer.json()["evidence"])
+        self.assertNotIn("queue_wait", answer.text)
+        rows = iter([("bld_1", "p", "ready", "READY", None, None, 0, None, "c", "f", 0, 0, json.dumps(stored), None)])
+        conn = SimpleNamespace(execute=lambda sql, params=None: SimpleNamespace(
+            fetchone=lambda: next(rows, None), fetchall=lambda: []))
+        self.assertEqual(evidence_export.export(conn, "bld_1", {})["stage_timing"], stored["stage_timing"])
+
     def test_plan_endpoint_returns_credits_not_provider_economics(self):
         from unittest import mock
         from fastapi.testclient import TestClient
