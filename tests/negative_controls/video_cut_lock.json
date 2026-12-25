@@ -119,10 +119,10 @@
     }
    ],
    "targets": [
-    "tests/test_video_cut_lock.py::test_a_build_with_a_row_of_ready_clips_gives_way_to_one_that_waits"
+    "tests/test_video_cut_lock.py::test_between_two_cuts_of_one_build_the_lock_is_free_for_longer_than_a_waiting_build_sleeps"
    ],
    "expect_failed": [
-    "test_a_build_with_a_row_of_ready_clips_gives_way_to_one_that_waits"
+    "test_between_two_cuts_of_one_build_the_lock_is_free_for_longer_than_a_waiting_build_sleeps"
    ]
   },
   {

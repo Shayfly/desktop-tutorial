@@ -108,6 +108,15 @@ def test_two_builds_never_cut_at_once(lock_dir):
     assert all(before[1] <= after[0] for before, after in zip(cuts, cuts[1:]))
 
 
+def test_between_two_cuts_of_one_build_the_lock_is_free_for_longer_than_a_waiting_build_sleeps(lock_dir):
+    with L.cutting(until=time.monotonic() + 5):
+        pass
+    freed = time.monotonic()
+    with L.cutting(until=freed + 5):
+        gap = time.monotonic() - freed
+    assert gap >= 2 * L.POLL_S          # the test below cannot tell this alone: its waiter may also meet a gap by luck
+
+
 def test_a_build_with_a_row_of_ready_clips_gives_way_to_one_that_waits(lock_dir):
     other = start(TURNS)
     try:
