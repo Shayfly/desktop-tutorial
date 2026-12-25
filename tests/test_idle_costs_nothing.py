@@ -218,7 +218,7 @@ class Callers(unittest.TestCase):
 
         ia = types.ModuleType('omni_prod.investor_app')
         ia._v28, ia._v28_pool = types.SimpleNamespace(subscriptions=None), object()
-        with mock.patch.dict(sys.modules, {'omni_prod.investor_app': ia}), mock.patch.object(maintenance, 'run_once', run_once), \
+        with fake_modules({'omni_prod.investor_app': ia}), mock.patch.object(maintenance, 'run_once', run_once), \
                 mock.patch('omni_prod.worker_tasks.preview_runtime_host', lambda: 'host'), \
                 mock.patch('omni_prod.job_repository.PostgresBuildRepository'), \
                 mock.patch('omni_prod.preview_repository.PostgresPreviewRepository'), \
