@@ -670,7 +670,7 @@ _W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its mo
 _W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its module; the subprocess backstop stays at the owner's 600
 
 
-_W_COSTS = 'scripts/ci_shard_costs.json'   # measured seconds per test file: only the START ORDER of the modules depends on it
+_W_COSTS = 'scripts/ci_shard_costs.json'   # measured seconds per test file: the start order of the modules and the cut below depend on it
 # 2026-12-25: W runs in two parts, in two CI jobs, each with the deadline above. These modules are the second part, run by
 # tests/test_m4_acceptance_w2.py; every other module of _NON_FASTAPI_TEST_MODULES is in the first, so no module can fall between
 # the two (tests/test_acceptance_w_parts.py). The same table decides the cut.
