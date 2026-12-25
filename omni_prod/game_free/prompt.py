@@ -126,5 +126,41 @@ SYSTEM = (
     '{"title": "the game\'s title (1-60 characters)", "lang": "he" | "ar" | "en", "design_notes": "3-5 sentences: the idea, the verb, what is special, how it gets harder", "code": "the whole JavaScript file as one string"}. '
     'No markdown, no text outside the JSON. The code string holds the whole game and calls Studio.game once.' + API + BAR)
 
+# ---- a game whose pictures Google draws (the owner: nothing the player sees is drawn by code). SYSTEM is for a game without them and stays as it is; this is SYSTEM with the parts that teach
+# drawing in code replaced. How the pictures are drawn is said once, in the input (builder._sprite_note, `world_rule`; a change: edit._existing_art). A part that is not found exactly once raises at
+# import, so a later edit of SYSTEM cannot quietly bring the old words back (tests/test_game_free_prompt_art.py).
+def _part(first: str, last: str) -> str:
+    """The part of SYSTEM from `first` up to, and without, `last`."""
+    for mark in (first, last):
+        if SYSTEM.count(mark) != 1:
+            raise ValueError(f'the prompt of a game with pictures: {mark!r} is in SYSTEM {SYSTEM.count(mark)} times, need 1')
+    if SYSTEM.index(last) <= SYSTEM.index(first):
+        raise ValueError(f'the prompt of a game with pictures: {last!r} comes before {first!r}')
+    return SYSTEM[SYSTEM.index(first):SYSTEM.index(last)]
+
+
+def _with_pictures() -> str:
+    text = SYSTEM
+    for old, new in (
+            (_part('Use c (the 2D context) directly for everything else:', 'PHYSICS THAT FEELS RIGHT'),
+             'Use c (the 2D context) for save/restore, transforms and globalAlpha around the pictures.\n\n\n'
+             'THE PICTURES. Every person, animal, object, background and piece of ground the player sees in this game is a picture made for it, never a drawing of yours. The input says which pictures there '
+             'are and the call that draws each. What has no picture is left out of the game.\n'),
+            ("put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.",
+             'draw each with c.drawImage where the request asks for it, and never leave one unused.'),
+            (_part('Pictures are drawn with code: paths', 'Then a browser plays your game'),
+             'The pictures are already drawn: your code places and moves them.\n'),
+            ('A game that uses the art library and the physics is judged', 'The game is judged'),
+            (_part(' - LOOK: a designed world', ' - SOUND: a g.sound.play'),
+             ' - LOOK: the pictures are the look. Fill the screen with the background of the stage, stand the characters on its floor at a size that reads on a phone, keep everything alive in motion, and put\n'
+             '   no shape painted by code in that world. Text and effects (g.burst, g.floatText, g.flash) use a few chosen colours that suit them.\n')):
+        if text.count(old) != 1:
+            raise ValueError(f'the prompt of a game with pictures: a part of SYSTEM to replace is there {text.count(old)} times, need 1: {old[:60]!r}')
+        text = text.replace(old, new)
+    return text
+
+
+SYSTEM_PICTURES = _with_pictures()
+
 FIX = ('The game below was played by a checker and refused or failed as listed. Return the whole corrected game in the same JSON shape. Keep what works and the idea; fix every finding; '
        'do not simplify the game to pass, and do not remove features to make a finding disappear.')

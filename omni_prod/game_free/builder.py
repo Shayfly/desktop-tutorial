@@ -36,6 +36,7 @@ from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
+from .prompt import SYSTEM_PICTURES
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
 # The stage's layer in the verification group is the behaviour layer, as the four-kind game stage's is. Registered here and not in
@@ -244,13 +245,18 @@ def _take_sprites(state: FreeState, data) -> None:
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
 
 
+def _system(state: FreeState) -> str:
+    """The system prompt of every call that writes this game: with Google's pictures (a plan for them, or a change of a game that has them) the one that never teaches drawing in code; else SYSTEM, unchanged."""
+    return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) else SYSTEM
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
     (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
     and the engine's repair round calls this again; GameCodeRejected after REJECTED_ROUNDS refused answers in a row."""
     limit, tokens = limits_for(state.owner)
     state.model_calls += 1
-    data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens), state)
+    data = _fitted(gateway.complete_json(system=_system(state), user=json.dumps(user, ensure_ascii=False), max_tokens=tokens), state)
     try:
         got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
         state.rejections, state.rejection = 0, None
@@ -262,7 +268,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
-        data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
+        data = _fitted(gateway.complete_json(system=_system(state), user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
         try:
             got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
             state.rejections, state.rejection = 0, None
@@ -653,8 +659,10 @@ def _user(state: FreeState, base: dict) -> dict:
         several = ' One picture became the cartoon hero; the other picture(s) listed here are the customer\'s own and are also available as g.photo(i): use them too.'
     else:
         several = ' The customer gave more than one picture, so none was made into a cartoon hero (which of them shows the person is not known); each is available as g.photo(i).' if (state.art_plan is not None and len(state.photos) > 1) else ''
-    return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': 'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
-                                         'puts it on a hero, or draw it yourself with c.drawImage' % (i, i)} for i, (_d, _m, what) in enumerate(kept)],
+    return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': ('g.photo(%d) is an Image (null until loaded): Studio.art.sprite(c, g.photo(%d), x, feetY, height, {face}) '
+                                         'draws it standing in the world, or draw it with c.drawImage' if state.art_plan is not None else
+                                         'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
+                                         'puts it on a hero, or draw it yourself with c.drawImage') % (i, i)} for i, (_d, _m, what) in enumerate(kept)],
                 photo_rule='The customer gave these pictures to be IN the game (a child as the hero, a pet, a logo). Use every one, prominently, and keep the game playable if a picture has not loaded yet.' + several)
 
 
@@ -669,9 +677,9 @@ def _sprite_note(state: FreeState) -> dict:
                        f'joined by hyphens (at most {GA.MAX_ROLE_CHARS} characters); kind: one of {list(GA.SPRITE_KINDS)}; look: what the picture shows, one line '
                        f'(at most {GA.MAX_LOOK_CHARS} characters). At most {left} NEW sprites' + (' beyond the roles in already_decided' if made else '') +
                        ': Google draws each one as a transparent picture, all in one art style.'),
-            'use': ('Draw every one with g.drawSprite(c, role, x, feetY, height, {face: 1|-1, sx, sy, rot, center: true|false}, function (c) { ...the same thing drawn '
-                    'with code (Studio.art, paths) ... }): it draws the generated picture of that role standing at (x, feetY), `height` units tall (with center: true, '
-                    '(x, feetY) is its centre), and calls the function ONLY when that picture is missing (it failed or has not loaded): always give that function. '
+            'use': ('Draw every one with g.drawSprite(c, role, x, feetY, height, {face: 1|-1, sx, sy, rot, center: true|false}): it '
+                    'draws the generated picture of that role standing at (x, feetY), `height` units tall (with center: true, '
+                    '(x, feetY) is its centre), and nothing while that picture has not loaded. '
                     'Animate a sprite with sx/sy squash, rot and a bob. g.sprite(role) is the Image or null. Every role the code draws must be named in "sprites".'),
             'max_sprites': left,
             'poses': (f'The hero may have a pose series, so it looks like a real game and not a still picture: name up to {GA.MAX_POSES} sprites of kind "pose" whose role is '

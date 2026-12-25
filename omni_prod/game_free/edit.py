@@ -155,6 +155,8 @@ class FreeGameEditEngine:
         state = B.FreeState(build_id=self.modification_id, owner=self.owner, rejected_rounds=min(B.REJECTED_ROUNDS, max(1, self.max_repair_rounds)))
         state.code, state.title, state.lang, state.notes = repository[B.CODE_FILE], str(notes.get('title') or 'game'), str(notes.get('lang') or 'he'), str(notes.get('design_notes') or '')
         state.edit = True
+        pictures = B.art_paths(repository)
+        state.has_pictures = bool(pictures['hero'] or pictures['stages'] or pictures['sprites'])      # its writer is never taught to draw in code (builder._system)
         state.request = f'{spec.summary}\n\nTHE CUSTOMER NOW ASKS FOR THIS CHANGE: {followup}'
         probe = B.FreeProbeExecutor(self.probe, self.sandbox)
         probe.state = state
