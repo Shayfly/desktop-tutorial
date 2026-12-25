@@ -5,7 +5,7 @@
  "reason": "The fake of a slow seek in the clips browser test is replaced: it let the real video play through the fake wait and ended within the player's drift on a slow machine (test_seeks_that_never_catch_up flaked). The same test with the same assertions; new control GCB7.",
  "pr": "964",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "not signed: waiting for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #964)"
 }
