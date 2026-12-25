@@ -210,7 +210,12 @@ const VE = (() => {
     $('composerMsg').textContent = '';
     return ids;
   }
-  function clearPending() { st.pending.forEach(p => URL.revokeObjectURL(p.url)); st.pending = []; renderTray(); }
+  // `sent`: the ids that went with a message; a picture attached while it was answered belongs to the next one and stays (2026-12-25)
+  function clearPending(sent) {
+    const gone = st.pending.filter(p => !sent || sent.includes(p.uploadedId));
+    gone.forEach(p => URL.revokeObjectURL(p.url));
+    st.pending = st.pending.filter(p => !gone.includes(p)); renderTray();
+  }
 
   /* ---------- preview inspector (postMessage, origin-checked both ways) ---------- */
   function previewOrigin() {

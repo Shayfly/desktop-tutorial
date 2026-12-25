@@ -27,7 +27,9 @@ class ThePhoneCheckRuns(unittest.TestCase):
                       'busy_click_returns_true', 'busy_notice_erased_early', 'busy_notice_left_after_answer',
                       'catch_render_unguarded',
                       # 2026-12-25: the next message survives the answer, and the notice ends in whatever language it was said
-                      'next_message_erased', 'failed_words_lost', 'failed_words_in_another_project', 'busy_notice_in_the_old_language'):
+                      'next_message_erased', 'failed_words_lost', 'failed_words_in_another_project', 'busy_notice_in_the_old_language',
+                      'answering_never_said', 'answering_said_on_every_redraw', 'answering_left_after_the_answer',
+                      'answering_in_another_project', 'next_picture_erased'):
             self.assertIn(f"id: '{fault}'", CHECK)
         self.assertIn('was NOT caught', CHECK)
 

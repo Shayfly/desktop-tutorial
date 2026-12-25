@@ -169,6 +169,12 @@ class AQuestionTheCustomerNeverSawIsNotDropped(unittest.TestCase):
             ConversationSupervisor._label_carries_its_question(t, lang)
             self.assertTrue(t.reply.endswith(d.BY_ID[qid].text(key)), (qid, t.reply))
 
+    def test_the_question_is_written_once_however_often_the_reply_is_checked(self):
+        t = turn(ROW_3124, asked=['access_scope'])
+        for _ in range(3):
+            ConversationSupervisor._label_carries_its_question(t, 'he')
+        self.assertEqual(t.reply.count(d.BY_ID['access_scope'].text('he')), 1)
+
     def test_with_a_card_the_question_is_always_written_out(self):
         t = turn('האם תרצו שהאתר ישמור שמות וטלפונים של פונים? ' + HE['ask_one'], asked=[])
         t.questions = [d.BY_ID['personal_data']]

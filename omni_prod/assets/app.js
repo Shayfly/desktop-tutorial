@@ -876,6 +876,10 @@ Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actD
 Object.assign(T.he, { chatStillAnswering:'רגע, אני עוד עונה על ההודעה הקודמת. נסו שוב בעוד כמה שניות.' });
 Object.assign(T.en, { chatStillAnswering:'One moment, I am still answering the previous message. Try again in a few seconds.' });
 Object.assign(T.ar, { chatStillAnswering:'لحظة، ما زلت أردّ على الرسالة السابقة. حاولوا مرة أخرى بعد بضع ثوانٍ.' });
+// while a message waits for its answer (up to 100 s) the screen says so (2026-12-25)
+Object.assign(T.he, { chatAnswering:'עונה...' });
+Object.assign(T.en, { chatAnswering:'Answering...' });
+Object.assign(T.ar, { chatAnswering:'أكتب الرد...' });
 // speaking instead of typing (the owner, 2026-12-23): the words of the microphone
 Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
   voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
@@ -3072,6 +3076,11 @@ function whenVisible() {
     if (document.visibilityState !== 'hidden') { document.removeEventListener('visibilitychange', f); r(); }
   }));
 }
+// The element is always on the page and only its words change, once at the start and once at the end, so a screen reader says it once.
+function showAnswering() {
+  const el = $('chatAnswering'), words = S.inFlight && S.inFlight.project === S.projectId ? t('chatAnswering') : '';
+  if (el && el.textContent !== words) el.textContent = words;
+}
 let busyNotice = '';      // the exact words shown: the answer may change the language of the screen before they are cleared
 async function sendChat(body, shownText, path) {
   if (!S.projectId) return false;
@@ -3082,6 +3091,7 @@ async function sendChat(body, shownText, path) {
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
   const project = S.projectId;
   S.inFlight = { project, text: String(body.message || '').trim() };
+  showAnswering();
   voiceStop();
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
   try {
@@ -3120,6 +3130,7 @@ async function sendChat(body, shownText, path) {
     return false;
   } finally {
     chatBusy = false; S.inFlight = null; $('chatSend').disabled = false;
+    showAnswering();
     // review of #724: the "still answering" notice of a click made meanwhile ends with the answer (an error says its own)
     if (busyNotice && $('composerMsg').textContent === busyNotice) $('composerMsg').textContent = '';
     busyNotice = '';
@@ -3152,7 +3163,7 @@ async function submitChat(e) {
   }
   const project = S.projectId;
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
-  if (sent && ids.length && window.VE) VE.clearPending();
+  if (sent && ids.length && window.VE) VE.clearPending(ids);
   // a send that failed gives the words back to the box (the project switch above had emptied it)
   // and before the words written meanwhile, never instead of them; after a move to another project they are the draft of their own
   if (sent || !text) return;
@@ -3838,6 +3849,7 @@ function failureSuperseded(m, build) {
 function ledChat() { return Boolean(S.chat && (S.chat.messages || []).some(m => m && m.led)); }   // the owner's led conversation: the model is the conversation, no mode line
 function renderChat() {
   const box = $('thread'); if (!box) return;
+  showAnswering();                    // another project or another language
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
   const kids = [];
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)

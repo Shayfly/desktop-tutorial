@@ -72,6 +72,16 @@ const FAULTS = [
     js: ["  if (now.includes(text)) return;\n", "  if (now) return;\n"] },
   { id: 'failed_words_in_another_project', check: 'nextMessage',
     js: ["const elsewhere = S.projectId !== project,", "const elsewhere = false,"] },
+  { id: 'answering_never_said', check: 'answering',
+    js: ["  if (el && el.textContent !== words) el.textContent = words;\n", ""] },
+  { id: 'answering_said_on_every_redraw', check: 'answering',
+    js: ["  if (el && el.textContent !== words) el.textContent = words;\n", "  if (el) el.textContent = words;\n"] },
+  { id: 'answering_left_after_the_answer', check: 'answering',
+    js: ["$('chatSend').disabled = false;\n    showAnswering();\n", "$('chatSend').disabled = false;\n"] },
+  { id: 'answering_in_another_project', check: 'answering',
+    js: ["S.inFlight && S.inFlight.project === S.projectId ? t('chatAnswering')", "S.inFlight ? t('chatAnswering')"] },
+  { id: 'next_picture_erased', check: 'nextPicture',
+    js: ["VE.clearPending(ids);", "VE.clearPending();"] },
   { id: 'busy_notice_in_the_old_language', check: 'nextMessage',
     js: ["$('composerMsg').textContent === busyNotice)", "$('composerMsg').textContent === t('chatStillAnswering'))"] },
   { id: 'catch_render_unguarded', check: 'approve',
@@ -108,6 +118,7 @@ async function open(browser, files, phone) {
     if (p === '/api/v28/me') return j({ email: 'noa@example.test' });
     if (p === '/api/v28/m5/status') return j({ blockers: [] });
     if (p === '/api/v28/projects') return j({ projects: [{ id: 'p1', title: 'ShayFly' }] });
+    if (/\/attachments$/.test(p) && req.method() === 'POST') { page.uploads = (page.uploads || 0) + 1; return j({ id: `att${page.uploads}` }); }
     if (/\/spec-approval$/.test(p)) {
       page.approvals = (page.approvals || 0) + 1;
       if (page.approvalDelay) await new Promise(r => setTimeout(r, page.approvalDelay));
@@ -309,6 +320,60 @@ const CHECKS = {
     const draft = await page.evaluate(() => projectDrafts.get('p1'));
     if (other) return `the words of a failed send landed in another project's box ("${other}")`;
     if (draft !== 'הודעה שנכשלה') return `the words of a failed send were lost with the move to another project ("${draft}")`;
+    return null;
+  },
+  // while a message waits for its answer the screen says so: said once, gone on the answer, on an error, and in another project
+  async answering(page) {
+    const line = () => page.evaluate(() => document.getElementById('chatAnswering').textContent);
+    await page.evaluate(() => {
+      window.said = [];
+      new MutationObserver(() => window.said.push(document.getElementById('chatAnswering').textContent))
+        .observe(document.getElementById('chatAnswering'), { childList: true, characterData: true, subtree: true });
+    });
+    if (await line()) return `the line is shown before anything is sent ("${await line()}")`;
+    page.replyDelay = 900;
+    await page.locator('#chatInput').fill('הודעה');
+    await page.evaluate(() => { submitChat(); });
+    await page.waitForTimeout(200);
+    const seen = await page.evaluate(() => {
+      const el = document.getElementById('chatAnswering'), r = el.getBoundingClientRect();
+      renderChat(); renderChat();                    // redraws while waiting are not said again
+      return { role: el.getAttribute('role'), shown: r.height > 0 && r.bottom <= window.innerHeight, text: el.textContent };
+    });
+    if (seen.text !== 'עונה...' || !seen.shown || seen.role !== 'status') return `while waiting the line is ${JSON.stringify(seen)}`;
+    await page.waitForTimeout(1100);
+    if (await line()) return 'the line stayed after the answer';
+    const said = await page.evaluate(() => window.said);
+    if (said.length !== 2) return `the line changed ${said.length} times in one turn (${JSON.stringify(said)})`;
+    page.failNext = true;
+    await page.locator('#chatInput').fill('הודעה');
+    await page.evaluate(() => { submitChat(); });
+    await page.waitForTimeout(200);
+    if (await line() !== 'עונה...') return 'the line is not shown before an error';
+    await page.waitForTimeout(800);
+    if (await line()) return 'the line stayed after an error';
+    await page.evaluate(() => { submitChat(); });
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { S.projectId = 'p2'; renderChat(); });
+    if (await line()) return 'the line of one project is shown in another';
+    await page.waitForTimeout(1100);
+    return null;
+  },
+  // a picture attached while the answer is on its way belongs to the next message
+  async nextPicture(page) {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const attach = name => page.locator('#attachInput').setInputFiles({ name, mimeType: 'image/png', buffer: png });
+    page.replyDelay = 1000;
+    await attach('one.png');
+    await page.waitForTimeout(200);
+    await page.locator('#chatInput').fill('הנה תמונה');
+    await page.evaluate(() => { submitChat(); });
+    await page.waitForTimeout(400);
+    await attach('two.png');
+    await page.waitForTimeout(1300);
+    const left = await page.evaluate(() => VE._state.pending.map(p => p.uploadedId || 'not sent'));
+    if (page.uploads !== 1) return `expected one upload, got ${page.uploads}`;
+    if (JSON.stringify(left) !== '["not sent"]') return `after the answer the tray holds ${JSON.stringify(left)}, not only the picture attached meanwhile`;
     return null;
   },
   async expandedWriting(page) {
