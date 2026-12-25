@@ -104,16 +104,16 @@ def served(code):
 
 
 # the luminance of a CSS pixel of the canvas (device pixels read at dpr)
-_LUM = """([x, y]) => { const c = document.getElementById('game'), k = c.width / innerWidth, d = c.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data;
+_LUM = """([x, y]) => { """ + P.PAGE_VIEW + """ const c = document.getElementById('game'), k = c.width / IW, d = c.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data;
   return 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]; }"""
-_MAX_LUM_IN = """([x0, y0, x1, y1]) => { const c = document.getElementById('game'), k = c.width / innerWidth, x = c.getContext('2d');
+_MAX_LUM_IN = """([x0, y0, x1, y1]) => { """ + P.PAGE_VIEW + """ const c = document.getElementById('game'), k = c.width / IW, x = c.getContext('2d');
   const d = x.getImageData(Math.round(x0 * k), Math.round(y0 * k), Math.max(1, Math.round((x1 - x0) * k)), Math.max(1, Math.round((y1 - y0) * k))).data; let m = 0;
   for (let i = 0; i < d.length; i += 4) m = Math.max(m, 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]); return m; }"""
-_CHIPS = """() => ['mute', 'pausebtn'].map(id => { const b = document.getElementById(id), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+_CHIPS = """() => { """ + P.PAGE_VIEW + """ return ['mute', 'pausebtn'].map(id => { const b = document.getElementById(id), r = box(b), s = b.getBoundingClientRect(), hit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
   const bg = getComputedStyle(b).backgroundColor.match(/[\\d.]+/g).map(Number);
   return { id, rect: [r.left, r.top, r.right, r.bottom], onTop: !!hit && (hit === b || b.contains(hit)), alpha: bg.length > 3 ? bg[3] : 1,
-           svg: !!b.querySelector('svg'), text: b.textContent, emoji: /\\p{Extended_Pictographic}/u.test(b.textContent) }; })"""
-_CONTROLS_TOP = """() => { const r = [...document.querySelectorAll('#touch .tb, .stick')].filter(e => !e.closest('[hidden]') && getComputedStyle(e).display !== 'none').map(e => e.getBoundingClientRect().top);
+           svg: !!b.querySelector('svg'), text: b.textContent, emoji: /\\p{Extended_Pictographic}/u.test(b.textContent) }; }); }"""
+_CONTROLS_TOP = """() => { """ + P.PAGE_VIEW + """ const r = [...document.querySelectorAll('#touch .tb, .stick')].filter(e => !e.closest('[hidden]') && getComputedStyle(e).display !== 'none').map(e => box(e).top);
   return r.length ? Math.min(...r) : null; }"""
 
 
@@ -140,9 +140,10 @@ class TheHudIsItsOwnLayer(unittest.TestCase):
                 self.assertGreaterEqual(band + 0.5, max(c['rect'][3] for c in chips), (size, 'and the pause and sound buttons', st['safe']))
 
     def test_a_long_hud_wraps_and_is_still_reserved(self):
-        """On a 390 px phone the score, three hearts, the time and the best score do not fit beside the two buttons: the HUD takes a second line and g.safe.top grows with it."""
+        """On a 390 px window the score, three hearts, the time and the best score do not fit beside the two buttons: the HUD takes a second line and g.safe.top grows with it.
+        A window without touch: a touch phone held upright now plays turned, 844 px wide (the owner 2026-12-24, landscape only)."""
         code = ship_game().replace('lives: 3,', 'lives: 3, timeLimit: 90,')
-        with opened(code, PHONE, touch=True) as page:
+        with opened(code, PHONE, touch=False) as page:
             st = page.evaluate('() => window.__studio.stats()')
             self.assertGreaterEqual(st['hud']['box']['rows'], 2, st['hud'])
             self.assertGreaterEqual(st['safe']['top'] * st['scale'] + 0.5, st['hud']['box']['y'] + st['hud']['box']['h'])

@@ -49,11 +49,11 @@ def page_of(code, lang='he'):
 
 
 @contextlib.contextmanager
-def opened(code, size):
+def opened(code, size, touch=True):
     with sync_playwright() as p:
         browser = P._launch(p)
         try:
-            ctx = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True, device_scale_factor=1)
+            ctx = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch, device_scale_factor=1)
             page = ctx.new_page()
             page.set_content(page_of(code))
             page.wait_for_function('() => window.__studio')
@@ -75,7 +75,7 @@ class TheGamesWordsLiveInsideTheHud(unittest.TestCase):
                 self.assertEqual(st['hud']['lines'], ['מחצית 1', '12:34'], st['hud'])
                 self.assertTrue(any('מחצית 1' in t for t in st['hud']['rendered']), ('the kit drew the line inside its HUD', st['hud']))
                 box = st['hud']['box']
-                chips = page.evaluate("() => ['mute', 'pausebtn'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; })")
+                chips = page.evaluate(P._CHIP_RECTS)
                 targets = [{'x0': box['x'], 'y0': box['y'], 'x1': box['x'] + box['w'], 'y1': box['y'] + box['h']}] + chips
                 self.assertTrue(st['textRects'], 'the game drew a text of its own and the kit measured it')
                 for r in st['textRects']:
@@ -109,16 +109,18 @@ class TheGamesWordsLiveInsideTheHud(unittest.TestCase):
 
     def test_a_long_line_is_wrapped_inside_the_room_the_buttons_leave_and_never_runs_off_the_screen(self):
         """Four lines of up to 40 characters, one of them a single 40-letter word, on three phones: the HUD box stays on the screen and touches neither the pause nor the sound button."""
-        for size in SIZES:
-            with self.subTest(size=size), opened(football(lines=self.LONG), size) as page:
+        # a touch phone held upright plays turned, so its page is wide (the owner 2026-12-24): the narrow room is a window without touch
+        for size, touch in [(s, True) for s in SIZES] + [(SIZES[2], False)]:
+            with self.subTest(size=size, touch=touch), opened(football(lines=self.LONG), size, touch) as page:
                 st = page.evaluate('() => window.__studio.stats()')
                 box = st['hud']['box']
-                chips = page.evaluate("() => ['mute', 'pausebtn'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; })")
+                chips = page.evaluate(P._CHIP_RECTS)
                 self.assertGreaterEqual(box['x'], 0, ('off the left of the screen', box))
-                self.assertLessEqual(box['x'] + box['w'], size[0] + 0.5, ('off the right of the screen', box))
+                width = page.evaluate('() => { ' + P.PAGE_VIEW + ' return IW; }')      # the page's width: the long side when the phone is held upright (turned)
+                self.assertLessEqual(box['x'] + box['w'], width + 0.5, ('off the right of the screen', box))
                 for c in chips:
                     self.assertFalse(min(box['x'] + box['w'], c['x1']) - max(box['x'], c['x0']) > 0 and min(box['y'] + box['h'], c['y1']) - max(box['y'], c['y0']) > 0, ('the HUD under a button', box, c))
-                if size == SIZES[2]:      # the narrowest phone: the 40-letter word is wider than the room, the long sentences take more than one row
+                if not touch:      # the narrowest window: the 40-letter word is wider than the room, the long sentences take more than one row
                     self.assertTrue(any('\u2026' in t for t in st['hud']['rendered']), ('a word wider than the room is cut with an ellipsis', st['hud']['rendered']))
                     self.assertGreater(len(st['hud']['rendered']), 4, ('the long lines were wrapped into more rows', st['hud']['rendered']))
                 self.assertGreaterEqual(st['safe']['top'] * st['scale'] + 0.5, box['y'] + box['h'], 'and the band still covers it')
@@ -195,7 +197,7 @@ class TheNewFindingsAreAdvice(unittest.TestCase):
         self.assertLessEqual({f['kind'] for f in r['findings']}, {'input_ignored'}, ('the probe refuses nothing else on this game', r['findings']))
 
     def test_characters_a_third_of_the_floor_get_player_too_small_as_advice_and_normal_ones_do_not(self):
-        small = self.probe(football(scale=0.3))
+        small = self.probe(football(scale=0.15))      # 0.3 was a third of the floor on the tall portrait pitch; the landscape pitch is under half as high
         warned = small['measures']['phone'].get('layout_warnings') or []
         self.assertTrue(any(w.startswith('player_too_small') for w in warned), small['measures']['phone'])
         self.assertIn('estimate', ' '.join(warned))

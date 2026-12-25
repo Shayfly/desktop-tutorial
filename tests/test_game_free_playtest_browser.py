@@ -26,7 +26,7 @@ except ImportError:          # pragma: no cover
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = {n: (ROOT / f'omni_prod/game_free/samples/{n}.js').read_text(encoding='utf-8') for n in ('ski', 'hero')}
 OUTSIDE = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'tap to play', win: 'w', lose: 'l' }, theme: { bg: '#123456', text: '#ffffff', accent: '#ffcc00' }, controls: { pointer: 'drag' },"
-           " init: function (g) { g.state.p = { x: 700, y: 500 }; g.track(g.state.p); g.play = { x: 0, y: 0, w: g.W, h: g.H }; },"
+           " init: function (g) { g.state.p = { x: g.W + 100, y: 300 }; g.track(g.state.p); g.play = { x: 0, y: 0, w: g.W, h: g.H }; },"
            " update: function (g, dt, input) { g.play = { x: 0, y: 0, w: g.W, h: g.H }; },"
            " draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); c.fillStyle = '#fc0'; c.fillRect(g.state.p.x - 10, g.state.p.y - 10, 20, 20); } });")
 
@@ -52,7 +52,7 @@ class ThePlaytestOnRealGames(unittest.TestCase):
             self.assertEqual(pt['status'], 'done', n)
             self.assertEqual(pt['info'], [], n)
             self.assertEqual(sorted(set(pt['measures']) - {'turn_notice'}), ['after_pinch', 'after_taps', 'before', 'sideways', 'upright_again'], n)
-            self.assertEqual(pt['measures']['turn_notice'][:1], ['sideways'], n)          # the kit asked the player to fit the world to the turned screen, and the pass did
+            self.assertNotIn('turn_notice', pt['measures'], n)          # landscape only (the owner 2026-12-24): a play on a phone is the same wide world both ways, so nothing is asked of the player
             self.assertEqual(pt['measures']['sideways']['cw'], 844, n)
             self.assertEqual(pt['measures']['upright_again']['cw'], 390, n)
             self.assertEqual(pt['measures']['after_pinch']['scale'], 1, n)
@@ -230,8 +230,7 @@ class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
         import tempfile
         import time
         page = assemble.build_page(SAMPLES['ski'], title='ski', lang='en')
-        stuck = ("<script>['pointerdown', 'touchstart', 'click'].forEach(function (n) { document.addEventListener(n, function (e) { "
-                 "if (e.target && e.target.closest && e.target.closest('#screen-fit')) { for (;;) {} } }, true); });</script></body>")      # the game locks up when the turn's notice is tapped
+        stuck = "<script>window.addEventListener('resize', function () { for (;;) {} });</script></body>"      # the game locks up when the pass turns the phone (only the pass changes the screen)
         page = page.replace('</body>', stuck)
         self.assertIn('for (;;)', page)
         with tempfile.TemporaryDirectory() as d:

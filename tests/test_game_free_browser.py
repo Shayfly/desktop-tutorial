@@ -378,7 +378,8 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
                     self.assertTrue(got['controls'], 'no control was shown')
                     for c in got['controls']:
                         self.assertGreaterEqual(c['top'], got['line'] - 0.5, f"{c['name']} rises above the safe line: {got}")
-                        self.assertTrue(c['left'] >= 0 and c['right'] <= w and c['bottom'] <= h, f"{c['name']} is outside the {w}x{h} screen: {c}")
+                        self.assertTrue(c['left'] >= 0 and c['right'] <= got['vw'] and c['bottom'] <= got['vh'], f"{c['name']} is outside the {w}x{h} screen: {c}")
+                        self.assertEqual(sorted((got['vw'], got['vh'])), sorted((w, h)))
 
     def test_a_game_with_no_action_button_has_nothing_to_hold_together(self):
         r = self.probe(pitch_game(controls="{ move: 'stick' }", update=MOVES), passes=('phone',))
@@ -978,9 +979,9 @@ LAYOUTS = {      # every kind of on-screen control the kit lays out, with one or
     'stick, two buttons': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
 }
 SCREENS = [(390, 844), (360, 780), (844, 390), (640, 360)]
-_UNDER_SAFE = """() => { const st = window.__studio.stats(), s = st.scale, ch = innerHeight, line = (ch + st.H * s) / 2 - st.safe.bottom * s;
+_UNDER_SAFE = """() => { """ + P.PAGE_VIEW + """ const st = window.__studio.stats(), s = st.scale, ch = IH, line = (ch + st.H * s) / 2 - st.safe.bottom * s;
   const els = [...document.querySelectorAll('#touch .tb'), ...document.querySelectorAll('.stick.rest')];
-  return { line, controls: els.map(e => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') || e.className, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; }) }; }"""
+  return { line, vw: IW, vh: IH, controls: els.map(e => { const r = box(e); return { name: e.getAttribute('aria-label') || e.className, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; }) }; }"""
 
 
 if __name__ == '__main__':

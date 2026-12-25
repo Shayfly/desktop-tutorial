@@ -889,6 +889,8 @@
    "envs": [
     "browser"
    ]
-  }
+  },
+  {"id": "LS3", "what": "the probe touches a turned page at the page's own coordinates", "mutations": [{"file": "omni_prod/game_free/probe.py", "old": "return list(points) if vw is None else [(vw - y, x) for x, y in points]", "new": "return list(points)"}], "targets": ["tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls"], "expect_failed": ["test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls"], "envs": ["browser"]},
+  {"id": "LS4", "what": "the page view of a turned page reads screen pixels", "mutations": [{"file": "omni_prod/game_free/probe.py", "old": "if (!rot) return r; const l", "new": "return r; const l"}], "targets": ["tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_every_control_is_on_the_screen_and_under_the_safe_line"], "expect_failed": ["test_every_control_is_on_the_screen_and_under_the_safe_line"], "envs": ["browser"]}
  ]
 }

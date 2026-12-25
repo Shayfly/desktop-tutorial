@@ -39,7 +39,7 @@ Optional: relayout(g, prev) in the definition, called once when the screen chang
 Size a character as a share of the playing area, never as a fixed number: g.ofPlay(0.18) is 18% of g.play's height (of the screen between the HUD and the controls when g.play is not set yet).
 THE PLAYING AREA. Declare where the game is played: g.play = {x, y, w, h} in world units (the pitch, the arena, the board, the track), set in init and again in update, always computed from g.W and g.H.
 The browser measures it: it must cover at least 45% of the screen's area between g.safe.top and g.H - g.safe.bottom, and at least 30% of the whole screen, inside the canvas, on a computer, on a phone upright and on a phone sideways; a square board that spans the whole width (or the whole height) of the screen
-may cover less. Lay a pitch out TALL on a phone held upright (a wide strip across a tall screen leaves it empty): a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused.
+may cover less. Lay the pitch out wide: a narrow strip leaves the screen empty, and a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused.
 Size it from g.W and g.H (for example the whole width, from just under the HUD to g.H - g.safe.bottom).
 THE THINGS THE PLAYER MOVES. Declare them: g.track(obj) in init, for the player, the ball or the aim point (an object with numeric x and y; g.track(obj, ['x', 'y', 'power']) names other numeric fields).
 The browser then touches the on-screen stick and the buttons with a real finger and requires a declared object to move (the stick, and at least one direction button, by a few units), or for an action button the picture to change.

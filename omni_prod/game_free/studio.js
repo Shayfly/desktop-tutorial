@@ -1028,7 +1028,7 @@
       // the saved state as text, and a start on a given saved state (nothing reaches the device): the probe compares a start on what was loaded with a start on a blank device
       savedText: function () { return S.text(); },
       useSaved: function (text) { S.useSaved(text); },
-      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } });
+      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s, rot: !!view.rot }; } });
 
     window.addEventListener('resize', function () { fit(); applyView(); });
     window.addEventListener('orientationchange', function () { [0, 150, 500].forEach(function (ms) { setTimeout(function () { fit(); applyView(); }, ms); }); });
