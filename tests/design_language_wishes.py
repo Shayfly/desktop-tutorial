@@ -40,7 +40,8 @@ WISHES = (
 NET = {'אתר עם פינות חדות ובלי צללים': {'corners': SHARP, 'surface': NO_SHADOW},
        'A website with rounded corners.': {'corners': ROUND}}
 
-# a known limit: the code reads the first sentence and does not understand the second, so the wish it finds is the one taken back
+# the code reads the first sentence and does not understand the second: a director who quotes what the customer meant wins; under a
+# silent one the wish taken back stands (a known limit)
 TAKEN_BACK = 'sharp corners on the site. just kidding, rounded'
 
 BUSINESS = (

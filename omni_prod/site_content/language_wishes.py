@@ -111,11 +111,16 @@ def stated(prompt: str) -> dict:
 
 
 def decided(brief, prompt: str) -> dict:
-    """The director's quoted wishes and the net's; where the two leave nothing in common the net's stands (it has one reading)."""
+    """The director's quoted wishes and the net's. Where the two leave nothing in common the director's stands: it read the whole
+    text ("sharp corners on the site. just kidding, rounded"), the net one sentence of it."""
     out = quoted(brief, prompt)
     for axis, wish in stated(prompt).items():
-        both = [a for a in out[axis]['allowed'] if a in wish['allowed']] if axis in out else []
-        out[axis] = {'allowed': both or wish['allowed'], 'words': wish['words']}
+        if axis not in out:
+            out[axis] = wish
+            continue
+        both = [a for a in out[axis]['allowed'] if a in wish['allowed']]
+        if both:
+            out[axis] = {'allowed': both, 'words': wish['words']}
     return out
 
 

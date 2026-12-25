@@ -564,6 +564,7 @@
    ],
    "expect_failed": [
     "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
     "test_only_a_wish_with_the_customers_own_words_counts",
     "test_the_customers_words_win_on_the_code_builder_too",
     "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else",
@@ -754,6 +755,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
     "test_only_a_wish_with_the_customers_own_words_counts"
    ],
    "what": "a wish counts without the customer's own words",
@@ -772,6 +774,7 @@
    ],
    "expect_failed": [
     "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
     "test_only_a_wish_with_the_customers_own_words_counts",
     "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else"
    ],
@@ -834,6 +837,40 @@
      "old": "{**part(earlier, 'language_wishes'), **part(said, 'language_wishes')}",
      "new": "part(said, 'language_wishes')"
     }
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "the sentence the code reads overrides the wish the director quotes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "        if both:\n            out[axis] = {'allowed': both,",
+     "new": "        if True:\n            out[axis] = {'allowed': both or wish['allowed'],"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "the reading the two share is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "        if both:\n            out[axis]",
+     "new": "        if False:\n            out[axis]"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
    ]
   }
  ]

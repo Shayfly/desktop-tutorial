@@ -465,6 +465,17 @@ class WhatTheCustomerDecided(unittest.TestCase):
         again = {'corners': {'choices': ['soft'], 'quote': 'x y'}, 'motion': {'choices': ['still'], 'quote': 'a b'}}
         self.assertEqual(DS.carry_language({'language_wishes': first}, {'language_wishes': again})['language_wishes'], again)
 
+    def test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads(self):
+        rounded = {'corners': {'choices': L.ROUND, 'quote': 'just kidding, rounded'}}
+        for picks in ({}, {'corners': 'square'}, {'corners': 'soft'}):
+            got, source = self.settled(L.TAKEN_BACK, {'language': picks, 'language_wishes': rounded})
+            self.assertIn(got['corners'], L.ROUND)
+        for wishes in ({}, {'corners': {'choices': L.ROUND, 'quote': 'rounded corners please'}}):       # silent, or words that are not theirs
+            self.assertEqual(self.settled(L.TAKEN_BACK, {'language_wishes': wishes})[0]['corners'], 'square')
+        got, _ = self.settled('A website with rounded corners.', {'language': {'corners': 'square'}, 'language_wishes': {
+            'corners': {'choices': ['soft', 'square'], 'quote': 'rounded corners'}}})
+        self.assertEqual(got['corners'], 'soft')                    # the one name both readings leave open
+
     def test_an_axis_named_twice_is_read_only_when_both_agree(self):
         for text, wanted in (('A site with sharp corners, no shadows. I hate rounded corners', {'surface': L.NO_SHADOW}),
                              ('A site with sharp corners, no shadows.\nA website with rounded corners', {'surface': L.NO_SHADOW}),
