@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "f2e9da4b17df50c4ef77783c8e01d24604dcf3f0095739e00f9e9cdce489c7dc",
+ "reason": "the recorded hash of verification_group.py follows the file",
+ "pr": "e02-check-not-run",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "prepared by Claude Code; not signed. The owner signs, or orders the signature"
+}
