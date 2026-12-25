@@ -5,7 +5,7 @@
  "reason": "cost_report returned _assemble(...) directly; the one line becomes 'report = _assemble(...)' so the quality section (E04) is added to the same report. Nothing is removed from the report.",
  "pr": "E04",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "NOT SIGNED. Waiting for the owner."
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #978)"
 }
