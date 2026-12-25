@@ -98,6 +98,12 @@ class ASlowLedCall(unittest.TestCase):
         self.assertGreater(ML.LED_TURN_WAIT_SECONDS, PC.CHAIN_DEADLINE_SECONDS)
         self.assertLess(ML.LED_TURN_WAIT_SECONDS + 25, cut)          # 25 s: the default wait of a picture's reading, before the led call
 
+    def test_g_a_call_that_has_not_ended_is_not_a_failure_and_one_that_ended_without_an_answer_is(self):
+        from types import SimpleNamespace as N
+        call = dict(limit=None, reservation_id='irs_1', interpreter='deterministic', reply='', dropped=['model reply not available in time'])
+        self.assertFalse(ML.retry_wanted(N(**call, cost_state='PENDING')))
+        self.assertTrue(ML.retry_wanted(N(**call, cost_state=B.COST_UNKNOWN)))
+
 
 class ThePollOfAReservation(unittest.TestCase):
     def wait(self, ends, seconds):
@@ -110,9 +116,9 @@ class ThePollOfAReservation(unittest.TestCase):
         return row, svc
 
     def test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step(self):
-        row, svc = self.wait(5.05, 80.0)
+        row, svc = self.wait(5.11, 80.0)
         self.assertEqual(row.state, B.SETTLED)
-        self.assertLess(svc.now - 5.05, 0.11)
+        self.assertLess(svc.now - 5.11, 0.11)
         row, svc = self.wait(None, 80.0)
         self.assertEqual(row.state, B.EXECUTING)
         self.assertLessEqual(svc.reads, 340)                         # 267 with the old step; a tenth of a second throughout would be 800
