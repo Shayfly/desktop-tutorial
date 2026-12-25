@@ -21,10 +21,12 @@ from omni_prod.workspace import PostgresProjectWorkspace as Workspace
 from tests.test_game_free_edit import CHANGED, MINIMAL, Gateway, answer
 from tests.test_game_free_sprites import Durable, Transport, provider
 from tests.test_game_motion import FakeVideo, mp4_of, scene
+from tests.test_game_moves import get_down_and_up
 from tests.test_game_repo_size import _Runner
 
 FLAG = 'OMNI_GAME_REPO_CHARS'
 ROLES = ([(f'foe{i}', 'enemy') for i in range(5)] + [(f'boss{i}', 'boss') for i in range(3)])          # 5 x 3 + 3 x 5 motions, and the hero's 7: 37
+# The approved hero is a photo of a person, so it gets the person's base set (11 motions, not the 7 of a kind): 46 clips with the stages, where the names below say 42.
 OTHERS = 26                                                                                            # 34 sprites + 5 stages + the approved hero = 40
 
 
@@ -78,7 +80,14 @@ def full_size(monkeypatch, videos):
     monkeypatch.setattr(GA, '_fit', big)
     monkeypatch.setattr(GA, '_fit_png', big_png)
     monkeypatch.setattr(GM, 'make_motion', cut)
-    monkeypatch.setattr(GM, 'make_clip', fake)
+    getting_up = get_down_and_up()
+
+    def clip(studio, *, role, **kw):          # a get-up clip that never shows the body down is refused: give it one that does
+        made = fake(studio, role=role, **kw)
+        if role.endswith('get-up'):
+            made.data = getting_up
+        return made
+    monkeypatch.setattr(GM, 'make_clip', clip)
     monkeypatch.delenv(FLAG, raising=False)
     return fake
 
@@ -127,7 +136,7 @@ def test_40_full_pictures_and_42_full_clips_are_bought_built_packaged_and_reopen
     assert result.status == 'ready'
     repository = packaged_and_reopened(result.repository)
     assert len(pictures(repository)) == GA.MAX_IMAGES == 40 and len(transport.calls) == 39          # the approved hero is not asked again
-    assert len(full_size.calls) == 42 and len(clips(repository)) == 42
+    assert len(full_size.calls) == 46 and len(clips(repository)) == 46
     assert 16_000_000 < sum(map(len, repository.values())) <= 20_000_000
     assert 'size_cut' not in engine.game_state.art.report
 
@@ -135,7 +144,7 @@ def test_40_full_pictures_and_42_full_clips_are_bought_built_packaged_and_reopen
 def test_20_pictures_at_20_million_get_all_42_clips(full_size):
     engine, result, _, _ = build(the_answer(others=6))
     repository = packaged_and_reopened(result.repository)
-    assert result.status == 'ready' and len(pictures(repository)) == 20 and len(clips(repository)) == 42
+    assert result.status == 'ready' and len(pictures(repository)) == 20 and len(clips(repository)) == 46
 
 
 def test_at_8_million_no_picture_is_bought_that_the_build_would_refuse(full_size, monkeypatch, caplog):
@@ -181,10 +190,10 @@ def test_a_build_that_starts_again_keeps_the_pictures_it_paid_for_and_buys_none_
     """The worker died and the build starts again from the spec checkpoint: the same build, the same journal and store."""
     journal, store = Durable(), MemoryArtifactStore()
     first_engine, first, sent, _ = build(the_answer(), journal=journal, store=store)
-    assert len(sent.calls) == 39 and len(clips(first.repository)) == 42
+    assert len(sent.calls) == 39 and len(clips(first.repository)) == 46
     again_engine, again, resent, _ = build(the_answer(), journal=journal, store=store)
     assert again.status == 'ready' and resent.calls == []          # zero re-buys
-    assert sorted(pictures(again.repository)) == sorted(pictures(first.repository)) and len(clips(again.repository)) == 42
+    assert sorted(pictures(again.repository)) == sorted(pictures(first.repository)) and len(clips(again.repository)) == 46
     assert not again_engine.game_state.dropped
 
 
