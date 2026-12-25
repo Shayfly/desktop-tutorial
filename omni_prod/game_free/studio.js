@@ -360,7 +360,20 @@
     // g.drawSprite plays the motion of the state the GAME says (g.poseRole(role, state, g.time)): a looping motion (idle, walk) from the game clock, any other from its first frame at each
     // new state and holds its last one until the state changes. A role with motions is drawn by these frames ONLY: no sx, sy, rot or bob (nothing is animated in code); a state with no video
     // shows the idle video, or the standing picture when there is none. Every motion is drawn at one scale: src_h is the height of its box in the video's own pixels, against the idle one's.
-    var VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1, block: 1 };
+    var VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1, block: 1, run: 1, crouch: 1, 'get-up': 1, punch: 1, kick: 1 };
+    (ART.moves || []).forEach(function (n) { MOTION_STATES[n] = 1; });      // a role's own moves (game_moves): the game names them as states
+    // The motion a state plays for a role: "punch"/"kick" are the two strikes, a move is its "move-" motion, and what is missing takes the nearest thing that does not slide (run and walk for each other).
+    function motionName(by, state) {
+      var s = state === 'punch' ? 'strike-a' : state === 'kick' ? 'strike-b' : state;
+      if (s === 'action') return by['strike-a'] ? 'strike-a' : 'attack';
+      if (by[s]) return s;
+      if (by['move-' + s]) return 'move-' + s;
+      if (s === 'run' && by.walk) return 'walk';
+      if (s === 'walk' && by.run) return 'run';
+      if (s === 'attack' && by['strike-a']) return 'strike-a';
+      return s; }
+    // A strike, a blow taken, a get-up or a move is played to its end when the game goes back to standing or moving at once (a button read on one step only): a press is always seen.
+    function motionRuns(by, name, since) { var e = by[name]; return !!e && (/^(strike-|move-)/.test(name) || name === 'attack' || name === 'special' || name === 'hit' || name === 'get-up') && since < e.d.frames / e.d.fps; }
     // A fighting game (ART.roster) has 8 fighters and more, seven strips each: they are NOT all loaded with the page. A strip is loaded when its fighter is about to be drawn (the choosing screen: the
     // standing motion of the fighter under the cursor; the "versus" screen: every motion of the two who fight), and a fighter who was not drawn for ROSTER_KEEP_FRAMES gives its strips back when more
     // than two are held. While the probe has the game frozen nothing is loaded or given back and only what was loaded at the freeze is drawn: two replays give one picture.
@@ -390,7 +403,7 @@
     var clipsWaiting = !ROSTER && VIDEO_ON;       // the clips of a game without a roster are made once the page has its body (the first frame)
     function motionOf(role, state) {
       var by = motionImgs[role]; if (!by) return null;
-      var want = state === 'action' ? (by['strike-a'] ? 'strike-a' : 'attack') : state;
+      var want = motionName(by, state);
       if (ROSTER) return by[want] && motionHere(by[want]) ? { e: by[want], own: true } : by.idle && motionHere(by.idle) ? { e: by.idle, own: false } : null;
       if (by[want] && ready(by[want].im)) return { e: by[want], own: true };
       return by.idle && ready(by.idle.im) ? { e: by.idle, own: false } : null; }
@@ -490,13 +503,14 @@
     function clipSweep() {      // after a frame is drawn: a video nobody drew stops and goes back to its first frame, ready for the next press
       Object.keys(clips).forEach(function (k) { var c = clips[k]; if (c.used >= g.frames - 1 || c.owner === null || frozen) return; c.owner = null; try { if (!c.v.paused) c.v.pause(); if (c.v.readyState) clipSeek(c, 0); } catch (e) { /* not loaded yet */ } c.keyed = false; }); }
     function drawMotion(c, role, state, x, y, h, o) {
-      var k = role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
+      var k = o && o.id !== undefined ? role + '#id:' + o.id : role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
       if (!tr) { tr = { x: x, y: y, moved: -9, face: 1, step: g.steps, state: state, t0: g.time }; if (!passive) motionTrack[k] = tr; }
       else if (!passive && g.steps !== tr.step) {
         var mx = x - tr.x, my = y - tr.y;
         if (Math.abs(mx) + Math.abs(my) > 0.25) { tr.moved = g.time; if (Math.abs(mx) > 0.25) { tr.face = (mx < 0) ? -1 : 1; } }
         tr.x = x; tr.step = g.steps; tr.y = y; }
-      var st = state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle');
+      var by = motionImgs[role], st = motionName(by, state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle'));
+      if (tr.state && tr.state !== st && (st === 'idle' || st === 'walk' || st === 'run') && motionRuns(by, tr.state, g.time - tr.t0)) st = tr.state;
       if (tr.state !== st) { tr.state = st; tr.t0 = g.time; }
       if (o && typeof o.since === 'number' && isFinite(o.since) && o.since !== tr.since) { tr.since = o.since; tr.t0 = o.since; }          // the same motion started again (a second strike in a row): the game says when
       if (ROSTER) wantMotions(role, [st, 'idle']);
@@ -513,7 +527,7 @@
       try { c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, -dw * (d.ax == null ? 0.5 : d.ax), -hh, dw, hh); } finally { c.restore(); }
       use(role).animated += 1; return true; }
     // What a motion is, for a game that times itself by it: { frames, fps, seconds, loop, hit (the frame of a strike's contact, or null), hitAt (seconds after the motion began), own } or null
-    g.motionInfo = function (role, state) { var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
+    g.motionInfo = function (role, state) { if (motionImgs[role]) state = motionName(motionImgs[role], state); var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
@@ -623,14 +637,14 @@
     var BASE = 600, onResize = null;
     // the bottom safe-area inset of the device (a notch phone's home bar), read from a hidden probe element: the joystick at rest stands above it (assemble.py .stick.rest)
     var safeProbe = document.createElement('div'); safeProbe.id = 'studio-safe-probe'; safeProbe.setAttribute('aria-hidden', 'true');
-    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(safeProbe);
-    function insetBottom() { return parseFloat(getComputedStyle(safeProbe).paddingBottom) || 0; }
+    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)'; document.body.appendChild(safeProbe);
+    function insetBottom() { var cs = getComputedStyle(safeProbe); return parseFloat(view.rot ? cs.paddingLeft : cs.paddingBottom) || 0; }      // a turned page's bottom edge is the screen's left one
     // the screen pixels the on-screen controls really cover above the bottom of the world, MEASURED (their top edges), plus 8 spare: a layout of two rows (the d-pad's cross, two stacked buttons)
     // is taller than the fixed floors above, and whatever the game keeps above g.safe.bottom must not sit under a button. 0 when nothing is shown or nothing can be measured (the floors stand)
     function controlsCover(ch, worldPx) {
       var els = [].slice.call(document.querySelectorAll('#touch .tb')), top = Infinity;
       if (stickEl && stickEl.classList.contains('rest')) els.push(stickEl);
-      els.forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !e.closest('[hidden]')) top = Math.min(top, r.top); });
+      els.forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !e.closest('[hidden]')) top = Math.min(top, view.rot ? view.vw - r.right : r.top); });
       if (!isFinite(top)) return 0;
       return Math.max(0, (ch + worldPx) / 2 - top + 8);        // (ch + worldPx) / 2: where the world ends on the screen (it is centred)
     }
@@ -649,13 +663,18 @@
       setTimeout(function () { viewMeta.setAttribute('content', VIEW_OK); }, 60); }
     function fit() {
       if (zoomed() && view.cw) { resetZoom(); return; }
-      var cw = window.innerWidth, ch = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = cw / ch;
+      // LANDSCAPE ONLY on a touch screen (the owner 2026-12-24): the world is always wide, and a screen held upright is drawn turned a quarter (the whole page body, so canvas,
+      // buttons and screens turn together). Turning the phone then changes nothing in the world. The start screen is turned too: init() runs behind it and must see the layout the play will have
+      // (unturned, the wide world was drawn at 30% and the fixed pixel bands left less than nothing between g.safe.top and g.safe.bottom: a game that sized an array by it died before the start).
+      var vw = window.innerWidth, vh = window.innerHeight, rot = isTouchScreen() && vh > vw;
+      var cw = rot ? vh : vw, ch = rot ? vw : vh, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = isTouchScreen() ? Math.max(vw, vh) / Math.min(vw, vh) : vw / vh;
+      turnBody(rot, vw, vh);
       var W, H;
       if (asp >= 1) { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); } else { W = BASE * 0.75; H = clamp(Math.round(W / asp), 700, 1500); }
       turnedNow = false;
       if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { turnedNow = (W >= H) !== (lock.W >= lock.H); W = lock.W; H = lock.H; } }
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
-      view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr };
+      view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr, vw: vw, vh: vh, rot: rot };
       g.W = W; g.H = H; g.scale = view.s;
       g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(ch, H * view.s)) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
       if (onResize) onResize(g);
@@ -669,7 +688,17 @@
     }
     var vox = 0, voy = 0;
     function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
-    function toWorld(cx, cy) { return { x: (cx - vox) / view.s / g.cam.zoom + g.cam.x, y: (cy - voy) / view.s / g.cam.zoom + g.cam.y }; }
+    var turned = false;
+    function isTouchScreen() { return (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
+    function turnBody(on, vw, vh) {
+      if (on === false && !turned) return;
+      turned = on; var st = document.body.style; document.body.classList.toggle('rot', on);
+      st.position = on ? 'fixed' : ''; st.left = on ? vw + 'px' : ''; st.top = on ? '0' : ''; st.width = on ? vh + 'px' : ''; st.height = on ? vw + 'px' : '';
+      st.transformOrigin = on ? '0 0' : ''; st.transform = on ? 'rotate(90deg)' : '';
+    }
+    // a touch is reported in the screen's pixels; a turned page needs it in its own: x runs down the screen, y from its right edge
+    function toLocal(cx, cy) { return view.rot ? { x: cy, y: view.vw - cx } : { x: cx, y: cy }; }
+    function toWorld(cx, cy) { var q = toLocal(cx, cy); return { x: (q.x - vox) / view.s / g.cam.zoom + g.cam.x, y: (q.y - voy) / view.s / g.cam.zoom + g.cam.y }; }
     g.onResize = function (fn) { onResize = fn; };
 
     // ---- keyboard, pointer, on-screen controls
@@ -697,12 +726,13 @@
     canvas.addEventListener('pointerdown', function (e) {
       g.sound.unlock(); g.isTouch = g.isTouch || e.pointerType === 'touch'; var p = toWorld(e.clientX, e.clientY);
       var ptr = input.pointer; ptr.x = p.x; ptr.y = p.y; ptr.down = true; ptr.justDown = true; ptr.id = e.pointerId; swipeStart = { x: p.x, y: p.y, t: g.time };
-      if (ctl.move === 'stick' && g.isTouch && e.clientX < view.cw * 0.55) { stick.on = true; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = 0; stick.y = 0; stick.id = e.pointerId; showStick(); }
+      var q = toLocal(e.clientX, e.clientY);
+      if (ctl.move === 'stick' && g.isTouch && q.x < view.cw * 0.55) { stick.on = true; stick.ox = q.x; stick.oy = q.y; stick.x = 0; stick.y = 0; stick.id = e.pointerId; showStick(); }
       try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer has none to capture */ }
     });
     canvas.addEventListener('pointermove', function (e) {
       var p = toWorld(e.clientX, e.clientY), ptr = input.pointer; ptr.dx += p.x - ptr.x; ptr.dy += p.y - ptr.y; ptr.x = p.x; ptr.y = p.y;
-      if (stick.on && e.pointerId === stick.id) { var dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, r = 56, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / r);
+      if (stick.on && e.pointerId === stick.id) { var q = toLocal(e.clientX, e.clientY), dx = q.x - stick.ox, dy = q.y - stick.oy, r = 56, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / r);
         stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }
     });
     function pointerUp(e) {
@@ -802,7 +832,7 @@
       try { g.state = {}; def.init(g); } finally { S.recover(false); }
     }
     function begin() {
-      lock = null; noticed = false; turnedShown = false; fit(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
+      lock = null; noticed = false; turnedShown = false; fit(); applyView(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
@@ -896,9 +926,9 @@
       hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85) } };
       return hudCache.lay; }
     var topProbe = document.createElement('div'); topProbe.setAttribute('aria-hidden', 'true');
-    topProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)'; document.body.appendChild(topProbe);
+    topProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)'; document.body.appendChild(topProbe);
     var topInset = 0;
-    function readTopInset() { topInset = parseFloat(getComputedStyle(topProbe).paddingTop) || 0; }
+    function readTopInset() { var cs = getComputedStyle(topProbe); topInset = parseFloat(view.rot ? cs.paddingRight : cs.paddingTop) || 0; }      // a turned page's top edge is the screen's right one
     readTopInset();
     function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8;       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
       return Math.ceil(Math.max(hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }
@@ -953,7 +983,7 @@
     }
     var last = performance.now(), acc = 0, frozen = false;
     function frame(now) {
-      if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
+      if (view.rot) { if (window.innerWidth !== view.vw || window.innerHeight !== view.vh) { fit(); applyView(); } } else if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
       acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
       if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
       while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
@@ -999,7 +1029,7 @@
       // the saved state as text, and a start on a given saved state (nothing reaches the device): the probe compares a start on what was loaded with a start on a blank device
       savedText: function () { return S.text(); },
       useSaved: function (text) { S.useSaved(text); },
-      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } });
+      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s, rot: !!view.rot }; } });
 
     window.addEventListener('resize', function () { fit(); applyView(); });
     window.addEventListener('orientationchange', function () { [0, 150, 500].forEach(function (ms) { setTimeout(function () { fit(); applyView(); }, ms); }); });

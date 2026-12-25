@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/probe.py",
+ "deleted_sha256": "cc3516bca9889f06eaf8ee10941b6fd060d637c2bee19904730141991ce6e560",
+ "reason": "Landscape only (owner 2026-12-24): element boxes and touches are read and sent in page coordinates on a turned page; the replaced lines read screen pixels.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

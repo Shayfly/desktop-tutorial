@@ -104,16 +104,16 @@ def served(code):
 
 
 # the luminance of a CSS pixel of the canvas (device pixels read at dpr)
-_LUM = """([x, y]) => { const c = document.getElementById('game'), k = c.width / innerWidth, d = c.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data;
+_LUM = """([x, y]) => { """ + P.PAGE_VIEW + """ const c = document.getElementById('game'), k = c.width / IW, d = c.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data;
   return 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]; }"""
-_MAX_LUM_IN = """([x0, y0, x1, y1]) => { const c = document.getElementById('game'), k = c.width / innerWidth, x = c.getContext('2d');
+_MAX_LUM_IN = """([x0, y0, x1, y1]) => { """ + P.PAGE_VIEW + """ const c = document.getElementById('game'), k = c.width / IW, x = c.getContext('2d');
   const d = x.getImageData(Math.round(x0 * k), Math.round(y0 * k), Math.max(1, Math.round((x1 - x0) * k)), Math.max(1, Math.round((y1 - y0) * k))).data; let m = 0;
   for (let i = 0; i < d.length; i += 4) m = Math.max(m, 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]); return m; }"""
-_CHIPS = """() => ['mute', 'pausebtn'].map(id => { const b = document.getElementById(id), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+_CHIPS = """() => { """ + P.PAGE_VIEW + """ return ['mute', 'pausebtn'].map(id => { const b = document.getElementById(id), r = box(b), s = b.getBoundingClientRect(), hit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
   const bg = getComputedStyle(b).backgroundColor.match(/[\\d.]+/g).map(Number);
   return { id, rect: [r.left, r.top, r.right, r.bottom], onTop: !!hit && (hit === b || b.contains(hit)), alpha: bg.length > 3 ? bg[3] : 1,
-           svg: !!b.querySelector('svg'), text: b.textContent, emoji: /\\p{Extended_Pictographic}/u.test(b.textContent) }; })"""
-_CONTROLS_TOP = """() => { const r = [...document.querySelectorAll('#touch .tb, .stick')].filter(e => !e.closest('[hidden]') && getComputedStyle(e).display !== 'none').map(e => e.getBoundingClientRect().top);
+           svg: !!b.querySelector('svg'), text: b.textContent, emoji: /\\p{Extended_Pictographic}/u.test(b.textContent) }; }); }"""
+_CONTROLS_TOP = """() => { """ + P.PAGE_VIEW + """ const r = [...document.querySelectorAll('#touch .tb, .stick')].filter(e => !e.closest('[hidden]') && getComputedStyle(e).display !== 'none').map(e => box(e).top);
   return r.length ? Math.min(...r) : null; }"""
 
 
@@ -122,8 +122,10 @@ class TheHudIsItsOwnLayer(unittest.TestCase):
     def test_the_hud_is_never_overdrawn_by_what_the_game_draws(self):
         """Fault 2: the game paints the whole top of the screen white and yellow, in draw and in drawUI. The HUD's backdrop must still be dark there and its words
         bright, on a phone held both ways and on a computer; the band it takes, with the pause and sound buttons, is reserved as g.safe.top."""
-        for size, touch in ((PHONE, True), (PHONE_SIDEWAYS, True), (DESKTOP, False)):
-            with self.subTest(size=size), opened(ship_game(), size, touch=touch) as page:
+        # the whole top band is painted white as well: the sprites alone leave gaps, and on a wide screen they may miss the backdrop's padding (which gap depends on the fonts)
+        band_white = CROWDED_TOP + " c.fillStyle = '#ffffff'; c.fillRect(0, 0, g.W, g.H * 0.2);"
+        for size, touch in ((PHONE, True), (PHONE, False), (PHONE_SIDEWAYS, True), (DESKTOP, False)):
+            with self.subTest(size=size, touch=touch), opened(ship_game(draw_ui=band_white), size, touch=touch) as page:
                 st = page.evaluate('() => window.__studio.stats()')
                 box = st['hud']['box']
                 self.assertIsNotNone(box, 'the HUD was drawn')
@@ -140,9 +142,10 @@ class TheHudIsItsOwnLayer(unittest.TestCase):
                 self.assertGreaterEqual(band + 0.5, max(c['rect'][3] for c in chips), (size, 'and the pause and sound buttons', st['safe']))
 
     def test_a_long_hud_wraps_and_is_still_reserved(self):
-        """On a 390 px phone the score, three hearts, the time and the best score do not fit beside the two buttons: the HUD takes a second line and g.safe.top grows with it."""
+        """On a 390 px window the score, three hearts, the time and the best score do not fit beside the two buttons: the HUD takes a second line and g.safe.top grows with it.
+        A window without touch: a touch phone held upright now plays turned, 844 px wide (the owner 2026-12-24, landscape only)."""
         code = ship_game().replace('lives: 3,', 'lives: 3, timeLimit: 90,')
-        with opened(code, PHONE, touch=True) as page:
+        with opened(code, PHONE, touch=False) as page:
             st = page.evaluate('() => window.__studio.stats()')
             self.assertGreaterEqual(st['hud']['box']['rows'], 2, st['hud'])
             self.assertGreaterEqual(st['safe']['top'] * st['scale'] + 0.5, st['hud']['box']['y'] + st['hud']['box']['h'])

@@ -101,7 +101,7 @@ def hud_overlap_advice(st, chips, w) -> list:
 def player_too_small_advice(st, play, w) -> list:
     """player_too_small (advisory, ESTIMATE of the floor): on a phone held upright the tallest figure drawn with the art library is under PLAYER_MIN_SHARE of the playing area's height."""
     fig = st.get('figures') or {}
-    if not play or not fig.get('count') or w['W'] >= w['H']:
+    if not play or not fig.get('count') or not (w.get('rot') or w['W'] < w['H']):      # rot: the phone is held upright and the play is turned
         return []
     play_px = play['h'] * w['s']
     if play_px > 0 and fig['maxPx'] < PLAYER_MIN_SHARE * play_px:
@@ -123,33 +123,47 @@ PROBE_FAILED = 'the probe itself failed: '      # a finding with this prefix is 
 
 MIN_SCREEN_SHARE = 0.30            # and, whatever the bands take, the declared playing area is at least this share of the whole screen (a square board keeps its own SQUARE_MIN_AREA)
 UNDER_CONTROLS_SLACK = 0.02         # of g.H: a play area that ends this little under the controls' line is not warned about
+# PAGE COORDINATES. On a phone held upright the kit shows a play turned a quarter (studio.js fit): the screen's pixels are no longer the page's own, where x runs along the game. Everything the
+# probe compares with the canvas, the HUD or "left of / below" is read in the page's coordinates (PAGE_VIEW: IW, IH and box(element)); only a real touch is in screen pixels (_to_screen).
+PAGE_VIEW = ("const rot = !!(window.__studio && window.__studio.world().rot), IW = rot ? innerHeight : innerWidth, IH = rot ? innerWidth : innerHeight, "
+             "box = e => { const r = e.getBoundingClientRect(); if (!rot) return r; const l = r.top, t = innerWidth - r.right; "
+             "return { left: l, top: t, x: l, y: t, width: r.height, height: r.width, right: l + r.height, bottom: t + r.width }; };")
+_TURN = "() => window.__studio && window.__studio.world().rot ? innerWidth : null"
+
+
+def _to_screen(page, points: list) -> list:
+    """The screen pixels of points given in the page's coordinates (the same points when the page is not turned)."""
+    vw = page.evaluate(_TURN)
+    return list(points) if vw is None else [(vw - y, x) for x, y in points]
+
+
 _NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getContext('2d'), seen = new Set();
   for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) { const d = x.getImageData(Math.floor(c.width * i / 16), Math.floor(c.height * j / 9), 1, 1).data;
     seen.add((d[0] >> 2) + ',' + (d[1] >> 2) + ',' + (d[2] >> 2)); } return seen.size; }"""
 _SCREEN = """() => { const s = document.getElementById('screen'), r = s.getBoundingClientRect();
   return { shown: !s.hidden && getComputedStyle(s).display !== 'none' && r.width > 0, title: document.getElementById('screen-title').textContent, text: s.innerText }; }"""
-_VISUAL_COUNTERS = """() => { const rows = [], root = document.getElementById('screen'); if (!root) return rows;
+_VISUAL_COUNTERS = """() => { """ + PAGE_VIEW + """ const rows = [], root = document.getElementById('screen'); if (!root) return rows;
   const re = /(\\d{1,3})[\\s\\u200e\\u200f\\u2066-\\u2069]*\\/[\\s\\u200e\\u200f\\u2066-\\u2069]*(\\d{1,3})/g, walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) { const t = n.nodeValue; let m; re.lastIndex = 0;
     while ((m = re.exec(t))) { const a0 = m.index, a1 = a0 + m[1].length, b1 = m.index + m[0].length, b0 = b1 - m[2].length, r1 = document.createRange(), r2 = document.createRange();
       r1.setStart(n, a0); r1.setEnd(n, a1); r2.setStart(n, b0); r2.setEnd(n, b1);
-      rows.push({ a: m[1], b: m[2], left_first: r1.getBoundingClientRect().left < r2.getBoundingClientRect().left, context: t.slice(Math.max(0, a0 - 24), a0) }); } }
+      rows.push({ a: m[1], b: m[2], left_first: box(r1).left < box(r2).left, context: t.slice(Math.max(0, a0 - 24), a0) }); } }
   return rows; }"""
 _CANVAS_BOX = """() => { const r = document.getElementById('game').getBoundingClientRect(), v = window.visualViewport;
   return { cw: r.width, ch: r.height, vw: v ? v.width : innerWidth, vh: v ? v.height : innerHeight }; }"""
 _STICK_VISIBLE = """() => { const e = document.querySelector('.stick'); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e);
   return s.display !== 'none' && s.visibility !== 'hidden' && r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }"""
-_CHIP_RECTS = """() => ['mute', 'pausebtn'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; })"""
+_CHIP_RECTS = """() => { """ + PAGE_VIEW + """ return ['mute', 'pausebtn'].map(id => { const r = box(document.getElementById(id)); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }); }"""
 _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
   return { w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
            visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
 
 
-_CONTROL_RECTS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
+_CONTROL_RECTS = """() => { """ + PAGE_VIEW + """ return [...document.querySelectorAll('#touch .tb')].map(b => { const r = box(b);
   return { name: b.getAttribute('aria-label') || '', dir: b.classList.contains('dir'), x: r.left + r.width / 2, y: r.top + r.height / 2,
-           visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
+           visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; }); }"""
 _TWO_FRAMES = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))"
-_STICK_RECT = """() => { const e = document.querySelector('.stick'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }"""
+_STICK_RECT = """() => { """ + PAGE_VIEW + """ const e = document.querySelector('.stick'); if (!e) return null; const r = box(e); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }"""
 
 CUSTOMER = {      # what the customer reads, in plain Hebrew: the model gets the English message, the customer sees this
     'play_not_declared': 'המשחק לא סימן איפה משחקים, ולכן אי אפשר לוודא שהמגרש גדול מספיק על המסך.',
@@ -179,7 +193,7 @@ def _delta(a: list, b: list, fields_only: str | None = None) -> float:
 
 def _touch(page, cdp, kind: str, points: list[tuple[float, float]]):
     """One real touch event of the browser (Input.dispatchTouchEvent): the page gets real pointer events with pointerType 'touch', the same as a finger (one id per finger)."""
-    cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i + 1} for i, (x, y) in enumerate(points)]})
+    cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i + 1} for i, (x, y) in enumerate(_to_screen(page, points))]})
     page.evaluate(_TWO_FRAMES)             # the page handles the event on its own schedule: the steps that follow must start after it did, or a run presses for fewer steps than another
 
 
@@ -282,7 +296,7 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
     mover = None                                       # a finger that moves the player, for the buttons that only modify a move
     st = page.evaluate(_STICK_RECT) if ctl['move'] == 'stick' else None
     if st:
-        under = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('#touch .tb') ? (e.closest('.tb').getAttribute('aria-label') || 'a button') : null; }", [st['x'], st['y']])
+        under = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('#touch .tb') ? (e.closest('.tb').getAttribute('aria-label') || 'a button') : null; }", list(_to_screen(page, [(st['x'], st['y'])])[0]))
         if under:
             bad('controls_overlap', f"the on-screen button {under!r} is on top of the joystick: a thumb put on the joystick presses the button instead", CUSTOMER['controls_overlap'])
         if judge('stick', [[wiggle(st['x'], st['y'])]], True) < thr:
@@ -442,7 +456,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         m['fps'] = fps
         if fps < MIN_FPS:
             bad('slow', f'{fps} frames in one second; at least {MIN_FPS}')
-        cw, ch = vp['width'], vp['height']
+        cw, ch = (vp['height'], vp['width']) if w.get('rot') else (vp['width'], vp['height'])      # the screen as the game sees it (a turned play is wide)
         frac = (w['W'] * w['s']) * (w['H'] * w['s']) / (cw * ch)
         m['area'] = round(frac, 3)
         if frac < MIN_AREA:
@@ -539,7 +553,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         if not changed:
             bad('input_ignored', 'no ' + ('control a finger has (drag, tap, buttons, stick)' if phone else 'key, drag or tap') + ' changed the picture compared with a play that does nothing')
         if phone:
-            _real_controls(page, ctx, vp, st['controls'], W, H, bad_for_customer, m)
+            _real_controls(page, ctx, {'width': cw, 'height': ch}, st['controls'], W, H, bad_for_customer, m)
         ph = page.evaluate('() => window.__studio.stats().photos')
         m['photos'] = ph
         if ph['declared'] and ph['loaded'] < ph['declared']:
@@ -735,7 +749,7 @@ def _pt_where(page) -> tuple[float, float]:
     rects = page.evaluate(_CONTROL_RECTS)
     for r in rects:
         if r['visible']:
-            return r['x'], r['y']
+            return _to_screen(page, [(r['x'], r['y'])])[0]
     box = page.evaluate(_CANVAS_BOX)
     return box['cw'] / 2, box['ch'] / 2
 
