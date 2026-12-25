@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/blind-design-test.yml",
+ "deleted_sha256": "ecab2fa9e8d2a800ff664fd4943541efbbf5ecd71988da91da39f26e646d6ad1",
+ "reason": "the inline retry loop of the Chromium install, replaced by one call of scripts/ci_install_chromium.sh with the same bound and the same words",
+ "pr": "chromium-install",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

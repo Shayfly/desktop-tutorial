@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/apt_lock_wait.json",
+ "deleted_sha256": "5e23f43b668cc95929b0ba326c297e10ae83c3715bfccc5431215f1404ea260f",
+ "reason": "the old pins of the inline retry loop; the same facts (bounded, retried, loud, lock wait inside one attempt) are now checked on the script by behaviour, for all 27 steps",
+ "pr": "chromium-install",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
