@@ -62,8 +62,8 @@
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
-     "old": "  game-free:\n    if: always()\n",
-     "new": "  game-free:\n"
+     "old": "    if: ${{ !cancelled() }}\n    needs: [game-free-tests-a",
+     "new": "    needs: [game-free-tests-a"
     }
    ],
    "targets": [
