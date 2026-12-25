@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_free/studio.js",
  "deleted_sha256": "6574fca67815a4d5478b789b28ab90c7359e9151d4b85c4311f90201d744b5e9",
- "reason": "Lines of this pull request's motion-set change, redone after the reviewer's findings: unknown states stand when videos are on, a strike is not carried while walking, job order and outcome flags; GV41 follows the changed line.",
+ "reason": "The page code of motions: new state names and role moves, punch/kick mapped to the strikes, a state with no video stands instead of throwing when videos are on (a misspelled state too), a motion that plays once is latched.",
  "pr": "957",
  "author": "claude",
  "reviewer": "pending",

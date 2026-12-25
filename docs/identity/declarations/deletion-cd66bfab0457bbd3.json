@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/game_free_motion.json",
  "deleted_sha256": "5158250cc384184c3548b9f737e8310a96404cacd655601d0dff633edaeead2f",
- "reason": "Lines of this pull request's motion-set change, redone after the reviewer's findings: unknown states stand when videos are on, a strike is not carried while walking, job order and outcome flags; GV41 follows the changed line.",
+ "reason": "Control GV41 follows the changed page line: the mutation is the same (the standing fallback is switched off).",
  "pr": "957",
  "author": "claude",
  "reviewer": "pending",

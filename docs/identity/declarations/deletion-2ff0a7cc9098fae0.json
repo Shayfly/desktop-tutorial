@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_motion.py",
  "deleted_sha256": "70ee34475d4cf3fe18eed7b549a6a1f8c169c3667ada7c7bed9a62a12244b175",
- "reason": "Lines of this pull request's motion-set change, redone after the reviewer's findings: unknown states stand when videos are on, a strike is not carried while walking, job order and outcome flags; GV41 follows the changed line.",
+ "reason": "Video step: person motions and their words, the get-up cut, job order with the moving backgrounds, the rate-limit handling and outcome flags, and the text that tells the model the states.",
  "pr": "957",
  "author": "claude",
  "reviewer": "pending",
