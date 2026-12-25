@@ -26,12 +26,14 @@
     "test_no_approval_is_promised_while_something_else_still_holds_the_build",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
     "test_one_plan_more_is_computed_only_to_check_the_promise",
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval",
     "test_released_sending_out_leaves_no_mail_in_the_contract",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
     "test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list",
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
     "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
     "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
@@ -88,11 +90,11 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
     "test_every_way_of_saying_it_releases_all_that_blocks",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
-    "test_the_block_text_is_never_the_answer_to_a_release_sentence",
-    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence"
    ]
   },
   {
@@ -109,9 +111,9 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
-    "test_the_block_text_is_never_the_answer_to_a_release_sentence",
-    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence"
    ]
   },
   {
@@ -148,6 +150,7 @@
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval",
     "test_released_sending_out_leaves_no_mail_in_the_contract",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
@@ -189,14 +192,16 @@
    "expect_failed": [
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval",
     "test_released_sending_out_leaves_no_mail_in_the_contract",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
     "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
     "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
-    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays",
     "test_the_planner_honours_exactly_what_the_record_may_hold"
    ]
   },
@@ -231,9 +236,9 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
-    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
-    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
+    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature"
    ]
   },
   {
@@ -252,14 +257,16 @@
    "expect_failed": [
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_no_approval_is_promised_while_something_else_still_holds_the_build",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
     "test_one_plan_more_is_computed_only_to_check_the_promise",
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval",
     "test_released_sending_out_leaves_no_mail_in_the_contract",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
     "test_the_model_names_which_to_drop_and_only_those_leave",
-    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
-    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
+    "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
   {
@@ -330,6 +337,7 @@
    ],
    "expect_failed": [
     "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
@@ -339,15 +347,16 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": " or '?' in (message or '') or '؟' in (message or ''):\n            return row\n        only = None",
-     "new": ":\n            return row\n        only = None"
+     "old": "or _RELEASED.get() or not CR.can_be_release(message):",
+     "new": "or _RELEASED.get():"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_question_is_never_a_release_whatever_the_model_says"
+    "test_a_question_is_never_a_release_whatever_the_model_says",
+    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote"
    ]
   },
   {
@@ -388,6 +397,7 @@
    ],
    "expect_failed": [
     "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
@@ -466,7 +476,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": " or self._feasibility(row).get('buildable') is False\n",
+     "old": " or self._feasibility(after).get('buildable') is False\n",
      "new": "\n"
     }
    ],
@@ -544,10 +554,10 @@
    ],
    "expect_failed": [
     "test_a_second_target_alone_in_the_plan_is_the_product_and_stays",
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
     "test_every_name_the_chat_shows_is_read_back",
-    "test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list",
-    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
+    "test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list"
    ]
   },
   {
@@ -564,7 +574,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays",
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_the_planner_honours_exactly_what_the_record_may_hold"
    ]
   },
@@ -601,6 +611,161 @@
    "expect_failed": [
     "test_a_name_the_model_made_up_releases_nothing",
     "test_the_model_names_which_to_drop_and_only_those_leave"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the spec the customer approves says \"removed, not built\" about a kind that is built inside the product",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if k in CD.BUILT_IN:      # released, not removed",
+     "new": "            if False:      # released, not removed"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the summary lists a kind that is built inside the product among what is not built",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "for k in _CD.dismissed_keys(brief) if k not in _CD.BUILT_IN]",
+     "new": "for k in _CD.dismissed_keys(brief)]"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a release sentence at \"build without it?\" is answered \"no answer yet\"",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if CR.RELEASE.fullmatch(said) or CR.GO_ON.fullmatch(said):\n        return list(pending), later\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_release_sentence_at_the_build_without_it_question_is_its_answer_and_says_so_by_name",
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the answer does not say that the payment will not be built",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                without_said = CR.without_note(items, lang)",
+     "new": "                without_said = None"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_release_sentence_at_the_build_without_it_question_is_its_answer_and_says_so_by_name",
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the promise is checked on the plan before the answer of the same message is recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if open_items:      # this very message also answered",
+     "new": "            if False:      # this very message also answered"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the chat does not say what is built instead of a released app",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        if any(k in CD.SECOND_TARGET for k in gone):\n            out += ' ' + instead_note(lang)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the spec does not say what is built instead of a released app",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                if k in CD.SECOND_TARGET:       # what they get instead",
+     "new": "                if False:       # what they get instead"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "a wrong model flag releases on a question without its mark, a refusal, a wish or a quote",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "not (_ASKS.search(text) or _QUOTED.search(text) or _KEEP.search(text))",
+     "new": "True"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "bringing back one part by its whole name brings back its neighbour too",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        wanted = exact or wanted",
+     "new": "        wanted = wanted"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_whole_name_of_one_part_brings_back_that_part_alone"
    ]
   }
  ]

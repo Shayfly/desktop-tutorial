@@ -1845,7 +1845,8 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
                    'حفظ البيانات على المدى الطويل — بيانات المعاينة مؤقتة')]
     from .build_readiness import display_name       # what the customer removed with "I did not ask for this" (plain words, no warning)
     from . import capability_dismissal as _CD
-    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief)]
+    # a released kind that is built inside the product is not "what is not built" (second review of #979, 1)
+    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief) if k not in _CD.BUILT_IN]
     assumptions = [x for g in sections.values() for x in g if x['source'] in ('delegated', 'default')]
     # Plain-language semantic review before approval. Do not expose internal
     # capability keys, model diagnostics or provider pricing to the customer.

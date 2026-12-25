@@ -561,7 +561,7 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief)]",
+     "old": "    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief) if k not in _CD.BUILT_IN]",
      "new": "    pass  # NEGATIVE CONTROL"
     }
    ],

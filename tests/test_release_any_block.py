@@ -11,6 +11,7 @@ feature (the build steps, the product itself, the delivery of the site, the agen
 
 The table tests walk EVERY capability key of the registry and EVERY infrastructure kind; the chat tests cross the real conversation
 supervisor, the real planner (ProductArchitect.compile) and the app's own admission. No model and no network is called."""
+import json
 import unittest
 
 from fastapi import HTTPException
@@ -44,6 +45,7 @@ RELEASES = (
     'כן, תשחרר ותעדכן', 'release it', 'unblock', 'skip it', 'ok skip it', 'do what you can', 'build what you can', 'just build without it',
     'never mind, build it without', 'leave it out', 'go ahead without it', "I don't need it", 'build without what is blocking',
     'حرره', 'ابنِ بدونه', 'لا حاجة', 'ابنِ ما تستطيع', 'كمل بدونه',
+    'תשחרר בבקשה', 'תבטל ותבנה', 'תוריד את החסימה', 'release it please',
 )
 # What must NOT release: a question about the block, a sentence that asks FOR the blocked part, a change to something else, a refusal to
 # remove, and words too short to mean it ("תמשיך", "עזוב", "never mind" alone).
@@ -234,7 +236,10 @@ class OnTheRealChat(scheduled.Chat):
 MAIL = 'אתר למספרה בשם גזית: גלריה וטופס להזמנת תור. בלי הרשמה למבקרים. שליחת ניוזלטר שבועי במייל ללקוחות.'
 LEADS = 'אתר לקליניקת פיזיותרפיה בחיפה בשם תנועה: דף בית, שירותים וטופס יצירת קשר עם שם וטלפון. בלי הרשמה למבקרים. הפניות נשמרות ב-Postgres מנוהל.'
 LOGIN = 'מערכת לניהול לקוחות של מוסך: רשימת לקוחות, הזמנות עבודה וכניסה עם סיסמה לעובדים. הנתונים נשמרים ב-Postgres מנוהל.'
-MOBILE = 'אתר לחדר כושר בשם פיט, מותאם למובייל: מערכת שעות, מחירון וטופס יצירת קשר. בלי הרשמה.'
+# the owner's brief said "מותאם למובייל" about a website and got an Android app in the plan; the word matching is fixed elsewhere (#956), so the
+# brief here asks for the app in so many words: the app is still what we do not build, and still needs its exit
+MOBILE = 'אתר לחדר כושר בשם פיט וגם אפליקציית אנדרואיד למתאמנים: מערכת שעות, מחירון וטופס יצירת קשר. בלי הרשמה.'
+FLOWERS = 'חנות פרחים בשם ורד בתל אביב, טלפון 03-5551234: קטלוג זרים, עגלה ותשלום באשראי. בלי הרשמה.'
 
 
 class WhatTheReviewFound(scheduled.Chat):
@@ -261,6 +266,15 @@ class WhatTheReviewFound(scheduled.Chat):
         turn = self.say('תשחרר')
         self.assertEqual(sorted(self.dismissed()), ['auth_session', 'database'])
         said = turn.reply.split('\n\n')[0]
+        # the WHOLE reply and the summary: the same turn said "released, built inside" and then "removed, not built" (second review, 1)
+        from omni_prod import discovery as d
+        for false in ('הסרתם מהתוכנית', 'התחברות הסרת', 'לא ייבנה'):
+            self.assertNotIn(false, turn.reply)
+        self.assertEqual(turn.reply.count('השירות המנוהל של ההתחברות שוחרר לבקשתכם'), 1)
+        self.assertEqual(turn.reply.count('השירות המנוהל של מסד הנתונים שוחרר לבקשתכם'), 1)
+        listed = json.dumps(d.summary(self.h.repo.latest('prj_1').brief, 'he'), ensure_ascii=False)
+        self.assertNotIn('שמירת מידע מנוהלת', listed)
+        self.assertNotIn('"התחברות"', listed)
         self.assertIn('שחררתי את השירות המנוהל של ההתחברות, מסד הנתונים', said)
         self.assertIn('נבנה בתוך המוצר עצמו', said)
         self.assertNotIn('הסרתי מהתוכנית', said)
@@ -302,7 +316,7 @@ class WhatTheReviewFound(scheduled.Chat):
                 self.assertNotIn('שחררתי', turn.reply)
                 self.assertIn('מה נכון?', turn.reply)        # the question about sign-in itself, as before this change
 
-    def test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays(self):
+    def test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead(self):
         self.start(MOBILE)
         before = self.plan()
         self.assertEqual(list(CD.blocking(before)), ['target.android.source'])
@@ -311,6 +325,8 @@ class WhatTheReviewFound(scheduled.Chat):
         self.assertFalse(row['target.web']['can_dismiss'])
         turn = self.say('תעשה מה שאתה יכול')
         self.assertIn('הסרתי מהתוכנית: אפליקציית אנדרואיד', turn.reply)
+        self.assertIn('במקום זה נבנה אתר שנפתח בדפדפן', turn.reply.split('\n\n')[0])
+        self.assertIn('את אפליקציית אנדרואיד הסרתם מהתוכנית, ולכן זה לא ייבנה. במקום זה נבנה אתר שנפתח בדפדפן', turn.reply)   # in the spec they approve
         self.assertIn('לאשר את התוכנית שוב', turn.reply)
         after = self.plan()
         self.assertTrue(after['can_build'])
@@ -354,6 +370,63 @@ class WhatTheReviewFound(scheduled.Chat):
         turn = self.say('לא צריך')
         self.assertEqual(self.dismissed(), [])
         self.assertNotIn('הסרתי', turn.reply)
+
+    def at_the_question(self, brief):
+        """The non-led chat at "this is not available yet; build without it?" (the real supervisor, planner and admission)."""
+        sup = self._sup()
+        turn = sup.turn(project_id='prj_1', account_id=self.account, lang='he', message=brief)
+        for _ in range(8):
+            ids = [q.id for q in turn.questions]
+            if not ids or ids == ['unavailable']:
+                break
+            q = turn.questions[0]
+            turn = sup.turn(project_id='prj_1', account_id=self.account, lang='he', answers={q.id: q.options[0].value if q.options else 'כן'})
+        self.assertEqual(([q.id for q in turn.questions], turn.blocked), (['unavailable'], ['integration: payments']))
+
+    def left_out(self):
+        from omni_prod import discovery as d
+        return d.customer_exclusions(self.h.repo.latest('prj_1').brief)
+
+    def test_a_release_sentence_at_the_build_without_it_question_is_its_answer_and_says_so_by_name(self):
+        for sentence in ('תשחרר', 'תבטל', 'תעשה מה שאתה יכול', 'עזוב, תבנה', 'release it', 'תשחרר בבקשה'):
+            with self.subTest(sentence=sentence):
+                self.setUp()
+                self.at_the_question(FLOWERS)
+                turn = self.say(sentence)
+                self.assertEqual(self.left_out(), ['integration.payment'])
+                self.assertTrue(turn.reply.startswith('בסדר, בונים בלי זה: תשלום באתר לא ייבנה.'), turn.reply)
+                self.assertNotIn('עוד לא קיבלתי תשובה', turn.reply)
+                self.assertFalse(turn.blocked)
+
+    def test_a_question_or_a_wish_at_that_question_is_asked_again(self):
+        for sentence in ('למה זה חסום', 'אני רוצה תשלום', 'אל תבטל'):
+            with self.subTest(sentence=sentence):
+                self.setUp()
+                self.at_the_question(FLOWERS)
+                turn = self.say(sentence)
+                self.assertEqual(self.left_out(), [])
+                self.assertEqual(turn.blocked, ['integration: payments'])
+                self.assertNotIn('לא ייבנה', turn.reply)
+
+    def test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval(self):
+        self.at_the_question(FLOWERS + ' וגם שליחת ניוזלטר שבועי במייל ללקוחות.')
+        turn = self.say('תשחרר')
+        self.assertEqual((self.left_out(), self.dismissed()), (['integration.payment'], ['outbound']))
+        said = turn.reply.split('\n\n')[0]
+        self.assertTrue(said.startswith('בסדר, בונים בלי זה: תשלום באתר לא ייבנה. הסרתי מהתוכנית: שליחה החוצה'), said)
+        self.assertIn('לאשר את התוכנית שוב', said)
+        self.assertNotIn('עדיין לא נפתחה', said)
+        plan = self.plan()
+        self.assertTrue(plan['can_build'])
+        self.assertEqual(blocker_codes(plan), [])
+
+    def test_the_whole_name_of_one_part_brings_back_that_part_alone(self):
+        both = ['auth_session', 'integration.oauth']
+        for sentence in ('bring back sign-in', 'תחזיר את התחברות', 'תחזיר את ההתחברות'):
+            self.assertEqual(CR.read(sentence, plan_keys=[], blocked=[], dismissed=both).keys, ['auth_session'], sentence)
+        from omni_prod.build_readiness import display_name
+        for sentence in ('bring back ' + display_name('integration.oauth', 'en'), 'תחזיר את ' + display_name('integration.oauth', 'he')):
+            self.assertEqual(CR.read(sentence, plan_keys=[], blocked=[], dismissed=both).keys, ['integration.oauth'], sentence)
 
     def test_every_name_the_chat_shows_is_read_back(self):
         from omni_prod.build_readiness import display_name
@@ -444,6 +517,21 @@ class TheModelReadsTheMeaning(unittest.TestCase):
             turn, dismissed, _ctx = self._run({**led.reply('הבנתי.'), 'release': said})
             self.assertEqual(dismissed, [], said)
             self.assertNotIn('הסרתי מהתוכנית', turn.reply)
+
+    def test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote(self):
+        import tests.test_led_conversation as led
+        for said in ('למה זה חסום', 'why is it blocked', 'אל תבטל את המיילים, אני רוצה אותם', 'הוא כתב לי "תבטל" ולא הבנתי', 'אני רוצה את המיילים',
+                     "don't remove the emails"):
+            turn, dismissed, _ctx = self._run({**led.reply('הבנתי.'), 'release': True}, said=said)
+            self.assertEqual(dismissed, [], said)
+            self.assertNotIn('הסרתי מהתוכנית', turn.reply)
+
+    def test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name(self):
+        import tests.test_led_conversation as led
+        turn, dismissed, ctx = self._run({**led.reply('בסדר, בלי תשלום.'), 'release': True}, said='עזוב את הסליקה הזאת, נתקדם', blocked=('integration.payment',))
+        self.assertEqual(ctx['blocking'], ['תשלום באתר'])
+        self.assertEqual(dismissed, ['integration.payment'])
+        self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: תשלום באתר'), turn.reply)
 
     def test_the_model_cannot_release_what_is_not_a_feature_and_is_not_told_it_blocks(self):
         import tests.test_led_conversation as led

@@ -92,7 +92,8 @@ WHEN_BLOCKING = {
 }
 # A second form of the product, beside the one that is built: an app for the phone or the desktop next to a website. While it blocks and the
 # product's own target works, it may go like any feature (the owner's own brief said "מותאם למובייל" about a website, the plan added an
-# Android app we do not build, and nothing could take it out). Alone in the plan it IS the product, and stays.
+# Android app we do not build, and nothing could take it out). Alone in the plan it IS the product, and stays; today every real plan
+# has the web target beside it (unified_engine), so on a real plan the release leaves the website, and the chat says so.
 SECOND_TARGET = {
     'target.android.source': 'an Android app', 'target.android.build': 'an Android install file',
     'target.ios.source': 'an iPhone app', 'target.ios.build': 'an iPhone install file', 'target.desktop.source': 'a desktop program',

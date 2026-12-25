@@ -908,6 +908,11 @@ def _blocked_declines(message: str, pending, *, alone: bool) -> tuple[list[str],
     if not pending or not text or len(text) > 160 or '?' in text or '؟' in text:
         return [], False
     later, whole = bool(_LATER_RX.search(text)), _WHOLE.fullmatch(text)
+    # the owner, 2026-12-24: "אם בצ'אט אני אומר לו לשחרר, אז הוא משחרר". "תשחרר", "תבטל", "תעשה מה שאתה יכול" at this very question were answered
+    # "עוד לא קיבלתי תשובה לשאלה הזאת" (second review of #979, 2). They are the answer "build without it" to what the question named.
+    from . import chat_removal as CR
+    if CR.RELEASE.fullmatch(said) or CR.GO_ON.fullmatch(said):
+        return list(pending), later
     if (whole and courtesies_only(whole.group('tail') or '')) or (alone and (_YES_WITHOUT.fullmatch(text) or _YES_WITHOUT.fullmatch(said))):
         return list(pending), later
     text = _BUILD_IT.sub('', text)
@@ -1306,11 +1311,17 @@ class ConversationSupervisor:
         from .. import capability_dismissal as CD
         for k in CD.dismissed_keys(row.brief):             # 2026-12-21: what the customer removed with "I did not ask for this" / "בלי": said in the spec they approve
             name = R.display_name(k, lang)
-            if name not in said:
+            if k in CD.BUILT_IN:      # released, not removed: the product keeps its own (the same turn said both: second review of #979, 1)
+                from . import chat_removal as CR
+                excluded.append(CR.own_note(k, lang))
+            elif name not in said:
                 said.add(name)
                 excluded.append(f'أزلتم {name} من الخطة، لذلك لن يُبنى.' if lang == 'ar' else
                                 f'את {name} הסרתם מהתוכנית, ולכן זה לא ייבנה.' if lang == 'he' else
                                 f'You removed {name} from the plan, so it is not built.')
+                if k in CD.SECOND_TARGET:       # what they get instead, in the spec they approve
+                    from . import chat_removal as CR
+                    excluded[-1] += ' ' + CR.instead_note(lang)
         excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
         excluded += _game_3d_note(row.brief, lang)          # a game asked in 3D: built in 2D, said here (the owner, 2026-12-20)
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
@@ -1489,6 +1500,11 @@ class ConversationSupervisor:
         # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
         removal_said = None
         _RELEASED.set(None)
+        without_said = None
+        if items and message:      # a release sentence answered "build without it?": said plainly, by name, before anything else
+            from . import chat_removal as CR
+            if CR.RELEASE.fullmatch(message.strip()) or CR.GO_ON.fullmatch(message.strip()):
+                without_said = CR.without_note(items, lang)
         if row and (not answers or items) and message and not attachments:
             removed = self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
             if removed is not None:
@@ -1511,6 +1527,7 @@ class ConversationSupervisor:
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
             removal_said = removal_said or _RELEASED.get()      # by its words above, or by the model's reading of its meaning inside the turn
+            removal_said = ' '.join(x for x in (without_said, removal_said) if x) or None
             if removal_said:
                 turn.reply = removal_said + '\n\n' + (turn.reply or '')
             proposal = _PROPOSAL.get()
@@ -2847,8 +2864,9 @@ class ConversationSupervisor:
         """The model read the message as "go on without what holds the build" (rule 11). The model decides nothing: the removal is the one the words
         "תשחרר" make (`_chat_removal`: only what blocks and may be released, the same record, the same sentence that names it). A question is never a
         release, whatever the model says. Returns the row to go on with."""
+        from . import chat_removal as CR
         said = getattr(interp, 'release', None)
-        if row is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get() or '?' in (message or '') or '؟' in (message or ''):
+        if row is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get() or not CR.can_be_release(message):
             return row
         only = None
         if isinstance(said, list):          # the names the model was given, and only those: a name it made up releases nothing
@@ -3457,8 +3475,12 @@ class ConversationSupervisor:
         if reading.action == 'remove' and reading.keys and not reading.left and not reading.still:
             # the approval is promised only when the plan really opens: with sign-in asked for and not buildable the chat said "approve: the
             # button below" over a plan whose only action was to edit the request (review of #979, 4). A failed check promises nothing.
+            after = row
+            if open_items:      # this very message also answered "build without it?" (`decided`): the plan is read as it is once that is recorded
+                answered = d.answer(d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict()))), decided)
+                after = SimpleNamespace(**{**vars(row), 'brief': answered, 'complete': True})
             try:
-                held = bool((self.admission(project_id, row, lang) or {}).get('blockers')) or self._feasibility(row).get('buildable') is False
+                held = bool((self.admission(project_id, after, lang) or {}).get('blockers')) or self._feasibility(after).get('buildable') is False
             except Exception:
                 logging.getLogger(__name__).warning('chat removal re-check failed for %s', project_id, exc_info=True)
                 held = True

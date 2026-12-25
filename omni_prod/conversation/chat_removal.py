@@ -137,6 +137,7 @@ _STUCK = r'(?:מה\s+ש(?:תוקע|חוסם|תקוע|מפריע|עוצר|מעכ�
 _FILLER = r'(?:(?:טוב|אוקיי?|סבבה|יאללה|אז|פשוט|בסדר|נו|בבקשה|ok(?:ay)?|fine|so|just|well|please|طيب|خلاص)[,.! ]+)*'
 _GO = r'(?:תעשה|תעשו|תבנה|תבנו|תמשיך|תמשיכו|תתקדם|תתקדמו|בנה|בנו|עשה|המשך)'
 _CAN = r'(?:מה|איך|כמה|עם\s+מה)\s+ש(?:\s*(?:אתה|את|אתם))?\s*(?:יכול(?:ה|ים)?|אפשר|יש|עובד|מצליח(?:ים)?)(?:\s+(?:לעשות|לבנות))?'
+_PLEASE = r'(?:[,\s]+(?:בבקשה|תודה|please|thanks|thank\s+you|من\s+فضلك|شكرا))*'
 GO_ON = re.compile(
     _YES + _FILLER + r'(?:'
     + _GO + r'\s+' + _CAN +
@@ -151,13 +152,32 @@ GO_ON = re.compile(
     r')' + _AND_UPDATE + r'[,.!\s]*', re.I)
 RELEASE = re.compile(
     _YES + _FILLER + r'(?:'
-    r'(?:[תל]?שחרר?ר?(?:ו|י)?|[תל]?בטל(?:ו|י)?|תעיף|תזרוק|דלג(?:ו)?|[תל]דלג(?:ו)?)(?:\s+על)?(?:\s+את)?(?:\s+(?:' + _OBJECT + r'|' + _STUCK + r'))?'
+    r'(?:[תל]?שחרר?ר?(?:ו|י)?|[תל]?בטל(?:ו|י)?|תעיף|תזרוק|דלג(?:ו)?|[תל]דלג(?:ו)?|[תל]?הוריד(?:ו)?|תוריד(?:ו)?|[תל]?הסיר(?:ו)?|תסיר(?:ו)?)(?:\s+על)?(?:\s+את)?(?:\s+(?:' + _OBJECT + r'|' + _STUCK + r'))?'
+    r'(?:\s+ו' + _GO + r')?'
     r'|(?:' + _BUILD + r'\s+)?' + _CUE + r'(?:\s+' + _OBJECT + r')?'
     r'|(?:' + _BUILD + r'\s+)?(?:בלי|ללא)\s+(?:את\s+)?' + _STUCK +
     r'|(?:release|unblock|drop|skip|cancel|remove)(?:\s+(?:it|this|that|the\s+block(?:er)?|what(?:ever)?\s+(?:is\s+)?(?:blocks|blocking|stuck)(?:\s+(?:it|us))?))?'
     r'|(?:build|go(?:\s+on)?|continue)\s+without\s+(?:what(?:ever)?\s+(?:is\s+)?(?:blocks|blocking|stuck)|the\s+block(?:er)?)'
     r'|(?:حرّ?ر(?:ه|ها|وا)?|أ?لغ[ِي]?(?:ه|ها)?|تخطّ?[َى]?(?:ه|ها)?|ابن[ِي]?\s+(?:بدونه|بدونها|من\s+دونه)|بدونه|بدونها|لا\s+حاجة)(?:\s+ما\s+(?:يعيق|يمنع|يعطّ?ل)(?:\s+البناء)?)?'
-    r')' + _AND_UPDATE + r'[,.!\s]*', re.I)
+    r')' + _AND_UPDATE + _PLEASE + r'[,.!\s]*', re.I)
+
+
+# The led model's reading is taken only for a message that can be a release at all. A wrong flag released the mail on "למה זה חסום", on
+# "אל תבטל את המיילים, אני רוצה אותם" and on a quoted "תבטל" (second review of #979, 5): a question with or without its mark, a refusal to
+# remove, a wish for the part, and somebody else's words in quotes are never one, whatever the model says.
+_ASKS = re.compile(r'^\s*(?:למה|מדוע|איך|מתי|האם|מי|כמה|מה(?!\s+ש)|why|what|how|when|who|which|is|are|can|could|does|do\s+(?:i|we|you)|should|'
+                   r'لماذا|ليش|كيف|متى|هل|ما\s+(?:الذي|هو|هي))(?![\w\u0590-\u05ff\u0600-\u06ff])', re.I)
+_QUOTED = re.compile(r'["“”„«»״]|(?<![\w\u0590-\u05ff])[\'‘’׳].+[\'‘’׳](?![\w\u0590-\u05ff])')
+_KEEP = re.compile(r'(?<![\w\u0590-\u05ff])(?:אל|לא|בלי\s+ל|אסור|don[\'’]?t|do\s+not|never|not|لا)\s+(?:\S+\s+){0,2}?'
+                   r'(?:[תל]?בטלו?|[תל]?שחררו?|[תל]?סירו?|להסיר|[תל]?ורידו?|להוריד|[תל]?וותרו?|לוותר|[תל]?מחקו?|למחוק|remove|cancel|drop|release|skip|delete|'
+                   r'تلغ[ِي]?|تحذف|تحرّ?ر)'
+                   r'|(?<![\w\u0590-\u05ff])(?<!לא )(?<!not )(?:אני\s+)?(?:כן\s+)?(?:רוצה|רוצים|חייב(?:ת|ים)?|צריך|צריכה|צריכים)\s+(?:את|אות[וםהן]|שיהי)'
+                   r'|\b(?<!not )(?<!n[\'’]t )(?:i|we)\s+(?:do\s+)?(?:want|need|must\s+have)\b', re.I)
+
+
+def can_be_release(message: str) -> bool:
+    text = (message or '').strip()
+    return bool(text) and '?' not in text and '؟' not in text and not (_ASKS.search(text) or _QUOTED.search(text) or _KEEP.search(text))
 
 
 def candidate(message: str) -> bool:
@@ -209,8 +229,11 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
     # the way back
     back = _BACK.fullmatch(text)
     if back:
-        wanted = [k for k in dismissed if re.search(_words(k) + ('|' + '|'.join(_CAUSE_FAMILIES) if k == 'scheduled_http' else ''),
-                                                    back.group('what'), re.I)]
+        what = back.group('what')
+        wanted = [k for k in dismissed if re.search(_words(k) + ('|' + '|'.join(_CAUSE_FAMILIES) if k == 'scheduled_http' else ''), what, re.I)]
+        # the whole name of one part brings back that part alone: "sign-in" is inside "sign-in with another service", and both came back
+        exact = [k for k in wanted if re.fullmatch(r'\s*(?:the\s+)?ה?(?:' + _words(k) + r')[\s.!]*', what, re.I)]
+        wanted = exact or wanted
         # what came back needs its own removed dependencies back too: "תחזיר את שידוך שחקנים" left multiplayer removed in the record and
         # blocking in the plan, and no sentence could reach it (review of #946, S4)
         caps = tuple(k for k in wanted if registry.contains(k))
@@ -314,6 +337,37 @@ _OWN_NAMES = {'database': {'he': 'מסד הנתונים', 'en': 'the database', 
               'auth_session': {'he': 'ההתחברות', 'en': 'sign-in', 'ar': 'تسجيل الدخول'}}
 
 
+_OWN_NOTE = {'he': 'השירות המנוהל של {name} שוחרר לבקשתכם: מה שהמוצר צריך מזה נבנה בתוך המוצר עצמו.',
+             'en': 'The managed service for {name} was released at your request: what the product needs of it is built inside the product itself.',
+             'ar': 'حُرّرت الخدمة المُدارة لـ {name} بطلبكم: ما يحتاجه المنتج منها يُبنى داخل المنتج نفسه.'}
+
+
+# Every plan has the website (unified_engine adds the web target to every product), so a released app or desktop program always leaves the
+# site: the customer who asked for a program for the computer is told what they get instead (second review of #979, 4).
+_INSTEAD = {'he': 'במקום זה נבנה אתר שנפתח בדפדפן, גם בטלפון וגם במחשב.',
+            'en': 'What is built instead is a site that opens in the browser, on the phone and on the computer.',
+            'ar': 'يُبنى بدلًا من ذلك موقع يُفتح في المتصفح، على الهاتف والحاسوب.'}
+
+
+def instead_note(lang: str) -> str:
+    return _INSTEAD.get(lang) or _INSTEAD['en']
+
+
+_WITHOUT = {'he': 'בסדר, בונים בלי זה: {names} לא ייבנה.', 'en': 'All right, building without it: {names} will not be built.',
+            'ar': 'حسنًا، نبني بدونه: {names} لن يُبنى.'}
+
+
+def without_note(keys, lang: str) -> str:
+    """Said first when a release sentence answered "this is not available yet; build without it?": what will not be built, by name."""
+    from ..build_readiness import display_name
+    return (_WITHOUT.get(lang) or _WITHOUT['en']).format(names=', '.join(dict.fromkeys(display_name(k, lang) for k in keys)))
+
+
+def own_note(key: str, lang: str) -> str:
+    """The line of the spec the customer approves for a released kind that is built inside the product (never "removed, not built")."""
+    return (_OWN_NOTE.get(lang) or _OWN_NOTE['en']).format(name=_OWN_NAMES[key].get(lang) or _OWN_NAMES[key]['en'])
+
+
 def say(reading: Reading, lang: str, *, held: bool = False) -> str:
     """`held`: after the removal the plan is still not open for approval for a reason this reading does not name: no button is promised."""
     from ..build_readiness import display_name
@@ -325,6 +379,8 @@ def say(reading: Reading, lang: str, *, held: bool = False) -> str:
         gone = [k for k in reading.keys if k not in CD.BUILT_IN]
         own = [k for k in reading.keys if k in CD.BUILT_IN]     # not removed: built inside the product itself, and said so
         out = t['removed'].format(names=names(gone)) if gone else ''
+        if any(k in CD.SECOND_TARGET for k in gone):
+            out += ' ' + instead_note(lang)
         if own:
             out += (' ' if out else '') + t['own'].format(names=', '.join((_OWN_NAMES[k].get(lang) or _OWN_NAMES[k]['en']) for k in own))
         if reading.left:
