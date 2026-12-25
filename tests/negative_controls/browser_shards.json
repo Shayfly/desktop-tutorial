@@ -150,7 +150,7 @@
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
-     "old": "        run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render\n",
+     "old": "        run: NC_SCOPE=declared python scripts/run_negative_controls.py render_check\n",
      "new": "        run: echo nothing  # NEGATIVE CONTROL\n"
     }
    ],

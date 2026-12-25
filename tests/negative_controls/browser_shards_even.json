@@ -6,11 +6,11 @@
  "controls": [
   {
    "id": "BE1",
-   "what": "typography goes back to shard 4, which then stands at more than seven tenths of its limit on a usual runner",
+   "what": "typography and hero run on shard 4 again, which then stands at more than seven tenths of its limit on a usual runner",
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
-     "old": "          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129 || a=$?\n",
+     "old": "          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129 || a=$?\n          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking || b=$?\n",
      "new": ""
     },
     {
@@ -41,6 +41,57 @@
    ],
    "expect_failed": [
     "test_the_seconds_were_measured_with_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "BE3",
+   "what": "the second spec of a step fails and the step stays green",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking || b=$?\n          exit $(( a | b ))\n",
+     "new": "          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking || b=$?\n          exit $(( a | a ))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_shards_even.py"
+   ],
+   "expect_failed": [
+    "test_a_step_of_several_specs_runs_all_and_fails_on_any"
+   ]
+  },
+  {
+   "id": "BE4",
+   "what": "the first failure of a step hides the specs after it",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "typography_126_129 || a=$?",
+     "new": "typography_126_129; a=$?"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_shards_even.py"
+   ],
+   "expect_failed": [
+    "test_a_step_of_several_specs_runs_all_and_fails_on_any"
+   ]
+  },
+  {
+   "id": "BE5",
+   "what": "section_library runs another spec's controls as well (the runner selects by prefix)",
+   "mutations": [
+    {
+     "file": "scripts/run_negative_controls.py",
+     "old": "SPECS = ROOT / 'tests' / 'negative_controls'\n",
+     "new": "SPECS = ROOT / 'tests' / 'negative_controls'\n(SPECS / 'section_library_render.json').write_bytes((SPECS / 'render_check.json').read_bytes())\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_shards_even.py"
+   ],
+   "expect_failed": [
+    "test_no_control_runs_in_two_steps"
    ]
   }
  ]

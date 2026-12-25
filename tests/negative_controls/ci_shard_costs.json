@@ -206,7 +206,7 @@
     {
      "file": ".github/workflows/v24-ci.yml",
      "old": "--ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml",
-     "new": "--ci-shard=${{ matrix.shard }}/4 --ci-shard-costs=/dev/null --junitxml=pytest-report.xml"
+     "new": "--ci-shard=${{ matrix.shard }}/5 --ci-shard-costs=/dev/null --junitxml=pytest-report.xml"
     }
    ],
    "targets": [

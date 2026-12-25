@@ -101,11 +101,12 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: |
-          python scripts/run_negative_controls.py library_cookie_banner; a=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; b=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer; c=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_crew_design; d=$?     # #737: GC-49..GC-51, the browser check's own controls
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_google_art; e=$?       # site art 5: the repair round places the item pictures again (one control, one engine build, about 60 s locally: an estimate for CI)
+          a=0; b=0; c=0; d=0; e=0
+          python scripts/run_negative_controls.py library_cookie_banner || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic || b=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer || c=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_crew_design || d=$?     # #737: GC-49..GC-51, the browser check's own controls
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_google_art || e=$?       # site art 5: the repair round places the item pictures again (one control, one engine build, about 60 s locally: an estimate for CI)
           exit $(( a | b | c | d | e ))
       - name: Negative controls (browser, shard 2)
         if: always() && matrix.shard == 2
@@ -118,7 +119,8 @@ jobs:
         run: python scripts/run_negative_controls.py section_library
       # 2026-12-25 (#1003): the two controls of the render check (NC26, NC27) in a spec and a step of their own, on the shard
       # with room. Inside section_library.json they moved the cut of its three parts, and shard 4 met its 14 minutes twice
-      # (jobs 160090811117 and 160104648688) with every finished control green.
+      # (jobs 160090811117 and 160104648688) with every finished control green. Its name must not begin with section_library: the
+      # runner selects by prefix, and shard 4 ran these two controls as well (run 51793197921).
       - name: Negative controls (browser, shard 2, render check)
         if: always() && matrix.shard == 2
         timeout-minutes: 6
@@ -126,9 +128,9 @@ jobs:
           NC_ENV: browser
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
-        run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render
-      # 2026-12-25: these two ran on shard 4, which took 629 s in run 51793197921 and up to 12.5 of its 14 minutes on slower runners, beside
-      # 395 s here. repair_converge_offscreen alone takes about 310 s of it. tests/test_browser_shards_even.py keeps the margin.
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py render_check
+      # 2026-12-25: these two ran on shard 4, which took 629 s in run 51793197921, 700 s in others and
+      # 827 s of its 840 under the cut before that (run 51789305272), beside 395 s here. repair_converge_offscreen alone takes about 310 s of it. tests/test_browser_shards_even.py keeps the margin.
       - name: Negative controls (browser, shard 2, typography and hero)
         if: always() && matrix.shard == 2
         timeout-minutes: 5

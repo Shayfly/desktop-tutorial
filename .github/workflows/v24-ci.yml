@@ -120,8 +120,8 @@ jobs:
           retention-days: 30
   # 2026-11-28: the pytest run alone took 19 min 42 s in `test` (job 141058263936) and `test` had 15-17.6 min on main,
   # so five PRs (#558 #565 #567 #568 #570) were cancelled at the 20:00 policy maximum with every step green. The suite
-  # runs as five parallel shards (four until 2026-12-25, when a slow runner took one to 19 min 6 s of 20) (`pytest --ci-shard=I/N`, scripts/ci_shard_plugin.py, scripts/ci_shard.py: every test file in exactly
-  # one shard); `test` below keeps its name (it is a required check) and runs the gates on the merged report.
+  # runs as five parallel shards (`pytest --ci-shard=I/N`, scripts/ci_shard_plugin.py, scripts/ci_shard.py: every test file in
+  # exactly one shard; four until 2026-12-25, when shard 2 of run 51761781518 took 19 min 45 s of its 20); `test` below keeps its name (it is a required check) and runs the gates on the merged report.
   tests-shard:
     runs-on: ubuntu-latest
     timeout-minutes: 20
