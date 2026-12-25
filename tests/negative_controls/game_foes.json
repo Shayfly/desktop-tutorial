@@ -1,0 +1,161 @@
+{
+ "pr": "game-foes",
+ "sha256": [
+  "tests/test_game_foes.py"
+ ],
+ "controls": [
+  {
+   "id": "GO1",
+   "what": "all of them strike at once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!rest && busy < C.turns && !target.down)",
+     "new": "if (!target.down)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_one_at_a_time_strikes_and_each_gets_his_turn"
+   ],
+   "expect_failed": [
+    "test_one_at_a_time_strikes_and_each_gets_his_turn"
+   ]
+  },
+  {
+   "id": "GO2",
+   "what": "the turn always goes to the first one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "m.waited > next.waited + 1e-9",
+     "new": "false"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_one_at_a_time_strikes_and_each_gets_his_turn"
+   ],
+   "expect_failed": [
+    "test_one_at_a_time_strikes_and_each_gets_his_turn"
+   ]
+  },
+  {
+   "id": "GO3",
+   "what": "a strike comes with no warning",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "a.act(m.word, { windup: C.windup })",
+     "new": "a.act(m.word)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_player_sees_a_strike_coming"
+   ],
+   "expect_failed": [
+    "test_the_player_sees_a_strike_coming"
+   ]
+  },
+  {
+   "id": "GO4",
+   "what": "he stays inside the player after a strike",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (m.mode === 'back') { a.go(-way); return; }",
+     "new": "if (m.mode === 'back') return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_after_a_strike_he_steps_back_out_of_reach"
+   ],
+   "expect_failed": [
+    "test_after_a_strike_he_steps_back_out_of_reach"
+   ]
+  },
+  {
+   "id": "GO5",
+   "what": "those who wait stand inside one another",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(C.hold + SPACE * m.row) * tall",
+     "new": "C.hold * tall"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_waits_stands_apart_and_out_of_reach"
+   ],
+   "expect_failed": [
+    "test_who_waits_stands_apart_and_out_of_reach"
+   ]
+  },
+  {
+   "id": "GO6",
+   "what": "they close in on one who lies on the ground",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!rest && busy < C.turns && !target.down)",
+     "new": "if (!rest && busy < C.turns)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_strikes_or_stands_over_one_who_is_on_the_ground"
+   ],
+   "expect_failed": [
+    "test_nobody_strikes_or_stands_over_one_who_is_on_the_ground"
+   ]
+  },
+  {
+   "id": "GO7",
+   "what": "one who cannot get there keeps the turn for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(m.t >= GIVE_UP || target.down)",
+     "new": "target.down"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_cannot_reach_him_gives_the_turn_up"
+   ],
+   "expect_failed": [
+    "test_who_cannot_reach_him_gives_the_turn_up"
+   ]
+  },
+  {
+   "id": "GO8",
+   "what": "the guard is never raised",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (seen) m.guards = g.rand() < C.guard;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_guard_is_raised_against_a_strike_by_its_chance"
+   ],
+   "expect_failed": [
+    "test_a_guard_is_raised_against_a_strike_by_its_chance"
+   ]
+  },
+  {
+   "id": "GO9",
+   "what": "a fight cannot be played again: its chance is not the play's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "rest = C.rest * (0.75 + 0.5 * g.rand())",
+     "new": "rest = C.rest * (0.75 + 0.5 * Math.random())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_same_seed_is_the_same_fight"
+   ],
+   "expect_failed": [
+    "test_the_same_seed_is_the_same_fight"
+   ]
+  }
+ ]
+}

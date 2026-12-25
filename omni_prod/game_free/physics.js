@@ -8,6 +8,7 @@
  *   Studio.ball(ball, dt, cfg)          a ball {x, y, vx, vy, r}: gravity, bounce, rolling friction, a floor, and walls.
  *   Studio.overlap(a, b), Studio.dist(a, b), Studio.approach(v, target, step)
  *   Studio.actor(g, role, options)      one character: its movement and the motions Google drew for it, kept together (below)
+ *   Studio.foes(g, options)             the opponents the game plays: they come near, strike in turns and step back (below)
  * All of it is deterministic: it uses only its arguments and dt.
  */
 (function () {
@@ -175,4 +176,42 @@
       return g.drawSprite(c, g.poseRole(role, s.state, g.time), a.x, a.y, h, q, fallback); };
     return a; }
   window.StudioPhysics.actor = actor;
+  // ---- the opponents the game plays (2026-12-25): each a Studio.actor. They come near, stand off out of reach, strike one after the other and step back; nobody waits inside another. It only decides:
+  // the actor moves and strikes, and the game asks foe.hits(target) on ev.contact as it does for the player. Its chance is g.rand, so a play can be played again. Seen from the side only.
+  // The numbers are choices, not measured on real players. Tests: tests/test_game_foes.py. Mutations: tests/negative_controls/game_foes.json.
+  var FOES = { turns: 1, windup: 0.45, rest: 0.7, back: 0.55, hold: 1.1, guard: 0.25 }, GIVE_UP = 3, SPACE = 0.45, SLACK = 0.12;
+  function foes(g, o) {
+    function no(m) { throw new Error('Studio.foes: ' + m); }
+    if (!g || typeof g.rand !== 'function') no('call Studio.foes(g, {turns, windup, rest, back, hold, guard, words})');
+    o = o || {}; Object.keys(o).forEach(function (k) { if (k !== 'words' && !Object.prototype.hasOwnProperty.call(FOES, k)) no('unknown option ' + k + '; options: words, ' + Object.keys(FOES).join(', ')); });
+    var C = Object.assign({ words: ['punch', 'kick'] }, FOES, o), minds = [], rest = C.rest, watched = false;
+    Object.keys(FOES).forEach(function (k) { if (typeof C[k] !== 'number' || !(C[k] >= 0)) no(k + ' must be a number from 0'); });
+    if (C.turns < 1) no('turns must be at least 1'); if (!Array.isArray(C.words) || !C.words.length) no('words must be a list of strikes');
+    // once in every update, before each foe.update(dt): list is the array of actors still in the fight, target the actor they fight
+    function step(dt, list, target) {
+      if (!Array.isArray(list) || !target || typeof target.body !== 'function') no('step(dt, the array of the opponents, the actor they fight)');
+      minds = list.map(function (a) { if (!a || typeof a.hits !== 'function') no('an opponent is a Studio.actor'); return minds.filter(function (m) { return m.a === a; })[0] || { a: a, mode: 'wait', t: 0, waited: 0, word: null, guards: false }; });
+      var threat = target.state === 'strike', seen = threat && !watched; watched = threat;
+      minds.forEach(function (m) {
+        var a = m.a; m.t += dt;
+        if (a.busy && a.state !== 'strike') { if (m.mode !== 'back') { if (m.mode !== 'wait') rest = C.rest; m.mode = 'back'; } m.t = 0; }          // hit or on the ground: his turn is over, and he steps back when he can
+        else if (m.mode === 'strike' && !a.busy) { m.mode = 'back'; m.t = 0; rest = C.rest * (0.75 + 0.5 * g.rand()); }
+        else if (m.mode === 'back' && m.t >= C.back) { m.mode = 'wait'; m.t = m.waited = 0; }
+        else if (m.mode === 'come' && (m.t >= GIVE_UP || target.down)) { m.mode = 'wait'; m.t = m.waited = 0; }          // he cannot get there: the next one's turn
+        if (m.mode === 'wait') m.waited += dt; if (seen) m.guards = g.rand() < C.guard; });
+      rest = Math.max(0, rest - dt);
+      var busy = minds.filter(function (m) { return m.mode === 'come' || m.mode === 'strike'; }).length;
+      if (!rest && busy < C.turns && !target.down) {      // the turn goes to the one who waited longest
+        var next = null; minds.forEach(function (m) { if (m.mode === 'wait' && !m.a.busy && (!next || m.waited > next.waited + 1e-9)) next = m; });
+        if (next) { next.mode = 'come'; next.t = 0; next.word = C.words[Math.floor(g.rand() * C.words.length)]; if (busy + 1 < C.turns) rest = C.rest / 2; } }
+      [-1, 1].forEach(function (side) {      // who waits stands in a row on his side, the nearest first
+        minds.filter(function (m) { return m.mode === 'wait' && (m.a.x >= target.x ? 1 : -1) === side; }).sort(function (p, q) { return Math.abs(p.a.x - target.x) - Math.abs(q.a.x - target.x); }).forEach(function (m, i) { m.row = i; }); });
+      minds.forEach(function (m) {
+        var a = m.a, way = a.x > target.x ? -1 : 1, far = Math.abs(a.x - target.x), tall = a.limits.tall; a.lookAt(target.x); if (a.busy) return;
+        if (threat && m.guards && far < tall) { a.hold('block'); return; }
+        if (m.mode === 'back') { a.go(-way); return; }
+        if (m.mode === 'come') { if (a.face === way && a.hits(target, { word: m.word })) { a.act(m.word, { windup: C.windup }); m.mode = 'strike'; } else a.go(way); return; }
+        var stand = (C.hold + SPACE * m.row) * tall; if (far > stand + SLACK * tall) a.go(way); else if (far < stand - SLACK * tall) a.go(-way, 0); }); }
+    return { step: step }; }
+  window.StudioPhysics.foes = foes;
 })();

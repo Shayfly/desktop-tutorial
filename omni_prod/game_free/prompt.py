@@ -99,6 +99,10 @@ CHARACTERS THAT MOVE AND FIGHT (do not write this yourself): every character tha
         hits also takes a box {x, y, w, h} or a ball {x, y, r}: if (ev.contact === 'kick' && s.p.hits(ball)) { ball.vx = s.p.face * 600; ball.vy = -200; }  options {reach, low, high} in units change what the strike covers (a sword is longer than a fist).
      hurt({dir: 1|-1 the way it pushes, push, stun: 0.45, down: true (he falls and gets up), out: true (a knockout: he stays down)}) stops his own strike; it returns false while he is on the ground: then nothing hit him.
   in draw: s.p.draw(c, height);  read: s.p.x, y, face, state ('idle' | 'walk' | 'run' | 'strike' | 'hurt' | 'down' | 'up' | 'jump' | the held word), busy, down. s.p.place(x, y, face) starts him again (a new round).
+  THE OPPONENTS (do not write their behaviour yourself): in init: s.gang = Studio.foes(g, {turns: 1});  options: turns (how many strike at the same time), windup 0.45 (seconds the player has to see a strike coming), rest 0.7 (seconds between
+     two turns), back 0.55 (seconds of stepping back after a strike), hold 1.1 (how far off they wait, in heights), guard 0.25 (the chance to guard against a strike), words ['punch', 'kick']. An easier level: a longer windup and rest.
+     in update, with s.foes the array of the opponents still in the fight (one in a duel, several in a street fight), each an actor with tall: s.gang.step(dt, s.foes, s.p); then for each foe f: ev = f.update(dt); if (ev.contact) { hit = f.hits(s.p); ... as for the player }.
+     They come near, wait out of reach, strike one after the other and step back. For a game seen from the side.
   A character the game moves by itself (a body of Studio.platformer): set s.p.x and s.p.y before s.p.update(dt) and do not call go; he walks and runs by the ground he covered.
 THE CUSTOMER'S OWN PICTURES: g.photo(i) is an Image of a picture the customer gave (a child, a pet, a logo), or null while it loads or when there is none. When the request came with pictures, they are the point of the game:
   put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.
