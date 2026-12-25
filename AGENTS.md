@@ -165,9 +165,12 @@ GitHub rule. "Not required" means a red result does not block a merge.
        (`tests/test_negative_controls_apply.py`).
      - The regression guardian keeps a minimum test count per area, but reads the minimum from the branch itself
        (`omni_prod/agent_os/meta.py:69`).
-     - A weakening that only adds lines passes every check: a new `skip`, `xfail`, `continue-on-error` or `|| true`.
-   - *Missing:* a required check that diffs the PR against main and fails on new skip or xfail markers,
-     `continue-on-error` or `|| true`, unless declared and signed. The regression floor should be read from main
+     - A weakening that only adds lines must be declared and signed (corrected 2026-12-25; `scripts/weakening_declared.py`, job `light`,
+       since 2026-11-25): a new skip or xfail in any spelling, `continue-on-error`, `|| true`, `set +e`, `if: false`, a line of a
+       conftest or of the pytest settings, and since 2026-12-25 `--ignore`, `--deselect`, `-k "not ..."`, `; true`, `paths-ignore`,
+       `__test__ = False` and an entry of `tests/browser_not_yet_run.txt`. Measured from the merge base with main.
+   - *Missing:* an `if:` condition or an assertion made looser by an edit is read by no script (only its deleted line is declared).
+     The regression floor should be read from main
      (CLAUDE.md §4). `light` and the forty checks `negative-controls (1)` to `(40)` should be required. A rule
      that required the old single check `negative-controls` would block every pull request: no job reports a check by
      that name any more.

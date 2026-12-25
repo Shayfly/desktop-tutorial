@@ -924,6 +924,7 @@
     "tests/test_weakening_declared.py::EverySpellingIsRead"
    ],
    "expect_failed": [
+    "test_spelling_browser_not_yet_run_entry",
     "test_spelling_fast_suite_script",
     "test_spelling_needs_env_entry"
    ]
@@ -942,6 +943,15 @@
     "tests/test_weakening_declared.py::EverySpellingIsRead"
    ],
    "expect_failed": [
+    "test_spelling_branches_ignore",
+    "test_spelling_deselect",
+    "test_spelling_ignore",
+    "test_spelling_ignore_glob",
+    "test_spelling_k_not",
+    "test_spelling_m_and_not",
+    "test_spelling_paths_ignore",
+    "test_spelling_then_colon",
+    "test_spelling_then_true",
     "test_spelling_continue_on_error",
     "test_spelling_continue_on_error_double_quoted_key",
     "test_spelling_continue_on_error_expression",
@@ -1643,6 +1653,196 @@
    ],
    "expect_failed": [
     "test_the_blob_helper_prints_what_to_declare_and_the_digest_helper_refuses_a_binary"
+   ]
+  },
+  {
+   "id": "NC94",
+   "what": "law 5: a workflow line that ignores a test file is not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "('--ignore', re.compile(r'",
+     "new": "('--ignore', re.compile(r'NEVER"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_ignore",
+    "test_spelling_ignore_glob"
+   ]
+  },
+  {
+   "id": "NC95",
+   "what": "law 5: --ignore-glob is not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "--ignore(?:-glob)?(?=",
+     "new": "--ignore(?="
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_ignore_glob"
+   ]
+  },
+  {
+   "id": "NC96",
+   "what": "law 5: a workflow line that deselects a test is not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "('--deselect', re.compile(r'",
+     "new": "('--deselect', re.compile(r'NEVER"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_deselect"
+   ]
+  },
+  {
+   "id": "NC97",
+   "what": "law 5: -k/-m \"not ...\" is not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "('-k/-m not', re.compile(r'",
+     "new": "('-k/-m not', re.compile(r'NEVER"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_k_not",
+    "test_spelling_m_and_not"
+   ]
+  },
+  {
+   "id": "NC98",
+   "what": "law 5: \"a and not b\" is not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "(?:\\w+\\s+(?:and|or)\\s+)*not\\s",
+     "new": "not\\s"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_m_and_not"
+   ]
+  },
+  {
+   "id": "NC99",
+   "what": "law 5: `; true` is not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "('; true', re.compile(r'",
+     "new": "('; true', re.compile(r'NEVER"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_then_true"
+   ]
+  },
+  {
+   "id": "NC100",
+   "what": "law 5: `; :` is not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "('; :', re.compile(r'",
+     "new": "('; :', re.compile(r'NEVER"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_then_colon"
+   ]
+  },
+  {
+   "id": "NC101",
+   "what": "law 5: paths-ignore and branches-ignore are not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "('paths-ignore', re.compile(r'",
+     "new": "('paths-ignore', re.compile(r'NEVER"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_branches_ignore",
+    "test_spelling_paths_ignore"
+   ]
+  },
+  {
+   "id": "NC102",
+   "what": "law 5: __test__ = False is not read",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "('__test__ = False', re.compile(r'",
+     "new": "('__test__ = False', re.compile(r'NEVER"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_not_collected_class"
+   ]
+  },
+  {
+   "id": "NC103",
+   "what": "law 5: a new browser_not_yet_run entry is not read as one",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "    if path in RUNS:",
+     "new": "    if path in RUNS and 'browser' not in path:"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_spelling_browser_not_yet_run_entry"
+   ]
+  },
+  {
+   "id": "NC104",
+   "what": "law 5: npm --ignore-scripts reads as an ignored test",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "--ignore(?:-glob)?(?=[=\\s])",
+     "new": "--ignore"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_lines_that_only_look_like_a_removed_test_are_not_read"
    ]
   }
  ]
