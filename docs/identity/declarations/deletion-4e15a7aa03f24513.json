@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "3398d6e31ec30035d9f5205d9f16aeb3c03bb738b2bdc17519df88918ce860f4",
+ "reason": "Lines replaced, not removed: #957's motion changes (head e137775) plus this pull request: rivals, npcs and living creatures get clips after the others, a free or paid unusable clip stays open, the journal check is guarded.",
+ "pr": "961",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}
