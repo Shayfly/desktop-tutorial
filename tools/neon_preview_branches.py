@@ -4,6 +4,7 @@ The Neon-Vercel integration creates `preview/<git branch>` in 148ai-db-v2 for ev
 removes it. This tool:
   * --only <git ref>   deletes that one branch's database (the PR-closed policy)
   * (default)          prunes every `preview/*` branch whose git branch has no open PR and is older than --min-age-hours
+                       (the daily run applies it with 24 hours: a backlog that does not fit one job goes on the next day)
   * --reset-before T   resets from its parent (main) every preview branch whose data was taken from main before T,
                        where T is the time the latest migration landed in main (Michael 2026-11-11). "Data taken"
                        = the later of the branch's creation and its last reset -- a testable condition, never "looks
@@ -276,6 +277,7 @@ KEEP_TEXT = {
 OPERATION_WAIT_SECONDS = 120      # the whole wait for Neon's asynchronous delete
 OPERATION_POLL_SECONDS = 5        # fixed interval
 CREATE_BACKOFF_SECONDS = (2, 4, 8, 16)   # retries after HTTP 423 only: one try plus four retries
+PRUNE_TOTAL_SECONDS = 15 * 60     # no prune delete starts later in the job than this; the steps after it need the rest
 PSQL_TIMEOUT_SECONDS = 60         # one psql call
 PSQL_CALLS_PER_REPLACEMENT = 3    # count of schema_migrations, DROP/CREATE SCHEMA, the bootstrap
 JOB_TIMEOUT_SECONDS = 20 * 60     # = timeout-minutes of the job in neon-preview-branches.yml (a test compares them)
@@ -374,6 +376,19 @@ def replace_schema_only(project: str, branch: dict, branches: list[dict], token:
                     f'({type(exc).__name__}: {exc}); it exists without the schema')
         return f'DELETED but not created again while {stage} ({type(exc).__name__}: {exc})'
     return ''
+
+
+def delete_branch(project: str, branch_id: str, token: str):
+    """HTTP status of the DELETE, or the error's type name. Neon answers 423 while the project runs another operation
+    (the delete before this one), so that status alone is retried."""
+    for delay in (*CREATE_BACKOFF_SECONDS, None):
+        try:
+            st, _ = _call(NEON, 'DELETE', f'/projects/{project}/branches/{branch_id}', token)
+        except Exception as exc:              # noqa: BLE001 - one branch must not end the prune of the others
+            return type(exc).__name__
+        if st != 423 or delay is None:
+            return st
+        _sleep(delay)
 
 
 def job_elapsed_seconds() -> float:
@@ -526,11 +541,15 @@ def main(argv=None) -> int:
     for b, why in keep:
         print(f'::notice title=keep::{b["name"]} ({why})')
     deleted = 0
-    for b in delete:
+    started, before = _clock(), (job_elapsed_seconds() if a.apply and delete else 0.0)
+    for i, b in enumerate(delete):
         if not a.apply:
             print(f'::notice title=would delete::{b["name"]} {b["id"]} created {b["created_at"]}')
             continue
-        st, _ = _call(NEON, 'DELETE', f'/projects/{a.project}/branches/{b["id"]}', neon_key)
+        if before + _clock() - started > PRUNE_TOTAL_SECONDS:
+            print(f'::warning title=prune time spent::{len(delete) - i} preview branches left for the next run')
+            break
+        st = delete_branch(a.project, b['id'], neon_key)
         if st in (200, 202):
             deleted += 1
             print(f'::notice title=deleted::{b["name"]} {b["id"]} created {b["created_at"]}')

@@ -1,0 +1,166 @@
+{
+ "pr": "idle-costs-nothing",
+ "sha256": [
+  "tests/test_idle_costs_nothing.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an idle loop sweeps the database every tick again",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "            return raw is not None and now - float(raw) < ACTIVE_WINDOW_SECONDS",
+     "new": "            return True"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_an_enqueue_brings_the_normal_interval_back_for_the_active_window",
+    "test_an_idle_day_sweeps_once_per_idle_period_not_every_tick",
+    "test_the_intake_loop_does_not_touch_the_database_when_idle",
+    "test_the_janitor_loop_does_not_touch_the_database_when_idle",
+    "test_what_is_unknown_sweeps"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an enqueue no longer marks the activity: a new job's recovery waits for the idle sweep",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    idle_gate.mark(q.connection)",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_every_enqueue_marks_the_activity"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unreadable activity key reads as idle",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "; sweeping', flush=True)\n            return True",
+     "new": "; sweeping', flush=True)\n            return False"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_what_is_unknown_sweeps"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the intake loop ignores the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "            if not gate.due():",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_intake_loop_does_not_touch_the_database_when_idle"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the janitor ignores the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "        if not gate.due():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_janitor_loop_does_not_touch_the_database_when_idle"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a locked Neon project is not retried: a long prune leaves branches behind",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if st != 423 or delay is None:\n            return st",
+     "new": "        if True:\n            return st"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_locked_project_is_retried_and_the_branch_is_deleted",
+    "test_the_retry_is_bounded_and_another_status_is_not_retried"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the prune has no time budget: the job is killed mid-way",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if before + _clock() - started > PRUNE_TOTAL_SECONDS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_prune_stops_in_time_and_says_how_many_are_left"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the daily run only lists again: preview branches pile up",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "          APPLY: ${{ github.event_name == 'schedule' && 'true' || inputs.apply }}\n          MIN_AGE_HOURS",
+     "new": "          APPLY: ${{ inputs.apply }}\n          MIN_AGE_HOURS"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_daily_run_deletes_and_a_dispatch_is_still_a_dry_run"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a tests-only preview is built again",
+   "mutations": [
+    {
+     "file": "scripts/vercel_ignore_build.mjs",
+     "old": ", /^tests\\//,",
+     "new": ","
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_what_the_deployed_function_leaves_out_needs_no_preview"
+   ]
+  }
+ ]
+}

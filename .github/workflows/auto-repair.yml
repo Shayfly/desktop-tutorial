@@ -14,7 +14,9 @@ name: claude-agents
 #            uploads the patch as an artifact and opens an issue (contents: read, issues: write; no push, no PR).
 on:
   schedule:
-    - cron: '17 * * * *'
+    # Every 6 hours, not hourly (idle cost 2026-12-25): each run queries the production database and so starts its compute;
+    # failed builds are looked for 72 hours back (scripts/auto_repair.py LOOKBACK_HOURS), so none is missed.
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
       build_id:
