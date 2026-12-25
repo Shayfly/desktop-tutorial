@@ -174,9 +174,36 @@ class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.Tes
             self.assertEqual(errors, [], (state, errors))
             self.assertGreater(seen.get(0, 0), 10, (state, seen))
 
+    def test_a_move_that_was_refused_or_dropped_is_drawn_standing(self):
+        seen, _, errors = run(page(game('dive'), art=self.ART), FILES, [IDLE])
+        self.assertEqual(errors, [])
+        self.assertGreater(seen.get(0, 0), 10, seen)
+
+    def test_a_hit_named_once_gives_way_to_the_walk(self):
+        """A hit named once while the character keeps walking shows briefly and the walk takes over: it does not slide in the hit pose."""
+        art = {**ART, 'video_on': True, 'motions': {'hero': {'walk': entry('walk', 4, True), 'hit': {**entry('hit', 2, False), 'fps': 1}}}}
+        moving = pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'hit')").replace('g.W * 0.5, g.H * 0.8', 'g.W * 0.2 + (g.state.n || 0), g.H * 0.8')
+        seen, _, errors = run(page(moving, art=art), FILES, HIT, seconds_before=0.6)
+        self.assertEqual(errors, [])
+        self.assertLess(sum(seen.values()), 5, seen)
+
     def test_without_video_a_state_that_is_not_a_pose_is_still_an_error(self):
         _, _, errors = run(page(game('strike-a'), art=NO_MOTION), FILES, [IDLE])
         self.assertTrue(any('state must be idle, walk, jump or action' in e for e in errors), errors)
+
+    def test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once(self):
+        """The owner 2026-12-24: a punch that shows nothing. The strike is one second long (2 frames at 2 a second) and the game names it on ONE step only, then walks."""
+        seen, _, errors = run(page(pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'punch')"), art=P_ART), P_FILES, PUNCH)
+        self.assertEqual(errors, [])
+        self.assertGreaterEqual(seen.get(0, 0) + seen.get(1, 0), 5, seen)
+
+    def test_run_with_no_run_video_walks_and_a_move_with_no_video_is_not_an_error(self):
+        seen, _, errors = run(page(pressed("'run'"), art=P_ART), P_FILES, WALK)
+        self.assertEqual(errors, [])
+        self.assertGreater(sum(seen.values()), 10, seen)
+        for state in ('dive', 'crouch', 'get-up', 'kick'):
+            _, _, errors = run(page(pressed(f"'{state}'"), art=P_ART), P_FILES, [IDLE])
+            self.assertEqual(errors, [], (state, errors))
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
@@ -338,3 +365,15 @@ class ABreathPlaysForwardAndBack(unittest.TestCase):
         self.assertEqual(errors, [])
         ends, middle = seen.get(0, 0) + seen.get(3, 0), seen.get(1, 0) + seen.get(2, 0)
         self.assertGreater(middle, 1.4 * ends, seen)
+
+
+PUNCH = [(0, 140, 90), (140, 90, 220)]          # far from every walk colour: a walk frame must never count as the punch
+P_ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'moves': ['dive'],
+         'motions': {'hero': {'walk': entry('walk', 4, True), 'strike-a': {**entry('strike-a', 2, False), 'fps': 2}}}}
+P_FILES = {**FILES, 'assets/148ai-motion-hero-strike-a.webp': strip(PUNCH)}
+
+
+def pressed(state_of_step):
+    return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
+            "controls: { pointer: 'drag' }, init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
+            f"g.drawSprite(c, g.poseRole('hero', {state_of_step}, g.time), g.W * 0.5, g.H * 0.8, g.H * 0.3, {{ shadow: false, id: 7 }}, null); }} }});")
