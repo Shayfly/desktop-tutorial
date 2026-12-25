@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/vertical_palettes.json",
+ "deleted_sha256": "8183e64ec990d8bb40fefbf72eadac1787d4cdeccb271c126c96119ed49878ce",
+ "reason": "PR (near families, on top of #1006): ten lines of the near table are each replaced by the same list with words added (pizzeria and ice-cream spellings, bridal, nursery, pet shop, clinics, mortgage, laundry); one line is added for alcohol and one for moving; no word of main is removed (tests/test_palette_near_families.py, PN1-PN5).",
+ "pr": "near-families",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}
