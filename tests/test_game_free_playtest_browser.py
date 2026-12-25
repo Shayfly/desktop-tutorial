@@ -31,7 +31,7 @@ OUTSIDE = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'tap to play',
            " draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); c.fillStyle = '#fc0'; c.fillRect(g.state.p.x - 10, g.state.p.y - 10, 20, 20); } });")
 
 
-# the kit asks a phone to fit the screen no more (landscape only, the owner 2026-12-24); the pass still answers a page that does, so one is planted: the button shows after the first turn
+# the kit asks a phone to fit the screen no more (landscape only, the owner 2026-12-24); the pass still answers a page that does, so one is planted: the button shows after the first resize (a touch page fires one as it loads)
 ASKS = ("<script>window.addEventListener('resize', function once() { window.removeEventListener('resize', once); setTimeout(function () { "
         "var old = document.getElementById('screen-fit'); if (old) old.id = 'screen-fit-kit'; var b = document.createElement('button'); b.id = 'screen-fit'; "
         "b.style.cssText = 'position:absolute;left:40px;top:40px;width:120px;height:60px;z-index:999'; b.onclick = function () { b.remove(); }; document.body.appendChild(b); }, 100); });</script>")
@@ -259,6 +259,7 @@ class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
         pt = P.parse_playtest(done.stdout)
         self.assertIsNotNone(pt)
         self.assertEqual(pt['status'], 'NOT_RUN')
+        self.assertIn('did not finish', pt['reason'])          # the lock-up was reached: not a pass skipped for lack of time
         self.assertTrue(P.playtest_started(done.stdout))
 
     def test_the_measurement_handed_over_before_the_pass_says_a_failing_game_failed(self):

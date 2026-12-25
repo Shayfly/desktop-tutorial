@@ -239,7 +239,9 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         strip = 'g.play = { x: 0, y: g.H * 0.5, w: g.W, h: g.H * 0.26 };'
         r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=strip), passes=('phone',))
         self.assertIn('play_area_small', kinds(r))
-        # on a computer the bands are small, so a strip of 30% of the height is refused for its shape alone (a phone is always wide now, and its bands hide that)
+        # strips that only their shape refuses: on a computer (small bands), and on a phone in a game with no joystick
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='if (input.pointer.justDown) p.x += 9;', play='g.play = { x: 0, y: g.H * 0.4, w: g.W, h: g.H * 0.28 };'), passes=('phone',))
+        self.assertIn('play_area_small', kinds(r))
         r = self.probe(pitch_game(controls=STICK, update=MOVES, play='g.play = { x: 0, y: g.H * 0.4, w: g.W, h: g.H * 0.3 };'), passes=('computer',))
         self.assertIn('play_area_small', kinds(r))
 
@@ -332,6 +334,7 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         # a narrow screen that is not upright is not turned: the d-pad and the button must fit 390 px there
         with phone_page(390, 380, pitch_game(controls=DPAD, update=MOVES)) as page:
             got = page.evaluate(_UNDER_SAFE)
+        self.assertTrue(got['controls'], 'no control was shown')
         for c in got['controls']:
             self.assertTrue(c['left'] >= 0 and c['right'] <= got['vw'], c)
 
