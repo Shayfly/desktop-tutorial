@@ -2,14 +2,12 @@
 (autonomous completion directive §1, real-server finding 2026-10-09)."""
 import json
 import os
-import subprocess
 import sys
-import tempfile
 import unittest
 from types import SimpleNamespace
 
-from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.behavior_acceptance import BEHAVIOR_FAILURE_ID, BehaviorAcceptanceExecutor, find_in_chain
+from tests.sandbox_double import PassedInner
 
 APP = r'''
 import json, os, tempfile, http.server
@@ -64,26 +62,6 @@ def repository(bug: bool, plan_steps=None) -> dict:
     return {"app.py": APP % ("True" if bug else "False"), ".omni/project.json": json.dumps(manifest)}
 
 
-class LocalSandbox:
-    """Runs the in-sandbox script the way the sandbox runner does: the
-    repository as the working directory, a writable /tmp."""
-    def __init__(self):
-        self.runs = []
-
-    def execute(self, *, repository, spec):
-        return ExecutionReport(True, (), 'tests ok')
-
-    def _run(self, repository, argv, name, profile='default'):
-        self.runs.append(name)
-        with tempfile.TemporaryDirectory() as root:
-            for path, text in repository.items():
-                full = os.path.join(root, path)
-                os.makedirs(os.path.dirname(full), exist_ok=True)
-                open(full, "w", encoding="utf-8").write(text)
-            p = subprocess.run(list(argv), cwd=root, capture_output=True, text=True, timeout=90)
-            return {"returncode": p.returncode, "stdout": p.stdout, "stderr": p.stderr}
-
-
 SPEC = SimpleNamespace(acceptance=[SimpleNamespace(id="A1"), SimpleNamespace(id="A2"), SimpleNamespace(id="A3")],
                        requirements=[])
 NO_LOGIN_SCOPE = {"infrastructure": [], "required_integrations": [], "user_roles": ["user"],
@@ -93,7 +71,7 @@ NO_LOGIN_SCOPE = {"infrastructure": [], "required_integrations": [], "user_roles
 
 class BehaviorAcceptanceInBuildTests(unittest.TestCase):
     def run_exec(self, repo, scope=NO_LOGIN_SCOPE):
-        ex = BehaviorAcceptanceExecutor(LocalSandbox())
+        ex = BehaviorAcceptanceExecutor(PassedInner())
         ex.scope = scope
         return ex, ex.execute(repository=repo, spec=SPEC)
 
@@ -126,7 +104,7 @@ class BehaviorAcceptanceInBuildTests(unittest.TestCase):
         self.assertIn("auth", ex.last_report["missing_kinds"])
 
     def test_found_through_wrapper_chain(self):
-        inner = BehaviorAcceptanceExecutor(LocalSandbox())
+        inner = BehaviorAcceptanceExecutor(PassedInner())
 
         class Wrap:
             def __init__(self, i): self._inner = i
