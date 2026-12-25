@@ -465,7 +465,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
     plan = state.art_plan
     state.backgrounds_asked = list(state.backgrounds)
-    declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'human': True, 'moves': []}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
+    declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'human': True, 'moves': ((getattr(state, 'characters', None) or {}).get('hero') or {}).get('moves', [])}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
     try:
@@ -806,7 +806,7 @@ def _art_warning(state) -> str:
     missing = outcome_sentence(video_outcome(art, getattr(state, 'backgrounds_asked', ())))
     text = ' '.join(x for x in (text, missing) if x)
     notes = [str(video[k])[:240] for k in ('blocked', 'error', 'not_asked_reason') if video.get(k)]
-    failed = len(rep.get('motions_failed', [])) + len(rep.get('live_failed', []))
+    failed = sum(x.get('asked', True) is not False for x in (*rep.get('motions_failed', []), *rep.get('live_failed', [])))          # what was never asked is in the outcome line as not asked, not here
     caps = [str(x.get('reason')) for x in rep.get('motions_failed', []) + rep.get('live_failed', []) if str(x.get('reason')).startswith('cap')]
     if caps:
         notes.append('the spend cap of the build stopped the video step: ' + caps[0][:120])

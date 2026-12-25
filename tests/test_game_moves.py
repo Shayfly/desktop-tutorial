@@ -156,9 +156,10 @@ def test_the_builder_declares_the_cartoon_of_the_customers_photo_a_person(monkey
     art = art_of(stages=0)
     art.hero = 'assets/148ai-hero-1.png'
     monkeypatch.setattr(B.GM, 'draw_videos', lambda *a, **k: None)
-    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={}, request='a game', backgrounds=[], photos=())
+    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={'hero': {'human': True, 'moves': [{'name': 'dive', 'what': 'dives to the side'}]}}, request='a game', backgrounds=[], photos=())
     B._ensure_videos(state)
     assert MV.wanted(art.report, 'hero', 'hero', 'action')[:len(MV.BASE)] == MV.BASE
+    assert 'move-dive' in MV.wanted(art.report, 'hero', 'hero', 'action')          # the moves the model declared for the hero are bought
 
 
 def test_a_repair_answer_keeps_the_moves_already_bought():

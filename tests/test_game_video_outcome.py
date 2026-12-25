@@ -85,3 +85,28 @@ def test_a_limit_that_never_lifts_is_waited_for_once_for_the_whole_build(monkeyp
     assert sum(slept) <= 60 and first <= 5 and any(x['reason'].startswith('not asked: the rate limit did not lift') for x in art.report['motions_failed'])
     GM.draw_videos(types.SimpleNamespace(), art, looks={'pilot': 'a pilot'}, parallel=1)
     assert sum(slept) <= 60 and len(calls) - first == 1          # the next round asks once, finds the limit still there, and stops
+
+
+def test_a_limit_that_lifts_every_time_never_stops_the_step(monkeypatch):
+    class Minute(People):
+        def __init__(self):
+            super().__init__()
+            self.refused, self._up = set(), get_down_and_up()
+
+        def __call__(self, studio, *, role, **kw):
+            if role not in self.refused:
+                self.refused.add(role)
+                raise GM.ProviderError('rate_limited', 'too many requests')
+            return super().__call__(studio, role=role, **kw)
+
+    monkeypatch.setattr(GM, 'make_motion', _quick)
+    monkeypatch.setattr(GM.time, 'sleep', lambda s: None)
+    monkeypatch.setattr(GM, 'RATE_BUDGET_S', 40.0)
+    use(monkeypatch, Minute())
+    art = art_of(('pilot', 'hero'), stages=0)
+    art.report['characters'] = {'pilot': {'human': True, 'moves': []}}
+    GM.draw_videos(types.SimpleNamespace(), art, looks={'pilot': 'a pilot'}, parallel=1)
+    assert not art.report['motions_failed'] and len(art.motions['pilot']) == 11
+    art.report['motions_failed'] = [{'role': 'pilot', 'motion': 'jump', 'reason': 'not asked: time', 'asked': False}]
+    state = types.SimpleNamespace(art=art, backgrounds_asked=[])
+    assert 'did not come back or were refused' not in B._art_warning(state)

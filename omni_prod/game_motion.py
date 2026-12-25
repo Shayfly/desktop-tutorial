@@ -708,7 +708,7 @@ def _role_name(*parts) -> str:
 RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the same role again, nothing is paid twice
 RETRIES = 2
 RATE_WAIT_S = 20.0                  # a request refused by the rate limit charged nothing: it is asked again after this long, then twice this (an estimate)
-RATE_BUDGET_S = 180.0               # all the waiting on the rate limit of the WHOLE build, over its rounds; once a refusal finds it used up, no new clip is asked in that round (an estimate)
+RATE_BUDGET_S = 180.0               # the waiting on a rate limit that does not lift (none went through since), over the whole build and its rounds; once a refusal finds it used up, no new clip is asked in that round (an estimate)
 OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
@@ -925,7 +925,12 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def ask(**kw):
         for attempt in range(RETRIES + 1):
             try:
-                return make_clip(studio, may_buy=may_buy, wait=not collect, wait_seconds=max(0.0, until - time.monotonic()), tick=tick_of_a_clip, **kw)
+                got = make_clip(studio, may_buy=may_buy, wait=not collect, wait_seconds=max(0.0, until - time.monotonic()), tick=tick_of_a_clip, **kw)
+                if attempt:          # the limit lifted: the bound is for a limit that does not, so the waiting before this does not count against it
+                    with lock:
+                        rep['video'].pop('rate_waited_s', None)
+                        limited.clear()
+                return got
             except ProviderError as exc:
                 if exc.code in RETRY_CODES and attempt < RETRIES and not collect:
                     continue
