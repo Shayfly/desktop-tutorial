@@ -810,6 +810,51 @@ def _excluded_integration_on_page(repository: dict, context: dict) -> list:
     return out
 
 
+# -------------------------------------------------------------------------------------------------- skill.visual_design
+_TOKEN_USE = re.compile(r'var\(\s*(--[\w-]+)\s*\)')                    # no fallback: with one, a missing token is planned for
+_TOKEN_READ = re.compile(r'var\(\s*--[\w-]+')
+_TOKEN_NAMED = re.compile(r'(?<![\w-])--[\w-]+')                          # `.btn--primary` is a class, not a token
+_TOKEN_ALIAS = re.compile(r'(?<![\w-])--[\w-]+\s*:[^;{}]*')              # `--a: var(--b)`: whoever uses --a may give a fallback
+_TOKEN_COMPUTED = re.compile(r'(?<![\w-])--[\w-]*(?:\$?\{|%s|[\'"`]\s*\+)')  # a name put together in code: which tokens exist is not known
+_CSS_NOTE = re.compile(r'/\*.*?\*/|<!--.*?-->', re.S)
+_FROM_OUTSIDE = re.compile(r'<(?:link|script)\b[^>]*\b(?:href|src)\s*=\s*["\']?((?:https?:)?//[^"\'\s>]+)[^>]*>|@import\s+(?:url\(\s*)?["\']?((?:https?:)?//[^"\')\s;]+)', re.I)
+_NO_TOKENS_IN = re.compile(r'(?:https?:)?//fonts\.(?:googleapis|gstatic)\.com(?:/|$)', re.I)
+
+
+def _design_token_undefined(repository: dict, context: dict) -> list:
+    """skill.visual_design: a colour, a space or a size taken from a token nobody defines. The browser drops that rule without
+    a word: a button loses its colour, a card its padding. A token counts as defined when its name stands anywhere in the
+    product outside var(), a script and a server file included, so a doubt is silence."""
+    from .skills_runtime import _page_css, _pages
+    product = _product(repository)
+    pages = {p: c for p, c in _pages(product, context).items() if '<html' in c.lower()}
+    if not pages:
+        raise NotJudged('there is no page to read')
+    markup = '\n'.join(pages.values())
+    css = _page_css(product, context, pages)
+    for m in _FROM_OUTSIDE.finditer(markup + css):
+        if not _NO_TOKENS_IN.match(m[1] or m[2]):
+            raise NotJudged(f'a style or script from another site may define the tokens: {(m[1] or m[2])[:120]}')
+    everything = [markup, css, *product.values()]
+    if any(_TOKEN_COMPUTED.search(t) for t in everything):
+        raise NotJudged('the product puts token names together in code')
+    used = dict.fromkeys(_TOKEN_USE.findall(_TOKEN_ALIAS.sub(' ', _CSS_NOTE.sub(' ', markup + '\n' + css))))
+    if not used:
+        raise NotJudged('the page uses no design token without a fallback')
+    defined = {name for t in everything for name in _TOKEN_NAMED.findall(_TOKEN_READ.sub(' ', t))}
+    out = []
+    for name in used:
+        if name in defined:
+            continue
+        where = next((f"{p}:{t.count(chr(10), 0, m.start()) + 1}" for p, t in product.items()
+                      for m in [re.search(r'var\(\s*' + re.escape(name) + r'\s*\)', t)] if m), next(iter(pages)))
+        out.append(_finding('skill.visual_design', where,
+                            f'the style uses the token {name} and nothing defines it: the browser drops the rule',
+                            f'define {name} on :root with the other tokens, or use the token that was meant', name))
+    return out
+
+
 UI_STATES = (_message_never_returns, _second_send_open, _data_states_missing)
 ERROR_RESILIENCE = (_server_error_exposed, _failed_request_silent, _failed_answer_shown, _request_can_drop)
 REQUEST_FIDELITY = (_excluded_sign_in_page, _excluded_sign_in_route, _page_in_another_language, _excluded_integration_on_page)
+VISUAL_DESIGN = (_design_token_undefined,)

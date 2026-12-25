@@ -72,6 +72,9 @@ SKILL_CHECK_PROBES: dict[str, dict] = {
                                'why': _ACCUSED + 'a request can ask for another language in words no list holds ("for the American market")'},
     '_excluded_integration_on_page': {'skill': 'skill.request_fidelity', 'critical': False, 'repairs': False, 'reads_source': None,
                                'why': _ACCUSED + 'a customer can ask in words for one payment button after the brief excluded payments'},
+    '_design_token_undefined': {'skill': 'skill.visual_design', 'critical': False, 'repairs': False,
+                                'reads_source': 'a dropped rule leaves no trace on the served page: only the style sheet names the token',
+                                'why': 'a rule for an element that is not on the page changes nothing a visitor sees, and it is reported too'},
 }
 
 _FLAG_ONLY = {'site_auth_v2': ()}

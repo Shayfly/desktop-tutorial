@@ -91,6 +91,7 @@
    ],
    "expect_failed": [
     "test_a_finding_the_app_gate_reports_is_not_reported_twice",
+    "test_a_lost_token_is_reported_today_and_shows_an_effect_once_it_may_repair",
     "test_as_declared_today_no_check_asks_for_a_repair",
     "test_in_repair_the_finding_goes_to_the_repair_and_the_next_round_clears_it",
     "test_report_never_blocks_and_repair_blocks_only_what_is_declared"
@@ -255,6 +256,7 @@
    ],
    "expect_failed": [
     "test_a_finding_the_app_gate_reports_is_not_reported_twice",
+    "test_a_lost_token_is_reported_today_and_shows_an_effect_once_it_may_repair",
     "test_in_repair_the_finding_goes_to_the_repair_and_the_next_round_clears_it",
     "test_in_report_no_repair_is_asked_for",
     "test_the_job_turns_it_on_for_the_owner_only"
@@ -534,6 +536,151 @@
    "expect_failed": [
     "test_as_declared_today_no_check_asks_for_a_repair",
     "test_report_never_blocks_and_repair_blocks_only_what_is_declared",
+    "test_report_only_says_why"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "A token nobody defines is accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if name in defined:\n",
+     "new": "        if name:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_class_name_and_a_read_with_a_space_define_nothing",
+    "test_a_font_from_google_defines_no_token",
+    "test_a_lost_token_is_reported_today_and_shows_an_effect_once_it_may_repair",
+    "test_a_token_nobody_defines_is_found_at_its_line",
+    "test_the_served_page_and_its_style_file"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "A token with a fallback is accused.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "re.compile(r'var\\(\\s*(--[\\w-]+)\\s*\\)')",
+     "new": "re.compile(r'var\\(\\s*(--[\\w-]+)')"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_working_style_is_not_accused"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "Only the page and its style can define a token.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "everything = [markup, css, *product.values()]",
+     "new": "everything = [markup, css]"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_working_style_is_not_accused",
+    "test_when_the_tokens_cannot_be_known_nothing_is_said"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "A style of another site is not a reason to stay silent.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if not _NO_TOKENS_IN.match(m[1] or m[2]):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_when_the_tokens_cannot_be_known_nothing_is_said"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "Token names put together in code are not a reason to stay silent.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    if any(_TOKEN_COMPUTED.search(t) for t in everything):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_when_the_tokens_cannot_be_known_nothing_is_said"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "A class name defines a token.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "re.compile(r'(?<![\\w-])--[\\w-]+')",
+     "new": "re.compile(r'--[\\w-]+')"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_class_name_and_a_read_with_a_space_define_nothing"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "The check is not attached to the skill.",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    owner_checks=_checks.VISUAL_DESIGN,\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_check_that_repairs_has_no_finding_that_was_not_read_and_found_true",
+    "test_a_lost_token_is_reported_today_and_shows_an_effect_once_it_may_repair",
+    "test_every_check_is_declared_beside_the_other_probes_and_nowhere_twice",
+    "test_no_check_crashes"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "The new check starts to repair without calibration.",
+   "mutations": [
+    {
+     "file": "omni_prod/probe_manifest.py",
+     "old": "'_design_token_undefined': {'skill': 'skill.visual_design', 'critical': False, 'repairs': False",
+     "new": "'_design_token_undefined': {'skill': 'skill.visual_design', 'critical': False, 'repairs': True"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_checks.py"
+   ],
+   "expect_failed": [
+    "test_a_lost_token_is_reported_today_and_shows_an_effect_once_it_may_repair",
     "test_report_only_says_why"
    ]
   }

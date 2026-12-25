@@ -22,7 +22,7 @@ from omni_prod import skills_runtime as R
 from omni_prod.autonomous_core import AutonomousProductEngine
 from omni_prod.browser_fixtures import fixture_repository
 from omni_prod.product_review import ProductReviewExecutor, install_review_request
-from omni_prod.skill_effect import CHECKS_RAN_CLEAN, FINDING_OPEN, GUIDANCE_ONLY, skill_effects
+from omni_prod.skill_effect import CHECKS_RAN_CLEAN, FINDING_CLEARED, FINDING_OPEN, GUIDANCE_ONLY, skill_effects
 from tests import skill_checks_corpus as corpus
 from tests.test_app_states import APP, HANDLER, _Arch, _Files, _Sandbox, app, changed
 from tests.worker_build_source import worker_build_source
@@ -85,7 +85,7 @@ class TheDeclaration(unittest.TestCase):
     def test_every_check_is_declared_beside_the_other_probes_and_nowhere_twice(self):
         attached = {c.__name__: s.key for s in R.WEB_SKILLS for c in s.owner_checks}
         self.assertEqual(attached, {n: d['skill'] for n, d in M.SKILL_CHECK_PROBES.items()})
-        self.assertEqual(set(SKILLS), {'skill.ui_states', 'skill.error_resilience', 'skill.request_fidelity'})
+        self.assertEqual(set(SKILLS), {'skill.ui_states', 'skill.error_resilience', 'skill.request_fidelity', 'skill.visual_design'})
         self.assertFalse(set(attached) & set(M.PROBES))
 
     def test_report_only_says_why(self):
@@ -241,6 +241,56 @@ def script(js, body='<div id="b"></div>'):
 
 SAY = "function say(t) { const b = document.getElementById('b'); b.textContent = t; setTimeout(() => { b.hidden = true; }, 3000); }\ndocument.addEventListener('click', () => say('נשמר'));\n"
 SERVER = ErrorResilience.SERVER
+
+
+class DesignTokens(unittest.TestCase):
+    ROOT = ':root{--brand:#0a7;--space:8px}'
+
+    def styled(self, css, head='', **files):
+        return {'index.html': f'<!doctype html>\n<html lang="he" dir="rtl"><head>{head}<style>{css}</style></head>\n<body><button>x</button></body></html>',
+                **files}
+
+    def test_a_token_nobody_defines_is_found_at_its_line(self):
+        found = judge(C._design_token_undefined, self.styled(f'{self.ROOT}\nbutton{{background:var(--brnad);padding:var(--space)}}'))
+        self.assertEqual([(f.file, f.skill) for f in found], [('index.html:3', 'skill.visual_design')])
+        self.assertIn('--brnad', found[0].problem)
+
+    def test_a_class_name_and_a_read_with_a_space_define_nothing(self):
+        found = judge(C._design_token_undefined, self.styled(self.ROOT + '.btn--primary{color:var( --primary )}'))
+        self.assertEqual(len(found), 1)
+
+    def test_the_served_page_and_its_style_file(self):
+        served = {'/': '<html><body>x</body></html>', 'assets': self.ROOT + 'a{color:var(--gone)}'}
+        found = judge(C._design_token_undefined, {'style.css': served['assets']}, rendered_pages=served)
+        self.assertEqual([f.file for f in found], ['style.css:1'])
+
+    def test_a_working_style_is_not_accused(self):
+        for name, repository in {
+            'a fallback': self.styled(self.ROOT + 'a{color:var(--gone, red);margin:var(--space)}'),
+            'set by a script': self.styled('a{left:var(--x)}', **{'app.js': "el.style.setProperty('--x', '4px')"}),
+            'set by an inline style of the server': self.styled('a{width:var(--w)}', **{'app.py': "row = '<i style=\"--w:40%\">'"}),
+            'only in a comment': self.styled(self.ROOT + '/* var(--old) */a{margin:var(--space)}'),
+            'an alias whose reader has a fallback': self.styled('a{--c:var(--theme);color:var(--c, red);margin:var(--space)}' + self.ROOT),
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(judge(C._design_token_undefined, repository), [])
+
+    def test_when_the_tokens_cannot_be_known_nothing_is_said(self):
+        lost = 'a{color:var(--gone)}'
+        for name, repository in {
+            'no page': {'app.py': 'x = 1'},
+            'no token': self.styled('a{color:red}'),
+            'a style of another site': self.styled(lost, '<link rel="stylesheet" href="https://cdn.example.com/ui.css">'),
+            'an import': self.styled('@import url("https://cdn.example.com/ui.css");' + lost),
+            'names put together in a script': self.styled(lost, **{'app.js': 'el.style.setProperty(`--${name}`, v)'}),
+            'names put together on the server': self.styled(lost, **{'app.py': "css = f':root{{--{k}:{v}}}'"}),
+        }.items():
+            with self.subTest(name):
+                not_judged(self, C._design_token_undefined, repository)
+
+    def test_a_font_from_google_defines_no_token(self):
+        head = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik">'
+        self.assertEqual(len(judge(C._design_token_undefined, self.styled('a{color:var(--gone)}', head))), 1)
 
 
 class OrdinaryProductsAreNotAccused(unittest.TestCase):
@@ -476,6 +526,17 @@ class TheBuild(unittest.TestCase):
         by_round = [{f['probe'] for f in r['findings'] if f['skill'] == 'skill.ui_states'} for r in e.executor.reviews]
         self.assertEqual(by_round, [{'_message_never_returns', '_second_send_open'}, {'_second_send_open'}])
 
+    def test_a_lost_token_is_reported_today_and_shows_an_effect_once_it_may_repair(self):
+        css = DesignTokens.ROOT + '@media (max-width:640px){a{margin:var(--space)}}' + ''.join(f'.c{n}{{margin:{n}px}}' for n in range(40))
+        lost, good = (app(**DesignTokens().styled(css + rule)) for rule in ('button{background:var(--nobody)}', 'button{background:var(--brand)}'))
+        e, rep, _ = engine(lost, good, value='repair')
+        self.assertEqual((e.build(APP).repair_rounds, self.failures(rep)), (0, []))
+        self.assertIn(('_design_token_undefined', 'advisory'), {(f['probe'], f['severity']) for f in e.executor.reviews[0]['findings']})
+        e, rep, _ = engine(lost, good, value='repair')
+        with repairing('_design_token_undefined'):
+            self.assertEqual(e.build(APP).repair_rounds, 1)
+        self.assertEqual(skill_effects(e.executor.reviews, [{'key': 'skill.visual_design'}]), {'skill.visual_design': FINDING_CLEARED})
+
     def test_as_declared_today_no_check_asks_for_a_repair(self):
         e, rep, _ = engine(self.with_banner(''), app(), value='repair')
         self.assertEqual((e.build(APP).repair_rounds, self.failures(rep)), (0, []))
@@ -540,7 +601,7 @@ class TheWorker(unittest.TestCase):
     def test_the_job_turns_it_on_for_the_owner_only(self):
         on = {s['key'] for s in self.evidence('repair', OWNER)['skills_applied']}
         off = {s['key'] for s in self.evidence(None, OWNER)['skills_applied']}
-        self.assertEqual(on - off, set(SKILLS))
+        self.assertEqual(on - off, set(SKILLS) - {'skill.visual_design'})      # its page is built in Python and was not served here: nothing to judge
         self.assertEqual({s['key'] for s in self.evidence('repair', OTHER)['skills_applied']}, off)
 
     def test_it_is_installed_before_the_build(self):
@@ -565,7 +626,7 @@ class OnTheRealFixtures(unittest.TestCase):
         # '148AI ui' has a sign-up form and is not found: its only sign is new-password, which a Wi-Fi or an encryption page has too
         '_excluded_sign_in_page': {'unit/secrets_assignment/fixtures/ok/ok2.html', '148AI console'},
         '_server_error_exposed': set(), '_excluded_sign_in_route': set(), '_page_in_another_language': set(),
-        '_excluded_integration_on_page': set(),
+        '_excluded_integration_on_page': set(), '_design_token_undefined': set(),
     }
 
     @classmethod

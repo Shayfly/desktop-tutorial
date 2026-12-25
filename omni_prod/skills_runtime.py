@@ -717,6 +717,7 @@ VISUAL_DESIGN = Skill(
                'button that covers nothing, no three equal-background sections in a row, a full footer, and Latin '
                'handles in <bdi dir="ltr">.'),
     static_checks=(_styled_page,),
+    owner_checks=_checks.VISUAL_DESIGN,
 )
 
 
