@@ -485,16 +485,13 @@ class OutboxAndQueueTests(PG):
         self.assertEqual(Transport.calls, 1)
         self.assertEqual(sum(1 for x in results if x.get('skipped')), 49)
 
-    def test_real_redis_a_live_intake_worker_is_told_from_a_dead_one(self):
-        if not REDIS_URL:
-            self.skipTest('BLOCKED: OMNI_TEST_REDIS_URL (real Redis) not configured')
-        import redis
+    def a_live_intake_worker_is_told_from_a_dead_one(self, conn):
         from datetime import datetime, timedelta, timezone
         from rq import Queue, SimpleWorker
         from rq.defaults import DEFAULT_JOB_MONITORING_INTERVAL
         from unittest import mock
         from omni_prod.intake import worker_route as W
-        conn, name = redis.Redis.from_url(REDIS_URL), f'intake-alive-{uuid.uuid4().hex[:6]}'
+        name = f'intake-alive-{uuid.uuid4().hex[:6]}'
         with mock.patch.object(W, 'INTAKE_QUEUE', name):
             alive = W.rq_enqueue(REDIS_URL).worker_alive
             self.assertFalse(alive())                                             # nobody
@@ -537,6 +534,7 @@ class OutboxAndQueueTests(PG):
         self.assertEqual(executing, 1)
         conn.delete(counter)
         q.delete(delete_jobs=True)
+        self.a_live_intake_worker_is_told_from_a_dead_one(conn)
 
 
 class EndToEndTests(PG):
