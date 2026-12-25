@@ -75,7 +75,8 @@ def test_a_limit_that_never_lifts_is_waited_for_once_for_the_whole_build(monkeyp
             calls.append(role)
             raise GM.ProviderError('rate_limited', 'too many requests')
 
-    monkeypatch.setattr(GM.time, 'sleep', slept.append)
+    nap = GM.time.sleep          # time.sleep is the whole process's: only the waits on the limit are counted, other threads sleep as they did
+    monkeypatch.setattr(GM.time, 'sleep', lambda s: slept.append(s) if s >= GM.RATE_WAIT_S else nap(s))
     monkeypatch.setattr(GM, 'RATE_BUDGET_S', 60.0)
     use(monkeypatch, Exhausted())
     art = art_of(('pilot', 'hero'), stages=0)
