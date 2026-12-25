@@ -43,7 +43,7 @@
    "what": "a revision that still draws the same with code is taken",
    "mutations": [
     {
-     "file": "omni_prod/game_free/drawn.py",
+     "file": "omni_prod/game_free/drawn_return.py",
      "old": "return '' if entry['fixed'] else 'what was returned is still drawn with code'",
      "new": "return ''"
     }
@@ -60,7 +60,7 @@
    "what": "a revision that draws something new with code is taken",
    "mutations": [
     {
-     "file": "omni_prod/game_free/drawn.py",
+     "file": "omni_prod/game_free/drawn_return.py",
      "old": "        if now - before:",
      "new": "        if False:"
     }
@@ -77,7 +77,7 @@
    "what": "a repair is paid for when the game has no picture for it",
    "mutations": [
     {
-     "file": "omni_prod/game_free/drawn.py",
+     "file": "omni_prod/game_free/drawn_return.py",
      "old": "back = [f for f in look['findings'] if f['returnable']]",
      "new": "back = list(look['findings'])"
     }
@@ -94,7 +94,7 @@
    "what": "the customer is not told what stayed",
    "mutations": [
     {
-     "file": "omni_prod/game_free/drawn.py",
+     "file": "omni_prod/game_free/drawn_return.py",
      "old": "        if row and lines:",
      "new": "        if False:"
     }
@@ -111,7 +111,7 @@
    "what": "a second repair is asked for",
    "mutations": [
     {
-     "file": "omni_prod/game_free/drawn.py",
+     "file": "omni_prod/game_free/drawn_return.py",
      "old": "            yield adopted[0], adopted[1]\n",
      "new": "            yield adopted[0], adopted[1]\n            yield from self._versions(core, result, adopted[0], adopted[1])\n"
     }
@@ -128,7 +128,7 @@
    "what": "the owner's stop is swallowed",
    "mutations": [
     {
-     "file": "omni_prod/game_free/drawn.py",
+     "file": "omni_prod/game_free/drawn_return.py",
      "old": "            if not isinstance(exc, X._tolerated()):\n                reraise_control(exc)\n",
      "new": ""
     }
