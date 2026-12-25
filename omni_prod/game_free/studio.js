@@ -634,9 +634,9 @@
         c.fillStyle = o.color || theme.text; c.fillText(str, x, y); c.restore(); } };
 
     // ---- view: the canvas fills the window, and the world is as tall or as wide as the window is
-    // THE PLAY ROOM'S FLOOR: what is left between g.safe.top and g.safe.bottom is never under a third of the world's height (200 units). A long HUD in a small window asked for more than
+    // THE PLAY ROOM'S FLOOR: what is left between g.safe.top and g.safe.bottom is never under a fifth of the world's height (120 units). A long HUD in a small window asked for more than
     // the whole world (-291 units in the workspace's 390 px preview, review 2026-12-25) and a game that sized an array from the room died; past the floor the HUD lies over the play.
-    var MIN_PLAY = 200;
+    var MIN_PLAY = 120;      // under what the longest HUD leaves on a small turned phone (about 134 at 360x640), so no phone's HUD is pushed onto the play by it
     var view = { s: 1, cw: 0, ch: 0, dpr: 1 }, padOn = false;
     var BASE = 600, onResize = null;
     // the bottom safe-area inset of the device (a notch phone's home bar), read from a hidden probe element: the joystick at rest stands above it (assemble.py .stick.rest)

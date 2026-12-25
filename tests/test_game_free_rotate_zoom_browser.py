@@ -257,7 +257,7 @@ class TurningThePhone(unittest.TestCase):
         for size, touch in ((PHONE, False), ((390, 400), True)):
             with self.subTest(size=size, touch=touch), opened(code, size, touch=touch) as page:
                 page.wait_for_timeout(600)
-                self.assertGreaterEqual(page.evaluate('() => window.__room'), 200)
+                self.assertGreaterEqual(page.evaluate('() => window.__room'), 120)
                 self.assertGreater(page.evaluate('() => window.__studio.stats().frames'), 10, 'the game goes on')
 
     def test_two_buttons_beside_two_arrows_stay_in_one_row_on_a_small_split_screen(self):

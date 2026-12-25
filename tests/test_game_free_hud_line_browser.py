@@ -124,7 +124,10 @@ class TheGamesWordsLiveInsideTheHud(unittest.TestCase):
                     self.assertTrue(any('\u2026' in t for t in st['hud']['rendered']), ('a word wider than the room is cut with an ellipsis', st['hud']['rendered']))
                     self.assertGreater(len(st['hud']['rendered']), 4, ('the long lines were wrapped into more rows', st['hud']['rendered']))
                 voy = page.evaluate('() => window.__studio.world().voy')          # a wide world in a tall window begins below the top of the screen
-                self.assertGreaterEqual(voy + st['safe']['top'] * st['scale'] + 0.5, box['y'] + box['h'], 'and the band still covers it')
+                w = page.evaluate('() => window.__studio.world()')
+                floor = voy + (w['H'] - st['safe']['bottom'] - 120) * st['scale']          # the play room's floor: a window too small for the whole HUD keeps 120 units for the play
+                if touch: self.assertLessEqual(box['y'] + box['h'], floor + 0.5, 'no phone reaches the floor')
+                self.assertGreaterEqual(voy + st['safe']['top'] * st['scale'] + 0.5, min(box['y'] + box['h'], floor), 'and the band still covers it')
 
     def test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused(self):
         code = ("window.__r = []; var T = function (f) { try { f(); window.__r.push('ok'); } catch (e) { window.__r.push('error'); } }; "
