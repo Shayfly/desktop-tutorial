@@ -92,6 +92,7 @@ class FreeState(GameState):
         super().__init__(build_id=build_id)
         self.picture_build_id = picture_build_id or build_id      # whose id the pictures are kept and counted under (build_checkpoint.picture_build)
         self.owner = bool(owner)
+        self.phone = None          # False on a change of a version built without phone play (edit.py): the flag of today does not put it there
         self.rejected_rounds = int(rejected_rounds)   # 0: a second refusal raises at once (the old behaviour); n > 0: it becomes a repair round, at most n in a row
         self.rejections = 0                            # refused answers in a row
         self.rejection = None                          # the problems of the code the repository holds when the checker refused it, else None
@@ -245,7 +246,7 @@ def _take_sprites(state: FreeState, data) -> None:
 def _phone_play(state) -> bool:
     """OMNI_GAME_PHONE_PLAY for this build's account (flag.py). An unknown value raises; free_game_engine and the change engine read it first, before anything is paid for."""
     from .flag import phone_play_enabled
-    return phone_play_enabled(bool(getattr(state, 'owner', False)))
+    return phone_play_enabled(bool(getattr(state, 'owner', False))) and getattr(state, 'phone', None) is not False
 
 
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:

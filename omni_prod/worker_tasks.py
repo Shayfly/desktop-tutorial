@@ -737,6 +737,8 @@ def _aborted_review_evidence(engine) -> dict:
               for review in reviews if review.get('skill_execution')]
     from .game_free.picture_returns import evidence as picture_returns_evidence      # what was paid for before the stop; {} on every other build
     returns = picture_returns_evidence(engine)
+    from .game_free.size_return import evidence as size_return_evidence              # and what the size return paid ({} without phone play)
+    returns = {**size_return_evidence(engine), **returns}
     if returns:
         return {**returns, **({'product_review_skill_execution': rounds} if rounds else {})}
     return {'product_review_skill_execution': rounds} if rounds else {}

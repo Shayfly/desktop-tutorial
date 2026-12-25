@@ -455,6 +455,17 @@ class StandingOnTheGround(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class AHitIsSeen(unittest.TestCase):
+    def test_without_phone_play_an_impact_moves_the_world_and_never_the_hud(self):
+        ui = "drawUI: function (g, c) { window.ui = c.getTransform().a; },"
+        with opened(game('stick', "if (window.go) { window.go = 0; g.impact(p.x + 30, g.H * 0.6, { power: 1 }); } window.world = 1; ", extra=ui), phone=False) as page:
+            page.evaluate('() => { window.__studio.freeze(true); window.__studio.advance(1); }')
+            still = page.evaluate('() => window.ui')
+            hit = page.evaluate("""() => { const x = document.getElementById('game').getContext('2d'), fill = x.fillRect; let zoomed = 0;
+              x.fillRect = function () { zoomed = Math.max(zoomed, x.getTransform().a); return fill.apply(x, arguments); };
+              window.go = 1; window.__studio.advance(1); x.fillRect = fill; return [window.ui, zoomed]; }""")
+            self.assertGreater(hit[1], still * 1.05, 'the hit moved the view in')
+            self.assertAlmostEqual(hit[0], still, places=6, msg='the HUD is drawn as before the hit')
+
     def test_an_impact_holds_the_frame_moves_the_view_in_and_ends(self):
         with opened(game('stick', "if (g.steps === 20) g.impact(p.x + 30, g.H * 0.6, { power: 1 }); ")) as page:
             page.evaluate('() => window.__studio.freeze(true)')

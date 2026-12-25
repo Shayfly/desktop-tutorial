@@ -1052,6 +1052,60 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "PP62",
+   "what": "a change of a game built without phone play is judged by the flag of today",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "state.phone = B.PHONE_BLOCK in repository[B.PAGE_FILE]",
+     "new": "state.phone = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::AChangeAfterTheBuild::test_a_game_built_without_phone_play_is_changed_without_it"
+   ],
+   "expect_failed": [
+    "test_a_game_built_without_phone_play_is_changed_without_it"
+   ]
+  },
+  {
+   "id": "PP63",
+   "what": "a stopped build forgets what the size return spent",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "returns = {**size_return_evidence(engine), **returns}",
+     "new": "returns = dict(returns)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_the_evidence_of_a_stopped_build_keeps_what_the_return_spent"
+   ],
+   "expect_failed": [
+    "test_the_evidence_of_a_stopped_build_keeps_what_the_return_spent"
+   ]
+  },
+  {
+   "id": "PP64",
+   "what": "without phone play a hit zooms the HUD too",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var apart = PHONE || !!punch;",
+     "new": "var apart = PHONE;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AHitIsSeen::test_without_phone_play_an_impact_moves_the_world_and_never_the_hud"
+   ],
+   "expect_failed": [
+    "test_without_phone_play_an_impact_moves_the_world_and_never_the_hud"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

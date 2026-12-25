@@ -87,6 +87,35 @@ class ThePageAndTheModel(unittest.TestCase):
         self.assertIn(FLAG, report.failures[0].message)
 
 
+class AChangeAfterTheBuild(unittest.TestCase):
+    """A change keeps the page the version was built as: the checks of phone play are not asked of a game that was built without it (review of #942, S3)."""
+
+    def change(self, built, today):
+        from tests.test_game_free_edit import Gateway as Asked, answer, propose, version
+
+        def probe(page, files=None):
+            dead = A.PHONE_BLOCK in page          # what a phone page is refused for and another page is not asked
+            return {'ok': not dead, 'findings': [finding('direction_dead')] if dead else [], 'measures': {}}
+        repo = version(owner=True)
+        if built:
+            repo[B.PAGE_FILE] = repo[B.PAGE_FILE].replace('<script>', A.PHONE_BLOCK + '<script>', 1)
+        gateway = Asked(answer(repo[B.CODE_FILE].replace("title: 't'", "title: 'u'")))
+        with environ(today):
+            _engine, outcome = propose(gateway, probe=probe, repo=repo, owner=True)
+        return outcome, gateway
+
+    def test_a_game_built_without_phone_play_is_changed_without_it(self):
+        outcome, gateway = self.change(built=False, today='owner')
+        self.assertEqual((outcome.status, len(gateway.calls)), ('ready_for_review', 1))
+        self.assertNotIn(A.PHONE_BLOCK, outcome.candidate_repository[B.PAGE_FILE])
+        self.assertNotIn('phone_play', json.loads(gateway.calls[0]['user']))
+
+    def test_a_game_built_with_phone_play_keeps_its_checks(self):
+        outcome, gateway = self.change(built=True, today='owner')
+        self.assertEqual(outcome.status, 'failed')
+        self.assertIn('phone_play', json.loads(gateway.calls[0]['user']))
+
+
 def finding(kind, where='phone_sideways'):
     return {'kind': kind, 'where': where, 'message': 'm'}
 
@@ -187,6 +216,13 @@ class TheSizeOfTheHero(unittest.TestCase):
                     stage._probe = lambda page, **k: {'ok': False, 'findings': [finding('hero_too_small')], 'measures': {'phone_sideways': {}}}
                     report = stage.execute(repository=files, spec=None)
                 self.assertTrue(report.passed, report.failures)
+
+    def test_the_evidence_of_a_stopped_build_keeps_what_the_return_spent(self):
+        from omni_prod import worker_tasks
+        self.kept(self.build([['hero_too_small'], ['hero_too_small']]))
+        returned = self.record['returns']
+        self.assertIn('spent', returned[0])
+        self.assertEqual(worker_tasks._aborted_review_evidence(self.engine)['game_size_return']['returns'], returned)
 
     def test_every_new_finding_has_words_for_the_customer(self):
         for kind in ('direction_dead', *P.SIZE_KINDS):
