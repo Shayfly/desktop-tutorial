@@ -125,6 +125,16 @@ class RealBrowserTests(unittest.TestCase):
         with patch.dict(globals(), SCRIPT=tablet_script()):
             self.assertEqual(self._run('tablet', 'tablet', 0)[0], {'h_overflow'})
 
+    def test_the_same_page_with_columns_that_may_shrink_is_clean_at_every_size(self):
+        from omni_prod.site_content.fluid_widths import BETWEEN, fluid
+        from omni_prod.site_content.tablet_returns import tablet_script
+        source = (FIXTURES / 'tablet_app.py').read_text(encoding='utf-8')
+        css = source.partition('<style>')[2].partition('</style>')[0]
+        self.assertIn(BETWEEN, fluid(css, [source]))
+        with tempfile.TemporaryDirectory() as d, patch.dict(globals(), SCRIPT=tablet_script(), FIXTURES=Path(d)):
+            (Path(d) / 'fluid_app.py').write_text(source.replace(css, fluid(css, [source])), encoding='utf-8')
+            self.assertEqual([self._run('fluid', size, 0)[0] for size in ('desktop', 'mobile', 'tablet')], [set(), set(), set()])
+
     def test_a_clean_rtl_page_has_no_findings_on_desktop_or_mobile(self):
         for vp, port in (('desktop', 18731), ('mobile', 18732)):
             kinds, shot = self._run('good', vp, port)

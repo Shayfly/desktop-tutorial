@@ -630,7 +630,26 @@ def _pack(route) -> dict:
     return {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
 
 
+def _fluid(route, design_css, render):
+    """render(design_css). With OMNI_SITE_TABLET on, the page is rendered again when its stylesheet fixes a width that may shrink between a phone and
+    a desktop (fluid_widths.py). A defect of that rewrite leaves the page as the developer wrote it."""
+    page = render(design_css)
+    if not design_css or getattr(route, 'fluid_widths', False) is not True:
+        return page
+    from .fluid_widths import fluid
+    try:
+        css = fluid(design_css, page.every.values() if isinstance(page, R.Rendered) else [page[0]])
+    except Exception:        # noqa: BLE001 -- the page that stands is the one main ships
+        _LOG.exception('SITE_FLUID_WIDTHS_FAILED')
+        return page
+    return page if css == design_css else render(css)
+
+
 def _render_site(doc, sheet, route, design_css=None):
+    return _fluid(route, design_css, lambda css: _site_page(doc, sheet, route, css))
+
+
+def _site_page(doc, sheet, route, design_css=None):
     return R.render_site(doc, sheet, route.contract, site_kind=_site_kind(route), expect_fp=route.contract_fp,
                          direction=route.direction, year=route.year, outline_titles=route.outline_titles,
                          legal=route.domain is not None, placement=route.placement, order=route.order,
@@ -988,6 +1007,9 @@ class ContentSiteGenerator:
         return stripped, check(stripped)
 
     def _render(self, doc, sheet, route, design_css=None):
+        return _fluid(route, design_css, lambda css: self._page(doc, sheet, route, css))
+
+    def _page(self, doc, sheet, route, design_css=None):
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
                         placement=route.placement, hero_art=hero_art_of(route), **_pack(route),
@@ -1277,11 +1299,11 @@ class ContentSiteRepairer:
             if item_art is not None:
                 item_art.replace(doc, sheet)          # the owner's item pictures follow their titles into the rewritten copy; a repair asks for no picture
             design_css = self._design_css(design)
-            site = (_render_site(doc, sheet, route, design_css) if _site_kind(route) is not None else R.Rendered(*R.render(
+            site = (_render_site(doc, sheet, route, design_css) if _site_kind(route) is not None else R.Rendered(*_fluid(route, design_css, lambda css: R.render(
                 doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                 year=route.year, outline_titles=route.outline_titles, order=route.order,
                 windows=route.windows, legal=route.domain is not None, placement=route.placement, **_pack(route),
-                hero_art=hero_art_of(route), design_css=design_css)))
+                hero_art=hero_art_of(route), design_css=css))))
             html = site.html
             before = getattr(core, 'site_rendered', None)
             # the pages the build was written with: this run's render, or (a build resumed after a crash holds none) the

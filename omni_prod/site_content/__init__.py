@@ -312,6 +312,7 @@ class Route:
     hero_art: str | None = None
     # 2026-12-21 (OMNI_SITE_MOTION=owner, the owner's account): the page gets the motion pack (site_motion.py); False for every other build
     motion_pack: bool = False
+    fluid_widths: bool = False              # OMNI_SITE_TABLET on a crew build: the page developer's fixed widths may shrink between a phone and a desktop
     # the owner's account with OMNI_SITE_ART=owner (site_art.py; the owner, 2026-12-21: no picture is drawn in code): the hero has no line-art panel.
     # False for every other account and with the flag off, which keep the direction's drawing.
     no_line_art: bool = False
@@ -560,6 +561,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
     route.motion_pack = motion_pack
+    route.fluid_widths = tablet and crew
     if route.route != ROUTE:
         core.site_route = route
         _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,

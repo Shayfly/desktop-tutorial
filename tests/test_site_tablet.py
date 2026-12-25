@@ -4,8 +4,10 @@ The builds here are the REAL worker job of tests/test_site_crew_code_review.py (
 page at tablet size is scripted per version of the page; the exact script in a real browser at this size is in tests/test_visual_qa.py."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import re
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -14,6 +16,8 @@ from omni_prod import site_content as SC
 from omni_prod import visual_qa as VQ
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.site_content import crew_review as CR
+from omni_prod.site_content import css_guard as G
+from omni_prod.site_content import fluid_widths as F
 from omni_prod.site_content import render as R
 from omni_prod.site_content import tablet_returns as T
 from tests import test_site_crew_code_review as C
@@ -190,7 +194,7 @@ class WithTheReviewersReturns(unittest.TestCase):
 class OnTheLibraryRoute(unittest.TestCase):
     """The website crew's own route: the developer answers with edits to the stylesheet, and a revision that is not taken leaves the route's record as it was."""
     OLD = '.hero h1{font-size:var(--text-56);line-height:1.08;max-inline-size:20ch}'
-    EDIT = {'edits': [{'group': 'opening', 'old': OLD, 'new': '.hero h1{font-size:var(--text-40);line-height:1.1;max-inline-size:16ch}'}]}
+    EDIT = {'edits': [{'group': 'opening', 'old': OLD, 'new': '.hero h1{font-size:var(--text-40);line-height:1.1;max-inline-size:16ch}.hero-copy{width:900px}'}]}
 
     def built(self, after):
         """A page of the route, its stage run on it: `after` is what the tablet shows once the edit is in the page."""
@@ -220,6 +224,7 @@ class OnTheLibraryRoute(unittest.TestCase):
         core, files, _, result = self.built([])
         self.assertEqual(SC.report(core)['tablet']['status'], 'repaired', SC.report(core)['tablet'])
         self.assertIn('max-inline-size:16ch', result.repository[R.PAGE])
+        self.assertIn(F.BETWEEN + ' { .hero-copy { width: min(900px, 100%) } }', result.repository[R.PAGE])      # a repaired page as well
         self.assertEqual(result.repository['app.py'], files['app.py'])
 
     def test_a_revision_that_is_not_taken_leaves_the_routes_record(self):
@@ -228,6 +233,77 @@ class OnTheLibraryRoute(unittest.TestCase):
         self.assertEqual((core.site_design, json.dumps(core.site_report, default=str, sort_keys=True), list(core.site_feedback)), before)
         self.assertIn('opening', core.site_design['css'])
         self.assertIn('max-inline-size:20ch', core.site_design['css']['opening'])
+
+
+class AFixedWidthMayShrinkBetweenTheTwoSizes(unittest.TestCase):
+    """fluid_widths.py: written by code, no call; at 390 and 1440 the page is the developer's own, because the added rules do not match there."""
+    PAGE = ('<style>.track{overflow-x:auto}</style><div class="cards"></div><div class="track"><img src="x"><div class="slide"><p class="note">a</p></div></div>'
+            '<div class="after"></div>')
+
+    def added(self, css):
+        """What was added after the rules, as {selector: declarations}; the rest must be the developer's text."""
+        out = F.fluid(css, [self.PAGE])
+        copies = re.findall(re.escape(F.BETWEEN) + r' \{ ([^{}]+) \{ ([^{}]*) \} \}', out)
+        flat = lambda text: re.sub(r'\s', '', text)
+        self.assertEqual(flat(re.sub(re.escape(F.BETWEEN) + r' \{ [^{}]+ \{ [^{}]* \} \}', '', out)), flat(css))
+        return dict(copies)
+
+    def test_a_width_and_columns_that_do_not_fit_a_tablet_may_shrink(self):
+        for css, wanted in (('.a{width:900px}', 'width: min(900px, 100%)'), ('.a{min-width:40rem;color:red}', 'min-width: min(40rem, 100%)'),
+                            ('.a{inline-size:700px}', 'inline-size: min(700px, 100%)'),
+                            ('.a{grid-template-columns:repeat(3,300px)}', 'grid-template-columns: repeat(3, minmax(0, 300px))'),
+                            ('.a{grid-template-columns:repeat(4,minmax(240px,1fr))}', 'grid-template-columns: repeat(4, minmax(0, 1fr))'),
+                            ('.a{grid-template-columns:560px 480px}', 'grid-template-columns: minmax(0, 560px) minmax(0, 480px)'),
+                            ('.after{width:900px}', 'width: min(900px, 100%)')):
+            with self.subTest(css=css):
+                self.assertEqual(list(self.added(css).values()), [wanted])
+
+    def test_what_is_left_as_it_is(self):
+        for css in ('.slide{width:700px}', '.track .note{width:700px}', 'p{width:700px}', '.b,.slide{width:700px}', 'table{width:900px}', '.t td{min-width:300px}',
+                    '.icon{width:48px}', '.photo{width:600px;height:400px}', '.a{max-width:900px}', '.a{width:60vw}', '.a{width:100%}',
+                    '.a{grid-template-columns:200px 1fr}', '.a{grid-template-columns:repeat(2,300px)}', '.a{grid-template-columns:repeat(auto-fit,minmax(700px,1fr))}',
+                    '@keyframes k{from{width:300px}to{width:900px}}'):
+            with self.subTest(css=css):
+                self.assertEqual(F.fluid(css, [self.PAGE]), css)
+
+    def test_the_copy_keeps_its_place_and_its_media(self):
+        css = '@media (min-width:600px){.a{width:900px}}.a{width:700px}'
+        out = ' '.join(F.fluid(css, [self.PAGE]).split())
+        self.assertRegex(out, r'^@media \(min-width:600px\) \{ \.a \{width:900px\} @media [^{]+\{ \.a \{ width: min\(900px, 100%\) \} \} \} \.a \{width:700px\} @media [^{]+\{ \.a')
+        self.assertEqual(F.BETWEEN, '@media (min-width: 391px) and (max-width: 1439px)')          # neither of visual_qa's two sizes
+        self.assertEqual({v['width'] for v in VQ.VIEWPORTS.values()}, {1440, 390})
+
+    def test_with_no_room_on_the_page_nothing_is_written(self):
+        css = '.a{width:900px}' + '.b{color:red}' * ((G.MAX_CHARS - 20) // 13)
+        self.assertLessEqual(len(css), G.MAX_CHARS)
+        self.assertEqual(F.fluid(css, [self.PAGE]), css)
+
+    WIDE_CSS = '.faq{width:900px}'
+
+    def route_build(self, flag, *, pages='off', **patched):
+        L.Provider.reset(art_director=[L.brief_for(L.PROMPT)], content=[L.content_for(L.PROMPT)], developer_proof=[{'css': self.WIDE_CSS}])
+        with contextlib.ExitStack() as stack:
+            for name, value in patched.items():
+                stack.enter_context(mock.patch.object(F, name, value))
+            engine, _ = L.crew_engine(OMNI_SITE_TABLET=flag, OMNI_SITE_PAGES=pages)
+            files = {f.path: f.content for f in engine.generator.generate(engine.architect.create_spec(L.PROMPT))}
+        return files, len(L.Provider.log)
+
+    def test_on_the_route_the_page_changes_and_the_stored_stylesheet_does_not(self):
+        off, calls = self.route_build('off')
+        on, same_calls = self.route_build('owner')
+        self.assertEqual(calls, same_calls)
+        self.assertIn(self.WIDE_CSS, off[R.PAGE])
+        self.assertNotIn(F.BETWEEN, off[R.PAGE])
+        self.assertIn(F.BETWEEN + ' { .faq { width: min(900px, 100%) } }', on[R.PAGE])
+        self.assertEqual({k: v for k, v in on.items() if k != R.PAGE}, {k: v for k, v in off.items() if k != R.PAGE})
+        self.assertEqual(json.loads(on[R.DESIGN_JSON])['css']['proof'], self.WIDE_CSS)
+        self.assertIn(F.BETWEEN, self.route_build('owner', pages='on')[0][R.PAGE])                   # production's setting
+
+    def test_a_defect_of_the_rewrite_leaves_the_page_as_it_was(self):
+        off, _ = self.route_build('off')
+        with self.assertLogs('omni_prod.site_content.agents', 'ERROR'):
+            self.assertEqual(self.route_build('owner', _written=mock.Mock(side_effect=RuntimeError('x')))[0], off)
 
 
 class TheFlag(unittest.TestCase):

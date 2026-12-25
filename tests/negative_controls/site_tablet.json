@@ -451,6 +451,177 @@
     "test_a_revision_that_is_not_taken_leaves_the_routes_record",
     "test_the_page_developer_repairs_it"
    ]
+  },
+  {
+   "id": "NC27",
+   "what": "the page is changed with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "route.fluid_widths = tablet and crew",
+     "new": "route.fluid_widths = crew"
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_a_defect_of_the_rewrite_leaves_the_page_as_it_was",
+    "test_on_the_route_the_page_changes_and_the_stored_stylesheet_does_not"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the desktop size is inside the range",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": "max-width: 1439px)'",
+     "new": "max-width: 1440px)'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_the_copy_keeps_its_place_and_its_media"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a width inside a scroller is changed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": "names & scrolled or",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_what_is_left_as_it_is"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a table is changed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": "any(G._parts(c)['tag'] in _TABLE for _, c in compounds)",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_what_is_left_as_it_is"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "an icon with a fixed height is changed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": "not boxed and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_what_is_left_as_it_is"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "columns that fit a tablet are changed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": " if total > FITS else None",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_what_is_left_as_it_is"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the longer stylesheet passes the limit",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": " and len(written) <= G.MAX_CHARS",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_with_no_room_on_the_page_nothing_is_written"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a defect of the rewrite fails the build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "    except Exception:        # noqa: BLE001 -- the page that stands is the one main ships",
+     "new": "    except ZeroDivisionError:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_a_defect_of_the_rewrite_leaves_the_page_as_it_was"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a rule inside @media is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": "{_written(body, scrolled)}",
+     "new": "{body}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::AFixedWidthMayShrinkBetweenTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_the_copy_keeps_its_place_and_its_media"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "a repaired page loses the copies",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "R.Rendered(*_fluid(route, design_css, lambda css: R.render(",
+     "new": "R.Rendered(*(lambda _r, c, render: render(c))(route, design_css, lambda css: R.render("
+    }
+   ],
+   "targets": [
+    "tests/test_site_tablet.py::OnTheLibraryRoute"
+   ],
+   "expect_failed": [
+    "test_the_page_developer_repairs_it"
+   ]
   }
  ]
 }
