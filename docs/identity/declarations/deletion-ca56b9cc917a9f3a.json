@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "60455218254f208a2e94607a3199758fd00c999c49a5df28eb3cf5ef18b3941d",
+ "reason": "sendChat and submitChat: the silent busy return, the pending-bubble render outside the try, the unguarded redraw in the catch, the one-line finally, the unconditional clearing of the box and of the attached pictures, and the return of failed words only to an empty box are replaced; a busy click is said, an error always frees the chat, and what the customer wrote or attached stays with its own project.",
+ "pr": "claude/chat-confirm-fixes",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "NOT SIGNED: draft pull request. The owner's signature is still needed; the date is the day the record was written."
+}
