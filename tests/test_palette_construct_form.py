@@ -1,7 +1,9 @@
-"""The construct form of a catalogue word names its category (2026-12-25, the orchestrator, from the review of #999: "מסעדת דגים" named no
-category, so the owner's fish restaurant took the neutral palette, the lawyers' look). A rule, not a word list: the final ה of a one-word feminine
-catalogue word read as ת (vertical_palettes.construct_form), followed by the noun it binds; only words the catalogue has. Mutations:
-tests/negative_controls/palette_construct_form.json."""
+"""The construct form of a catalogue word lends its category's palette (2026-12-25, the orchestrator, from the review of #999: "מסעדת דגים" named
+no category, so the owner's fish restaurant took the neutral palette, the lawyers' look). A rule, not a word list: the final ה of a one-word
+feminine catalogue word read as ת (vertical_palettes.construct_form), followed by the noun it binds. It lends the PALETTE, as a near word does, and
+never names the business (identify()['category'] is main's for every text): a construct form can be a verb ("היא מספרת ש...") or a gerund
+("הובלת צוותים"), and a named business brings its domain's questions and required sections (the separate review of 2026-12-25).
+Mutations: tests/negative_controls/palette_construct_form.json."""
 from __future__ import annotations
 
 import ast
@@ -15,8 +17,8 @@ from omni_prod import vertical_palettes as VP
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# (business, palette_category before this change (main d0b8c34a), palette_category now): "אתר ל<business> בתל אביב". The lawyers' palette is the
-# neutral one (VP.NO_SIGNAL): a brief that names nothing the catalogue knows.
+# (business, palette_category before this change, palette_category now) of "אתר ל<business> בתל אביב". The lawyers' palette is the neutral one
+# (VP.NO_SIGNAL): the brief names nothing the catalogue knows. The business itself (identify()['category']) is the same before and after for every row.
 TABLE = [
     ('מסעדת דגים', 'lawyers', 'restaurants'),
     ('מסעדת שף', 'lawyers', 'restaurants'),
@@ -26,7 +28,7 @@ TABLE = [
     ('מעדניית גבינות', 'delis', 'delis'),
     ('מספרת גברים', 'lawyers', 'hair_salons'),
     ('קליניקת פיזיותרפיה', 'clinics_physio', 'clinics_physio'),
-    ('הובלת דירות', 'lawyers', 'moving'),
+    ('הובלת דירות', 'lawyers', 'lawyers'),
     ('קוסמטיקת פנים', 'cosmetics', 'cosmetics'),
     ('סוכנות נסיעות', 'lawyers', 'lawyers'),
     ('מוסך', 'renovation', 'renovation'),
@@ -65,7 +67,7 @@ TABLE = [
     ('הדברה', 'renovation', 'renovation'),
     ('שליחויות', 'lawyers', 'lawyers'),
     ('חנות חיות', 'lawyers', 'lawyers'),
-    ('מספרת כלבים', 'vets', 'hair_salons'),
+    ('מספרת כלבים', 'vets', 'vets'),
     ('פיצרייה', 'lawyers', 'lawyers'),
     ('גלידרייה', 'lawyers', 'lawyers'),
     ('שווארמה', 'restaurants', 'restaurants'),
@@ -75,13 +77,21 @@ TABLE = [
     ('פאב', 'lawyers', 'lawyers')
 ]
 
+# Briefs where the construct form is a verb, a narrator, a gerund or an abstract noun: the palette is main's (the separate review's probes)
+NOT_A_BUSINESS = ('אתר לסופרת ילדים שמספרת סיפורים', 'מטפלת רגשית שמספרת סיפור אישי', 'המספרת הראשית של ההצגה', 'היא מספרת לך הכל',
+                  'היא מספרת גם על', 'היא מספרת עם חיוך', 'היא מספרת שיש לה ניסיון', 'היא מספרת כמה', 'היא מספרת לא מעט', 'היא מספרת שהעסק פתוח',
+                  'היא מספרת על העסק', 'הלקוחה מספרת לנו', 'מספרת.', 'החברה גורמת לשינוי', 'ייעוץ ארגוני: הובלת שינוי ותהליכים בחברות',
+                  'אתר למאמנת מנהלים, הובלת צוותים וניהול', 'מורת דרך: הובלת טיולים בגליל', 'מסעדת 2000', 'מספרתגברים')
+
 
 def brief(business: str) -> str:
     return f'אתר ל{business} בתל אביב'
 
 
-def without_construct(entry):
-    return [(w, False) for w in entry['words']]
+def main_identify(text: str) -> dict:
+    """identify() as main has it: no construct form."""
+    with mock.patch.object(VP, 'construct_category', lambda text: None):
+        return VP.identify(text)
 
 
 class TheRule(unittest.TestCase):
@@ -92,29 +102,40 @@ class TheRule(unittest.TestCase):
         self.assertEqual(VP.construct_form('קונדיטוריה'), 'קונדיטוריית')     # a final יה after a consonant doubles the yod
         self.assertEqual(VP.construct_form('מאפיה'), 'מאפיית')
 
-    def test_no_construct_for_a_masculine_word_a_phrase_or_a_word_not_ending_in_he(self):
-        for word in ('קפה', 'גורמה', 'מרפאה וטרינרית', 'אטליז', 'restaurant', 'مطعم', 'בה'):
+    def test_no_construct_for_a_masculine_word_a_gerund_an_abstract_noun_a_phrase_or_a_word_not_ending_in_he(self):
+        for word in ('קפה', 'גורמה', 'הובלה', 'אסתטיקה', 'מרפאה וטרינרית', 'אטליז', 'restaurant', 'مطعم', 'בה'):
             with self.subTest(word):
                 self.assertIsNone(VP.construct_form(word))
 
     def test_only_words_the_catalogue_has(self):
         for slug, entry in VP.load()['categories'].items():
-            for word, construct in VP.words_of(entry):
-                if construct:
-                    self.assertIn(word, [VP.construct_form(w) for w in entry['words']], slug)
+            for word in VP.construct_words(entry):
+                self.assertIn(word, [VP.construct_form(w) for w in entry['words']], slug)
+                self.assertNotIn(word, entry['words'], slug)
 
-    def test_a_construct_form_names_its_category_with_any_prefix_and_a_quoted_name(self):
-        for text, slug in (('מסעדת דגים ביפו', 'restaurants'), ('אתר למסעדת שף בתל אביב', 'restaurants'), ('והמסעדת בשרים', 'restaurants'),
-                           ('מסעדת "הדג"', 'restaurants'), ('מסעדת ״הדג״', 'restaurants'), ('מאפיית לחם', 'bakeries'),
-                           ('קונדיטוריית בוטיק', 'bakeries'), ('במספרת הכפר', 'hair_salons'), ('הובלת דירות', 'moving'),
-                           ('קליניקת שיניים', 'clinics_physio'), ('מסעדת שמן זית', 'restaurants')):
+    def test_a_construct_form_lends_its_palette_and_names_no_business(self):
+        for text, slug in (('מסעדת דגים ביפו', 'restaurants'), ('אתר למסעדת שף בתל אביב', 'restaurants'), ('ובמסעדת בשרים', 'restaurants'),
+                           ('מסעדת "הדג"', 'restaurants'), ('מסעדת ״הדג״', 'restaurants'), ('מסעדת «הדג»', 'restaurants'),
+                           ('מסעדת־דגים', 'restaurants'), ('מסעדת-דגים', 'restaurants'), ('מאפיית לחם', 'bakeries'),
+                           ('קונדיטוריית בוטיק', 'bakeries'), ('במספרת הכפר', 'hair_salons'), ('מסעדת שמן זית', 'restaurants')):
             with self.subTest(text):
-                self.assertEqual(VP.category_of(text), slug)
+                got = VP.identify(text)
+                self.assertEqual((got['category'], got['palette_category'], got['found']), (None, slug, 'nearest'))
+                self.assertEqual(VP.construct_category(text), slug)
 
-    def test_a_verb_that_looks_like_a_construct_form_names_nothing(self):
-        for text in ('היא מספרת שהעסק פתוח', 'היא מספרת שאנחנו', 'היא מספרת על העסק', 'מספרת.', 'החברה גורמת לשינוי', 'הלקוחה מספרת לנו'):
+    def test_a_verb_a_narrator_or_a_gerund_lends_nothing(self):
+        for text in NOT_A_BUSINESS:
             with self.subTest(text):
-                self.assertIsNone(VP.category_of(text))
+                self.assertIsNone(VP.construct_category(text))
+                self.assertEqual(VP.identify(text), main_identify(text))
+
+    def test_a_declared_near_phrase_beats_the_construct_form(self):
+        got = VP.identify(brief('מספרת כלבים'))                                 # vertical_palettes.json near.vets: a dog groomer
+        self.assertEqual((got['category'], got['palette_category']), (None, 'vets'))
+
+    def test_a_category_the_brief_names_beats_the_construct_form(self):
+        self.assertEqual(VP.identify('קליניקת שיניים')['category'], 'dental')
+        self.assertEqual(VP.identify('מסעדת דגים ליד המספרה')['palette_category'], 'hair_salons')    # a named word wins wherever it stands
 
 
 class TheTable(unittest.TestCase):
@@ -124,14 +145,18 @@ class TheTable(unittest.TestCase):
                 self.assertEqual(VP.identify(brief(business))['palette_category'], now)
 
     def test_without_the_construct_form_the_table_is_main_s(self):
-        with mock.patch.object(VP, 'words_of', without_construct):
-            for business, before, _now in TABLE:
-                with self.subTest(business):
-                    self.assertEqual(VP.identify(brief(business))['palette_category'], before)
+        for business, before, _now in TABLE:
+            with self.subTest(business):
+                self.assertEqual(main_identify(brief(business))['palette_category'], before)
 
-    def test_the_construct_forms_fix_the_restaurants_bakeries_salons_and_movers_that_took_the_neutral_look(self):
+    def test_the_construct_forms_fix_the_restaurants_bakeries_and_salons_that_took_the_neutral_look(self):
         fixed = sorted(b for b, before, _now in TABLE if before == VP.NO_SIGNAL and VP.identify(brief(b))['palette_category'] != VP.NO_SIGNAL)
-        self.assertEqual(fixed, sorted(['מסעדת דגים', 'מסעדת שף', 'מסעדת בשרים', 'מאפיית לחם', 'מספרת גברים', 'הובלת דירות']))
+        self.assertEqual(fixed, sorted(['מסעדת דגים', 'מסעדת שף', 'מסעדת בשרים', 'מאפיית לחם', 'מספרת גברים']))
+
+    def test_no_business_of_the_table_is_named_differently(self):
+        for business, _before, _now in TABLE:
+            with self.subTest(business):
+                self.assertEqual(VP.identify(brief(business))['category'], main_identify(brief(business))['category'])
 
 
 def corpus() -> list:
@@ -165,14 +190,20 @@ def corpus() -> list:
 
 
 class TheTestSet(unittest.TestCase):
-    def test_no_text_of_the_test_set_that_names_a_category_today_changes_it(self):
+    def test_no_text_of_the_test_set_changes_its_business_and_a_palette_changes_only_to_its_construct_form(self):
         texts = corpus()
-        with mock.patch.object(VP, 'words_of', without_construct):
-            before = {t: VP.category_of(t) for t in texts}
-        named = {t: c for t, c in before.items() if c}
-        self.assertGreater(len(named), 400)                                       # the test set names hundreds of categories today
-        changed = {t[:80]: (c, VP.category_of(t)) for t, c in named.items() if VP.category_of(t) != c}
-        self.assertEqual(changed, {})
+        self.assertGreater(len(texts), 2000)
+        named = changed = 0
+        for t in texts:
+            got, main = VP.identify(t), main_identify(t)
+            self.assertEqual(got['category'], main['category'], t[:80])         # the business is never named by a construct form
+            named += bool(main['category'])
+            if got['palette_category'] != main['palette_category']:
+                changed += 1
+                self.assertEqual(got['palette_category'], VP.construct_category(t), t[:80])
+                self.assertEqual(main['found'], 'none', t[:80])                 # only a brief that took the neutral look changes
+        self.assertGreater(named, 400)
+        self.assertLess(changed, 40, changed)
 
 
 if __name__ == '__main__':

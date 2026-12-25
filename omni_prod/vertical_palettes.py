@@ -85,23 +85,28 @@ def load() -> dict:
     return data
 
 
-# Catalogue words that end in ה and are not feminine nouns: they have no construct form in ת ("קפה" is masculine; "גורמה" is a loan word, and
-# "גורמת" is the verb "causes").
-NOT_FEMININE = ('קפה', 'גורמה')
-# A construct form is followed by the noun it binds ("מסעדת דגים"); some of them are also verbs ("היא מספרת שהעסק..."), so a construct form names a
-# category only when a Hebrew word follows that is not a function word or a ש-clause.
-_CONSTRUCT_NEXT = (r'(?=\s+["\u05f4\u05f3\'\u201c\u201e]?'                       # an opening quote may stand before the name: מסעדת "הדג"
-                   r'(?!(?:על|את|אם|כי|מה|איך|לי|לו|לה|לנו|לכם|להם)(?![\u05d0-\u05ea]))'      # not a function word
-                   r'(?!ש[הא][\u05d0-\u05ea])[\u05d0-\u05ea])')                                   # not a ש-clause: שהעסק, שאנחנו
+# The Hebrew construct state (סמיכות) of a catalogue word (2026-12-25, the orchestrator from the review of #999: "מסעדת דגים" named no
+# category, so the owner's fish restaurant took the neutral palette, the lawyers' look). A rule, not a word list: the final ה of a one-word
+# feminine catalogue word read as ת. It LENDS THE PALETTE, as a near word does, and never names the business: a construct form can be a verb
+# ("היא מספרת ש...", "המספרת של ההצגה") or a gerund ("הובלת צוותים"), and a named business brings its domain's questions and required sections
+# (the separate review of 2026-12-25; identify() below keeps that contract).
+NOT_FEMININE = ('קפה', 'גורמה')              # end in ה and are no feminine nouns: no construct in ת ("גורמת" is the verb "causes")
+NO_CONSTRUCT = ('הובלה', 'אסתטיקה')         # "הובלת" is mostly the gerund "leading" (הובלת צוותים); "אסתטיקת" mostly "the aesthetic of"
+# before a construct form: at most one of ו ב ל מ כ (never ה or ש: "המספרת", "שמספרת" are verbs or a narrator), and no subject pronoun before it
+_CONSTRUCT_PRE = (r'(?<!היא )(?<!הוא )(?<!אני )(?<!את )(?<!אתה )(?<!אנחנו )(?<!הן )(?<!הם )'
+                  r'(?:(?<=^)|(?<=[^\w\u0590-\u05ff]))(?:ו?[בלמכ]?|ו)')
+# after it, the noun it binds: a Hebrew word (an opening quote or a maqaf may stand before it) that is no function word and no ש-clause
+_CONSTRUCT_NEXT = (r'(?=[\s\u05be-]+["\u05f4\u05f3\'\u201c\u201e\u00ab]?'
+                   r'(?!(?:על|את|אם|כי|מה|איך|לי|לו|לה|לנו|לכם|להם|גם|עם|לא|כמה|הכל)(?![\u05d0-\u05ea]))'
+                   r'(?!ש[הא][\u05d0-\u05ea])[\u05d0-\u05ea])')
 
 
 def construct_form(word: str) -> str | None:
-    """The Hebrew construct state (סמיכות) of a one-word feminine catalogue word: the final ה is read as ת -- מסעדה/מסעדת,
-    מספרה/מספרת, מאפייה/מאפיית, קונדיטוריה/קונדיטוריית (a final יה after a consonant doubles the yod). None for a word of two or
-    more words, a word not ending in ה, a word in NOT_FEMININE, or a word that is not Hebrew. 2026-12-25 (the orchestrator, from the
-    review of #999: "מסעדת דגים" named no category, so the owner's fish restaurant took the neutral palette, the lawyers' look)."""
+    """The construct state of a one-word feminine catalogue word: מסעדה/מסעדת, מספרה/מספרת, מאפייה/מאפיית, קונדיטוריה/קונדיטוריית (a
+    final יה after a consonant doubles the yod). None for a phrase, a word not ending in ה, a non-Hebrew word, NOT_FEMININE and
+    NO_CONSTRUCT."""
     w = (word or '').strip()
-    if (' ' in w or len(w) < 3 or not w.endswith('ה') or w in NOT_FEMININE
+    if (' ' in w or len(w) < 3 or not w.endswith('ה') or w in NOT_FEMININE or w in NO_CONSTRUCT
             or not all('\u05d0' <= c <= '\u05ea' for c in w)):
         return None
     if w.endswith('יה') and not w.endswith('ייה'):
@@ -109,27 +114,37 @@ def construct_form(word: str) -> str | None:
     return w[:-1] + 'ת'
 
 
-def words_of(entry: dict) -> list:
-    """[(word, construct)] of a category: its own words, then the construct form of each one-word feminine word among them
-    (construct_form) -- only words the catalogue has already; a business the catalogue does not list stays unnamed."""
-    out = [(w, False) for w in entry['words']]
-    seen = {w for w, _ in out}
+def construct_words(entry: dict) -> list:
+    """The construct forms of a category's own words (construct_form): only words the catalogue has; deduplicated."""
+    out = []
     for w in entry['words']:
         c = construct_form(w)
-        if c and c not in seen:
-            seen.add(c)
-            out.append((c, True))
+        if c and c not in out and c not in entry['words']:
+            out.append(c)
     return out
+
+
+def construct_category(text: str) -> str | None:
+    """The category whose word the brief uses in its construct state, followed by the noun it binds (the first in the text, the longest at a
+    tie); None when there is none. Lends the palette only (nearest_category)."""
+    t = (text or '').lower()
+    hits = []
+    for slug, entry in load()['categories'].items():
+        for word in construct_words(entry):
+            m = re.search(_CONSTRUCT_PRE + re.escape(word) + _CONSTRUCT_NEXT, t)     # the lookahead ends the word: a space or a maqaf
+            if m:
+                hits.append((m.start(), -len(word), slug))
+    return min(hits)[2] if hits else None
 
 
 def category_of(text: str) -> str | None:
     """The catalogue category a brief names, by the first category word in it (longest word first at a tie); None
-    when it names none -- never a guess. A category word in its construct form names it too (words_of)."""
+    when it names none -- never a guess."""
     t = (text or '').lower()
     hits = []
     for slug, entry in load()['categories'].items():
-        for word, construct in words_of(entry):
-            m = re.search(_PRE + re.escape(word.lower()) + _END + (_CONSTRUCT_NEXT if construct else ''), t)
+        for word in entry['words']:
+            m = re.search(_PRE + re.escape(word.lower()) + _END, t)
             if m:
                 hits.append((m.start(), -len(word), slug))
     return min(hits)[2] if hits else None
@@ -148,7 +163,7 @@ def _grams(word: str) -> set:
 def nearest_category(text: str) -> tuple[str, float]:
     """DECISIONS 7 (the owner 2026-11-17): a brief whose category is not recognised and whose customer did not answer
     the colour question takes the palette of the NEAREST category: first a related word the data file lists under
-    "near" (a pizzeria is near restaurants), then an inflection of a category word by letter trigrams (one-letter
+    "near" (a pizzeria is near restaurants), then a category word in its construct state (construct_category: מסעדת דגים, 2026-12-25), then an inflection of a category word by letter trigrams (one-letter
     Hebrew prefixes stripped; the threshold keeps a shared generic noun -- "מכון", "חנות" -- from counting). Returns (category, score 0..1); with no shared
     trigram at all, (NO_SIGNAL, 0.0). Deterministic: the same text, the same category."""
     exact = category_of(text)
@@ -159,6 +174,9 @@ def nearest_category(text: str) -> tuple[str, float]:
             for word in related for m in [re.search(_PRE + re.escape(word.lower()) + _END, t)] if m]
     if hits:                                       # a related word the data file names: near by declaration
         return min(hits)[2], 0.9
+    construct = construct_category(text)           # a category word in its construct state (מסעדת דגים): near by grammar, after the declared words
+    if construct:
+        return construct, 0.85
     words = set()
     for w in _WORD.findall((text or '').lower()):
         words.add(w)
