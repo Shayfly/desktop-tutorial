@@ -645,6 +645,16 @@ class AutonomousProductEngine:
         if loop is None:
             if resume is not None and resume.stage == 'code':
                 repo = dict(resume.repository)          # generated and paid for by the lost worker, not verified yet
+                # a game's repairer works from the code in its worker's memory: read back before the check says whether a repair is needed
+                restore = getattr(self.repairer, 'restore', None)
+                if callable(restore):
+                    restore(repo)
+                # other code makes a game's page again with the kit of today (no model call), as for the later checkpoints below
+                reassemble = getattr(self.repairer, 'reassemble', None)
+                if resume.verify_again and callable(reassemble):
+                    newer = reassemble(repo)
+                    if newer != repo:
+                        repo = self.repository_transform(newer) if getattr(self, 'repository_transform', None) else newer
                 if resume.draft:                        # kept before the pre-flight; a finished version has been through it
                     repo = self._preflight(repo, spec, 0)
             else:
@@ -664,6 +674,10 @@ class AutonomousProductEngine:
             rounds = 0
             seen = {self._fingerprint(repo)}
             stop_reason = 'passed' if report.passed else 'max_repair_rounds'
+            if resume is not None and resume.stage == 'code' and not report.passed:
+                can_repair = getattr(self.repairer, 'can_repair', None)
+                if callable(can_repair) and not can_repair():
+                    stop_reason = 'resumed_not_repairable'
             self.trace = []  # per round: what failed and what the repair changed (diagnostics only)
             # Paid builds 2026-10-09: a weaker repair turned "1 behaviour check
             # fails" into "build fails" and later rounds drifted further. A repair
@@ -847,6 +861,8 @@ class AutonomousProductEngine:
                 self.repair_model_error = loop['repair_model_error']
             return AutonomousResult('ready' if report.passed else 'failed', spec, repo, rounds, report, stop_reason,
                                     () if report.passed else tuple(best_failures))
+        if stop_reason == 'resumed_not_repairable':          # no code to repair from: failed with the stored version, and its save point stays
+            return AutonomousResult('failed', spec, repo, rounds, report, stop_reason, tuple(best_failures))
         if loop is None or fresh:
             self._checkpoint('round', payload())
         checkpointed = rounds
