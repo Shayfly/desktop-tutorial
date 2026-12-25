@@ -242,19 +242,6 @@ class AFightingGameHoldsOnlyTheClipsOfTheTwoWhoFight(unittest.TestCase):
             self.assertEqual(clips['failed'], 0)
             self.assertEqual(errors, [])
 
-
-ACTED = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
-         "controls: { pointer: 'drag' }, init: function (g) { g.state.p = Studio.actor(g, 'hero', { x: g.W * 0.3, y: g.H * 0.8 }); }, "
-         "update: function (g, dt, input) { var p = g.state.p; if (input.pointer.justDown) p.act('punch', { follow: 0.5 }); if (p.update(dt).contact) g.addScore(1); }, "
-         "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); g.state.p.draw(c, g.H * 0.3, { shadow: false }); } });")
-# every frame of the page after a press: the game's clock since the press, the score, and how much of each colour is on the canvas
-_WATCH = """([colors, count]) => new Promise(done => { const S = window.__studio, read = eval(count), out = [], t0 = S.stats().time; const cv = document.getElementById('game');
-  cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 400, clientY: 200 })); cv.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 400, clientY: 200 }));
-  const look = () => { const s = S.stats(); out.push([s.time - t0, s.score, read(colors)]); if (s.time - t0 > 1.5) done(out); else requestAnimationFrame(look); }; requestAnimationFrame(look); })"""
-
-
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class AnActorsStrikeEntersTheVideoNearItsContact(unittest.TestCase):
     def test_the_blow_is_seen_in_the_video_a_moment_after_the_press_every_time(self):
         """Studio.actor: the fist of this clip arrives 0.9 s into it (blue before, orange after). A press shows the orange within half a second, from the VIDEO, and the video is not given up."""
         frames = [Image.new('RGB', (128, 128), GREEN) for _ in range(38)]
@@ -284,6 +271,16 @@ SEEKS = ("(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.pr
          "Object.defineProperty(HTMLMediaElement.prototype, 'seeking', { configurable: true, get: function () { return performance.now() < (this.__until || 0); } }); })()")
 # a phone that says it has a frame and draws nothing
 BLANK = ("(() => { const d = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (im) { if (im instanceof HTMLVideoElement) return; return d.apply(this, arguments); }; })()")
+
+
+ACTED = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
+         "controls: { pointer: 'drag' }, init: function (g) { g.state.p = Studio.actor(g, 'hero', { x: g.W * 0.3, y: g.H * 0.8 }); }, "
+         "update: function (g, dt, input) { var p = g.state.p; if (input.pointer.justDown) p.act('punch', { follow: 0.5 }); if (p.update(dt).contact) g.addScore(1); }, "
+         "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); g.state.p.draw(c, g.H * 0.3, { shadow: false }); } });")
+# every frame of the page after a press: the game's clock since the press, the score, and how much of each colour is on the canvas
+_WATCH = """([colors, count]) => new Promise(done => { const S = window.__studio, read = eval(count), out = [], t0 = S.stats().time; const cv = document.getElementById('game');
+  cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 400, clientY: 200 })); cv.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 400, clientY: 200 }));
+  const look = () => { const s = S.stats(); out.push([s.time - t0, s.score, read(colors)]); if (s.time - t0 > 1.5) done(out); else requestAnimationFrame(look); }; requestAnimationFrame(look); })"""
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

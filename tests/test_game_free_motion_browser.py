@@ -284,6 +284,28 @@ class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
         self.assertGreater(again.get(0, 0), 10, again)
         self.assertGreater(once.get(1, 0), 10, once)           # without since it plays once and holds its last frame
 
+    # Studio.actor on the real kit, in a page of build_page, with strips (tests/test_game_actor.py has its rules)
+    def test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once(self):
+        steps = stepped([['action']] + [[]] * 40)
+        colors, scores = [s['color'] for s in steps], [s['score'] for s in steps]
+        self.assertEqual((colors[0], scores[0]), (5, 0))                      # the very step of the press: the wind-up is on the screen
+        at = scores.index(1)
+        self.assertLessEqual(at, 11)                                          # 0.18 s after the press, not the 0.9 s of the clip
+        self.assertEqual(colors[at], 6)                                       # and the picture of that step is the frame of the contact
+        self.assertNotIn(6, colors[:at])
+        self.assertEqual((scores[-1], colors[-1]), (1, 0))                    # it lands once and he stands again
+
+    def test_he_never_moves_in_his_standing_picture(self):
+        steps = stepped([['right']] * 30 + [[]] * 20)
+        moved = [(a['at'] != b['at'], b['color']) for a, b in zip(steps, steps[1:])]
+        self.assertGreater(sum(m for m, _ in moved), 25)
+        self.assertEqual([c for m, c in moved if m and not 1 <= c <= 4], [])
+        self.assertEqual(steps[-1]['color'], 0)
+
+    def test_two_plays_of_the_same_presses_are_the_same_pictures(self):
+        one, two = ([s['hash'] for s in stepped([['action']] + [[]] * 40)] for _ in range(2))
+        self.assertEqual(one, two)
+
 
 WINDUP, CONTACT, AFTER = (0, 0, 255), (0, 255, 0), (255, 255, 255)
 ACTOR_FILES = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip([IDLE] * 2), 'assets/148ai-motion-hero-walk.webp': strip(WALK),
@@ -306,33 +328,6 @@ _STEPS = """([script, colors]) => { const S = window.__studio, cv = document.get
 def stepped(script):
     colors = [IDLE, *WALK, WINDUP, CONTACT, AFTER]
     return run(page(ACTOR_GAME, art=ACTOR_ART), ACTOR_FILES, colors, js=f'(colors) => ({_STEPS})([{script!r}, colors])')
-
-
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class AnActorShowsTheMotionOfWhatItDoes(unittest.TestCase):
-    """Studio.actor on the real kit, in a page of build_page, with strips (tests/test_game_actor.py has its rules)."""
-    @classmethod
-    def setUpClass(cls):
-        cls.punch = stepped([['action']] + [[]] * 40)
-        cls.walk = stepped([['right']] * 30 + [[]] * 20)
-
-    def test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once(self):
-        colors, scores = [s['color'] for s in self.punch], [s['score'] for s in self.punch]
-        self.assertEqual((colors[0], scores[0]), (5, 0))                      # the very step of the press: the wind-up is on the screen
-        at = scores.index(1)
-        self.assertLessEqual(at, 11)                                          # 0.18 s after the press, not the 0.9 s of the clip
-        self.assertEqual(colors[at], 6)                                       # and the picture of that step is the frame of the contact
-        self.assertNotIn(6, colors[:at])
-        self.assertEqual((scores[-1], colors[-1]), (1, 0))                    # it lands once and he stands again
-
-    def test_he_never_moves_in_his_standing_picture(self):
-        moved = [(a['at'] != b['at'], b['color']) for a, b in zip(self.walk, self.walk[1:])]
-        self.assertGreater(sum(m for m, _ in moved), 25)
-        self.assertEqual([c for m, c in moved if m and not 1 <= c <= 4], [])
-        self.assertEqual(self.walk[-1]['color'], 0)
-
-    def test_two_plays_of_the_same_presses_are_the_same_pictures(self):
-        self.assertEqual([s['hash'] for s in stepped([['action']] + [[]] * 40)], [s['hash'] for s in self.punch])
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

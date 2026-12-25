@@ -505,7 +505,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_motion_browser.py::AnActorShowsTheMotionOfWhatItDoes::test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once"
+    "tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once"
    ],
    "expect_failed": [
     "test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once"
