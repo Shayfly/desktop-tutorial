@@ -40,7 +40,8 @@
    ],
    "expect_failed": [
     "test_every_enqueue_marks_the_activity",
-    "test_an_enqueue_that_failed_marks_the_activity_too"
+    "test_an_enqueue_that_failed_marks_the_activity_too",
+    "test_a_mark_needs_redis_and_a_later_status_poll_makes_it"
    ]
   },
   {
@@ -117,7 +118,7 @@
    "mutations": [
     {
      "file": "omni_prod/queueing.py",
-     "old": "    try:\n        return q.enqueue(\n            func_path,\n            *args,\n            job_timeout=timeout,\n            job_id=job_id,\n            result_ttl=86400,\n            failure_ttl=604800,\n        )\n    finally:\n        # Work exists even when the enqueue failed: its row is in the database, so the maintenance loops sweep at\n        # their normal interval again.\n        idle_gate.mark(q.connection)\n",
+     "old": "    try:\n        return q.enqueue(\n            func_path,\n            *args,\n            job_timeout=timeout,\n            job_id=job_id,\n            result_ttl=86400,\n            failure_ttl=604800,\n        )\n    finally:\n        # A failed enqueue left a row in the database too, so this also runs then. It only lands if Redis answers;\n        # when it does not, see idle_gate.note_waiting.\n        idle_gate.mark(q.connection)\n",
      "new": "    job = q.enqueue(func_path, *args, job_timeout=timeout, job_id=job_id, result_ttl=86400, failure_ttl=604800)\n    idle_gate.mark(q.connection)\n    return job\n"
     }
    ],
@@ -125,7 +126,8 @@
     "tests/test_idle_costs_nothing.py"
    ],
    "expect_failed": [
-    "test_an_enqueue_that_failed_marks_the_activity_too"
+    "test_an_enqueue_that_failed_marks_the_activity_too",
+    "test_a_mark_needs_redis_and_a_later_status_poll_makes_it"
    ]
   },
   {
