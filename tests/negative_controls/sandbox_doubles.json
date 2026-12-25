@@ -63,15 +63,16 @@
    "mutations": [
     {
      "file": "scripts/sandbox_doubles.py",
-     "old": "target.attr == '_run' \\",
-     "new": "target.attr == '_never' \\"
+     "old": "isinstance(t, ast.Attribute) and t.attr == '_run' else",
+     "new": "isinstance(t, ast.Attribute) and t.attr == '_never' else"
     }
    ],
    "targets": [
     "tests/test_sandbox_doubles.py"
    ],
    "expect_failed": [
-    "test_a_run_replaced_from_outside_is_one"
+    "test_a_run_replaced_from_outside_is_one",
+    "test_every_way_to_replace_a_run_is_read"
    ]
   },
   {
@@ -80,15 +81,16 @@
    "mutations": [
     {
      "file": "scripts/sandbox_doubles.py",
-     "old": "child.args[1].value == '_run' \\",
-     "new": "child.args[1].value == '_never' \\"
+     "old": "SETTERS = {'patch', 'object', 'setattr'}",
+     "new": "SETTERS = {'patch', 'setattr'}"
     }
    ],
    "targets": [
     "tests/test_sandbox_doubles.py"
    ],
    "expect_failed": [
-    "test_a_run_replaced_from_outside_is_one"
+    "test_a_run_replaced_from_outside_is_one",
+    "test_every_way_to_replace_a_run_is_read"
    ]
   },
   {
@@ -97,14 +99,15 @@
    "mutations": [
     {
      "file": "scripts/sandbox_doubles.py",
-     "old": "_answers(child.value) and not through",
-     "new": "not through"
+     "old": "return any(map(_answers, parts)) and",
+     "new": "return"
     }
    ],
    "targets": [
     "tests/test_sandbox_doubles.py"
    ],
    "expect_failed": [
+    "test_a_named_replacement_that_hands_the_request_on_is_none",
     "test_another_kind_of_run_is_none",
     "test_the_five_fakes_of_rule_2_are_gone"
    ]
@@ -273,6 +276,108 @@
     "test_health_string_instead_of_a_user_interface_fails",
     "test_without_a_contract_the_strict_floor_applies",
     "test_working_product_passes_without_auth_checks_for_a_no_login_contract"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "rule 2: a replacement named in the file is not looked up",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "        return any(map(_answers, parts)) and",
+     "new": "        return _answers(node) and"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_every_way_to_replace_a_run_is_read"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "rule 2: a named replacement that hands the request to the real _run is flagged",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "not any(map(through_the_policy, parts))",
+     "new": "not through_the_policy(node)"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_named_replacement_that_hands_the_request_on_is_none"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "rule 2: ex._run.return_value is not read",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "if isinstance(t, ast.Attribute) and t.attr in ('return_value', 'side_effect'):",
+     "new": "if isinstance(t, ast.Attribute) and t.attr in ('side_effect',):"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_every_way_to_replace_a_run_is_read"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "rule 2: setattr is not read",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "SETTERS = {'patch', 'object', 'setattr'}",
+     "new": "SETTERS = {'patch', 'object'}"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_every_way_to_replace_a_run_is_read"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "rule 2: patch('...._run') is not read",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "texts[0].endswith('._run')",
+     "new": "texts[0].endswith('._never')"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_every_way_to_replace_a_run_is_read"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "rule 2: _run = <...> in a class is not read",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "isinstance(target, ast.Name) and target.id == '_run'",
+     "new": "isinstance(target, ast.Name) and target.id == '_never'"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_every_way_to_replace_a_run_is_read"
    ]
   }
  ]

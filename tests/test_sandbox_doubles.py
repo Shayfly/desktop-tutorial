@@ -99,7 +99,27 @@ class WhatIsABypass(unittest.TestCase):
         self.assertEqual(self.names("ex._run = lambda *a, **k: {'returncode': 0}\n"), [': ex._run ='])
         self.assertEqual(self.names("ex._run = lambda repo, argv, tag: CANNED\n"), [': ex._run ='])
         self.assertEqual(self.names("with mock.patch.object(ex, '_run', return_value={'returncode': 0}):\n    pass\n"),
-                         [': patch.object(ex, _run)'])
+                         [': mock.patch.object(ex, _run)'])
+
+    CANNED = ("OK = {'returncode': 0}\ndef canned(repository, argv, build_id):\n    return OK\n"
+              "def kept(repository, argv, build_id):\n    check(argv)\n    return real._run(repository, argv, build_id)\n")
+
+    def test_every_way_to_replace_a_run_is_read(self):
+        for line, name in (("ex._run = canned", ': ex._run ='), ("ex._run = lambda *a, **k: OK", ': ex._run ='),
+                           ("mock.patch.object(E, '_run', canned)", ': mock.patch.object(E, _run)'),
+                           ("patch('a.b.E._run', return_value={'returncode': 0})", ": patch('a.b.E._run')"),
+                           ("monkeypatch.setattr(E, '_run', canned)", ': monkeypatch.setattr(E, _run)'),
+                           ("monkeypatch.setattr('a.b.E._run', canned)", ": monkeypatch.setattr('a.b.E._run')"),
+                           ("setattr(E, '_run', lambda *a: OK)", ': setattr(E, _run)'),
+                           ("ex._run.return_value = OK", ': ex._run.return_value ='),
+                           ("ex._run.side_effect = canned", ': ex._run.side_effect ='),
+                           ("class Fake:\n    _run = lambda self, repo, argv, tag: OK", 'Fake: _run =')):
+            with self.subTest(line=line):
+                self.assertEqual(self.names(self.CANNED + line + '\n'), [name])
+
+    def test_a_named_replacement_that_hands_the_request_on_is_none(self):
+        for line in ("ex._run = kept", "mock.patch.object(E, '_run', kept)", "setattr(E, '_run', PassedInner()._run)"):
+            self.assertEqual(self.names(self.CANNED + line + '\n'), [], line)
 
     def test_another_kind_of_run_is_none(self):
         for source in ('ex._run = PassedInner()._run\n', 'P._run = lambda browser, url: None\n',

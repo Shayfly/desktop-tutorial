@@ -8,15 +8,17 @@ What is read: every tests/**/*.py of HEAD and of the merge base with ANCHOR (mai
   - a function named `_run` with a parameter named argv or cmd and at least one more besides self, whose body does not go through the policy:
     it neither calls both validate_snapshot and validate_command (itself, or in a function of the same file it calls by
     name), nor hands the request on to a real `_run` (super()._run, X._run) or to such a function;
-  - `X._run = <...>` and patch.object(X, '_run', <...>) where the replacement holds a sandbox answer (the text
-    'returncode') or a lambda with such a parameter: a `_run` replaced from outside. Other classes have a `_run` too, and
-    replacing theirs is not one; nor is assigning another object's `._run`.
+  - a `_run` replaced from outside: `X._run = <...>`, `X._run.return_value` or `.side_effect = <...>`, `_run = <...>` in a class,
+    patch.object(X, '_run', <...>), patch('...._run', <...>) and setattr(X, '_run', <...>), where the replacement holds a
+    sandbox answer (the text 'returncode') or takes such a parameter -- itself, or as a function or a value of the same file it
+    names. Other classes have a `_run` too, and replacing theirs is not one; nor is assigning another object's `._run`.
 Each is named by its file, its place (Class.function) and its form. The doubles that main already holds are not failed:
 they are read from the merge base, not from a list in the branch, so a branch cannot add itself to it. More of one name
 than main has fails. A file that is moved carries its doubles as new ones: replace them then.
 
 What it does not see (said, not hidden): a double under another method name, a `_run` whose parameters carry no argv, a
-fake `execute`, and a double that calls the validators and ignores what they say.
+fake `execute`, a replacement imported from another file or named through two steps, a patch whose target is not
+written out, and a double that calls the validators and ignores what they say.
 
     python3 scripts/sandbox_doubles.py ANCHOR       # the light job (v24-ci.yml)
 
@@ -33,7 +35,8 @@ from collections import Counter
 
 VALIDATORS = {'validate_snapshot', 'validate_command'}
 ARGV = {'argv', 'cmd'}
-_NAMED = re.compile(rb'def _run\b|\._run\s*=|[\'"]_run[\'"]')   # the three forms; a file with none is not parsed
+_NAMED = re.compile(rb'def _run\b|\b_run\s*=|\._run\.(?:return_value|side_effect)|\b_run[\'"]')   # a file with none is not parsed
+SETTERS = {'patch', 'object', 'setattr'}
 FIX = ('use tests/sandbox_double.py (PassedInner or RealPolicySandbox, with an answer for a canned result): it replaces the '
        'HTTP transport only, and the real validate_snapshot and validate_command run')
 
@@ -79,6 +82,7 @@ def bypasses(source: str, path: str) -> list[tuple[str, int]]:
         raise Unreadable(f'{path} does not parse: {exc}') from exc
     functions = {n.name: n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
                  and n.name != '_run'}
+    values = {t.id: n.value for n in ast.walk(tree) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
     out = []
 
     def through_the_policy(node) -> bool:
@@ -86,6 +90,18 @@ def bypasses(source: str, path: str) -> list[tuple[str, int]]:
         for name in sorted(called & set(functions)):              # one level: a helper of the same file
             called |= _called(functions[name])
         return VALIDATORS <= called or _hands_on(node)
+
+    def replaces(node) -> bool:
+        """The replacement answers for the sandbox, itself or in what it names in this file, and nothing of it goes through the policy."""
+        names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+        parts = [node] + [functions[n] for n in sorted(names & set(functions))] + [values[n] for n in sorted(names & set(values))]
+        return any(map(_answers, parts)) and not any(map(through_the_policy, parts))
+
+    def target_of(t):
+        """The text of an assignment target that is somebody's `_run`, or None."""
+        if isinstance(t, ast.Attribute) and t.attr in ('return_value', 'side_effect'):
+            return ast.unparse(t) if isinstance(t.value, ast.Attribute) and t.value.attr == '_run' else None
+        return ast.unparse(t) if isinstance(t, ast.Attribute) and t.attr == '_run' else None
 
     def walk(node, where: str) -> None:
         for child in ast.iter_child_nodes(node):
@@ -99,13 +115,18 @@ def bypasses(source: str, path: str) -> list[tuple[str, int]]:
                     out.append((place, child.lineno))
             elif isinstance(child, ast.Assign):
                 for target in child.targets:
-                    if isinstance(target, ast.Attribute) and target.attr == '_run' \
-                            and _answers(child.value) and not through_the_policy(child.value):
-                        out.append((f'{place}: {ast.unparse(target)} =', child.lineno))
-            elif isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute) and child.func.attr == 'object' \
-                    and len(child.args) > 1 and isinstance(child.args[1], ast.Constant) and child.args[1].value == '_run' \
-                    and _answers(child) and not through_the_policy(child):
-                out.append((f'{place}: patch.object({ast.unparse(child.args[0])}, _run)', child.lineno))
+                    in_a_class = isinstance(node, ast.ClassDef) and isinstance(target, ast.Name) and target.id == '_run'
+                    text = '_run' if in_a_class else target_of(target)
+                    if text and replaces(child.value):
+                        out.append((f'{place}: {text} =', child.lineno))
+            elif isinstance(child, ast.Call) and getattr(child.func, 'attr', getattr(child.func, 'id', '')) in SETTERS:
+                name = getattr(child.func, 'attr', getattr(child.func, 'id', ''))
+                texts = [a.value for a in child.args[:2] if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+                rest = ast.Tuple(elts=child.args[1:] + [k.value for k in child.keywords], ctx=ast.Load())
+                if name in ('object', 'setattr') and '_run' in texts and replaces(rest):
+                    out.append((f'{place}: {ast.unparse(child.func)}({ast.unparse(child.args[0])}, _run)', child.lineno))
+                elif texts and texts[0].endswith('._run') and replaces(rest):
+                    out.append((f"{place}: {ast.unparse(child.func)}('{texts[0]}')", child.lineno))
             walk(child, place)
     walk(tree, '')
     return out
