@@ -38,6 +38,7 @@ from omni_prod.repository_patch import parse_patch
 from omni_prod.spec_repository import PostgresSpecRepository, SpecNotFound
 from omni_prod.workspace import MemoryProjectWorkspace
 from scripts import browser_job_modules
+from scripts import acceptance_w_parts
 
 SPEC = {
     'title': 'Todo', 'summary': 'Todo app', 'stack': ['python'],
@@ -670,6 +671,22 @@ _W_DEADLINE = 570   # seconds the nested run gives itself, so it can name its mo
 
 
 _W_COSTS = 'scripts/ci_shard_costs.json'   # measured seconds per test file: only the START ORDER of the modules depends on it
+# 2026-12-25: W runs in two parts, in two CI jobs, each with the deadline above. These modules are the second part, run by
+# tests/test_m4_acceptance_w2.py; every other module of _NON_FASTAPI_TEST_MODULES is in the first, so no module can fall between
+# the two (tests/test_acceptance_w_parts.py). The same table decides the cut.
+_W_ROOT = __import__('pathlib').Path(__file__).resolve().parent.parent
+_W_NO_UNITTEST_TESTS = acceptance_w_parts.without_unittest_tests(_NON_FASTAPI_TEST_MODULES)
+_W_SECOND_PART = set(acceptance_w_parts.split(_NON_FASTAPI_TEST_MODULES, 2, _W_ROOT / _W_COSTS, _W_NO_UNITTEST_TESTS | {
+    'tests.test_m4_acceptance', 'tests.test_m4_acceptance_w2'})[1])       # these two run in W as well, but skip W itself there
+
+
+def _w_modules_of_part(part: int) -> list[str]:
+    return [m for m in _NON_FASTAPI_TEST_MODULES if (m in _W_SECOND_PART) == bool(part)]
+
+
+def _w_modules_without_tests(stderr: str) -> list[str]:
+    """The modules in which unittest found nothing to run (pytest-style functions only), as the runner reported them."""
+    return sorted(line.split('MODULE_NO_TESTS ', 1)[1].strip() for line in stderr.splitlines() if 'MODULE_NO_TESTS ' in line)
 
 
 def _w_record_module_seconds(stderr: str, planned: int) -> None:
@@ -698,9 +715,15 @@ def _w_record_module_seconds(stderr: str, planned: int) -> None:
            f'acceptance-W {len(done)} of {planned} modules reported; sum {sum(s for _, s in done):.0f} s; '
            f'order {order or "not reported"}; slowest ' + (' | '.join(f'{n} {s:.0f}s' for n, s in slowest) or 'none'))
     # the notice writer drops ':' and ','
+    empty, path = _w_modules_without_tests(stderr), os.getenv('OMNI_EVIDENCE_NOTICES', '').strip()
+    if empty and path:      # a plain line of the same file: a notice is cut at 900 characters, and a job keeps ten of them
+        with open(path, 'a', encoding='utf-8') as f:
+            f.write(f'acceptance-W found no unittest test in {len(empty)} of these modules, and ran nothing in them: ' + ' '.join(empty) + '\n')
 
 
 class AcceptanceW(unittest.TestCase):
+    PART = 0        # the class of tests/test_m4_acceptance_w2.py runs part 1
+
     def test_W_every_non_fastapi_test_module_passes(self):
         """Runs the real, full non-fastapi suite as a subprocess (guarded
         against recursing into itself) and requires zero failures/errors.
@@ -715,6 +738,8 @@ class AcceptanceW(unittest.TestCase):
         env = dict(os.environ, OMNI_M4_ACCEPTANCE_W_NESTED='1')
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if any(find_spec(module) is None for module in ('fastapi', 'psycopg', 'boto3')):
+            if self.PART:
+                self.skipTest('without the server packages the first part runs the whole suite by pytest, not a part of it')
             # Reuse the repository's measured dependency exclusions. unittest
             # cannot apply the manifest's per-test selection.
             try:
@@ -729,6 +754,7 @@ class AcceptanceW(unittest.TestCase):
             self.assertEqual(offline.returncode, 0,
                              f'offline regression suite failed:\n{offline.stdout[-4000:]}\n{offline.stderr[-3000:]}')
             return
+        _NON_FASTAPI_TEST_MODULES = _w_modules_of_part(self.PART)       # from here on: the modules of this part
         # Warehouse 166 (2026-11-29). This re-runs EVERY module, so it costs what the whole suite costs. Measured on main
         # 6b21021, 4 cores at load 5-15 (other agents): the non-browser pytest suite alone took 758 s for 6405 tests, with no
         # module dominating (largest test_site_auth_v2 112 s; the five largest 42 %); this unittest run adds the browser
@@ -751,6 +777,8 @@ class AcceptanceW(unittest.TestCase):
                       + '\n'.join(named))
         self.assertEqual(proc.returncode, 0,
                          f'regression suite failed:\nSTDOUT:\n{proc.stdout[-3000:]}\nSTDERR:\n{proc.stderr[-3000:]}')
+        unknown = sorted(set(_w_modules_without_tests(proc.stderr)) - _W_NO_UNITTEST_TESTS)
+        self.assertEqual(unknown, [], 'unittest found no test in these modules, and nothing says that another job runs them')
         tail = proc.stderr[-200:] + proc.stdout[-200:]
         self.assertTrue(tail.rstrip().endswith(')') or 'OK' in tail,
                         f'expected a unittest OK summary, got:\n{tail}')

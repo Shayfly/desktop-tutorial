@@ -370,6 +370,8 @@ jobs:
               verdict = ('FAIL' if failed else 'PARTIAL') if partial else ('PASS' if not failed else 'FAIL')
               acc = [n for n in failed if 'AcceptanceW' in n]
               seen = any('AcceptanceW' in (c.get('classname') or '') for c in ET.parse(path).getroot().iter('testcase'))
+              ran = {(c.get('classname') or '').rsplit('.', 1)[-1] for c in ET.parse(path).getroot().iter('testcase') if c.find('skipped') is None}
+              seen = seen and (partial or {'AcceptanceW', 'AcceptanceWSecondPart'} <= ran)      # two parts since 2026-12-25; a skip is not a run
               of_ran = ' of the tests that ran: the report is PARTIAL because not every shard succeeded' if partial else ''
               lines += [f"- tests: **{verdict}** — {tot['pass']} passed, {tot['fail']} failed, {tot['skip']} skipped{of_ran}",
                         f"- AcceptanceW: **{'FAIL' if acc else (('NOT PROVEN (partial report)' if partial else 'PASS') if seen else 'NOT RUN')}**", '',
