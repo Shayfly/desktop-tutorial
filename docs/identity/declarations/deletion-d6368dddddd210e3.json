@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_crew_design.py",
+ "deleted_sha256": "ac010d15ba0136fdf83ca936ed1625d20ec8c3db96a3dd0e8bc13b5d6919f9e1",
+ "reason": "the pinned page of main is compared after the one new 44 px rule is taken out, exactly once; every other byte is still held to main's",
+ "pr": "e08-touch-44",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}

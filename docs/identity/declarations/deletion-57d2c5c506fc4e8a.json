@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_motion.py",
+ "deleted_sha256": "7dad1533f1ba0f5cd259613bccc1bef567a88e5e9428c11a825d511c52aaf80d",
+ "reason": "the pinned page of main is compared after the one new 44 px rule is taken out, exactly once; every other byte is still held to main's",
+ "pr": "e08-touch-44",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}
