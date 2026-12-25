@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tools/neon_preview_branches.py",
+ "deleted_sha256": "05e5fe1d823d58735ce49cf400caef10ec1f50cb556cc5e14a035b5a857911a5",
+ "reason": "the prune retries HTTP 423, goes on after one failed delete and turns red, has a time budget, re-reads open PRs and refuses an empty list",
+ "pr": "neon-prune-deletes",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
