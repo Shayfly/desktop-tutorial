@@ -14,7 +14,7 @@ from typing import Iterable
 
 from .auth import issue_token, verify_token, AuthError
 from .demo_project import demo_spec, create_demo_repository
-from .intent_terms import card_payment, has_exact_word, has_hebrew_word, has_term, mobile_intent, shop_orders, technician_works
+from .intent_terms import has_exact_word, has_hebrew_word, has_term, mobile_intent, shop_orders, technician_works
 from .native_source import android_project, game_project
 from .repository_patch import FilePatch, apply_patch, parse_patch
 from .workspace import ProjectWorkspace, ProjectVersion
@@ -78,9 +78,6 @@ class UnifiedPromptPlanner:
                 modules = ['players', 'matches', 'progression']
             else:
                 modules = ['users', 'items', 'activity']
-        # card words are added after the fallback, so asking to pay by card does not drop the bookings it supplies
-        if card_payment(clean) and 'payments' not in modules:
-            modules.append('payments')
 
         caps = set(BASE_CAPABILITIES)
         if _contains(clean, 'gps', 'map', 'maps', 'מפה', 'מפות'):
@@ -89,7 +86,7 @@ class UnifiedPromptPlanner:
             caps.add('realtime')
         if _contains(clean, 'notification', 'notifications', 'התראה', 'התראות'):
             caps.add('notifications')
-        if _contains(clean, 'payment', 'payments', 'checkout', 'תשלום', 'תשלומים') or card_payment(clean):
+        if _contains(clean, 'payment', 'payments', 'checkout', 'תשלום', 'תשלומים'):
             caps.add('payments')
         if _contains(clean, 'chat', 'message', 'צ׳אט', 'צאט', 'הודעות'):
             caps.add('messaging')

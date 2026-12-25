@@ -21,7 +21,7 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
-from .intent_terms import hears_the_customer, asks_sign_in, orders_taken, paid_elsewhere, card_payment, has_exact_word, has_hebrew_word, has_lead, lead_form, shop_orders, technician_works
+from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, shop_orders, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
 # stdlib-only dependency policy #25): real embedded persistence, verified by
@@ -443,7 +443,6 @@ class ProductArchitect:
         self.brain = brain or OmniUniversalBrain()
         self.architect_agent = architect_agent
 
-    @hears_the_customer
     def compile(self, prompt: str, **kw) -> BuildContract:
         # V2 WIP-5: a request approved in the owner's flagged turn carries the server's reading line (bound to the approved text's
         # fingerprint, `lead.trusted`); it is compiled with that turn's exclusion list wherever it runs (the build route, the plan
@@ -896,7 +895,7 @@ class ProductArchitect:
         direct = (
             ("email", ("email", "e-mail", "מייל", "דוא")) if _requires_outbound_delivery(prompt, lined) else ("email", ()),
             ("webhook", ("webhook", "web hook")),
-            ("payments", ("payment", "payments", "checkout", "תשלום", *(("אשראי", "סליק") if card_payment(low) else ()))),
+            ("payments", ("payment", "payments", "checkout", "תשלום")),
             ("maps", ("map", "maps", "gps", "מפה")),
             # A WhatsApp button/link is not a messaging integration (2026-11-09); sending messages is.
             ("messaging", ("send message", "whatsapp message", "whatsapp notification", "reminder", "messaging", "sms",

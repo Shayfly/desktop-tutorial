@@ -83,17 +83,6 @@ def test_the_recorded_add_login_answer_is_not_undone_by_the_customers_words():
 
 # ---- 3 and 4: paying ----------------------------------------------------------------------------
 @pytest.mark.parametrize('text', [
-    'חנות אונליין לשרשראות. הלקוח בוחר ומשלם באשראי.',
-    'אתר לקורס, הנרשמים ישלמו בכרטיס אשראי',
-    'חנות נרות עם סליקה',
-])
-def test_paying_by_card_plans_a_payment(text):
-    _brief, _full, contract = plan(text)
-    assert 'payments' in contract.required_integrations
-    assert 'integration.payment' in keys(contract)
-
-
-@pytest.mark.parametrize('text', [
     'אתר להזמנת עוגות. התשלום בביט או במזומן בעת האיסוף, לא דרך האתר.',
     'אתר למספרה. התשלום במספרה בלבד, לא דרך האתר.',
     'חנות שבה לא משלמים באשראי, רק במזומן',
@@ -106,9 +95,9 @@ def test_paying_outside_the_site_plans_no_payment(text):
 
 
 def test_a_payment_asked_next_to_a_refused_one_stays():
-    _brief, _full, contract = plan('את ההזמנה הראשונה משלמים במזומן ולא דרך האתר. כרטיסים למופע משלמים באשראי באתר.')
+    _brief, _full, contract = plan('את ההזמנה הראשונה משלמים במזומן ולא דרך האתר. כרטיסים למופע בתשלום באתר.')
     assert 'integration.payment' in keys(contract)
-    _brief, _full, contract = plan('את הפיקדון משלמים במזומן ולא דרך האתר, ובאתר משלמים באשראי')
+    _brief, _full, contract = plan('את הפיקדון משלמים במזומן ולא דרך האתר, ובאתר יש תשלום')
     assert 'integration.payment' in keys(contract)
     _brief, _full, contract = plan('התשלום לא דרך האתר של הבנק אלא דרך האתר שלנו')
     assert 'integration.payment' in keys(contract)
@@ -531,12 +520,19 @@ def test_card_words_about_another_place_or_time_plan_no_payment(text):
     assert 'integration.payment' not in keys(contract)
 
 
-def test_asking_to_pay_by_card_keeps_the_bookings():
-    _brief, _full, contract = plan('סלון יופי: קביעת תורים. משלמים באשראי באתר')
-    assert 'integration.payment' in keys(contract)
-    assert {'bookings', 'availability', 'customers'} <= set(contract.data_requirements)
-
-
 def test_a_lead_in_a_sales_system_is_still_a_lead():
     _brief, _full, contract = plan('CRM לסוכנות ביטוח. ליד נכנס, משויך לסוכן ומקבל סטטוס')
     assert 'leads' in contract.data_requirements
+
+
+@pytest.mark.parametrize('text', ['CRM לסוכנות ביטוח. כשהליד נסגר הוא הופך ללקוח', 'מערכת לקבלן שיפוצים. ליד נכנס, אני מתקשר וסוגר'])
+def test_a_definite_or_arriving_lead_is_a_lead(text):
+    _brief, _full, contract = plan(text)
+    assert 'leads' in contract.data_requirements
+
+
+@pytest.mark.parametrize('text', ['אחרי הטיפול הלקוחה משלמת באשראי.', 'חנות לתכשיטים. בחודש הבא להוסיף סליקה.', 'חנות נרות עם סליקה'])
+def test_card_wording_is_read_as_before_this_change(text):
+    # deliberately not read: every rule tried planned a payment some customer had not asked for
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' not in keys(contract)
