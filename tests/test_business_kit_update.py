@@ -1,0 +1,158 @@
+"""E07 stage 6: a later version of a built business system works on the records that are already in it.
+
+Two versions of a real server run one after the other on the same folder, as the preview host runs them. Mutations:
+tests/negative_controls/business_kit_update.json.
+"""
+import json
+import os
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import SimpleNamespace
+
+from omni_prod import business_kit as B
+from omni_prod.autonomous_core import ExecutionReport
+from omni_prod.business_kit.business_kit import Kit, Refused
+from tests import test_business_kit as kit_tests
+
+ROLES = {'admin': '*'}
+V1 = {'orders': {'name': 'text required', 'amount': 'integer', 'price': 'real', 'done': 'bool', 'paper': 'file'}}
+V2 = {'orders': {**V1['orders'], 'amount': 'real', 'price': 'text', 'status': 'text required', 'phone': 'text'},
+      'visits': {'order_id': 'ref orders required'}}
+
+
+class TheRecords(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = folder.name + '/app.db'
+        kit = Kit(self.path, tables=V1, roles=ROLES)
+        _, _, [(_, cookie)] = kit.auth('POST', '/auth/signup', {'email': 'a@x.example', 'password': 'long-enough', 'organization': 'A'}, {}, '')
+        self.who = {'Cookie': cookie.split(';')[0]}
+        self.old = kit.store(self.who).create('orders', {'name': 'Dana', 'amount': 3, 'price': 4.5, 'done': True})
+
+    def version(self, tables, **more):
+        return Kit(self.path, tables=tables, roles=ROLES, **more).store(self.who)          # still signed in
+
+    def test_a_new_version_reads_the_old_records_and_writes_new_ones(self):
+        store = self.version(V2, fill={'orders.status': 'new'})
+        self.assertEqual(store.get('orders', self.old['id']), {**self.old, 'price': '4.5', 'status': 'new', 'phone': None})
+        new = store.create('orders', {'name': 'Levi', 'amount': 2.5, 'price': 'by phone', 'status': 'open', 'phone': '050'})
+        store.create('visits', {'order_id': self.old['id']})
+        again = self.version(V2, fill={'orders.status': 'other'})                          # every start, and not only the first
+        self.assertEqual([again.get('orders', i)['status'] for i in (self.old['id'], new['id'])], ['new', 'open'])
+
+    def test_the_earlier_version_still_works_after_the_new_one(self):
+        self.version(V2, fill={'orders.status': 'new'}).update('orders', self.old['id'], {'phone': '050'})
+        back = self.version(V1)
+        self.assertEqual({**back.get('orders', self.old['id']), 'updated_at': 0}, {**self.old, 'updated_at': 0})
+        back.create('orders', {'name': 'Gadi'})
+        store = self.version(V2, fill={'orders.status': 'new'})
+        self.assertEqual({r['name']: (r['status'], r['phone']) for r in store.list('orders')}, {'Dana': ('new', '050'), 'Gadi': ('new', None)})
+
+    def test_what_does_not_fit_stops_the_start_and_changes_nothing(self):
+        store = self.version(V2, fill={'orders.status': 'new'})
+        store.create('orders', {'name': 'Levi', 'amount': 2.5, 'price': 'by phone', 'status': 'open'})
+        db = sqlite3.connect(self.path)
+        self.addCleanup(db.close)
+        before = list(db.iterdump())
+        for tables in (V1, {'orders': {**V1['orders'], 'name': 'integer', 'extra': 'text'}}, {'orders': {'done': 'text'}}, {'orders': {'name': 'ref orders'}}):
+            with self.assertRaisesRegex(RuntimeError, 'Nothing was changed'):
+                self.version(tables)
+            self.assertEqual(list(db.iterdump()), before)
+        self.assertEqual(store.get('orders', self.old['id'])['price'], '4.5')
+
+    def test_a_value_for_old_records_is_checked_like_any_other(self):
+        for fill in ({'orders.nope': 'x'}, {'orders.amount': 'x'}, {'orders': 'x'}, {'orders.name': None}, {'orders.paper': 'x'}):
+            with self.assertRaises((ValueError, Refused), msg=fill):
+                self.version(V1, fill=fill)
+
+
+class TheChange(unittest.TestCase):
+    """What the repair round of a change is told, before the new version meets the records."""
+    APP = kit_tests.APP
+    FIELDS = '"title": "text required", "hours": "integer"'
+
+    def why(self, fields, app=None, more=''):
+        app = (app or self.APP).replace(self.FIELDS, fields).replace('roles={', more + 'roles={')
+        inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
+        guarded = B.guard_change(inner, {**kit_tests.product(self.APP), B.FILE: B.SOURCE})
+        result = guarded.execute(repository={**kit_tests.product(app), B.FILE: B.SOURCE}, spec=None)
+        self.assertEqual(result.passed, not result.failures)
+        return [(f.acceptance_id.split(':')[1], f.message.split()[0]) for f in result.failures]
+
+    def test_a_change_that_keeps_the_records_passes(self):
+        for fields, more in ((self.FIELDS, ''), ('"title": "text", "hours": "real", "phone": "text"', ''),
+                             ('"title": "text  required", "hours": "text required"', 'fill={"tasks.hours": "0"}, '),
+                             (self.FIELDS + '}, "visits": {"at": "text required"', '')):
+            self.assertEqual(self.why(fields, more=more), [], fields)
+
+    def test_a_change_that_breaks_the_records_fails_with_the_reason(self):
+        for fields, places in (('"title": "text required"', ['tasks.hours']), ('"name": "text", "hours": "integer"', ['tasks.title']),
+                               ('"title": "integer required", "hours": "integer"', ['tasks.title']),
+                               (self.FIELDS + ', "status": "text required"', ['tasks.status']),
+                               ('"title": "text required", "hours": "integer required"', ['tasks.hours'])):
+            self.assertEqual(self.why(fields), [('KIT_RECORDS_BROKEN', p) for p in places], fields)
+        self.assertEqual(self.why('"other": "text"}, "jobs": {"a": "text"', self.APP.replace('tables={"tasks"', 'tables={"works"')),
+                         [('KIT_RECORDS_BROKEN', 'tasks.title'), ('KIT_RECORDS_BROKEN', 'tasks.hours')])
+
+    def test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build(self):
+        named = self.APP.replace('kit = Kit(', 'TABLES = {"tasks": {%s}}\nkit = Kit(' % self.FIELDS).replace('tables={"tasks": {%s}}' % self.FIELDS, 'tables=TABLES')
+        self.assertIn('tables=TABLES', named)
+        for app, codes in ((named, []), (named.replace('TABLES = {', 'TABLES = dict() or {'), ['KIT_TABLES_UNREADABLE']),
+                           (self.APP + '\nother = Kit("x", tables={}, roles={})\n', ['KIT_TABLES_UNREADABLE'])):
+            self.assertEqual([f['code'] for f in B.check({**kit_tests.product(app), B.FILE: B.SOURCE})], codes)
+
+
+class TheProduct(unittest.TestCase):
+    def serve(self, app, folder, data):
+        for name, text in {**kit_tests.product(app), B.FILE: B.SOURCE}.items():
+            (Path(folder) / name).parent.mkdir(exist_ok=True)
+            (Path(folder) / name).write_text(text, encoding='utf-8')
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0))
+            port = s.getsockname()[1]
+        process = subprocess.Popen([sys.executable, 'app.py'], cwd=folder, env={**os.environ, 'PORT': str(port), 'DATA_DIR': data},
+                                   stderr=subprocess.DEVNULL)
+
+        def stop():
+            process.kill()
+            process.wait()
+
+        def ask(method, path, body=None, cookie=''):
+            request = urllib.request.Request(f'http://127.0.0.1:{port}{path}', method=method, headers={'Cookie': cookie},
+                                             data=json.dumps(body).encode() if body is not None else None)
+            for _ in range(100):
+                try:
+                    with urllib.request.urlopen(request, timeout=10) as answer:
+                        return json.loads(answer.read()), (answer.headers['Set-Cookie'] or '').split(';')[0]
+                except urllib.error.HTTPError:
+                    raise
+                except urllib.error.URLError:
+                    time.sleep(0.1)
+            raise AssertionError('the server did not start')
+        self.addCleanup(stop)
+        return ask, stop
+
+    def test_an_update_of_a_running_product_keeps_its_users_and_records(self):
+        with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two, tempfile.TemporaryDirectory() as data:
+            ask, stop = self.serve(kit_tests.APP, one, data)
+            _, cookie = ask('POST', '/auth/signup', {**kit_tests.ME, 'organization': 'Acme'})
+            task, _ = ask('POST', '/api/tasks', {'title': 'Call Avi', 'hours': 2}, cookie)
+            stop()
+            changed = kit_tests.APP.replace('"hours": "integer"', '"hours": "integer", "status": "text required"').replace(
+                'roles={', 'fill={"tasks.status": "open"}, roles={')
+            ask, _ = self.serve(changed, two, data)
+            self.assertEqual(ask('GET', '/api/tasks', None, cookie)[0], [{**task, 'status': 'open'}])
+            self.assertEqual(ask('PUT', '/api/tasks/' + task['id'], {'status': 'done'}, cookie)[0]['status'], 'done')
+
+
+if __name__ == '__main__':
+    unittest.main()

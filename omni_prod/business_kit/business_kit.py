@@ -26,6 +26,10 @@ user is its admin; others join only with an invitation from an admin.
 A `file` field holds the id of an uploaded file: the page posts the file to /auth/files, then saves the id in the record.
 Whoever may read the record may download the file, always as a download, never shown as a page. The file goes with its
 record. `store.file(id)` gives its name, type and size. Only documents, pictures and text are taken, by what is inside them; a file has 7 MB at most.
+A later version of the product works on the records that are already there. It may add tables and fields, and turn integer
+into real, or integer and real into text. It never removes, renames or otherwise changes one: what is no longer needed is
+not shown. A new `required` field, or one that becomes `required`, says what the old records get:
+Kit(..., fill={"orders.status": "new"}). Write `tables` and `fill` as they are, not computed.
 The activity log: every record created, changed or deleted through the store, and every sign-in and change of members, is
 written with who, what, when and which record, together with the change itself. It holds the names of the changed fields,
 never their values. Nothing in the kit changes or deletes a line of it, and the database refuses to.
@@ -64,7 +68,7 @@ MAX_DATABASE = 500_000_000
 UNUSED_SECONDS = 24 * 3600
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
 _EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s.]+")
-_TYPES = {"text": "TEXT", "integer": "INTEGER", "real": "REAL", "bool": "INTEGER", "ref": "TEXT", "file": "TEXT"}
+_TYPES = ("text", "integer", "real", "bool", "ref", "file")
 _OWN = ("id", "org_id", "created_at", "updated_at")
 
 
@@ -106,9 +110,21 @@ class _Column:
             raise Refused(400, f"{self.name} must be a valid {self.kind}")
         return int(value) if self.kind == "bool" else value
 
+    def convert(self, value, kind):
+        """A stored value of type `kind` as this column's type, exactly, or ValueError."""
+        numbers = ("integer", "real")
+        if self.kind == "text" and kind in numbers:
+            return str(value)
+        if self.kind in numbers and kind in (*numbers, "text"):        # from text: a return to an earlier version
+            new = json.loads(value) if kind == "text" else value
+            if (kind != "text" or str(new) == value) and not isinstance(new, bool) and \
+                    isinstance(new, int if self.kind == "integer" else (int, float)):
+                return new
+        raise ValueError
+
 
 class Kit:
-    def __init__(self, path, *, tables, roles):
+    def __init__(self, path, *, tables, roles, fill=None):
         self.path, self.files = path, os.path.join(os.path.dirname(os.path.abspath(path)), "files")
         os.makedirs(self.files, exist_ok=True)
         for table, columns in tables.items():
@@ -118,6 +134,13 @@ class Kit:
         self.roles = {role: self._permissions(role, given) for role, given in roles.items()}
         if self.roles.get("admin") != "*":
             raise ValueError('roles needs "admin": "*": the first user of every organisation is its admin')
+        self.fill = {}
+        for place, value in (fill or {}).items():
+            table, _, name = place.partition(".")
+            column = self.tables.get(table, {}).get(name)
+            if column is None or column.kind in ("ref", "file") or value is None:
+                raise ValueError(f"fill: {place!r} is not a text, integer, real or bool field of this product")
+            self.fill[table, name] = column.read(value)
         self._limits, self._limits_lock = collections.defaultdict(collections.deque), threading.Lock()
         self._hashing = threading.BoundedSemaphore(2)          # one password check holds 64 MB
         self._nobody = self._hash(secrets.token_hex(16))       # checked for an unknown e-mail, so both take as long
@@ -140,15 +163,35 @@ class Kit:
             for change in ("UPDATE", "DELETE"):
                 db.execute(f"CREATE TRIGGER IF NOT EXISTS kit_log_no_{change.lower()} BEFORE {change} ON kit_log "
                            "BEGIN SELECT RAISE(ABORT, 'the activity log is not changed'); END")
+            db.execute("CREATE TABLE IF NOT EXISTS kit_columns(in_table TEXT, name TEXT, kind TEXT NOT NULL, PRIMARY KEY(in_table, name))")
             for table, columns in self.tables.items():
-                parts = [f'"{c.name}" {_TYPES[c.kind]}' + (" NOT NULL" if c.required else "") for c in columns.values()]
-                db.execute(f'CREATE TABLE IF NOT EXISTS "{table}"(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES '
-                           f'kit_orgs(id), created_at REAL NOT NULL, updated_at REAL NOT NULL, ' + ", ".join(parts) + ")")
-                db.execute(f'CREATE INDEX IF NOT EXISTS "kit_{table}_org" ON "{table}"(org_id, created_at)')
+                self._fit(db, table, columns)
 
         with self._read() as db:                               # what a crash left on the disk with no line in the database
             known = {r["id"] for r in db.execute("SELECT id FROM kit_files")}
         self._unlink(e.name for e in os.scandir(self.files) if e.name not in known and time.time() - e.stat().st_mtime > 3600)
+
+    def _fit(self, db, table, columns):
+        """Brings a table of an earlier version, with its records, to this one. All of it is kept, or the product does not start
+        and nothing was changed. A field this version does not know stays as it is, for a return to the version that does."""
+        db.execute(f'CREATE TABLE IF NOT EXISTS "{table}"(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES kit_orgs(id), '
+                   'created_at REAL NOT NULL, updated_at REAL NOT NULL)')
+        db.execute(f'CREATE INDEX IF NOT EXISTS "kit_{table}_org" ON "{table}"(org_id, created_at)')
+        stored = {r["name"]: r["kind"] for r in db.execute("SELECT name, kind FROM kit_columns WHERE in_table = ?", (table,))}
+        for name, column in columns.items():
+            if name not in stored:                             # no type here: a value is stored as `read` checked it
+                db.execute(f'ALTER TABLE "{table}" ADD COLUMN "{name}"')
+            elif stored[name] != column.kind:
+                for row in db.execute(f'SELECT id, "{name}" AS value FROM "{table}" WHERE "{name}" IS NOT NULL').fetchall():
+                    try:
+                        value = column.convert(row["value"], stored[name])
+                    except ValueError:
+                        raise RuntimeError(f"{table}.{name} holds {stored[name]} values that are not {column.kind}: this version cannot "
+                                           "work on the records of the product. Nothing was changed.") from None
+                    db.execute(f'UPDATE "{table}" SET "{name}" = ? WHERE id = ?', (value, row["id"]))
+            db.execute("INSERT OR REPLACE INTO kit_columns VALUES(?, ?, ?)", (table, name, column.kind))
+            if (table, name) in self.fill:
+                db.execute(f'UPDATE "{table}" SET "{name}" = ? WHERE "{name}" IS NULL', (self.fill[table, name],))
 
     def _permissions(self, role, given):
         if not _NAME.fullmatch(role):
@@ -620,7 +663,7 @@ class Store:
     def _shown(self, table, row):
         columns = self._kit.tables[table]
         return {k: bool(row[k]) if k in columns and columns[k].kind == "bool" and row[k] is not None else row[k]
-                for k in row.keys() if k != "org_id"}
+                for k in ("id", "created_at", "updated_at", *columns)}
 
     def create(self, table, data):
         columns, now, record_id = self._may("create", table), time.time(), secrets.token_hex(16)

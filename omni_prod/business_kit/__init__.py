@@ -109,9 +109,54 @@ def _imports(text: str) -> set[str]:
     return out
 
 
-def check(repository: dict, source: str = SOURCE) -> list[dict]:
+def _declared(repository: dict) -> tuple[dict, dict] | None:
+    """({'table.field': its text}, fill) as the one `Kit(...)` call of the product writes them, or None when they cannot be read."""
+    from ..repair_contracts import _TEST_FILE
+    calls = []
+    for path, text in repository.items():
+        if path == FILE or not path.endswith('.py') or not isinstance(text, str) or _TEST_FILE.search(path):
+            continue
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        named = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', None)) == 'Kit':
+                calls.append({k.arg: named.get(k.value.id) if isinstance(k.value, ast.Name) else k.value for k in node.keywords})
+    if len(calls) != 1:
+        return None
+    try:
+        tables = ast.literal_eval(calls[0]['tables'])
+        fill = ast.literal_eval(calls[0]['fill']) if 'fill' in calls[0] else {}
+        return {f'{t}.{c}': ' '.join(text.split()) for t, columns in tables.items() for c, text in columns.items()}, dict(fill or {})
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
+
+
+_WIDER = {('integer', 'real'), ('integer', 'text'), ('real', 'text')}
+
+
+def _breaks_records(before: dict, after: dict, fill: dict) -> list[str]:
+    """Why the records of the running product would not fit the changed one."""
+    why, tables = [], {place.split('.')[0] for place in before}
+    for place, text in before.items():
+        if place not in after:
+            why.append(f'{place} was removed or renamed: its records would disappear from the product. Keep it in `tables`, and '
+                       'change only what the screen shows')
+        elif (old := text.removesuffix(' required')) != (new := after[place].removesuffix(' required')) and (old, new) not in _WIDER:
+            why.append(f'{place} changed from {old} to {new}, and the values already there may not fit. Keep it, and add a new field beside it')
+    for place, text in after.items():
+        if place.split('.')[0] in tables and text.endswith(' required') and not before.get(place, '').endswith(' required') and place not in fill:
+            why.append(f'{place} is now required and the old records have no value in it: give one in fill={{"{place}": ...}}, or '
+                       'leave out `required`')
+    return why
+
+
+def check(repository: dict, source: str = SOURCE, before: dict | None = None) -> list[dict]:
     """What keeps the kit from protecting this product: [{'code', 'why'}], empty when nothing does. `source`: the kit file
-    the product must hold (a later change of a product keeps the version it was built with)."""
+    the product must hold (a later change of a product keeps the version it was built with). `before`: the product as it
+    was before this change."""
     from ..repair_contracts import _TEST_FILE
     found, used, screen = [], False, False
     if repository.get(FILE) != source:
@@ -134,6 +179,13 @@ def check(repository: dict, source: str = SOURCE) -> list[dict]:
     if not used:
         found.append({'code': 'KIT_NOT_USED', 'why': f'no server file imports business_kit: sign-in, permissions and records '
                       'come from it'})
+    now = _declared(repository) if used else None
+    if used and now is None:
+        found.append({'code': 'KIT_TABLES_UNREADABLE', 'why': 'write one Kit(...) call, with `tables` and `fill` as plain dictionaries of '
+                      'texts and not computed: a later version is compared with them'})
+    was = _declared(before) if before else None
+    if now and was:
+        found += [{'code': 'KIT_RECORDS_BROKEN', 'why': w} for w in _breaks_records(was[0], *now)]
     if not screen:
         found.append({'code': 'KIT_NO_ACTIVITY_SCREEN', 'why': 'no page asks for /auth/activity: an admin needs a screen that '
                       'shows who did what and when, with a link to /auth/activity.csv'})
@@ -174,8 +226,8 @@ class _Placed:
 
 
 class BusinessKitExecutor:
-    def __init__(self, inner, source: str = SOURCE):
-        self._inner, self._source, self.last_check = inner, source, None
+    def __init__(self, inner, source: str = SOURCE, before: dict | None = None):
+        self._inner, self._source, self._before, self.last_check = inner, source, before, None
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -183,7 +235,7 @@ class BusinessKitExecutor:
     def execute(self, *, repository, spec):
         from ..autonomous_core import AcceptanceFailure
         report = self._inner.execute(repository=repository, spec=spec)
-        self.last_check = check(repository, self._source)
+        self.last_check = check(repository, self._source, self._before)
         if not self.last_check:
             return report
         return replace(report, passed=False, failures=tuple(report.failures) + tuple(
@@ -232,9 +284,9 @@ def install(engine, *, contract, is_game: bool = False) -> str:
 
 
 def guard_change(executor, repository: dict):
-    """A later change of a product that holds the kit is checked like its build, whatever the flag says now. Any other
-    product: the same executor."""
-    return BusinessKitExecutor(executor, repository[FILE]) if isinstance(repository.get(FILE), str) else executor
+    """A later change of a product that holds the kit is checked like its build, whatever the flag says now, and must fit the
+    records that are already in it (stage 6). Any other product: the same executor."""
+    return BusinessKitExecutor(executor, repository[FILE], dict(repository)) if isinstance(repository.get(FILE), str) else executor
 
 
 def report(engine) -> dict | None:

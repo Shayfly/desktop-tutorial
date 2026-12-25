@@ -1,6 +1,6 @@
 # Business kit: users, organisations, permissions, activity log and files in built products
 
-E07 stages 3 to 5. Flag `OMNI_BUSINESS_KIT=off|on`, default off; any other value stops the build, and stops a deploy before
+E07 stages 3 to 6. Flag `OMNI_BUSINESS_KIT=off|on`, default off; any other value stops the build, and stops a deploy before
 the workers are drained. With the flag off a build is byte for byte what it was.
 
 ## What it does when on
@@ -40,6 +40,17 @@ made with it on is built with the kit even if the flag is off by then.
 
 A form that visitors fill without signing in gets no kit, so uploads in it still need a storage service.
 
+## A new version on existing data
+A product keeps its folder between versions, so a new version meets the records of the one before it.
+
+- **What fits:** new tables, new fields, a field that is no longer required, integer to real, and integer or real to text.
+  The kit converts the values at the first start. All of it is one transaction: done, or the product does not start and
+  nothing was changed.
+- **What is refused:** a field or table that was removed, renamed or given another type, and a required field with no value
+  for the old records (`fill`). The change fails its round with the reason, before the version meets the data.
+- **Going back** to the version before works as long as the values still fit it. Fields the older version does not know
+  stay in the database. If the values do not fit, the older version does not start and the data stays whole.
+
 A later change to a product that holds the kit is checked the same way, whatever the flag says at that time.
 
 ## What is tested
@@ -58,7 +69,9 @@ two-organisation check (`docs/ops/tenant-isolation-check.md`). Mutations: `tests
 - **The activity log is never shortened.** It grows with the product's data, and it keeps the e-mail of a removed member.
 - **Limits on sign-in are in memory.** A restart clears them, and 20 attempts an hour on one e-mail lock that e-mail for
   the rest of the hour, whoever made them.
-- **Changing the tables of a product that already has data** is not handled: an existing table stays as it is (stage 6).
+- **A rename or a change of type is not converted.** It needs a new field beside the old one.
+- **No copy is made before an update.** That is stage 7. The daily copy is what there is to restore from.
+- **The acceptance of a change runs on an empty copy**, not on the real records; the conversion meets them at the start.
 - **The limits on room are the kit's.** Code of the product that writes files by itself passes them; the preview folder of a
   product (`/data`) has no limit of its own on the server.
 - **The files are not in the daily copy's per-product restore** until stage 7; today's copy takes the preview folder whole.
