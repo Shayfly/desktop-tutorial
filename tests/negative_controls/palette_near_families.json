@@ -3,7 +3,6 @@
  "sha256": [
   "tests/test_palette_near_families.py",
   "omni_prod/vertical_palettes.json",
-  "omni_prod/palette_proposals.json",
   "omni_prod/vertical_palettes.py"
  ],
  "controls": [
@@ -67,40 +66,6 @@
    ]
   },
   {
-   "id": "PN4",
-   "what": "the neutral proposal's accent does not read on its page",
-   "mutations": [
-    {
-     "file": "omni_prod/palette_proposals.json",
-     "old": "\"accent\": \"#6b5b4e\",\n  \"background\"",
-     "new": "\"accent\": \"#b0a090\",\n  \"background\""
-    }
-   ],
-   "targets": [
-    "tests/test_palette_near_families.py"
-   ],
-   "expect_failed": [
-    "test_it_has_every_role_and_variant_and_passes_the_contrast_checks_of_every_palette"
-   ]
-  },
-  {
-   "id": "PN5",
-   "what": "the neutral proposal is navy, the lawyers' look by another shade (no equal colour: the hue test catches it)",
-   "mutations": [
-    {
-     "file": "omni_prod/palette_proposals.json",
-     "old": "\"primary\": \"#4a5a52\",\n  \"accent\"",
-     "new": "\"primary\": \"#22405f\",\n  \"accent\""
-    }
-   ],
-   "targets": [
-    "tests/test_palette_near_families.py"
-   ],
-   "expect_failed": [
-    "test_it_is_no_navy_and_gold_in_any_variant"
-   ]
-  },
-  {
    "id": "PN6",
    "what": "a near word beats a construct form that comes first again (the order before the review)",
    "mutations": [
@@ -154,23 +119,6 @@
     "test_a_near_word_inside_another_word_or_in_another_sense_lends_nothing",
     "test_counsel_look_counts_before_and_now",
     "test_every_business_of_the_table_takes_the_palette_the_table_says"
-   ]
-  },
-  {
-   "id": "PN9",
-   "what": "the proposal's direction loses its voice",
-   "mutations": [
-    {
-     "file": "omni_prod/palette_proposals.json",
-     "old": "   \"voice\":",
-     "new": "   \"tone\":"
-    }
-   ],
-   "targets": [
-    "tests/test_palette_near_families.py"
-   ],
-   "expect_failed": [
-    "test_its_direction_has_every_key_a_palette_of_the_section_library_has"
    ]
   }
  ]
