@@ -2,6 +2,8 @@
 person stands and walks in video, a clip that was not made is never silent, and nothing that costs nothing to ask again is closed. No provider, no money. Mutations: tests/negative_controls/game_video_missing.json."""
 from __future__ import annotations
 
+import functools
+
 from types import SimpleNamespace
 
 from omni_prod import game_lines as L
@@ -173,10 +175,22 @@ CAST = [('pilot', 'hero'), *((f'foe{i}', 'enemy') for i in range(5)), ('big', 'b
 NPCS = [(f'npc{i}', 'npc') for i in range(3)]
 
 
+@functools.lru_cache(maxsize=None)
+def fake():          # one for every draw of a sweep: making its two videos is most of a second
+    return FakeVideo()
+
+
+# the same pictures and the same videos come back in every draw of a sweep: the real functions, each asked once (a sweep took a second a draw)
+on_green = functools.lru_cache(maxsize=None)(GM._on_green)
+live_background = functools.lru_cache(maxsize=None)(GM.make_live_background)
+
+
 def game_at(monkeypatch, cast, room, stages=0, **kw):
     art = art_of(*cast, stages=stages)
     monkeypatch.setattr(GM, 'make_motion', clipped)
-    use(monkeypatch, FakeVideo())
+    use(monkeypatch, fake())
+    monkeypatch.setattr(GM, '_on_green', on_green)
+    monkeypatch.setattr(GM, 'make_live_background', live_background)
     GM.draw_videos(SimpleNamespace(), art, looks={}, parallel=1, chars_limit=GM.RESERVE_CHARS + room, **kw)
     return art
 
@@ -278,3 +292,27 @@ def test_a_stage_that_continues_without_video_and_without_art_says_so_in_the_sum
     stage.state = state
     stage.check(repository=repo, spec=None, report=SimpleNamespace(passed=True, failures=(), tests_executed=1))
     assert stage.last_behavior['customer_lines'] == [L.LINES['en']['no_video']]
+
+
+def test_every_paid_clip_that_fits_is_collected_whatever_its_place_in_the_order(monkeypatch):
+    wanted = {'action': ('pilot', 'win'), 'fight': ('big', 'special')}
+    monkeypatch.setattr(GM.R, 'is_paid', lambda studio, name: name.startswith(paying))
+    for genre, cast, more in (('action', CAST, {'stages': 1, 'backgrounds': ['water flows']}), ('fight', [('pilot', 'hero'), ('foe0', 'enemy'), ('big', 'boss')], {})):
+        role, motion = wanted[genre]
+        paying = f'{role}-{motion}'
+        for room in range(1_200_000, 4_000_001, 200_000):
+            assert motion in game_at(monkeypatch, cast, room, genre=genre, **more).motions.get(role, {}), (genre, room)
+
+
+def test_a_round_that_could_never_fit_keeps_nothing_from_the_clips_that_do():
+    jobs = [('motion', f'foe{i}', 'enemy', 'idle') for i in range(4)] + [('motion', 'ref', 'npc', 'idle')]
+    kept, _left, _used = GM.R.plan(jobs, room=300, chars=lambda j: 100, money=None, usd=lambda j: None, paid=lambda j: False, later=lambda j: j[1] == 'ref')
+    assert [j[1] for j in kept] == ['ref']
+
+
+def test_a_journal_that_cannot_be_read_counts_nothing_as_paid(monkeypatch):
+    def broken(studio, name):
+        raise ConnectionError('pool timeout')
+    monkeypatch.setattr(GM.R, 'is_paid', broken)
+    art = game_at(monkeypatch, CAST + NPCS, 4_800_000, genre='action', stages=1, backgrounds=['water flows'])          # the loop does not fit: nothing later is bought
+    assert art.motions and not art.live and not art.motions.get('npc0')

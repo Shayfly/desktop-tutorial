@@ -349,3 +349,34 @@ def test_an_answer_with_was_keeps_the_clip_and_the_prompt_asks_for_it():
 def test_a_third_round_still_plays_the_renamed_move(google):
     state, bought = moved(google, [('dive', DIVE)], [('leap', DIVE)], [('smash', PUNT)])
     assert bought == ['keeper-move-dive', 'keeper-move-smash'] and plays(state, 'leap') == own('dive') and plays(state, 'smash') == own('smash')
+
+
+HEAD_FIRST = 'jumps head first into the water'
+
+
+def test_a_name_given_away_and_used_again_for_another_movement_gets_its_own_clip(google):
+    state, bought = moved(google, [('dive', DIVE)], [('leap', LEAP, 'dive')], [('leap', LEAP), ('dive', HEAD_FIRST)])
+    assert len(bought) == 2 and plays(state, 'leap') == own('dive') and plays(state, 'dive') == own(bought[1].removeprefix('keeper-move-')) != own('dive')
+    assemble._check_video_art(GM.paths_of(state.art))
+
+
+def test_a_name_given_away_with_no_room_for_another_move_shows_no_wrong_clip(google, monkeypatch):
+    monkeypatch.setattr(MV, 'MAX_MOVES', 2)
+    state, bought = moved(google, [('dive', DIVE), ('smash', PUNT)], [('leap', LEAP, 'dive'), ('smash', PUNT)], [('dive', HEAD_FIRST)])
+    assert len(bought) == 2 and plays(state, 'dive') == '' and plays(state, 'leap') == own('dive')
+    assert any("'dive'" in x for x in state.characters['keeper']['refused'])
+
+
+def test_was_on_a_name_the_character_still_has_is_said():
+    rec = after([('dive', DIVE), ('punt', PUNT)], [('dive', DIVE, 'punt')])
+    assert any('"was" is ignored' in x for x in rec['refused'])
+
+
+@pytest.mark.parametrize('old, new', [('turns 90 degrees to the ball', 'turns -90 degrees to the ball'), ('steps ← with both arms raised', 'steps → with both arms raised'),
+                                      ('spins 180 degrees in the air', 'spins 360 degrees in the air'), ('!!!!!!!!!!!!', '????????????')], ids=['signs', 'arrows', 'digits', 'punctuation-only'])
+def test_signs_arrows_and_digits_tell_movements_apart_and_nothing_equals_nothing(old, new):
+    assert names(after([('dive', old)], [('leap', new)])) == (['dive', 'leap'], {})
+
+
+def test_a_name_matched_by_its_description_is_taken():
+    assert names(after([('dive', DIVE)], [('leap', DIVE)], [('punt', PUNT, 'dive')])) == (['dive', 'punt'], {'leap': 'dive'})

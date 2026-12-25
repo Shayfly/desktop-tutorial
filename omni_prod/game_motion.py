@@ -863,24 +863,28 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
     reasons = {}
     clip_room = lambda kept: (-(-CLIP_MAX_BYTES * 4 // 3) + 120) * sum(j[0] == 'motion' and not later(j) for j in kept) if clips else 0          # noqa: E731
+    def paid(j):          # the journal of this build holds it: an earlier attempt bought it. Not known: not paid
+        try:
+            return R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))
+        except Exception:        # noqa: BLE001
+            return False
+    size_of = lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1)))          # noqa: E731
     if genre == 'fight':                                       # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
         price = {'motion': R.clip_usd(studio, seconds_character), 'live': R.clip_usd(studio, seconds_background)}
-        jobs, dropped, used = R.plan(jobs, room=room, chars=lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1))), money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]], later=later, keep=clip_room,
-                                     paid=lambda j: R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop')))
+        jobs, dropped, used = R.plan(jobs, room=room, chars=size_of, money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]], later=later, keep=clip_room, paid=paid)
         left_out, reasons = [j for j, _why in dropped], {j: why for j, why in dropped}
     else:
-        first, last = [j for j in jobs if not later(j)], [j for j in jobs if later(j)]
-        jobs, left_out, used = _fit_in_room(first, room)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
-        short = any(worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1))) <= room for j in left_out)          # one that could never fit keeps nothing from the others
-
-        def paid(j):          # not known: not paid, so it is not asked while there is no room to give
-            try:
-                return R.is_paid(studio, _role_name(j[1], j[3]))
-            except Exception:        # noqa: BLE001
-                return False
-        buy = [j for j in last if not short or paid(j)]          # the room rule only stops purchases: a paid clip is collected when it fits
-        more, over, also = _fit_in_room(buy, room - used - clip_room(jobs))
-        jobs, left_out, used = jobs + more, left_out + over + [j for j in last if j not in buy], used + also
+        have, held = [], 0
+        for j in jobs:          # what is already bought is collected first, wherever it stands in the order: the rules of the room only stop purchases
+            if held + size_of(j) <= room and paid(j):
+                have.append(j)
+                held += size_of(j)
+        others = [j for j in jobs if j not in have]
+        first, last = [j for j in others if not later(j)], [j for j in others if later(j)]
+        jobs, left_out, used = _fit_in_room(first, room - held)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
+        short = any(size_of(j) <= room for j in left_out)          # a clip of higher priority left out for room: nothing later is bought; one that could never fit keeps nothing from the others
+        more, over, also = _fit_in_room([] if short else last, room - held - used - clip_room(have + jobs))
+        jobs, left_out, used = have + jobs + more, left_out + over + (last if short else []), held + used + also
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
     if genre == 'fight':
         rep['video']['after_refusal'] = AFTER_REFUSAL

@@ -74,16 +74,31 @@ def merge(old: dict, new: dict) -> dict:
         moves, refused, renamed = list(was['moves']), list(was.get('refused', [])), dict(was.get('renamed', {}))
         said_now = {m['name'] for m in rec.get('moves', [])}
         for m in rec.get('moves', []):
-            old_name, m = m, {'name': m['name'], 'what': m['what']}
-            if m['name'] in {x['name'] for x in moves}:
+            said, m = m.get('was'), {'name': m['name'], 'what': m['what']}
+            name = m['name']
+            alias, mine = renamed.get(name), next((x for x in moves if x['name'] == name), None)
+            if alias and (_same_move(alias['what'], m['what']) or said and said == alias['was']):
                 continue
-            alias = renamed.get(m['name'])
-            if alias and (_same_move(alias['what'], m['what']) or old_name.get('was') == alias['was']):
+            renamed.pop(name, None)          # an old second name that now means something else
+            if mine:
+                if said and said != name:
+                    refused.append(f'move {name!r}: "was" is ignored, the character already has a move of this name')
+                given = any(x['move'] == name for x in renamed.values())
+                if not given or _same_move(mine['what'], m['what']):
+                    continue
+                # the clip bought under this name is another name's now: the new movement gets its own, under a new file name, and the page plays it under this one
+                taken = {x['name'] for x in moves} | set(renamed)
+                fresh = next((name[:15] + c for c in 'xyzqvw' if name[:15] + c not in taken and name[:15] + c not in said_now), None)
+                if fresh and len(moves) < MAX_MOVES:
+                    moves.append({'name': fresh, 'what': m['what']})
+                else:          # no clip of its own: the page shows the standing picture, never the movement this name no longer means
+                    refused.append(f'move {name!r}: it now means another movement, and a character has at most {MAX_MOVES} moves of its own')
+                    fresh = ''
+                renamed[name] = {'move': fresh, 'what': m['what'], 'was': None}
                 continue
-            renamed.pop(m['name'], None)          # an old second name that now means something else
-            origin = _renamed_from(old_name, moves, renamed, said_now)
+            origin = _renamed_from({**m, 'was': said}, moves, renamed, said_now)
             if origin:          # the same movement under a new name: its clip is not bought again, the page plays it under both names (aliased)
-                renamed[m['name']] = {'move': origin, 'what': m['what'], 'was': old_name.get('was') or origin}
+                renamed[name] = {'move': origin, 'what': m['what'], 'was': said or origin}
                 continue
             if len(moves) < MAX_MOVES:
                 moves.append(m)
@@ -97,7 +112,8 @@ def merge(old: dict, new: dict) -> dict:
 def _norm(what: str) -> str:
     """A description for comparing: case, spaces and punctuation do not count, every letter of every script does, the order is kept."""
     text = unicodedata.normalize('NFKC', what).casefold()
-    return ' '.join(''.join(' ' if unicodedata.category(c)[0] in 'PSZC' else c for c in text).split())
+    text = re.sub(r'[-\u2013\u2212](?=\d)', ' minus ', text)          # a sign changes the movement; so do the other symbols and arrows, which stay
+    return ' '.join(''.join(' ' if unicodedata.category(c)[0] in 'PZC' else c for c in text).split())
 
 
 def _same_move(a: str, b: str) -> bool:
@@ -109,7 +125,7 @@ def _renamed_from(m: dict, moves: list, renamed: dict, said_now: set) -> str | N
     uses and that no other name has taken), or the description is that of exactly one move."""
     was = m.get('was')
     if was:
-        origin = was if was in {x['name'] for x in moves} else (renamed.get(was) or {}).get('move')
+        origin = (renamed.get(was) or {}).get('move') or (was if was in {x['name'] for x in moves} else None)
         return origin if origin and was not in said_now and not any(x['was'] == was for x in renamed.values()) else None
     same = [x['name'] for x in moves if _same_move(x['what'], m['what'])]
     return same[0] if len(same) == 1 else None
@@ -119,10 +135,16 @@ def aliased(motions: dict, report: dict) -> dict:
     """The motions of the page: a renamed move (merge) is also found under its new name, with the clip that was bought under the old one. The files and the report are not changed."""
     out = dict(motions)
     for role, rec in (report.get('characters') or {}).items():
+        bought, by = motions.get(role) or {}, dict(motions.get(role) or {})
+        own = {m['name'] for m in rec.get('moves', [])}
         for new, alias in (rec.get('renamed') or {}).items():
-            old, by = alias['move'], out.get(role) or {}
-            if MOVE_PREFIX + old in by and MOVE_PREFIX + new not in by:
-                out[role] = {**by, MOVE_PREFIX + new: dict(by[MOVE_PREFIX + old])}
+            key, target = MOVE_PREFIX + new, MOVE_PREFIX + alias['move']
+            if new in own:          # the name means another movement than the clip bought under it
+                by.pop(key, None)
+            if target in bought:
+                by[key] = dict(bought[target])
+        if role in out:
+            out[role] = by
     return out
 
 
