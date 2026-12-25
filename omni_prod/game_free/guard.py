@@ -15,7 +15,7 @@ OWNER_MAX_CODE_CHARS = 120_000   # the owner's account only (pricing.owner_accou
 PROMPT_TARGET_CHARS = 45_000     # a design decision for EVERY account, the owner's too (a first answer of about this size plays well and costs less); it is not a ceiling and not what a repair cuts to (builder.shorten_note cuts to 85% of the account's own ceiling). What the prompt asks for: the one number the prompt and the repair instruction share, well under both ceilings, so a model that overshoots by a third still passes
 # The one list of the kit's handles a game may call. prompt.py teaches them, studio.js exports them, the rule below refuses the rest; tests/test_game_free.py keeps the three equal
 # (2026-12-17: the prompt taught Studio.counter while this list lacked it, so every game that followed the prompt was refused).
-ALLOWED_HANDLES = ('game', 'art', 'actor', 'foes', 'tiles', 'moveBody', 'platformer', 'stepBody', 'overlap', 'ball', 'ease', 'clamp', 'lerp', 'physics', 'version', 'counter')
+ALLOWED_HANDLES = ('game', 'art', 'actor', 'foes', 'team', 'tiles', 'moveBody', 'platformer', 'stepBody', 'overlap', 'ball', 'ease', 'clamp', 'lerp', 'physics', 'version', 'counter')
 # The words the checker refuses as words wherever they stand, a game's own variable or field name included (a top-level var of that name IS the global, or the word is
 # the way to it). The prompt tells the model not to use them (prompt.py builds its line from this tuple) and the finding says how to rename (2026-12-17: the owner's football
 # game; a league game keeps a `history`, a quiz a `window`, a travel game a `location`). tests/test_game_free_reserved_names.py keeps this list, the rules and the prompt equal.

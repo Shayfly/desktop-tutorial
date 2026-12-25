@@ -1,0 +1,93 @@
+{
+ "pr": "game-team",
+ "sha256": [
+  "tests/test_game_team.py"
+ ],
+ "controls": [
+  {
+   "id": "GT1",
+   "what": "the ball rolls away while the leg goes back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "{ b.vx = a.vx + (a.x + a.dir.x * T * 0.3 - b.x) * 8; b.vy = a.vy + (a.y + a.dir.y * T * 0.3 - b.y) * 8; }",
+     "new": "{ }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_whole_matches"
+   ],
+   "expect_failed": [
+    "test_whole_matches"
+   ]
+  },
+  {
+   "id": "GT2",
+   "what": "all of them run to the ball",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (m !== chaser) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_only_the_nearest_goes_and_the_others_keep_their_shape"
+   ],
+   "expect_failed": [
+    "test_only_the_nearest_goes_and_the_others_keep_their_shape"
+   ]
+  },
+  {
+   "id": "GT3",
+   "what": "he kicks through it towards his own goal",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (ahead < -T * 0.1) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_who_is_on_the_wrong_side_of_the_ball_goes_round_it"
+   ],
+   "expect_failed": [
+    "test_who_is_on_the_wrong_side_of_the_ball_goes_round_it"
+   ]
+  },
+  {
+   "id": "GT4",
+   "what": "whoever is stepped last takes the ball",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "      if ((others || []).some(function (r) { return !r.down && away(r, b.x, b.y) < away(a, b.x, b.y); })) return false;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_ball_is_his_who_is_nearest_and_it_goes_the_way_he_runs"
+   ],
+   "expect_failed": [
+    "test_the_ball_is_his_who_is_nearest_and_it_goes_the_way_he_runs"
+   ]
+  },
+  {
+   "id": "GT5",
+   "what": "a shot into the goal comes back from the line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (in_) return",
+     "new": "if (false) return"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_ball_comes_back_from_the_lines_and_not_from_the_goal"
+   ],
+   "expect_failed": [
+    "test_the_ball_comes_back_from_the_lines_and_not_from_the_goal"
+   ]
+  }
+ ]
+}
