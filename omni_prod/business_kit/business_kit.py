@@ -17,7 +17,7 @@ This file belongs to the owner of the product, like the rest of it. Use it from 
         store.get("orders", order["id"]); store.list("orders", {"done": False}, limit=50)
         store.update("orders", order["id"], {"done": True}); store.delete("orders", order["id"])
     except Refused as no:
-        status, data = no.status, {"error": str(no)}          # 400, 401, 403, 404 or 409
+        status, data = no.status, {"error": str(no)}          # 400 to 507
 
 What it guarantees: every record belongs to one organisation and every query names it, so a record of another
 organisation answers 404 even to someone who knows its id. What a role was not given is refused. A `ref` must point to a
@@ -25,11 +25,13 @@ record of the same organisation. One user belongs to one organisation. Signing u
 user is its admin; others join only with an invitation from an admin.
 A `file` field holds the id of an uploaded file: the page posts the file to /auth/files, then saves the id in the record.
 Whoever may read the record may download the file, always as a download, never shown as a page. The file goes with its
-record. `store.file(id)` gives its name, type and size. Only documents, pictures and text are taken, by what is inside them; a file has 7 MB at most.
+record. `store.file(id)` gives its name, type and size. Only documents, pictures and text are taken, by what is inside them;
+a file has 7 MB at most.
 A later version of the product works on the records that are already there. It may add tables and fields, and turn integer
 into real, or integer and real into text. It never removes, renames or otherwise changes one: what is no longer needed is
-not shown. A new `required` field, or one that becomes `required`, says what the old records get:
-Kit(..., fill={"orders.status": "new"}). Write `tables` and `fill` as they are, not computed.
+not shown. The database stays at its path and every role stays. A new `required` field, or one that becomes `required`, says
+what the old records get: Kit(..., fill={"orders.status": "new"}). Write `tables`, `roles` and `fill` as they are, not computed.
+An update or a delete answers with the record, or only with its id to a role that may not read it.
 The activity log: every record created, changed or deleted through the store, and every sign-in and change of members, is
 written with who, what, when and which record, together with the change itself. It holds the names of the changed fields,
 never their values. Nothing in the kit changes or deletes a line of it, and the database refuses to.
@@ -47,6 +49,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import threading
 import time
@@ -62,9 +65,12 @@ MAX_ROWS = 1000
 MAX_BODY = 100_000
 MAX_EXPORT = 50_000
 MAX_FILE = 7_000_000                                           # 148AI carries requests of up to 10 MB; base64 adds a third
-MAX_ORG_FILES = 200_000_000
+MAX_ORG_FILES = 100_000_000
 MAX_ALL_FILES = 500_000_000
+MAX_ORG_RECORDS = 100_000_000
 MAX_DATABASE = 500_000_000
+FOR_RECORDS = 0.9                                              # of the database; the rest is for signing in and deleting
+LAYOUT = 1                                                     # of the kit's own tables
 UNUSED_SECONDS = 24 * 3600
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
 _EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s.]+")
@@ -78,6 +84,10 @@ class Refused(Exception):
     def __init__(self, status, message):
         super().__init__(message)
         self.status = status
+
+
+class _Misfit(RuntimeError):
+    """The records do not fit this version of the product."""
 
 
 class _Column:
@@ -108,7 +118,7 @@ class _Column:
             ok = isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e300
         if not ok:
             raise Refused(400, f"{self.name} must be a valid {self.kind}")
-        return int(value) if self.kind == "bool" else value
+        return int(value) if self.kind == "bool" else float(value) if self.kind == "real" and abs(value) >= 2 ** 63 else value
 
     def convert(self, value, kind):
         """A stored value of type `kind` as this column's type, exactly, or ValueError."""
@@ -116,7 +126,7 @@ class _Column:
         if self.kind == "text" and kind in numbers:
             return str(value)
         if self.kind in numbers and kind in (*numbers, "text"):        # from text: a return to an earlier version
-            new = json.loads(value) if kind == "text" else value
+            new = json.loads(value) if kind == "text" and re.fullmatch(r"-?[0-9][0-9.e+-]{0,400}", value) else value
             if (kind != "text" or str(new) == value) and not isinstance(new, bool) and \
                     isinstance(new, int if self.kind == "integer" else (int, float)):
                 return new
@@ -141,42 +151,54 @@ class Kit:
             if column is None or column.kind in ("ref", "file") or value is None:
                 raise ValueError(f"fill: {place!r} is not a text, integer, real or bool field of this product")
             self.fill[table, name] = column.read(value)
+        # Tells versions of the product that keep the same records from those that do not. Two may run on one database.
+        described = json.dumps([LAYOUT, tables, sorted((*k, v) for k, v in self.fill.items())], sort_keys=True)
+        self._version = int(hashlib.sha256(described.encode()).hexdigest()[:7], 16) or 1
         self._limits, self._limits_lock = collections.defaultdict(collections.deque), threading.Lock()
+        self._large = threading.BoundedSemaphore(3)            # a request with a file takes about 40 MB while it is read
         self._hashing = threading.BoundedSemaphore(2)          # one password check holds 64 MB
         self._nobody = self._hash(secrets.token_hex(16))       # checked for an unknown e-mail, so both take as long
-        with self._write() as db:
-            db.execute("CREATE TABLE IF NOT EXISTS kit_orgs(id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at REAL NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS kit_users(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES kit_orgs(id), "
-                       "email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, role TEXT NOT NULL, created_at REAL NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS kit_sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NULL "
-                       "REFERENCES kit_users(id) ON DELETE CASCADE, expires_at REAL NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS kit_invitations(code TEXT PRIMARY KEY, org_id TEXT NOT NULL "
-                       "REFERENCES kit_orgs(id), role TEXT NOT NULL, expires_at REAL NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS kit_log(n INTEGER PRIMARY KEY AUTOINCREMENT, org_id TEXT NOT NULL, at REAL NOT NULL, "
-                       "user_id TEXT NOT NULL, email TEXT NOT NULL, action TEXT NOT NULL, what TEXT, record_id TEXT, fields TEXT)")
-            db.execute("CREATE INDEX IF NOT EXISTS kit_log_org ON kit_log(org_id, n)")
-            # `held_by` is the record that holds the file; empty until one does.
-            db.execute("CREATE TABLE IF NOT EXISTS kit_files(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES kit_orgs(id), "
-                       "user_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, created_at REAL NOT NULL, "
-                       "in_table TEXT, held_by TEXT)")
-            db.execute("CREATE INDEX IF NOT EXISTS kit_files_org ON kit_files(org_id, held_by)")
-            for change in ("UPDATE", "DELETE"):
-                db.execute(f"CREATE TRIGGER IF NOT EXISTS kit_log_no_{change.lower()} BEFORE {change} ON kit_log "
-                           "BEGIN SELECT RAISE(ABORT, 'the activity log is not changed'); END")
-            db.execute("CREATE TABLE IF NOT EXISTS kit_columns(in_table TEXT, name TEXT, kind TEXT NOT NULL, PRIMARY KEY(in_table, name))")
-            for table, columns in self.tables.items():
-                self._fit(db, table, columns)
-
+        with self._transaction() as db:
+            self._fit_all(db)
         with self._read() as db:                               # what a crash left on the disk with no line in the database
             known = {r["id"] for r in db.execute("SELECT id FROM kit_files")}
-        self._unlink(e.name for e in os.scandir(self.files) if e.name not in known and time.time() - e.stat().st_mtime > 3600)
+        self._unlink(e.name for e in os.scandir(self.files) if re.fullmatch("[0-9a-f]{32}", e.name) and e.name not in known
+                     and e.is_file() and time.time() - e.stat().st_mtime > 3600)
+
+    def _fit_all(self, db):
+        db.execute("CREATE TABLE IF NOT EXISTS kit_orgs(id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at REAL NOT NULL, "
+                   "used INTEGER NOT NULL DEFAULT 0)")
+        db.execute("CREATE TABLE IF NOT EXISTS kit_users(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES kit_orgs(id), "
+                   "email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, role TEXT NOT NULL, created_at REAL NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS kit_sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NULL "
+                   "REFERENCES kit_users(id) ON DELETE CASCADE, expires_at REAL NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS kit_invitations(code TEXT PRIMARY KEY, org_id TEXT NOT NULL "
+                   "REFERENCES kit_orgs(id), role TEXT NOT NULL, expires_at REAL NOT NULL, user_id TEXT NOT NULL "
+                   "REFERENCES kit_users(id) ON DELETE CASCADE)")
+        db.execute("CREATE TABLE IF NOT EXISTS kit_log(n INTEGER NOT NULL, org_id TEXT NOT NULL, at REAL NOT NULL, user_id TEXT NOT NULL, "
+                   "email TEXT NOT NULL, action TEXT NOT NULL, what TEXT, record_id TEXT, fields TEXT, PRIMARY KEY(org_id, n))")
+        # `held_by` is the record that holds the file; empty until one does.
+        db.execute("CREATE TABLE IF NOT EXISTS kit_files(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES kit_orgs(id), "
+                   "user_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, created_at REAL NOT NULL, "
+                   "in_table TEXT, held_by TEXT)")
+        db.execute("CREATE INDEX IF NOT EXISTS kit_files_org ON kit_files(org_id, held_by)")
+        for change in ("UPDATE", "DELETE"):
+            db.execute(f"CREATE TRIGGER IF NOT EXISTS kit_log_no_{change.lower()} BEFORE {change} ON kit_log "
+                       "BEGIN SELECT RAISE(ABORT, 'the activity log is not changed'); END")
+        db.execute("CREATE TABLE IF NOT EXISTS kit_columns(in_table TEXT, name TEXT, kind TEXT NOT NULL, PRIMARY KEY(in_table, name))")
+        for table, columns in self.tables.items():
+            self._fit(db, table, columns)
+        db.execute(f"PRAGMA user_version={self._version}")
 
     def _fit(self, db, table, columns):
         """Brings a table of an earlier version, with its records, to this one. All of it is kept, or the product does not start
         and nothing was changed. A field this version does not know stays as it is, for a return to the version that does."""
+        there = {r["name"] for r in db.execute(f'PRAGMA table_info("{table}")')}
+        if there and not there >= set(_OWN):
+            raise _Misfit(f"the database already has a table {table} that this kit did not make: give yours another name. Nothing was changed.")
         db.execute(f'CREATE TABLE IF NOT EXISTS "{table}"(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES kit_orgs(id), '
                    'created_at REAL NOT NULL, updated_at REAL NOT NULL)')
-        db.execute(f'CREATE INDEX IF NOT EXISTS "kit_{table}_org" ON "{table}"(org_id, created_at)')
+        db.execute(f'CREATE INDEX IF NOT EXISTS "kit_by_org_{table}" ON "{table}"(org_id, created_at)')
         stored = {r["name"]: r["kind"] for r in db.execute("SELECT name, kind FROM kit_columns WHERE in_table = ?", (table,))}
         for name, column in columns.items():
             if name not in stored:                             # no type here: a value is stored as `read` checked it
@@ -186,11 +208,11 @@ class Kit:
                     try:
                         value = column.convert(row["value"], stored[name])
                     except ValueError:
-                        raise RuntimeError(f"{table}.{name} holds {stored[name]} values that are not {column.kind}: this version cannot "
+                        raise _Misfit(f"{table}.{name} holds {stored[name]} values that are not {column.kind}: this version cannot "
                                            "work on the records of the product. Nothing was changed.") from None
                     db.execute(f'UPDATE "{table}" SET "{name}" = ? WHERE id = ?', (value, row["id"]))
             db.execute("INSERT OR REPLACE INTO kit_columns VALUES(?, ?, ?)", (table, name, column.kind))
-            if (table, name) in self.fill:
+            if column.required and (table, name) in self.fill:
                 db.execute(f'UPDATE "{table}" SET "{name}" = ? WHERE "{name}" IS NULL', (self.fill[table, name],))
 
     def _permissions(self, role, given):
@@ -216,6 +238,19 @@ class Kit:
 
     @contextlib.contextmanager
     def _write(self):
+        with self._transaction() as db:
+            if self._other_version(db):                        # it wrote here since: back to the records as this version knows them
+                try:
+                    self._fit_all(db)
+                except _Misfit:
+                    raise Refused(409, "another version of this product now works on these records: use that one") from None
+            yield db
+
+    def _other_version(self, db):
+        return db.execute("PRAGMA user_version").fetchone()[0] != self._version
+
+    @contextlib.contextmanager
+    def _transaction(self):
         db = self._connect()
         try:
             db.execute("BEGIN IMMEDIATE")
@@ -226,6 +261,8 @@ class Kit:
                     db.execute("ROLLBACK")
                 if isinstance(error, sqlite3.OperationalError) and "is full" in str(error):
                     raise Refused(507, "there is no room for more records") from None
+                if isinstance(error, UnicodeEncodeError):
+                    raise Refused(400, "the text is not valid") from None
                 raise
             db.execute("COMMIT")
         finally:
@@ -235,9 +272,25 @@ class Kit:
     def _read(self):
         db = self._connect()
         try:
+            if self._other_version(db):
+                with self._write():
+                    pass
             yield db
+        except UnicodeEncodeError:
+            raise Refused(400, "the text is not valid") from None
         finally:
             db.close()
+
+    @staticmethod
+    def _count(db, org_id, size):
+        db.execute("UPDATE kit_orgs SET used = max(0, used + ?) WHERE id = ?", (size, org_id))
+
+    def _room(self, db, org_id=None):
+        """Refuses to add when the organisation, or the whole product, has filled its part. Signing in and deleting go on."""
+        pages, free, most = (db.execute("PRAGMA " + p).fetchone()[0] for p in ("page_count", "freelist_count", "max_page_count"))
+        used = db.execute("SELECT used FROM kit_orgs WHERE id = ?", (org_id,)).fetchone()
+        if pages - free > most * FOR_RECORDS or used and used["used"] > MAX_ORG_RECORDS:
+            raise Refused(507, "there is no room for more records: delete some first")
 
     # ---- passwords, sessions, limits
     def _hash(self, password, salt=None, n=2 ** 16, r=8, p=1):
@@ -288,7 +341,7 @@ class Kit:
     def user(self, headers):
         """The signed-in user as {"id", "email", "role", "org_id", "organization"}, or None."""
         found = re.search(r"(?:^|;\s*)" + COOKIE + r"=([A-Za-z0-9_-]+)", _header(headers, "Cookie"))
-        if not found:
+        if not found or _from_elsewhere(headers):
             return None
         with self._read() as db:
             row = db.execute("SELECT u.id, u.email, u.role, u.org_id, o.name AS organization FROM kit_sessions s "
@@ -324,6 +377,7 @@ class Kit:
         path = os.path.join(self.files, file_id)
         try:
             with self._write() as db:
+                self._room(db, user["org_id"])
                 unused = self._forget(db, "held_by IS NULL AND created_at < ?", (now - UNUSED_SECONDS,))
                 for most, clause, given, whose in ((MAX_ALL_FILES, "", (), "of this product"),
                                                    (MAX_ORG_FILES, " WHERE org_id = ?", (user["org_id"],), "of your organisation")):
@@ -355,22 +409,22 @@ class Kit:
     def _download(self, user, file_id):
         row = self._file(user, file_id)
         try:
-            with open(os.path.join(self.files, row["id"]), "rb") as saved:
-                content = saved.read()
+            content = open(os.path.join(self.files, row["id"]), "rb")          # sent in pieces and closed by `handle`
         except FileNotFoundError:
             raise Refused(404, "no such file") from None
         # A download, whatever is in it: no browser shows it as a page of this product or runs it.
         plain = re.sub(r"[^A-Za-z0-9._-]", "_", row["name"])
-        return 200, content, [("Content-Type", row["kind"]), ("X-Content-Type-Options", "nosniff"),
+        return 200, content, [("Content-Type", row["kind"]), ("Content-Length", str(row["size"])), ("X-Content-Type-Options", "nosniff"),
                               ("Content-Security-Policy", "default-src 'none'; sandbox"),
                               ("Content-Disposition", f"attachment; filename=\"{plain}\"; filename*=UTF-8''"
                                                       + urllib.parse.quote(row["name"], safe=""))]
 
     def _remove_file(self, user, file_id):
-        if self._file(user, file_id)["held_by"] is not None:
-            raise Refused(409, "the file is in a record: change or delete the record")
+        self._file(user, file_id)
         with self._write() as db:
             gone = self._forget(db, "id = ? AND held_by IS NULL", (file_id,))
+            if not gone:
+                raise Refused(409, "the file is in a record: change or delete the record")
             self._log(db, user, "deleted a file", None, file_id)
         self._unlink(gone)
         return 200, {"ok": True}, []
@@ -388,9 +442,12 @@ class Kit:
     # ---- the activity log
     @staticmethod
     def _log(db, user, action, what=None, record_id=None, fields=()):
-        """One line, in the transaction of the change it tells about: both are kept, or neither."""
-        db.execute("INSERT INTO kit_log(org_id, at, user_id, email, action, what, record_id, fields) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
-                   (user["org_id"], time.time(), user["id"], user["email"], action, what, record_id, ", ".join(fields)))
+        """One line, in the transaction of the change it tells about: both are kept, or neither. Lines are numbered in each
+        organisation by itself, so the numbers tell nothing of the others."""
+        Kit._count(db, user["org_id"], 300)
+        db.execute("INSERT INTO kit_log(n, org_id, at, user_id, email, action, what, record_id, fields) "
+                   "SELECT coalesce(max(n), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ? FROM kit_log WHERE org_id = ?",
+                   (user["org_id"], time.time(), user["id"], user["email"], action, what, record_id, ", ".join(fields), user["org_id"]))
 
     def _activity(self, user, query, most):
         """(newest first, at most `most` lines of the user's organisation; the number to ask `before` for more, or None)."""
@@ -426,33 +483,68 @@ class Kit:
         """Answers an /auth/ request of an http.server handler. False: the address is not the kit's, nothing was read."""
         if not request.path.startswith("/auth/"):
             return False
-        extra, most = [], MAX_BODY
-        if request.command == "POST" and request.path == "/auth/files" and self.user(request.headers):
-            most = MAX_FILE * 4 // 3 + 10_000
+        extra, large = [], False
         try:
-            size = int(request.headers.get("Content-Length") or 0)
-            if not 0 <= size <= most:
-                raise ValueError
-            body = json.loads(request.rfile.read(size) or b"{}")
-        except ValueError:                                     # not JSON, not UTF-8, or too long: what was not read stays
-            request.close_connection = True
-            status, data = 400, {"error": "the request must be a JSON object, and not too long"}
-        else:
+            user = self.user(request.headers) if request.command == "POST" and request.path == "/auth/files" else None
+            if user:
+                try:
+                    self._limit(("files", user["id"]), 30, 60)     # before the file is read
+                    large = self._large.acquire(timeout=20)
+                    if not large:
+                        raise Refused(429, "many files arrive now, try again in a minute")
+                except Refused:
+                    with contextlib.suppress(ValueError):
+                        self._drop(request)
+                    raise
+            body = self._body(request, MAX_FILE * 4 // 3 + 10_000 if user else MAX_BODY)
             status, data, extra = self.auth(request.command, request.path, body, request.headers, request.client_address[0])
-        content = b"" if data is None else data if isinstance(data, bytes) else (
-            data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)).encode()
+        except Refused as no:
+            request.close_connection = True                    # what was not read stays
+            status, data = no.status, {"error": str(no)}
+        finally:
+            body = None
+            if large:
+                self._large.release()
+        saved = data if hasattr(data, "read") else None
+        content = b"" if data is None or saved else (data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)).encode()
         request.send_response(status)
-        kind = [] if isinstance(data, (str, bytes)) else [("Content-Type", "application/json; charset=utf-8")]
-        for name, value in [*kind, ("Cache-Control", "no-store"), ("Content-Length", str(len(content))), *extra]:
+        kind = [] if saved or isinstance(data, str) else [("Content-Type", "application/json; charset=utf-8")]
+        size = [] if saved else [("Content-Length", str(len(content)))]
+        for name, value in [*kind, ("Cache-Control", "no-store"), *size, *extra]:
             request.send_header(name, value)
         request.end_headers()
-        if request.command != "HEAD":
-            request.wfile.write(content)
+        with saved or io.BytesIO(content) as out:
+            if request.command != "HEAD":
+                shutil.copyfileobj(out, request.wfile)
         return True
+
+    @staticmethod
+    def _drop(request):
+        """Reads a request that is refused to its end and keeps nothing of it: otherwise its sender would not get the answer."""
+        left = min(int(request.headers.get("Content-Length") or 0), 11_000_000)
+        while left > 0 and (piece := request.rfile.read(min(left, 65536))):
+            left -= len(piece)
+
+    @staticmethod
+    def _body(request, most):
+        """The JSON object of the request."""
+        try:
+            size = int(request.headers.get("Content-Length") or 0)
+            if size < 0:
+                raise ValueError
+            if size > most:
+                Kit._drop(request)
+                raise Refused(413, "the request is too long" + (f": a file has {MAX_FILE // 1_000_000} MB at most" if most > MAX_BODY else ""))
+            # A page of another site can send a form, but not JSON, without this server agreeing first.
+            if size and (request.headers.get("Content-Type") or "").partition(";")[0].strip().lower() != "application/json":
+                raise Refused(415, "send JSON, with Content-Type: application/json")
+            return json.loads(request.rfile.read(size) or b"{}")
+        except (ValueError, RecursionError):                   # not JSON, or not UTF-8
+            raise Refused(400, "the request must be a JSON object") from None
 
     def auth(self, method, path, body, headers, peer):
         """(status, data, extra response headers) for an /auth/ address, or None for any other path. The data is sent as JSON;
-        None is an empty answer; a text or bytes are sent as they are (their Content-Type is in the headers)."""
+        None is an empty answer; a text or an open file is sent as it is (its Content-Type is in the headers)."""
         if not path.startswith("/auth/"):
             return None
         path, _, query = path.partition("?")
@@ -460,7 +552,10 @@ class Kit:
         body = body if isinstance(body, dict) else {}
         member = re.fullmatch(r"/auth/members/([0-9a-f]{32})", path)
         file = re.fullmatch(r"/auth/files/([0-9a-f]{32})", path)
+        invitation = re.fullmatch(r"/auth/invitations/([0-9a-f]{64})", path)
         try:
+            if method != "GET" and _from_elsewhere(headers):
+                raise Refused(403, "this request came from another site")
             if method == "POST" and path in ("/auth/signup", "/auth/login"):
                 self._limit((path, self.client(headers, peer)), 5, 60)
                 return self._signup(body) if path == "/auth/signup" else self._login(body, headers)
@@ -475,7 +570,6 @@ class Kit:
             if (method, path) == ("POST", "/auth/password"):
                 return self._change_password(user, body)
             if (method, path) == ("POST", "/auth/files"):
-                self._limit(("files", user["id"]), 30, 60)
                 return self._upload(user, body)
             if file and method == "GET":
                 return self._download(user, file.group(1))
@@ -494,11 +588,20 @@ class Kit:
                 return self._export(user, query)
             if (method, path) == ("POST", "/auth/invitations"):
                 return self._invite(user, body)
+            if (method, path) == ("GET", "/auth/invitations"):
+                with self._read() as db:
+                    return 200, [dict(r) for r in db.execute(
+                        "SELECT i.code AS id, i.role, i.expires_at, u.email AS by FROM kit_invitations i JOIN kit_users u ON u.id = i.user_id "
+                        "WHERE i.org_id = ? AND i.expires_at > ? ORDER BY i.expires_at DESC", (user["org_id"], time.time()))], []
+            if invitation and method == "DELETE":
+                return self._cancel(user, invitation.group(1))
             if member and method in ("PATCH", "DELETE"):
                 return self._change_member(user, member.group(1), None if method == "DELETE" else self._role(body))
             raise Refused(404, "no such address")
         except Refused as no:
             return no.status, {"error": str(no)}, [("Retry-After", "60")] if no.status == 429 else []
+        except UnicodeEncodeError:
+            return 400, {"error": "the text is not valid"}, []
 
     def _role(self, body):
         if body.get("role") not in self.roles:
@@ -531,8 +634,9 @@ class Kit:
                     raise Refused(400, "the invitation is not valid or has expired")
                 org_id, role = row["org_id"], row["role"]
             else:
+                self._room(db)
                 org_id, role = secrets.token_hex(16), "admin"
-                db.execute("INSERT INTO kit_orgs VALUES(?, ?, ?)", (org_id, name, now))
+                db.execute("INSERT INTO kit_orgs(id, name, created_at) VALUES(?, ?, ?)", (org_id, name, now))
             db.execute("INSERT INTO kit_users VALUES(?, ?, ?, ?, ?, ?)", (user_id, org_id, email, stored, role, now))
             user = {"id": user_id, "email": email, "role": role, "org_id": org_id}
             self._log(db, user, "joined" if code else "opened the organisation")
@@ -553,6 +657,8 @@ class Kit:
             raise Refused(401, "wrong email or password")
         self._end_session(headers)
         with self._write() as db:
+            if not db.execute("SELECT 1 FROM kit_users WHERE id = ? AND password = ?", (row["id"], row["password"])).fetchone():
+                raise Refused(401, "wrong email or password")  # removed, or a new password, while this one was checked
             self._log(db, row, "signed in")
             token = self._start_session(db, row["id"])
         return 200, {k: row[k] for k in ("id", "email", "role", "org_id")}, [("Set-Cookie", _cookie(token))]
@@ -589,10 +695,20 @@ class Kit:
         role, code = self._role(body), secrets.token_urlsafe(24)
         with self._write() as db:
             db.execute("DELETE FROM kit_invitations WHERE expires_at <= ?", (time.time(),))
-            db.execute("INSERT INTO kit_invitations VALUES(?, ?, ?, ?)",
-                       (self._digest(code), user["org_id"], role, time.time() + INVITATION_SECONDS))
+            if not db.execute("SELECT 1 FROM kit_users WHERE id = ? AND role = 'admin'", (user["id"],)).fetchone():
+                raise Refused(403, "only an admin of the organisation may do this")
+            db.execute("INSERT INTO kit_invitations VALUES(?, ?, ?, ?, ?)",
+                       (self._digest(code), user["org_id"], role, time.time() + INVITATION_SECONDS, user["id"]))
             self._log(db, user, "invited", role)
         return 201, {"invitation": code, "role": role}, []
+
+    def _cancel(self, user, code):
+        with self._write() as db:
+            row = db.execute("DELETE FROM kit_invitations WHERE code = ? AND org_id = ? RETURNING role", (code, user["org_id"])).fetchone()
+            if row is None:
+                raise Refused(404, "no such invitation")
+            self._log(db, user, "cancelled an invitation", row["role"])
+        return 200, {"ok": True}, []
 
     def _change_member(self, user, member_id, role):
         with self._write() as db:
@@ -607,6 +723,8 @@ class Kit:
                 self._log(db, user, "removed a member", row["email"], member_id)
             else:
                 db.execute("UPDATE kit_users SET role = ? WHERE id = ? AND org_id = ?", (role, member_id, user["org_id"]))
+                if role != "admin":                            # what they invited goes with the right to invite
+                    db.execute("DELETE FROM kit_invitations WHERE user_id = ?", (member_id,))
                 self._log(db, user, "gave the role " + role, row["email"], member_id)
         return 200, {"ok": True}, []
 
@@ -665,10 +783,21 @@ class Store:
         return {k: bool(row[k]) if k in columns and columns[k].kind == "bool" and row[k] is not None else row[k]
                 for k in ("id", "created_at", "updated_at", *columns)}
 
+    def _seen(self, table, record):
+        """What an update or a delete answers: the record, to a role that may read it."""
+        given = self._kit.roles[self.user["role"]]
+        return record if given == "*" or "read" in given.get(table, ()) else {"id": record["id"]}
+
+    @staticmethod
+    def _size(values):
+        return sum(len(v.encode()) if isinstance(v, str) else 8 for v in values.values())
+
     def create(self, table, data):
         columns, now, record_id = self._may("create", table), time.time(), secrets.token_hex(16)
         with self._kit._write() as db:
+            self._kit._room(db, self.user["org_id"])
             values = self._values(db, columns, data, True)
+            self._kit._count(db, self.user["org_id"], 300 + self._size(values))
             names = ["id", "org_id", "created_at", "updated_at", *values]
             db.execute(f'INSERT INTO "{table}"({", ".join(chr(34) + n + chr(34) for n in names)}) '
                        f'VALUES({", ".join("?" * len(names))})', (record_id, self.user["org_id"], now, now, *values.values()))
@@ -704,6 +833,10 @@ class Store:
         with self._kit._write() as db:
             before = self._found(db, table, record_id)
             values = self._values(db, columns, data, False)
+            more = self._size(values) - self._size({k: before[k] for k in values})
+            if more > 0:
+                self._kit._room(db, self.user["org_id"])
+            self._kit._count(db, self.user["org_id"], more)
             sets = "".join(f'"{k}" = ?, ' for k in values)
             db.execute(f'UPDATE "{table}" SET {sets}updated_at = ? WHERE id = ? AND org_id = ?',
                        (*values.values(), time.time(), str(record_id), self.user["org_id"]))
@@ -711,7 +844,7 @@ class Store:
             self._kit._log(db, self.user, "changed", table, record_id, [k for k, v in values.items() if v != before[k]])
             after = self._found(db, table, record_id)
         self._kit._unlink(gone)
-        return after
+        return self._seen(table, after)
 
     def delete(self, table, record_id):
         self._may("delete", table)
@@ -726,8 +859,9 @@ class Store:
             db.execute(f'DELETE FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"]))
             files = self._kit._forget(db, "in_table = ? AND held_by = ?", (table, str(record_id)))
             self._kit._log(db, self.user, "deleted", table, record_id)
+            self._kit._count(db, self.user["org_id"], -300 - self._size({k: gone[k] for k in self._kit.tables[table]}))
         self._kit._unlink(files)
-        return gone
+        return self._seen(table, gone)
 
 
 def _office(content):
@@ -791,6 +925,12 @@ def _header(headers, name):
     if many:
         return ", ".join(many(name) or []) if name != "Cookie" else "; ".join(many(name) or [])
     return next((str(v) for k, v in headers.items() if k.lower() == name.lower()), "")
+
+
+def _from_elsewhere(headers):
+    """Did a page of another site, or of another product beside this one, send this? A link that was followed did not."""
+    return _header(headers, "Sec-Fetch-Site").lower() in ("cross-site", "same-site") and (
+        _header(headers, "Sec-Fetch-Mode").lower() != "navigate" or bool(_header(headers, "Origin")))
 
 
 def _cookie(token, seconds=SESSION_SECONDS):

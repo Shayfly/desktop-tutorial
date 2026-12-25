@@ -4,6 +4,7 @@ A real server on the kit answers here, over HTTP, and the whole acceptance judge
 tests/negative_controls/business_kit_files.json.
 """
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import http.client
 import http.server
 import io
@@ -69,7 +70,7 @@ class Files(unittest.TestCase):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=30)
         self.addCleanup(conn.close)
         conn.request(method, path, json.dumps(body) if body is not None else None,
-                     {'Cookie': cookie, 'X-Forwarded-For': f'203.0.113.{self.asked % 250}'})
+                     {'Cookie': cookie, 'Content-Type': 'application/json', 'X-Forwarded-For': f'203.0.113.{self.asked % 250}'})
         answer = conn.getresponse()
         return answer.status, answer.read(), answer.headers
 
@@ -129,7 +130,7 @@ class Files(unittest.TestCase):
     def test_what_is_inside_decides_and_not_the_name(self):
         a, _ = self.join('a@x.example', organization='A')
         for name, content in (('page.html', b'<html>'), ('icon.svg', b'<svg/>'), ('run.exe', b'MZ'), ('pdf', PDF), ('a.pdf', b'<html>'),
-                              ('a.png', PDF), ('a.pdf.html', PDF), ('a.txt', PNG), ('a.csv', 'שלום'.encode('cp1255')), ('a.docx', b'PK\x03\x04'),
+                              ('a.png', PDF), ('a.pdf.html', PDF), ('a.txt', PNG), ('a.txt', b'a\0b'), ('a.csv', 'שלום'.encode('cp1255')), ('a.docx', b'PK\x03\x04'),
                               ('a.docx', package('word/document.xml')), ('a.xlsx', package('[Content_Types].xml', 'word/document.xml')),
                               ('a.docx', package('[Content_Types].xml', 'word/document.xml', 'word/vbaProject.bin'))):
             self.assertEqual(self.send(a, name, content)[0], 415, name)
@@ -166,16 +167,55 @@ class Files(unittest.TestCase):
         with mock.patch.object(kit_module, 'MAX_ORG_FILES', 7_000_000 + 4096 * 3 + 9_020):                # a small file takes a whole block
             self.assertEqual([self.send(a)[0] for _ in range(4)], [201, 201, 201, 507])
         self.assertIn(429, [self.send(b)[0] for _ in range(31)])
-        self.assertEqual(self.ask('POST', '/auth/files', {'name': 'a.pdf', 'data': 'x' * 200_000})[0], 400)    # not signed in: not even read
+        with mock.patch.object(self.kit, '_body', side_effect=AssertionError('read')):                    # refused before it is read
+            self.assertEqual(self.send(b)[0], 429)
+        self.assertEqual(self.ask('POST', '/auth/files', {'name': 'a.pdf', 'data': 'x' * 200_000})[0], 413)    # not signed in: not kept
         self.assertEqual(self.ask('POST', '/auth/files', {'name': 'a.pdf', 'data': ''})[0], 401)
         reader, _ = self.member(a, 'r@x.example', 'reader')
         self.assertEqual(self.send(reader)[0], 403)
+
+    def test_only_a_few_files_are_in_memory_at_once(self):
+        a, _ = self.join('a@x.example', organization='A')
+        now, seen, lock, read = [0], [], threading.Lock(), self.kit._body
+
+        def body(request, most):
+            with lock:
+                now[0] += 1
+                seen.append(now[0])
+            time.sleep(0.05)
+            try:
+                return read(request, most)
+            finally:
+                with lock:
+                    now[0] -= 1
+        with mock.patch.object(self.kit, '_body', body), ThreadPoolExecutor(12) as pool:
+            self.assertEqual(set(pool.map(lambda _: self.send(a)[0], range(12))), {201})
+        self.assertEqual((len(seen), max(seen)), (12, 3))
+
+    def test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete(self):
+        a, store = self.join('a@x.example', organization='A')
+        b, other = self.join('b@x.example', organization='B')
+        with mock.patch.object(kit_module, 'MAX_ORG_RECORDS', 30_000):
+            notes = [store.create('notes', {'text': 'x' * 15_000}) for _ in range(2)]
+            self.refused(507, store.create, 'notes', {'text': 'x'})
+            self.refused(507, store.update, 'notes', notes[0]['id'], {'text': 'y' * 15_001})
+            store.update('notes', notes[0]['id'], {'text': 'short'})
+            self.assertEqual(self.send(b)[0], 201)
+            other.create('notes', {'text': 'x'})
+            store.delete('notes', notes[1]['id'])
+            for _ in range(2):                                             # what was deleted made room
+                store.create('notes', {'text': 'x' * 15_000})
+        with mock.patch.object(kit_module, 'FOR_RECORDS', 0):
+            self.refused(507, other.create, 'notes', {'text': 'x'})
+            self.assertEqual((self.send(b)[0], self.ask('POST', '/auth/signup', {'email': 'c@x.example', 'password': 'long-enough', 'organization': 'C'})[0]), (507, 507))
+            self.assertEqual(self.ask('POST', '/auth/login', {'email': 'a@x.example', 'password': 'long-enough'})[0], 200)
+            store.delete('notes', notes[0]['id'])
 
     def test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays(self):
         _, store = self.join('a@x.example', organization='A')
         note = store.create('notes', {'text': 'first'})
         most = os.path.getsize(self.folder / 'app.db') + 100_000
-        with mock.patch.object(kit_module, 'MAX_DATABASE', most):
+        with mock.patch.object(kit_module, 'MAX_DATABASE', most), mock.patch.object(kit_module, 'FOR_RECORDS', 2):
             with self.assertRaises(Refused) as no:
                 for _ in range(50):
                     store.create('notes', {'text': 'x' * 20_000})
@@ -214,11 +254,12 @@ class Files(unittest.TestCase):
         with mock.patch.object(Kit, '_log', side_effect=RuntimeError('disk')), self.assertRaises(RuntimeError):
             self.kit._upload(self.kit.user({'Cookie': a}), {'name': 'a.pdf', 'data': base64.b64encode(PDF).decode()})
         self.assertEqual(self.on_disk(), sorted([kept, new]))
-        for name, age in (('f' * 32, 7200), ('e' * 32, 0)):                  # a crash between the disk and the database
+        (self.folder / 'files' / 'photos').mkdir()
+        for name, age in (('f' * 32, 7200), ('e' * 32, 0), ('price-list.pdf', 7200)):                  # a crash between the disk and the database
             (self.folder / 'files' / name).write_bytes(b'x')
             os.utime(self.folder / 'files' / name, (time.time() - age,) * 2)
         self.open()
-        self.assertEqual(self.on_disk(), sorted([kept, new, 'e' * 32]))
+        self.assertEqual(self.on_disk(), sorted([kept, new, 'e' * 32, 'photos', 'price-list.pdf']))
 
     def test_the_log_tells_of_the_file_and_not_its_name(self):
         a, _ = self.join('a@x.example', organization='A')
@@ -252,6 +293,11 @@ class TheRequest(unittest.TestCase):
         self.assertIn('object_storage', self.ready(on)['self_contained']['embedded'])
 
     def test_a_product_that_does_not_get_the_kit_keeps_the_requirement(self):
+        self.assertEqual(self.modes(self.contract('Store files in our own Amazon S3 bucket. Users sign in and upload documents.'))['object_storage'],
+                         'PLATFORM_MANAGED')
+        needs = self.contract(flag='off').infrastructure
+        with kit_tests.flags(OMNI_BUSINESS_KIT='on'), mock.patch('omni_prod.intake.families.read_output_type', return_value='game'):
+            self.assertEqual(B.files_in_product(needs, {'prompt': TEXT, 'user_roles': ['admin']}), needs)
         for text in ('דף נחיתה לצלם עם טופס העלאת תמונות. בלי התחברות.',):
             self.assertNotIn('SELF_CONTAINED', [m for k, m in self.modes(self.contract(text)).items() if k == 'object_storage'])
 

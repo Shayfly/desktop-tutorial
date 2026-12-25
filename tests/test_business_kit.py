@@ -173,6 +173,8 @@ class TheBuild(unittest.TestCase):
     def test_which_builds_get_it(self):
         def contract(prompt, roles=('admin',), **more):
             return {'prompt': prompt, 'user_roles': list(roles), **more}
+        for no in ('Users sign in. No attachments.', 'יומן אישי עם התחברות, ללא הרשאות מיוחדות', 'יומן אישי עם התחברות. בלי העלאת קבצים'):
+            self.assertIs(B.applies(contract(no))[0], False, no)
         for want, given in ((True, SCOPE), (True, contract('מערכת למרפאה עם הרשאות לרופא ולמזכירה')),
                             (True, contract('A CRM with permissions per employee')),
                             (False, contract('רשימת קניות אישית')), (False, None), (False, {}),
@@ -256,12 +258,88 @@ class TheKit(unittest.TestCase):
         self.assertEqual(self.ask('PATCH', '/auth/members/' + a['id'], {'role': 'member'}, a_cookie)[0], 409)
         self.assertEqual([m['email'] for m in self.ask('GET', '/auth/members', None, b_cookie)[1]], ['b@x.example'])
 
+    def test_each_action_needs_its_own_permission(self):
+        roles = {'admin': '*', **{a: {'customers': a} for a in kit_module.ACTIONS}, 'orders_only': {'orders': '*'}}
+        kit = Kit(self.path + '2', tables=self.TABLES, roles=roles)
+        self.kit = kit
+        _, cookie, admin = self.join('a@x.example', organization='A')
+        for role in list(roles)[1:]:
+            dana = admin.create('customers', {'name': 'Dana'})
+            code = self.ask('POST', '/auth/invitations', {'role': role}, cookie)[1]['invitation']
+            store = self.join(role + '@x.example', invitation=code)[2]
+            for action, call in (('read', lambda: store.get('customers', dana['id'])), ('read', lambda: store.list('customers')),
+                                 ('create', lambda: store.create('customers', {'name': 'x'})),
+                                 ('update', lambda: self.assertEqual(store.update('customers', dana['id'], {}), {'id': dana['id']})),
+                                 ('delete', lambda: self.assertEqual(store.delete('customers', dana['id']), {'id': dana['id']}))):
+                if role == action:
+                    call()
+                else:
+                    self.refused(403, call)
+
+    def test_an_invitation_ends_with_the_right_to_give_it(self):
+        def invite(cookie, role='admin'):
+            return self.ask('POST', '/auth/invitations', {'role': role}, cookie)[1]['invitation']
+        a, cookie, _ = self.join('a@x.example', organization='A')
+        for change in (('DELETE', None), ('PATCH', {'role': 'member'})):
+            other, other_cookie, _ = self.join('b%s@x.example' % change[0].lower(), invitation=invite(cookie))
+            code = invite(other_cookie)
+            self.assertEqual(self.ask(change[0], '/auth/members/' + other['id'], change[1], cookie)[0], 200)
+            self.assertEqual(self.ask('POST', '/auth/signup', {'email': 'c@x.example', 'password': 'long-enough', 'invitation': code})[0], 400)
+        code, _, (_, stranger, _) = invite(cookie, 'member'), None, self.join('s@x.example', organization='S')
+        (listed,) = self.ask('GET', '/auth/invitations', None, cookie)[1]
+        self.assertEqual((listed['role'], listed['by'], code in json.dumps(listed)), ('member', 'a@x.example', False))
+        self.assertEqual((self.ask('GET', '/auth/invitations', None, stranger)[1],
+                          self.ask('DELETE', '/auth/invitations/' + listed['id'], None, stranger)[0]), ([], 404))
+        self.assertEqual(self.ask('DELETE', '/auth/invitations/' + listed['id'], None, cookie)[0], 200)
+        with mock.patch.object(kit_module, 'INVITATION_SECONDS', -1):
+            late = invite(cookie)
+        for dead in (code, late):
+            self.assertEqual(self.ask('POST', '/auth/signup', {'email': 'c@x.example', 'password': 'long-enough', 'invitation': dead})[0], 400)
+        self.assertEqual(self.ask('POST', '/auth/invitations', {'role': 'owner'}, cookie)[0], 400)
+
+    def test_a_page_of_another_site_acts_for_nobody(self):
+        _, cookie, _ = self.join('a@x.example', organization='A')
+
+        def status(method, path, **headers):
+            headers = {k.replace('_', '-'): v for k, v in headers.items()}
+            return self.kit.auth(method, path, {'role': 'member', 'email': 'a@x.example', 'password': 'long-enough'}, {'Cookie': cookie, **headers}, 'p')[0]
+        for site in ('cross-site', 'same-site'):
+            form = {'Sec_Fetch_Site': site, 'Sec_Fetch_Mode': 'navigate', 'Origin': 'https://evil.example'}
+            self.assertEqual([status('POST', p, **form) for p in ('/auth/invitations', '/auth/login', '/auth/logout')], [403] * 3)
+            self.assertEqual(status('GET', '/auth/me', Sec_Fetch_Site=site, Sec_Fetch_Mode='no-cors'), 401)
+            self.assertEqual(status('GET', '/auth/me', Sec_Fetch_Site=site, Sec_Fetch_Mode='navigate'), 200)     # a link that was followed
+            with self.assertRaises(Refused):                               # the addresses of the product itself
+                self.kit.store({'Cookie': cookie, **{k.replace('_', '-'): v for k, v in form.items()}})
+        self.assertEqual(status('POST', '/auth/invitations', Sec_Fetch_Site='same-origin', Origin='https://it.example'), 201)
+
+    def test_signing_in_again_ends_the_session_before_and_a_new_password_a_check_that_was_running(self):
+        _, first, _ = self.join('a@x.example', organization='A')
+        who = {'email': 'a@x.example', 'password': 'long-enough'}
+        second = self.ask('POST', '/auth/login', who, first)[2]
+        self.assertEqual([self.ask('GET', '/auth/me', None, c)[0] for c in (first, second)], [401, 200])
+        checked = self.kit._matches
+
+        def slow(password, stored):
+            good = checked(password, stored)
+            with mock.patch.object(self.kit, '_matches', checked):
+                self.assertEqual(self.ask('POST', '/auth/password', {'password': 'long-enough', 'new_password': 'another-one'}, second)[0], 200)
+            return good
+        with mock.patch.object(self.kit, '_matches', slow):
+            self.assertEqual(self.ask('POST', '/auth/login', who)[0], 401)
+
     def test_a_removed_member_is_signed_out_at_once(self):
         _, cookie, _ = self.join('a@x.example', organization='A')
         code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
         member, member_cookie, _ = self.join('m@x.example', invitation=code)
         self.assertEqual(self.ask('DELETE', '/auth/members/' + member['id'], None, cookie)[0], 200)
         self.refused(401, self.kit.store, {'Cookie': member_cookie})
+
+    def test_guesses_of_a_password_are_limited_for_each_account(self):
+        _, cookie, _ = self.join('a@x.example', organization='A')
+        with mock.patch.object(self.kit, '_matches', lambda *_: False):
+            change = [self.ask('POST', '/auth/password', {'password': 'wrong-one', 'new_password': 'another-one'}, cookie)[0] for _ in range(21)]
+            self.assertEqual(change, [403] * 20 + [429])
+            self.assertEqual(self.ask('POST', '/auth/login', {'email': 'a@x.example', 'password': 'wrong-one'})[0], 429)
 
     def test_a_new_password_ends_every_other_session(self):
         _, first, _ = self.join('a@x.example', organization='A')
@@ -290,7 +368,8 @@ class TheKit(unittest.TestCase):
         self.ask('POST', '/auth/password', {'password': 'long-enough', 'new_password': 'another-one'}, member_cookie)
         self.ask('PATCH', '/auth/members/' + member['id'], {'role': 'admin'}, cookie)
         self.ask('DELETE', '/auth/members/' + member['id'], None, cookie)
-        self.join('b@x.example', organization='B')
+        b_cookie = self.join('b@x.example', organization='B')[1]
+        self.assertEqual([r['n'] for r in self.ask('GET', '/auth/activity', None, b_cookie)[1]['rows']], [1])    # nothing of A's
         rows = self.ask('GET', '/auth/activity', None, cookie)[1]['rows']
         self.assertEqual([(r['email'][0], r['action'], r['what'], r['fields']) for r in reversed(rows)], [
             ('a', 'opened the organisation', None, ''), ('a', 'invited', 'member', ''), ('m', 'joined', None, ''),
@@ -298,8 +377,9 @@ class TheKit(unittest.TestCase):
             ('m', 'failed to sign in', None, ''), ('m', 'signed in', None, ''), ('m', 'changed their password', None, ''),
             ('a', 'gave the role admin', 'm@x.example', ''), ('a', 'removed a member', 'm@x.example', '')])
         self.assertEqual({r['record_id'] for r in rows if r['what'] == 'customers'}, {dana['id']})
+        shown = json.dumps([{**r, 'record_id': '', 'at': 0} for r in rows])       # random digits may hold any short text
         for secret in ('Private', '050', '052', 'long-enough', 'another-one', 'not-this-one', code, cookie.split('=')[1]):
-            self.assertNotIn(secret, json.dumps(rows))
+            self.assertNotIn(secret, shown)
 
     def test_a_change_that_failed_leaves_no_line_and_a_line_that_failed_leaves_no_change(self):
         _, cookie, a = self.join('a@x.example', organization='A')
@@ -341,6 +421,9 @@ class TheKit(unittest.TestCase):
         for data in ({'total': 'many'}, {'total': True}, {'done': 1}, {'total': float('nan')}, {'total': float('inf')}):
             self.refused(400, a.create, 'orders', {'customer_id': dana['id'], **data})
         self.refused(400, a.list, 'customers', {'name"=1 OR 1=1 --': 'x'})
+        self.refused(400, a.create, 'customers', {'name': '\ud800'})
+        self.refused(400, a.list, 'customers', {'name': '\ud800'})
+        self.assertEqual(a.create('orders', {'customer_id': dana['id'], 'done': True, 'total': 10 ** 20})['total'], 1e20)
         a.create('orders', {'customer_id': dana['id'], 'done': False})
         self.refused(409, a.delete, 'customers', dana['id'])
         self.assertEqual([o['done'] for o in a.list('orders', {'done': False})], [False])
@@ -389,14 +472,17 @@ class TheKit(unittest.TestCase):
 
         def post(path, body, **headers):
             conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)
-            conn.request('POST', path, body, headers)
+            conn.request('POST', path, body, {'Content-Type': 'application/json', **headers})
             answer = conn.getresponse()
             conn.close()
             return answer.status
         for body, headers in ((b'{', {}), (b'\xff', {}), (b'{}', {'Content-Length': '-1'}), (b'{}', {'Content-Length': 'x'}),
-                              (b'{}', {'Content-Length': '100001'}), (b'[1]', {}), (b'{"email": {"a": 1}}', {})):
+                              (b'[' * 90_000, {}), (b'{"email": "\\ud800"}', {}), (b'[1]', {}), (b'{"email": {"a": 1}}', {})):
             self.assertEqual(post('/auth/login' if body[:1] != b'[' else '/auth/signup', body, **headers),
-                             401 if b'email' in body else 400, (body, headers))
+                             401 if b'"a"' in body else 400, (body[:20], headers))
+        self.assertEqual(post('/auth/login', b' ' * 100_001), 413)
+        self.assertEqual(post('/auth/signup', b'{"email": "z@x.example", "organization": "Z", "password": "long-enough\\ud800"}'), 400)
+        self.assertEqual(post('/auth/login', b'{}', **{'Content-Type': 'text/plain'}), 415)       # what a form of another site can send
         self.assertEqual(post('/other', b'{'), 204)
         _, cookie, _ = self.join('a@x.example', organization='א')
         with urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{server.server_port}/auth/activity.csv',

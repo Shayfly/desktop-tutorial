@@ -57,13 +57,37 @@ class TheRecords(unittest.TestCase):
         store = self.version(V2, fill={'orders.status': 'new'})
         self.assertEqual({r['name']: (r['status'], r['phone']) for r in store.list('orders')}, {'Dana': ('new', '050'), 'Gadi': ('new', None)})
 
+    def test_two_versions_that_run_at_once_do_not_spoil_the_records(self):
+        first = Kit(self.path, tables=V1, roles=ROLES)
+        second = Kit(self.path, tables=V2, roles=ROLES, fill={'orders.status': 'new'})
+        v1, v2 = first.store(self.who), second.store(self.who)
+        v1.create('orders', {'name': 'Gadi', 'price': 7.5})
+        self.assertEqual({r['name']: (r['price'], r['status']) for r in v2.list('orders')}, {'Dana': ('4.5', 'new'), 'Gadi': ('7.5', 'new')})
+        self.assertEqual(len(v2.list('orders', {'price': '7.5'})), 1)
+        v2.create('orders', {'name': 'Levi', 'price': 'by phone', 'status': 'open'})
+        with self.assertRaises(Refused) as no:                             # the first version cannot hold that price
+            v1.create('orders', {'name': 'x'})
+        self.assertEqual(no.exception.status, 409)
+        self.assertEqual(len(v2.list('orders')), 3)
+
+    def test_a_value_its_user_cleared_stays_empty(self):
+        optional = {'orders': {**V1['orders'], 'amount': 'integer'}}
+        self.version(optional).update('orders', self.old['id'], {'amount': None})
+        self.assertIsNone(self.version(optional, fill={'orders.amount': 1}).get('orders', self.old['id'])['amount'])
+
+    def test_a_table_the_kit_did_not_make_is_refused(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute('CREATE TABLE visits(id INTEGER PRIMARY KEY, day TEXT)')
+        with self.assertRaisesRegex(RuntimeError, 'did not make'):
+            self.version(V2, fill={'orders.status': 'new'})
+
     def test_what_does_not_fit_stops_the_start_and_changes_nothing(self):
         store = self.version(V2, fill={'orders.status': 'new'})
         store.create('orders', {'name': 'Levi', 'amount': 2.5, 'price': 'by phone', 'status': 'open'})
         db = sqlite3.connect(self.path)
         self.addCleanup(db.close)
         before = list(db.iterdump())
-        for tables in (V1, {'orders': {**V1['orders'], 'name': 'integer', 'extra': 'text'}}, {'orders': {'done': 'text'}}, {'orders': {'name': 'ref orders'}}):
+        for tables in (V1, {'orders': {**V1['orders'], 'name': 'integer', 'extra': 'text'}}, {'orders': {'done': 'text'}}, {'orders': {'price': 'integer'}}, {'orders': {'name': 'ref orders'}}):
             with self.assertRaisesRegex(RuntimeError, 'Nothing was changed'):
                 self.version(tables)
             self.assertEqual(list(db.iterdump()), before)
@@ -103,10 +127,37 @@ class TheChange(unittest.TestCase):
         self.assertEqual(self.why('"other": "text"}, "jobs": {"a": "text"', self.APP.replace('tables={"tasks"', 'tables={"works"')),
                          [('KIT_RECORDS_BROKEN', 'tasks.title'), ('KIT_RECORDS_BROKEN', 'tasks.hours')])
 
+    def test_a_change_that_leaves_people_or_the_database_behind_fails(self):
+        for old, new, says in (('"app.db"', '"orders_v2.db"', 'the'), ('"member":', '"staff":', 'the'),
+                               ('os.environ["DATA_DIR"]', '"/tmp"', 'the')):
+            self.assertIn(old, self.APP)
+            self.assertEqual(self.why(self.FIELDS, self.APP.replace(old, new)), [('KIT_RECORDS_BROKEN', says)], new)
+        broken = {**kit_tests.product(self.APP.replace('tables={', 'tables=dict() or {')), B.FILE: B.SOURCE}
+        self.assertEqual([f['code'] for f in B.check({**kit_tests.product(self.APP), B.FILE: B.SOURCE}, before=broken)], ['KIT_BEFORE_UNREADABLE'])
+
+    def test_a_product_built_again_is_told_of_its_records_and_must_keep_them(self):
+        built = {**kit_tests.product(self.APP), B.FILE: B.SOURCE}
+        e, _ = kit_tests.engine()
+        with kit_tests.flags(OMNI_BUSINESS_KIT='on'):
+            B.install(e, contract=kit_tests.SCOPE, current=lambda: SimpleNamespace(repository=lambda: built))
+        told = {r.id: r.text for r in e.architect.create_spec('x').requirements}
+        self.assertIn('"tasks.hours": "integer"', told['BUSINESS-KIT-RECORDS'])
+        e.executor._inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
+        again = e.repository_transform(kit_tests.product(self.APP.replace(self.FIELDS, '"title": "text required"')))
+        self.assertEqual([f.message.split()[0] for f in e.executor.execute(repository=again, spec=None).failures], ['tasks.hours'])
+        for current in (lambda: None, lambda: SimpleNamespace(repository=lambda: {'app.py': 'x'})):
+            e, _ = kit_tests.engine()
+            with kit_tests.flags(OMNI_BUSINESS_KIT='on'):
+                B.install(e, contract=kit_tests.SCOPE, current=current)
+            self.assertNotIn('BUSINESS-KIT-RECORDS', [r.id for r in e.architect.create_spec('x').requirements])
+
     def test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build(self):
         named = self.APP.replace('kit = Kit(', 'TABLES = {"tasks": {%s}}\nkit = Kit(' % self.FIELDS).replace('tables={"tasks": {%s}}' % self.FIELDS, 'tables=TABLES')
         self.assertIn('tables=TABLES', named)
         for app, codes in ((named, []), (named.replace('TABLES = {', 'TABLES = dict() or {'), ['KIT_TABLES_UNREADABLE']),
+                           (named + '\nTABLES["tasks"]["n"] = "integer"\n', ['KIT_TABLES_UNREADABLE']),
+                           (named + '\nTABLES["tasks"].update(n="integer")\n', ['KIT_TABLES_UNREADABLE']),
+                           (named + '\nTABLES = {}\n', ['KIT_TABLES_UNREADABLE']),
                            (self.APP + '\nother = Kit("x", tables={}, roles={})\n', ['KIT_TABLES_UNREADABLE'])):
             self.assertEqual([f['code'] for f in B.check({**kit_tests.product(app), B.FILE: B.SOURCE})], codes)
 
@@ -127,7 +178,7 @@ class TheProduct(unittest.TestCase):
             process.wait()
 
         def ask(method, path, body=None, cookie=''):
-            request = urllib.request.Request(f'http://127.0.0.1:{port}{path}', method=method, headers={'Cookie': cookie},
+            request = urllib.request.Request(f'http://127.0.0.1:{port}{path}', method=method, headers={'Cookie': cookie, 'Content-Type': 'application/json'},
                                              data=json.dumps(body).encode() if body is not None else None)
             for _ in range(100):
                 try:

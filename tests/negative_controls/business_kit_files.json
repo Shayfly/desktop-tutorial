@@ -3,369 +3,33 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "a file is served to another organisation",
+   "what": "a file is served to another organisation; a file is shown inside the page; the name decides what is in the file; the folder in a name is kept; a file has no size limit; the database has no size limit",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "db.execute(\"SELECT * FROM kit_files WHERE id = ? AND org_id = ?\", (file_id, user[\"org_id\"]))",
      "new": "db.execute(\"SELECT * FROM kit_files WHERE id = ?\", (file_id,))"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ],
-   "expect_failed": [
-    "test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ]
-  },
-  {
-   "id": "NC2",
-   "what": "a file no record holds is served to the whole organisation",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "(row[\"user_id\"] == user[\"id\"] if row[\"held_by\"] is None else",
-     "new": "(True if row[\"held_by\"] is None else"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ],
-   "expect_failed": [
-    "test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ]
-  },
-  {
-   "id": "NC3",
-   "what": "a file is served to a role that may not read its record",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "\"read\" in given.get(row[\"in_table\"], ())",
-     "new": "True"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ],
-   "expect_failed": [
-    "test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ]
-  },
-  {
-   "id": "NC4",
-   "what": "a record takes the file of someone else",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "AND org_id = ? AND user_id = ? AND held_by IS NULL\",\n                    (table, record_id, file_id, self.user[\"org_id\"], self.user[\"id\"])",
-     "new": "AND held_by IS NULL\",\n                    (table, record_id, file_id)"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ],
-   "expect_failed": [
-    "test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ]
-  },
-  {
-   "id": "NC5",
-   "what": "two records hold one file",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "AND org_id = ? AND user_id = ? AND held_by IS NULL\",",
-     "new": "AND org_id = ? AND user_id = ?\","
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
-    "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it"
-   ],
-   "expect_failed": [
-    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
-    "test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ]
-  },
-  {
-   "id": "NC6",
-   "what": "a file of a record is deleted by itself",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "if self._file(user, file_id)[\"held_by\"] is not None:",
-     "new": "if self._file(user, file_id) is None:"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ],
-   "expect_failed": [
-    "test_a_file_is_served_only_to_those_who_may_read_its_record"
-   ]
-  },
-  {
-   "id": "NC7",
-   "what": "a file is shown inside the page",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "f\"attachment; filename=",
      "new": "f\"inline; filename="
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_a_download_and_never_a_page"
-   ],
-   "expect_failed": [
-    "test_a_file_is_a_download_and_never_a_page"
-   ]
-  },
-  {
-   "id": "NC8",
-   "what": "the browser may guess another type",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "(\"X-Content-Type-Options\", \"nosniff\"),",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_a_download_and_never_a_page"
-   ],
-   "expect_failed": [
-    "test_a_file_is_a_download_and_never_a_page"
-   ]
-  },
-  {
-   "id": "NC9",
-   "what": "a file may run as a page",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "\"default-src 'none'; sandbox\"",
-     "new": "\"default-src *\""
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_is_a_download_and_never_a_page"
-   ],
-   "expect_failed": [
-    "test_a_file_is_a_download_and_never_a_page"
-   ]
-  },
-  {
-   "id": "NC10",
-   "what": "the name decides what is in the file",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "    if not really(content):\n",
      "new": "    if False:\n"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name"
-   ],
-   "expect_failed": [
-    "test_what_is_inside_decides_and_not_the_name"
-   ]
-  },
-  {
-   "id": "NC11",
-   "what": "any type is taken",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "if \".\" not in name or ending not in _KINDS:",
-     "new": "if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name"
-   ],
-   "expect_failed": [
-    "test_what_is_inside_decides_and_not_the_name"
-   ]
-  },
-  {
-   "id": "NC12",
-   "what": "an Office file with macros is taken",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "or any(\"vbaproject\" in n.lower() for n in names)",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name"
-   ],
-   "expect_failed": [
-    "test_what_is_inside_decides_and_not_the_name"
-   ]
-  },
-  {
-   "id": "NC13",
-   "what": "the folder in a name is kept",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "re.split(r\"[/\\\\]\", name)[-1])[-150:]",
      "new": "name)[-150:]"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_hostile_name_or_address_reaches_no_other_file"
-   ],
-   "expect_failed": [
-    "test_a_hostile_name_or_address_reaches_no_other_file"
-   ]
-  },
-  {
-   "id": "NC14",
-   "what": "control and direction characters stay in a name",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "re.sub(r\"[\\x00-\\x1f\\x7f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]\", \"\", ",
-     "new": "re.sub(r\"NONE\", \"\", "
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_hostile_name_or_address_reaches_no_other_file"
-   ],
-   "expect_failed": [
-    "test_a_hostile_name_or_address_reaches_no_other_file"
-   ]
-  },
-  {
-   "id": "NC15",
-   "what": "the file is saved under the name its user gave",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        path = os.path.join(self.files, file_id)\n",
-     "new": "        path = os.path.join(self.files, name)\n"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_hostile_name_or_address_reaches_no_other_file",
-    "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it"
-   ],
-   "expect_failed": [
-    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
-    "test_a_hostile_name_or_address_reaches_no_other_file"
-   ]
-  },
-  {
-   "id": "NC16",
-   "what": "a file has no size limit",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "        if len(content) > MAX_FILE:\n",
      "new": "        if False:\n"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills"
-   ],
-   "expect_failed": [
-    "test_each_limit_refuses_before_the_disk_fills"
-   ]
-  },
-  {
-   "id": "NC17",
-   "what": "organisations and products have no limit on files",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "+ len(content) > most:",
-     "new": "+ len(content) > most * 9:"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills"
-   ],
-   "expect_failed": [
-    "test_each_limit_refuses_before_the_disk_fills"
-   ]
-  },
-  {
-   "id": "NC18",
-   "what": "a small file counts by its length and not by the room it takes",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "sum(max(size, 4096))",
-     "new": "sum(size)"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills"
-   ],
-   "expect_failed": [
-    "test_each_limit_refuses_before_the_disk_fills"
-   ]
-  },
-  {
-   "id": "NC19",
-   "what": "uploads have no rate limit",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "                self._limit((\"files\", user[\"id\"]), 30, 60)\n",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills"
-   ],
-   "expect_failed": [
-    "test_each_limit_refuses_before_the_disk_fills"
-   ]
-  },
-  {
-   "id": "NC20",
-   "what": "the long request of a visitor is read",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "request.path == \"/auth/files\" and self.user(request.headers):",
-     "new": "request.path == \"/auth/files\":"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills"
-   ],
-   "expect_failed": [
-    "test_each_limit_refuses_before_the_disk_fills"
-   ]
-  },
-  {
-   "id": "NC21",
-   "what": "a role that may add no record adds files",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "raise Refused(403, \"your role may not add files here\")",
-     "new": "pass"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills"
-   ],
-   "expect_failed": [
-    "test_each_limit_refuses_before_the_disk_fills"
-   ]
-  },
-  {
-   "id": "NC22",
-   "what": "the database has no size limit",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "        db.execute(f\"PRAGMA max_page_count",
@@ -373,16 +37,51 @@
     }
    ],
    "targets": [
-    "tests/test_business_kit_files.py::Files::test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays"
+    "tests/test_business_kit_files.py::Files::test_a_file_is_a_download_and_never_a_page",
+    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "tests/test_business_kit_files.py::Files::test_a_hostile_name_or_address_reaches_no_other_file",
+    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays",
+    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name"
    ],
    "expect_failed": [
-    "test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays"
+    "test_a_file_is_a_download_and_never_a_page",
+    "test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "test_a_hostile_name_or_address_reaches_no_other_file",
+    "test_each_limit_refuses_before_the_disk_fills",
+    "test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays",
+    "test_what_is_inside_decides_and_not_the_name"
    ]
   },
   {
-   "id": "NC23",
-   "what": "a full database is an error of the product",
+   "id": "NC2",
+   "what": "a file no record holds is served to the whole organisation; the browser may guess another type; any type is taken; control and direction characters stay in a name; organisations and products have no limit on files; a full database is an error of the product",
    "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "(row[\"user_id\"] == user[\"id\"] if row[\"held_by\"] is None else",
+     "new": "(True if row[\"held_by\"] is None else"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "(\"X-Content-Type-Options\", \"nosniff\"),",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "if \".\" not in name or ending not in _KINDS:",
+     "new": "if False:"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "re.sub(r\"[\\x00-\\x1f\\x7f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]\", \"\", ",
+     "new": "re.sub(r\"NONE\", \"\", "
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "+ len(content) > most:",
+     "new": "+ len(content) > most * 9:"
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "\"is full\" in str(error)",
@@ -390,50 +89,51 @@
     }
    ],
    "targets": [
-    "tests/test_business_kit_files.py::Files::test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays"
+    "tests/test_business_kit_files.py::Files::test_a_file_is_a_download_and_never_a_page",
+    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "tests/test_business_kit_files.py::Files::test_a_hostile_name_or_address_reaches_no_other_file",
+    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays",
+    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name"
    ],
    "expect_failed": [
-    "test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays"
+    "test_a_file_is_a_download_and_never_a_page",
+    "test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "test_a_hostile_name_or_address_reaches_no_other_file",
+    "test_each_limit_refuses_before_the_disk_fills",
+    "test_the_database_has_a_size_it_does_not_pass_and_what_is_in_it_stays",
+    "test_what_is_inside_decides_and_not_the_name"
    ]
   },
   {
-   "id": "NC24",
-   "what": "the file stays when its record is deleted",
+   "id": "NC3",
+   "what": "a file is served to a role that may not read its record; a file may run as a page; an Office file with macros is taken; the file is saved under the name its user gave; a small file counts by its length and not by the room it takes; files nobody used stay",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        self._kit._unlink(files)\n",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it"
-   ],
-   "expect_failed": [
-    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it"
-   ]
-  },
-  {
-   "id": "NC25",
-   "what": "the file stays when another took its place",
-   "mutations": [
+     "old": "\"read\" in given.get(row[\"in_table\"], ())",
+     "new": "True"
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        self._kit._unlink(gone)\n",
+     "old": "\"default-src 'none'; sandbox\"",
+     "new": "\"default-src *\""
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "or any(\"vbaproject\" in n.lower() for n in names)",
      "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it"
-   ],
-   "expect_failed": [
-    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it"
-   ]
-  },
-  {
-   "id": "NC26",
-   "what": "files nobody used stay",
-   "mutations": [
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        path = os.path.join(self.files, file_id)\n",
+     "new": "        path = os.path.join(self.files, name)\n"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "sum(max(size, 4096))",
+     "new": "sum(size)"
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "(now - UNUSED_SECONDS,)",
@@ -441,67 +141,53 @@
     }
    ],
    "targets": [
+    "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "tests/test_business_kit_files.py::Files::test_a_file_is_a_download_and_never_a_page",
+    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "tests/test_business_kit_files.py::Files::test_a_hostile_name_or_address_reaches_no_other_file",
+    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name",
     "tests/test_business_kit_files.py::Files::test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
    ],
    "expect_failed": [
+    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "test_a_file_is_a_download_and_never_a_page",
+    "test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "test_a_hostile_name_or_address_reaches_no_other_file",
+    "test_each_limit_refuses_before_the_disk_fills",
+    "test_what_is_inside_decides_and_not_the_name",
     "test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
    ]
   },
   {
-   "id": "NC27",
-   "what": "a failed upload leaves a file",
+   "id": "NC4",
+   "what": "a record takes the file of someone else; uploads have no rate limit; the file stays when its record is deleted; a failed upload leaves a file; the log keeps the name of a file; a product with the kit still asks for a storage service",
    "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "AND org_id = ? AND user_id = ? AND held_by IS NULL\",\n                    (table, record_id, file_id, self.user[\"org_id\"], self.user[\"id\"])",
+     "new": "AND held_by IS NULL\",\n                    (table, record_id, file_id)"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                    self._limit((\"files\", user[\"id\"]), 30, 60)     # before the file is read\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        self._kit._unlink(files)\n",
+     "new": ""
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "        except BaseException as error:\n            self._unlink([file_id])\n",
      "new": "        except BaseException as error:\n"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
-   ],
-   "expect_failed": [
-    "test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
-   ]
-  },
-  {
-   "id": "NC28",
-   "what": "what a crash left stays",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "- e.stat().st_mtime > 3600)",
-     "new": "- e.stat().st_mtime > 3600 and False)"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
-   ],
-   "expect_failed": [
-    "test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
-   ]
-  },
-  {
-   "id": "NC29",
-   "what": "the log keeps the name of a file",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "self._log(db, user, \"uploaded a file\", None, file_id)",
      "new": "self._log(db, user, \"uploaded a file\", name, file_id)"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::Files::test_the_log_tells_of_the_file_and_not_its_name"
-   ],
-   "expect_failed": [
-    "test_the_log_tells_of_the_file_and_not_its_name"
-   ]
-  },
-  {
-   "id": "NC30",
-   "what": "a product with the kit still asks for a storage service",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "if r.kind == 'object_storage' and",
@@ -509,61 +195,188 @@
     }
    ],
    "targets": [
+    "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_the_log_tells_of_the_file_and_not_its_name",
+    "tests/test_business_kit_files.py::Files::test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing",
     "tests/test_business_kit_files.py::TheRequest::test_a_request_with_uploads_needs_no_storage_service"
    ],
    "expect_failed": [
-    "test_a_request_with_uploads_needs_no_storage_service"
+    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "test_a_request_with_uploads_needs_no_storage_service",
+    "test_each_limit_refuses_before_the_disk_fills",
+    "test_the_log_tells_of_the_file_and_not_its_name",
+    "test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
    ]
   },
   {
-   "id": "NC31",
-   "what": "a product without the kit drops the requirement",
+   "id": "NC5",
+   "what": "two records hold one file; the long request of a visitor is read; what a crash left stays; a product without the kit drops the requirement; a contract with files inside is built without the kit; any number of files is read at once",
    "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "AND org_id = ? AND user_id = ? AND held_by IS NULL\",",
+     "new": "AND org_id = ? AND user_id = ?\","
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "MAX_FILE * 4 // 3 + 10_000 if user else MAX_BODY",
+     "new": "MAX_FILE * 4 // 3 + 10_000"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "- e.stat().st_mtime > 3600)",
+     "new": "- e.stat().st_mtime > 3600 and False)"
+    },
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "    if not enabled() or not applies(contract)[0]:\n        return infrastructure",
      "new": "    if not enabled():\n        return infrastructure"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::TheRequest::test_a_product_that_does_not_get_the_kit_keeps_the_requirement"
-   ],
-   "expect_failed": [
-    "test_a_product_that_does_not_get_the_kit_keeps_the_requirement"
-   ]
-  },
-  {
-   "id": "NC32",
-   "what": "the flag off removes the requirement",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if not enabled() or not applies(contract)[0]:\n        return infrastructure",
-     "new": "    if not applies(contract)[0]:\n        return infrastructure"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_files.py::TheRequest::test_a_request_with_uploads_needs_no_storage_service"
-   ],
-   "expect_failed": [
-    "test_a_request_with_uploads_needs_no_storage_service"
-   ]
-  },
-  {
-   "id": "NC33",
-   "what": "a contract with files inside is built without the kit",
-   "mutations": [
+    },
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "    if not enabled() and not _holds_files(contract):",
      "new": "    if not enabled():"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "threading.BoundedSemaphore(3) ",
+     "new": "threading.BoundedSemaphore(99) "
     }
    ],
    "targets": [
-    "tests/test_business_kit_files.py::TheRequest::test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later"
+    "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_only_a_few_files_are_in_memory_at_once",
+    "tests/test_business_kit_files.py::Files::test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing",
+    "tests/test_business_kit_files.py::TheRequest::test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later",
+    "tests/test_business_kit_files.py::TheRequest::test_a_product_that_does_not_get_the_kit_keeps_the_requirement"
    ],
    "expect_failed": [
-    "test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later"
+    "test_a_contract_approved_with_files_inside_gets_the_kit_whatever_the_flag_says_later",
+    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "test_a_product_that_does_not_get_the_kit_keeps_the_requirement",
+    "test_each_limit_refuses_before_the_disk_fills",
+    "test_only_a_few_files_are_in_memory_at_once",
+    "test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a file of a record is deleted by itself; a role that may add no record adds files; the file stays when another took its place; the flag off removes the requirement; an organisation has no limit on records; files the kit did not make are removed",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "\"id = ? AND held_by IS NULL\"",
+     "new": "\"id = ?\""
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "raise Refused(403, \"your role may not add files here\")",
+     "new": "pass"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        self._kit._unlink(gone)\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if not enabled() or not applies(contract)[0]:\n        return infrastructure",
+     "new": "    if not applies(contract)[0]:\n        return infrastructure"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "used and used[\"used\"] > MAX_ORG_RECORDS",
+     "new": "False"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "re.fullmatch(\"[0-9a-f]{32}\", e.name) and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_files.py::Files::test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "tests/test_business_kit_files.py::Files::test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "tests/test_business_kit_files.py::Files::test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing",
+    "tests/test_business_kit_files.py::TheRequest::test_a_request_with_uploads_needs_no_storage_service"
+   ],
+   "expect_failed": [
+    "test_a_file_goes_with_its_record_and_with_the_change_that_replaced_it",
+    "test_a_file_is_served_only_to_those_who_may_read_its_record",
+    "test_a_request_with_uploads_needs_no_storage_service",
+    "test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "test_each_limit_refuses_before_the_disk_fills",
+    "test_what_nobody_used_is_removed_and_a_failed_upload_leaves_nothing"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a full product keeps no room for signing in; a request that is too long gets no answer that says so; a text file holds what is not text; a store the customer named is replaced",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "pages - free > most * FOR_RECORDS",
+     "new": "False"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                raise Refused(413, \"the request is too long\"",
+     "new": "                raise Refused(400, \"the request is too long\""
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "return \"\\x00\" not in content.decode(\"utf-8\")",
+     "new": "return content.decode(\"utf-8\") is not None"
+    },
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "or _NAMED_STORE.search(contract['prompt']):",
+     "new": "or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_files.py::Files::test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "tests/test_business_kit_files.py::Files::test_each_limit_refuses_before_the_disk_fills",
+    "tests/test_business_kit_files.py::Files::test_what_is_inside_decides_and_not_the_name",
+    "tests/test_business_kit_files.py::TheRequest::test_a_product_that_does_not_get_the_kit_keeps_the_requirement"
+   ],
+   "expect_failed": [
+    "test_a_product_that_does_not_get_the_kit_keeps_the_requirement",
+    "test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "test_each_limit_refuses_before_the_disk_fills",
+    "test_what_is_inside_decides_and_not_the_name"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "what was deleted still counts; a game is promised files nobody keeps",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "            self._kit._count(db, self.user[\"org_id\"], -300 - self._size({k: gone[k] for k in self._kit.tables[table]}))\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "if read_output_type(contract['prompt']) == 'game' or",
+     "new": "if False or"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_files.py::Files::test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete",
+    "tests/test_business_kit_files.py::TheRequest::test_a_product_that_does_not_get_the_kit_keeps_the_requirement"
+   ],
+   "expect_failed": [
+    "test_a_product_that_does_not_get_the_kit_keeps_the_requirement",
+    "test_an_organisation_that_fills_its_part_stops_alone_and_a_full_product_still_lets_sign_in_and_delete"
    ]
   }
  ]

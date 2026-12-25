@@ -79,6 +79,11 @@ _APP_DESIGN = _r(
     ('העיצוב והבנייה של האפליקציה לא עומדים בחוזה שקבענו', 'התוצאה תיראה ותרגיש פחות מקצועית ממה שהיא יכולה להיות'),
     ('تصميم التطبيق وبناؤه لا يلتزمان بالعقد الذي حددناه', 'ستبدو النتيجة أقل احترافية مما يمكن أن تكون'),
     ("The app's design and build do not meet the contract we set", 'the result will look and feel less professional than it can'))
+_BUSINESS_KIT = _r(
+    ('הכניסה למערכת, ההרשאות ושמירת הנתונים לא מחוברות כמו שצריך', 'מידע של העסק עלול להיחשף או ללכת לאיבוד'),
+    ('تسجيل الدخول والصلاحيات وحفظ البيانات ليست موصولة كما يجب', 'قد تنكشف معلومات العمل أو تضيع'),
+    ('Signing in, permissions and keeping the records are not connected the way they should be',
+     'information of the business could be exposed or lost'))
 _FLOW = _r(
     ('חלק מהכפתורים והקישורים בעמוד לא עושים מה שהם אמורים לעשות', 'מי שילחץ עליהם יחשוב שהאתר תקול'),
     ('بعض الأزرار والروابط في الصفحة لا تفعل ما يفترض أن تفعله', 'من سيضغط عليها سيظن أن الموقع معطل'),
@@ -435,6 +440,8 @@ WORDS: dict[str, Entry] = {
          'the screen cannot tell people what happened')),
     # ---- 2026-12-12, APP_DESIGN (omni_prod/app_design.py): the failure id is ACCEPTANCE_PREFIX + its code; the requirement
     # APP-DESIGN and the bare prefix have the family's words. The generated code is ours, so: retry.
+    'BUSINESS-KIT': _BUSINESS_KIT,
+    'business-kit:': _BUSINESS_KIT,                    # every check of business_kit.check_kit, by the prefix
     'APP-DESIGN': _APP_DESIGN,
     'gate-APP_DESIGN-': _APP_DESIGN,
     'gate-APP_DESIGN-APPD_TOKENS_DECORATIVE': _r(
@@ -788,6 +795,7 @@ NOT_A_FINDING = {
     'TOOLS_SECURITY_SCAN': 'told to the code writer inside its own loop (codegen_tools); the job reports its scan itself',
 }
 PREFIXES = ('accept-', 'APPROVED-', 'window-')
+PREFIXES += ('business-kit:',)
 LAYER_SUFFIXES = ('_EXCEPTION', '_unspecified', '_contradictory', '_NO_CHECKS', '_UNVERIFIED')
 # The message markers of the kinds whose code has no code token in the message. Each marker is the producer's own
 # text (browser_probe.PROBE; skills_runtime / owners.REVIEW_RULES); tests/test_gate_words.py reads them there.

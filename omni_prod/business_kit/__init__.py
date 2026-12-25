@@ -15,9 +15,12 @@ checks. It has no password reset: products cannot send e-mail.
 from __future__ import annotations
 
 import ast
+import copy
+import json
 from dataclasses import replace
 import logging
 import os
+import re
 from pathlib import Path
 
 FLAG = 'OMNI_BUSINESS_KIT'
@@ -35,10 +38,10 @@ RULE = (
     f'Users, organisations and permissions come from {FILE}. The platform puts this file beside the server code: import it, '
     'never write, change or copy it, and never open the database in another file. Its manual:\n'
     + ast.get_docstring(ast.parse(SOURCE)) + '\n'
-    'Addresses it answers under /auth/ (JSON): POST signup {email, password, organization} -> 201 and a session, or '
-    '{email, password, invitation} to join; POST login {email, password}; POST logout -> 204; GET me; POST password '
-    '{password, new_password}; for an admin GET members, POST invitations {role} -> {invitation}, PATCH members/<id> {role}, '
-    'DELETE members/<id>, GET activity?before=<n> -> {rows: [{n, at, email, action, what, record_id, fields}], before: <n or null>}, '
+    'Addresses it answers under /auth/ (always send Content-Type: application/json): POST signup {email, password, organization} '
+    '-> 201 and a session, or {email, password, invitation} to join; POST login {email, password}; POST logout -> 204; GET me; POST password '
+    '{password, new_password}; for an admin GET members, POST invitations {role} -> {invitation}, GET invitations, '
+    'DELETE invitations/<id>, PATCH members/<id> {role}, DELETE members/<id>, GET activity?before=<n> -> {rows: [{n, at, email, action, what, record_id, fields}], before: <n or null>}, '
     'and GET activity.csv, the same as a file. Give the admin a screen of the activity log that reads /auth/activity, with a '
     'link to the file and a button for older lines. Files, when the product has them: POST files {name, data: <the file in base64>} -> 201 '
     '{id, name, type, size}, then save the id in a `file` field of a record with store.create or store.update; the link to download is '
@@ -85,18 +88,21 @@ def applies(contract) -> tuple[bool, str]:
     from ..vocabulary import UPLOAD_WORDS
     from ..web_saas_acceptance import _has_any, _no_login
     from ..web_saas_tenant_isolation import organisations_required
+    from ..intake.contract import strip_negated
+    from ..product_architect import _negated_by_line
     prompt = str((contract or {}).get('prompt') or '')
     if not prompt:
         return False, 'no approved text'
+    asked = _negated_by_line(prompt, strip_negated)            # "no attachments" does not ask for them
     if content_only_approved(prompt):
         return False, 'content_only_site'
     if _no_login(contract):
         return False, 'no sign-in was approved'
     if organisations_required(contract):
         return True, 'separate organisations'
-    if _has_any(prompt.casefold(), UPLOAD_WORDS):
+    if _has_any(asked.casefold(), UPLOAD_WORDS):
         return True, 'files that its users upload'
-    return (True, 'permissions') if _has_any(prompt, PERMISSION_WORDS) else (False, 'neither organisations nor permissions')
+    return (True, 'permissions') if _has_any(asked, PERMISSION_WORDS) else (False, 'neither organisations nor permissions')
 
 
 def _imports(text: str) -> set[str]:
@@ -109,8 +115,35 @@ def _imports(text: str) -> set[str]:
     return out
 
 
-def _declared(repository: dict) -> tuple[dict, dict] | None:
-    """({'table.field': its text}, fill) as the one `Kit(...)` call of the product writes them, or None when they cannot be read."""
+_CHANGES = frozenset({'update', 'pop', 'popitem', 'setdefault', 'clear', '__setitem__', '__delitem__'})
+
+
+def _written_once(tree) -> dict:
+    """{name: its value} for the names of a file that are given a value once, at the top, and that no line changes later."""
+    def root(node):
+        while isinstance(node, (ast.Subscript, ast.Attribute)):
+            node = node.value
+        return node.id if isinstance(node, ast.Name) else None
+    top = {}
+    for n in tree.body:
+        if isinstance(n, (ast.Assign, ast.AnnAssign)):
+            for t in n.targets if isinstance(n, ast.Assign) else [n.target]:
+                if isinstance(t, ast.Name):
+                    top[t.id] = n.value
+    stored, changed = [], set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+            stored.append(n.id)
+        elif isinstance(n, (ast.Subscript, ast.Attribute)) and not isinstance(n.ctx, ast.Load):
+            changed.add(root(n))
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in _CHANGES:
+            changed.add(root(n.func))
+    return {name: value for name, value in top.items() if stored.count(name) == 1 and name not in changed}
+
+
+def _declared(repository: dict) -> dict | None:
+    """{'tables': {'table.field': its text}, 'fill', 'roles', 'path'} as the one `Kit(...)` call of the product writes them, or None
+    when they cannot be read."""
     from ..repair_contracts import _TEST_FILE
     calls = []
     for path, text in repository.items():
@@ -120,26 +153,48 @@ def _declared(repository: dict) -> tuple[dict, dict] | None:
             tree = ast.parse(text)
         except SyntaxError:
             continue
-        named = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+        named = _written_once(tree)
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', None)) == 'Kit':
-                calls.append({k.arg: named.get(k.value.id) if isinstance(k.value, ast.Name) else k.value for k in node.keywords})
+                given = {k.arg: k.value for k in node.keywords} | ({'path': node.args[0]} if node.args else {})
+                calls.append({k: named.get(v.id) if isinstance(v, ast.Name) else v for k, v in given.items()} | {'named': named})
     if len(calls) != 1:
         return None
     try:
         tables = ast.literal_eval(calls[0]['tables'])
         fill = ast.literal_eval(calls[0]['fill']) if 'fill' in calls[0] else {}
-        return {f'{t}.{c}': ' '.join(text.split()) for t, columns in tables.items() for c, text in columns.items()}, dict(fill or {})
+        return {'tables': {f'{t}.{c}': ' '.join(text.split()) for t, columns in tables.items() for c, text in columns.items()},
+                'fill': dict(fill or {}), 'roles': sorted(ast.literal_eval(calls[0]['roles'])), 'path': _spelled(calls[0]['path'], calls[0]['named'])}
     except (KeyError, ValueError, TypeError, AttributeError):
         return None
+
+
+def _spelled(node, named: dict) -> str:
+    """The path of the database as the code writes it, with the names it uses replaced by their values."""
+    class _Names(ast.NodeTransformer):
+        depth = 0
+
+        def visit_Name(self, n):
+            if n.id not in named or self.depth > 5:
+                return n
+            self.depth += 1
+            try:
+                return self.visit(copy.deepcopy(named[n.id]))
+            finally:
+                self.depth -= 1
+    return ast.unparse(_Names().visit(copy.deepcopy(node)))
 
 
 _WIDER = {('integer', 'real'), ('integer', 'text'), ('real', 'text')}
 
 
-def _breaks_records(before: dict, after: dict, fill: dict) -> list[str]:
-    """Why the records of the running product would not fit the changed one."""
-    why, tables = [], {place.split('.')[0] for place in before}
+def _breaks_records(was: dict, now: dict) -> list[str]:
+    """Why the records and the members of the running product would not fit the changed one."""
+    before, after, fill, why = was['tables'], now['tables'], now['fill'], []
+    if was['path'] != now['path']:
+        why.append(f"the database is opened at {now['path']} and was at {was['path']}: every user and record would disappear. Write it as it was")
+    why += [f'the role {role} was removed or renamed, and its members could not sign in. Keep it' for role in was['roles'] if role not in now['roles']]
+    tables = {place.split('.')[0] for place in before}
     for place, text in before.items():
         if place not in after:
             why.append(f'{place} was removed or renamed: its records would disappear from the product. Keep it in `tables`, and '
@@ -181,21 +236,31 @@ def check(repository: dict, source: str = SOURCE, before: dict | None = None) ->
                       'come from it'})
     now = _declared(repository) if used else None
     if used and now is None:
-        found.append({'code': 'KIT_TABLES_UNREADABLE', 'why': 'write one Kit(...) call, with `tables` and `fill` as plain dictionaries of '
-                      'texts and not computed: a later version is compared with them'})
+        found.append({'code': 'KIT_TABLES_UNREADABLE', 'why': 'write one Kit(...) call, with `tables`, `roles` and `fill` as plain '
+                      'dictionaries of texts, written once and not computed or changed later: a later version is compared with them'})
     was = _declared(before) if before else None
+    if before and was is None and FILE in before:
+        found.append({'code': 'KIT_BEFORE_UNREADABLE', 'why': 'the tables of the version before cannot be read, so nothing shows that its '
+                      'records are kept'})
     if now and was:
-        found += [{'code': 'KIT_RECORDS_BROKEN', 'why': w} for w in _breaks_records(was[0], *now)]
+        found += [{'code': 'KIT_RECORDS_BROKEN', 'why': w} for w in _breaks_records(was, now)]
     if not screen:
         found.append({'code': 'KIT_NO_ACTIVITY_SCREEN', 'why': 'no page asks for /auth/activity: an admin needs a screen that '
                       'shows who did what and when, with a link to /auth/activity.csv'})
     return found
 
 
+# A store the customer names is not replaced by the product's own folder.
+_NAMED_STORE = re.compile(r'(?<!\w)(?:s3|r2|bucket|google drive|dropbox|onedrive|sharepoint|azure|cloudinary|google cloud|גוגל דרייב|דרופבוקס)(?!\w)', re.I)
+
+
 def files_in_product(infrastructure: tuple, contract) -> tuple:
     """The infrastructure of a new contract. In a product with the kit the uploaded files are in its own folder, beside its
     database, so no storage service is needed."""
     if not enabled() or not applies(contract)[0]:
+        return infrastructure
+    from ..intake.families import read_output_type
+    if read_output_type(contract['prompt']) == 'game' or _NAMED_STORE.search(contract['prompt']):
         return infrastructure
     return tuple(replace(r, purpose=FILES, connection_mode='SELF_CONTAINED')
                  if r.kind == 'object_storage' and r.connection_mode == 'PLATFORM_MANAGED' else r for r in infrastructure)
@@ -245,8 +310,8 @@ class BusinessKitExecutor:
 class BusinessKitArchitect:
     """Wraps the engine's architect: the generator reads the kit's manual before it writes."""
 
-    def __init__(self, inner):
-        self._inner = inner
+    def __init__(self, inner, before: dict | None = None):
+        self._inner, self._before = inner, before
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -257,12 +322,19 @@ class BusinessKitArchitect:
         data = spec.to_dict()
         if any(r['id'] == REQUIREMENT for r in data['requirements']):
             return spec
+        was = _declared(self._before) if self._before else None
+        kept = '' if was is None else (
+            '\nThis project already holds records and members. Keep every one of these fields with its type, the roles '
+            f"{', '.join(was['roles'])} and the database at {was['path']}: {json.dumps(was['tables'], ensure_ascii=False)}")
         data['requirements'].append({'id': REQUIREMENT, 'text': RULE, 'kind': 'security', 'mandatory': False})
+        if kept:
+            data['requirements'].append({'id': REQUIREMENT + '-RECORDS', 'text': kept.strip(), 'kind': 'security', 'mandatory': False})
         return ProductSpec.from_dict(data)
 
 
-def install(engine, *, contract, is_game: bool = False) -> str:
-    """'flag_off' (nothing touched), 'not_applicable', or 'on'."""
+def install(engine, *, contract, is_game: bool = False, current=None) -> str:
+    """'flag_off' (nothing touched), 'not_applicable', or 'on'. `current()` is the version the project has now, or None: a project
+    built again keeps its data folder, so the new product must fit the records in it."""
     # A contract approved with its files inside the product is built that way: without the kit nothing would keep them.
     if not enabled() and not _holds_files(contract):
         return 'flag_off'
@@ -275,11 +347,14 @@ def install(engine, *, contract, is_game: bool = False) -> str:
     holders = [h for h in (core, engine) if getattr(h, 'architect', None) is not None]
     if not holders:                                        # the generator would never hear of the kit it must use
         raise RuntimeError('the business kit cannot be installed: the build has no architect')
+    version = current() if current is not None else None
+    before = dict(version.repository()) if version is not None else None
+    before = before if before and FILE in before else None
     core.repository_transform = _Placed(getattr(core, 'repository_transform', None))
-    core.executor = core.business_kit_check = BusinessKitExecutor(core.executor)
+    core.executor = core.business_kit_check = BusinessKitExecutor(core.executor, before=before)
     for holder in holders:
         if not isinstance(holder.architect, BusinessKitArchitect):
-            holder.architect = BusinessKitArchitect(holder.architect)
+            holder.architect = BusinessKitArchitect(holder.architect, before)
     return 'on'
 
 

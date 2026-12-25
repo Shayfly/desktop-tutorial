@@ -16,15 +16,19 @@ does not use it, changes it, or opens the database in another file fails its rou
 
 ## Activity log
 Each record created, changed or deleted, each sign-in (a failed one too), and each change of members is one line: who,
-what, when, which record, and the names of the changed fields. Values are never written, so a password, a token or a
+what, when, which record, and the names of the changed fields. Lines are numbered in each organisation by itself. Values are never written, so a password, a token or a
 customer's phone number cannot reach the log. The line and the change are one transaction: both are kept or neither. The
-database refuses to change or delete a line. An admin reads it at `/auth/activity` and takes it as a file from
+database refuses an UPDATE and a DELETE of a line. An admin reads it at `/auth/activity` and takes it as a file from
 `/auth/activity.csv` (at most 50,000 lines a file; the file says when there are older ones). A product with no screen for
 it fails its round. The check looks for the address in the product's pages; it does not judge the screen.
 
+## Requests from other sites
+The kit takes JSON only and refuses a change that a page of another site sent, by the browser's `Sec-Fetch-Site`. Such a page
+is nobody to `kit.store` as well. An old browser without that header is held by the cookie's `SameSite=Lax`.
+
 ## Files
 Uploaded files are kept in the folder of the product, beside its database. A request for uploads therefore needs no
-storage service: the contract says `object_storage: SELF_CONTAINED`, and the build does not stop at
+storage service, unless it names one (S3, Google Drive, Dropbox and the like): the contract says `object_storage: SELF_CONTAINED`, and the build does not stop at
 `infrastructure_not_configured`. The flag has to be on where the contract is made (the API) and in the worker. A contract
 made with it on is built with the kit even if the flag is off by then.
 
@@ -34,8 +38,9 @@ made with it on is built with the kit even if the flag is off by then.
 - **What is taken:** pdf, png, jpg, gif, webp, docx, xlsx, pptx, txt, csv. The content has to be what the name says. Office
   files with macros are refused. No virus scan is made.
 - **On the disk** a file has a random name. The name its user gave is kept in the database only.
-- **Limits:** 7 MB a file, 200 MB an organisation, 500 MB of files and 500 MB of database a product, 30 uploads a minute a
-  user. Past them the answer is 413, 429 or 507, and what was there stays.
+- **Limits:** 7 MB a file, 100 MB of files and 100 MB of records an organisation, 500 MB of files and 500 MB of database a
+  product, 30 uploads a minute a user, three uploads read at the same moment. When the database is 90% full only signing in,
+  shrinking and deleting go on. Past them the answer is 413, 429 or 507, and what was there stays.
 - **Removal:** a file goes when its record goes or gets another file. One that no record took goes after a day.
 
 A form that visitors fill without signing in gets no kit, so uploads in it still need a storage service.
@@ -44,28 +49,35 @@ A form that visitors fill without signing in gets no kit, so uploads in it still
 A product keeps its folder between versions, so a new version meets the records of the one before it.
 
 - **What fits:** new tables, new fields, a field that is no longer required, integer to real, and integer or real to text.
-  The kit converts the values at the first start. All of it is one transaction: done, or the product does not start and
+  The kit converts the values at the first start, and again when another version wrote in between: two versions may run on
+  one folder for a while. All of it is one transaction: done, or the product does not start and
   nothing was changed.
-- **What is refused:** a field or table that was removed, renamed or given another type, and a required field with no value
+- **What is refused:** a field, table or role that was removed or renamed, a field given another type, a database at another
+  path, tables that a later line of the code changes, and a required field with no value
   for the old records (`fill`). The change fails its round with the reason, before the version meets the data.
 - **Going back** to the version before works as long as the values still fit it. Fields the older version does not know
   stay in the database. If the values do not fit, the older version does not start and the data stays whole.
 
-A later change to a product that holds the kit is checked the same way, whatever the flag says at that time.
+A project that is built again keeps its folder too: the new product is told of the tables that are there and is compared with
+them. A later change to a product that holds the kit is checked the same way, whatever the flag says at that time.
 
 ## What is tested
 `tests/test_business_kit.py` runs a real server on the kit through the build's own acceptance. It passes the sign-in
 checks of `site_auth_v2` (cookie flags, new token on every login, sign-out on the server, one error text, limits) and the
-two-organisation check (`docs/ops/tenant-isolation-check.md`). Mutations: `tests/negative_controls/business_kit.json`.
+two-organisation check (`docs/ops/tenant-isolation-check.md`). Mutations: `tests/negative_controls/business_kit*.json`.
+Measured on 2026-12-25 in the preview container (512 MB): 120 uploads of 7 MB sent at once peak at 296 MB and the product goes on.
 
 ## Known limits
 - **No password reset.** Products cannot send e-mail. An admin removes a member and invites them again; an organisation
-  whose only admin forgot the password has no way in.
+  whose only admin forgot the password has no way in. An invitation ends after its time, when it is cancelled, and with the
+  right of the admin who gave it.
 - **No real model has built a product with the kit yet.** How well a generator follows the manual is not measured, nor
   what the manual costs in tokens. Do that on test builds before turning the flag on.
 - **Preview inside a frame.** The cookie is `SameSite=Lax`, as in `site_auth_v2`. A browser does not send it to a page
   framed by another site, so sign-in is tried in a tab of its own.
-- **Anyone can sign up and open an organisation of their own.** It is empty and sees nothing of the others.
+- **Anyone can sign up and open an organisation of their own.** It is empty and sees nothing of the others. Someone who opens
+  many of them can still fill the room of the whole product.
+- **A field that an older version used** and a later one gave another type stops the older version, loudly, when it is started.
 - **The activity log is never shortened.** It grows with the product's data, and it keeps the e-mail of a removed member.
 - **Limits on sign-in are in memory.** A restart clears them, and 20 attempts an hour on one e-mail lock that e-mail for
   the rest of the hour, whoever made them.
