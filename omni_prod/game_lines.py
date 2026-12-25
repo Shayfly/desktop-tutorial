@@ -137,10 +137,12 @@ def no_kind(art) -> list:
     if not art.report.get('video'):
         return []
     kinds = {r['role'] for r in art.report.get('roles') or () if r.get('kind')} | ({'hero'} if art.hero else set())
-    return sorted(set(R.pictured(art)) - kinds)
+    return sorted(r for r in set(R.pictured(art)) - kinds if not MV.is_alive(art.report, r))          # a living creature has its two clips without a kind
 
 
 def customer_lines(art, *, lang: str, backgrounds=(), code: str = '', video_off: bool = False) -> list:
     """The lines of this game, in its language; [] when nothing is missing. `backgrounds`: what the game was to have moving in each stage (FreeState.backgrounds_asked)."""
+    if art is None:          # a continued game with no generated art: all there is to say is that nothing in it moves by video
+        return [LINES[lang]['no_videos']] if video_off else []
     still = [LINES[lang]['no_videos']] if video_off or (unanimated(art) and not art.live and not videos(art, lang, backgrounds)) else []
     return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds) + still

@@ -906,7 +906,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
-        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, video_off=self.state.video_off_by_version, backgrounds=self.state.backgrounds_asked) if art is not None else []
+        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, video_off=self.state.video_off_by_version, backgrounds=self.state.backgrounds_asked) if art is not None or getattr(self.state, 'video_off_by_version', False) else []
         outcome = video_outcome(art, self.state.backgrounds_asked) if art is not None else None
         if self.last_behavior and outcome:
             self.last_behavior = dict(self.last_behavior, video_outcome=outcome)          # asked, received, failed and not asked, each with its reason: the build's evidence

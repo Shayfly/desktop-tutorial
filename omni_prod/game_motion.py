@@ -871,7 +871,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     else:
         first, last = [j for j in jobs if not later(j)], [j for j in jobs if later(j)]
         jobs, left_out, used = _fit_in_room(first, room)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
-        more, over, also = _fit_in_room(last, room - used - clip_room(jobs))
+        more, over, also = ([], last, 0) if left_out else _fit_in_room(last, room - used - clip_room(jobs))          # a clip of higher priority left out for room: nothing later takes it
         jobs, left_out, used = jobs + more, left_out + over, used + also
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
     if genre == 'fight':

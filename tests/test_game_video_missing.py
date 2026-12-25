@@ -166,3 +166,75 @@ def test_a_journal_that_cannot_be_read_after_the_cap_costs_no_other_clip(monkeyp
 def test_continuing_a_game_with_no_generated_art_says_there_is_no_video():
     state = SimpleNamespace(art=None, video_off_by_version=True)
     assert 'made without video' in B._art_warning(state)
+
+
+CAST = [('pilot', 'hero'), *((f'foe{i}', 'enemy') for i in range(5)), ('big', 'boss')]
+NPCS = [(f'npc{i}', 'npc') for i in range(3)]
+
+
+def game_at(monkeypatch, cast, room, stages=0, **kw):
+    art = art_of(*cast, stages=stages)
+    monkeypatch.setattr(GM, 'make_motion', clipped)
+    use(monkeypatch, FakeVideo())
+    GM.draw_videos(SimpleNamespace(), art, looks={}, parallel=1, chars_limit=GM.RESERVE_CHARS + room, **kw)
+    return art
+
+
+def test_the_later_clips_leave_the_room_of_the_hero_s_mp4s_at_every_limit(monkeypatch):
+    for room in range(4_250_000, 5_750_001, 250_000):
+        hero = [{m for m, v in game_at(monkeypatch, cast, room, clips=True).motions['pilot'].items() if 'clip' in v} for cast in (CAST + NPCS, CAST)]
+        assert hero[0] == hero[1], room
+
+
+def test_no_later_clip_is_bought_while_a_clip_of_higher_priority_is_left_out_for_room(monkeypatch):
+    for genre, cast, more in (('action', CAST + NPCS, {'stages': 1, 'backgrounds': ['water flows']}), ('fight', [('pilot', 'hero'), *((f'foe{i}', 'enemy') for i in range(3)), ('ref', 'npc')], {})):
+        seen_short = False
+        for room in range(1_500_000, 14_000_001, 250_000):          # a loop is bigger than a strip: it can be left out where later strips would still fit
+            art = game_at(monkeypatch, cast, room, genre=genre, **more)
+            left, kinds = art.report['video'].get('not_asked', []), dict(cast)
+            base = [x for x in left if 'stage' in x or (kinds[x['role']] != 'npc' and (genre == 'fight' or (kinds[x['role']], x['motion']) not in GM.LATER))]
+            if base:
+                seen_short = True
+                got = [(r, m) for r, by in art.motions.items() for m in by if kinds[r] == 'npc' or (genre != 'fight' and (kinds[r], m) in GM.LATER)]
+                assert not got, (genre, room, got)
+        assert seen_short, genre
+
+
+def test_a_journal_that_cannot_be_read_under_the_rate_limit_ends_nothing(monkeypatch):
+    art = art_of(('pilot', 'hero'), stages=0)
+
+    class Limited(FakeVideo):
+        def __call__(self, studio, *, role, **kw):
+            raise GM.ProviderError('rate_limited', 'too many requests')
+
+    def broken(studio, role):
+        raise ConnectionError('pool timeout')
+    monkeypatch.setattr(GM, 'RATE_BUDGET_S', 0.0)
+    monkeypatch.setattr(GM, '_paid_and_known', broken)
+    use(monkeypatch, Limited())
+    GM.draw_videos(SimpleNamespace(), art, looks={}, parallel=1)
+    rows = art.report['motions_failed']
+    assert len(rows) > 1 and any(x['reason'].startswith('not asked: the rate limit did not lift') for x in rows) and all(x[GM.OPEN] for x in rows)
+
+
+def test_a_pose_marked_alive_is_asked_no_motion_of_its_own():
+    report = {'characters': MV.parse_characters([{'role': 'p', 'alive': True}])}
+    assert MV.wanted(report, 'p', 'pose', 'action') == GM.motions_for('pose', 'action')
+
+
+def test_an_answer_that_only_says_alive_does_not_turn_a_person_into_none():
+    first = MV.parse_characters([{'role': 'ref', 'human': True}])
+    later = MV.merge(first, MV.parse_characters([{'role': 'ref', 'alive': True}]))
+    assert later['ref']['human'] is True
+    assert MV.merge(first, MV.parse_characters([{'role': 'ref', 'human': False, 'alive': True}]))['ref']['human'] is False          # said outright, it is taken
+
+
+def test_a_living_creature_with_no_kind_is_not_said_to_have_no_video(monkeypatch):
+    art = art_of(('pilot', 'hero'), ('bird', None), stages=0)
+    art.report['characters'] = MV.parse_characters([{'role': 'bird', 'alive': True}])
+    draw(monkeypatch, art)
+    assert art.motions['bird'] and L.no_kind(art) == []
+
+
+def test_a_continued_game_with_no_generated_art_tells_the_customer():
+    assert L.customer_lines(None, lang='en', video_off=True) == [L.LINES['en']['no_videos']] and L.customer_lines(None, lang='en') == []

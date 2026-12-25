@@ -39,7 +39,7 @@ def parse_characters(raw) -> dict:
         if not isinstance(item.get('human'), bool):
             if item.get('alive') is not True:
                 continue
-            item = {**item, 'human': False}          # "alive" alone says it: it moves and is nobody
+            item = {**item, 'human': False, 'alive_only': True}          # "alive" alone says it: it moves and is nobody
         moves, refused, named = [], [], set()
         asked = item.get('moves') if item['human'] else []
         for m in asked if isinstance(asked, list) else []:
@@ -54,7 +54,7 @@ def parse_characters(raw) -> dict:
                 named.add(name)
                 moves.append({'name': name, 'what': ' '.join(what.split())})
         alive = not item['human'] and item.get('alive') is True
-        out[item['role']] = {'human': item['human'], **({'alive': True} if alive else {}), 'moves': moves, **({'refused': refused[:8]} if refused else {})}
+        out[item['role']] = {'human': item['human'], **({'alive': True} if alive else {}), **({'alive_only': True} if item.get('alive_only') and alive else {}), 'moves': moves, **({'refused': refused[:8]} if refused else {})}
     return out
 
 
@@ -64,6 +64,8 @@ def merge(old: dict, new: dict) -> dict:
     out = dict(old)
     for role, rec in new.items():
         was = old.get(role) or {}
+        if was.get('human') and rec.get('alive_only'):          # an answer that only says "alive" does not say this person is none: it keeps the ten motions
+            continue
         if not was.get('moves'):
             out[role] = rec
             continue
