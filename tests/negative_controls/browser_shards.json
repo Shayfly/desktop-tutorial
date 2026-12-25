@@ -144,6 +144,40 @@
    "expect_failed": [
     "test_the_browser_only_controls_run_here"
    ]
+  },
+  {
+   "id": "NC9",
+   "what": "the render check's two controls stand in a spec that no shard runs (#1003): they would prove nothing",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "        run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render\n",
+     "new": "        run: echo nothing  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_browser_python.py"
+   ],
+   "expect_failed": [
+    "test_the_browser_only_controls_run_here"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a render-check control is back in section_library.json: the cut of its three parts moves again and shard 4 runs past its 14 minutes (#1003, jobs 160090811117 and 160104648688)",
+   "mutations": [
+    {
+     "file": "tests/negative_controls/section_library.json",
+     "old": "   \"id\": \"NC25\",\n",
+     "new": "   \"id\": \"NC26\",\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_browser_python.py"
+   ],
+   "expect_failed": [
+    "test_the_render_check_controls_stand_in_a_spec_of_their_own"
+   ]
   }
  ]
 }
