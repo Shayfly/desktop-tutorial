@@ -99,6 +99,7 @@ def main():
                                                   # deploy time, so no customer build fails on a typo (the job re-checks)
     from redis import Redis
     from rq import Queue, Worker
+    from . import idle_gate
 
     conn = Redis.from_url(os.environ["OMNI_REDIS_URL"])
     ttl = worker_ttl_from_env()
@@ -106,7 +107,18 @@ def main():
     absorbed = sum(absorb_stale_consumers(conn, q.key) for q in queues)
     _say(f"stale consumers absorbed before start: {absorbed}")
     _say("queues: " + ", ".join(q.name for q in queues))
-    worker = Worker(queues, connection=conn, worker_ttl=ttl)
+
+    class MarkingWorker(Worker):
+        # The API marks an enqueue; the worker marks too, so the maintenance loops stay at their normal interval while
+        # a job that waited in the queue runs, and when the API is older than the worker (idle_gate).
+        def execute_job(self, job, queue):
+            idle_gate.mark(self.connection)
+            try:
+                return super().execute_job(job, queue)
+            finally:
+                idle_gate.mark(self.connection)
+
+    worker = MarkingWorker(queues, connection=conn, worker_ttl=ttl)
     _say(f"worker ttl {ttl}s, dequeue wait {worker.dequeue_timeout}s, scheduler disabled")
     worker.work(with_scheduler=False)
 

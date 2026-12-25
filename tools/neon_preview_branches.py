@@ -278,6 +278,7 @@ OPERATION_WAIT_SECONDS = 120      # the whole wait for Neon's asynchronous delet
 OPERATION_POLL_SECONDS = 5        # fixed interval
 CREATE_BACKOFF_SECONDS = (2, 4, 8, 16)   # retries after HTTP 423 only: one try plus four retries
 PRUNE_TOTAL_SECONDS = 15 * 60     # no prune delete starts later in the job than this; the steps after it need the rest
+REREAD_OPEN_EVERY = 10          # deletes between two reads of the open PRs
 PSQL_TIMEOUT_SECONDS = 60         # one psql call
 PSQL_CALLS_PER_REPLACEMENT = 3    # count of schema_migrations, DROP/CREATE SCHEMA, the bootstrap
 JOB_TIMEOUT_SECONDS = 20 * 60     # = timeout-minutes of the job in neon-preview-branches.yml (a test compares them)
@@ -549,6 +550,11 @@ def main(argv=None) -> int:
         if before + _clock() - started > PRUNE_TOTAL_SECONDS:
             print(f'::warning title=prune time spent::{len(delete) - i} preview branches left for the next run')
             break
+        if not a.only and i and i % REREAD_OPEN_EVERY == 0:          # a PR can open while a long prune runs
+            open_refs = open_pr_refs(a.repo, gh_token)
+        if not a.only and b['name'][len(PREFIX):] in open_refs:
+            print(f'::notice title=keep::{b["name"]} (its PR opened during this run)')
+            continue
         st = delete_branch(a.project, b['id'], neon_key)
         if st in (200, 202):
             deleted += 1

@@ -146,16 +146,19 @@ def enqueue_build(
     # M3 Rev2: optional queue_name (default unchanged) for host-scoped
     # preview cleanup -- see preview_host_queue().
     q = queue(redis_url, queue_name, **redis_kwargs)
-    job = q.enqueue(
-        func_path,
-        *args,
-        job_timeout=timeout,
-        job_id=job_id,
-        result_ttl=86400,
-        failure_ttl=604800,
-    )
-    idle_gate.mark(q.connection)     # work exists: the maintenance loops sweep at their normal interval again
-    return job
+    try:
+        return q.enqueue(
+            func_path,
+            *args,
+            job_timeout=timeout,
+            job_id=job_id,
+            result_ttl=86400,
+            failure_ttl=604800,
+        )
+    finally:
+        # Work exists even when the enqueue failed: its row is in the database, so the maintenance loops sweep at
+        # their normal interval again.
+        idle_gate.mark(q.connection)
 
 def ping(redis_url: str, **redis_kwargs) -> bool:
     try:

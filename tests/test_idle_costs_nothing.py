@@ -13,7 +13,8 @@ from unittest import mock
 
 import yaml
 
-from omni_prod import idle_gate, maintenance, queueing
+from omni_prod import idle_gate, maintenance, queueing, worker
+from tests.fake_modules import fake_modules
 from tests.test_vercel_ignore_build import BUILD, SKIP, run
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -129,6 +130,40 @@ class Callers(unittest.TestCase):
         with mock.patch.object(queueing, 'queue', return_value=q):
             job = queueing.enqueue_build('redis://x', 'a.b', 'bld_1')
         self.assertIs(job, q.enqueue.return_value)
+        self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
+
+    def test_an_enqueue_that_failed_marks_the_activity_too(self):
+        redis = Redis()
+        q = mock.Mock(connection=redis)
+        q.enqueue.side_effect = ConnectionError('down')
+        with mock.patch.object(queueing, 'queue', return_value=q), self.assertRaises(ConnectionError):
+            queueing.enqueue_build('redis://x', 'a.b', 'bld_1')
+        self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
+
+    def test_the_worker_marks_a_job_when_it_takes_it_and_when_it_ends(self):
+        import types
+        redis, seen = Redis(), []
+
+        class Worker:
+            def __init__(self, queues, connection, worker_ttl):
+                self.connection, self.dequeue_timeout = connection, 120
+
+            def execute_job(self, job, q):
+                seen.append(redis.values.pop(idle_gate.ACTIVITY_KEY, None) is not None)
+                raise RuntimeError('job died')
+
+            def work(self, **kwargs):
+                with self.outer.assertRaises(RuntimeError):
+                    self.execute_job(None, None)
+
+        Worker.outer = self
+        fake_redis, fake_rq = types.ModuleType('redis'), types.ModuleType('rq')
+        fake_redis.Redis = types.SimpleNamespace(from_url=lambda url: redis)
+        fake_rq.Worker, fake_rq.Queue = Worker, lambda name, connection: types.SimpleNamespace(name=name, key=name)
+        with fake_modules({'redis': fake_redis, 'rq': fake_rq}), mock.patch.object(worker, 'absorb_stale_consumers', lambda c, k: 0), \
+                mock.patch.dict(os.environ, {'OMNI_REDIS_URL': 'redis://x'}), redirect_stdout(io.StringIO()):
+            worker.main()
+        self.assertEqual(seen, [True])
         self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
 
     def test_the_intake_loop_does_not_touch_the_database_when_idle(self):
@@ -247,6 +282,17 @@ class Prune(unittest.TestCase):
         self.assertIn('10 preview branches left for the next run', out)
         self.assertLess(N.PRUNE_TOTAL_SECONDS, N.JOB_TIMEOUT_SECONDS - 120)
         self.assertEqual(rc, 0)
+
+    def test_a_pr_opened_during_a_long_prune_keeps_its_database(self):
+        def refs(repo, token, reads=[]):                 # noqa: B006 - one list per patch
+            reads.append(1)
+            return set() if len(reads) == 1 else {f'gone/{N.REREAD_OPEN_EVERY + 1}'}
+
+        with mock.patch.object(N, 'open_pr_refs', refs):
+            _, asked, out = prune([200], branches=N.REREAD_OPEN_EVERY + 3)
+        self.assertNotIn(f'br-{N.REREAD_OPEN_EVERY + 1}', asked)
+        self.assertEqual(len(asked), N.REREAD_OPEN_EVERY + 2)
+        self.assertIn('its PR opened during this run', out)
 
     def test_the_daily_run_deletes_and_a_dispatch_is_still_a_dry_run(self):
         wf = yaml.safe_load((ROOT / '.github/workflows/neon-preview-branches.yml').read_text())

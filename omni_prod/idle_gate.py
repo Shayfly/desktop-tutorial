@@ -5,11 +5,12 @@ worker host's two maintenance loops (omni_prod.maintenance, omni_prod.intake.res
 database every 30 minutes each, work or no work. They recover what a crash left behind, and work only comes into being
 when something is enqueued, so:
 
-  * every enqueue writes the time to one Redis key (`mark`); reading it does not touch the database;
+  * every enqueue (also a failed one), and the worker when it takes and ends a job, writes the time to one Redis key
+    (`mark`); reading it does not touch the database;
   * a loop passes every tick (its own interval) while that key is younger than ACTIVE_WINDOW_SECONDS, or after a pass
     that did something or failed;
-  * otherwise it passes once per OMNI_IDLE_SWEEP_SECONDS -- never zero times: an enqueue that failed (Redis down) left no
-    mark, and its row is picked up by that pass;
+  * otherwise it passes once per OMNI_IDLE_SWEEP_SECONDS -- never zero times: work that left no mark (Redis down, or the
+    API stopped before it enqueued) is picked up by that pass;
   * ticks are aligned to the wall clock, so both loops wake the database in the same stretch.
 
 A key that cannot be read or parsed means the pass runs, and says so.
