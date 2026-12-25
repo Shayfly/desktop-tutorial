@@ -217,6 +217,15 @@ jobs:
         working-directory: infra/worker-host
         run: docker compose run --rm --no-deps -T worker python -m omni_prod.plan_flag_check
 
+      # E07 stage 1: two real previews and a listener on this host; one preview must reach neither the other nor the host.
+      # New image + new .env, before the drain, so a failure leaves the old workers running (docs/ops/preview-network.md). A notice while
+      # OMNI_PREVIEW_NETWORK_ISOLATION is off; an unknown value, or anything but PASS once it is on, stops the deploy.
+      - name: Prove previews are isolated from each other and from the host
+        id: preview_network
+        timeout-minutes: 5
+        working-directory: infra/worker-host
+        run: docker compose run --rm --no-deps -T preview-worker python -m omni_prod.preview_network selftest
+
       # Directive 2026-10-09 §18: never replace a worker in the middle of a build
       # or change. `docker stop` sends SIGTERM; an RQ worker then makes a warm
       # shutdown -- it takes no new job and finishes the one it is running. We
