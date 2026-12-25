@@ -758,17 +758,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the restaurant browser tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the restaurant browser tests cannot run" python -m playwright install --with-deps chromium
       - name: Drawer and restaurant browser tests
         timeout-minutes: 18
         run: python -m pytest -q -rs --durations=8 --junitxml=restaurant.xml tests/test_click_flow_drawer.py tests/test_site_restaurant.py
