@@ -435,8 +435,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/drawn_return.py",
-     "old": "had['count'] <= CROWD and ",
-     "new": ""
+     "old": "had['count'] <= CROWD and c['count']",
+     "new": "c['count']"
     }
    ],
    "targets": [

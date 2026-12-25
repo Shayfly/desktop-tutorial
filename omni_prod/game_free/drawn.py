@@ -123,7 +123,7 @@ SCRIPT = r"""(function () {
     return !!a && a.share >= SURE_SHARE && a.x0 <= SURE_EDGE && a.x1 >= 1 - SURE_EDGE && (a.y0 <= SURE_EDGE || a.y1 >= 1 - SURE_EDGE) && a.share >= SURE_FULL * (a.x1 - a.x0) * (a.y1 - a.y0); }
   function isBar(W, H, a) {          // a strip that is a bar and no floor: letters on it, or one shape that makes most of it was painted over the characters
     function common(o) { return Math.max(0, Math.min(o.x1, a.x1 * W) - Math.max(o.x0, a.x0 * W)) * Math.max(0, Math.min(o.y1, a.y1 * H) - Math.max(o.y0, a.y0 * H)); }
-    var first = firstPicture(W); return letters(W, H).some(function (o) { return common(o) > 0; }) || first >= 0 && ops.slice(first).some(function (o) { return o.k === 'add' && !o.panel && common(o) >= 0.5 * (a.x1 - a.x0) * W * (a.y1 - a.y0) * H; }); }
+    var first = firstPicture(W); return letters(W, H).some(function (o) { return common(o) > 0; }) || first >= 0 && ops.slice(first).some(function (o) { return o.k === 'add' && !o.panel && 2 * common(o) >= (a.x1 - a.x0) * W * (a.y1 - a.y0) * H; }); }
   function sureFigure(g, W) {
     if (g.ops.some(function (o) { return PERSON[o.lib]; })) return true; if (firstPicture(W) >= 0) return false;          // a sword, a hoop or a flag beside the hero
     var w = g.x1 - g.x0, h = g.y1 - g.y0, round = g.ops.filter(function (o) { return o.path && o.path.n && o.path.list.slice(0, o.path.n).every(function (s) { return s[0] === 'arc' || s[0] === 'ellipse' || s[0] === 'moveTo' || s[0] === 'closePath'; }); }).length;
