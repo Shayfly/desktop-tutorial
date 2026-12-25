@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/model_led.py",
+ "deleted_sha256": "f34585d856ef00de28fb1e5cff9674e665884691674374db217df372a5dfa1df",
+ "reason": "The last line of the retry_wanted docstring is rewritten to add the rule that a call which has not ended (PENDING) is not a failure. No code line is removed.",
+ "pr": "claude/e06-slow-led-call",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "NOT SIGNED: draft pull request. The owner's signature is still needed; the date is the day the record was written."
+}
