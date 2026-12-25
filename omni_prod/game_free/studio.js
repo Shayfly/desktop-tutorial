@@ -192,13 +192,14 @@
       if (!mask || !over() || !wholePicture(a[0])) return; var n = a.length, r = n >= 9 ? [a[5], a[6], a[7], a[8]] : n >= 5 ? [a[1], a[2], a[3], a[4]] : [a[1], a[2], a[0].width, a[0].height]; maskPoints(r[0], r[1], r[2], r[3], function (i) { mask[i] = -1; }); }
     if (window.__art) {
       ['createLinearGradient', 'createRadialGradient', 'createConicGradient'].forEach(function (n) { var make = c2[n]; if (!make) return; c2[n] = function () { var gr = make.apply(c2, arguments), add = gr.addColorStop;
-        gr.addColorStop = function (at, colour) { add.call(gr, at, colour); var was = c2.fillStyle; c2.fillStyle = colour; if (clear(c2.fillStyle) && thin) thin.set(gr, true); c2.fillStyle = was; }; return gr; }; });
-      c2.fillRect = function (x, y, w, h) {
-        if (codeDrawing && mask) { var m = c2.getTransform(), share = Math.abs(w * h * (m.a * m.d - m.b * m.c)) / Math.max(1, canvas.width * canvas.height);
-          if (share >= WORLD_RECT_SHARE) { var see = !over() || clear(c2.fillStyle), f = { n: 0, share: 0 }; fills.push(f); maskPoints(x, y, w, h, function (i) { f.n += 1; if (!see || mask[i] !== -1) mask[i] = fills.length; });
-            var x0 = m.a * x + m.e, x1 = x0 + m.a * w, y0 = m.d * y + m.f, y1 = y0 + m.d * h, on = function (p, q, most) { return Math.max(0, Math.min(most, Math.max(p, q)) - Math.max(0, Math.min(p, q))) / most; };
-            f.share = m.b || m.c ? f.n / (MASK_W * MASK_H) : on(x0, x1, canvas.width) * on(y0, y1, canvas.height); } }          // its part on the screen, exact: a floor of 8.5% may lie between two rows of the grid
-        return rawFillRect.apply(c2, arguments); }; }
+        gr.addColorStop = function (at, colour) { add.call(gr, at, colour); var was = c2.fillStyle; c2.fillStyle = colour; if (clear(c2.fillStyle) && thin) thin.set(gr, true); c2.fillStyle = was; }; return gr; }; }); }
+    if (window.__art) c2.fillRect = function (x, y, w, h) {
+      if (codeDrawing) { var m = c2.getTransform(), share = Math.abs(w * m.a) * Math.abs(h * m.d) / Math.max(1, canvas.width * canvas.height);
+        if (m.b || m.c) share = Math.abs(w * h * (m.a * m.d - m.b * m.c)) / Math.max(1, canvas.width * canvas.height); if (!mask) share = 0;
+        if (share >= WORLD_RECT_SHARE) { var see = !over() || clear(c2.fillStyle), f = { n: 0, share: 0 }; fills.push(f); maskPoints(x, y, w, h, function (i) { f.n += 1; if (!see || mask[i] !== -1) mask[i] = fills.length; });
+          var x0 = m.a * x + m.e, x1 = x0 + m.a * w, y0 = m.d * y + m.f, y1 = y0 + m.d * h, on = function (p, q, most) { return Math.max(0, Math.min(most, Math.max(p, q)) - Math.max(0, Math.min(p, q))) / most; };
+          f.share = m.b || m.c ? f.n / (MASK_W * MASK_H) : on(x0, x1, canvas.width) * on(y0, y1, canvas.height); } }          // its part on the screen, exact: a floor of 8.5% may lie between two rows of the grid
+      return rawFillRect.apply(c2, arguments); };
     var g = { def: def, lang: def.lang, rtl: rtl, theme: theme, seed: def.seed || 1, status: 'title', score: 0, lives: def.lives === undefined ? 0 : def.lives, time: 0,
               W: 960, H: 540, scale: 1, steps: 0, frames: 0, state: {}, cam: { x: 0, y: 0, zoom: 1 }, best: 0, isTouch: false };
     g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9);
