@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/recorder.py",
+ "deleted_sha256": "589b625a5cdfc218df1f56d9639bb9e9aee7db0eceb65937e92b7494d933680a",
+ "reason": "one line rewritten: a team member whose check did not judge says so; a build without a team writes what it wrote",
+ "pr": "claude/e02-agent-runtime",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waits for the owner"
+}
