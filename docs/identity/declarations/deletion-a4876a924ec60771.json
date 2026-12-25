@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tools/neon_preview_branches.py",
+ "deleted_sha256": "794cdf7105f55b95b3c9dacf5445be38501dcfa1945124635c8b0b9cf864329a",
+ "reason": "the prune retries HTTP 423, counts 404 as deleted, goes on after one failed delete and turns red, is capped per run and by a time budget, asks about each PR before its delete, refuses (also in the schema-only apply) an open-PR list that is empty or names no preview branch, and never deletes or resets a backup name",
+ "pr": "neon-prune-deletes",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
