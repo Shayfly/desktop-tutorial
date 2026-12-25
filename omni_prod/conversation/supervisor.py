@@ -1921,10 +1921,10 @@ class ConversationSupervisor:
         that block is not changed here, see the pull request's open items). The access question was asked in words in rows 3120, 3124, 3126 and 3128, and the customer answered other
         things each time, so the default of row 3130 is not caused by this label. And a reply that already asked the
         question (row 3122: the conflict check quotes it) logged ASK_LABEL_WITHOUT_QUESTION although nothing was
-        missing. Now: a question already in the reply, in the catalogue's words or the model's own (`reply_raises`),
-        only loses the label; otherwise the question the turn records as asked follows its label; a label with no
-        question at all is the bug."""
-        from ..intake import conversation_agent as agent
+        missing. Now: a question already in the reply word for word only loses the label; otherwise the question the turn records as asked follows its label; a label with no
+        question at all is the bug.
+        A question the model asked in words of its own is asked once more under the label. Two reviews of #724 showed that
+        judging it by its words drops a decision the customer never saw, and asking twice is the smaller harm."""
         for key, T in _TXT.items():
             reply = (turn.reply or '').rstrip()
             # the decision label before a card is a lead-in the card answers (test_one_question_per_field); with no card
@@ -1941,11 +1941,6 @@ class ConversationSupervisor:
             text = (q.text(key) or '').strip() if q is not None else ''
             if text and text in reply:
                 turn.reply = reply[:-len(label)].rstrip()             # asked already: the label alone goes
-            elif text and not turn.questions and agent.reply_raises(q.id, reply[:-len(label)]):
-                # judged by its words, so it is said in the log; with a card the question is always written out (as before
-                # 2026-12-12): asked twice is a smaller harm than a question the customer never saw
-                logging.getLogger(__name__).warning('ASK_LABEL_DROPPED question=%s: read as asked in the reply', q.id)
-                turn.reply = reply[:-len(label)].rstrip()
             elif text:
                 turn.reply = reply + ' ' + text
             else:

@@ -3150,10 +3150,16 @@ async function submitChat(e) {
     catch (err) { $('composerMsg').textContent = explain(err); return; }
     finally { S.uploading = false; }
   }
+  const project = S.projectId;
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
   if (sent && ids.length && window.VE) VE.clearPending();
   // a send that failed gives the words back to the box (the project switch above had emptied it)
-  if (!sent && text && !$('chatInput').value) { $('chatInput').value = text; autoGrow(); }
+  // and before the words written meanwhile, never instead of them; after a move to another project they are the draft of their own
+  if (sent || !text) return;
+  const elsewhere = S.projectId !== project, now = (elsewhere ? projectDrafts.get(project) : $('chatInput').value) || '';
+  if (now.includes(text)) return;
+  const kept = now.trim() ? `${text}\n${now}` : text;
+  if (elsewhere) projectDrafts.set(project, kept); else { $('chatInput').value = kept; autoGrow(); }
 }
 async function startGuidedFallback(text) {
   // Only when the conversation API is not installed here: the existing guided

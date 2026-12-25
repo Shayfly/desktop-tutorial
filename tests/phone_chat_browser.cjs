@@ -68,6 +68,10 @@ const FAULTS = [
   { id: 'next_message_erased', check: 'nextMessage',
     js: ["if (body.message && $('chatInput').value.trim() === String(body.message).trim()) $('chatInput').value = '';",
          "if (body.message) $('chatInput').value = '';"] },
+  { id: 'failed_words_lost', check: 'nextMessage',
+    js: ["  if (now.includes(text)) return;\n", "  if (now) return;\n"] },
+  { id: 'failed_words_in_another_project', check: 'nextMessage',
+    js: ["const elsewhere = S.projectId !== project,", "const elsewhere = false,"] },
   { id: 'busy_notice_in_the_old_language', check: 'nextMessage',
     js: ["$('composerMsg').textContent === busyNotice)", "$('composerMsg').textContent === t('chatStillAnswering'))"] },
   { id: 'catch_render_unguarded', check: 'approve',
@@ -111,6 +115,7 @@ async function open(browser, files, phone) {
     }
     if (/\/conversation$/.test(p) && req.method() === 'POST') {
       page.sent += 1;
+      if (page.failNext) { page.failNext = false; await new Promise(r => setTimeout(r, 600)); return route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"x"}' }); }
       if (page.replyDelay) await new Promise(r => setTimeout(r, page.replyDelay));
       return j({ messages: [], turn: { actions: [] }, ...(page.replyLanguage ? { language: page.replyLanguage } : {}) });
     }
@@ -287,6 +292,23 @@ const CHECKS = {
     await page.waitForTimeout(300);
     if (page.sent !== 2) return 'the second message did not go out after the answer';
     if (await page.locator('#chatInput').inputValue()) return 'a message that was sent stayed in the box';
+    // a send that fails gives its words back before the ones written meanwhile, never instead of either
+    const fail = async (written, before) => {
+      page.failNext = true;
+      await page.locator('#chatInput').fill('הודעה שנכשלה');
+      await page.evaluate(() => { submitChat(); });
+      await page.waitForTimeout(150);
+      if (written) await page.locator('#chatInput').fill(written);
+      if (before) await page.evaluate(before);
+      await page.waitForTimeout(900);
+      return page.locator('#chatInput').inputValue();
+    };
+    const both = await fail('הודעה שלישית');
+    if (both !== 'הודעה שנכשלה\nהודעה שלישית') return `after a failed send the box holds "${both}"`;
+    const other = await fail('', () => { S.projectId = 'p2'; S.lastShownProject = 'p2'; document.getElementById('chatInput').value = ''; });
+    const draft = await page.evaluate(() => projectDrafts.get('p1'));
+    if (other) return `the words of a failed send landed in another project's box ("${other}")`;
+    if (draft !== 'הודעה שנכשלה') return `the words of a failed send were lost with the move to another project ("${draft}")`;
     return null;
   },
   async expandedWriting(page) {

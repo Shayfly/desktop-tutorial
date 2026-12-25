@@ -2,8 +2,7 @@
  "pr": "decision-label-carries-its-question",
  "sha256": [
   "tests/test_decision_label_carries_its_question.py",
-  "omni_prod/conversation/supervisor.py",
-  "omni_prod/intake/conversation_agent.py"
+  "omni_prod/conversation/supervisor.py"
  ],
  "controls": [
   {
@@ -20,16 +19,13 @@
     "tests/test_decision_label_carries_its_question.py"
    ],
    "expect_failed": [
-    "test_a_catalogue_question_already_in_the_reply_is_not_repeated_even_with_no_stems",
-    "test_a_drop_judged_by_words_is_said_in_the_log",
+    "test_a_catalogue_question_already_in_the_reply_is_not_repeated",
     "test_a_label_with_no_question_at_all_is_still_the_loud_bug",
-    "test_a_password_statement_before_an_unrelated_question_does_not_count_as_asking_access",
     "test_a_question_only_begun_in_the_reply_is_still_asked_whole",
     "test_another_question_never_stands_for_the_decision",
-    "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
     "test_no_stored_reply_ends_with_any_label_in_any_language",
     "test_row_3118_gets_the_access_question_it_recorded_as_asked",
-    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes",
+    "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full",
     "test_the_first_question_asked_is_the_one_the_label_announces",
     "test_the_question_follows_in_the_language_of_the_reply"
    ]
@@ -48,17 +44,14 @@
     "tests/test_decision_label_carries_its_question.py"
    ],
    "expect_failed": [
-    "test_a_drop_judged_by_words_is_said_in_the_log",
     "test_a_label_after_an_unrelated_question_still_gets_its_own",
-    "test_a_password_statement_before_an_unrelated_question_does_not_count_as_asking_access",
     "test_a_picture_note_does_not_hide_a_label_with_no_question",
     "test_a_question_only_begun_in_the_reply_is_still_asked_whole",
     "test_another_question_never_stands_for_the_decision",
-    "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
     "test_no_stored_reply_ends_with_any_label_in_any_language",
     "test_row_3118_gets_the_access_question_it_recorded_as_asked",
     "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error",
-    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes",
+    "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full",
     "test_the_first_question_asked_is_the_one_the_label_announces",
     "test_the_question_follows_in_the_language_of_the_reply"
    ]
@@ -77,48 +70,8 @@
     "tests/test_decision_label_carries_its_question.py"
    ],
    "expect_failed": [
-    "test_a_catalogue_question_already_in_the_reply_is_not_repeated_even_with_no_stems"
-   ]
-  },
-  {
-   "id": "NC4",
-   "what": "a question asked in the model's own words is not asked again (row 3124, review of #724)",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "            elif text and not turn.questions and agent.reply_raises(q.id, reply[:-len(label)]):",
-     "new": "            elif False:"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
-    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes",
-    "test_the_issue_example_is_asked_once",
-    "test_a_drop_judged_by_words_is_said_in_the_log"
-   ]
-  },
-  {
-   "id": "NC5",
-   "what": "the access decision has its stems (the password), so a question about it is recognised",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    'access_scope': r'סיסמ|",
-     "new": "    'access_scope_x': r'סיסמ|"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_a_vague_question_after_the_reason_still_counts",
-    "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
-    "test_row_3118_asked_only_the_phone_so_its_question_is_not_taken_as_access",
-    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes",
-    "test_a_drop_judged_by_words_is_said_in_the_log"
+    "test_a_catalogue_question_already_in_the_reply_is_not_repeated",
+    "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error"
    ]
   },
   {
@@ -174,161 +127,6 @@
    ]
   },
   {
-   "id": "NC9",
-   "what": "the other decisions the label announces (personal_data) have stems, so a question in the model's words is recognised (F1)",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    'personal_data': r'פרטים אישיים|פרטים של",
-     "new": "    'personal_data_x': r'פרטים אישיים|פרטים של"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_each_decision_id_in_each_language_is_asked_once_under_both_labels",
-    "test_the_issue_example_is_asked_once"
-   ]
-  },
-  {
-   "id": "NC10",
-   "what": "login has stems (F1)",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    'login': r'",
-     "new": "    'login_x': r'"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_each_decision_id_in_each_language_is_asked_once_under_both_labels"
-   ]
-  },
-  {
-   "id": "NC11",
-   "what": "content_only and storage_intent have stems (F1)",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    'content_only': r'אתר תוכן|",
-     "new": "    'content_only_x': r'אתר תוכן|"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_each_decision_id_in_each_language_is_asked_once_under_both_labels"
-   ]
-  },
-  {
-   "id": "NC12",
-   "what": "a statement about a password does not make an unrelated later question an access question (F2)",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": "        if _VAGUE_QUESTION.search(sentence) and not _OWN_SUBJECT.search(sentence) and re.search(rx, passage, re.I):",
-     "new": "        if re.search(rx, passage, re.I):"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_a_password_statement_before_an_unrelated_question_does_not_count_as_asking_access",
-    "test_another_question_never_stands_for_the_decision"
-   ]
-  },
-  {
-   "id": "NC13",
-   "what": "the lead-up never spans paragraphs (F2)",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": "_QUESTION_PASSAGE = re.compile(r'[^?\\u061f\\n]*[?\\u061f]')",
-     "new": "_QUESTION_PASSAGE = re.compile(r'[^?\\u061f]*[?\\u061f]')"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_a_vague_question_after_the_reason_still_counts"
-   ]
-  },
-  {
-   "id": "NC14",
-   "what": "a loose stem (\"access\", \"נגישה\") takes another question for the access decision",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": "    'access_scope': r'סיסמ|",
-     "new": "    'access_scope': r'access|גישה|סיסמ|"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_another_question_never_stands_for_the_decision"
-   ]
-  },
-  {
-   "id": "NC15",
-   "what": "a question with a subject of its own (\"which colour?\") is read as pointing back at a password",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/conversation_agent.py",
-     "old": " and not _OWN_SUBJECT.search(sentence) and",
-     "new": " and"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_another_question_never_stands_for_the_decision"
-   ]
-  },
-  {
-   "id": "NC16",
-   "what": "with a card, a question judged as asked by its words is dropped from the message",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "            elif text and not turn.questions and agent.reply_raises(q.id, reply[:-len(label)]):",
-     "new": "            elif text and agent.reply_raises(q.id, reply[:-len(label)]):"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_with_a_card_the_question_is_always_written_out"
-   ]
-  },
-  {
-   "id": "NC17",
-   "what": "a question dropped by judging the words is not said in the log",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": ".warning('ASK_LABEL_DROPPED",
-     "new": ".debug('ASK_LABEL_DROPPED"
-    }
-   ],
-   "targets": [
-    "tests/test_decision_label_carries_its_question.py"
-   ],
-   "expect_failed": [
-    "test_a_drop_judged_by_words_is_said_in_the_log"
-   ]
-  },
-  {
    "id": "NC18",
    "what": "the label is checked only after the picture note, which hides it",
    "mutations": [
@@ -343,6 +141,24 @@
    ],
    "expect_failed": [
     "test_a_picture_note_does_not_hide_a_label_with_no_question"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a question is taken for the decision by one of its words (\"password\")",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if text and text in reply:",
+     "new": "            if text and (text in reply or 'סיסמה' in reply):"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_another_question_never_stands_for_the_decision",
+    "test_row_3124_asked_it_in_the_models_words_and_is_asked_once_more_in_full"
    ]
   }
  ]
