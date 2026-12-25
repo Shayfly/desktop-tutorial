@@ -81,12 +81,37 @@ class GeneratedImage:
         self.rendition.clear()
         self.rendition.update(record(r))
         self.carried.rebind(r['data'])
+        if self.carried.small:
+            self.carried.add_small(self.small['data'], self.small['width'], r['width'])
 
     @cached_property
     def carried(self):
         """The image as a file the page references (warehouse 118). Raises AssetCarryError if it cannot be carried."""
         from .repository_assets import CarriedImage, asset_path
-        return CarriedImage(self.marker, asset_path('image', self.index, self.mime), self.data, self.mime)
+        carried = CarriedImage(self.marker, asset_path('image', self.index, self.mime), self.data, self.mime)
+        if self.small:
+            carried.add_small(self.small['data'], self.small['width'], self.width)
+        return carried
+
+    @cached_property
+    def small(self) -> dict:
+        """The phone's copy (web_rendition.PHONE_SIDE), from the same picture: no model call. {} for an icon, a
+        picture not much wider than a phone's, or one that cannot be read (logged; the page has the large file)."""
+        from .web_rendition import PHONE_MIN_LARGE, PHONE_SIDE, RenditionError, rendition
+        if _kind(self.purpose) == 'icon' or self.mime not in ('image/webp', 'image/jpeg') \
+                or (self.width or 0) < PHONE_MIN_LARGE:
+            return {}
+        data, mime = self.source or (self.data, self.mime)
+        try:
+            return rendition(data, mime, keep_mime=self.mime, max_side=PHONE_SIDE, label=f'generated {self.index} phone')
+        except RenditionError as exc:
+            _LOG.warning('PHONE_COPY_NOT_MADE index=%s: %s', self.index, exc)
+            return {}
+
+    def refit_small(self, r: dict) -> None:
+        """New bytes for the phone's copy from the page fit, in the same file."""
+        self.__dict__['small'] = r
+        self.carried.add_small(r['data'], r['width'], self.width)
 
     @property
     def uri(self) -> str:

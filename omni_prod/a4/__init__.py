@@ -46,6 +46,8 @@ GATE = 'A4'
 ACCEPTANCE_ID = 'asset-plan'
 PLACES = ('icon', 'hero', 'story', 'products', 'gallery')
 PAGE_IMAGE_BUDGET_BYTES = 1_500_000     # all images of the page together, as carried (web_rendition keeps each light)
+# The limit of the large files where pictures have phone copies. The same figure as before; raising it is the owner's call.
+PAGE_FULL_SET_BUDGET_BYTES = None      # None: the same figure as above
 ITEM_PURPOSE = 'picture of one item'    # the purpose of a generated picture of one item the customer named
 GALLERY_PURPOSE = 'gallery pictures'    # the purpose of the pictures of a gallery the customer asked for ("גלריה של 6 תמונות")
 STORY_PURPOSE = 'story picture'         # the purpose of the picture Google draws for the "our story" section (site_art, the owner's account)
@@ -269,7 +271,7 @@ def _fit_page(core, uploaded, generated) -> dict:
     images = [*uploaded, *generated]
     bound = {img.marker: (len(img.data or b''), hashlib.sha256(img.data or b'').hexdigest()) for img in images}
     try:
-        out = fit_page(images, budget=PAGE_IMAGE_BUDGET_BYTES)
+        out = fit_page(images, budget=PAGE_IMAGE_BUDGET_BYTES, full_budget=PAGE_FULL_SET_BUDGET_BYTES)
     except (RenditionError, ValueError) as exc:
         # Review SF4 (49d61d3): the fit may fail half way, after it re-encoded some images. The evidence says what is
         # true after it: each image it changed (by digest, against the bytes as bound), the total as bound, the total
@@ -287,6 +289,8 @@ def _fit_page(core, uploaded, generated) -> dict:
     out['warning'] = None if out['fits'] else (
         f'{PAGE_WEIGHT_WARNING}: {len(images)} images weigh {out["bytes_after"]:,} bytes together after the page fit; '
         f'the page budget is {out["budget"]:,}. Carried by the owner\'s order (2026-11-26: no image cap).')
+    if out['warning'] and 'phone_bytes' in out:
+        out['warning'] += f' A phone downloads {out["phone_bytes"]:,}; the large files may reach {out["full_budget"]:,}.'
     if out['warning']:
         _LOG.warning('%s', out['warning'])
     return out

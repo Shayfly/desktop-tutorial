@@ -5,7 +5,10 @@
   "omni_prod/generated_images.py",
   "omni_prod/site_art.py",
   "tests/test_picture_short_side.py",
-  "omni_prod/providers/google_image.py"
+  "omni_prod/providers/google_image.py",
+  "omni_prod/repository_assets.py",
+  "omni_prod/part_ledger.py",
+  "tests/test_picture_phone_copy.py"
  ],
  "controls": [
   {
@@ -176,8 +179,8 @@
    "mutations": [
     {
      "file": "omni_prod/web_rendition.py",
-     "old": "        side = _floor_side(img.size, min_short)\n    sized",
-     "new": "        pass\n    sized"
+     "old": "        side = _floor_side(img.size, min_short)\n    if max_side:",
+     "new": "        pass\n    if max_side:"
     }
    ],
    "targets": [
@@ -203,6 +206,108 @@
    ],
    "expect_failed": [
     "test_the_request_to_google_carries_the_size_of_the_setting"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the pages are not given the srcset",
+   "mutations": [
+    {
+     "file": "omni_prod/repository_assets.py",
+     "old": "                out[path] = self._offer(path, out[path])\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_phone_copy.py"
+   ],
+   "expect_failed": [
+    "test_each_img_is_offered_both_files_and_the_redaction_takes_them_back"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the redaction leaves the srcset in what the model reads",
+   "mutations": [
+    {
+     "file": "omni_prod/repository_assets.py",
+     "old": "                text = self._withdraw(path, text)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_phone_copy.py"
+   ],
+   "expect_failed": [
+    "test_each_img_is_offered_both_files_and_the_redaction_takes_them_back"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the phone copy file is not written",
+   "mutations": [
+    {
+     "file": "omni_prod/repository_assets.py",
+     "old": "            out[self.small[0]] = self.small[1]\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_phone_copy.py"
+   ],
+   "expect_failed": [
+    "test_each_img_is_offered_both_files_and_the_redaction_takes_them_back"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "an icon gets a phone copy",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "        if _kind(self.purpose) == 'icon' or self.mime",
+     "new": "        if self.mime"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_phone_copy.py"
+   ],
+   "expect_failed": [
+    "test_no_phone_copy_for_an_icon_or_a_narrow_picture"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the page budget no longer counts the phone download",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    if phones and on_phone > budget:\n",
+     "new": "    if 0:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_phone_copy.py"
+   ],
+   "expect_failed": [
+    "test_the_page_budget_counts_the_phone_and_the_large_files_have_their_own"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a transparent wide picture is asked in 2K",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "ratio in WIDE_RATIOS and not transparent else",
+     "new": "ratio in WIDE_RATIOS else"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_phone_copy.py"
+   ],
+   "expect_failed": [
+    "test_a_transparent_wide_picture_stays_1k_under_the_2k_setting"
    ]
   }
  ]
