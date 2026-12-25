@@ -20,22 +20,29 @@ _NAMED = re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|password|token)\
 # needs 8 characters, so a status word (NAME: ok) stays. secrets_private_key is a gate's id (skill_gates G6), not a name.
 _KEY_FAMILY = (r'(?:secret|private(?<!(?-i:secrets_private))|signing|encryption|session|service|master|auth|role|admin|anon|review)'
                r'[_-]?key')
-_IN_QUOTES = (r'(?P=b)(?P<q>["\'])'
-              r'(?P<value>(?:(?P=b)(?P=b)\\(?:\\|(?P=q))|(?!(?P=b)(?P=q))[^\r\n])+)')
+# The value after its opening quote: `c` is the escape in front of that quote, `q` the quote. A quote after
+# more escapes than that is inside the value, unless a list or an object goes on after it (repr of JSON and JSON of repr differ).
+_TO_ITS_QUOTE = (r'(?:%s(?:(?P=c)(?P=c)\\(?:\\(?P=c)(?P=q)(?!\s{0,8}(?:[,}\])]|$))|\\|(?P=q))'
+                 r'|(?!(?P=c)(?P=q)|(?<!\\)(?P=q))[^\r\n]))+')   # a bare quote of that kind ends the string around a cut value
+# A value cut in the middle: the JSON around it goes on with its next name, or ends.
+_JSON_GOES_ON = r'(?!(?<!\\)"\s{0,4}(?:,\s{0,4}"[\w.-]{0,60}"\s{0,4}:|[}\]]{1,9}\s{0,8}$))'
 _KEY_ASSIGNED = r'(?i)(?P<name>(?:(?:api|access)[_-]?key\d{1,3}|' + _KEY_FAMILY + r'(?:[_-]?base)?\d{0,3}|passwd)\s{0,8}[=:]\s{0,8})'
 _QUOTED = (re.compile(r'(?i)(?<!\?)(?<!\?\s)(?P<name>(?P<b>\\{0,8})(?P<k>["\'])[\w.-]{0,40}?(?:api[_-]?key|access[_-]?key|' + _KEY_FAMILY
-                      + r'|secret|password|passwd|token|authorization|cookie)\d{0,3}(?P=b)(?P=k)\s{0,8}:\s{0,8})' + _IN_QUOTES),
-           # any quote ends this one: it may stand inside a JSON string
-           re.compile(_KEY_ASSIGNED + r'(?P<b>\\{0,8})(?P<q>["\'])(?P<value>[^\r\n"\'\\]{8,})'))
+                      + r'|secret|password|passwd|token|authorization|cookie)\d{0,3}(?P=b)(?P=k)\s{0,8}:\s{0,8})'
+                      # the name's own escape, or another before the other kind of quote: str({'password': "it's"}) as JSON
+                      r'(?P<c>(?P=b)(?=["\'])|\\{0,8}(?=["\'])(?!(?P=k)))(?P<q>["\'])(?P<value>' + _TO_ITS_QUOTE % _JSON_GOES_ON + ')'),
+           # it may stand inside a JSON string: a quote with , } or ] after it ends that string, and the value too
+           re.compile(_KEY_ASSIGNED + r'(?P<c>\\{0,8})(?P<q>["\'])(?!\s{0,8}[,}\]:])(?P<value>'
+                      + _TO_ITS_QUOTE % r'(?!\\{0,8}["\'](?:\s{0,8}[,}\]]|$))' + ')'))
 # The next two are bound methods and not patterns: scripts/changed_files_sane.py reads every pattern here as a credential.
 _key_named = re.compile(_KEY_ASSIGNED + r'([^\s,;"\'\\]{8,})').sub
 # A sentence about the field ("Password must be at least 8 characters") is what a form or a failed test says, not a value:
-# plain words with a space between them, one of them the field's and one a form's, and no more than two short numbers.
+# plain words with a space between them, one of them the field's and one a form's, and no more than four digits.
 _field_message = re.compile(r'(?i)(?=[^\r\n]{0,200}\b(?:password|token|key|secret)s?\b)(?=[^\r\n]{0,200}\b(?:must|should|cannot|required'
                             r'|invalid|incorrect|wrong|choose|enter|forgot|at least'
-                            r'|too short|too long|too common|expired|empty|do not match|don\'t match)\b)'
-                            r'(?!\D{0,200}(?:\d{1,3}\D{1,200}){2}\d)'
-                            r'[a-z]{1,14}(?:\'[a-z]{1,2})?(?:[,.]? (?:[a-z]{1,14}(?:\'[a-z]{1,2})?|\d{1,3}(?:-\d{1,3})?)){2,30}[.!?:]?').fullmatch
+                            r'|too short|too long|too common|has expired|be empty|do not match|don\'t match)\b)(?!(?:\D{0,200}\d){5})'
+                            r'[a-z]{1,14}(?:\'[a-z]{1,2})?(?:[,.]? (?:[a-z]{1,14}(?:\'[a-z]{1,2})?|\d{1,3}(?:-\d{1,3})?)){2,30}'
+                            r'[.!?:]?').fullmatch
 _PGURL = re.compile(r'(?i)(postgres(?:ql)?://[^:/\s]+:)([^@\s]+)(@)')
 _URL_CREDENTIALS = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://)([^/\s:@]*):([^@\s/]+)@')   # rediss://:pw@, amqp://u:pw@
 _GENERIC_KEY = re.compile(r'\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b')                        # OpenAI sk-, sk-proj-, sk-ant-
@@ -61,7 +68,7 @@ _AUTH_OTHER = re.compile(r'(?i)(authorization:\s*(?:basic|digest|token|negotiate
 def _quoted(m: re.Match) -> str:
     if _field_message(m.group('value')):
         return m.group(0)
-    return m.group('name') + m.group('b') + m.group('q') + '[REDACTED]'
+    return m.group('name') + m.group('c') + m.group('q') + '[REDACTED]'
 
 
 def redact(text: str) -> str:

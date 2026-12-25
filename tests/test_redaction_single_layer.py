@@ -139,7 +139,7 @@ class QuotedNamesAndTheKeyFamily(unittest.TestCase):
               'body={\\"api_key\\": \\"%s\\"}', '{"password": "%s', 'OMNI_SECRET_KEY=%s', 'signing-key: %s', 'RSA_PRIVATE_KEY=%s next',
               '{"SECRET_KEY": "%s"}', '{"password": "two words %s"}', '{"password": "a\\"b %s"}',
               '{"passwd": "%s"}', 'PASSWD=%s', '{"authorization": "Bearer %s"}', "{'cookie': 'sid=%s'}", 'VENICE_API_KEY2=%s',
-              '{"API_KEY2": "%s"}', 'SECRET_KEY_BASE=%s', 'MASTER_KEY="ab cd %s"', '{"password": "the password is %s"}'] + [
+              '{"API_KEY2": "%s"}', 'SECRET_KEY_BASE=%s', 'MASTER_KEY="ab cd %s"', 'PASSWD="it\'s %s"', '{"password": "the password is %s"}'] + [
               name + '_KEY=%s' for name in ('SECRET', 'PRIVATE', 'SIGNING', 'ENCRYPTION', 'SESSION', 'SERVICE', 'MASTER', 'AUTH',
                                             'SERVICE_ROLE', 'ADMIN', 'ANON', 'REVIEW')]
     # ordinary log and evidence lines: not one character may change
@@ -186,6 +186,27 @@ class QuotedNamesAndTheKeyFamily(unittest.TestCase):
             self.assertNotIn(self.VALUE, out)
             self.assertEqual((json.loads(out)['n'], json.loads(out)['z']), ('= long enough to be a value', 'kept'), msg)
 
+    def test_every_way_a_named_value_is_written(self):
+        """Container x name x value x nesting: the value never stays, whole JSON stays JSON, a second pass changes nothing."""
+        import json
+        v = self.VALUE
+        values = (v, "it's " + v, 'a"b ' + v, v + '"', v + "'", "'" + v, 'ab\\' + v, v + '\\', 'a\\"b' + v, "a\\'b" + v, '{' + v)
+        texts = {'json': lambda n, x: json.dumps({'a': 1, n: x, 'z': 'kept'}), 'repr': lambda n, x: str({'a': 1, n: x, 'z': 'kept'}),
+                 'error': lambda n, x: repr(ValueError(str({n: x}))), 'shell': lambda n, x: f'export {n}={x!r}',
+                 'double': lambda n, x: n + '="' + x.replace('\\', '\\\\').replace('"', '\\"') + '" next'}
+        nest = {'none': str, 'json': lambda x: json.dumps({'msg': x, 'n': 'x'}), 'repr': repr, 'repr in json': lambda x: json.dumps([repr(x)]),
+                'json in json': lambda x: json.dumps({'m': json.dumps({'msg': x, 'n': 'x'}), 'q': 3}), 'cut': lambda x: json.dumps({'t': x[:-3], 'n': 1})}
+        for value in values:
+            for text, write in texts.items():
+                for name in (('SECRET_KEY', 'PASSWD') if text in ('shell', 'double') else ('db.password', 'SECRET_KEY', 'Authorization')):
+                    for how, wrap in nest.items():
+                        line = wrap(write(name, value))
+                        out = redact(line)
+                        self.assertNotIn(v, out, (value, text, how))
+                        self.assertEqual(redact(out), out, (value, text, how))
+                        if how not in ('none', 'repr') and (text, how) != ('error', 'repr in json'):   # four encodings: removed, not whole
+                            json.loads(out)
+
     def test_what_a_form_says_stays(self):
         for text in ('Password must be between 8 and 64 characters', 'Password must be 8-64 characters', "Passwords don't match",
                      "Password can't be empty", 'Your token has expired', 'This password is too common',
@@ -196,7 +217,7 @@ class QuotedNamesAndTheKeyFamily(unittest.TestCase):
     def test_a_value_is_not_taken_for_a_message(self):
         """Only a sentence a form says about the field stays: not a passphrase, not `the password is ...`."""
         for value in ('tulip mango river stone key 42', 'secret-tulip-mango-river-stone-42', 'the password is ' + 'QwRtYpSd' + 'FgHjKl',
-                      'my secret pin is 48 21 07', 'password must be 482 107 and 33', 'password must be a1b2c3', 'password must be ' + 'qwrtypsd' * 2,
+                      'my secret pin is 48 21 07', 'password must be 482 107', 'enter token 482-107', 'the key is empty tulip mango river', 'password must be a1b2c3', 'password must be ' + 'qwrtypsd' * 2,
                       'you must be tulip mango river', 'key ' + 'tulip mango river stone ' * 3 + 'x'):
             for name in ('password', 'client_secret'):
                 self.assertEqual(redact('{"%s": "%s"}' % (name, value)), '{"%s": "[REDACTED]"}' % name, value)
