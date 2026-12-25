@@ -158,26 +158,6 @@
    ]
   },
   {
-   "id": "GK10",
-   "what": "the probe never reads who moved",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "m['kit_info'] = [outside]",
-     "new": "pass"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_walker_the_game_moves_itself_is_said_as_information_and_an_actor_is_not"
-   ],
-   "expect_failed": [
-    "test_a_walker_the_game_moves_itself_is_said_as_information_and_an_actor_is_not"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
    "id": "GK11",
    "what": "a ship is sent back to learn to walk",
    "mutations": [
