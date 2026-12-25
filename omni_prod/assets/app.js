@@ -3088,10 +3088,16 @@ async function followTurn(turn, url) {
     if (S.inFlight !== turn) return;
     if (document.visibilityState === 'hidden') continue;
     let key = 'chatStWaiting';                            // not known right now: only what is certain is said
-    try { key = CHAT_STAGES[(await api(url)).stage] || key; } catch { if (turn.stage === 'chatStRetrying') continue; }
+    try {
+      const stage = (await api(url)).stage;
+      if (stage === 'unknown') continue;                  // the server has no such message yet: "sending" or "dropped" is still true
+      key = CHAT_STAGES[stage] || key;
+    } catch { if (turn.stage === 'chatStRetrying') continue; }
     if (S.inFlight !== turn) return;
     chatStage(turn, key);
   }
+  // the polls are used up: a stage read long ago is not said as if it were still so
+  if (S.inFlight === turn && turn.stage !== 'chatStSending' && turn.stage !== 'chatStRetrying') chatStage(turn, 'chatStWaiting');
 }
 function whenVisible() {
   if (document.visibilityState !== 'hidden') return Promise.resolve();

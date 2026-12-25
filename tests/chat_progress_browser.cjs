@@ -9,6 +9,10 @@
  *             line, is said, and gives the words back
  *   tabs      a second tab opened meanwhile shows the message and no part of a reply; opened again, the whole reply
  *   project   another project's screen does not show this project's line
+ *   unsent    the message never reaches the server: the line says it is sending, then that the connection dropped, never that a
+ *             reply is awaited
+ *   pace      the stage is asked about every second and a half, not at all while the tab is hidden
+ *   used_up   the asking ends after 80 requests, and the line then says only that it waits
  *   blind     the stage cannot be read: the line says only that it waits, and the reply still arrives
  *
  * Each check must hold on the real files and FAIL on a copy with its fault.
@@ -27,7 +31,12 @@ const SAID = 'אתר למספרה בחיפה', REPLY = 'נשמע מצוין, מ�
 
 const FAULTS = [
   { id: 'nothing_said_at_once', check: 'waiting', js: ["  chatStage(turn, 'chatStSending');\n", ''] },
-  { id: 'stage_never_read', check: 'waiting', js: ['CHAT_STAGES[(await api(url)).stage] || key', 'key'] },
+  { id: 'stage_never_read', check: 'waiting', js: ['key = CHAT_STAGES[stage] || key;', ''] },
+  { id: 'unsent_message_called_waiting', check: 'unsent', js: ["      if (stage === 'unknown') continue;", ''] },
+  { id: 'polls_every_50ms', check: 'pace', js: ['CHAT_PROGRESS_EVERY_MS = 1500', 'CHAT_PROGRESS_EVERY_MS = 50'] },
+  { id: 'polls_a_hidden_tab', check: 'pace', js: ["    if (document.visibilityState === 'hidden') continue;\n", ''] },
+  { id: 'polls_without_end', check: 'used_up', js: ['CHAT_PROGRESS_MAX = 80', 'CHAT_PROGRESS_MAX = Infinity'] },
+  { id: 'last_stage_left_on_screen', check: 'used_up', js: ["turn.stage !== 'chatStRetrying') chatStage(turn, 'chatStWaiting');", "turn.stage !== 'chatStRetrying') {}"] },
   { id: 'line_redraws_the_log', check: 'waiting', js: ['turn.stage = key; renderChatStatus(); }', 'turn.stage = key; renderChat(); }'] },
   { id: 'line_inside_the_log', check: 'waiting', html: ['role="log" aria-live="polite"></div>\n      <p class="statusline chatStatus" id="chatStatus" role="status" hidden></p>',
     'role="log" aria-live="polite"><p class="statusline chatStatus" id="chatStatus" role="status" hidden></p></div>'] },
@@ -105,6 +114,12 @@ const replied = page => page.waitForFunction(() => window.__seen.reply > 0 && Nu
 const seen = page => page.evaluate(() => { window.__look(); const l = document.getElementById('chatStatus'); return { ...window.__seen, now: l && !l.hidden ? l.textContent : '' }; });
 const state = async base => (await fetch(base + '/_fixture/state')).json();
 const reset = (base, q) => fetch(`${base}/_fixture/reset?${q}`, { method: 'POST' });
+
+// a message whose answer never comes back, and a stage that is always "answering"
+const held = count => async (route, req, u) => {
+  if (u.pathname.endsWith('/conversation/progress')) { count(); await route.fulfill({ contentType: 'application/json', body: '{"stage":"answering"}' }); return true; }
+  return req.method() === 'POST' && u.pathname.endsWith('/conversation');
+};
 
 const CHECKS = {
   async waiting(ctx, base, f) {
@@ -203,6 +218,55 @@ const CHECKS = {
     const back = await page.evaluate(() => { S.projectId = 'p1'; renderChat(); return document.getElementById('chatStatus').textContent; });
     await replied(page);
     return back ? null : 'the line did not come back with its project';
+  },
+  async unsent(ctx, base, f) {
+    await reset(base, 'seconds=1');
+    let posts = 0, polls = 0;
+    const page = await open(ctx, base, f, async (route, req, u) => {
+      if (u.pathname.endsWith('/conversation/progress')) { polls += 1; return false; }
+      if (req.method() !== 'POST' || !u.pathname.endsWith('/conversation')) return false;
+      if (!posts++) await new Promise(r => setTimeout(r, 2500));                      // a slow upload that then fails
+      await route.abort('connectionreset');
+      return true;
+    });
+    await send(page);
+    await page.waitForFunction(() => document.getElementById('composerMsg').textContent && !document.getElementById('chatSend').disabled, null, { timeout: 25000 });
+    const said = (await seen(page)).line.map(x => x.text);
+    if (!polls) return 'the stage was never asked about';
+    if ((await state(base)).messages.length) return 'the server got the message';
+    return said.join('|') === 'שולח…|החיבור נותק. מנסה שוב…' ? null : `the line said ${said}`;
+  },
+  async pace(ctx, base, f) {
+    await reset(base, 'seconds=1');
+    let polls = 0;
+    const page = await open(ctx, base, f, held(() => { polls += 1; }));
+    const hidden = on => page.evaluate(h => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => h ? 'hidden' : 'visible' }), on);
+    await send(page);
+    await page.waitForTimeout(4500);
+    if (polls < 2 || polls > 4) return `${polls} requests in the first 4.5 s`;
+    await hidden(true);
+    await page.waitForTimeout(400);                                                   // one already on its way
+    const before = polls;
+    await page.waitForTimeout(3500);
+    if (polls !== before) return `a hidden tab asked ${polls - before} time(s)`;
+    await hidden(false);
+    await page.waitForTimeout(2000);
+    return polls > before ? null : 'the asking did not go on when the tab came back';
+  },
+  async used_up(ctx, base, f) {
+    await reset(base, 'seconds=1');
+    await ctx.addInitScript(() => {                                                   // the two waits of the asking, 50 times shorter
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 600 || ms === 1500 ? ms / 50 : ms, ...rest);
+    });
+    let polls = 0;
+    const page = await open(ctx, base, f, held(() => { polls += 1; }));
+    await send(page);
+    for (let i = 0; i < 100 && polls < 80; i++) await page.waitForTimeout(200);
+    await page.waitForTimeout(1500);
+    if (polls !== 80) return `the stage was asked about ${polls} times`;
+    const now = (await seen(page)).now;
+    return now === 'ממתין לתשובה…' ? null : `after the last request the line says ${now}`;
   },
   async blind(ctx, base, f) {
     await reset(base, 'seconds=2.5');
