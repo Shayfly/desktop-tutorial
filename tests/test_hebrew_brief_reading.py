@@ -553,6 +553,9 @@ def test_a_sign_in_refused_in_english_is_not_built(text):
 @pytest.mark.parametrize('text', [
     'דף נחיתה עם טופס לידים, הלידים נשמרים ואני נכנסת עם סיסמה לראות אותם',
     'Landing page with contact form, leads are saved, only I log in to see them',
+    'A landing page with a contact form. Only I can log in to see the leads.',
+    'אתר לעורך דין עם טופס יצירת קשר, רק אני יכול להתחבר למערכת ולראות את הלידים',
+    'דף נחיתה עם טופס לידים. המנהל נכנס עם סיסמה לראות את הלידים',
 ])
 def test_leads_only_the_owner_opens_stay_admin_only(text):
     _brief, _full, contract = plan(text)
