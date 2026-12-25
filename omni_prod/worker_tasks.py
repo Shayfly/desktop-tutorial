@@ -2643,7 +2643,7 @@ class BuildGates:
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
         from . import site_art
         _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build_id', None)   # set by _run_live_build_job; no id, no pictures
-        if not _site_build and site_art.site_art_enabled(request.get('user_id')):
+        if not _site_build:                                  # it decides itself: the owner, the flag on; an unreadable flag is reported, not raised (review of #856)
             site_art.no_build_id(engine, request, build_prompt)                      # the owner's build with no id: nothing is asked, and the evidence says why
         _own_build = getattr(getattr(engine, 'core', engine), 'site_art_own_build_id', None) or _site_build
         if _site_build and site_art.site_art_enabled(request.get('user_id')):

@@ -2427,8 +2427,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "'reason': NO_BUILD_ID} for r in ROLES]}",
-     "new": "'reason': NO_BUILD_ID} for r in ROLES[:1]]}"
+     "old": "'reason': NO_BUILD_ID} for r in wanted]}",
+     "new": "'reason': NO_BUILD_ID} for r in wanted[:1]]}"
     }
    ],
    "targets": [
@@ -2443,9 +2443,14 @@
    "what": "the no-id report is written for every account: a customer's build gains a site_art report it never had on main",
    "mutations": [
     {
-     "file": "omni_prod/worker_tasks.py",
-     "old": "        if not _site_build and site_art.site_art_enabled(request.get('user_id')):",
-     "new": "        if not _site_build:  # NEGATIVE CONTROL"
+     "file": "omni_prod/site_art.py",
+     "old": "    if not owner_account(request.get('user_id')):\n        return\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n        return\n"
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if site_art_mode(env) == 'off':\n            return\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n            return\n"
     }
    ],
    "targets": [
@@ -2479,8 +2484,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        if not _site_build and site_art.site_art_enabled(request.get('user_id')):",
-     "new": "        if _site_build is None and site_art.site_art_enabled(request.get('user_id')):  # NEGATIVE CONTROL"
+     "old": "        if not _site_build:                                  # it decides itself",
+     "new": "        if _site_build is None:  # NEGATIVE CONTROL                 # it decides itself"
     },
     {
      "file": "omni_prod/worker_tasks.py",
@@ -2510,6 +2515,74 @@
    ],
    "expect_failed": [
     "test_the_missing_id_is_logged_for_the_operator"
+   ]
+  },
+  {
+   "id": "S140",
+   "what": "a mistyped OMNI_SITE_ART stops an owner's build that has no id (the worker reads the flag before the guard, as before the review of #856)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if not _site_build:                                  # it decides itself",
+     "new": "        if not _site_build and site_art.site_art_enabled(request.get('user_id')):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_mistyped_flag_with_no_id_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_a_mistyped_flag_with_no_id_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "S141",
+   "what": "the no-id report ignores what the site needs: the hero of a site with no pictures is reported as a fallback",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        wanted = [r for r in ROLES if getattr(needs, r, False)]",
+     "new": "        wanted = list(ROLES)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_with_no_pictures_lists_the_hero_as_skipped_not_as_a_fallback"
+   ],
+   "expect_failed": [
+    "test_no_id_with_no_pictures_lists_the_hero_as_skipped_not_as_a_fallback"
+   ]
+  },
+  {
+   "id": "S142",
+   "what": "the no-id path forgets the game half of its check: a game build gets website fallbacks",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if is_game_build(request) or not is_site(request.get('prompt') or prompt):     # as install()",
+     "new": "    if not is_site(request.get('prompt') or prompt):  # NEGATIVE CONTROL     # as install()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_game_build_with_no_id_reads_as_not_a_site"
+   ],
+   "expect_failed": [
+    "test_a_game_build_with_no_id_reads_as_not_a_site"
+   ]
+  },
+  {
+   "id": "S143",
+   "what": "the worker reads the build id under another key (build_id): an id the job never set for site art is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build_id', None)",
+     "new": "        _site_build = getattr(getattr(engine, 'core', engine), 'build_id', None)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_id_under_another_key_is_no_id"
+   ],
+   "expect_failed": [
+    "test_an_id_under_another_key_is_no_id"
    ]
   }
  ]

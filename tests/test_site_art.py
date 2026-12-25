@@ -1272,7 +1272,7 @@ def test_pr4_the_real_worker_helper_reads_the_pool_of_the_build(monkeypatch):
 
 # ---- the build id crosses the worker seam (review of #843, 2026-12-21) ----------------------------------------------------------------
 # The real BuildGates.install on the worker's own chain; only site_art.install, the callee, is replaced to see what it was given.
-def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT):
+def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT, request_extra=None, attrs=None):
     import os
     from unittest import mock
     from omni_prod import worker_tasks as W
@@ -1286,6 +1286,8 @@ def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT):
     eng = SimpleNamespace(executor=base)
     if core_build_id is not None:
         eng.site_art_build_id = core_build_id
+    for k, v in (attrs or {}).items():                 # an id under another key (review of #856): the worker reads only site_art_build_id
+        setattr(eng, k, v)
     calls = []
 
     def seen(engine, **kw):
@@ -1295,7 +1297,7 @@ def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT):
     env = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_')}
     env.update(env_extra)
     with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(W, 'carries_own_pictures', lambda e: True):
-        W.install_build_gates(eng, build_prompt=prompt, prompt=prompt, request={'user_id': user, 'public_project_id': None},
+        W.install_build_gates(eng, build_prompt=prompt, prompt=prompt, request={'user_id': user, 'public_project_id': None, **(request_extra or {})},
                               attempt_pool=None, workspace=None, gateway=None)
     return eng, calls
 
@@ -1337,3 +1339,35 @@ def test_the_missing_id_is_logged_for_the_operator(monkeypatch, caplog):
     with caplog.at_level(logging.WARNING, logger=SA._LOG.name):
         _gates(None, OWNER, ON, monkeypatch)
     assert [r.getMessage() for r in caplog.records if r.name == SA._LOG.name] == ['SITE_ART_FALLBACK build=None ' + SA.NO_BUILD_ID]
+
+
+
+# ---- the review of #856 (2026-12-25): four notes on the no-id path ----------------------------------------------------------------------
+def test_a_mistyped_flag_with_no_id_is_reported_and_the_build_goes_on(monkeypatch):
+    # With an id the owner's build stops on a mistyped flag (site_art_enabled raises); with none it went on before the guard, and still does.
+    eng, calls = _gates(None, OWNER, {'OMNI_SITE_ART': 'everyone'}, monkeypatch)
+    assert calls == []
+    assert [s['role'] for s in eng.site_art['skipped']] == list(SA.ROLES)
+    assert all('flag is unreadable' in s['reason'] and 'OMNI_SITE_ART' in s['reason'] for s in eng.site_art['skipped'])
+    assert 'fallbacks' not in eng.site_art
+
+
+def test_no_id_with_no_pictures_lists_the_hero_as_skipped_not_as_a_fallback(monkeypatch):
+    prompt = PROMPT.replace('A website for a family bakery', 'A website without pictures for a family bakery', 1)
+    assert prompt != PROMPT
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, prompt=prompt)
+    assert calls == []
+    fallen = [f['role'] for f in eng.site_art['fallbacks']]
+    assert 'hero' not in fallen and 'story' not in fallen
+    assert {'role': 'hero', 'reason': 'the customer asked for no pictures'} in eng.site_art['skipped']
+    assert all(f['reason'] == SA.NO_BUILD_ID for f in eng.site_art['fallbacks'])
+
+
+def test_a_game_build_with_no_id_reads_as_not_a_site(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, request_extra={'build_contract': {'output_family': 'game'}})
+    assert calls == [] and eng.site_art == {'skipped': [{'role': r, 'reason': 'not a website or landing page'} for r in SA.ROLES]}
+
+
+def test_an_id_under_another_key_is_no_id(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, attrs={'build_id': 'build-856', 'site_art_build': 'build-856'})
+    assert calls == [] and [f['reason'] for f in eng.site_art['fallbacks']] == [SA.NO_BUILD_ID] * len(SA.ROLES)
