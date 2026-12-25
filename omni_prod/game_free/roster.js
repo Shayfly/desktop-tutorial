@@ -32,9 +32,13 @@
     var cursor = { x: 0, y: 0 }, R = { match: null, used: 0 };
     function px(n) { return n / (g.scale || 1); }                       // n screen pixels in world units: a finger needs the same size on every screen
     function layout() {
-      var top = g.safe.top + 4, bottom = g.H - g.safe.bottom - 6, wide = g.W >= g.H, title = Math.max(24, px(18)), gap = Math.max(8, px(6)), m = Math.max(12, px(10)), btn = Math.max(46, px(46));
-      var y = top + title * 1.3, h = bottom - y, side = wide ? { x: m, y: y, w: g.W * 0.3 - m, h: h } : { x: m, y: y, w: g.W - 2 * m, h: h * 0.46 };
-      var grid = wide ? { x: g.W * 0.3 + gap, y: y, w: g.W * 0.7 - gap - m, h: h } : { x: m, y: y + side.h + gap, w: g.W - 2 * m, h: h - side.h - gap };
+      var top = g.safe.top + 4, bottom = g.H - g.safe.bottom - 6, wide = g.W >= g.H, title = Math.max(24, px(18)), gap = Math.max(8, px(6)), m = Math.max(12, px(10)), btn = Math.max(46, px(g.safe.left ? 48 : 46));
+      var l = Math.max(0, (g.safe.left || 0) - m), W0 = g.W - l - Math.max(0, (g.safe.right || 0) - m);      // a phone held sideways with phone play: the stick and the buttons stand in the two lower corners, the cards between them
+      var y = top + title * 1.3, h = Math.max(px(150), bottom - y),      // never negative: turned upright, the controls cover most of a world that waits sideways behind the request to turn back
+          side = wide ? { x: l + m, y: y, w: W0 * 0.3 - m, h: h } : { x: l + m, y: y, w: W0 - 2 * m, h: h * 0.46 };
+      var grid = wide ? { x: l + W0 * 0.3 + gap, y: y, w: W0 * 0.7 - gap - m, h: h } : { x: l + m, y: y + side.h + gap, w: W0 - 2 * m, h: h - side.h - gap };
+      if (wide && g.safe.left && (grid.w - gap * (cols - 1)) / cols < px(48)) {      // the narrowest phones: the cards take the whole width and only the button stands under them, so a finger fits on each
+        gap = px(4); side = { x: l + m, y: y + h - btn, w: W0 - 2 * m, h: btn }; grid = { x: l + m, y: y, w: W0 - 2 * m, h: h - btn - gap }; }
       var cw = (grid.w - gap * (cols - 1)) / cols, ch = (grid.h - gap * (rows - 1)) / rows;
       var cards = men.map(function (f, i) { return { x: grid.x + (i % cols) * (cw + gap), y: grid.y + Math.floor(i / cols) * (ch + gap), w: cw, h: ch }; });
       var bw = Math.min(side.w, 240), b = wide ? { x: side.x + (side.w - bw) / 2, y: side.y + side.h - btn, w: bw, h: btn } : { x: side.x + side.w - bw * 0.75, y: side.y + side.h - btn, w: bw * 0.75, h: btn };
@@ -52,12 +56,12 @@
       var rival = ladder[number - 1], n = Math.max(1, k.stages);
       R.match = { player: me.role, rival: rival.role, playerName: me.name, rivalName: rival.name, number: number, total: ladder.length, champion: number === ladder.length,
                   arena: ladder.length < 2 ? n - 1 : Math.floor((number - 1) * (n - 1) / (ladder.length - 1)) };
-      phase = 'versus'; t = 0; k.want(me.role, null); k.want(rival.role, null); }
+      phase = 'versus'; t = 0; k.still(); k.want(me.role, null); k.want(rival.role, null); }
     function choose() { me = men[at]; ladder = men.filter(function (f) { return f !== me; }); number = 1; g.sound.play('powerup'); meet(); }
     R.update = function (dt, input) {
       R.used += 1;
       if (phase === 'fight') return false;
-      t += dt; g.play = { x: 0, y: g.safe.top, w: g.W, h: g.H - g.safe.top - g.safe.bottom };      // while this screen is on it is what is played; the game declares its own arena in the fight
+      k.still(); t += dt; g.play = { x: 0, y: g.safe.top, w: g.W, h: g.H - g.safe.top - g.safe.bottom };      // while this screen is on it is what is played; the game declares its own arena in the fight
       if (phase === 'choose') {
         byKeys(input); var P = input.pointer, L = layout(), pressed = input.pressed('action');
         if (P.justDown) { if (inside(P, L.button)) pressed = true; else L.cards.forEach(function (c, i) { if (inside(P, c)) { if (i === at && t > 0.3) pressed = true; else go(i); } }); }
@@ -67,6 +71,7 @@
       // (frozen) the time alone decides, so two replays are the same.
       if (t < VERSUS_SECONDS || (!k.frozen() && t < LOAD_WAIT_SECONDS && !(k.ready(R.match.player) && k.ready(R.match.rival)))) return true;
       phase = 'fight'; o.onFight(R.match); return false; };
+    R.skip = function () { if (phase === 'choose') choose(); if (phase === 'versus') t = VERSUS_SECONDS; };      // the probe only (studio.js toTheFight)
     R.won = function () {
       if (phase !== 'fight') return;
       if (number >= ladder.length) { g.win(); return; }
@@ -89,11 +94,11 @@
         var on = i === at, band = Math.max(20, px(17));
         g.gfx.rrect(c, r.x, r.y, r.w, r.h, 12); c.fillStyle = on ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.08)'; c.fill();
         c.lineWidth = on ? Math.max(4, px(3)) : 1; c.strokeStyle = on ? g.theme.accent : 'rgba(255,255,255,0.25)'; c.stroke();
-        still(c, men[i].role, { x: r.x + 6, y: r.y + 5, w: r.w - 12, h: r.h - band - 7 });
+        still(c, men[i].role, { x: r.x + 6, y: r.y + 5, w: r.w - 12, h: Math.max(1, r.h - band - 7) });
         text(c, men[i].name, r.x + r.w / 2, r.y + r.h - band / 2 - 1, band * 0.72, r.w - 8, on ? g.theme.accent : null); });
       var s = L.side, b = L.button, name = Math.max(26, px(20)), wide = g.W >= g.H, h = (wide ? s.h - b.h : s.h) - name * 1.5;
-      moving(c, men[at].role, wide ? s.x + s.w / 2 : s.x + s.w * 0.32, s.y + h, h * 0.96, 1);
-      text(c, men[at].name, wide ? s.x + s.w / 2 : s.x + s.w * 0.32, s.y + h + name * 0.75, name, s.w * (wide ? 1 : 0.6), g.theme.accent);
+      if (h > 0) moving(c, men[at].role, wide ? s.x + s.w / 2 : s.x + s.w * 0.32, s.y + h, h * 0.96, 1);
+      if (h > 0) text(c, men[at].name, wide ? s.x + s.w / 2 : s.x + s.w * 0.32, s.y + h + name * 0.75, name, s.w * (wide ? 1 : 0.6), g.theme.accent);
       g.gfx.rrect(c, b.x, b.y, b.w, b.h, 14); c.fillStyle = g.theme.accent; c.fill();
       g.gfx.text(c, W.fight, b.x + b.w / 2, b.y + b.h / 2, { size: Math.max(22, px(18)), color: '#0b1020', stroke: false }); }
     function drawVersus(c) {
@@ -107,7 +112,7 @@
       if (phase === 'fight') return false;
       k.quiet(function () { ground(c); if (phase === 'choose') drawChoose(c); else drawVersus(c); });
       return true; };
-    R.state = function () { return { phase: phase, at: men[at].role, fighters: men.length, match: R.match }; };
+    R.state = function () { return { phase: phase, at: men[at].role, fighters: men.length, match: R.match, boxes: layout().cards.concat([layout().button]) }; };      // boxes: where a finger chooses, in world units
     place(); g.track(cursor); k.want(men[at].role, ['idle']);
     return R; }
   root.StudioRoster = { make: make };

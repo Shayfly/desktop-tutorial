@@ -164,6 +164,10 @@ grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo "OMNI_GAME_PLAYTEST_REVIEW=o
 # (OMNI_GAME_PLAYTEST_RETURNS=owner; it needs the playtest and the reviewer above; the code default is off and an unknown value raises). At most two returns, no picture
 # is bought, and a revision that is not better is dropped for the version that passed. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_PLAYTEST_RETURNS=.' .env || echo "OMNI_GAME_PLAYTEST_RETURNS=owner" >> .env
+# The owner 2026-12-23, after playing his own fighting game on an iPhone (relayed by the coordinator): always a stick at the left, smaller action buttons, hits that are seen, no control that does
+# nothing, and a movement game played sideways with a nearer view (omni_prod/game_free/flag.py) for HIS account only (OMNI_GAME_PHONE_PLAY=owner; the code default is off and an unknown value
+# raises). It buys no picture and no video. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_PHONE_PLAY=.' .env || echo "OMNI_GAME_PHONE_PLAY=owner" >> .env
 # The owner 2026-12-23 (in chat: "כן וגם כלים לכותב הקוד זה נשמע מעולה", and "מאשר" to this line): the agent that writes the code runs its first version, reads the
 # errors, looks at the screenshots and edits it before the gates (codegen_tools.py, #916, #931) for HIS account only (OMNI_CODEGEN_TOOLS=owner; the code default is off
 # and an unknown value raises). Up to 3.00 USD a build, held before every request. Games and sites on the section library get no tools; when the tools break, the build

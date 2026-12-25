@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_phone_play_browser.py",
+ "line_sha256": "7e2f807d12c4b287e69b1e418258f4f3d28c4ada29da9e71c8defc58af48cec5",
+ "count": 9,
+ "reason": "Two new browser test classes, each skipped only where there is no browser (CI has one). No existing test is skipped or removed.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - on a phone the owner's game gets a stick, small buttons and visible hits, the choosing screen no longer freezes on rotation, and a size check no longer refuses a finished game. On 2026-12-24 the owner approved what is needed to advance the program, after being told this includes signing #942 once the fix passes review, and he did not object. A separate reviewer agent checked 89ea55e3..40b43703 (PASS WITH SHOULD-FIX, no blocker) and found the seven deletions and the weakening safe to sign. The author did not decide this: the owner did."
+}

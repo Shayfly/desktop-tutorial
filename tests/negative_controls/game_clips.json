@@ -231,6 +231,26 @@
    "expect_failed": [
     "test_a_frame_that_draws_nothing_is_never_shown"
    ]
+  },
+  {
+   "id": "GCB7",
+   "what": "a video nobody draws goes on running behind the one that is shown",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "} finally { passive = false; } clipSweep();",
+     "new": "} finally { passive = false; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_clips_browser.py::EveryMotionPlaysAsItsOwnVideo::test_the_walk_loops_the_strike_starts_at_once_plays_once_and_both_fighters_play_together_with_the_green_gone"
+   ],
+   "expect_failed": [
+    "test_the_walk_loops_the_strike_starts_at_once_plays_once_and_both_fighters_play_together_with_the_green_gone"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

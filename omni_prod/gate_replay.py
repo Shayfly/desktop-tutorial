@@ -134,6 +134,7 @@ def game_stage_for(repo: dict[str, str], *, user_id=None, request: str = ''):
         stage = FreeProbeExecutor(None, remote_executor_from_env())
         stage.state = FreeState(build_id='replay', owner=owner_account(user_id))
         stage.state.request = (request or '').strip()
+        stage.as_built = True          # the flag of phone play may have changed since the version was delivered
         return stage.attach
     if DEFINITION_FILE in repo:
         return GameProbeExecutor(None, remote_executor_from_env()).attach

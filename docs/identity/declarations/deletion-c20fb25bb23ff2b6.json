@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "34313eab9ed0bc88f104552edc5309b965688d979dde98aed69df259c197af55",
+ "reason": "The test command gains the new phone-play browser file and the job limit goes from 35 to 40 minutes. No test leaves the command.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - on a phone the owner's game gets a stick, small buttons and visible hits, the choosing screen no longer freezes on rotation, and a size check no longer refuses a finished game. On 2026-12-24 the owner approved what is needed to advance the program, after being told this includes signing #942 once the fix passes review, and he did not object. A separate reviewer agent checked 89ea55e3..40b43703 (PASS WITH SHOULD-FIX, no blocker) and found the seven deletions and the weakening safe to sign. The author did not decide this: the owner did."
+}
