@@ -1,11 +1,11 @@
 {
  "pr": "float-overlap (the owner's brief build bld_85c75f5d: a fixed WhatsApp button covered the reserve-a-table button and a line of text)",
  "sha256": [
+  "tests/fixtures/visual/law_page.html",
   "tests/test_visual_qa.py",
   "tests/fixtures/visual/pages_app.py",
   "omni_prod/visual_qa.py",
-  "omni_prod/gate_replay.py",
-  "tests/fixtures/visual/law_page.html"
+  "omni_prod/gate_replay.py"
  ],
  "controls": [
   {
@@ -767,23 +767,6 @@
    ]
   },
   {
-   "id": "FO40",
-   "what": "the replay's skipped_pages is never summed",
-   "mutations": [
-    {
-     "file": "omni_prod/gate_replay.py",
-     "old": "skipped += sum(int(e.get('float_skipped') or 0) for e in views.values())",
-     "new": "skipped += 0"
-    }
-   ],
-   "targets": [
-    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
-   ],
-   "expect_failed": [
-    "test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
-   ]
-  },
-  {
    "id": "CR1",
    "what": "a color(srgb) channel is read as 0..255 again: a near-white section is black",
    "mutations": [
@@ -882,6 +865,23 @@
    ],
    "expect_failed": [
     "test_the_evidence_says_how_many_texts_were_judged_for_contrast"
+   ]
+  },
+  {
+   "id": "FO40",
+   "what": "the replay's skipped_pages is never summed",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "skipped += sum(int(e.get('float_skipped') or 0) for e in views.values())",
+     "new": "skipped += 0"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
+   ],
+   "expect_failed": [
+    "test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
    ]
   }
  ]
