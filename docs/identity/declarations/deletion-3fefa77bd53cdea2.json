@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_roster.json",
+ "deleted_sha256": "78acc1ff4161e8809a19b00ceb815452f303516d2260c4f155b7804deb19c6d8",
+ "reason": "Three controls (GR3, GR4, GR106) rewritten: GR3 retargeted to the changed line, GR4 and GR106 break the paid-first guard too, since paid clips are now taken before the rounds. Each still fails its test.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}
