@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "e4d63f064a36413474f169c213f31e704c44077f3eca68aa6384e4852c1e49a8",
+ "reason": "Edited in place: the inline computation of what blocks moved to capability_dismissal.blocking (one rule shared with the plan screen), the chat's write passes what blocks to with_dismissed, the answer is checked against the plan after the write before an approval is promised, and the spec line of a removed part says 'released, built inside the product' for a kind that is built inside it. No behaviour of the removed lines is lost: the same codes are read.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}

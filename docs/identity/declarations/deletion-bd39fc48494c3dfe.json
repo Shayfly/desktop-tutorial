@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "82a6c0819005da94209838d18bd660d69f15f8cd7c4bf179cd086868848eef58",
+ "reason": "Edited in place in _infer_infrastructure and compile: one place drops a released kind (scheduled work included, which had its own condition), a released kind with a built-in version falls back to it, and the integrations a released kind carries leave the contract with it. The words that order a kind are untouched.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}
