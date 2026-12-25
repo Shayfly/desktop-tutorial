@@ -94,6 +94,7 @@ class TurningThePhone(unittest.TestCase):
                 between, width = page.evaluate('() => window.__first')
                 self.assertEqual(errors, [])
                 self.assertGreater(between, 120, 'there is room between the HUD and the controls')
+                self.assertEqual(width, round(600 * PHONE[1] / PHONE[0]), 'the start screen is turned too: the world is as wide as the phone is long')
                 page.evaluate('() => window.__studio.start()')
                 self.assertEqual(page.evaluate('() => window.__studio.stats().W'), width, 'and it is the width of the play')
             finally:
