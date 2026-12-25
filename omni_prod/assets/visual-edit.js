@@ -183,13 +183,13 @@ const VE = (() => {
     return api(`/api/v28/projects/${pid()}/attachments`, { method: 'POST', body: { kind, data_base64: await b64(blob), annotation: annotation || null } });
   }
   async function addFiles(files) {
-    const project = S.projectId;
+    const visit = st.visit;
     $('composerMsg').textContent = '';
     for (const f of files) {
       if (st.pending.length >= MAX_IMAGES) { $('composerMsg').textContent = t('imgMax'); break; }
       try {
         const p = await prepare(f);           // the list is read after the wait: a message sent meanwhile replaced it
-        if (project && S.projectId !== project) { URL.revokeObjectURL(p.url); return; }      // it was chosen for another project
+        if (st.visit !== visit) { URL.revokeObjectURL(p.url); return; }      // it was chosen in another project
         st.pending.push(p);
       } catch (e) { $('composerMsg').textContent = e.message; }
     }
@@ -205,7 +205,7 @@ const VE = (() => {
   }
   async function uploadPending() {
     $('composerMsg').textContent = t('imgUploading');
-    const ids = [];
+    const ids = [], visit = st.visit;
     for (const p of [...st.pending]) {
       if (!st.pending.includes(p)) continue;                  // removed by the customer while another one went up
       // Retain successful uploads across a failed send/partial upload retry.
@@ -214,10 +214,11 @@ const VE = (() => {
       if (st.pending.includes(p)) ids.push(p.uploadedId);
     }
     $('composerMsg').textContent = '';
-    return ids;
+    return st.visit === visit ? ids : null;      // null: the customer left the project meanwhile, and its pictures were cleared
   }
   // `sent`: the ids that went with a message; a picture attached while it was answered belongs to the next one and stays (2026-12-25)
   function clearPending(sent) {
+    if (!sent) st.visit = (st.visit || 0) + 1;
     const gone = st.pending.filter(p => !sent || sent.includes(p.uploadedId));
     gone.forEach(p => URL.revokeObjectURL(p.url));
     st.pending = st.pending.filter(p => !gone.includes(p)); renderTray();

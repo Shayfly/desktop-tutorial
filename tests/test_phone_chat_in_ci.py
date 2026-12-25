@@ -31,7 +31,9 @@ class ThePhoneCheckRuns(unittest.TestCase):
                       'answering_never_said', 'answering_said_on_every_redraw', 'answering_left_after_the_answer',
                       'answering_in_another_project', 'next_picture_erased', 'short_failed_words_lost',
                       'answering_behind_the_wide_box', 'pictures_sent_in_another_project', 'slow_picture_lost',
-                      'first_picture_lost_with_the_new_project', 'picture_skipped_after_a_removal'):
+                      'first_picture_lost_with_the_new_project', 'picture_skipped_after_a_removal',
+                      'continued_line_doubled', 'first_words_sent_in_another_project', 'picture_lands_in_another_project',
+                      'empty_message_after_a_removal'):
             self.assertIn(f"id: '{fault}'", CHECK)
         self.assertIn('was NOT caught', CHECK)
 

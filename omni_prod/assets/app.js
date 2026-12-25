@@ -1635,6 +1635,7 @@ async function createProject(title) {
   // A new project starts with an empty conversation (selectProject cleared the
   // box before loading); never clear again here -- the user may already be typing.
   $('chatInput').focus();
+  return p.id;
 }
 // A new project is an empty conversation, as in every product of its kind (the owner, 2026-11-22): no name is asked.
 // The first message creates the project and names it; the name can be changed later under "Options". An idea from
@@ -3147,9 +3148,15 @@ async function submitChat(e) {
     // the attached images stay attached through the switch to the new project (VE.reset)
     if (S.creatingProject) return;
     S.creatingProject = true; S.keepAttachments = true;
-    try { await createProject(titleFrom(text)); }
+    let created = '';
+    try { created = await createProject(titleFrom(text)); }
     catch (err) { $('chatInput').value = text; autoGrow(); $('composerMsg').textContent = explain(err); return; }
     finally { S.creatingProject = false; S.keepAttachments = false; }
+    if (S.projectId !== created) {        // moved to another project while the new one loaded: its first words are its draft, and nothing is sent here
+      if (text) projectDrafts.set(created, text);
+      if (window.VE) VE.clearPending();
+      return;
+    }
     const kept = voiceStored();         // words dictated before the project existed are now its draft
     if (kept && kept.project === '') voiceStore(kept.text, S.projectId);
   }
@@ -3161,8 +3168,8 @@ async function submitChat(e) {
     try { ids = await VE.uploadPending(); }
     catch (err) { $('composerMsg').textContent = explain(err); return; }
     finally { S.uploading = false; }
-    // moved to another project while the pictures went up: the words stayed the draft of their own project, and nothing is sent here
-    if (S.projectId !== project || (!text && !ids.length)) return;
+    // null: moved to another project while the pictures went up. The words stayed the draft of their own project, and nothing is sent
+    if (!ids || (!text && !ids.length)) return;
   }
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
   if (sent && ids.length && window.VE) VE.clearPending(ids);
@@ -3170,7 +3177,8 @@ async function submitChat(e) {
   // and before the words written meanwhile, never instead of them; after a move to another project they are the draft of their own
   if (sent || !text) return;
   const elsewhere = S.projectId !== project, now = (elsewhere ? projectDrafts.get(project) : $('chatInput').value) || '';
-  if (`\n${now.trim()}\n`.includes(`\n${text}\n`)) return;      // whole lines only: a short answer may be part of another word
+  // still there as a line, or as the start of a line that was written further; a short answer that is only part of another word is not
+  if (`\n${now.trim()}\n`.split(`\n${text}`).slice(1).some(rest => /^\s/.test(rest))) return;
   const kept = now.trim() ? `${text}\n${now}` : text;
   if (elsewhere) projectDrafts.set(project, kept); else { $('chatInput').value = kept; autoGrow(); }
 }
