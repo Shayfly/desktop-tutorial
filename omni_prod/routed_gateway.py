@@ -219,6 +219,17 @@ class RoutedModelGateway:
             known = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
             if ARCHITECT_LEAD_MODEL in known and known[ARCHITECT_LEAD_MODEL].option.enabled:
                 self.strong_lead = ARCHITECT_LEAD_MODEL
+        # E04, docs/design/quality-routing.md (OMNI_QUALITY_ROUTING, off by default; a bad value raises here): a repair round goes first
+        # to a model stronger than the ones whose work the last check refused. The strong model is the last step of that ladder.
+        from .intelligence.task_policy import quality_routing_mode
+        self.quality_routing = quality_routing_mode() == 'on'
+        self._writers: set[str] = set()              # who wrote the work the next check will judge
+        self._refused_writers: set[str] = set()      # who wrote the work that sent the build into this repair round
+        self._quality_round: int | None = None
+        if self.quality_routing and self.strong_lead is None and (not only or ARCHITECT_LEAD_MODEL in only):
+            known = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
+            if ARCHITECT_LEAD_MODEL in known and known[ARCHITECT_LEAD_MODEL].option.enabled:
+                self.strong_lead = ARCHITECT_LEAD_MODEL
         self.routing_policy = routing_policy or RoutingPolicy()
         if primary is None and not self.ranked and not fallback:
             raise ValueError('no model route is configured')
@@ -338,6 +349,41 @@ class RoutedModelGateway:
         if type(number) is not int or number < 0:
             raise ValueError(f'a repair round is a whole number from 0, not {number!r}')
         self.repair_round = number
+        if self.quality_routing and number != self._quality_round:
+            # The decision holds for the whole round: its pre-flight fixes (the same number) judge nobody. Round 0 is a pre-flight
+            # before the first check: nothing was refused yet, and the writers keep adding up.
+            self._quality_round = number
+            if number:
+                self._refused_writers, self._writers = self._writers, set()
+
+    def _quality_escalates(self, task: str) -> bool:
+        """Whether this call repairs work that a check or the reviewer refused, with OMNI_QUALITY_ROUTING on. A build whose writer
+        is unknown (a new worker continues it) escalates from round 2: round 1 of an unknown writer routes as before. The owner's
+        stage plan comes first, and a caller that never names its round (a change to a finished product) is not touched."""
+        return (self.quality_routing and task == 'repair' and not self._staged(task) and bool(self._quality_round)
+                and (bool(self._refused_writers) or self._quality_round > 1))
+
+    def _strength(self, name: str) -> int:
+        """The ladder of quality routing: the catalog's measured quality (0-100), with the strong model above all of them (its catalog
+        quality is a placeholder: it is approved for the hardest work, not measured)."""
+        if name == self.strong_lead:
+            return 101
+        return next((m.option.quality for m in self.ranked if m.endpoint.name == name), 0)
+
+    def _stronger_first(self, routes: list[tuple]) -> list[tuple]:
+        """The measured models stronger than every refused writer, in the order they already had, then the strong model, then the
+        rest as the fallback. `routes` starts with the strong model: when nothing measured is stronger, it stays first."""
+        refused = max(map(self._strength, self._refused_writers), default=100)
+        above = {r[0].endpoint.name for r in routes if refused < self._strength(r[0].endpoint.name) <= 100}
+        return ([r for r in routes if r[0].endpoint.name in above] + [r for r in routes if r[0].endpoint.name not in above])
+
+    def _quality_reason(self, route: ProviderRoute, task: str) -> str | None:
+        """What the attempt record says when quality routing chose its first route; None when no stronger model was there to choose."""
+        name, refused = route.endpoint.name, self._refused_writers
+        if name != self.strong_lead and self._strength(name) <= max(map(self._strength, refused), default=100):
+            return None
+        return (f"quality routing: {task} round {self._quality_round}, the work of {', '.join(sorted(refused)) or 'an earlier worker'} "
+                + ('was refused; the strongest approved model keeps it' if name in refused else 'was refused; a stronger approved model goes first'))
 
     def _stage_position(self, task: str) -> int:
         """How many rounds (repair, when the engine says its round) or calls of this task came before this one."""
@@ -637,6 +683,8 @@ class RoutedModelGateway:
         if route.endpoint.external:
             self.health.record_success(route.endpoint.name)
         self.models_by_task.setdefault(task or 'general', set()).add(route.endpoint.name)
+        if self.quality_routing and task in ('codegen', 'repair') and self._strength(route.endpoint.name):
+            self._writers.add(route.endpoint.name)      # a model the catalog does not measure stays unknown
         self._record(RouteEvent(route.endpoint.name, route.endpoint.external, True, elapsed,
                                 request_id=getattr(usage, 'request_id', None), call_id=call_id,
                                 **self._decision(route, method, reason)))
@@ -820,6 +868,8 @@ class RoutedModelGateway:
         lead = self._strong_lead_route(kwargs, task)
         if lead is not None:      # the strong model first; the station (Sonnet, ...) follows as the fallback, in its own order
             routes = [lead] + [r for r in routes if r[0].endpoint.name != lead[0].endpoint.name]
+        if self._quality_escalates(task):
+            routes = self._stronger_first(routes)
         return routes
 
     def lead_task(self, task: str) -> bool:
@@ -827,6 +877,8 @@ class RoutedModelGateway:
         code of a `complex` build (the same day, second order). Everything else: never."""
         from .intelligence.task_policy import (ARCHITECT_LEAD_TASK, HARD_CODEGEN_TASK, HARD_COMPLEXITY, architect_mode,
                                                hard_codegen_mode)
+        if self._quality_escalates(task):      # E04, OMNI_QUALITY_ROUTING: off by default
+            return True
         if task == ARCHITECT_LEAD_TASK:
             return architect_mode() == 'strong'
         return task == HARD_CODEGEN_TASK and self.build_difficulty == HARD_COMPLEXITY and hard_codegen_mode() == 'strong'
@@ -900,6 +952,8 @@ class RoutedModelGateway:
         minimum = self.MIN_FITTED_OUTPUT.get(task)
         if option is not None and minimum is not None and option.quality < self.task_quality_floor(task):
             minimum = None
+        if route.endpoint.name == self.strong_lead and self._quality_escalates(task):
+            minimum = self.MIN_FITTED_OUTPUT.get(task)      # its quality 0 is a placeholder, not a model below the floor
         if requested is not None and int(requested) > 0:
             minimum = int(requested) if minimum is None else min(minimum, int(requested))
         if option is None or minimum is None:
@@ -971,6 +1025,8 @@ class RoutedModelGateway:
                 why = (f'strong model leads {task} (owner 2026-12-07'
                        + ('; the plan says this build is complex' if task != 'architecture' else '')
                        + '); the station follows if it fails')
+            if rank == 0 and self._quality_escalates(task):
+                why = self._quality_reason(route, task) or why
             routes.append((route, call_kwargs, why, option))
         for route in self.fallback:
             why_not = self._configured_refusal(route, task)

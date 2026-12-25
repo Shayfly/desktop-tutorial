@@ -1,0 +1,48 @@
+# Quality routing: refused work goes to a stronger model (OMNI_QUALITY_ROUTING)
+
+Track E04. **Off by default; the owner decides whether to turn it on.** No provider, default model, price or schema changes. With the flag off, or unset, every call routes exactly as before.
+
+## What it does when it is on
+
+When a check fails, or the reviewer sends the work back, the build enters a repair round. That round's repair goes first to an approved model **stronger than the ones whose work was refused**:
+
+1. measured catalog models of a higher quality than the refused writer, in the order the router already gives them (after Gemini Flash: Sonnet, then GPT Sol);
+2. then Claude Opus 5.5, the strong model the owner already approved for every customer's architecture and for the code of `complex` builds;
+3. then the usual models, as the fallback.
+
+Work of Opus itself stays with Opus: nothing approved is above it. The decision holds for the whole round, pre-check fixes included. The attempt record says why (`quality routing: repair round 1, the work of ... was refused; ...`), so the model quality report can compare before and after.
+
+In practice Sonnet writes most customer code, so with the flag on **most repairs go to Opus from round 1**.
+
+## What it does not touch
+
+- The owner's own builds while his stage plan is on: the plan decides them. So **turning the flag on affects customers' builds, not his**.
+- Architecture, first code, review, conversation; a repair before the first check.
+- Changes to a finished product: that engine names no round. Not covered in this version.
+- Budgets and limits. The build's money ceiling, the call limit, provider health and the cost class still decide. When Opus's full answer does not fit the money left, a shorter one is asked (at least 6,000 tokens); when that does not fit either, the usual model repairs.
+- A new worker that continues a build does not know who wrote it: round 1 routes as before, from round 2 it goes up.
+
+## Cost: an ESTIMATE
+
+Source: production totals 2026-11-17 to 12-01 in `docs/ENTERPRISE_BASELINE_2026-12-01_HE.md` (30 builds, 8 ready, 611 calls, $15.39; repairs $9.89 in 419 calls). Assumption: the same number of tokens and rounds. Opus costs twice Sonnet per token.
+
+| Case | Extra on the $15.39 | Per build (30) |
+|---|---|---|
+| Only the repairs Sonnet made ($7.09) move to Opus | +$7.09 (+46%) | +$0.24 |
+| Upper bound: every repair of every model moves to Opus | +$23.92 (+155%) | +$0.80 |
+
+One Sonnet repair call cost $0.039 on average; the same tokens on Opus are $0.078.
+
+**It pays for itself only if Opus needs half the repair calls Sonnet needs.** Nobody has measured that. What could make the estimate wrong:
+
+- the window includes the owner's builds, which the flag does not touch;
+- Opus may think longer and use more output tokens: one owner build ended with 128,000 output tokens and no code (bld_21b7922e). Here an Opus repair is authorized at what the call asked for (32,000 tokens, at most $0.64 of output);
+- more builds that end ready would lower the cost per **finished** product even if each build costs more. That is the number to watch.
+
+## How to decide
+
+1. Read the baseline in the model quality report: repair pass rate, and cost per product that passed, by writer.
+2. If the owner approves, set `OMNI_QUALITY_ROUTING=on` in `WORKER_ENV_OVERRIDES` and redeploy. A wrong value stops the worker at start.
+3. Compare the same rows after enough customer builds. To undo: `off` and redeploy.
+
+A cheaper variant, not built: go up only from round 2, so Sonnet gets one more try.
