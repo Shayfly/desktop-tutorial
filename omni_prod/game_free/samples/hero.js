@@ -44,7 +44,7 @@ Studio.game({
     g.stat('מטבעות', s.coinCount); g.stat('אויבים', s.kills);
   },
   draw: function (g, c) {
-    var s = g.state, p = s.p, A = Studio.art, oy = g.H - ROWS * TS - g.safe.bottom * 0, cam = s.cam;
+    var s = g.state, p = s.p, A = Studio.art, oy = Math.min(g.H - ROWS * TS, g.ground - 13 * TS), cam = s.cam;
     c.save(); c.translate(0, 0); c.fillStyle = A.lin(c, 0, g.H, '#4aa8ff', '#d4f0ff'); c.fillRect(0, 0, g.W, g.H);
     var gx = g.W * 0.78, gy = g.H * 0.16, gl = c.createRadialGradient(gx, gy, 0, gx, gy, 170); gl.addColorStop(0, 'rgba(255,250,210,0.95)'); gl.addColorStop(1, 'rgba(255,250,210,0)'); c.fillStyle = gl; c.fillRect(gx - 170, gy - 170, 340, 340);
     c.fillStyle = '#fff7c2'; c.beginPath(); c.arc(gx, gy, 32, 0, 7); c.fill();
@@ -55,6 +55,7 @@ Studio.game({
     for (var ty = 0; ty < ROWS; ty++) for (var tx = x0; tx <= x1; tx++) { var ch = s.map.at(tx, ty); if (ch === '.') continue; var bump = 0;
       s.pops.forEach(function (q) { if (q.x === tx && q.y === ty) bump = -Math.sin(q.t / 0.25 * Math.PI) * 10; });
       A.block(c, tx * TS, ty * TS + bump, TS, ch === '#' ? (s.map.at(tx, ty - 1) === '#' ? 'stone' : 'grass') : ch === 'B' ? 'brick' : ch === '?' ? 'question' : 'stone'); }
+    for (var gy = ROWS * TS; gy < g.H - oy; gy += TS) for (var gx2 = x0; gx2 <= x1; gx2++) if (s.map.at(gx2, ROWS - 1) !== '.') A.block(c, gx2 * TS, gy, TS, TS, 'stone');      // the ground goes on below the level, under the buttons
     A.flag(c, s.flagX, 13 * TS, 6.5 * TS, g.time);
     s.coins.forEach(function (q) { if (!q.got) A.coin(c, q.x, q.y, 11, g.time + q.x * 0.01); });
     s.enemies.forEach(function (e) { if (e.alive) A.blob(c, e.x + e.w / 2, e.y + e.h, 17, g.time + e.x * 0.02, e.hue ? '#8e5bd6' : '#e6735c', e.vx > 0 ? 1 : -1);

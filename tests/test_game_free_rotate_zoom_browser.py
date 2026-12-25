@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from omni_prod.game_free import assemble
@@ -169,6 +170,56 @@ class TurningThePhone(unittest.TestCase):
             self.assertEqual(page.evaluate('() => window.__studio.status()'), 'paused', 'nobody sees it: it does not run on')
             page.evaluate("() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }")
             self.assertEqual(page.evaluate('() => window.__studio.status()'), 'paused', 'and it waits for the player')
+
+    def test_turning_a_page_in_the_background_does_not_run_the_play_unseen_and_the_score_stays(self):
+        code = game().replace("update: function (g) { ", "update: function (g) { if (!g.state.paid) { g.state.paid = true; g.addScore(7); } ")
+        with opened(code) as page:
+            page.wait_for_timeout(300)
+            self.assertEqual(page.evaluate('() => window.__studio.stats().score'), 7)
+            page.evaluate("() => { Object.defineProperty(document, 'hidden', { get: function () { return true; }, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }")
+            for size in (SIDEWAYS, PHONE):
+                turn(page, size)
+                self.assertEqual(page.evaluate('() => window.__studio.status()'), 'paused', size)
+                self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"), size)
+                self.assertEqual(page.evaluate('() => window.__studio.stats().score'), 7, (size, 'a turn keeps the score'))
+
+    def test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them(self):
+        code = game().replace("move: 'lr'", "move: 'dpad'").replace("c.fillStyle = '#fc4';", "Studio.art.backdrop(c, g, g.stage(0)); c.fillStyle = '#fc4';")
+        read = """() => { const g = window.__probeG, w = window.__studio.world(), rot = document.body.style.transform !== '';
+          const top = Math.min(...[...document.querySelectorAll('#touch .tb')].map(e => e.getBoundingClientRect()).filter(b => b.width).map(b => ((rot ? innerWidth - b.right : b.top) - w.voy) / w.s));
+          return { feet: g.groundY(0, 0, 7), top: top, ground: g.ground, line: g.H - g.safe.bottom, lift: g.stageLift(g.stage(0)), H: g.H }; }"""
+        for size in ((360, 640), (640, 360), (390, 664), (390, 844)):
+            with self.subTest(size=size), with_stage(DECLARED_BAND, size, code) as page:
+                r = page.evaluate(read)
+                self.assertLessEqual(r['feet'], r['top'] + 0.5, 'the far edge of the floor is not below the top of the buttons')
+                self.assertAlmostEqual(r['ground'], r['line'], places=3)
+                self.assertGreater(r['lift'], 0)
+                page.wait_for_timeout(200)
+                under = page.evaluate("() => { const c = document.getElementById('game'), d = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data; return [d[0], d[1], d[2]]; }")
+                self.assertNotEqual(under, [17, 34, 51])
+                bare = page.evaluate("""() => { const g = window.__probeG, c = document.createElement('canvas'); c.width = g.W; c.height = g.H; const x = c.getContext('2d');
+                  Studio.art.backdrop(x, { H: g.H, W: g.W, cam: g.cam, stageLift: g.stageLift }, g.stage(0)); return x.getImageData(g.W >> 1, g.H - 2, 1, 1).data[3]; }""")
+                self.assertEqual(bare, 255, 'the picture that went up leaves no gap under it')
+        with self.subTest('a mouse'), with_stage(DECLARED_BAND, (1280, 800), code, touch=False) as page:
+            self.assertEqual(page.evaluate('() => window.__probeG.stageLift(window.__probeG.stage(0))'), 0)
+        own = code.replace('Studio.art.backdrop(c, g, g.stage(0));', 'if (g.stage(0)) c.drawImage(g.stage(0), 0, 0, g.W, g.H);')
+        with self.subTest('a game that draws its stage itself'), with_stage(DECLARED_BAND, (390, 664), own) as page:
+            page.wait_for_timeout(300)
+            self.assertEqual(page.evaluate('() => window.__probeG.stageLift(window.__probeG.stage(0))'), 0)
+        with self.subTest('its own ground line'), with_stage(DECLARED_BAND, (390, 664), code.replace("init: function (g) { ", "init: function (g) { g.ground = 123; ")) as page:
+            self.assertEqual(page.evaluate('() => window.__probeG.ground'), 123)
+
+    def test_the_hero_sample_stands_above_the_buttons(self):
+        code = (Path(assemble.__file__).parent / 'samples' / 'hero.js').read_text(encoding='utf-8')
+        self.assertIn('g.track(s.p);', code)
+        code = code.replace('g.track(s.p);', 'g.track(s.p); window.__probeG = g;')
+        code = "(function () { const t = CanvasRenderingContext2D.prototype.translate; CanvasRenderingContext2D.prototype.translate = function (x, y) { if (x === 0 && y < 0) window.__oy = y; return t.apply(this, arguments); }; })();\n" + code
+        with with_stage(GROUND_ART, (390, 664), code) as page:
+            page.wait_for_timeout(600)
+            r = page.evaluate("""() => { const g = window.__probeG, w = window.__studio.world(), p = g.state.p;
+              const top = Math.min(...[...document.querySelectorAll('#touch .tb')].map(e => e.getBoundingClientRect()).filter(b => b.width).map(b => (innerWidth - b.right - w.voy) / w.s));
+              return { feet: window.__oy + p.y + p.h, top: top }; }""")
+            self.assertLessEqual(r['feet'], r['top'] + 1)
 
     def test_a_long_header_on_a_small_turned_phone_never_lies_over_the_play(self):
         lines = ''.join(f"g.hud.line('{k}', 'a line of the game that is long, forty.'); " for k in 'abcd')
@@ -427,9 +478,9 @@ class TurningThePhone(unittest.TestCase):
                 self.assertGreaterEqual(r['got'], r['far'] - 1e-6, 'never above the floor')
                 self.assertLessEqual(r['got'], r['near'] + 1e-6, 'never below the near edge')
                 self.assertAlmostEqual(r['got'], max(r['far'], min(r['near'], r['line'])), places=3)
-        with with_stage(DECLARED_BAND, (844, 390), two) as page:                       # the button line is above the far edge of the floor here: Math.min alone would float the feet, the max keeps them down
+        with with_stage(DECLARED_BAND, (844, 390), two) as page:                       # the buttons reach higher than the floor would here: the picture is raised to meet them
             r = page.evaluate(script)
-            self.assertLess(r['line'], r['far'], 'the sideways phone has its button line above the floor')
+            self.assertAlmostEqual(r['line'], r['far'], places=3, msg='the floor meets the buttons')
             self.assertAlmostEqual(r['got'], r['far'], places=3)
 
     def test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing(self):

@@ -235,7 +235,15 @@
       var w = (ART.walk || [])[i], im = stageImgs[i], f = frac === undefined ? 1 : frac, fb = typeof fallback === 'number' ? fallback : null;
       if (!w || typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im) || typeof f !== 'number' || !isFinite(f)) return fb;
       var h = im.naturalHeight * Math.max(g.H / im.naturalHeight, g.W / im.naturalWidth);
-      return g.H - h + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };
+      return g.H - h - g.stageLift(im) + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };
+    // THE FLOOR MEETS THE BUTTONS: on a touch screen the buttons can begin above the far edge of a generated floor (a d-pad is three rows high) and the hero stood behind them. The picture is then drawn that much
+    // higher (Studio.art.backdrop, which fills the bottom with its own mirror, under the buttons) and g.groundY moves with it. 0 without a declared band, without a finger, and for a game that draws the stage itself.
+    var ownStage = false;
+    g.stageLift = function (im) {
+      var w = (ART.walk || [])[stageImgs.indexOf(im)];
+      if (ownStage || !isTouchScreen() || !w || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im)) return 0;
+      var h = im.naturalHeight * Math.max(g.H / im.naturalHeight, g.W / im.naturalWidth);
+      return Math.max(0, g.safe.bottom - h * (1 - w.walk_top)); };
     // every other generated picture (game_studio_art.draw_sprites): a transparent sprite per role the game named. g.drawSprite draws the picture, or calls the
     // game's own code-drawn fallback ONLY when that role has no picture (it fell back, or it has not loaded); both are counted per role for the probe.
     var spriteImgs = {}, spriteUse = {};
@@ -541,7 +549,7 @@
       var cw = c2.canvas.width, ch = c2.canvas.height;
       var vw = Math.min(cw, Math.max.apply(null, xs)) - Math.max(0, Math.min.apply(null, xs)), vh = Math.min(ch, Math.max.apply(null, ys)) - Math.max(0, Math.min.apply(null, ys));
       return vw > 0 && vh > 0 && vh >= minH * ch && vw >= minW * cw; }
-    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } else if (im && im.__role && spriteImgs[im.__role] === im) { if (seen(arguments, 0.015, 0.005)) use(im.__role).draws += 1; } else if (im && (im.__sheetRole || im.__motionRole)) { if (seen(arguments, 0.015, 0.005)) use(im.__sheetRole || im.__motionRole).draws += 1; } var live = stageImgs.length && liveVids ? liveFor(im) : null; if (live) { var a = Array.prototype.slice.call(arguments); a[0] = live; if (a.length >= 9) { var kx = live.videoWidth / im.naturalWidth, ky = live.videoHeight / im.naturalHeight; a[1] *= kx; a[2] *= ky; a[3] *= kx; a[4] *= ky; } return rawDraw.apply(c2, a); } return rawDraw.apply(c2, arguments); };
+    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (!c2.__backdrop) ownStage = true; if (seen(arguments, 0, 0.5)) stageDraws += 1; } else if (im && im.__role && spriteImgs[im.__role] === im) { if (seen(arguments, 0.015, 0.005)) use(im.__role).draws += 1; } else if (im && (im.__sheetRole || im.__motionRole)) { if (seen(arguments, 0.015, 0.005)) use(im.__sheetRole || im.__motionRole).draws += 1; } var live = stageImgs.length && liveVids ? liveFor(im) : null; if (live) { var a = Array.prototype.slice.call(arguments); a[0] = live; if (a.length >= 9) { var kx = live.videoWidth / im.naturalWidth, ky = live.videoHeight / im.naturalHeight; a[1] *= kx; a[2] *= ky; a[3] *= kx; a[4] *= ky; } return rawDraw.apply(c2, a); } return rawDraw.apply(c2, arguments); };
     function spriteStats() { var roles = {}, names = Object.keys(spriteImgs).concat(Object.keys(spriteUse).filter(function (r) { return !spriteImgs[r]; })), drawn = 0;
       names.forEach(function (r) { var u = use(r); roles[r] = { declared: !!spriteImgs[r], loaded: ready(spriteImgs[r]), draws: u.draws, fallback: u.fallback, loading: u.loading, animated: u.animated, sheets: Object.keys(sheetImgs[r] || {}), kind: (ART.kinds || {})[r] || null }; if (spriteImgs[r] && u.draws) drawn += 1; });
       return { declared: Object.keys(spriteImgs).length, loaded: Object.keys(spriteImgs).filter(function (r) { return ready(spriteImgs[r]); }).length, drawn: drawn, roles: roles }; }
@@ -636,7 +644,8 @@
     // ---- view: the canvas fills the window, and the world is as tall or as wide as the window is
     // THE PLAY ROOM'S FLOOR: what is left between g.safe.top and g.safe.bottom is never under a fifth of the world's height (120 units). A long HUD in a small window asked for more than
     // the whole world (-291 units in the workspace's 390 px preview, review 2026-12-25) and a game that sized an array from the room died; past the floor the HUD lies over the play.
-    var MIN_PLAY = 120;      // under what the longest HUD leaves on a small turned phone (about 134 at 360x640), so no phone's HUD is pushed onto the play by it
+    // On a touch screen it never gets there: a header that would is one cut line (hudLayout). Without a finger a long header in a small window still can.
+    var MIN_PLAY = 120;      // the least room a game is given
     var view = { s: 1, cw: 0, ch: 0, dpr: 1 }, padOn = false;
     var BASE = 600, onResize = null;
     // the bottom safe-area inset of the device (a notch phone's home bar), read from a hidden probe element: the joystick at rest stands above it (assemble.py .stick.rest)
@@ -682,6 +691,8 @@
       if (onResize) onResize(g);
       if (pendingPrev) { var pv = pendingPrev; pendingPrev = null; if (g.status === 'playing' || g.status === 'paused') def.relayout(g, { W: pv.W, H: pv.H }); }
     }
+    var ownGround;      // g.ground: the line the feet stand on in a side view, the top of the buttons (the bottom of the world where there are none). A game that sets its own keeps it.
+    Object.defineProperty(g, 'ground', { configurable: true, get: function () { return ownGround !== undefined ? ownGround : g.H - g.safe.bottom; }, set: function (v) { ownGround = v; } });
     var vox = 0, voy = 0;
     function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
     var turned = false;

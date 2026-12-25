@@ -157,15 +157,20 @@
   function backdrop(c, g, img, o) {
     if (!img) return;      // g.stage(i) is null until it loads
     o = o || {}; var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, s = Math.max(g.H / ih, g.W / iw), w = iw * s, h = ih * s;
-    var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), y0 = g.H - h;
+    var lift = g.stageLift ? g.stageLift(img) : 0;      // the floor meets the on-screen buttons (studio.js): the picture goes up, its mirror fills below
+    var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), y0 = g.H - h - lift;
     var k = Math.floor(pan / w);
     // It covers the SCREEN, wherever it is called: g.draw runs inside the camera's transform, and there the picture was carried away with the world, so a player who walked on saw the
     // empty colour behind it (the owner's game of 2026-12-23). g.toScreen(c) puts the canvas back on the screen, before the camera.
     c.save(); if (g.toScreen) g.toScreen(c);
     // The picture, then its mirror, and so on: the edges always meet, and the same view comes back only after twice the picture's width (the owner: a background that does not
     // repeat itself every few seconds).
-    for (; k * w - pan < g.W; k++) { var x = k * w - pan;
-      if (k % 2 === 0) c.drawImage(img, x, y0, w, h); else { c.save(); c.translate(x + w, 0); c.scale(-1, 1); c.drawImage(img, 0, y0, w, h); c.restore(); } }
+    var row = function () { for (var j = k; j * w - pan < g.W; j++) { var x = j * w - pan;
+      if (j % 2 === 0) c.drawImage(img, x, y0, w, h); else { c.save(); c.translate(x + w, 0); c.scale(-1, 1); c.drawImage(img, 0, y0, w, h); c.restore(); } } };
+    c.__backdrop = true;
+    row();
+    if (lift > 0) { c.beginPath(); c.rect(0, g.H - lift, g.W, lift); c.clip(); c.translate(0, 2 * (y0 + h)); c.scale(1, -1); row(); }
+    c.__backdrop = false;
     c.restore(); }
   window.StudioArt = {
     sprite: sprite, backdrop: backdrop, INK: INK, shade: shade, mix: mix, lin: lin, shadow: shadow, ball: ball, character: character, tree: tree, cloud: cloud, coin: coin, star: star, block: block, flag: flag, blob: blob,

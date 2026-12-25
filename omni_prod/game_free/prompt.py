@@ -50,7 +50,7 @@ INPUT (the same object every step): input.x, input.y (-1..1, keys or stick), inp
 input.pointer = {x, y, down, justDown, justUp, dx, dy} in world units, input.swipe = {dx, dy, dir} on the step a swipe ended.
 Keys: arrows/WASD move, space/enter/Z = action, X/shift = action2. A game MUST be playable on a phone: give controls.buttons/move or controls.pointer.
 
-THE GAME OBJECT g: g.W g.H g.scale g.safe (top, bottom), g.state, g.status ('playing' | 'paused' | 'won' | 'lost'), g.time (seconds of play), g.steps, g.score, g.lives, g.best, g.isTouch, g.rtl,
+THE GAME OBJECT g: g.W g.H g.scale g.safe (top, bottom), g.ground (= g.H - g.safe.bottom: in a side view the ground line under the feet; stand the hero on it and fill the ground below it down to g.H; on a generated stage floor use g.groundY), g.state, g.status ('playing' | 'paused' | 'won' | 'lost'), g.time (seconds of play), g.steps, g.score, g.lives, g.best, g.isTouch, g.rtl,
   g.rand() 0..1 (the game's seeded random), g.randInt(a,b), g.pick(array), g.clamp(v,a,b), g.lerp(a,b,t), g.ease.out/in/inOut/outBack/outElastic/outBounce/linear,
   g.addScore(n, x, y) (adds and floats "+n"), g.hurt() (lose a life, shake, flash, sound; lose at 0), g.win(), g.lose(), g.stat('label', value) (a line on the end screen: set it as often as you like),
   LOOKS (never change the rules; they have their own random stream): g.burst(x, y, {n, color or [colors], speed, life, size, gravity, angle, spread, shape:'circle'|'square', glow}),

@@ -272,8 +272,8 @@
     "mutations": [
       {
         "file": "omni_prod/game_free/studio.js",
-        "old": "return g.H - h + h * (w.walk_top",
-        "new": "return (g.H - h) / 2 + h * (w.walk_top"
+        "old": "return g.H - h - g.stageLift(im) + h * (w.walk_top",
+        "new": "return (g.H - h) / 2 - g.stageLift(im) + h * (w.walk_top"
       }
     ],
     "targets": [
@@ -314,7 +314,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "return g.H - h + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };",
+     "old": "return g.H - h - g.stageLift(im) + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };",
      "new": "return g.H * 0.8; };"
     }
    ],
@@ -665,6 +665,11 @@
   {"id": "LS15", "what": "a long HUD takes all the room of a small window", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "return Math.min(Math.max(0, g.H - kitBottom - MIN_PLAY), ", "new": "return Math.min(1e9, "}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_hud_at_its_limit_never_takes_the_room_under_the_floor"], "expect_failed": ["test_a_hud_at_its_limit_never_takes_the_room_under_the_floor"], "envs": ["browser"]},
   {"id": "LS16", "what": "every turned button pair is stacked on a small screen", "mutations": [{"file": "omni_prod/game_free/assemble.py", "old": "@media (max-height:480px){body.rot .padside.dpad~.padside.right", "new": "@media (max-height:480px){body.rot .padside:not(.right)~.padside.right"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_two_buttons_beside_two_arrows_stay_in_one_row_on_a_small_split_screen"], "expect_failed": ["test_two_buttons_beside_two_arrows_stay_in_one_row_on_a_small_split_screen"], "envs": ["browser"]},
   {"id": "LS17", "what": "a play runs on unseen when the page goes to the background", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (document.hidden && g.status === 'playing') togglePause();", "new": ""}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_play_in_a_page_that_goes_to_the_background_waits_paused"], "expect_failed": ["test_a_play_in_a_page_that_goes_to_the_background_waits_paused"], "envs": ["browser"]},
-  {"id": "LS18", "what": "a long header on a small phone stays whole and lies over the play", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (isTouchScreen() && size * (1.2", "new": "if (false && size * (1.2"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_long_header_on_a_small_turned_phone_never_lies_over_the_play"], "expect_failed": ["test_a_long_header_on_a_small_turned_phone_never_lies_over_the_play"], "envs": ["browser"]}
+  {"id": "LS18", "what": "a long header on a small phone stays whole and lies over the play", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (isTouchScreen() && size * (1.2", "new": "if (false && size * (1.2"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_long_header_on_a_small_turned_phone_never_lies_over_the_play"], "expect_failed": ["test_a_long_header_on_a_small_turned_phone_never_lies_over_the_play"], "envs": ["browser"]},
+  {"id": "LS19", "what": "the picture stays low and the hero stands behind the d-pad", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "return Math.max(0, g.safe.bottom - h * (1 - w.walk_top)); };", "new": "return 0; };"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them"], "expect_failed": ["test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them"], "envs": ["browser"]},
+  {"id": "LS20", "what": "a game that draws its stage itself gets a lifted ground line and floats", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (!c2.__backdrop) ownStage = true; ", "new": ""}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them"], "expect_failed": ["test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them"], "envs": ["browser"]},
+  {"id": "LS21", "what": "a game loses the ground line it set itself", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "return ownGround !== undefined ? ownGround : g.H - g.safe.bottom;", "new": "return g.H - g.safe.bottom;"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them"], "expect_failed": ["test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them"], "envs": ["browser"]},
+  {"id": "LS22", "what": "the raised picture leaves an empty strip under the buttons", "mutations": [{"file": "omni_prod/game_free/art.js", "old": "if (lift > 0) { c.beginPath();", "new": "if (false) { c.beginPath();"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them"], "expect_failed": ["test_the_floor_of_a_stage_meets_the_buttons_and_nobody_stands_behind_them"], "envs": ["browser"]},
+  {"id": "LS23", "what": "the hero sample stands behind the left arrows again", "mutations": [{"file": "omni_prod/game_free/samples/hero.js", "old": "oy = Math.min(g.H - ROWS * TS, g.ground - 13 * TS)", "new": "oy = g.H - ROWS * TS"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_hero_sample_stands_above_the_buttons"], "expect_failed": ["test_the_hero_sample_stands_above_the_buttons"], "envs": ["browser"]}
 ]
 }
