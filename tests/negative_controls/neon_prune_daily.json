@@ -107,6 +107,7 @@
     "tests/test_neon_prune_daily.py"
    ],
    "expect_failed": [
+    "test_a_dry_run_says_that_apply_would_refuse",
     "test_open_prs_that_match_no_preview_branch_delete_nothing"
    ]
   },
