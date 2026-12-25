@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/chat_removal.py",
+ "deleted_sha256": "df97d3ae4cdae7f73c9de84bdb5effaf05d5c714b19314846efe92fcfa32c39e",
+ "reason": "Edited in place: the candidates of a removal are the keys releasable now (CD.releasable with what blocks); candidate() and read() also read the release sentences that name nothing (RELEASE, GO_ON), which count only while something blocks; the name the chat shows is always read back and the whole name of one part brings back that part alone; a managed service whose built-in version stays is said as released, not removed; the approval sentence is said only when the plan opened. Every sentence that removed something before still does.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}
