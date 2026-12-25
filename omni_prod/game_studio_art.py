@@ -501,6 +501,11 @@ def fit_answer(data, *, art: bool, heroes=(), known=(), photo_hero: bool = False
         out['title'] = at_word(title.strip(), MAX_TITLE_CHARS)
         log.warning('GAME_ANSWER_FITTED title of %s characters cut to %s', len(title.strip()), len(out['title']))
     raw, code = out.get('sprites'), out.get('code')
+    if art and photo_hero and isinstance(raw, list):          # the photo hero's own entry only declares its moves: it is not a picture to draw
+        mine = [x for x in raw if isinstance(x, dict) and x.get('role') == 'hero' and x.get('human') is True and not x.get('kind') and not x.get('look')]
+        if mine:
+            raw = out['sprites'] = [x for x in raw if x not in mine]
+            out['photo_hero'] = mine[0]
     if not art or not isinstance(raw, list) or len(raw) > MAX_PLANNED or not isinstance(code, str):
         return out
     items = [dict(x) if isinstance(x, dict) and isinstance(x.get('role'), str) and ROLE_RE.fullmatch(x['role']) else x for x in raw]
@@ -581,6 +586,7 @@ class ArtResult:
     motions: dict = field(default_factory=dict)      # role -> {motion: {path, frames, fw, fh, fps, loop}}: the strips cut from Google's videos (game_motion; only with OMNI_GAME_VIDEO=on)
     live: dict = field(default_factory=dict)         # stage index -> path of the MP4 loop of that stage's background (game_motion)
     video_done: set = field(default_factory=set)     # (role, motion) and ('stage', n) already asked in this build (game_motion): never asked again
+    video_rate_waited: float = 0.0                   # seconds waited on a video rate limit that has not lifted (game_motion.RATE_BUDGET_S)
     video_seconds: float = 0.0                       # the video time this build has used, over all its rounds (game_motion.draw_videos' budget_s is for all of them)
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
     roster: bool = False                             # a fighting game with a roster (game_roster): its fighters are of kind 'hero' beside the cartoon of the customer's photo
