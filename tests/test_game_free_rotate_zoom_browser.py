@@ -163,6 +163,13 @@ class TurningThePhone(unittest.TestCase):
         self.assertEqual([round(v) for v in got['canvas']], [0, 0, got['vw'], got['vh']], say)
         self.assertEqual(got['cut'], [], (say, 'no button is cut'))
 
+    def test_a_play_in_a_page_that_goes_to_the_background_waits_paused(self):
+        with opened(game()) as page:
+            page.evaluate("() => { Object.defineProperty(document, 'hidden', { get: function () { return true; }, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }")
+            self.assertEqual(page.evaluate('() => window.__studio.status()'), 'paused', 'nobody sees it: it does not run on')
+            page.evaluate("() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }")
+            self.assertEqual(page.evaluate('() => window.__studio.status()'), 'paused', 'and it waits for the player')
+
     def test_no_screen_needs_a_fit_button_the_whole_game_is_seen_on_every_shape(self):
         """"Fit to screen" began a play again in the screen's shape. With a world that is always wide nothing is ever cut, on a screen met at the start or changed in a play."""
         for touch, sizes in ((False, ((450, 974), (500, 1400), (974, 450), (450, 974))), (True, ((820, 1180), (1180, 820), (820, 1180))),
