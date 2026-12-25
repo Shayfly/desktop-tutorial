@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -274,7 +275,136 @@ def crossref_markdown(result: dict) -> str:
               '| Symbol | Agent OS skills | Reason unlinked |', '|---|---|---|']
     lines += [f"| `{sym}` | {', '.join('`' + k + '`' for k in cited.get(sym, ())) or '—'} | {UNLINKED.get(sym, '')} |"
               for sym in syms]
+    lines += skill_map_markdown(result)
     return '\n'.join(lines) + '\n'
+
+
+# --- the skill map: what each Agent OS skill is, what it doubles, and what to do about its permission ------------
+# Every cell is derived from the registries. It recommends only: it changes no permission, status or list.
+KINDS = ('knowledge', 'instructions', 'tool', 'check', 'process')
+CATALOG_KIND = {'INSTRUCTION': 'instructions', 'EXECUTABLE': 'tool', 'VALIDATOR': 'check', 'WORKFLOW': 'process'}
+NAME_KIND = (('knowledge', re.compile(r'_rules$')),
+             ('check', re.compile(r'_(test|check|validation|verification|detection|scan|gate|guard)$')),
+             ('process', re.compile(r'^(workflow|job|restore)_|_(deploy|publish|rollback|recovery|settlement|execution)$')))
+MODEL_WORK = re.compile(r'instructions|model call|code.generation')          # a contract's cost model: done inside a prompt
+GENERIC_WORDS = {'design', 'implementation', 'generation', 'ui', 'state', 'enforcement', 'handling', 'selection'}
+
+
+def skill_kind(row: dict, cost_model: str, by_key: dict, by_symbol: dict) -> tuple[str, str]:
+    """(kind, where it was read): `code` or `catalog` where they say it, else `name` or `contract`, which are guesses."""
+    impl = row['implementation_location']
+    if impl and all(t.startswith(GUIDANCE_PREFIX) for t in impl):
+        return 'instructions', 'code'
+    if impl:
+        for kinds in (by_key.get(row['skill_key'], set()), set().union(*(by_symbol.get(t, set()) for t in impl))):
+            if len(kinds) == 1:
+                return CATALOG_KIND[next(iter(kinds))], 'catalog'
+    for kind, pattern in NAME_KIND:
+        if pattern.search(row['skill_key']):
+            return kind, 'name'
+    return ('instructions' if not impl and MODEL_WORK.search(cost_model) else 'tool'), 'contract'
+
+
+def _subject(key: str) -> tuple[str, ...]:
+    """The words that say what the skill is about, in order (text_to_speech is not speech_to_text)."""
+    return tuple(w for w in key.split('_') if w not in GENERIC_WORDS)
+
+
+def skill_map(result: dict) -> list[dict]:
+    """One row per Agent OS skill. `advice` is '' where the primary agent already has the permission."""
+    from ..skill_catalog import CATALOG
+    from .skills import BY_KEY
+    by_key: dict[str, set] = {}
+    by_symbol: dict[str, set] = {}
+    for spec in CATALOG:
+        by_key.setdefault(spec.skill_key, set()).add(spec.kind)
+        for symbol in spec.implementation:
+            by_symbol.setdefault(symbol, set()).add(spec.kind)
+    granted: dict[str, list[str]] = {}
+    size = {}
+    for a in result['agents']:
+        size[a['agent_key']] = len(a['allowed_skills'])
+        for key in a['allowed_skills']:
+            granted.setdefault(key, []).append(a['agent_key'])
+    same_code: dict[tuple, list[str]] = {}
+    same_words: dict[tuple, list[dict]] = {}
+    rows = []
+    for r in result['skills']:
+        key = r['skill_key']
+        kind, basis = skill_kind(r, BY_KEY[key].estimated_cost_model, by_key, by_symbol)
+        row = {**r, 'kind': kind, 'kind_from': basis, 'granted_to': granted.get(key, [])}
+        rows.append(row)
+        if r['implementation_location']:
+            same_code.setdefault(tuple(sorted(r['implementation_location'])), []).append(key)
+        words = _subject(key)
+        same_words.setdefault((words, kind == 'check'), []).append(row)
+    for row in rows:
+        key = row['skill_key']
+        row['same_code'] = [k for k in same_code.get(tuple(sorted(row['implementation_location'])), ()) if k != key]
+        words = _subject(key)
+        twins = [o for o in same_words[(words, row['kind'] == 'check')] if words and o is not row]
+        row['close_name'] = [o['skill_key'] for o in twins]
+        row['advice'], row['agent'], row['note'] = _advice(row, twins, size)
+    return rows
+
+
+def _advice(row: dict, twins: list[dict], size: dict) -> tuple[str, str, str]:
+    primary, holders = row['primary_agent'], row['granted_to']
+    if primary in holders:
+        return '', '', ''
+    if holders:                                     # the narrowest holder, then the registry's order
+        agent = min(holders, key=lambda a: size[a])
+        others = [a for a in holders if a != agent]
+        note = f'also granted to {", ".join(others)}' if others else ''
+        if agent == row['verifier_agent']:
+            note = '; '.join(filter(None, (note, 'it is also the verifier: name another verifier first')))
+        return 'move', agent, note
+    if row['status'] == BLOCKED:
+        return 'grant when built', primary, 'blocked: ' + row['why']
+    if row['status'] != NOT_IMPLEMENTED:
+        return 'grant', primary, ''
+    built = [o['skill_key'] for o in twins if o['status'] != NOT_IMPLEMENTED]
+    if built:
+        return 'remove', '', 'no code, and close in name to ' + ', '.join(built) + ', which has code'
+    return 'grant when built', primary, ''
+
+
+def skill_map_markdown(result: dict) -> list[str]:
+    rows = skill_map(result)
+    ticks = lambda keys: ', '.join(f'`{k}`' for k in keys) or '—'          # noqa: E731
+    count = lambda field, value: sum(1 for r in rows if r[field] == value)          # noqa: E731
+    lacking = [r for r in rows if r['advice']]
+    nobody = sum(1 for r in lacking if not r['granted_to'])
+    meaning = {'grant': 'has code and no agent may use it: grant to the named agent (its primary agent)',
+               'grant when built': 'no code, or blocked: nothing to grant yet; the named agent is where it belongs',
+               'move': 'another agent holds the permission: make that agent the primary agent',
+               'remove': 'no code, and a skill with nearly the same name has code: confirm it is the same work, then drop it'}
+    lines = ['', f'## Skill map ({len(rows)} Agent OS skills)', '',
+             'What each skill is, whether it doubles another, whether it has code, and what to do where its primary agent '
+             'lacks the permission. Every cell is derived by `skill_map` in `agent_os/audit.py`.', '',
+             '**Recommendation to the owner: grant nothing in bulk and remove nothing now.** A permission is read by the '
+             'agent runtime and the planner; granting one adds no code and starts no check. Take the rows one at a time.', '',
+             f"{len(lacking)} skills are not granted to their primary agent: {nobody} are granted to no agent and "
+             f"{len(lacking) - nobody} only to another one. {sum(1 for r in rows if r['implementation_location'])} skills name "
+             f"code; {count('status', NOT_IMPLEMENTED)} are NOT_IMPLEMENTED.", '',
+             '| Recommendation | Skills | Meaning |', '|---|---|---|']
+    lines += [f"| {k} | {count('advice', k)} | {v} |" for k, v in meaning.items()]
+    lines += ['', '| Kind | Skills | Read from code or the catalog | Guessed from the name or the contract |', '|---|---|---|---|']
+    for kind in KINDS:
+        of = [r for r in rows if r['kind'] == kind]
+        known = sum(1 for r in of if r['kind_from'] in ('code', 'catalog'))
+        lines.append(f'| {kind} | {len(of)} | {known} | {len(of) - known} |')
+    lines += ['', '"Same code" means the two skills name exactly the same implementation; one implementation may serve several '
+              'skills, so it is a question, not a verdict. "Close name" compares the words of the names only.', '',
+              '| Skill | Kind (read from) | Status | Same code | Close name | Primary agent | Granted to | Recommendation |',
+              '|---|---|---|---|---|---|---|---|']
+    for r in rows:
+        advice = ': '.join(filter(None, (r['advice'], r['agent'] and f"`{r['agent']}`"))) or '—'
+        note = f" ({r['note']})" if r['note'] else ''
+        lines.append(f"| `{r['skill_key']}` | {r['kind']} ({r['kind_from']}) | {r['status']} | {ticks(r['same_code'])} | "
+                     f"{ticks(r['close_name'])} | `{r['primary_agent']}` | {ticks(r['granted_to'])} | "
+                     f"{advice}{note} |")
+    return lines
 
 
 def write(result: dict, lock=None) -> None:
