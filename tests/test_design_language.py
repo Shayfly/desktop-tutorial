@@ -487,6 +487,15 @@ class WhatTheCustomerDecided(unittest.TestCase):
                     self.assertEqual(W.quoted({'language_wishes': wish}, asking(B.GYM, text))['corners']['allowed'], ['round'])      # their words, wrongly used
                     self.assertEqual(self.settled(text, {'language': picks, 'language_wishes': wish})[0]['corners'], 'square')
 
+    def test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director(self):
+        for request, line in (('A bakery in Haifa. A website with sharp corners.', 'Initial content: New text: fresh bread daily. And rounded corners, not sharp'),
+                              ('מאפייה בחיפה. אתר עם פינות חדות.', 'Screens: דף אחד, ובסוף החלטנו על פינות עגולות')):
+            prompt = f'{request}\n\n{W.Fx.BRIEF_MARKER} (binding; fingerprint 0123456789abcdef) ---\n'
+            self.assertEqual(W.decided({}, prompt)['corners']['allowed'], ['square'])
+            self.assertEqual(W.decided({}, prompt + line + '\n'), {}, line)                       # the director's own pick stands, right or wrong
+            said = {'language_wishes': {'corners': {'choices': ['round'], 'quote': line.rpartition(' ')[0].partition(': ')[2]}}}
+            self.assertEqual(W.quoted(said, prompt + line + '\n'), {})                             # and it is still no quote
+
     def test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words(self):
         brief = f'{L.CLEAR}\n\n{W.Fx.BRIEF_MARKER} (binding; fingerprint 0123456789abcdef) ---\n'
         ours = 'Audience: Customers / the public\nMain action: Actually rounded buttons\nScreens: One soft page\nInitial content: Actually rounded cards\n'

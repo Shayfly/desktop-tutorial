@@ -586,7 +586,9 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director",
     "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round",
     "test_the_customers_words_win_on_the_code_builder_too",
     "test_their_words_win_over_the_default_and_over_the_art_director"
    ]
@@ -757,6 +759,8 @@
    ],
    "expect_failed": [
     "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words",
+    "test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director",
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
     "test_only_a_wish_with_the_customers_own_words_counts"
    ],
    "what": "a wish counts without the customer's own words",
@@ -812,6 +816,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director",
     "test_an_axis_named_twice_is_read_only_when_both_agree"
    ],
    "what": "an axis mentioned elsewhere is still decided",
@@ -894,23 +899,6 @@
    ]
   },
   {
-   "id": "NC50",
-   "what": "a quote from before the wish takes it back",
-   "mutations": [
-    {
-     "file": "omni_prod/site_content/language_wishes.py",
-     "old": "    seen = False\n",
-     "new": "    seen = True\n"
-    }
-   ],
-   "targets": [
-    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
-   ],
-   "expect_failed": [
-    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
-   ]
-  },
-  {
    "id": "NC51",
    "what": "a sentence that only begins like a changed mind is enough",
    "mutations": [
@@ -933,7 +921,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/language_wishes.py",
-     "old": " and set(wish['allowed']) <= set(names)",
+     "old": " and set(wish['allowed']) <= set(last)",
      "new": ""
     }
    ],
@@ -976,6 +964,91 @@
    ],
    "expect_failed": [
     "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "a look mentioned in an answer does not silence the net",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "    unread |= {axis for axis, noun in _NOUN.items() if noun.search(plain(_unsure_words(prompt)))}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director"
+   ],
+   "expect_failed": [
+    "test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "a take-back stands though the wish is said again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "            follows, last = True, None\n",
+     "new": "            follows = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a take-back need not follow the wish",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "            follows = False\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "a later change back is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "            last = None\n    return",
+     "new": "            pass\n    return"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "a dislike is read as a change of mind",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "(?:no|לא)(?=,)",
+     "new": "(?:no|לא)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
    ]
   }
  ]

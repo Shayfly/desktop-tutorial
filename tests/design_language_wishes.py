@@ -45,6 +45,8 @@ NET = {'אתר עם פינות חדות ובלי צללים': {'corners': SHARP,
 TAKEN_BACK = 'sharp corners on the site. just kidding, rounded'
 TAKEN_BACK_TOO = (('sharp corners on the site. Actually, make it rounded', 'actually, make it rounded'),
                   ('A website with sharp corners.\nOn second thought, rounded edges please', 'on second thought, rounded edges'),
+                  ('A website with sharp corners. No, rounded', 'no, rounded'), ('אתר עם פינות חדות. לא, עגול', 'לא, עגול'),
+                  ('A website with sharp corners. Actually sharp. Actually, rounded', 'actually, rounded'),
                   ('אתר עם פינות חדות. בעצם עדיף מעוגל', 'בעצם עדיף מעוגל'))
 
 # a clear, final wish for sharp corners and a WRONG director who quotes other words of the same text for round ones: the wish stands
@@ -59,6 +61,11 @@ WRONG_DIRECTOR = (
     (f'{CLEAR} Actually our competitor has a soft rounded look.', 'soft rounded look'), (f'{CLEAR} We actually sell round tables.', 'round tables'),
     (f'{CLEAR} Actually rounded edges are for others.', 'actually rounded edges'),
     (f'{CLEAR} Actually no rounded edges at all.', 'rounded edges'), (f'Actually rounded edges. {CLEAR}', 'actually rounded edges'),
+    # the last word wins, and a take-back stands right after the wish
+    (f'{CLEAR} Actually, rounded. No, wait. {CLEAR}', 'actually, rounded'), (f'{CLEAR} Actually rounded. Actually sharp.', 'actually rounded'),
+    (f'{CLEAR} We sell square cakes. Actually round', 'actually round'), ('אתר עם פינות חדות. השולחנות שלנו מרובעים. בעצם עגולות', 'בעצם עגולות'),
+    (f'{CLEAR} Actually rounded. We open at nine. Actually sharp.', 'actually rounded'),
+    (f'{CLEAR} No rounded edges.', 'no rounded edges'), ('אתר עם פינות חדות. לא עגול', 'לא עגול'),
     (f'{CLEAR} On second thought, sharp.', 'on second thought, sharp'),
 )
 
