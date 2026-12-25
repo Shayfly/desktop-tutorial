@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "40393e33d1715be758d5edff7d2d77fb887b8a4b1fb867a1e75977eb20a85799",
+ "reason": "Landscape only (owner 2026-12-24): a play on an upright touch screen is turned; also the human motion set (motion names, a named strike is played to its end).",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

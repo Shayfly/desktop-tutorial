@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_rotate_zoom_browser.py",
+ "deleted_sha256": "427a6bf7e6b585c2a5eacdc44fd2d815195e7c55e9bff2f47186007fbd5c94fe",
+ "reason": "Landscape only (owner 2026-12-24): turn-notice, fit-to-screen and relayout tests run in windows without touch, the only place that behaviour still exists.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

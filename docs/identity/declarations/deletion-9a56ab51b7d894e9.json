@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_browser.py",
+ "deleted_sha256": "deeb925b7b468d3f94ea8bd1a52625a12d4a53d26b7ce4f0628af4e3c9b557c4",
+ "reason": "Landscape only (owner 2026-12-24): the safe-line test measures in page coordinates; the same bounds are asserted against the page size, plus that the page size is the screen size.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
