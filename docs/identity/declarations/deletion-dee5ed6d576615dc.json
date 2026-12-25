@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_motion.json",
+ "deleted_sha256": "102b13ef92078c6e2971ab9bfed581ef9a7b7e79ec906ab84d7e879dcba3c421",
+ "reason": "Control GV39 names the line it breaks; that line now reads 'with _CUT_LOCK, cutting():'. The same breakage, target and expected failure.",
+ "pr": "e14-cut-lock",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner decides (CLAUDE.md section 8)"
+}
