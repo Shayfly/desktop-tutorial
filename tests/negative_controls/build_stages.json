@@ -1,0 +1,179 @@
+{
+ "pr": "build-stages",
+ "sha256": [
+  "tests/test_build_stages.py"
+ ],
+ "controls": [
+  {
+   "id": "BS1",
+   "what": "saving the version is not a stage of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        stage_timer.mark('SAVING')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_the_stages_after_the_engine_are_recorded",
+    "test_the_worker_uses_every_name_once_and_in_order"
+   ]
+  },
+  {
+   "id": "BS2",
+   "what": "the rounds of checks are not timed apart",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        time_checks(engine, stage_timer) ",
+     "new": "        pass  # NEGATIVE CONTROL "
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_a_first_version_that_passes_has_no_repair_stage",
+    "test_a_stop_during_a_round_of_checks_keeps_its_time",
+    "test_no_object_is_added_to_the_chain_of_checks",
+    "test_the_worker_uses_every_name_once_and_in_order",
+    "test_writing_checking_and_repairing_are_apart"
+   ]
+  },
+  {
+   "id": "BS3",
+   "what": "a repair is counted as writing",
+   "mutations": [
+    {
+     "file": "omni_prod/build_stages.py",
+     "old": "                    after = 'REPAIRING'\n",
+     "new": "                    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_writing_checking_and_repairing_are_apart"
+   ]
+  },
+  {
+   "id": "BS4",
+   "what": "after a round of checks the time stays under CHECKING",
+   "mutations": [
+    {
+     "file": "omni_prod/build_stages.py",
+     "old": "                timer.mark(after)\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_check_outside_the_loop_starts_no_repair",
+    "test_a_stop_during_a_round_of_checks_keeps_its_time",
+    "test_the_arguments_the_report_and_the_error_pass_through",
+    "test_writing_checking_and_repairing_are_apart"
+   ]
+  },
+  {
+   "id": "BS5",
+   "what": "an internal stage is written to the customer's progress",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        stage_timer.mark('REVIEWING')\n",
+     "new": "        _report_phase(jobs, build_id, 'REVIEWING')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_a_ready_build_reports_its_customer_phases_inside_the_stages",
+    "test_the_customer_sees_the_same_phases",
+    "test_the_worker_uses_every_name_once_and_in_order"
+   ]
+  },
+  {
+   "id": "BS6",
+   "what": "the timing is added to the chain as another object",
+   "mutations": [
+    {
+     "file": "omni_prod/build_stages.py",
+     "old": "        executor.execute = execute\n",
+     "new": "        getattr(engine, 'core', engine).executor = type('T', (), {'_inner': executor, 'execute': staticmethod(execute), '__init__': lambda self: setattr(self, '_inner', executor)})()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_a_build_is_the_same_with_and_without_the_split",
+    "test_a_chain_that_cannot_be_timed_is_said_and_still_runs",
+    "test_a_first_version_that_passes_has_no_repair_stage",
+    "test_no_object_is_added_to_the_chain_of_checks",
+    "test_the_stages_after_the_engine_are_recorded"
+   ]
+  },
+  {
+   "id": "BS7",
+   "what": "a chain that cannot be timed ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/build_stages.py",
+     "old": "        _log.warning('the rounds of checks are not timed apart', exc_info=True)\n",
+     "new": "        raise\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_a_chain_that_cannot_be_timed_is_said_and_still_runs"
+   ]
+  },
+  {
+   "id": "BS8",
+   "what": "a failed check after the engine counts as a repair",
+   "mutations": [
+    {
+     "file": "omni_prod/build_stages.py",
+     "old": "before == 'GENERATING' and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_check_outside_the_loop_starts_no_repair"
+   ]
+  },
+  {
+   "id": "BS9",
+   "what": "the report of a round of checks is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/build_stages.py",
+     "old": "                return report\n",
+     "new": "                return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_a_build_is_the_same_with_and_without_the_split",
+    "test_a_first_version_that_passes_has_no_repair_stage",
+    "test_the_arguments_the_report_and_the_error_pass_through",
+    "test_the_customer_sees_the_same_phases",
+    "test_writing_checking_and_repairing_are_apart"
+   ]
+  }
+ ]
+}

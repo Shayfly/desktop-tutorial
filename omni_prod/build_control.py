@@ -300,6 +300,10 @@ class StageTimer:
             self._error = type(exc).__name__
             _log.warning('stage %s not timed for %s', stage, self._build_id, exc_info=True)
 
+    def current(self) -> str:
+        """The stage that is running now (E05: a round of checks goes back to the stage it interrupted)."""
+        return self._marks[-1][0]
+
     def evidence(self, *, partial: bool = False) -> dict:
         """`partial`: this run went on from an earlier one (a recovery or a continued build), so its stages are not the
         whole build and the report leaves them out of the percentiles."""
