@@ -462,6 +462,91 @@
    "expect_failed": [
     "test_a_fighter_who_turns_about_goes_on_running"
    ]
+  },
+  {
+   "id": "GT28",
+   "what": "the other side's step takes the ball out of the keeper's hands",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "homes.some(function (n) { return n.a === b.held; }) && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_nobody_walks_the_ball_through_the_keeper"
+   ],
+   "expect_failed": [
+    "test_nobody_walks_the_ball_through_the_keeper"
+   ]
+  },
+  {
+   "id": "GT29",
+   "what": "a keeper who was replaced holds the ball for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "b.held && homes.some(function (n) { return n.a === b.held; }) && !(keeper && b.held",
+     "new": "b.held && keeper && b.held === keeper.a && !(keeper && b.held"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_a_keeper_who_was_replaced_lets_go_of_the_ball"
+   ],
+   "expect_failed": [
+    "test_a_keeper_who_was_replaced_lets_go_of_the_ball"
+   ]
+  },
+  {
+   "id": "GT30",
+   "what": "who once ran with the ball stays slower for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "fast = went = looked = false; a.share = 1; return ev;",
+     "new": "fast = went = looked = false; return ev;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_who_has_let_the_ball_go_runs_at_full_speed"
+   ],
+   "expect_failed": [
+    "test_who_has_let_the_ball_go_runs_at_full_speed"
+   ]
+  },
+  {
+   "id": "GT31",
+   "what": "the keeper clears to where the rivals stand",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return room(q) - room(p); })[0]; } return;",
+     "new": "return room(p) - room(q); })[0]; } return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_keeper_clears_to_a_free_mate_or_to_the_empty_side"
+   ],
+   "expect_failed": [
+    "test_the_keeper_clears_to_a_free_mate_or_to_the_empty_side"
+   ]
+  },
+  {
+   "id": "GT32",
+   "what": "a pass goes through a rival",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return !rivals.some(function (r) { var k",
+     "new": "return true || !rivals.some(function (r) { var k"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_keeper_clears_to_a_free_mate_or_to_the_empty_side"
+   ],
+   "expect_failed": [
+    "test_the_keeper_clears_to_a_free_mate_or_to_the_empty_side"
+   ]
   }
  ]
 }
