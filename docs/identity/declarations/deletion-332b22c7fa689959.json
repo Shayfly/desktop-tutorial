@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/phone_chat_browser.cjs",
  "deleted_sha256": "a54c08ff79831c1858e7aee4dc67fb5db1620771054805ce6af3f072664ea730",
- "reason": "The mocked conversation answer is rewritten over several lines so it can be delayed and change the language, for the new check nextMessage. No check and no fault is removed.",
+ "reason": "The mocked conversation answer is rewritten over several lines so it can be delayed, fail and change the language, for the new check nextMessage. No check and no fault is removed.",
  "pr": "claude/chat-confirm-fixes",
  "author": "Claude Code",
  "reviewer": "pending",
