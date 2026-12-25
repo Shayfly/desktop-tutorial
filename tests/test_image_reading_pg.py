@@ -140,6 +140,8 @@ class PG(unittest.TestCase):
         self.assertEqual((stored['analysis_state'], stored['annotation']), ('NOT_ANALYZED', {}))
         self.assertEqual(self.sql('SELECT count(*) FROM intake_reservations WHERE account_id = %s', (other,))[0][0], 0)
 
+    # the owner 2026-12-24: the host's caps no longer stop HIS reading; the one money limit left for him is the runaway brake, spent here
+    @mock.patch('omni_prod.pricing.FOUNDER_SAFETY_BUILD_USD', __import__('decimal').Decimal('0.000001'))
     def test_a_spent_budget_is_a_failure_with_its_code_on_the_attachment_and_nothing_was_sent(self):
         with mock.patch.dict(os.environ, {'OMNI_IMAGE_READING_PROJECT_USD': '0.000001'}):
             _, record, stored = self.upload(png(500, 400))

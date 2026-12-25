@@ -217,6 +217,10 @@ def of_request(full_prompt: str) -> Asked:
 # Two places, because each alone leaves a gap: the translation is told to leave the style out (a request with no Hebrew or Arabic is not translated), and every prompt ends with who decides.
 TRANSLATOR_RULE = (' The art style of the picture is decided elsewhere: say nothing about a drawing style, a rendering technique, a degree of realism or a graphics era, even when the description '
                    'names one.')
+# Said to the translator of every game: its description is the whole request, and the English line is for the pictures alone.
+GAME_TRANSLATION_TOKENS = 500      # room for GAME_RULE's 1,200 characters in one answer (an estimate: about 4 characters a token)
+GAME_RULE = (' The description is the whole request for a game. Write what the pictures need, in at most 1,200 characters: what kind of game it is, every place it goes through, and who the '
+             'characters are and how each one looks. Leave out the rules, the controls, the screens, the score and the device.')
 STYLE_WINS = 'The art style in the first line decides. Any other art style, graphics era or degree of realism named in the description of the game is an earlier wish: do not draw it.'
 _NOT = {'arcade': 'not in the style of a 1990s arcade game', 'realistic': 'not photorealistic and not a realistic 3D render'}
 
@@ -240,7 +244,7 @@ def last_line_of_request(full_prompt: str) -> str | None:
 
 
 def translator_rule(line: str | None) -> str:
-    return TRANSLATOR_RULE if line == STYLE_WINS else ''
+    return GAME_RULE + (TRANSLATOR_RULE if line == STYLE_WINS else '')
 
 
 class _Closing:

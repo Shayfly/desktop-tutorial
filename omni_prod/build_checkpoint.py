@@ -143,6 +143,44 @@ def usable(record) -> tuple[bool, str]:
     return True, ''
 
 
+def can_continue(status, error_code) -> bool:
+    """Whether a build that ended this way may be continued by a new approved build: it failed, or its owner stopped it (the owner 2026-12-23).
+    A build a gate stopped for a person to look at (gate_escalation) was not stopped by its owner: continuing it would meet the same gate."""
+    status = str(getattr(status, 'value', status) or '').lower()
+    return status == 'failed' or (status == 'cancelled' and error_code == 'cancelled_by_user')
+
+
+def continue_from(evidence, *, build_id: str, status, error_code) -> str | None:
+    """The build id a customer's "try again" continues from, or None when there is nothing to continue: the build that wrote the save point
+    this build's evidence carries, else the one it was given and never got to work on. A save point a worker refused to trust
+    (checkpoint_unusable) is not offered again: the next build would stop on it too, so it starts from the beginning."""
+    evidence = evidence if isinstance(evidence, dict) else {}
+    if not can_continue(status, error_code) or error_code == 'checkpoint_unusable':
+        return None
+    if usable(evidence.get('checkpoint'))[0]:
+        return str(evidence.get('checkpoint_build_id') or build_id)
+    given = evidence.get('resume_from') if isinstance(evidence.get('resume_from'), dict) else {}
+    return str(given['build_id']) if given.get('build_id') and usable(given.get('checkpoint'))[0] else None
+
+
+def picture_build(resume_from, build_id: str) -> str:
+    """The build whose id the pictures of `build_id` are kept, counted and capped under: its own, unless it continues another build. Then it is
+    the FIRST build of the chain, which every checkpoint carries on (`picture_build_id`), so what that build bought is read and never bought
+    again, and one cap holds for all the builds that continue each other."""
+    given = resume_from if isinstance(resume_from, dict) else {}
+    checkpoint = given.get('checkpoint') if isinstance(given.get('checkpoint'), dict) else {}
+    return str(checkpoint.get('picture_build_id') or given.get('build_id') or build_id)
+
+
+def picture_build_of(pool, build_id: str) -> str:
+    """picture_build, read from the build's own row (a game's pictures are set up before the claim is read)."""
+    if pool is None:
+        return build_id
+    with pool.connection() as conn:
+        row = conn.execute("SELECT evidence_json->'resume_from' FROM build_jobs WHERE id = %s", (build_id,)).fetchone()
+    return picture_build(row[0] if row else None, build_id)
+
+
 def not_resumable_reason(engine) -> str:
     """'' when a build on this engine can continue from its checkpoints. Later content-route rounds cannot resume
     because their document lives in worker memory; the spec checkpoint remains safe because generation reruns from it."""
@@ -226,11 +264,16 @@ def read_claim(pool, build_id: str) -> dict:
     if row is None:
         raise KeyError(f'build {build_id} has no job row')
     manual = row[3] if isinstance(row[3], dict) else None
-    if manual:
-        return {'epoch': int(row[0] or 0), 'checkpoint': manual.get('checkpoint'),
+    recovery = row[2] if isinstance(row[2], dict) else {}
+    # A worker of this continued build was lost after the build wrote a save point of its own: that one is the newest, not the one it was given.
+    own = bool(row[0]) and recovery.get('decision') == 'resume' and usable(row[1])[0]
+    if manual and not own:
+        return {'epoch': int(row[0] or 0), 'checkpoint': manual.get('checkpoint'), 'picture_build_id': picture_build(manual, build_id),
                 'checkpoint_build_id': manual.get('build_id'), 'recovery': {
-                    'decision': 'resume', 'recovery_attempt': int(row[0] or 0), 'manual': True}}
-    return {'epoch': int(row[0] or 0), 'checkpoint': row[1], 'recovery': row[2]}
+                    'decision': 'resume', 'recovery_attempt': int(row[0] or 0), 'manual': True},
+                # what THIS build's lost worker used of the writer's tools (write_used); never the source build's, inside its checkpoint
+                'own_codegen_tools': (row[1] or {}).get('codegen_tools') or manual.get('codegen_tools')}
+    return {'epoch': int(row[0] or 0), 'checkpoint': row[1], 'recovery': row[2], 'picture_build_id': picture_build(manual, build_id)}
 
 
 def resume_record(claim: dict | None) -> dict | None:
@@ -250,10 +293,11 @@ def resume_record(claim: dict | None) -> dict | None:
 
 def codegen_tools_of(claim: dict | None) -> dict | None:
     """The code writer's tool stage of this build's EARLIER worker (codegen_tools), whether the build continues or starts over:
-    its money and time were spent either way. None for a new build that was approved to start from another build's checkpoint."""
-    if ((claim or {}).get('recovery') or {}).get('manual'):
-        return None
-    said = ((claim or {}).get('checkpoint') or {}).get('codegen_tools')
+    its money and time were spent either way. A build that goes on from ANOTHER build's checkpoint reads only what its own lost worker
+    used, None when there was none."""
+    claim = claim or {}
+    manual = (claim.get('recovery') or {}).get('manual')
+    said = claim.get('own_codegen_tools') if manual else (claim.get('checkpoint') or {}).get('codegen_tools')
     return dict(said) if isinstance(said, dict) else None
 
 
@@ -270,6 +314,23 @@ def write_record(pool, build_id: str, epoch: int, record: dict) -> dict | None:
                 "RETURNING evidence_json->'checkpoint'",
                 (dumps_evidence(record), build_id, int(epoch))).fetchone()
     return row[0] if row else None
+
+
+def write_used(pool, build_id: str, epoch: int, used: dict) -> bool:
+    """The writer's tool stage, when a new checkpoint could not be written: its limits belong to the build, so the next worker
+    must read what was used even when it goes on from an older version. It is written inside the checkpoint the build ALREADY
+    has; a build that continues another one and has no checkpoint of its own keeps it beside the one it was given
+    (`resume_from`), where read_claim finds it. The same fence as write_record. False when nothing was written: neither is
+    there (a build that paid a provider and has none ends, maintenance.recover_lost_running, and starts no new stage), or the
+    build is no longer this worker's."""
+    with pool.connection() as conn:
+        with conn.transaction():
+            return conn.execute(
+                "UPDATE build_jobs SET evidence_json = jsonb_set(evidence_json, CASE WHEN jsonb_typeof(evidence_json->'checkpoint') "
+                "= 'object' THEN '{checkpoint,codegen_tools}'::text[] ELSE '{resume_from,codegen_tools}'::text[] END, %s::jsonb, true) "
+                "WHERE 'object' IN (jsonb_typeof(evidence_json->'checkpoint'), jsonb_typeof(evidence_json->'resume_from')) "
+                "AND id = %s AND status = 'running' AND recovery_attempts = %s",
+                (dumps_evidence(used), build_id, int(epoch))).rowcount == 1
 
 
 def completed_paid_calls(pool, build_id: str) -> dict:
@@ -451,10 +512,12 @@ class CheckpointWriter:
     previous checkpoint, if any, stays the one a recovery would use."""
 
     def __init__(self, *, pool, build_id: str, epoch: int, store, zip_repo, contract_fingerprint, prompt: str, engine,
-                 round_snapshots: list, flush=None, worker: str | None = None, why_not: str = ''):
+                 round_snapshots: list, flush=None, worker: str | None = None, why_not: str = '',
+                 picture_build_id: str | None = None):
         self.pool, self.build_id, self.epoch = pool, build_id, int(epoch)
         self.store, self.zip_repo, self.engine = store, zip_repo, engine
         self.contract_fingerprint = contract_fingerprint
+        self.picture_build_id = picture_build_id or build_id
         self.prompt_sha256 = prompt_sha256(prompt)
         self.round_snapshots, self.flush, self.worker, self.why_not = round_snapshots, flush, worker, why_not
         self.last: dict | None = None
@@ -498,6 +561,7 @@ class CheckpointWriter:
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
                   'source_commit': source_commit(), 'code_sha256': code_sha256(),
+                  'picture_build_id': self.picture_build_id,         # whose id the pictures are kept under, for the build that continues this one
                   'resumable': resumable, 'why_not': None if resumable else self.why_not}
         from .codegen_tools import evidence_of
         record.update(evidence_of(self.engine))      # OMNI_CODEGEN_TOOLS: what its stage used; no key when the flag is off
@@ -529,11 +593,17 @@ class CheckpointWriter:
 
     def __call__(self, stage: str, payload: dict) -> None:
         rounds = (payload.get('loop') or {}).get('rounds')
+        if stage != 'spec' and self.why_not:
+            # A record no build can continue from must not replace the one it can: the content route's rounds wrote over its spec, and a
+            # build that could have gone on from the spec had nothing to go on from.
+            _LOG.info('CHECKPOINT_KEPT build=%s stage=%s round=%s is not resumable: %s', self.build_id, stage, rounds, self.why_not)
+            return
         try:
             stored = write_record(self.pool, self.build_id, self.epoch, self.record(stage, payload))
         except Exception as exc:
             self.errors.append({'stage': stage, 'round': rounds, 'error': f'{type(exc).__name__}: {exc}'[:300]})
             _LOG.warning('CHECKPOINT_NOT_WRITTEN build=%s stage=%s round=%s: %s', self.build_id, stage, rounds, exc)
+            self._keep_used(stage, rounds)
             return
         if stored is None:
             self.errors.append({'stage': stage, 'round': rounds,
@@ -542,6 +612,23 @@ class CheckpointWriter:
             _LOG.warning('CHECKPOINT_FENCED build=%s stage=%s epoch=%s', self.build_id, stage, self.epoch)
             return
         self.last = stored
+
+    def _keep_used(self, stage: str, rounds) -> None:
+        """The checkpoint was not written (the object storage failed): what the writer's tools used is still written, into the
+        checkpoint that stays. Nothing without OMNI_CODEGEN_TOOLS. A second failure is listed too and never raised."""
+        from .codegen_tools import evidence_of
+        used = evidence_of(self.engine).get('codegen_tools')
+        if not used:
+            return
+        try:
+            if write_used(self.pool, self.build_id, self.epoch, used):
+                self.last = self.last and {**self.last, 'codegen_tools': used}
+                return
+            why = 'there is no checkpoint to write it into, or the build is no longer running under this worker'
+        except Exception as exc:
+            why = f'{type(exc).__name__}: {exc}'[:300]
+        self.errors.append({'stage': stage, 'round': rounds, 'error': f'the use of the writer\'s tools was not written: {why}'})
+        _LOG.error('CODEGEN_TOOLS_USE_NOT_WRITTEN build=%s stage=%s: %s', self.build_id, stage, why)
 
 
 # ------------------------------------------------------------------------------------------------------- the loader

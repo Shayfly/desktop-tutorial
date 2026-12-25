@@ -669,6 +669,7 @@
    "expect_failed": [
     "test_the_note_says_to_give_the_answer_of_poseRole_straight_to_drawSprite_only_when_the_sheets_are_on"
    ]
-  }
+  },
+  {"id": "PB-NS1", "what": "a pose of the photo hero with no picture draws nothing", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "      if (!im && role === 'hero' && !spriteImgs.hero && heroImg) {", "new": "      if (false) {"}], "targets": ["tests/test_game_free_poses_browser.py::APoseOfThePhotoHeroWithNoPictureStandsAsTheCartoon::test_the_cartoon_is_drawn_where_the_pose_has_no_picture"], "expect_failed": ["test_the_cartoon_is_drawn_where_the_pose_has_no_picture"], "envs": ["browser"]}
  ]
 }

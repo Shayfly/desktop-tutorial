@@ -211,6 +211,7 @@ jobs:
 
       # 2026-12-23: an unknown OMNI_PLAN_DRIVEN in the worker secret (the old '1' too) would end every build, customers' as well.
       # New image + new .env, before the drain, so the old workers keep serving. Reads the flag only.
+      # The same step reads the flag of the code writer's tools: an unknown value of it ends every build too.
       - name: Refuse an unknown value of OMNI_PLAN_DRIVEN
         id: plan_flag
         working-directory: infra/worker-host

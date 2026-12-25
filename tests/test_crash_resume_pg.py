@@ -105,10 +105,10 @@ class KilledWorkersContinue(unittest.TestCase):
         shutil.rmtree(getattr(cls, 'store', '') or '/nonexistent', ignore_errors=True)
 
     @classmethod
-    def worker(cls, build_id: str, *, kill_on=None, kill_on_version=None) -> dict:
+    def worker(cls, build_id: str, *, kill_on=None, kill_on_version=None, rounds: int = 6) -> dict:
         marker = os.path.join(cls.store, f'marker-{uuid.uuid4().hex[:8]}')
         cmd = [sys.executable, '-m', 'tests.crash_resume_harness', '--worker', '--database-url', cls.db.url,
-               '--build-id', build_id, '--model-url', cls.model.url, '--store', cls.store]
+               '--build-id', build_id, '--model-url', cls.model.url, '--store', cls.store, '--rounds', str(rounds)]
         if kill_on_version is not None:
             cmd += ['--kill-on-version', str(kill_on_version), '--marker', marker]
         env = cls.H.worker_env()
@@ -279,6 +279,104 @@ class KilledWorkersContinue(unittest.TestCase):
                 self.assertEqual([t for t in tasks if t['agent_key'] == 'architecture_agent'],
                                  [t for t in carried if t['agent_key'] == 'architecture_agent'])
                 self.assertTrue(all(t['state'] in ('SUCCEEDED', 'FAILED') for t in carried))
+
+
+class AnotherBuildContinuesIt(unittest.TestCase):
+    """The owner 2026-12-23: a new, approved build continues a failed one, on real rows and in real worker processes (a SIGKILL included)."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not DATABASE_URL:
+            raise unittest.SkipTest('BLOCKED: M4D2_DATABASE_URL (real PostgreSQL) not configured')
+        from tests import crash_resume_harness as H
+        cls.H, cls.db, cls.model, cls.store = H, Database('crashcont'), H.ScriptedModel(), tempfile.mkdtemp(prefix='crash-store-')
+        try:
+            cls.failed = H.create_build(cls.db.pool)
+            cls.first = KilledWorkersContinue.worker.__func__(cls, cls.failed, rounds=1)      # one round only: VERSION stops at 1 of 3
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    tearDownClass = KilledWorkersContinue.__dict__['tearDownClass']
+
+    def run_worker(self, build_id, **kw):
+        return KilledWorkersContinue.worker.__func__(type(self), build_id, **kw)
+
+    def row(self, build_id):
+        return self.db.one('SELECT status, repair_rounds, evidence_json, error_code FROM build_jobs WHERE id = %s', build_id)
+
+    def continues(self, source=None):
+        source = source or self.failed
+        evidence = self.row(source)[2]
+        return self.H.create_build(self.db.pool, resume_from={'build_id': source, 'checkpoint': evidence['checkpoint']})
+
+    def test_the_pictures_it_paid_for_are_taken_over_and_not_settled_again(self):
+        import json
+        from omni_prod.build_checkpoint import picture_build_of
+        from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
+        from omni_prod.capability_repository import MemoryCapabilityRepository, PostgresCapabilityRepository
+        cost = "UPDATE build_capability_requirements SET actual_cost_usd=0.04 WHERE build_id=%s AND requirement_id='cap-1' RETURNING actual_cost_usd"
+        need = lambda n, required=True, prompt='A bowl.', **kw: CapabilityRequirement(f'cap-{n}', 'media.image.generate', 'gallery', required, constraints={'subject': 'x', 'prompt': prompt, **kw})
+        a, b, c = self.failed, self.continues(), self.continues()
+        seen = []
+        for repo in (PostgresCapabilityRepository(self.db.pool), MemoryCapabilityRepository()):
+            repo.create_plan(build_id=a, plan=CapabilityPlan((need(1), need(2, required=False), need(3), need(4)), ()))
+            for n in (1, 4):
+                self.assertTrue(repo.transition(build_id=a, requirement_id=f'cap-{n}', expected='PLANNED', target='VERIFIED', artifact_key=f'k/{n}', verification={'ok': True}))
+            repo.transition(build_id=a, requirement_id='cap-2', expected='PLANNED', target='FAILED', verification={'failure_reason': 'no picture'})
+            if not seen:
+                with self.db.pool.connection() as conn:
+                    conn.execute(cost, (a,))
+            for build in (b, c):
+                repo.create_plan(build_id=build, plan=CapabilityPlan((need(1), need(2, required=False), need(3), need(4, prompt='A plate.')), ()))
+            taken = [sorted(repo.adopt_requirements(build_id=x, source_build_id=y, skip_keys=frozenset())) for x, y in ((b, a), (b, a), (c, b))]
+            rows = sorted((r['requirement_id'], r['status'], r['artifact_key'],
+                           json.dumps(r['verification'], sort_keys=True), (r.get('evidence') or {}).get('taken_over_from')) for r in repo.requirements(build_id=c))
+            seen.append((taken, rows, repo.usage_for_build(build_id=b)))
+        self.assertEqual(seen[0], seen[1], 'the memory twin and the database')
+        self.assertEqual(seen[0][0], [['cap-1', 'cap-2'], [], ['cap-1', 'cap-2']])
+        self.assertEqual([r[1] for r in seen[0][1]], ['VERIFIED', 'FAILED', 'PLANNED', 'PLANNED'])
+        self.assertEqual(seen[0][2], [])                                                # the settlement reads the usage events
+        self.assertEqual(self.db.one("SELECT actual_cost_usd FROM build_capability_requirements WHERE build_id=%s AND requirement_id='cap-1'", c)[0], Decimal('0.04'))      # the caps read the rows
+        self.assertEqual((picture_build_of(self.db.pool, b), picture_build_of(self.db.pool, a)), (a, a))
+
+    def test_a_failed_build_is_repaired_from_its_best_version(self):
+        status, _, evidence, code = self.row(self.failed)
+        self.assertEqual((status, code, evidence['checkpoint']['stage']), ('failed', 'verification_failed', 'finished'), self.first['output'][-1500:])
+        bid = self.continues()
+        ran = self.run_worker(bid)
+        status, rounds, evidence, _ = self.row(bid)
+        self.assertEqual((status, rounds, ran['calls']), ('ready', 2, {'repair': 2}), ran['output'][-1500:])
+        # its own rounds, from 0: the best version checked again (these workers name no commit, so the stored checks are not believed), then two repairs
+        self.assertEqual([s['round'] for s in evidence['round_snapshots']], [0, 1, 2])
+
+    def test_a_continued_build_whose_worker_dies_goes_on_from_its_own_save_point_and_counts_what_it_spent(self):
+        bid = self.continues()
+        first = self.run_worker(bid, kill_on=('repair', 2))
+        self.assertEqual((first['returncode'], first['calls']), (-signal.SIGKILL, {'repair': 2}), first['output'][-800:])
+        out, sent = janitor(self.db.pool)
+        self.assertEqual((out['resumed'], len(sent)), ([bid], 1))
+        second = self.run_worker(bid)
+        status, rounds, evidence, _ = self.row(bid)
+        self.assertEqual((status, rounds, second['calls']), ('ready', 2, {'repair': 1}), second['output'][-1500:])      # round 1 is not paid again
+        resumed = evidence['recovery']['resumed_from']
+        self.assertEqual((resumed['checkpoint'], resumed['carried_budget']['external_calls']), ('round 1', 2))
+
+    def test_a_continued_build_that_dies_before_its_own_save_point_keeps_the_one_it_was_given(self):
+        bid = self.continues()
+        source = self.row(self.failed)[2]['checkpoint']
+        with self.db.pool.connection() as conn:
+            conn.execute("UPDATE build_jobs SET status='running', started_at=now(), heartbeat_at=now() - interval '1 minute' WHERE id=%s", (bid,))
+            conn.commit()
+        from omni_prod.attempt_ledger import AttemptRecord, persist_attempts
+        persist_attempts(self.db.pool, [AttemptRecord(task_type='translate', attempt_seq=0, kind='provider_call', outcome='ok', trace_id='trc_lost',
+                                                      authorized_cost_usd=Decimal('0.05'), metered_cost_usd=Decimal('0.01'))], build_id=bid)
+        self.assertEqual(janitor(self.db.pool)[0]['resumed'], [bid])
+        ran = self.run_worker(bid)
+        status, _, evidence, _ = self.row(bid)
+        self.assertEqual((status, ran['calls']), ('ready', {'repair': 2}), ran['output'][-1500:])
+        resumed = evidence['recovery']['resumed_from']
+        self.assertEqual((resumed['spec_sha256'], resumed['carried_budget']['metered_usd']), (source['spec']['sha256'], '0.01000000'))
 
 
 class JanitorDecides(unittest.TestCase):

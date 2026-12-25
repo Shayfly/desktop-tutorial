@@ -155,6 +155,11 @@ jobs:
         env:
           OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt
         run: python -m pytest -q -rs --durations=15 --junitxml=intake-pg.xml ${{ steps.plan.outputs.focused }}
+      # 2026-12-23: the hero preview's translation over a real Redis and RQ. Not named test_*, so no job without Redis collects it.
+      - name: Hero preview translation over a real queue
+        if: always() && matrix.shard == 1
+        timeout-minutes: 3
+        run: python -m pytest -q -rs tests/hero_translation_redis_check.py
       # Warehouse 112 (owner 2026-11-16): the PostgreSQL test files no job ran before. In the focused list above they
       # broke three files that ran there before (module and environment state leaked between files: the interpreter
       # label read 'model-via-worker', the API answered 500), so each runs in its own process. A skip is a failure here.

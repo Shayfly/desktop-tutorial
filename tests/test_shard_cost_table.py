@@ -36,6 +36,13 @@ def real_files():
                   if p.relative_to(ROOT).as_posix() in known)
 
 
+# (bytes, measured seconds) of twelve test files on 2026-12-23. Fixed here: by size alone the split of the whole suite moves almost at random with
+# every edit of a test file (on that day it failed in 52 of 300 random edits of five files), so the comparison cannot read the files.
+MEASURED = {'site_auth_v2': (34790, 119.15), 'game_free_motion': (9776, 107.57), 'free_conversation_writer': (88373, 72.22), 'auto_repair_e2e': (11780, 65.44),
+            'g8_runtime_load': (7035, 53.88), 'led_conversation': (93775, 52.99), 'intake_lead': (17195, 31.3), 'click_flow': (86916, 9.18),
+            'site_crew_design': (65758, 8.1), 'site_art': (73892, 5.42), 'hero_video': (65163, 3.3), 'review4_handles': (69985, 2.75)}
+
+
 class Balance(unittest.TestCase):
     def test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files(self):
         costs = ci_shard.load_costs(TABLE)
@@ -47,12 +54,13 @@ class Balance(unittest.TestCase):
         self.assertLess(max(load), 1.15 * sum(load) / 4, load)
 
     def test_by_size_the_same_files_are_far_less_balanced_which_is_what_the_table_fixes(self):
-        costs = ci_shard.load_costs(TABLE)
-        sizes = {f: (ROOT / f).stat().st_size for f in real_files()}
-        w = seconds(sizes, costs)
-        by_size = ci_shard.assign(sizes, 4)
-        load = [sum(w[f] for f, k in by_size.items() if k == s) for s in (1, 2, 3, 4)]
-        self.assertGreater(max(load), 1.3 * sum(load) / 4, load)
+        sizes, costs = ({f: v[i] for f, v in MEASURED.items()} for i in (0, 1))
+
+        def slowest_to_mean(shard_of):
+            load = [sum(costs[f] for f, k in shard_of.items() if k == s) for s in (1, 2, 3, 4)]
+            return max(load) / (sum(load) / 4)
+        self.assertGreater(slowest_to_mean(ci_shard.assign(sizes, 4)), 1.3)               # 2.34
+        self.assertLess(slowest_to_mean(ci_shard.assign(sizes, 4, costs)), 1.15)          # 1.05
 
     def test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped(self):
         costs = {'a.py': 10.0, 'b.py': 10.0, 'c.py': 20.0}
