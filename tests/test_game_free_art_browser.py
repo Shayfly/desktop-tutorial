@@ -3,6 +3,7 @@ backdrop, and the probe reports art that does not load or is never drawn. Browse
 from __future__ import annotations
 
 import io
+import json
 import unittest
 
 from PIL import Image
@@ -68,42 +69,6 @@ class TheGeneratedArt(unittest.TestCase):
         self.assertFalse(r['measures']['computer'].get('art_warnings'), r['measures']['computer'])
         self.assertEqual(r['measures']['computer']['world_code']['big_rects'], 0)
 
-    def world(self, *draws, **kw):
-        """Is a game warned that draws exactly this? One page a case, on the computer's screen."""
-        out = []
-        for draw in draws:
-            code = game('').replace("c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); ", draw).replace('input.dx || 0', 'input.pointer.dx')
-            m = P.probe_html(assemble.build_page(declared(code), title='t', lang='en', art=kw.get('art', ART)), files=kw.get('files', FILES), passes=('computer',))['measures']['computer']
-            out.append(any(w.startswith('world_drawn_in_code') for w in m.get('art_warnings') or []))
-        return out
-
-    FILL = "c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); "
-    PICTURE = "Studio.art.backdrop(c, g, g.stage(0), { parallax: 0.2 }); "
-
-    def test_a_fill_that_a_picture_covers_at_once_is_not_a_world_drawn_in_code(self):
-        """2026-12-25: all seven false alarms measured by E03 were this one: a safety fill, then the picture over all of it."""
-        self.assertEqual(self.world(self.FILL + self.PICTURE, self.FILL + "var s = g.stage(0); if (s) c.drawImage(s, 0, 0, g.W, g.H); "), [False, False])
-
-    def test_a_see_through_fill_over_a_picture_leaves_it_a_picture(self):
-        """A.vignette, which the prompt recommends, warned in a game of nothing but pictures."""
-        self.assertEqual(self.world(self.PICTURE + "Studio.art.vignette(c, g, 0.6); ", self.PICTURE + "c.fillStyle = 'rgba(0, 0, 40, 0.4)'; c.fillRect(0, 0, g.W, g.H); ",
-                                    self.PICTURE + "c.save(); c.globalAlpha = 0.3; c.fillStyle = '#000000'; c.fillRect(0, 0, g.W, g.H); c.restore(); "), [False, False, False])
-
-    def test_what_the_player_sees_drawn_in_code_still_warns(self):
-        self.assertEqual(self.world(self.FILL, self.PICTURE + self.FILL, self.PICTURE + "c.fillStyle = '#884400'; c.fillRect(0, g.H * 0.6, g.W, g.H * 0.085); ",
-                                    self.FILL + "var s = g.stage(0); if (s) c.drawImage(s, 0, 0, 4, 4); ", self.FILL + "c.save(); c.globalAlpha = 0.2; " + self.PICTURE + "c.restore(); ",
-                                    "c.fillStyle = 'rgba(0, 80, 120, 0.5)'; c.fillRect(0, 0, g.W, g.H); ", "Studio.art.sky(c, g, 'day', g.time); "), [True] * 7)
-
-    def test_a_picture_that_does_not_load_or_has_holes_covers_nothing(self):
-        holes = Image.new('RGBA', (320, 180), (60, 120, 200, 255))
-        holes.paste((0, 0, 0, 0), (0, 0, 160, 180))
-        out = io.BytesIO()
-        holes.save(out, format='PNG')
-        broken, seen_through = dict(FILES), dict(FILES)
-        broken['assets/148ai-stage-1.png'] = b'not a picture'
-        seen_through['assets/148ai-stage-1.png'] = out.getvalue()
-        self.assertEqual(self.world(self.FILL + "if (g.stage(0)) { " + self.PICTURE + "} ", files=broken) + self.world(self.FILL + self.PICTURE, files=seen_through), [True, True])
-
     def test_a_game_with_no_generated_art_gets_no_world_warning(self):
         r = P.probe_html(assemble.build_page(declared(game('')).replace('input.dx || 0', 'input.pointer.dx'), title='t', lang='en'), passes=('computer',))
         self.assertFalse(r['measures']['computer'].get('art_warnings'))
@@ -142,3 +107,88 @@ class TheGeneratedArt(unittest.TestCase):
         r = run(game("c.drawImage(g.stage(0), 0, 0, 4, 4); Studio.art.sprite(c, g.hero(), g.W / 2, g.H * 0.8, g.H * 0.3, { face: 1 });"))
         self.assertIn('art_unused', kinds(r), r['findings'])
         self.assertNotIn('art_unused', kinds(run(game(USING))))
+
+
+PIC, FILL = "Studio.art.backdrop(c, g, g.stage(0), { parallax: 0.2 }); ", "c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); "
+
+
+def rect(style, x, y, w, h):
+    return f"c.fillStyle = '{style}'; c.fillRect(g.W * {x}, g.H * {y}, g.W * {w}, g.H * {h}); "
+
+
+def spin(angle, x, y, w, h):
+    return f"c.save(); c.translate(g.W / 2, g.H / 2); c.rotate({angle}); c.fillStyle = '#884400'; c.fillRect({x}, {y}, {w}, {h}); c.restore(); "
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class WhatIsSeenOfAWorldDrawnInCode(unittest.TestCase):
+    """2026-12-25: the kit counts what the player still sees of the game's own fills when draw() ends. One page plays every case, one after the other."""
+
+    def warned(self, cases, files=FILES):
+        """The names of the cases that the probe would warn about (world_code.big_rects grew while they were drawn)."""
+        from playwright.sync_api import sync_playwright
+        draws = '{' + ', '.join(f'{json.dumps(n)}: function (g, c) {{ {d} }}' for n, d in cases.items()) + '}'
+        code = declared(game('').replace(FILL, f"var D = {draws}; if ('the case') D['the case'](g, c); ")).replace('input.dx || 0', 'input.pointer.dx')
+        html, out, errors = assemble.build_page(code, title='t', lang='en', art=ART).replace("'the case'", 'window.__case'), [], []          # chosen by the test; the drawing itself passed the guard
+
+        def serve(route):
+            name = route.request.url.split('game.test/', 1)[1]
+            route.fulfill(body=files[name], content_type='image/png') if name in files else route.fulfill(body=html, content_type='text/html') if not name else route.fulfill(status=404, body='')
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            page = b.new_page(viewport={'width': 1280, 'height': 720})
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', serve)
+            page.goto('http://game.test/', wait_until='load')
+            page.wait_for_timeout(300)
+            page.keyboard.press('Space')
+            page.wait_for_function("() => window.__studio.stats().status === 'playing'")
+            for name in cases:
+                page.evaluate("""n => new Promise(ok => { window.__case = n; let k = 0; const f = () => ++k < 4 ? requestAnimationFrame(f) : ok(); requestAnimationFrame(f); })""", name)          # the frame that was under way is over
+                before = page.evaluate("() => window.__studio.worldCode().big_rects")
+                page.evaluate("() => new Promise(ok => { let k = 0; const f = () => ++k < 6 ? requestAnimationFrame(f) : ok(); requestAnimationFrame(f); })")
+                if page.evaluate("() => window.__studio.worldCode().big_rects") > before:
+                    out.append(name)
+            b.close()
+        self.assertEqual(errors, [])
+        return out
+
+    def test_what_is_covered_and_what_only_tints_is_not_warned(self):
+        """A safety fill under the picture (all seven false alarms E03 measured) and Studio.art.vignette, which the prompt recommends."""
+        cases = {'covered': FILL + PIC, 'covered by a plain picture': FILL + "c.drawImage(g.stage(0), 0, 0, g.W, g.H); ", 'covered by a part of a picture': FILL + "c.drawImage(g.stage(0), 5, 5, 20, 20, 0, 0, g.W, g.H); ",
+                 'covered by a mirrored picture': FILL + "c.save(); c.translate(g.W, 0); c.scale(-1, 1); c.drawImage(g.stage(0), 0, 0, g.W, g.H); c.restore(); ", 'covered from the right corner': FILL + "c.drawImage(g.stage(0), g.W, g.H, -g.W, -g.H); ",
+                 'vignette': PIC + 'Studio.art.vignette(c, g, 0.6); ', 'night': PIC + rect('rgba(0, 0, 40, 0.4)', 0, 0, 1, 1), 'faint': PIC + "c.save(); c.globalAlpha = 0.3; " + FILL + "c.restore(); ",
+                 'light': PIC + "c.save(); c.globalCompositeOperation = 'lighter'; " + rect('#222200', 0, 0, 1, 1) + "c.restore(); ", 'glow': PIC + "var q = c.createRadialGradient(g.W / 2, g.H / 2, 0, g.W / 2, g.H / 2, 200); q.addColorStop(0, '#ffdd88'); q.addColorStop(1, 'rgba(255, 221, 136, 0)'); c.fillStyle = q; c.fillRect(g.W / 2 - 200, g.H / 2 - 200, 400, 400); ",
+                 'small': PIC + rect('#884400', 0.4, 0.4, 0.2, 0.2), 'nothing': PIC}
+        self.assertEqual(self.warned(cases), [])
+
+    def test_what_the_player_sees_drawn_in_code_is_warned(self):
+        lamps = "for (var i = 0; i < 3; i++) { var x = g.W * (i + 0.5) / 3, q = c.createRadialGradient(x, g.H * 0.8, 0, x, g.H * 0.8, 170); q.addColorStop(0, 'rgba(255,220,120,.4)'); q.addColorStop(1, 'rgba(255,220,120,0)'); c.fillStyle = q; c.fillRect(x - 170, g.H * 0.8 - 170, 340, 340); } "
+        beams = ''.join(rect('rgba(255, 220, 120, 0.2)', k / 4, 0, 0.25, 1) for k in range(4))
+        soft = "var q = c.createLinearGradient(0, g.H * 0.5, 0, g.H); q.addColorStop(0, 'rgba(90,50,20,0)'); q.addColorStop(0.1, '#5a3214'); q.addColorStop(1, '#2a1204'); c.fillStyle = q; c.fillRect(0, g.H * 0.5, g.W, g.H * 0.5); "
+        tiles = ''.join(rect('#884400', (k % 4) / 4, k // 4 / 3, 0.25, 0.34) for k in range(12)) + "for (var i = 0; i < 12; i++) c.drawImage(g.stage(0), (i % 4) * g.W / 4 + 20, Math.floor(i / 4) * g.H / 3 + 20, 90, 60); "
+        cases = {'a world': FILL, 'over the picture': PIC + FILL, 'a thin floor': PIC + rect('#884400', 0, 0.6, 1, 0.085), 'a tiny picture over it': FILL + "c.drawImage(g.stage(0), 0, 0, 4, 4); ",
+                 'a faint picture over it': FILL + "c.save(); c.globalAlpha = 0.2; " + PIC + "c.restore(); ", 'a picture beside it': FILL + "c.save(); c.translate(g.W * 0.7, 0); c.drawImage(g.stage(0), 0, 0, g.W, g.H); c.restore(); ",
+                 'only see-through': rect('rgba(0, 80, 120, 0.5)', 0, 0, 1, 1), 'the sky of the kit': "Studio.art.sky(c, g, 'day', g.time); ", 'a floor under lamps': PIC + rect('#884400', 0, 0.8, 1, 0.2) + lamps, 'a floor under beams': PIC + rect('#884400', 0, 0.7, 1, 0.3) + beams,
+                 'a floor under the vignette': PIC + rect('#884400', 0, 0.59, 1, 0.1) + 'Studio.art.vignette(c, g, 0.4); ', 'a floor in two halves': PIC + rect('#884400', -0.5, 0.85, 1, 0.15) + rect('#884400', 0.5, 0.85, 1, 0.15), 'a wall of tiles': tiles,
+                 'almost opaque': PIC + rect('rgba(40, 30, 60, 0.85)', 0, 0, 1, 1), 'almost opaque by alpha': PIC + "c.save(); c.globalAlpha = 0.9; " + FILL + "c.restore(); ", 'a floor with a soft edge': PIC + soft}
+        self.assertEqual(self.warned(cases), list(cases))
+
+    def test_a_turned_fill_counts_as_it_did(self):
+        """Main measured a fill by the straight part of its transform. A quarter turn was never counted; that is not a new warning today either."""
+        self.assertEqual(self.warned({'a quarter': PIC + spin('Math.PI / 2', 0, '-g.W / 2', 'g.H / 2', 'g.W'), 'a little': PIC + spin(0.1, '-g.W / 2', 0, 'g.W', 'g.H / 2')}), ['a little'])
+
+    def test_a_picture_that_does_not_load_or_has_holes_covers_nothing(self):
+        holes = Image.new('RGBA', (320, 180), (60, 120, 200, 255))
+        holes.paste((0, 0, 0, 0), (0, 0, 160, 180))
+        out = io.BytesIO()
+        holes.save(out, format='PNG')
+        name, cases = 'assets/148ai-stage-1.png', {'fill, then the picture': FILL + "if (g.stage(0)) { " + PIC + "} "}
+        self.assertEqual(self.warned(cases, {**FILES, name: b'not a picture'}), list(cases))
+        self.assertEqual(self.warned(cases, {**FILES, name: out.getvalue()}), list(cases))
+
+    def test_nothing_is_counted_while_the_picture_is_on_its_way(self):
+        """The first frames of every game: the fill is there for a moment before its picture is. A probe of the whole game, from its first frame."""
+        code = game('').replace(FILL, FILL + PIC).replace('input.dx || 0', 'input.pointer.dx')
+        m = P.probe_html(assemble.build_page(declared(code), title='t', lang='en', art=ART), files=FILES, passes=('computer',))['measures']['computer']
+        self.assertEqual((m.get('art_warnings') or [], m['world_code']['big_rects']), ([], 0))

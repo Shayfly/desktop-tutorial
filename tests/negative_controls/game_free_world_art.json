@@ -289,8 +289,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (share < WORLD_RECT_SHARE) return;",
-     "new": "if (share <= 0) return;"
+     "old": "if (all < WORLD_RECT_SHARE) return;",
+     "new": "if (all <= 0) return;"
     },
     {
      "file": "omni_prod/game_free/studio.js",
