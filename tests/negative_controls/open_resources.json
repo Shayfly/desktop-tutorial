@@ -76,8 +76,8 @@
     },
     {
      "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433",
-     "new": "0ef8cb21c2b9292b519f85194bb82894423bde24008bb217692c1096c4f2d313"
+     "old": "06e9d8475f0d5698b1152f273386ace1e786c74508e74a9b7685d9491ed9be5d",
+     "new": "f509107610836938d7c9e6eb2ebf2cb9a78bc9d372ac4da8fc092fff93950346"
     }
    ],
    "targets": [

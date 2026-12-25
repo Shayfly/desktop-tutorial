@@ -1450,7 +1450,7 @@ jobs:
           exit 1
       - name: Motion tests
         timeout-minutes: 6
-        run: python -m pytest -q -rs --durations=8 --junitxml=motion.xml tests/test_visual_motion.py
+        run: python -m pytest -q -rs --durations=8 --junitxml=motion.xml tests/test_visual_motion.py tests/test_motion_first_click.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -1463,7 +1463,11 @@ jobs:
           need = {'test_after_scrolling_to_the_end_no_content_stays_hidden', 'test_the_hero_photo_moves_with_the_scroll',
                   'test_with_reduced_motion_nothing_animates_and_nothing_is_hidden',
                   'test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught',
-                  'test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher'}
+                  'test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher',
+                  # 2026-12-25: a visitor's first menu click, an address with a hash, the back button (tests/test_motion_first_click.py)
+                  'test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section',
+                  'test_without_scrollend_the_quiet_time_keeps_the_first_click',
+                  'test_an_address_with_a_hash_opens_at_its_section_and_stays', 'test_the_back_button_after_a_link_returns_to_the_top'}
           missing = sorted(need - {c.get('name') for c in cases})     # a renamed or deleted browser test fails here too
           print(f'::notice title=visual-motion::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} browser test(s) not run')
           for s in skipped:
