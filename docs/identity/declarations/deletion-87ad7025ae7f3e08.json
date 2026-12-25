@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/unified_engine.py",
+ "deleted_sha256": "ef631d5447ecc26f0528e63c468ad8ae06d8fef9017a5d79afe7d993dbda4554",
+ "reason": "Substring module fallbacks (queue, market, game, driver, payment) rewritten to whole words",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}

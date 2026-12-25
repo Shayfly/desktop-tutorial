@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "e2ee5d50fda93addb5d3deabf6c2b38f23864b5784352640f1b4deb1857319e2",
+ "reason": "Substring data and role terms and the sign-in refusal rewritten to read the brief's own line and whole words",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}

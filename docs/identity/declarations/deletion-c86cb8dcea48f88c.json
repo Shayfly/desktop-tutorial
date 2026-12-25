@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_unpriced_capability.py",
+ "deleted_sha256": "f886acf7b7141ae90da86f9ac79efebe985fccbd7ebbfedcca573dfeea5b5fc4",
+ "reason": "Flower shop fingerprint re-pinned for the same reason; the assertions are unchanged",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
