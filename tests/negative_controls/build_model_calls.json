@@ -1,0 +1,292 @@
+{
+ "pr": "build-model-calls",
+ "sha256": [
+  "tests/test_build_model_calls.py",
+  "tests/test_owner_costs_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "BM1",
+   "what": "the worker writes no model calls",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                'model_calls': model_call_evidence(gateway),       # E13: model time, attempts, cache; never raises\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_build_records_its_model_time_attempts_and_cache",
+    "test_a_failed_build_keeps_its_model_calls_and_the_failed_ones_are_counted",
+    "test_a_measurement_that_breaks_does_not_fail_the_build",
+    "test_the_workers_own_evidence_reaches_the_printed_report"
+   ]
+  },
+  {
+   "id": "BM2",
+   "what": "the exporter drops the model calls",
+   "mutations": [
+    {
+     "file": "omni_prod/evidence_export.py",
+     "old": "        'model_calls': _clean(ev.get('model_calls')) or 'NOT_RECORDED',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_own_evidence_reaches_the_printed_report"
+   ]
+  },
+  {
+   "id": "BM3",
+   "what": "a continuation's time is added a second time",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "sum(r.latency_ms for r in whole if r.latency_ms is not None)",
+     "new": "sum(r.latency_ms for r in calls if r.latency_ms is not None)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_time_of_a_continuation_is_not_added_twice"
+   ]
+  },
+  {
+   "id": "BM4",
+   "what": "a call still open is not said to be untimed",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "sum(r.latency_ms is None for r in whole)",
+     "new": "0"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_call_still_open_is_untimed_and_not_zero"
+   ]
+  },
+  {
+   "id": "BM5",
+   "what": "a provider's silence about its cache is counted as a miss",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "'cache': {'reported': len(cache),",
+     "new": "'cache': {'reported': len(calls),"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_build_records_its_model_time_attempts_and_cache"
+   ]
+  },
+  {
+   "id": "BM6",
+   "what": "a cache read of zero tokens is a hit",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "sum(r.cached_tokens > 0 for r in cache)",
+     "new": "sum(r.cached_tokens >= 0 for r in cache)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_build_records_its_model_time_attempts_and_cache"
+   ]
+  },
+  {
+   "id": "BM7",
+   "what": "a measurement that breaks raises",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "        return {'version': 1, 'not_measured': type(exc).__name__}\n",
+     "new": "        raise\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_measurement_that_breaks_does_not_fail_the_build"
+   ]
+  },
+  {
+   "id": "BM8",
+   "what": "a stopped build counts against the success rate",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "'rate': _share(ready, ready + failed)}",
+     "new": "'rate': _share(ready, ready + failed + states.count('cancelled'))}"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_no_finished_build_has_no_success_rate",
+    "test_the_success_rate_counts_ready_and_failed_only"
+   ]
+  },
+  {
+   "id": "BM9",
+   "what": "a rate of nothing is zero",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "return part / whole if whole else None",
+     "new": "return part / whole if whole else 0.0"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_no_call_has_no_rate_instead_of_zero",
+    "test_no_finished_build_has_no_success_rate"
+   ]
+  },
+  {
+   "id": "BM10",
+   "what": "a recovered run's own calls are taken for the whole build",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": " and isinstance(timing, dict) and timing.get('partial') is False:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_what_is_left_out_is_counted_beside_each_figure"
+   ]
+  },
+  {
+   "id": "BM11",
+   "what": "a model time that is not a measurement enters the figures",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "return said if all(_ms(f) for f in figures) else None",
+     "new": "return said"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_what_is_left_out_is_counted_beside_each_figure"
+   ]
+  },
+  {
+   "id": "BM12",
+   "what": "a build with an untimed call enters the model time",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "[r['model_ms'] for r in rows if not r['untimed']]",
+     "new": "[r['model_ms'] for r in rows]"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_what_is_left_out_is_counted_beside_each_figure"
+   ]
+  },
+  {
+   "id": "BM13",
+   "what": "the builds left out of a figure are not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "'left_out': len(mine) - len(values)}",
+     "new": "'left_out': 0}"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_what_is_left_out_is_counted_beside_each_figure"
+   ]
+  },
+  {
+   "id": "BM14",
+   "what": "the script prints no model calls",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "    out += model_lines(report)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_own_evidence_reaches_the_printed_report"
+   ]
+  },
+  {
+   "id": "BM15",
+   "what": "the owner's scope shows every account's builds",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_costs.py",
+     "old": "(%s OR br.user_id = ANY(%s)) ORDER BY bj.created_at\",\n            (since, now, scope == 'all',",
+     "new": "(%s OR br.user_id = ANY(%s)) ORDER BY bj.created_at\",\n            (since, now, True,"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_costs_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_build_time_report_reads_the_same_builds_from_their_own_evidence"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "BM16",
+   "what": "the owner's report ignores the days",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_costs.py",
+     "old": "\"WHERE bj.created_at >= %s AND bj.created_at < %s AND (%s OR",
+     "new": "\"WHERE (bj.created_at >= %s OR bj.created_at < %s) AND (%s OR"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_costs_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_build_time_report_reads_the_same_builds_from_their_own_evidence"
+   ],
+   "envs": [
+    "pg"
+   ]
+  }
+ ]
+}

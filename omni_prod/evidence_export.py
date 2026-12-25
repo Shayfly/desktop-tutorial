@@ -178,6 +178,7 @@ def export(conn, build_id: str, env: dict[str, str] | None = None, store: Any = 
         'evidence_keys': sorted(ev),
         # E13: time per stage and the queue wait (build_control.StageTimer); scripts/build_timing_report.py reads it
         'stage_timing': _clean(ev.get('stage_timing')) or 'NOT_RECORDED',
+        'model_calls': _clean(ev.get('model_calls')) or 'NOT_RECORDED',
         'runtime': runtime(env),
     }
     beh = ev.get('behavior_acceptance') or (ev.get('gates') or {}).get('behavior_acceptance')

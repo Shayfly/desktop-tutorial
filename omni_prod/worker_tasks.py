@@ -1558,6 +1558,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                             'already handled -- nothing done', build_id)
         return None
     from .build_control import StageTimer
+    from .metrics import model_call_evidence
     stage_timer = StageTimer(jobs, build_id)            # E13: time per stage and the queue wait, evidence only
     beat = getattr(jobs, 'checkpoint', None)
     if callable(beat):  # crash recovery: the heartbeat starts at the claim
@@ -1609,6 +1610,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                else (claim or {}).get('checkpoint_build_id') or build_id)
         return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
                 'stage_timing': stage_timer.evidence(partial=bool(recovery_evidence)),
+                'model_calls': model_call_evidence(gateway),       # E13: model time, attempts, cache; never raises
                 'codegen_tools': build_checkpoint.codegen_tools_of(claim),
                 'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)

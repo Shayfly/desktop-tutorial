@@ -19,6 +19,7 @@ import os
 import pathlib
 import unittest
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
@@ -348,6 +349,24 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
         self.assertEqual(sum(v['builds'] for v in r['per_day'].values()), 3)
         owner_only = self.report(scope='owner')
         self.assertEqual([b['build_id'] for b in owner_only['builds']], [self.runs['owner'][0]])
+
+    def test_the_build_time_report_reads_the_same_builds_from_their_own_evidence(self):
+        from omni_prod.owner_costs import build_time_report
+        r = build_time_report(self.pool)
+        self.assertEqual(r['success'], {'ready': 2, 'failed': 1, 'cancelled': 0, 'unfinished': 0, 'rate': 2 / 3})
+        ready = r['model']['ready']
+        self.assertEqual((ready['totals']['attempts'], ready['totals']['ok'], ready['attempts']['n']), (6, 6, 2))
+        self.assertEqual((ready['totals']['cache']['reported'], ready['totals']['cache']['hits']), (6, 0))
+        self.assertEqual(r['stages']['ready']['GENERATING']['n'], 2)
+        self.assertEqual(r['queue_wait']['n'], 3)
+        mine = build_time_report(self.pool, scope='owner', founder_ids={FOUNDER})
+        self.assertEqual((mine['builds'], mine['model']['ready']['totals']['attempts']), (1, 4))
+        self.assertEqual(build_time_report(self.pool, now=datetime(2020, 1, 1, tzinfo=timezone.utc))['builds'], 0)
+        for secret in (FOUNDER, self.customer, SECRET_PROMPT, '@example.com', 'tenant_', 'prj_'):
+            self.assertNotIn(secret, json.dumps(r))
+        for bad in ({'days': 0}, {'days': 91}, {'days': True}, {'scope': 'mine'}):
+            with self.assertRaises(ValueError):
+                build_time_report(self.pool, **bad)
 
     def test_the_report_names_the_missing_cost_data(self):
         r = self.report()

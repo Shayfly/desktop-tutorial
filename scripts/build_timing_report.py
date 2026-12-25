@@ -56,6 +56,31 @@ def line(name: str, row: dict, left_out: int, did_not_run: int | None = None) ->
         + ('' if did_not_run is None else f'did not run it: {did_not_run}  ') + f'left out: {left_out}'
 
 
+def percent(value) -> str:
+    return 'none' if value is None else f'{value * 100:.0f}%'
+
+
+def model_lines(report: dict) -> list[str]:
+    done = report['success']
+    out = ['', f"Success rate: {percent(done['rate'])} ({done['ready']} ready, {done['failed']} failed); not counted: {done['cancelled']} stopped, "
+               f"{done['unfinished']} not finished"]
+    shown = {'model_ms': ('MODEL TIME', cell), 'attempts': ('MODEL ATTEMPTS', lambda v: 'not enough builds' if v is None else f'{v:g}'),
+             'cache_share': ('CACHE SHARE', lambda v: 'not enough builds' if v is None else percent(v))}
+    for group, title in (('ready', 'Model calls, ready builds'), ('not_ready', 'Model calls, failed or stopped builds')):
+        rows, all_of = report['model'][group], report['model'][group]['totals']
+        out += ['', title]
+        for key, (name, words) in shown.items():
+            row = rows[key]
+            out.append(f'  {name:<15}' + ''.join(f"{label} {words(row[k])} (n={row['n']})".ljust(34)
+                                                 for label, k in (('median', 'median'), ('P95', 'p95'), ('P99', 'p99'))) + f"left out: {row['left_out']}")
+        cache, checks = all_of['cache'], all_of['checks']
+        out.append(f"  over {all_of['builds']} build(s), left out: {all_of['left_out']}: {all_of['attempts']} attempts, {percent(all_of['ok_rate'])} ok "
+                   f"({all_of['error']} failed, {all_of['unknown']} with no known end); {all_of['fallbacks']} on a fallback route; "
+                   f"cache hit in {percent(cache['hit_rate'])} of the {cache['reported']} that reported it; "
+                   f"checks passed {percent(checks['pass_rate'])} of {checks['runs']}")
+    return out
+
+
 def render(report: dict) -> str:
     status = ', '.join(f'{k} {v}' for k, v in sorted(report['status'].items())) or 'none'
     out = [f"Builds: {report['builds']} ({status}); repeated exports left out: {report['duplicates']}",
@@ -69,6 +94,7 @@ def render(report: dict) -> str:
         out += ['', title]
         out += [line(s, rows[s], report['left_out'][group], report['did_not_run'][group][s]) for s in sorted(rows, key=lambda s: (ORDER.index(s) if s in ORDER else len(ORDER) - 1.5, s))] \
             or [f"  not enough builds (n=0) left out: {report['left_out'][group]}"]
+    out += model_lines(report)
     return '\n'.join(out)
 
 
