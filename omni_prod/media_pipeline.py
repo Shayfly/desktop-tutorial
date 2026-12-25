@@ -181,8 +181,9 @@ class CreativeDirector:
             data['materialization_truth']='VERIFIED_ONLY'
         manifest=json.dumps(self._export_safe(data),ensure_ascii=False,indent=2)
         return {
-            'assets/148ai-asset-manifest.json':manifest,
-            'assets/omni-asset-manifest.json':manifest, # compatibility alias
-            'assets/README.md':'# 148AI Creative Assets\nThis manifest is a generation contract. Files are materialized only by configured media providers. Never mark planned assets as generated.\n',
+            # never under assets/: these are added after the build's checks, and a site's own test requests every file there
+            'docs/creative/148ai-asset-manifest.json':manifest,
+            'docs/creative/omni-asset-manifest.json':manifest, # compatibility alias
+            'docs/creative/README.md':'# 148AI Creative Assets\nThis manifest is a generation contract. Files are materialized only by configured media providers. Never mark planned assets as generated.\n',
             'docs/CREATIVE_RIGHTS.md':'# Creative rights gate\nOnly original, licensed, public-domain, or otherwise authorized assets may ship. Trademark, likeness, music and dataset rights require review.\n',
         }
