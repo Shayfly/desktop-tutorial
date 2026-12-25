@@ -3,110 +3,197 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the value for old records replaces the values of others; a value for old records is not checked; fields of another version are shown; a changed type passes; a value for old records does not help; tables that cannot be read pass",
+   "what": "a new field is not added to an old table",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                db.execute(f'ALTER TABLE \"{table}\" ADD COLUMN \"{name}\"')",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_a_new_version_reads_the_old_records_and_writes_new_ones"
+   ],
+   "expect_failed": [
+    "test_a_new_version_reads_the_old_records_and_writes_new_ones"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "stored values are not converted",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                    db.execute(f'UPDATE \"{table}\" SET \"{name}\" = ? WHERE id = ?', (value, row[\"id\"]))",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_a_new_version_reads_the_old_records_and_writes_new_ones",
+    "tests/test_business_kit_update.py::TheRecords::test_the_earlier_version_still_works_after_the_new_one"
+   ],
+   "expect_failed": [
+    "test_a_new_version_reads_the_old_records_and_writes_new_ones",
+    "test_the_earlier_version_still_works_after_the_new_one"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "old records get no value in a new required field",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "            if column.required and (table, name) in self.fill:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_a_new_version_reads_the_old_records_and_writes_new_ones",
+    "tests/test_business_kit_update.py::TheRecords::test_the_earlier_version_still_works_after_the_new_one"
+   ],
+   "expect_failed": [
+    "test_a_new_version_reads_the_old_records_and_writes_new_ones",
+    "test_the_earlier_version_still_works_after_the_new_one"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the value for old records replaces the values of others",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "SET \"{name}\" = ? WHERE \"{name}\" IS NULL'",
      "new": "SET \"{name}\" = ?'"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_a_new_version_reads_the_old_records_and_writes_new_ones"
+   ],
+   "expect_failed": [
+    "test_a_new_version_reads_the_old_records_and_writes_new_ones"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "values that do not fit are left as they are",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "                return new\n        raise ValueError\n",
+     "new": "                return new\n        return value\n"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_what_does_not_fit_stops_the_start_and_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_what_does_not_fit_stops_the_start_and_changes_nothing"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a value for old records is not checked",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "self.fill[table, name] = column.read(value)",
      "new": "self.fill[table, name] = value"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_a_value_for_old_records_is_checked_like_any_other"
+   ],
+   "expect_failed": [
+    "test_a_value_for_old_records_is_checked_like_any_other"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "fields of another version are shown",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "for k in (\"id\", \"created_at\", \"updated_at\", *columns)}",
      "new": "for k in row.keys() if k != \"org_id\"}"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "(old, new) not in _WIDER:",
-     "new": "False:"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": " and place not in fill:",
-     "new": ":"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if used and now is None:",
-     "new": "    if False:"
     }
    ],
    "targets": [
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_breaks_the_records_fails_with_the_reason",
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_keeps_the_records_passes",
-    "tests/test_business_kit_update.py::TheChange::test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build",
-    "tests/test_business_kit_update.py::TheRecords::test_a_new_version_reads_the_old_records_and_writes_new_ones",
-    "tests/test_business_kit_update.py::TheRecords::test_a_value_for_old_records_is_checked_like_any_other",
     "tests/test_business_kit_update.py::TheRecords::test_the_earlier_version_still_works_after_the_new_one"
    ],
    "expect_failed": [
-    "test_a_change_that_breaks_the_records_fails_with_the_reason",
-    "test_a_change_that_keeps_the_records_passes",
-    "test_a_new_version_reads_the_old_records_and_writes_new_ones",
-    "test_a_value_for_old_records_is_checked_like_any_other",
-    "test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build",
     "test_the_earlier_version_still_works_after_the_new_one"
    ]
   },
   {
-   "id": "NC2",
-   "what": "a new required field with no value for old records passes; a widened field is refused; a second kit passes; a value its user cleared comes back; a table of another program is taken; the database moves",
+   "id": "NC8",
+   "what": "a removed field passes",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "        if place not in after:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_breaks_the_records_fails_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_a_change_that_breaks_the_records_fails_with_the_reason"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a changed type passes",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "(old, new) not in _WIDER:",
+     "new": "False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_breaks_the_records_fails_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_a_change_that_breaks_the_records_fails_with_the_reason"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a new required field with no value for old records passes",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "and place not in fill:",
      "new": "and False:"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "_WIDER = {('integer', 'real'), ('integer', 'text'), ('real', 'text')}",
-     "new": "_WIDER = set()"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if len(calls) != 1:",
-     "new": "    if not calls:"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "if column.required and (table, name) in self.fill:",
-     "new": "if (table, name) in self.fill:"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        if there and not there >= set(_OWN):",
-     "new": "        if False:"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if was['path'] != now['path']:",
-     "new": "    if False:"
     }
    ],
    "targets": [
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_breaks_the_records_fails_with_the_reason",
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_keeps_the_records_passes",
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "tests/test_business_kit_update.py::TheChange::test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build",
-    "tests/test_business_kit_update.py::TheRecords::test_a_table_the_kit_did_not_make_is_refused",
-    "tests/test_business_kit_update.py::TheRecords::test_a_value_its_user_cleared_stays_empty"
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_breaks_the_records_fails_with_the_reason"
    ],
    "expect_failed": [
-    "test_a_change_that_breaks_the_records_fails_with_the_reason",
-    "test_a_change_that_keeps_the_records_passes",
-    "test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "test_a_table_the_kit_did_not_make_is_refused",
-    "test_a_value_its_user_cleared_stays_empty",
-    "test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build"
+    "test_a_change_that_breaks_the_records_fails_with_the_reason"
    ]
   },
   {
-   "id": "NC3",
+   "id": "NC11",
+   "what": "a value for old records does not help",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": " and place not in fill:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_keeps_the_records_passes"
+   ],
+   "expect_failed": [
+    "test_a_change_that_keeps_the_records_passes"
+   ]
+  },
+  {
+   "id": "NC12",
    "what": "a required field of a new table is refused",
    "mutations": [
     {
@@ -123,34 +210,298 @@
    ]
   },
   {
-   "id": "NC4",
-   "what": "a role disappears with its members; tables that a later line changes are read as written; 2.0 does not go back to a whole number; nobody says that there is an old database; a build with another text drops the kit and its records; the value that old records get takes no room",
+   "id": "NC13",
+   "what": "a widened field is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "_WIDER = {('integer', 'real'), ('integer', 'text'), ('real', 'text')}",
+     "new": "_WIDER = set()"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_keeps_the_records_passes"
+   ],
+   "expect_failed": [
+    "test_a_change_that_keeps_the_records_passes"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a change is not compared with the product before it",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "BusinessKitExecutor(executor, repository[FILE], dict(repository), older)",
+     "new": "BusinessKitExecutor(executor, repository[FILE])"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_breaks_the_records_fails_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_a_change_that_breaks_the_records_fails_with_the_reason"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "tables that cannot be read pass",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if used and now is None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build"
+   ],
+   "expect_failed": [
+    "test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a second kit passes",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if len(calls) != 1:",
+     "new": "    if not calls:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build"
+   ],
+   "expect_failed": [
+    "test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a version reads what another one wrote as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "            if self._other_version(db):\n                with self._write():\n                    pass\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_two_versions_that_run_at_once_do_not_spoil_the_records"
+   ],
+   "expect_failed": [
+    "test_two_versions_that_run_at_once_do_not_spoil_the_records"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a version writes over the records of another one",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "            if self._other_version(db):                        # it",
+     "new": "            if False:                        # it"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_two_versions_that_run_at_once_do_not_spoil_the_records"
+   ],
+   "expect_failed": [
+    "test_two_versions_that_run_at_once_do_not_spoil_the_records"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a value its user cleared comes back",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "if column.required and (table, name) in self.fill:",
+     "new": "if (table, name) in self.fill:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_a_value_its_user_cleared_stays_empty"
+   ],
+   "expect_failed": [
+    "test_a_value_its_user_cleared_stays_empty"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a table of another program is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        if there and not there >= set(_OWN):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_a_table_the_kit_did_not_make_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_table_the_kit_did_not_make_is_refused"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the database moves",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if was['path'] != now['path']:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails"
+   ],
+   "expect_failed": [
+    "test_a_change_that_leaves_people_or_the_database_behind_fails"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a role disappears with its members",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "for role in was['roles'] if role not in now['roles']]",
      "new": "for role in ()]"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails"
+   ],
+   "expect_failed": [
+    "test_a_change_that_leaves_people_or_the_database_behind_fails"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a version before that cannot be read is passed over",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if held and (was is None or was['path'] is None):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails"
+   ],
+   "expect_failed": [
+    "test_a_change_that_leaves_people_or_the_database_behind_fails"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a product built again is not compared",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "BusinessKitExecutor(core.executor, before=before, older=older)",
+     "new": "BusinessKitExecutor(core.executor)"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_product_built_again_is_told_of_its_records_and_must_keep_them"
+   ],
+   "expect_failed": [
+    "test_a_product_built_again_is_told_of_its_records_and_must_keep_them"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a product built again is not told of its records",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "BusinessKitArchitect(holder.architect, before, older)",
+     "new": "BusinessKitArchitect(holder.architect)"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_product_built_again_is_told_of_its_records_and_must_keep_them"
+   ],
+   "expect_failed": [
+    "test_a_product_built_again_is_told_of_its_records_and_must_keep_them"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "tables that a later line changes are read as written",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "if stored.count(name) == 1 and name not in changed}",
      "new": "}"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build"
+   ],
+   "expect_failed": [
+    "test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "2.0 does not go back to a whole number",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "isinstance(value, float) and value.is_integer()",
      "new": "False"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_the_earlier_version_still_works_after_the_new_one"
+   ],
+   "expect_failed": [
+    "test_the_earlier_version_still_works_after_the_new_one"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "nobody says that there is an old database",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "_beside(self._before) if self._before and not held else ''",
      "new": "''"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one"
+   ],
+   "expect_failed": [
+    "test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a build with another text drops the kit and its records",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "    if not ok and before and FILE in before and",
      "new": "    if False and"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it"
+   ],
+   "expect_failed": [
+    "test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the value that old records get takes no room",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "SET used = used + ? * (",
@@ -158,51 +509,135 @@
     }
    ],
    "targets": [
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it",
-    "tests/test_business_kit_update.py::TheChange::test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build",
-    "tests/test_business_kit_update.py::TheRecords::test_the_earlier_version_still_works_after_the_new_one",
     "tests/test_business_kit_update.py::TheRecords::test_the_value_that_old_records_get_takes_room"
    ],
    "expect_failed": [
-    "test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one",
-    "test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it",
-    "test_tables_that_cannot_be_read_from_the_code_fail_already_in_the_build",
-    "test_the_earlier_version_still_works_after_the_new_one",
     "test_the_value_that_old_records_get_takes_room"
    ]
   },
   {
-   "id": "NC5",
-   "what": "a version before that cannot be read is passed over; a number too big breaks the request; an absolute part replaces the folder; the kit opens the old database; a restored version hides what a later one wrote; a product with no users gets the kit",
+   "id": "NC31",
+   "what": "a number too big breaks the request",
    "mutations": [
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if held and (was is None or was['path'] is None):",
-     "new": "    if False:"
-    },
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "value.is_integer() and abs(value) < 2 ** 63:",
      "new": "value.is_integer():"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheRecords::test_a_number_too_big_for_the_earlier_version_is_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_number_too_big_for_the_earlier_version_is_a_refusal"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a path nobody can read passes",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if now and not _kept(now['path']):",
+     "new": "    if now and now['path'] and not _kept(now['path']):"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_path_that_cannot_be_read_fails_and_says_how_to_write_it"
+   ],
+   "expect_failed": [
+    "test_a_path_that_cannot_be_read_fails_and_says_how_to_write_it"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a path outside the kept folder passes",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if now and not _kept(now['path']):",
+     "new": "    if now and not now['path']:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_the_same_path_written_in_other_words_is_the_same_path"
+   ],
+   "expect_failed": [
+    "test_the_same_path_written_in_other_words_is_the_same_path"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "an absolute part replaces the folder",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "or between and any(p.startswith('/') for p in parts[1:])",
      "new": "or False"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_the_same_path_written_in_other_words_is_the_same_path"
+   ],
+   "expect_failed": [
+    "test_the_same_path_written_in_other_words_is_the_same_path"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a path with another folder of its own when there is none fails",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if isinstance(node, ast.BoolOp) and",
+     "new": "    if False and"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_the_same_path_written_in_other_words_is_the_same_path"
+   ],
+   "expect_failed": [
+    "test_the_same_path_written_in_other_words_is_the_same_path"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the kit opens the old database",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "    if now and before and not held and not (now",
      "new": "    if False and not (now"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one"
+   ],
+   "expect_failed": [
+    "test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a restored version hides what a later one wrote",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "    before = next((r for r in",
      "new": "    before = before or next((r for r in"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote"
+   ],
+   "expect_failed": [
+    "test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a product with no users gets the kit",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "why not in ('content_only_site', 'no sign-in was approved'):",
@@ -210,199 +645,231 @@
     }
    ],
    "targets": [
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it",
-    "tests/test_business_kit_update.py::TheChange::test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote",
-    "tests/test_business_kit_update.py::TheChange::test_the_same_path_written_in_other_words_is_the_same_path",
-    "tests/test_business_kit_update.py::TheRecords::test_a_number_too_big_for_the_earlier_version_is_a_refusal"
+    "tests/test_business_kit_update.py::TheChange::test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it"
    ],
    "expect_failed": [
-    "test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one",
-    "test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it",
-    "test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote",
+    "test_a_product_with_the_kit_keeps_it_when_the_new_text_does_not_ask_for_it"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the types of other versions are forgotten when it is built again",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "older = _older(versions[1:])",
+     "new": "older = []"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_field_of_a_version_that_is_not_the_last_keeps_its_type"
+   ],
+   "expect_failed": [
+    "test_a_field_of_a_version_that_is_not_the_last_keeps_its_type"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the types of other versions are forgotten in a change",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "older = _older(list(history())[::-1][:MOST_VERSIONS]) if history is not None else []",
+     "new": "older = []"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_field_of_a_version_that_is_not_the_last_keeps_its_type"
+   ],
+   "expect_failed": [
+    "test_a_field_of_a_version_that_is_not_the_last_keeps_its_type"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a version that cannot be read stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "            _LOG.warning('BUSINESS_KIT_OLD_VERSION_UNREADABLE",
+     "new": "            raise RuntimeError; _LOG.warning('BUSINESS_KIT_OLD_VERSION_UNREADABLE"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_field_of_a_version_that_is_not_the_last_keeps_its_type"
+   ],
+   "expect_failed": [
+    "test_a_field_of_a_version_that_is_not_the_last_keeps_its_type"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the path is a text that Python does not open",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": " and '$' not in node.value else",
+     "new": " else"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_the_same_path_written_in_other_words_is_the_same_path"
+   ],
+   "expect_failed": [
     "test_the_same_path_written_in_other_words_is_the_same_path"
    ]
   },
   {
-   "id": "NC6",
-   "what": "a path with another folder of its own when there is none fails; a change is not compared with the product before it; a version reads what another one wrote as it is; a removed field passes; stored values are not converted; old records get no value in a new required field",
+   "id": "NC43",
+   "what": "the generator is given a path that Python does not open",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if isinstance(node, ast.BoolOp) and",
-     "new": "    if False and"
-    },
+     "old": "return f'os.path.join(os.environ[\"DATA_DIR\"], {",
+     "new": "return f'{path} {"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_a_field_of_a_version_that_is_not_the_last_keeps_its_type"
+   ],
+   "expect_failed": [
+    "test_a_field_of_a_version_that_is_not_the_last_keeps_its_type"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "a change looks at the oldest versions",
+   "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "BusinessKitExecutor(executor, repository[FILE], dict(repository))",
-     "new": "BusinessKitExecutor(executor, repository[FILE])"
-    },
+     "old": "older = _older(list(history())[::-1][:MOST_VERSIONS])",
+     "new": "older = _older(list(history())[:MOST_VERSIONS])"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_which_other_versions_count"
+   ],
+   "expect_failed": [
+    "test_which_other_versions_count"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "versions of another database count",
+   "mutations": [
     {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "            if self._other_version(db):\n                with self._write():\n                    pass\n",
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "        if version['path'] == was['path']:",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_which_other_versions_count"
+   ],
+   "expect_failed": [
+    "test_which_other_versions_count"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "a wider type than that of another version is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "any(old != new and (old, new) not in _WIDER for old in types)",
+     "new": "any(old != new for old in types)"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_which_other_versions_count"
+   ],
+   "expect_failed": [
+    "test_which_other_versions_count"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a version that cannot be read is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "            _LOG.warning('BUSINESS_KIT_OLD_VERSION_UNREADABLE: %s', type(exc).__name__)\n",
      "new": ""
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "        if place not in after:\n",
-     "new": "        if False:\n"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "                    db.execute(f'UPDATE \"{table}\" SET \"{name}\" = ? WHERE id = ?', (value, row[\"id\"]))",
-     "new": "                    pass"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "            if column.required and (table, name) in self.fill:",
-     "new": "            if False:"
     }
    ],
    "targets": [
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_breaks_the_records_fails_with_the_reason",
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_built_again_is_told_of_its_records_and_must_keep_them",
-    "tests/test_business_kit_update.py::TheChange::test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote",
-    "tests/test_business_kit_update.py::TheChange::test_the_same_path_written_in_other_words_is_the_same_path",
-    "tests/test_business_kit_update.py::TheProduct::test_an_update_of_a_running_product_keeps_its_users_and_records",
-    "tests/test_business_kit_update.py::TheRecords::test_a_new_version_reads_the_old_records_and_writes_new_ones",
-    "tests/test_business_kit_update.py::TheRecords::test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "tests/test_business_kit_update.py::TheRecords::test_the_earlier_version_still_works_after_the_new_one",
-    "tests/test_business_kit_update.py::TheRecords::test_the_value_that_old_records_get_takes_room",
-    "tests/test_business_kit_update.py::TheRecords::test_two_versions_that_run_at_once_do_not_spoil_the_records",
-    "tests/test_business_kit_update.py::TheRecords::test_what_does_not_fit_stops_the_start_and_changes_nothing"
+    "tests/test_business_kit_update.py::TheChange::test_which_other_versions_count"
    ],
    "expect_failed": [
-    "test_a_change_that_breaks_the_records_fails_with_the_reason",
-    "test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "test_a_new_version_reads_the_old_records_and_writes_new_ones",
-    "test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "test_a_product_built_again_is_told_of_its_records_and_must_keep_them",
-    "test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote",
-    "test_an_update_of_a_running_product_keeps_its_users_and_records",
-    "test_the_earlier_version_still_works_after_the_new_one",
-    "test_the_same_path_written_in_other_words_is_the_same_path",
-    "test_the_value_that_old_records_get_takes_room",
-    "test_two_versions_that_run_at_once_do_not_spoil_the_records",
-    "test_what_does_not_fit_stops_the_start_and_changes_nothing"
+    "test_which_other_versions_count"
    ]
   },
   {
-   "id": "NC7",
-   "what": "a version writes over the records of another one; a path nobody can read passes; a product built again is not compared",
+   "id": "NC48",
+   "what": "a required field without a value in the records of another version passes",
    "mutations": [
     {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "            if self._other_version(db):                        # it",
-     "new": "            if False:                        # it"
-    },
-    {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if now and not _kept(now['path']):",
-     "new": "    if now and now['path'] and not _kept(now['path']):"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "BusinessKitExecutor(core.executor, before=before)",
-     "new": "BusinessKitExecutor(core.executor)"
+     "old": "for place in _empty_in_old_records(older, was, now):",
+     "new": "for place in ():"
     }
    ],
    "targets": [
-    "tests/test_business_kit_update.py::TheChange::test_a_path_that_cannot_be_read_fails_and_says_how_to_write_it",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_built_again_is_told_of_its_records_and_must_keep_them",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one",
-    "tests/test_business_kit_update.py::TheChange::test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote",
-    "tests/test_business_kit_update.py::TheChange::test_the_same_path_written_in_other_words_is_the_same_path",
-    "tests/test_business_kit_update.py::TheRecords::test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "tests/test_business_kit_update.py::TheRecords::test_two_versions_that_run_at_once_do_not_spoil_the_records"
+    "tests/test_business_kit_update.py::TheChange::test_a_table_of_another_version_has_records_without_the_new_required_field"
    ],
    "expect_failed": [
-    "test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "test_a_path_that_cannot_be_read_fails_and_says_how_to_write_it",
-    "test_a_product_built_again_is_told_of_its_records_and_must_keep_them",
-    "test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one",
-    "test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote",
-    "test_the_same_path_written_in_other_words_is_the_same_path",
-    "test_two_versions_that_run_at_once_do_not_spoil_the_records"
+    "test_a_table_of_another_version_has_records_without_the_new_required_field"
    ]
   },
   {
-   "id": "NC8",
-   "what": "a path outside the kept folder passes; values that do not fit are left as they are; a product built again is not told of its records",
+   "id": "NC49",
+   "what": "a required field of a new table is refused",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if now and not _kept(now['path']):",
-     "new": "    if now and not now['path']:"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "                return new\n        raise ValueError\n",
-     "new": "                return new\n        return value\n"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "BusinessKitArchitect(holder.architect, before)",
-     "new": "BusinessKitArchitect(holder.architect)"
+     "old": "and\n                                                 any(p.split('.')[0] == place.split('.')[0] for p in tables) for",
+     "new": "for"
     }
    ],
    "targets": [
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_built_again_is_told_of_its_records_and_must_keep_them",
-    "tests/test_business_kit_update.py::TheChange::test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one",
-    "tests/test_business_kit_update.py::TheChange::test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote",
-    "tests/test_business_kit_update.py::TheChange::test_the_same_path_written_in_other_words_is_the_same_path",
-    "tests/test_business_kit_update.py::TheRecords::test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "tests/test_business_kit_update.py::TheRecords::test_two_versions_that_run_at_once_do_not_spoil_the_records",
-    "tests/test_business_kit_update.py::TheRecords::test_what_does_not_fit_stops_the_start_and_changes_nothing"
+    "tests/test_business_kit_update.py::TheChange::test_a_table_of_another_version_has_records_without_the_new_required_field"
    ],
    "expect_failed": [
-    "test_a_change_that_leaves_people_or_the_database_behind_fails",
-    "test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "test_a_product_built_again_is_told_of_its_records_and_must_keep_them",
-    "test_a_product_first_built_without_the_kit_gets_a_database_beside_the_old_one",
-    "test_a_version_that_was_restored_does_not_hide_what_a_later_one_wrote",
-    "test_the_same_path_written_in_other_words_is_the_same_path",
-    "test_two_versions_that_run_at_once_do_not_spoil_the_records",
-    "test_what_does_not_fit_stops_the_start_and_changes_nothing"
+    "test_a_table_of_another_version_has_records_without_the_new_required_field"
    ]
   },
   {
-   "id": "NC9",
-   "what": "a new field is not added to an old table",
+   "id": "NC50",
+   "what": "the generator is not told of a wider type",
    "mutations": [
     {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "                db.execute(f'ALTER TABLE \"{table}\" ADD COLUMN \"{name}\"')",
-     "new": "                pass"
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "        if wider:",
+     "new": "        if False:"
     }
    ],
    "targets": [
-    "tests/test_business_kit_update.py::TheProduct::test_an_update_of_a_running_product_keeps_its_users_and_records",
-    "tests/test_business_kit_update.py::TheRecords::test_a_new_version_reads_the_old_records_and_writes_new_ones",
-    "tests/test_business_kit_update.py::TheRecords::test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "tests/test_business_kit_update.py::TheRecords::test_a_table_the_kit_did_not_make_is_refused",
-    "tests/test_business_kit_update.py::TheRecords::test_a_value_for_old_records_is_checked_like_any_other",
-    "tests/test_business_kit_update.py::TheRecords::test_a_value_its_user_cleared_stays_empty",
-    "tests/test_business_kit_update.py::TheRecords::test_the_earlier_version_still_works_after_the_new_one",
-    "tests/test_business_kit_update.py::TheRecords::test_the_value_that_old_records_get_takes_room",
-    "tests/test_business_kit_update.py::TheRecords::test_two_versions_that_run_at_once_do_not_spoil_the_records",
-    "tests/test_business_kit_update.py::TheRecords::test_what_does_not_fit_stops_the_start_and_changes_nothing"
+    "tests/test_business_kit_update.py::TheChange::test_the_generator_is_told_of_a_wider_type_that_another_version_wrote"
    ],
    "expect_failed": [
-    "test_a_new_version_reads_the_old_records_and_writes_new_ones",
-    "test_a_number_too_big_for_the_earlier_version_is_a_refusal",
-    "test_a_table_the_kit_did_not_make_is_refused",
-    "test_a_value_for_old_records_is_checked_like_any_other",
-    "test_a_value_its_user_cleared_stays_empty",
-    "test_an_update_of_a_running_product_keeps_its_users_and_records",
-    "test_the_earlier_version_still_works_after_the_new_one",
-    "test_the_value_that_old_records_get_takes_room",
-    "test_two_versions_that_run_at_once_do_not_spoil_the_records",
-    "test_what_does_not_fit_stops_the_start_and_changes_nothing"
+    "test_the_generator_is_told_of_a_wider_type_that_another_version_wrote"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "a narrower type of another version is given to the generator",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "(wider.get(place, now), old) in _WIDER",
+     "new": "wider.get(place, now) != old"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_update.py::TheChange::test_the_generator_is_told_of_a_wider_type_that_another_version_wrote"
+   ],
+   "expect_failed": [
+    "test_the_generator_is_told_of_a_wider_type_that_another_version_wrote"
    ]
   }
  ]

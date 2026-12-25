@@ -43,7 +43,7 @@ made with it on is built with the kit even if the flag is off by then.
   an organisation. An upload takes its room when it begins. It has five minutes to arrive, any other request 20 seconds. Past
   a limit the answer is 408, 409, 413, 429 or 507, and what was there stays.
 - **When there is no more room** in the database (90%) or in the part of an organisation, only signing in, deleting,
-  cancelling and changes that save more than their line in the log go on. A line of the log takes about 110 bytes and its
+  cancelling and changes that save more than their line in the log go on. A line of the log takes about 140 bytes and its
   texts, 200 to 1,000 together, of the 100 MB of its organisation. It is never deleted: 100,000 to 500,000 lines fill that part.
 - **Removal:** a file goes when its record goes or gets another file. One that no record took goes after a day.
 
@@ -66,7 +66,9 @@ A project that is built again keeps its folder too: the new product is told of t
 them. A later change to a product that holds the kit is checked the same way, whatever the flag says at that time.
 While the flag is on, a project that holds the kit gets it again even when the new text no longer asks for it (not for a game,
 a site of content only or a product approved with no sign-in: their records stay in the folder and are not shown). It is
-compared with the newest of its last 30 versions that held the kit, also when an older one was restored since. A project first built without the kit opens a new database, `business_kit.db`, beside its old one;
+compared with the newest of its last 30 versions that held the kit, also when an older one was restored since. A new field that
+has the name of a field of another one of these versions has to fit its type, and a required one in a table that only such a
+version had needs `fill`: the values are still in the folder. Where another version made a type wider, the generator is told to use that type. A project first built without the kit opens a new database, `business_kit.db`, beside its old one;
 what was in the old one is not carried over.
 
 ## What is tested
@@ -86,7 +88,9 @@ That was before uploads were kept on the disk until their turn; it was not measu
 - **Preview inside a frame.** The cookie is `SameSite=Lax`, as in `site_auth_v2`. A browser does not send it to a page
   framed by another site, so sign-in is tried in a tab of its own.
 - **Anyone can sign up and open an organisation of their own.** It is empty and sees nothing of the others. Someone who opens
-  many of them can still fill the room of the whole product.
+  many of them can still fill the room of the whole product. Eight of them that begin uploads and send nothing hold the room for
+  files up to five minutes at a time.
+- **A file that is refused on a slow line** may end in a network error in place of the reason: the rest of it is read for 20 seconds.
 - **Two versions at once:** an older one can delete a record that a new field of the newer one points to.
 - **A field that an older version used** and a later one gave another type stops the older version, loudly, when it is started.
 - **The activity log is never shortened.** It grows with the product's data, and it keeps the e-mail of a removed member.

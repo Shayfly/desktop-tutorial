@@ -252,6 +252,29 @@ class Files(unittest.TestCase):
                 self.assertEqual(self.send(a)[0], 201)
             self.assertEqual(answer(begin('x=1', 5000)), 408)              # nobody's request does not hold the server either
 
+    def test_a_file_that_is_being_stored_takes_its_room_once(self):
+        a, _ = self.join('a@x.example', organization='A')
+        real, seen = self.kit._upload, []
+
+        def upload(user, body):
+            seen.append(sum(n for _, _, n in self.kit._arriving.values()))
+            return real(user, body)
+        with mock.patch.object(self.kit, '_upload', upload):
+            self.assertEqual(self.send(a, content=PDF + b'x' * 50_000)[0], 201)
+        self.assertEqual(seen, [0])
+
+    def test_a_disk_that_is_full_and_a_length_that_is_not_told_get_an_answer(self):
+        a, _ = self.join('a@x.example', organization='A')
+
+        class Full:
+            def write(self, piece): raise OSError(28, 'full')
+            def close(self): raise OSError(28, 'full')
+        with mock.patch.object(kit_module.tempfile, 'SpooledTemporaryFile', return_value=Full()):
+            self.assertEqual([self.send(a, content=content)[0] for content in (PDF, PDF + b'x' * 7_000_000)], [507, 507])
+        with socket.create_connection(('127.0.0.1', self.port), timeout=20) as conn:
+            conn.sendall(b'POST /auth/login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n')
+            self.assertEqual(int(conn.makefile('rb').readline().split()[1]), 411)
+
     def test_a_request_of_many_small_things_is_refused_before_it_is_opened(self):
         a, _ = self.join('a@x.example', organization='A')
         with mock.patch.object(kit_module.json, 'loads', side_effect=AssertionError('opened')):
@@ -282,7 +305,7 @@ class Files(unittest.TestCase):
         a, store = self.join('a@x.example', organization='A')
         with contextlib.closing(sqlite3.connect(self.folder / 'app.db')) as db:
             def lines():
-                return db.execute("SELECT sum(110 + length(email) + length(action) + length(coalesce(what, '')) + length(coalesce(record_id, '')) "
+                return db.execute("SELECT sum(140 + length(email) + length(action) + length(coalesce(what, '')) + length(coalesce(record_id, '')) "
                                   "+ length(fields)) FROM kit_log").fetchone()[0]
             before = self.used() - lines()
             row = store.create('cases', {'name': 'Dana'})                   # two empty fields

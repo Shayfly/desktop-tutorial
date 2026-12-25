@@ -73,7 +73,7 @@ MAX_ORG_RECORDS = 100_000_000
 MAX_DATABASE = 500_000_000
 FOR_RECORDS = 0.9                                              # of the database; the rest is for signing in and deleting
 LAYOUT = 1                                                     # of the kit's own tables
-LOG_LINE = 110                                                 # bytes of a line of the activity log beside its texts, about
+LOG_LINE = 140                                                 # bytes of a line of the activity log beside its texts, about
 RECEIVE_SECONDS = 300                                          # for the arrival of one file
 DROP_SECONDS = 20                                              # for any other request, and for one that is refused
 MAX_INVITATIONS = 1000                                         # open ones, of an organisation
@@ -524,12 +524,16 @@ class Kit:
             return False
         extra, large, arrived, upload = [], False, None, object()
         try:
+            if request.headers.get("Transfer-Encoding"):       # its length is not told: the rest would be read as another request
+                raise Refused(411, "send the length of the request")
             user = self.user(request.headers) if request.command == "POST" and request.path == "/auth/files" else None
             if user:
                 arrived = self._receive(request, user, upload)
                 large = self._large.acquire(timeout=20)
                 if not large:
                     raise Refused(429, "many files arrive now, try again in a minute")
+                with self._limits_lock:                        # from here it is counted as a file that is stored
+                    self._arriving[upload] = user["id"], user["org_id"], 0
             body = self._body(request, arrived)
             status, data, extra = self.auth(request.command, request.path, body, request.headers, request.client_address[0])
         except Refused as no:
@@ -557,10 +561,10 @@ class Kit:
         return True
 
     @staticmethod
-    def _drop(request):
-        """Reads a request that is refused to its end and keeps nothing of it: otherwise its sender would not get the answer."""
+    def _drop(request, came=0):
+        """Reads the rest of a request that is refused and keeps nothing of it: otherwise its sender would not get the answer."""
         with contextlib.suppress(ValueError, OSError):
-            Kit._take(request, min(int(request.headers.get("Content-Length") or 0), 11_000_000), DROP_SECONDS, len)
+            Kit._take(request, min(int(request.headers.get("Content-Length") or 0), 11_000_000) - came, DROP_SECONDS, len)
 
     @staticmethod
     def _take(request, size, seconds, keep):
@@ -595,18 +599,25 @@ class Kit:
         except Refused:
             self._drop(request)
             raise
-        out = None
+        out, came = None, 0
+
+        def keep(piece):
+            nonlocal came
+            came += len(piece)
+            out.write(piece)
         try:
             out = tempfile.SpooledTemporaryFile(65536, dir=self.files)       # it has no name, and is gone when it is closed
-            self._take(request, size, RECEIVE_SECONDS, out.write)
+            self._take(request, size, RECEIVE_SECONDS, keep)
             out.seek(0)
             return out
         except BaseException as error:
             if out:
-                out.close()
+                with contextlib.suppress(OSError):             # a full disk refuses the rest of it again
+                    out.close()
             if isinstance(error, TimeoutError):
                 raise Refused(408, "the file did not arrive in time") from None
             if isinstance(error, OSError) and not isinstance(error, ConnectionError):
+                self._drop(request, came)
                 raise Refused(507, "there is no room for more files") from None
             raise
 
@@ -845,12 +856,12 @@ class Store:
     """The records of one organisation, as far as the role of its signed-in user allows."""
 
     def __init__(self, kit, user):
-        self._kit, self.user = kit, user
+        self._kit, self._user, self.user = kit, user, dict(user)       # `user` is for the product to show: changing it opens nothing
 
     def _may(self, action, table):
         if table not in self._kit.tables:
             raise ValueError(f"{table!r} is not a table of this product")
-        given = self._kit.roles[self.user["role"]]
+        given = self._kit.roles[self._user["role"]]
         if given != "*" and action not in given.get(table, ()):
             raise Refused(403, f"your role may not {action} {table}")
         return self._kit.tables[table]
@@ -876,13 +887,13 @@ class Store:
             file_id = values.get(c.name)
             if file_id is not None and file_id != (before or {}).get(c.name) and db.execute(
                     "UPDATE kit_files SET in_table = ?, held_by = ? WHERE id = ? AND org_id = ? AND user_id = ? AND held_by IS NULL",
-                    (table, record_id, file_id, self.user["org_id"], self.user["id"])).rowcount != 1:
+                    (table, record_id, file_id, self._user["org_id"], self._user["id"])).rowcount != 1:
                 raise Refused(404, f"{c.name}: no such new file")
         gone = [before[c.name] for c in columns if before and c.name in values and values[c.name] != before[c.name]]
         return [x for old in gone if old for x in self._kit._forget(db, "id = ? AND held_by = ?", (old, record_id))]
 
     def _row(self, db, table, record_id):
-        return db.execute(f'SELECT * FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"])).fetchone()
+        return db.execute(f'SELECT * FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self._user["org_id"])).fetchone()
 
     def _found(self, db, table, record_id):
         row = self._row(db, table, record_id)
@@ -897,7 +908,7 @@ class Store:
 
     def _seen(self, table, record):
         """What an update or a delete answers: the record, to a role that may read it."""
-        given = self._kit.roles[self.user["role"]]
+        given = self._kit.roles[self._user["role"]]
         return record if given == "*" or "read" in given.get(table, ()) else {"id": record["id"]}
 
     @staticmethod
@@ -907,14 +918,14 @@ class Store:
     def create(self, table, data):
         columns, now, record_id = self._may("create", table), time.time(), secrets.token_hex(16)
         with self._kit._write() as db:
-            self._kit._room(db, self.user["org_id"])
+            self._kit._room(db, self._user["org_id"])
             values = self._values(db, columns, data, True)
-            self._kit._count(db, self.user["org_id"], 300 + self._size(values))
+            self._kit._count(db, self._user["org_id"], 300 + self._size(values))
             names = ["id", "org_id", "created_at", "updated_at", *values]
             db.execute(f'INSERT INTO "{table}"({", ".join(chr(34) + n + chr(34) for n in names)}) '
-                       f'VALUES({", ".join("?" * len(names))})', (record_id, self.user["org_id"], now, now, *values.values()))
+                       f'VALUES({", ".join("?" * len(names))})', (record_id, self._user["org_id"], now, now, *values.values()))
             self._hold(db, table, record_id, values)
-            self._kit._log(db, self.user, "created", table, record_id, [k for k, v in values.items() if v is not None])
+            self._kit._log(db, self._user, "created", table, record_id, [k for k, v in values.items() if v is not None])
             return self._found(db, table, record_id)
 
     def get(self, table, record_id):
@@ -924,7 +935,7 @@ class Store:
 
     def file(self, file_id):
         """The name, type and size of a file of a record, to show beside its link /auth/files/<id>."""
-        row = self._kit._file(self.user, str(file_id))
+        row = self._kit._file(self._user, str(file_id))
         return {"id": row["id"], "name": row["name"], "type": row["kind"], "size": row["size"]}
 
     def list(self, table, where=None, *, limit=100, offset=0):
@@ -952,7 +963,7 @@ class Store:
             raise Refused(400, "unknown field in the filter")
         clause = "".join(f' AND "{k}" IS ?' for k in values)
         with self._kit._read() as db:
-            return db.execute(f'SELECT {what} FROM "{table}" WHERE org_id = ?{clause}{more}', (self.user["org_id"], *values.values(), *given)).fetchall()
+            return db.execute(f'SELECT {what} FROM "{table}" WHERE org_id = ?{clause}{more}', (self._user["org_id"], *values.values(), *given)).fetchall()
 
     def update(self, table, record_id, data):
         columns = self._may("update", table)
@@ -962,14 +973,14 @@ class Store:
             if all(v == before[k] and type(v) is type(before[k]) or isinstance(before[k], bool) and v == before[k] for k, v in values.items()):
                 return self._seen(table, before)               # nothing to write, and no line in the log that says so
             more, changed = self._size(values) - self._size({k: before[k] for k in values}), [k for k, v in values.items() if v != before[k]]
-            if more + self._kit._line(self.user, "changed", table, record_id, changed) >= 0:         # what it takes with its line in the log
-                self._kit._room(db, self.user["org_id"])
-            self._kit._count(db, self.user["org_id"], more)
+            if more + self._kit._line(self._user, "changed", table, record_id, changed) >= 0:         # what it takes with its line in the log
+                self._kit._room(db, self._user["org_id"])
+            self._kit._count(db, self._user["org_id"], more)
             sets = "".join(f'"{k}" = ?, ' for k in values)
             db.execute(f'UPDATE "{table}" SET {sets}updated_at = ? WHERE id = ? AND org_id = ?',
-                       (*values.values(), time.time(), str(record_id), self.user["org_id"]))
+                       (*values.values(), time.time(), str(record_id), self._user["org_id"]))
             gone = self._hold(db, table, record_id, values, before)
-            self._kit._log(db, self.user, "changed", table, record_id, changed)
+            self._kit._log(db, self._user, "changed", table, record_id, changed)
             after = self._found(db, table, record_id)
         self._kit._unlink(gone)
         return self._seen(table, after)
@@ -982,12 +993,12 @@ class Store:
                 for column in columns.values():
                     if column.target == table and db.execute(
                             f'SELECT 1 FROM "{other}" WHERE org_id = ? AND "{column.name}" = ? LIMIT 1',
-                            (self.user["org_id"], str(record_id))).fetchone():
+                            (self._user["org_id"], str(record_id))).fetchone():
                         raise Refused(409, f"records in {other} still point to it")
-            db.execute(f'DELETE FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"]))
+            db.execute(f'DELETE FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self._user["org_id"]))
             files = self._kit._forget(db, "in_table = ? AND held_by = ?", (table, str(record_id)))
-            self._kit._log(db, self.user, "deleted", table, record_id)
-            self._kit._count(db, self.user["org_id"], -300 - self._size({k: v for k, v in row.items() if k not in _OWN}))
+            self._kit._log(db, self._user, "deleted", table, record_id)
+            self._kit._count(db, self._user["org_id"], -300 - self._size({k: v for k, v in row.items() if k not in _OWN}))
         self._kit._unlink(files)
         return self._seen(table, gone)
 

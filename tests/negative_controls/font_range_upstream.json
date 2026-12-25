@@ -89,6 +89,127 @@
    "expect_failed": [
     "test_the_notices_are_workflow_lines"
    ]
+  },
+  {
+   "id": "NC6",
+   "what": "one busy answer of the font server turns the job red again",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "            if not exc.passing or not RETRIES.allow(wait):\n",
+     "new": "            if True:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain::test_a_503_that_passes_is_read",
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain::test_a_server_that_stays_away_fails"
+   ],
+   "expect_failed": [
+    "test_a_503_that_passes_is_read",
+    "test_a_server_that_stays_away_fails"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a font server that stays away reads as a family that is gone",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "    return fetch_once(url, absent_ok)\n\n\nclass Unread",
+     "new": "    return None  # NEGATIVE CONTROL\n\n\nclass Unread"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain::test_a_server_that_stays_away_fails"
+   ],
+   "expect_failed": [
+    "test_a_server_that_stays_away_fails"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an answer that will not change is asked for four times",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "passing=exc.code == 429 or exc.code >= 500",
+     "new": "passing=True"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain::test_an_answer_that_will_not_change_is_asked_for_once"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_will_not_change_is_asked_for_once"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a dropped connection or a body cut half way fails at once",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "        raise Unread(url, exc, passing=True) from exc",
+     "new": "        raise Unread(url, exc, passing=False) from exc"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain::test_a_connection_that_fails_is_tried_again"
+   ],
+   "expect_failed": [
+    "test_a_connection_that_fails_is_tried_again"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the live test asks nothing again: its own waits are empty",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "waits=(2, 5, 10), budget=45",
+     "new": "waits=(), budget=45"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain::test_the_live_test_itself_asks_again_and_waits_first"
+   ],
+   "expect_failed": [
+    "test_the_live_test_itself_asks_again_and_waits_first"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "every url has retries of its own: a network that is down outlasts the step",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "        if self.until is None:",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain::test_all_urls_share_one_budget_of_retries"
+   ],
+   "expect_failed": [
+    "test_all_urls_share_one_budget_of_retries"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the budget of retries is longer than the step",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "waits=(2, 5, 10), budget=45",
+     "new": "waits=(2, 5, 10), budget=450"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain::test_a_network_that_is_down_fails_before_the_step_is_cut"
+   ],
+   "expect_failed": [
+    "test_a_network_that_is_down_fails_before_the_step_is_cut"
+   ]
   }
  ]
 }

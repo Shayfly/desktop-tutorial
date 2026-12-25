@@ -147,16 +147,37 @@ class TheBuild(unittest.TestCase):
                          ('return self.out(200, store.list("tasks"))', 'store._kit; return self.out(200, [])'),
                          ('import Kit, Refused', 'import Kit, Refused, sqlite3'),
                          ('return self.out(200, store.list("tasks"))', 'return self.out(200, kit._activity({"org_id": self.path}, "", 9))'),
-                         ('return self.out(200, store.list("tasks"))', 'store.user["org_id"] = self.path; return self.out(200, store.list("tasks"))'),
-                         ('return self.out(200, store.list("tasks"))', 'mine = kit.store(self.headers); mine.user = {}; return self.out(200, [])'),
+                         ('return self.out(200, store.list("tasks"))', 'store._user["org_id"] = self.path; return self.out(200, store.list("tasks"))'),
+                         ('return self.out(200, store.list("tasks"))', 'mine = kit.store(self.headers); mine._user = {}; return self.out(200, [])'),
                          ('class H(', 'def rows(k): return k._read()\nclass H('),
                          ('class H(', 'class My(Kit): pass\nclass H('),
+                         ('import Kit, Refused', 'import Kit, Refused, Store as S\ndef of(k, o): return S(k, {"org_id": o})'),
+                         ('class H(', 'import business_kit\nclass My(business_kit.Kit): pass\nclass H('),
+                         ('class H(', 'kit.tables["x"] = {}\nclass H('),
+                         ('class H(', 'self = object\nself.kit.roles = {}\nclass H('),
+                         ('class H(', 'from db import Store\ndef of(o): return Store(kit, {"org_id": o})\nclass H('),
+                         ('class H(', 'from . import business_kit as b\nclass Store: pass\ndef of(o): return b.Store(kit, {"org_id": o})\nclass H('),
+                         ('class H(', 'import app.business_kit\nclass Store: pass\ndef of(o): return app.business_kit.Store(kit, {"org_id": o})\nclass H('),
+                         ('class H(', 'import business_kit\nStore = business_kit.Store\ndef of(o): return Store(kit, {"org_id": o})\nclass H('),
                          ('import Kit, Refused', 'import Kit, Refused, Store\ndef of(k, o): return Store(k, {"org_id": o})'),
                          ('import Kit, Refused', 'import Kit, Refused\nimport business_kit as b\nq = b.sqlite3')):
             self.assertIn(old, APP)
             self.assertEqual([f['code'] for f in B.check({**product(APP.replace(old, new)), B.FILE: B.SOURCE})], ['KIT_BYPASSED'], new)
         own = APP.replace('    def handle_any(self):', '    def _read(self): return 1\n    def handle_any(self):\n        self._read(); self.server._kit = kit; self.server._kit.store(self.headers); self.server.cache._read(); helpers._write(1)')
-        own = own.replace('import Kit, Refused', 'import Kit, Refused, Store\nimport helpers')
+        own += '''
+class Store:
+    pass
+def branches(headers):
+    records = kit.store(headers)
+    out = [Store()] and records.list("tasks")
+    for store in out:
+        store["total"] = records.sum("tasks", "hours")
+        store.total = 1
+    store = Store()
+    store.total += 1
+    return out
+'''
+        own = own.replace('import Kit, Refused', 'import Kit, Refused\nfrom business_kit import Store as Records\nimport helpers')
         self.assertEqual(B.check({**product(own), B.FILE: B.SOURCE, 'helpers.py': 'def _write(x): pass\n'}), [])
 
     def test_the_platform_puts_its_own_file_back_after_every_step(self):
@@ -213,7 +234,7 @@ class TheBuild(unittest.TestCase):
         source = worker_build_source()
         self.assertIn("install_business_kit(engine, contract=request.get('build_contract')", source)
         self.assertIn("evidence['business_kit'] = _business_kit", source)
-        self.assertIn('executor = guard_change(executor, repository)', (ROOT / 'omni_prod/worker_tasks.py').read_text(encoding='utf-8'))
+        self.assertIn('executor = guard_change(executor, repository, history=lambda: workspace.history(project_id))', (ROOT / 'omni_prod/worker_tasks.py').read_text(encoding='utf-8'))
 
 
 class TheKit(unittest.TestCase):
@@ -268,6 +289,16 @@ class TheKit(unittest.TestCase):
         for method, path in (('GET', '/auth/members'), ('POST', '/auth/invitations'), ('DELETE', '/auth/members/' + admin.user['id'])):
             self.assertEqual(self.ask(method, path, {'role': 'admin'}, member_cookie)[0], 403)
         self.assertEqual(self.ask('POST', '/auth/signup', {'email': 'c@x.example', 'password': 'long-enough', 'invitation': code})[0], 400)
+
+    def test_what_a_product_does_to_the_user_it_shows_opens_nothing(self):
+        a, b = (self.join(f'{x}@x.example', organization=x)[2] for x in 'ab')
+        secret = b.create('customers', {'name': 'secret of b'})
+        a.user.update(org_id=b.user['org_id'])
+        shown = a.user
+        shown['org_id'], shown['role'] = b.user['org_id'], 'admin'
+        self.assertEqual((a.list('customers'), a.count('customers')), ([], 0))
+        self.refused(404, a.get, 'customers', secret['id'])
+        self.assertEqual(b.list('customers')[0]['name'], a.create('customers', {'name': 'x'}) and 'secret of b')
 
     def test_totals_are_of_one_organisation_and_need_the_permission_to_read(self):
         (_, cookie, a), (_, _, b) = self.two()

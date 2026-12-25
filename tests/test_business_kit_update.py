@@ -202,14 +202,65 @@ class TheChange(unittest.TestCase):
         plain = {'prompt': 'יומן משימות עם התחברות', 'user_roles': ['admin']}
         self.assertEqual(self.built_again(built, {'app.py': 'x'}, contract=plain)[0], 'not_applicable')
 
+    def test_a_field_of_a_version_that_is_not_the_last_keeps_its_type(self):
+        old, was = ({**kit_tests.product(self.APP.replace(self.FIELDS, f)), B.FILE: B.SOURCE} for f in (self.FIELDS + ', "due": "text"', self.FIELDS))
+        broken = object()
+        for restored, e in (('built again', self.built_again(old, was)[1]), ('changed', None)):
+            inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
+            if e:
+                e.executor._inner = inner
+                self.assertIn('{"tasks.due": ["text"]}', {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS'])
+                self.assertIn('os.path.join(os.environ["DATA_DIR"], "app.db")', {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS'])
+            versions = [broken, SimpleNamespace(repository=lambda: old), SimpleNamespace(repository=lambda: was)]
+            guard = e.executor if e else B.guard_change(inner, was, history=lambda: versions)
+            for due, code in (('"due": "integer"', ['tasks.due']), ('"due": "text"', []), ('"price": "real"', [])):
+                app = {**kit_tests.product(self.APP.replace(self.FIELDS, self.FIELDS + ', ' + due)), B.FILE: B.SOURCE}
+                self.assertEqual([f.message.split()[0] for f in guard.execute(repository=app, spec=None).failures], code, (restored, due))
+
+    def version(self, *fields, path='app.db', tables=''):
+        app = self.APP.replace(self.FIELDS, ', '.join([self.FIELDS, *fields])).replace('"app.db"', f'"{path}"')
+        return {**kit_tests.product(app.replace('tables={', 'tables={' + tables)), B.FILE: B.SOURCE}
+
+    def changed(self, new, was, *others):
+        """What a change of `was` to `new` is refused for, when the project also had these versions, the oldest first."""
+        inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
+        guard = B.guard_change(inner, was, history=lambda: [SimpleNamespace(repository=lambda v=v: v) for v in (*others, was)])
+        return [f.message.split()[0] for f in guard.execute(repository=new, spec=None).failures]
+
+    def test_which_other_versions_count(self):
+        was, due = self.version(), self.version('"due": "integer"')
+        text, whole = self.version('"due": "text"'), self.version('"due": "integer"')
+        self.assertEqual(self.changed(due, was, text), ['tasks.due'])
+        self.assertEqual(self.changed(due, was, self.version('"due": "text"', path='other.db')), [])       # another database
+        self.assertEqual(self.changed(text, was, whole), [])                                          # a wider type holds them
+        self.assertEqual(self.changed(due, was, *[was] * B.MOST_VERSIONS, text), ['tasks.due'])         # the newest are looked at
+        self.assertEqual(self.changed(due, was, text, *[was] * B.MOST_VERSIONS), [])
+        with self.assertLogs('omni_prod.business_kit', 'WARNING') as said:
+            B._older([object()])
+        self.assertIn('BUSINESS_KIT_OLD_VERSION_UNREADABLE', said.output[0])
+
+    def test_a_table_of_another_version_has_records_without_the_new_required_field(self):
+        was, old = self.version(), self.version(tables='"orders": {"no": "integer required"}, ')
+        for more, why in ((', "state": "text required"', ['orders.state']), (', "state": "text"', []), ('', [])):
+            self.assertEqual(self.changed(self.version(tables='"orders": {"no": "integer required"%s}, ' % more), was, old), why, more)
+        self.assertEqual(self.changed(self.version(tables='"visits": {"no": "integer required"}, '), was, old), [])      # a new table
+
+    def test_the_generator_is_told_of_a_wider_type_that_another_version_wrote(self):
+        _, e = self.built_again(self.version('"due": "text"'), self.version('"due": "integer"'))
+        told = {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS']
+        self.assertIn('Give them this type: {"tasks.due": "text"}', told)
+        _, e = self.built_again(self.version('"due": "integer"'), self.version('"due": "text"'))
+        self.assertNotIn('Give them', {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS'])
+
     def test_the_same_path_written_in_other_words_is_the_same_path(self):
         path, folder = 'os.path.join(os.environ["DATA_DIR"], "app.db")', 'D = os.environ.get("DATA_DIR") or os.path.dirname(__file__)\n'
         for say, before in (('os.path.join(os.environ.get("DATA_DIR", os.path.dirname(__file__)), "app.db")', ''), ('os.path.join(D, "app.db")', folder),
                             ('f"{D}/app.db"', folder), ('D + "/app.db"', folder), ('str(Path(D) / "app.db")', 'from pathlib import Path\n' + folder),
-                            ('path.join(environ["DATA_DIR"], "app.db")', 'from os import environ, path\n'), ('os.path.abspath(os.getenv("DATA_DIR") + "/app.db")', '')):
+                            ('path.join(environ["DATA_DIR"], "app.db")', 'from os import environ, path\n'), ('os.path.abspath(os.getenv("DATA_DIR") + "/app.db")', ''),
+                            ('Path(D).resolve() / "app.db"', 'from pathlib import Path\n' + folder)):
             app = self.APP.replace('kit = Kit(' + path, before + 'kit = Kit(' + say)
             self.assertEqual(self.why(self.FIELDS, app), [], say)
-        for say in ('"app.db"', '"/tmp/app.db"', 'os.path.join(os.environ["DATA_DIR"], "/tmp/app.db")', 'os.path.join(os.environ["DATA_DIR"], "..", "app.db")',
+        for say in ('"$DATA_DIR/app.db"', 'os.path.join("$DATA_DIR", "app.db")', '"app.db"', '"/tmp/app.db"', 'os.path.join(os.environ["DATA_DIR"], "/tmp/app.db")', 'os.path.join(os.environ["DATA_DIR"], "..", "app.db")',
                     'os.path.join(os.environ["HOME"], "app.db")', 'os.path.dirname(os.environ["DATA_DIR"]) + "/app.db"', 'os.environ["DATA_DIR"]'):
             app = {**kit_tests.product(self.APP.replace(path, say)), B.FILE: B.SOURCE}
             self.assertEqual([f['code'] for f in B.check(app)], ['KIT_PATH_UNREADABLE'], say)
