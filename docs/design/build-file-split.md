@@ -27,7 +27,8 @@ that changes the text of a function breaks them, and a move that keeps the text 
    stops reaching its target can leave a test green that checks nothing.
 4. **Controls change their `file`, nothing else.** The same mutation must fail the same tests. The count of controls before
    and after is equal.
-5. **Proof in the PR:** the moved text equals the old text (a script compares the two), the suite, the controls of the moved
+5. **Proof in the PR:** the moved text equals the old text (a script compares the two), no undefined name in either file (`pyflakes`: in step 1 an
+   import taken out too early passed the nearby tests and would have failed every live build), the suite, the controls of the moved
    functions, and the deletion declarations, unsigned.
 6. **The registry follows the function.** The capability registry names functions by module (`omni_prod.worker_tasks:resolve_m5_billing`,
    `:metered_llm_cost`, `:evaluate_release_gates` in `agent_os/`), and an evidence is stale when that module's file changes. After a move the
@@ -44,7 +45,7 @@ Lines and controls are of what moves. "Patches" is the number of test files that
 | Step | What moves | Lines | Controls | Patches | Waits for |
 |---|---|---|---|---|---|
 | 0 | Nothing. The stages get names and times (`build_stages.py`) | - | 12 new | - | #951 |
-| 1 | Preview launch and stop, to `preview_jobs.py` | 297 | 1 | 3 | - |
+| 1 | Preview launch and stop, to `preview_jobs.py` | 266 | 0 | 0 | #977 |
 | 2 | Changes to an existing product, to `modification_job.py` | 385 | 37 | 4 | - |
 | 3 | Money: budget binding, metering, settlement, to `build_billing.py` | 504 | 17 | 3 | - |
 | 4 | Readers of evidence, to `build_evidence.py` | 455 | 15 | 1 | #949 |
@@ -52,7 +53,7 @@ Lines and controls are of what moves. "Patches" is the number of test files that
 | 6 | The four failure exits of the build become one function | 123 | 9 | - | 3, 4 |
 | 7 | The build's own stages, one PR each | about 650 | 75 | - | 6, #938, #942 |
 
-Steps 1 to 5 move about 1,870 lines, half of the file, and do not touch `_run_live_build_job`. Step 1 goes first: it has almost no
+Steps 1 to 5 move about 1,870 lines, half of the file, and do not touch `_run_live_build_job`. Step 1 goes first: it has no
 controls and nothing to do with a build, so it tests the method at the lowest risk. Step 3 is money: moved alone, never with another step.
 
 **Step 6** is the first that changes code. The four `except` branches repeat the same settlement and nearly the same evidence, but not

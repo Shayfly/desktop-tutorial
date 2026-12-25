@@ -1,0 +1,25 @@
+{
+ "pr": "preview-jobs",
+ "sha256": [
+  "tests/test_preview_jobs.py"
+ ],
+ "controls": [
+  {
+   "id": "PJ1",
+   "what": "the preview's acceptance loses the approved contract's scope",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_jobs.py",
+     "old": "    return read(*args, **kwargs)\n",
+     "new": "    return None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_jobs.py"
+   ],
+   "expect_failed": [
+    "test_the_acceptance_scope_is_the_workers_own_lookup"
+   ]
+  }
+ ]
+}
