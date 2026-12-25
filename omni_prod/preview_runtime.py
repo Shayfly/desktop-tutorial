@@ -32,6 +32,7 @@ from urllib import error as urlerror
 from urllib import request as urlrequest
 from urllib.parse import urlsplit
 
+from . import preview_network
 from .repository_patch import normalize_repo_path
 
 PREVIEW_SCHEMA_VERSION = 2
@@ -451,6 +452,9 @@ class DockerPreviewProvider:
             repository = self.workspace.get(project_id=project_id, version_id=version_id).repository()
         contract = parse_preview_contract(repository)  # NotPreviewable before any side effect
         container_name(preview_id)  # validate before creating anything on disk
+        isolated = preview_network.enabled()  # OMNI_PREVIEW_NETWORK_ISOLATION, default off; an unknown value raises
+        if isolated:
+            preview_network.prepare(self._run)  # raises: a preview that cannot be isolated does not start
 
         # mkdtemp, not TemporaryDirectory: the detached container keeps using
         # this bind mount after start() returns (see PATCH_APPLICATION_REPORT.md,
@@ -463,6 +467,8 @@ class DockerPreviewProvider:
             data_dir = self.ensure_data_dir(project_id) if (persistent and self.persistent_data) else None
             argv = build_run_argv(preview_id=preview_id, contract=contract, workdir=str(root),
                                   bind_address=self.bind_address, data_dir=data_dir)
+            if isolated:
+                argv = preview_network.isolate_argv(argv)
             result = self._run(argv, timeout=120)
             if result.returncode != 0:
                 raise RuntimeError(f'docker run failed (exit {result.returncode}): {(result.stderr or "").strip()[:1000]}')

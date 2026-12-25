@@ -85,6 +85,25 @@ PHYSICS THAT FEELS RIGHT (do not rewrite these, use them):
   body = {x, y, w, h, vx, vy} (top-left corner): each step: var ev = Studio.platformer(body, input, dt, {maxSpeed, jump, ...}); Studio.stepBody(body, dt, map, ev);  ev = {jumped, landed, bumped: {x, y, ch}}.
         It gives acceleration and friction, a jump whose height follows how long the button is held, coyote time, a jump buffer, separate rise and fall gravity. body.onGround, body.face, body.hitWall.
   Studio.moveBody(box, dx, dy, map) moves any box (an enemy) through the map: sets box.onGround, box.hitWall (-1|0|1). Studio.overlap(a, b) on {x,y,w,h}. Studio.ball(ball, dt, {floor, gravity, bounce, roll, left, right}) for {x, y, vx, vy, r}.
+CHARACTERS THAT MOVE AND FIGHT (do not write this yourself): every character that walks, runs, strikes, kicks, is hit or falls is a Studio.actor, the player, the opponent and each team-mate. It moves him, picks the
+  motion that fits what he really does, holds a strike until it lands and answers a press at once. Where a note about the pictures or the motions tells you to call g.poseRole, g.drawSprite or g.motionInfo for a character,
+  or to time its strikes, the actor does exactly that: call the actor instead.
+  (s is g.state, s.p the player, s.r the opponent) in init: s.p = Studio.actor(g, 'hero', {x, y, walk: 190, run: 330, left: 40, right: g.W - 40}); g.track(s.p);  options: x, y (the feet; required), face (1|-1), walk and run (units a second; without run he only walks),
+     accel, friction, left, right, top, bottom (where he may stand; change them later in s.p.limits: who is outside them stays there until he walks in), windup, follow, moving (below), jump 620 (its speed) and gravity 1700.
+     Several players drawn from one sprite: draw them in the same order in every frame (do not sort them by y).
+  in update, in this order: s.p.lookAt(s.r.x) (a fight: the two always face each other; without it he looks where he walks); s.p.go(input.x) or s.p.go(input.x, input.y, running) (y: a pitch or a street seen from above);
+     if (input.pressed('action')) s.p.act('punch');  act takes 'punch' | 'kick' | 'throw' | 'attack' | 'special' or a move of the role (a ball game: give every player the option sport: true, so that
+     'kick' is his kick at the ball); options {windup: 0.16 (seconds from the press until it lands; 0.45 for an opponent, whose
+     strike the player must see coming), follow: 0.26 (seconds after it until he is free), moving: 0.25 (his share of walking speed during it; 1 for a kick while running)}. A press a little too early is kept for him.
+     s.p.hold('block') in every step the button is held ('crouch' and 'win' too): only a role that has a motion of that name is seen doing it, any other one stands.  A jump: if (input.pressed('up') || input.y < -0.6) s.p.jump();  with controls.move 'stick' or 'dpad' ('lr' has no up on a phone: use a button);  the actor takes him up and down, and s.p.lift is his height above the ground now;
+     x, y (his place on the ground), vx and vy are the actor's: never write them in a jump.
+     var ev = s.p.update(dt);  ONCE a step, for every actor. ev.contact is 'punch' (the word) on the one step the fist or the foot arrives, else null: the blow, the kicked ball, the sound, g.hitstop and g.shake happen THEN, never at the press:
+        if (ev.contact && Math.abs(s.r.x - s.p.x) < reach && s.r.state !== 'block') { if (s.r.hurt({dir: s.p.face, push: 300})) { health, sound, g.hitstop(70), g.burst } }      a kicked ball: if (ev.contact === 'kick' && near) { ball.vx = ... }
+     hurt({dir: 1|-1 the way it pushes, push, stun: 0.45, down: true (he falls and gets up), out: true (a knockout: he does not get up)}) stops his own strike; it returns false while he is on the ground: then nothing hit him.
+     A role with no "fall" motion (an ordinary enemy) is seen taking the blow and not falling: after out: true remove him from the game about half a second later, with a g.burst.
+  in draw: s.p.draw(c, height, {}, function (c) { A.character(c, s.p.x, s.p.y - s.p.lift, {pose: {walk: 'run', run: 'run', jump: 'jump', strike: 'kick', hurt: 'hurt', down: 'fall'}[s.p.state] || 'idle', face: s.p.face, t: g.time}) });  the function draws him in a game that has no generated pictures, and is
+     required there; when this request says that the art is generated, leave it out: s.p.draw(c, height).  read: s.p.x, y, face, state ('idle' | 'walk' | 'run' | 'strike' | 'hurt' | 'down' | 'up' | 'jump' | the held word), busy, down. s.p.place(x, y, face) starts him again (a new round).
+  A character the game moves by itself (a body of Studio.platformer): set s.p.x and s.p.y before s.p.update(dt) and s.p.air = !body.onGround, and do not call go or jump; he walks and runs by the ground he covered.
 THE CUSTOMER'S OWN PICTURES: g.photo(i) is an Image of a picture the customer gave (a child, a pet, a logo), or null while it loads or when there is none. When the request came with pictures, they are the point of the game:
   put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.
 
