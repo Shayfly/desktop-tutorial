@@ -12,8 +12,13 @@
  *   unsent    the message never reaches the server: the line says it is sending, then that the connection dropped, never that a
  *             reply is awaited
  *   pace      the stage is asked about every second and a half, not at all while the tab is hidden
- *   used_up   the asking ends after 80 requests, and the line then says only that it waits
- *   blind     the stage cannot be read: the line says only that it waits, and the reply still arrives
+ *   used_up   the asking ends after 80 requests, a resend included, and the line then says only that it waits
+ *   resent    after a resend one follower asks, not two
+ *   retried   a failed read ends the asking; a resend starts it again
+ *   wording   no line, in any language, names the model
+ *   blind     the stage cannot be read: the line goes on saying it is sending (the server never said it has the message), and the
+ *             reply still arrives
+ *   lost      a read fails after the server reported a stage: the line says only that it waits
  *
  * Each check must hold on the real files and FAIL on a copy with its fault.
  *   node tests/chat_progress_browser.cjs --measure [ASSETS_DIR]   times to the first visible text and to the reply (5 sends)
@@ -36,7 +41,12 @@ const FAULTS = [
   { id: 'polls_every_50ms', check: 'pace', js: ['CHAT_PROGRESS_EVERY_MS = 1500', 'CHAT_PROGRESS_EVERY_MS = 50'] },
   { id: 'polls_a_hidden_tab', check: 'pace', js: ["    if (document.visibilityState === 'hidden') continue;\n", ''] },
   { id: 'polls_without_end', check: 'used_up', js: ['CHAT_PROGRESS_MAX = 80', 'CHAT_PROGRESS_MAX = Infinity'] },
-  { id: 'last_stage_left_on_screen', check: 'used_up', js: ["turn.stage !== 'chatStRetrying') chatStage(turn, 'chatStWaiting');", "turn.stage !== 'chatStRetrying') {}"] },
+  { id: 'last_stage_left_on_screen', check: 'used_up', js: ["if (current() && reported()) chatStage(turn, 'chatStWaiting');", ''] },
+  { id: 'count_restarts_on_a_resend', check: 'used_up', js: ['turn.reads = turn.reads || 0;', 'turn.reads = 0;'] },
+  { id: 'two_followers_at_once', check: 'resent', js: ['S.inFlight === turn && turn.follower === me;', 'S.inFlight === turn;'] },
+  { id: 'asks_on_after_an_error', check: 'retried', js: ["chatStage(turn, key);\n      return;\n    }", "chatStage(turn, key);\n      continue;\n    }"] },
+  { id: 'not_followed_after_a_retry', check: 'retried', js: ["        followTurn(turn, progressUrl);                    // asked about again from the resend on\n", ''] },
+  { id: 'status_line_names_the_model', check: 'wording', js: ["chatStQueued:'Message received. Waiting in line…'", "chatStQueued:'Message received. Waiting for the model…'"] },
   { id: 'line_redraws_the_log', check: 'waiting', js: ['turn.stage = key; renderChatStatus(); }', 'turn.stage = key; renderChat(); }'] },
   { id: 'line_inside_the_log', check: 'waiting', html: ['role="log" aria-live="polite"></div>\n      <p class="statusline chatStatus" id="chatStatus" role="status" hidden></p>',
     'role="log" aria-live="polite"><p class="statusline chatStatus" id="chatStatus" role="status" hidden></p></div>'] },
@@ -46,7 +56,8 @@ const FAULTS = [
   { id: 'retry_is_a_new_message', check: 'dropped', js: ["{ method: 'POST', body: payload }); break; }", "{ method: 'POST', body: { ...payload, request_key: newKey() } }); break; }"] },
   { id: 'line_stays_after_an_error', check: 'refused', js: ['S.inFlight = null; renderChatStatus();', 'S.inFlight = null;'] },
   { id: 'line_on_another_project', check: 'project', js: ['turn.stage && turn.project === S.projectId ?', 'turn.stage ?'] },
-  { id: 'unknown_stage_guessed', check: 'blind', js: ["let key = 'chatStWaiting';", "let key = 'chatStAnswering';"] },
+  { id: 'unknown_stage_guessed', check: 'lost', js: ["let key = 'chatStWaiting';", "let key = 'chatStAnswering';"] },
+  { id: 'failed_read_while_sending_says_waiting', check: 'blind', js: ['if (current() && reported()) chatStage(turn, key);', 'if (current()) chatStage(turn, key);'] },
 ];
 
 function files(fault, dir = ASSETS) {
@@ -116,9 +127,11 @@ const state = async base => (await fetch(base + '/_fixture/state')).json();
 const reset = (base, q) => fetch(`${base}/_fixture/reset?${q}`, { method: 'POST' });
 
 // a message whose answer never comes back, and a stage that is always "answering"
-const held = count => async (route, req, u) => {
+const held = (count, onPost) => async (route, req, u) => {
   if (u.pathname.endsWith('/conversation/progress')) { count(); await route.fulfill({ contentType: 'application/json', body: '{"stage":"answering"}' }); return true; }
-  return req.method() === 'POST' && u.pathname.endsWith('/conversation');
+  if (req.method() !== 'POST' || !u.pathname.endsWith('/conversation')) return false;
+  if (onPost) await onPost(route);
+  return true;
 };
 
 const CHECKS = {
@@ -142,7 +155,7 @@ const CHECKS = {
     const s = await seen(page);
     if (!s.line.length || s.line[0].at > 250) return `nothing was said at once (${JSON.stringify(s.line[0] || null)})`;
     if (s.line[0].text !== 'שולח…') return `the first line is ${s.line[0].text}`;
-    if (!s.line.some(x => x.text === 'המודל קורא וכותב תשובה…')) return `the server's stage was not shown (${s.line.map(x => x.text)})`;
+    if (!s.line.some(x => x.text === 'קורא את ההודעה וכותב תשובה…')) return `the server's stage was not shown (${s.line.map(x => x.text)})`;
     if (s.line.some(x => x.text.includes('מספרה'))) return 'the line holds words of the reply';
     if (box.role !== 'status' || box.inLog) return 'the line is not a status outside the conversation log';
     if (s.log) return `the conversation log was changed ${s.log} time(s) while waiting: a screen reader reads it again`;
@@ -260,13 +273,63 @@ const CHECKS = {
       window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 600 || ms === 1500 ? ms / 50 : ms, ...rest);
     });
     let polls = 0;
-    const page = await open(ctx, base, f, held(() => { polls += 1; }));
+    let posts = 0;
+    const page = await open(ctx, base, f, held(() => { polls += 1; }, async route => {
+      if (posts++) return;
+      await new Promise(r => setTimeout(r, 600));                                      // some reads first, then the drop
+      await route.abort('connectionreset');
+    }));
     await send(page);
     for (let i = 0; i < 100 && polls < 80; i++) await page.waitForTimeout(200);
     await page.waitForTimeout(1500);
     if (polls !== 80) return `the stage was asked about ${polls} times`;
     const now = (await seen(page)).now;
     return now === 'ממתין לתשובה…' ? null : `after the last request the line says ${now}`;
+  },
+  async resent(ctx, base, f) {
+    await reset(base, 'seconds=1');
+    let posts = 0, polls = 0, at = null;
+    const page = await open(ctx, base, f, held(() => { polls += 1; }, async route => {
+      if (posts++) { at = polls; return; }
+      await new Promise(r => setTimeout(r, 1000));
+      await route.abort('connectionreset');
+    }));
+    await send(page);
+    for (let i = 0; i < 100 && at === null; i++) await page.waitForTimeout(100);
+    if (at === null) return 'the message was not sent again';
+    await page.waitForTimeout(6000);
+    const n = polls - at;
+    return n >= 3 && n <= 5 ? null : `${n} requests in the 6 s after the resend`;
+  },
+  async retried(ctx, base, f) {
+    await reset(base, 'seconds=1');
+    let posts = 0, failed = 0;
+    const page = await open(ctx, base, f, async (route, req, u) => {
+      if (u.pathname.endsWith('/conversation/progress')) {
+        const bad = posts < 2;                                                        // the reads fail until the resend
+        if (bad) failed += 1;
+        await route.fulfill({ status: bad ? 500 : 200, contentType: 'application/json', body: bad ? '{}' : '{"stage":"answering"}' });
+        return true;
+      }
+      if (req.method() !== 'POST' || !u.pathname.endsWith('/conversation')) return false;
+      if (!posts++) { await new Promise(r => setTimeout(r, 2500)); await route.abort('connectionreset'); }
+      return true;
+    });
+    await send(page);
+    for (let i = 0; i < 100 && posts < 2; i++) await page.waitForTimeout(100);
+    await page.waitForTimeout(2000);
+    if (posts < 2) return 'the message was not sent again';
+    if (failed !== 1) return `${failed} reads that failed: the asking went on after an error`;
+    const now = (await seen(page)).now;
+    return now === 'קורא את ההודעה וכותב תשובה…' ? null : `after the resend the line says ${now}`;
+  },
+  async wording(ctx, base, f) {
+    const page = await open(ctx, base, f);
+    const named = await page.evaluate(() => Object.values(T).flatMap(words => Object.entries(words))
+      .filter(([k, v]) => k.startsWith('chatSt') && /model|מודל|نموذج/i.test(v)).map(([, v]) => v));
+    const count = await page.evaluate(() => Object.values(T).flatMap(words => Object.keys(words)).filter(k => k.startsWith('chatSt')).length);
+    if (count < 21) return `only ${count} status strings were read`;
+    return named.length ? `the status line names the model: ${named.join(' | ')}` : null;
   },
   async blind(ctx, base, f) {
     await reset(base, 'seconds=2.5');
@@ -278,7 +341,23 @@ const CHECKS = {
     await send(page);
     await replied(page);
     const said = (await seen(page)).line.map(x => x.text);
-    return said.join('|') === 'שולח…|ממתין לתשובה…' ? null : `the line said ${said}`;
+    return said.join('|') === 'שולח…' ? null : `the line said ${said}`;
+  },
+  async lost(ctx, base, f) {
+    await reset(base, 'seconds=1');
+    let polls = 0;
+    const page = await open(ctx, base, f, async (route, req, u) => {
+      if (u.pathname.endsWith('/conversation/progress')) {
+        const bad = polls++ > 0;
+        await route.fulfill({ status: bad ? 500 : 200, contentType: 'application/json', body: bad ? '{}' : '{"stage":"answering"}' });
+        return true;
+      }
+      return req.method() === 'POST' && u.pathname.endsWith('/conversation');          // the answer never comes back
+    });
+    await send(page);
+    await page.waitForTimeout(3000);
+    const said = (await seen(page)).line.map(x => x.text);
+    return said.join('|') === 'שולח…|קורא את ההודעה וכותב תשובה…|ממתין לתשובה…' ? null : `the line said ${said}`;
   },
 };
 

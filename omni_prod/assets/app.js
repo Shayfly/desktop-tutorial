@@ -873,12 +873,12 @@ Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDisc
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
 // the status line while a reply is prepared (E06, 2026-12-24): what is happening now, never words of the reply
-Object.assign(T.he, { chatStSending:'שולח…', chatStWaiting:'ממתין לתשובה…', chatStReceived:'ההודעה התקבלה. מכין תשובה…', chatStQueued:'ההודעה התקבלה. ממתין למודל…',
-  chatStAnswering:'המודל קורא וכותב תשובה…', chatStPreparing:'מסיים להכין את התשובה…', chatStRetrying:'החיבור נותק. מנסה שוב…' });
-Object.assign(T.en, { chatStSending:'Sending…', chatStWaiting:'Waiting for the reply…', chatStReceived:'Message received. Preparing a reply…', chatStQueued:'Message received. Waiting for the model…',
-  chatStAnswering:'The model is reading and writing a reply…', chatStPreparing:'Finishing the reply…', chatStRetrying:'The connection dropped. Trying again…' });
-Object.assign(T.ar, { chatStSending:'جارٍ الإرسال…', chatStWaiting:'في انتظار الرد…', chatStReceived:'وصلت الرسالة. جارٍ إعداد الرد…', chatStQueued:'وصلت الرسالة. في انتظار النموذج…',
-  chatStAnswering:'النموذج يقرأ ويكتب الرد…', chatStPreparing:'جارٍ إنهاء إعداد الرد…', chatStRetrying:'انقطع الاتصال. جارٍ المحاولة مرة أخرى…' });
+Object.assign(T.he, { chatStSending:'שולח…', chatStWaiting:'ממתין לתשובה…', chatStReceived:'ההודעה התקבלה. מכין תשובה…', chatStQueued:'ההודעה התקבלה. ממתינה בתור…',
+  chatStAnswering:'קורא את ההודעה וכותב תשובה…', chatStPreparing:'מסיים להכין את התשובה…', chatStRetrying:'החיבור נותק. מנסה שוב…' });
+Object.assign(T.en, { chatStSending:'Sending…', chatStWaiting:'Waiting for the reply…', chatStReceived:'Message received. Preparing a reply…', chatStQueued:'Message received. Waiting in line…',
+  chatStAnswering:'Reading your message and writing a reply…', chatStPreparing:'Finishing the reply…', chatStRetrying:'The connection dropped. Trying again…' });
+Object.assign(T.ar, { chatStSending:'جارٍ الإرسال…', chatStWaiting:'في انتظار الرد…', chatStReceived:'وصلت الرسالة. جارٍ إعداد الرد…', chatStQueued:'وصلت الرسالة. في انتظار الدور…',
+  chatStAnswering:'جارٍ قراءة رسالتك وكتابة الرد…', chatStPreparing:'جارٍ إنهاء إعداد الرد…', chatStRetrying:'انقطع الاتصال. جارٍ المحاولة مرة أخرى…' });
 // speaking instead of typing (the owner, 2026-12-23): the words of the microphone
 Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
   voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
@@ -3082,22 +3082,31 @@ function renderChatStatus() {
   line.textContent = words; line.hidden = !words;
 }
 function chatStage(turn, key) { turn.stage = key; renderChatStatus(); }
+// One follower at a time: a new one (before a resend) replaces the one before it, and they share the turn's count of reads.
 async function followTurn(turn, url) {
-  for (let n = 0; n < CHAT_PROGRESS_MAX; n++) {
+  const me = turn.follower = (turn.follower || 0) + 1;
+  const current = () => S.inFlight === turn && turn.follower === me;
+  turn.reads = turn.reads || 0;
+  const reported = () => turn.stage !== 'chatStSending' && turn.stage !== 'chatStRetrying';      // the server has said it has the message
+  for (let n = 0; turn.reads < CHAT_PROGRESS_MAX; n++) {
     await new Promise(r => setTimeout(r, n ? CHAT_PROGRESS_EVERY_MS : CHAT_PROGRESS_FIRST_MS));
-    if (S.inFlight !== turn) return;
+    if (!current()) return;
     if (document.visibilityState === 'hidden') continue;
+    turn.reads += 1;
     let key = 'chatStWaiting';                            // not known right now: only what is certain is said
     try {
       const stage = (await api(url)).stage;
       if (stage === 'unknown') continue;                  // the server has no such message yet: "sending" or "dropped" is still true
       key = CHAT_STAGES[stage] || key;
-    } catch { if (turn.stage === 'chatStRetrying') continue; }
-    if (S.inFlight !== turn) return;
+    } catch {                                             // a failed read ends the asking; a resend starts it again
+      if (current() && reported()) chatStage(turn, key);
+      return;
+    }
+    if (!current()) return;
     chatStage(turn, key);
   }
-  // the polls are used up: a stage read long ago is not said as if it were still so
-  if (S.inFlight === turn && turn.stage !== 'chatStSending' && turn.stage !== 'chatStRetrying') chatStage(turn, 'chatStWaiting');
+  // the reads are used up: a stage read long ago is not said as if it were still so
+  if (current() && reported()) chatStage(turn, 'chatStWaiting');
 }
 function whenVisible() {
   if (document.visibilityState !== 'hidden') return Promise.resolve();
@@ -3113,7 +3122,8 @@ async function sendChat(body, shownText, path) {
   const project = S.projectId;
   const turn = S.inFlight = { project, text: String(body.message || '').trim() };
   chatStage(turn, 'chatStSending');
-  followTurn(turn, `${convPath()}/progress?request_key=${encodeURIComponent(S.chatRetry.key)}`);
+  const progressUrl = `${convPath()}/progress?request_key=${encodeURIComponent(S.chatRetry.key)}`;
+  followTurn(turn, progressUrl);
   voiceStop();
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
   if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
@@ -3131,6 +3141,7 @@ async function sendChat(body, shownText, path) {
         chatStage(turn, 'chatStRetrying');
         await whenVisible();
         await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+        followTurn(turn, progressUrl);                    // asked about again from the resend on
       }
     }
     S.chatRetry=null;
