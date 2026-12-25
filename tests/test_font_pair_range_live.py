@@ -89,9 +89,10 @@ class Retries:
     """When a url that could not be read is asked again: after each of `waits` seconds, and only within `budget` seconds of the first
     failure of the whole test. raw.githubusercontent.com answered some of the 62 families with "503 Backend.max_conn reached" and turned
     font-range red (jobs 159881962322 of #949 and 159907966168 of #928, 2026-12-25). The budget is shared, so that a network that is
-    down, or times out on every url, still ends in our own words before the step's time limit cuts the test."""
+    down, or times out on every url, still ends in our own words before the step's time limit cuts the test.
+    The waits were 17 s together until the same answer stayed for more than a minute on main (job 160129894625, 14:09:50 to 14:10:55)."""
 
-    def __init__(self, waits=(2, 5, 10), budget=45):
+    def __init__(self, waits=(2, 5, 10, 20, 30, 30), budget=110):
         self.waits, self.budget, self.until = waits, budget, None
 
     def allow(self, wait: float) -> bool:

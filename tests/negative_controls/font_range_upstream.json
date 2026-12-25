@@ -166,8 +166,8 @@
    "mutations": [
     {
      "file": "tests/test_font_pair_range_live.py",
-     "old": "waits=(2, 5, 10), budget=45",
-     "new": "waits=(), budget=45"
+     "old": "waits=(2, 5, 10, 20, 30, 30), budget=110",
+     "new": "waits=(), budget=110"
     }
    ],
    "targets": [
@@ -200,8 +200,8 @@
    "mutations": [
     {
      "file": "tests/test_font_pair_range_live.py",
-     "old": "waits=(2, 5, 10), budget=45",
-     "new": "waits=(2, 5, 10), budget=450"
+     "old": "waits=(2, 5, 10, 20, 30, 30), budget=110",
+     "new": "waits=(2, 5, 10, 20, 30, 30), budget=1100"
     }
    ],
    "targets": [
@@ -209,6 +209,23 @@
    ],
    "expect_failed": [
     "test_a_network_that_is_down_fails_before_the_step_is_cut"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the waits are the 17 s that a busy answer of more than a minute outlasted",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "waits=(2, 5, 10, 20, 30, 30), budget=110",
+     "new": "waits=(2, 5, 10), budget=45"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py::ABusyServerIsAskedAgain"
+   ],
+   "expect_failed": [
+    "test_the_waits_outlast_a_minute_and_fit_the_budget"
    ]
   }
  ]

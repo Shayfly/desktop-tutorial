@@ -109,6 +109,11 @@ class ABusyServerIsAskedAgain(unittest.TestCase):
         self.assertEqual(len(asked), 2)
         self.assertGreater(time.monotonic() - started, 1)
 
+    def test_the_waits_outlast_a_minute_and_fit_the_budget(self):
+        asks = live.Retries()
+        self.assertGreaterEqual(sum(asks.waits), 90)     # the busy answer of 2026-12-25 stayed for 65 s or more
+        self.assertLess(sum(asks.waits), asks.budget)
+
     def test_all_urls_share_one_budget_of_retries(self):
         self.retries(waits=(0, 0, 0), budget=0.3)
         url, asked = self.serve(503)
