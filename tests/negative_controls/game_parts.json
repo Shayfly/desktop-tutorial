@@ -112,7 +112,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_parts.py",
-     "old": "except (OSError, ValueError, KeyError, TypeError) as exc:",
+     "old": "except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:",
      "new": "except OSError as exc:"
     }
    ],
@@ -240,6 +240,74 @@
    ],
    "expect_failed": [
     "test_a_missing_library_is_found_before_any_call"
+   ]
+  },
+  {
+   "id": "GP15",
+   "what": "the check of the build is not given the frames",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": ", *GM.asset_paths(art), *(d['path'] for d in art.get('ui', {}).values()))",
+     "new": ", *GM.asset_paths(art))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_the_check_of_the_build_plays_the_game_with_its_frames"
+   ],
+   "expect_failed": [
+    "test_the_check_of_the_build_plays_the_game_with_its_frames"
+   ]
+  },
+  {
+   "id": "GP16",
+   "what": "a loose speck stays with the part",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "im = _one_part(im.crop(box), name)",
+     "new": "im = im.crop(box)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_loose_speck_neither_moves_the_rim_nor_stays_in_the_hole"
+   ],
+   "expect_failed": [
+    "test_a_loose_speck_neither_moves_the_rim_nor_stays_in_the_hole"
+   ]
+  },
+  {
+   "id": "GP17",
+   "what": "a second piece is thrown away in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "areas[1][0] > SPECK * areas[0][0]",
+     "new": "areas[1][0] > areas[0][0]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_second_piece_that_is_no_speck_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_second_piece_that_is_no_speck_is_refused"
+   ]
+  },
+  {
+   "id": "GP18",
+   "what": "a frame whose hole the page refuses stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "for name in FRAMES if found else ():",
+     "new": "for name in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_list_of_parts_of_another_shape_never_stops_a_build"
+   ],
+   "expect_failed": [
+    "test_a_list_of_parts_of_another_shape_never_stops_a_build"
    ]
   }
  ]

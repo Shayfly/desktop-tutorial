@@ -24,6 +24,7 @@ SHAPE = {'round': (0.8, 1.25), 'wide': (1.6, 6.0), 'panel': (1.1, 3.0), 'bar': (
 MIN_HOLE = {'panel': (0.6, 0.45), 'bar': (0.6, 0.3)}          # the least share of the frame's width and height that its hole takes: a thinner one has no room for the letters
 MAX_SIDE, MAX_PART_BYTES = 512, 120_000
 EDGE = 2                                           # pixels from the edge of its cell that a part must not reach
+MAX_SPECKS, SPECK = 60, 0.02                      # loose pieces that are dropped: how many, and the largest as a share of the part
 BASIS = 'estimate, not measured: tuned after the first real sheet'
 
 
@@ -62,6 +63,31 @@ def _hole(alpha):
             best = (int(x0) - 1, int(y0) - 1, bw, bh, int(round(r)), area)
 
 
+def _one_part(im, name: str):
+    """The picture with its largest connected part only, cropped to it: a stray speck beside a frame would move its rim, one inside its hole would be drawn over the fill. Raises ArtError when what is
+    beside the part is no speck."""
+    import numpy as np
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    seen, areas = im.getchannel('A').point(lambda a: 255 if a > 40 else 0), []
+    for _ in range(MAX_SPECKS + 1):
+        left = np.argwhere(np.asarray(seen) == 255)
+        if not len(left):
+            break
+        y, x = (int(v) for v in left[0])
+        ImageDraw.floodfill(seen, (x, y), 200)
+        now = seen.point(lambda v: 255 if v == 200 else 0)
+        areas.append((int((np.asarray(now) == 255).sum()), now))
+        seen = seen.point(lambda v: 0 if v == 200 else v)
+    else:
+        raise ArtError(f'the part {name} has more than {MAX_SPECKS} loose pieces around it')
+    areas.sort(key=lambda a: -a[0])
+    if len(areas) > 1 and areas[1][0] > SPECK * areas[0][0]:
+        raise ArtError(f'the part {name} is not one part: a second piece of {areas[1][0]} pixels stands beside its {areas[0][0]}')
+    out = im.copy()
+    out.putalpha(ImageChops.darker(im.getchannel('A'), areas[0][1].filter(ImageFilter.MaxFilter(3))))          # its soft edge stays
+    return out.crop(areas[0][1].getbbox())
+
+
 def cut_parts(data: bytes) -> dict:
     """{part: {'png', 'w', 'h', and of a frame 'window': [x, y, w, h], 'r'}} of a sheet Google drew. Raises ArtError, naming the part, when anything is wrong: one bad part fails the sheet, and
     nothing is drawn in its place."""
@@ -86,7 +112,7 @@ def cut_parts(data: bytes) -> dict:
         box = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
         if box is None or box[0] < EDGE or box[1] < EDGE or box[2] > im.width - EDGE or box[3] > im.height - EDGE:
             raise ArtError(f'the part {name} touches the edge of its cell (box {box} of {im.width}x{im.height}): it is cut off')
-        im = im.crop(box)
+        im = _one_part(im.crop(box), name)
         if max(im.size) > MAX_SIDE:
             k = MAX_SIDE / max(im.size)
             im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
@@ -138,12 +164,20 @@ def shared_set(folder: Path | None = None) -> dict | None:
     return out
 
 
+def _entry(name: str, part: dict) -> dict:
+    return {'path': f'assets/148ai-ui-{name}.png', **{k: v for k, v in part.items() if k != 'png'}}
+
+
 def attach(art) -> None:
     """The frames of the shared set, on the art of a new build (game_studio_art.ArtResult.ui). Without a set nothing changes. A set that cannot be read is said in the report and the log; the
     game is then built without frames."""
+    from .game_free.assemble import _frame
     try:
         found = shared_set()
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        for name in FRAMES if found else ():
+            if not _frame(name, _entry(name, found[name])):
+                raise ValueError(f'the frame {name} of the shared set has no usable hole: {_entry(name, found[name])}')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         import logging
         logging.getLogger(__name__).warning('GAME_PARTS_UNREADABLE %s: %s', type(exc).__name__, str(exc)[:200])
         art.report['ui'] = {'set': 'none', 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}
@@ -151,9 +185,8 @@ def attach(art) -> None:
     if found is None:
         return
     for name in FRAMES:
-        path = f'assets/148ai-ui-{name}.png'
-        art.files[path] = (found[name]['png'], 'image/png')
-        art.ui[name] = {'path': path, **{k: v for k, v in found[name].items() if k != 'png'}}
+        art.ui[name] = _entry(name, found[name])
+        art.files[art.ui[name]['path']] = (found[name]['png'], 'image/png')
     art.report['ui'] = {'set': 'shared'}
 
 

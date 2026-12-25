@@ -110,7 +110,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "hudBars = Object.create(null); barOrder = []; textRects",
+     "old": "maxPx: 0 }; hudBars = Object.create(null); barOrder = [];",
      "new": "textRects"
     }
    ],
@@ -219,6 +219,26 @@
    ],
    "expect_failed": [
     "test_the_probe_reports_a_frame_that_did_not_load"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF12",
+   "what": "a long name runs out of its bar",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "size: Math.min(q.h * 0.72, (q.w - q.h) / long),",
+     "new": "size: q.h * 0.72,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_a_long_name_stays_inside_its_bar"
+   ],
+   "expect_failed": [
+    "test_a_long_name_stays_inside_its_bar"
    ],
    "envs": [
     "browser"

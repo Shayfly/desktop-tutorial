@@ -68,6 +68,23 @@ def test_a_part_that_reaches_the_edge_of_its_cell_is_refused_by_name():
         GP.cut_parts(sheet_png(change=lambda d, box: d.rectangle(box(512, 240, 580, 260), fill=(150, 90, 20))))
 
 
+def test_a_loose_speck_neither_moves_the_rim_nor_stays_in_the_hole():
+    clean = GP.cut_parts(SHEET)
+    white = (255, 255, 255)
+    for name, at in (('panel', (250, 900, 253, 903)), ('panel', (250, 750, 253, 753)), ('bar', (536, 766, 540, 770))):
+        got = GP.cut_parts(sheet_png(change=lambda d, box: d.rectangle(box(*at), fill=white)))[name]
+        assert (got['w'], got['h']) == (clean[name]['w'], clean[name]['h'])
+        near(got['window'], clean[name]['window'])
+        near([got['r']], [clean[name]['r']])
+        x, y, w, h = got['window']
+        assert max(Image.open(io.BytesIO(got['png'])).getchannel('A').crop((x + w // 3, y + h // 3, x + 2 * w // 3, y + 2 * h // 3)).getdata()) == 0
+
+
+def test_a_second_piece_that_is_no_speck_is_refused():
+    with pytest.raises(GP.ArtError, match='the part bar is not one part'):
+        GP.cut_parts(sheet_png(change=lambda d, box: d.rectangle(box(700, 880, 760, 920), fill=(255, 255, 255))))
+
+
 def test_a_part_of_another_shape_is_refused():
     with pytest.raises(ArtError, match='the part wide is .* times as wide as it is tall'):
         GP.cut_parts(sheet_png(change=lambda d, box: d.rectangle(box(600, 60, 940, 460), fill=(150, 90, 20))))
@@ -129,6 +146,25 @@ def test_the_page_carries_the_frames_and_refuses_any_other_file_or_a_hole_outsid
         assemble.build_page(GAME, title='t', lang='he', art={'ui': {'bar': ui['bar']}})
 
 
+def test_the_check_of_the_build_plays_the_game_with_its_frames(shared):
+    _, _, files = build()
+    given = {}
+
+    def play(page, files=None, **kw):
+        given.update(files or {})
+        return {'ok': True, 'findings': [], 'measures': {}}
+    B.FreeProbeExecutor(play).execute(repository=files, spec=None)
+    wanted = set(re.findall(r'assets/148ai-ui-[a-z]+\.png', files['index.html']))
+    assert len(wanted) == 2 and wanted <= set(given)
+
+
+def test_an_art_file_that_names_a_frame_that_is_not_there_is_refused(shared):
+    _, _, files = build()
+    for broken in ({p: t for p, t in files.items() if p != 'assets/148ai-ui-bar.png'}, {**files, '.omni/art.json': json.dumps({**json.loads(files['.omni/art.json']), 'ui': ['x']})}):
+        with pytest.raises(ValueError, match='whose files are not there'):
+            B.art_paths(broken)
+
+
 # ---- a build: with the set, and without it --------------------------------------------------------------------------------------------------------------
 def build():
     from tests.test_game_free_sprites import Transport, built
@@ -162,6 +198,16 @@ def test_a_set_that_cannot_be_read_is_said_and_the_game_is_built_without_it(shar
     s, _, files = build()
     assert not any('148ai-ui-' in p for p in files) and s.art.report['ui']['set'] == 'none' and 'bar.png' in s.art.report['ui']['reason']
     assert re.search('GAME_PARTS_UNREADABLE', caplog.text)
+
+
+def test_a_list_of_parts_of_another_shape_never_stops_a_build(shared):
+    doc = json.loads((shared / 'parts.json').read_text())
+    wide = json.loads(json.dumps(doc))
+    wide['parts']['bar']['r'] = 400
+    for bad in ([], {**doc, 'parts': list(GP.PARTS)}, wide):
+        (shared / 'parts.json').write_text(json.dumps(bad))
+        s, _, files = build()
+        assert s.art.ui == {} and not any('148ai-ui-' in p for p in files) and s.art.report['ui']['set'] == 'none'
 
 
 # ---- the button: scripts/google_image_smoke.py game_parts, .github/workflows/google-game-parts.yml ----------------------------------------------------------

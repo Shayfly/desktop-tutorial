@@ -821,7 +821,7 @@
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
-      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; hudBars = Object.create(null); barOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
+      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; sProgress.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
@@ -875,7 +875,7 @@
     if (UI) Object.keys(UI).forEach(function (n) { var im = new Image(); im.src = UI[n].path; uiImgs[n] = im; });
     function barAt(b, t) { return b.value + (b.from - b.value) * clamp(1 - (t - b.at - 0.25) / 0.4, 0, 1); }          // the pale part at time t
     g.hud.bar = function (key, o) {
-      if (typeof key !== 'string' || !/^[A-Za-z0-9_.-]{1,24}$/.test(key)) fail('g.hud.bar(key, options): key is 1-24 letters, digits, _ . -');
+      if (!(typeof key === 'string' && /^[A-Za-z0-9_.-]{1,24}$/.test(key))) fail('g.hud.bar(key, options): key is 1-24 letters, digits, _ . -');
       if (o === null) { if (key in hudBars) { delete hudBars[key]; barOrder.splice(barOrder.indexOf(key), 1); } return; }
       if (!o || typeof o !== 'object') fail('g.hud.bar(key, {label, value, color}): the options are an object, or null to take the bar away');
       Object.keys(o).forEach(function (k) { if (['label', 'value', 'color'].indexOf(k) < 0) fail('g.hud.bar(key, options): ' + k + ' is not one of label, value, color'); });
@@ -892,7 +892,7 @@
     function frameScale(d, w, h, edge) { return Math.min(edge / Math.max.apply(null, rimOf(d)), w / 2 / Math.max(1, d.r), h / 2 / Math.max(1, d.r)); }
     function drawFrame(c, name, x, y, w, h, edge) {
       var d = UI[name], im = uiImgs[name]; if (!ready(im)) return false;
-      var rim = rimOf(d), l = rim[0], t = rim[1], r = rim[2], b = rim[3], k = frameScale(d, w, h, edge), s = view.s * (window.devicePixelRatio || 1);
+      var rim = rimOf(d), l = rim[0], t = rim[1], r = rim[2], b = rim[3], k = frameScale(d, w, h, edge), s = view.s * view.dpr;
       function px(v) { return Math.max(1, Math.round(v * k * s)); }
       var L = px(l + d.r), R = px(r + d.r), T = px(t + d.r), B = px(b + d.r), W = Math.max(L + R + 1, Math.round((w + (l + r) * k) * s)), H = Math.max(T + B + 1, Math.round((h + (t + b) * k) * s)), key = [W, H, L, T].join('x');
       var made = frameMade[name + key];
@@ -965,7 +965,8 @@
         var framed = ready(uiImgs.bar);
         if (framed) {
           c.save(); gfx.rrect(c, x, q.y, q.w, q.h, UI.bar.r * frameScale(UI.bar, q.w, q.h, q.rim)); c.clip(); part(1, 'rgba(6,10,22,0.8)'); part(pale, '#ffe9b0'); part(b.value, low ? '#ff3b3b' : b.color); c.restore(); drawFrame(c, 'bar', x, q.y, q.w, q.h, q.rim); }
-        gfx.text(c, framed ? b.label : b.label + ' ' + Math.ceil(b.value * 100) + '%', i ? x + q.w - q.h * 0.5 : x + q.h * 0.5, q.y + q.h / 2, { size: q.h * 0.72, align: i ? 'right' : 'left', color: '#ffffff', stroke: true });
+        var said = framed ? b.label : b.label + ' ' + Math.ceil(b.value * 100) + '%'; c.save(); c.font = '700 100px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; var long = c.measureText(said).width / 100; c.restore();          // a long name is written smaller, never outside its bar
+        gfx.text(c, said, i ? x + q.w - q.h * 0.5 : x + q.h * 0.5, q.y + q.h / 2, { size: Math.min(q.h * 0.72, (q.w - q.h) / long), align: i ? 'right' : 'left', color: '#ffffff', stroke: true });
         barsDrawn.push({ key: key, label: b.label, value: b.value, pale: pale, framed: framed, x: vox + x * view.s, y: voy + q.y * view.s, w: q.w * view.s, h: q.h * view.s }); }); }
     // g.safe is the game's to read, and a game can write it. The kit keeps its own copy of the two bands (kitBands), written only while the kit itself lays the screen out (fit),
     // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.
@@ -977,8 +978,11 @@
     function drawHUD(c) {
       var hl = hudLayout(), size = hl.size, pad8 = hl.pad, x0 = rtl ? g.W - pad8 : pad8, dir = rtl ? -1 : 1, bar = hl.bar;
       var bw = hl.width + pad8 * 1.4, bx = rtl ? x0 + pad8 * 0.7 - bw : x0 - pad8 * 0.7, by = size * 0.3, bh = hl.bottom - by;
-      c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, UI && ready(uiImgs.panel) ? UI.panel.r * frameScale(UI.panel, bw, bh, hudRim(hl)) : size * 0.55); c.fill();
-      c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore();
+      if (UI && ready(uiImgs.panel)) {          // under the words, in the shape of the hole of the frame Google drew
+        c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, UI.panel.r * frameScale(UI.panel, bw, bh, hudRim(hl))); c.fill(); c.restore();
+      } else {
+      c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, size * 0.55); c.fill();
+      c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore(); }
       hudBox = { x: vox + bx * view.s, y: voy + by * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
       if (UI) drawFrame(c, 'panel', bx, by, bw, bh, hudRim(hl)); drawBars(c);
       hl.lines.forEach(function (l, i) { gfx.text(c, l.t, x0, size * (1.2 + 1.4 * i), { size: size, align: rtl ? 'right' : 'left', color: theme.text }); });

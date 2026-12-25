@@ -134,6 +134,16 @@ class TheFramesAreThePicture(unittest.TestCase):
             self.assertEqual(hud(page)['bars'], [])
             self.assertLess(page.evaluate('() => window.__studio.stats().safe.top'), top)
 
+    def test_a_long_name_stays_inside_its_bar(self):
+        wide = game("g.hud.bar('me', { label: 'WWWWWWWWWWWWWWWW', value: 0, color: '#2e9bff' });")
+        for size in (SIZES[1], (390, 844)):
+            with self.subTest(size), playing(wide, size) as page:
+                bar = hud(page)['bars'][0]
+                spans = page.evaluate("([y, w]) => { const c = document.getElementById('game'), k = c.width / innerWidth, d = c.getContext('2d').getImageData(0, Math.round(y * k), Math.round(w * k), 1).data, out = []; "
+                                      "for (let i = 0; i < d.length / 4; i++) if (d[i * 4] > 235 && d[i * 4 + 1] > 235 && d[i * 4 + 2] > 235) out.push(i / k); return [Math.min(...out), Math.max(...out)]; }", [bar['y'] + bar['h'] / 2, size[0]])
+                self.assertGreater(spans[0], bar['x'])
+                self.assertLess(spans[1], bar['x'] + bar['w'])
+
     def test_a_wrong_call_is_an_error_that_says_what_is_wrong(self):
         with playing(game()) as page:
             for call, said in (("'x', { label: 'C', value: 1 }", 'at most 2 bars'), ("'me', { label: 'C' }", 'value is a number'), ("'me', { label: '', value: 1 }", 'label is a name'),

@@ -336,8 +336,11 @@ def art_paths(repository: dict) -> dict:
     found = {'hero': hero[0] if hero else None, 'stages': ordered, 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
     if isinstance(doc, dict) and (doc.get('motions') or doc.get('live') or doc.get('video')):          # only a build that asked for video (OMNI_GAME_VIDEO=owner) carries these keys
         found.update(GM.paths_from_file(doc, repository))
-    if isinstance(doc, dict) and (doc.get('ui') or {}).get('parts'):          # the frames of the score and of a health bar (game_parts)
-        found['ui'] = doc['ui']['parts']
+    if isinstance(doc, dict) and doc.get('ui'):          # the frames of the score and of a health bar (game_parts)
+        ui = doc['ui'].get('parts') if isinstance(doc['ui'], dict) else None
+        if not (isinstance(ui, dict) and ui and all(isinstance(d, dict) and d.get('path') in repository for d in ui.values())):
+            raise ValueError('.omni/art.json names frames of the score and of the health bars whose files are not there')
+        found['ui'] = ui
     found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)
     return found
 
@@ -603,7 +606,7 @@ def restore_state(state: FreeState, repository: dict) -> None:
     report, art, dropped, choice = notes.get('generated_art'), None, [], None
     if report is not None:
         at = art_paths(repository)
-        paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(at), *(d['path'] for d in at.get('ui', {}).values())]
+        paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *(d['path'] for d in at.get('ui', {}).values()), *GM.asset_paths(at)]
         rows = [r for r in report.get('roles', []) if r.get('kind') != 'background' and not (at['hero'] and r.get('path') == at['hero'])]
         pending = lambda r: str(r.get('reason') or '').startswith(GA.ART_NOT_DONE)
         art = GA.ArtResult(files={p: (decode(p, repository[p]), EXT_MIME['.' + p.rsplit('.', 1)[1]]) for p in paths}, hero=at['hero'], stages=list(at['stages']), report=report,
@@ -847,7 +850,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
-            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art))
+            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art), *(d['path'] for d in art.get('ui', {}).values()))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
