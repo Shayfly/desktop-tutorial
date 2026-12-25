@@ -129,7 +129,8 @@ def check(html: str, contract: dict) -> list[dict]:
     allowed_px = set(C.TYPE_PX) | set(C.SPACE_PX) | set(C.HAIRLINE_PX) | {C.RADIUS_PX}
     allowed_px |= C.language_px(contract)                      # a project's design language widens the scale, never narrows it
     corners = ('0', '0px', '50%', f'{C.RADIUS_PX}px', contract['tokens'].get('--radius'))
-    # a raised design language draws one shadow rule of its own (design_system.SURFACE_CSS): it is not one of the page's
+    # a raised design language has one shadow rule for all its boxes, not counted among the page's own: on the library route the
+    # platform writes it (design_system.SURFACE_CSS), on the code builder the generator is asked for it (contract._language_rules)
     shadow_limit = 5 + ((contract.get('language') or {}).get('surface') == 'raised')
     token_names = set(contract['tokens'])
     root_ok = False

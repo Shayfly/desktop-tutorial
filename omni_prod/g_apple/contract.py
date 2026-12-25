@@ -200,8 +200,12 @@ def _language_rules(contract: dict) -> list[str]:
     if not contract.get('language'):
         return []
     from ..design_system import language_lines
-    return ['- The design language of this project (a token\'s name is its step; its value above is this project\'s own): '
-            + '; '.join(language_lines(contract['language'])) + '. Draw every card, panel, form and quote this one way.']
+    out = ['- The design language of this project (a token\'s name is its step; its value above is this project\'s own): '
+           + '; '.join(language_lines(contract['language'])) + '. Draw every card, panel, form and quote this one way.']
+    if contract['language']['surface'] == 'raised':   # the gate counts shadow RULES (static.SHADOW_EVERYWHERE), not boxes
+        out.append('- Write that shadow ONCE: one CSS rule whose selector lists every card, panel, form and quote. Never a '
+                   'box-shadow per box: many rules that cast a shadow fail the check.')
+    return out
 
 
 def rules(contract: dict) -> str:

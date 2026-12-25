@@ -1,6 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from hashlib import sha256
+from unicodedata import category
 
 @dataclass(frozen=True)
 class DesignTokens:
@@ -41,9 +42,11 @@ def anti_template_fingerprint(tokens: DesignTokens) -> str:
 #   - a size or a space larger than the contract's own is a clamp() that starts at the contract's value and grows only on a wide
 #     screen, so a phone and a tablet never get a larger one than before; the steps that hold body text (12 to 24) never move
 #     (a smaller step could cross the "large text" line of the contrast check);
-#   - every space is on the 4px half step; --space-64 stays above the 48px circle the library draws in it;
+#   - every space a language writes (both ends of a clamp()) is a multiple of 4px, though not always a step of the contract's
+#     8-grid (20, 40, 56, 80, 144): the gate takes those for this contract only (g_apple/contract.language_px); --space-64
+#     stays above the 48px circle the library draws in it;
 #   - no motion is longer than the contract's own 250ms: the checks photograph the page right after it loads;
-#   - no axis can fail a build: a choice that is missing or unknown is filled from the brief's direction, and said (settle()).
+#   - no axis can fail a build: a choice that is missing or unknown is filled from the brief's direction, and said (settle_language()).
 LANGUAGE_AXES = ('type', 'density', 'corners', 'surface', 'motion')
 LANGUAGE = {
     'type': {
@@ -109,6 +112,27 @@ def settle_language(brief: dict) -> tuple[dict, dict]:
     return picks, source
 
 
+def carry_language(earlier: dict, said: dict) -> dict:
+    """A correction's answer with every choice it leaves out (or names badly) taken from the answer before it, with that choice's
+    reason: a correction is asked about other problems, and what it does not repeat is not withdrawn."""
+    if not isinstance(said, dict):
+        return said
+
+    def part(doc, key) -> dict:
+        value = doc.get(key) if isinstance(doc, dict) else None
+        return value if isinstance(value, dict) else {}
+
+    def named(axis: str, name) -> bool:
+        return isinstance(name, str) and name in LANGUAGE[axis]
+
+    language, why = dict(part(said, 'language')), dict(part(said, 'language_why'))
+    for axis in LANGUAGE_AXES:
+        before = part(earlier, 'language').get(axis)
+        if not named(axis, language.get(axis)) and named(axis, before):
+            language[axis], why[axis] = before, part(earlier, 'language_why').get(axis)
+    return {**said, 'language': language, 'language_why': why}
+
+
 def language_tokens(language: dict) -> dict[str, str]:
     """{token: value} the five choices change in the design contract; {} when every choice is the contract's own."""
     if set(language) != set(LANGUAGE_AXES):
@@ -124,6 +148,12 @@ def language_lines(language: dict) -> list[str]:
     return [f'{axis}: {language[axis]} ({LANGUAGE[axis][language[axis]][0]})' for axis in LANGUAGE_AXES]
 
 
+def language_words(brief: dict) -> dict:
+    """{'design_language': the five choices in words} for a call about a brief that carries a language, {} for one that does not.
+    Settled first: a stored brief may name a choice this code no longer has, and the contract was built from the settled one."""
+    return {'design_language': language_lines(settle_language(brief)[0])} if 'language' in brief else {}
+
+
 def ask_language(payload: dict) -> dict:
     """The art director's payload with the question of the design language (the system prompt is not touched)."""
     return {**payload, 'language_rule': LANGUAGE_RULE,
@@ -137,4 +167,12 @@ def language_evidence(said: dict, source: dict) -> dict:
     is a record only: nothing checks it, and it never reaches the page, the contract or the stored brief."""
     why = said.get('language_why') if isinstance(said, dict) else None
     why = why if isinstance(why, dict) else {}
-    return {a: {'by': source[a], 'why': why[a].strip()[:200] if isinstance(why.get(a), str) else ''} for a in LANGUAGE_AXES}
+    return {a: {'by': source[a], 'why': _reason(why.get(a))} for a in LANGUAGE_AXES}
+
+
+def _reason(said) -> str:
+    """The director's reason as jsonb evidence can hold it: no control character (NUL) and no lone surrogate."""
+    if not isinstance(said, str):
+        return ''
+    kept = ''.join(' ' if c.isspace() else c for c in said if c.isspace() or category(c) not in ('Cc', 'Cs'))
+    return kept.strip()[:200]
