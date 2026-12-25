@@ -1,21 +1,26 @@
 """How good, how slow and how expensive each model is per type of task, counted per COMPLETED task and not per call (track E04).
 
-Pure: rows in, numbers out. No clock, no database, no price table. The rows are `task_attempts` as they are already stored
-(attempt_ledger.AttemptRecord); the readers are the owner's cost page (owner_costs.cost_report) and the offline script
-(scripts/model_quality_report.py over evidence_export files).
+Pure: rows in, numbers out. No clock, no database, no price table. It reads two records a build already stores: its calls
+(`task_attempts`, attempt_ledger) and its rounds (`evidence_json.round_snapshots`, worker_tasks.install_round_snapshots). The readers are
+the owner's cost page (owner_costs.cost_report) and the offline script (scripts/model_quality_report.py over evidence_export files).
+
+Why both: the verification row of the ledger is written INSIDE the skill, picture, window and site gates, so it says PASS for a round
+that one of them refused. The round record holds the engine's own decision, after every gate, and the ids of what failed.
 
 What is counted:
   * Stages are owner_costs.stage_of, the one mapping.
-  * CHECKED_STAGES (code, repair, change): the work is judged by the verification run that follows it. ONE TASK is all the calls of
-    one stage between two verification runs of one worker run, so a fallback, a retry, a continuation or the steps of one
-    agentic repair never look like several tasks. It belongs to the model that gave its last answer, and it carries the
-    cost and the time of every call in it, another model's failed try included. It ends as exactly one of RESULTS.
+  * CHECKED_STAGES (code, repair, change): ONE TASK is all the calls of one stage between two verification runs of one worker run, so
+    a fallback, a retry, a continuation or the steps of one agentic repair never look like several tasks. It belongs to the model
+    that gave its last answer, and it carries the cost and the time of every call in it, another model's failed try included.
+    It ends as exactly one of RESULTS, by the round that judged it.
+  * A build whose verification runs and rounds do not match one to one (a crash, a stop, checks after the last round) judges none of
+    its tasks: they are NOT_JUDGED, never guessed.
   * Every other stage has no check of its own. Its unit is one call, "completed" means only that the model answered, and the
     row says so (`judged_by`): it is not a quality score.
   * Cost per completed task = the known cost of ALL the row's tasks, failed ones included, over the completed ones.
     None when nothing was completed. `cost_complete` is False when a call's cost is unknown: the figure is then a minimum.
-  * per_writer follows a product to the end: the model that wrote the code, whether the product passed its checks at all, and
-    what the code, the repairs and the reviews together cost per product that passed.
+  * per_writer follows a product to the end: the model whose code was checked, whether the BUILD ended ready, and what the code, the
+    repairs and the reviews together cost per product that did.
 What is not known is counted by its name and never folded into a pass or a failure. Limits: docs/ops/model-quality-report.md.
 """
 from __future__ import annotations
@@ -28,21 +33,22 @@ from typing import Iterable
 from .owner_costs import _TERMINAL_STATUSES, stage_of
 
 CHECKED_STAGES = ('codegen', 'repair', 'modification')
-PRODUCT_STAGES = CHECKED_STAGES + ('review', 'vision_checks')      # what a written product costs until it passes
+PRODUCT_STAGES = CHECKED_STAGES + ('review', 'vision_checks', 'other')      # what a written product costs; `other` holds a game's picture review
 PASSED, FAILED, RETURNED = 'passed', 'failed_check', 'returned_by_review'
-CHECK_BROKE, NOT_CHECKED, NO_ANSWER = 'check_broke', 'not_checked', 'no_answer'
-RESULTS = (PASSED, FAILED, RETURNED, CHECK_BROKE, NOT_CHECKED, NO_ANSWER)
+CHECK_BROKE, NOT_JUDGED, NO_ANSWER = 'check_broke', 'not_judged', 'no_answer'
+RESULTS = (PASSED, FAILED, RETURNED, CHECK_BROKE, NOT_JUDGED, NO_ANSWER)
+REVIEW_IDS = frozenset({'REVIEW', 'DESIGN'})               # product_review.REVIEW_FAILURE_ID, design_review.DESIGN_FAILURE_ID
+SUMMARY_ID = 'ALSO_FAILING'                                # autonomous_core.SUMMARY_FAILURE_ID: a count, not a check
+NOT_RUN = ('_UNVERIFIED', '_EXCEPTION')                    # verification_verdict: the check itself could not run
 CONTINUATION_MARK = 'continuation #'       # routed_gateway._ContinuationLedger: its time is already inside its parent call's
 
-# `reviewer_return`: the verification's first failure is the product review's (product_review.REVIEW_FAILURE_ID). The failure text can
-# quote the customer's product, so only the answer to that question leaves the database. A recovered build has one trace_id per
-# worker, each with its own attempt_seq from 0: the runs stay apart, in the order they started.
+# A recovered build has one trace_id per worker, each with its own attempt_seq from 0: the runs stay apart, in the order they started.
+# The failure text is never read: it can quote the customer's product.
 COLUMNS = ('build_id', 'trace_id', 'attempt_seq', 'kind', 'task_type', 'model', 'selection_reason', 'outcome', 'latency_ms',
-           'metered_cost_usd', 'provider_reported_cost_usd', 'authorized_cost_usd', 'verification_class', 'reviewer_return')
+           'metered_cost_usd', 'provider_reported_cost_usd', 'authorized_cost_usd', 'verification_class')
 ATTEMPTS_SQL = (
     "SELECT build_id, trace_id, attempt_seq, kind, task_type, COALESCE(model, provider), selection_reason, outcome, latency_ms, "
-    "metered_cost_usd, provider_reported_cost_usd, authorized_cost_usd, verification_class, "
-    "starts_with(COALESCE(failure_reason, ''), 'REVIEW:') FROM task_attempts WHERE build_id = ANY(%s) "
+    "metered_cost_usd, provider_reported_cost_usd, authorized_cost_usd, verification_class FROM task_attempts WHERE build_id = ANY(%s) "
     "ORDER BY build_id, min(created_at) OVER (PARTITION BY build_id, trace_id), trace_id, attempt_seq")
 
 
@@ -70,15 +76,26 @@ def _continuation(row: dict) -> bool:
     return CONTINUATION_MARK in str(row.get('selection_reason') or '')
 
 
-def _verdict(check: dict | None) -> str:
-    if check is None:
-        return NOT_CHECKED
-    kind = check.get('verification_class')
-    if kind == 'PASS':
+def _round_result(entry: dict) -> str:
+    """What one round of the engine says about the work it checked."""
+    if entry.get('decision') == 'passed':
         return PASSED
-    if kind == 'REPAIRABLE_FAIL':
-        return RETURNED if check.get('reviewer_return') is True else FAILED
-    return CHECK_BROKE if kind == 'RETRYABLE_FAIL' else NOT_CHECKED      # a class nobody writes today is not a pass
+    failing = [str(x) for x in entry.get('failing_all') or entry.get('failing') or () if x != SUMMARY_ID]
+    ran = [x for x in failing if not x.endswith(NOT_RUN)]
+    if failing and not ran:
+        return CHECK_BROKE
+    return RETURNED if ran and set(ran) <= REVIEW_IDS else FAILED
+
+
+def _verdicts(rows: list[dict], rounds) -> list[str]:
+    """One result for every verification row of the build, in order. The two records must agree: as many runs as rounds, and no round
+    that passed over a run that failed."""
+    runs = [r.get('verification_class') for r in rows if r.get('kind') == 'verification']
+    rounds = [r for r in rounds or () if isinstance(r, dict)]
+    results = [_round_result(r) for r in rounds]
+    if len(runs) != len(results) or any(a == PASSED and b != 'PASS' for a, b in zip(results, runs)):
+        return [NOT_JUDGED] * len(runs)
+    return results
 
 
 def _unit(stage: str, calls: list[dict], result: str | None) -> dict:
@@ -100,31 +117,34 @@ def _worker_runs(rows: list[dict]) -> list[list[dict]]:
     return list(runs.values())
 
 
-def work_units(rows: Iterable[dict]) -> list[dict]:
-    """The tasks of ONE build, in order. `rows` is in the order of ATTEMPTS_SQL.
+def work_units(rows: Iterable[dict], rounds=()) -> list[dict]:
+    """The tasks of ONE build, in order. `rows` is in the order of ATTEMPTS_SQL, `rounds` is the build's round_snapshots.
 
-    A verification with no new work before it judges the work that still has no verdict: the check broke and ran again, or the
-    worker died before its check and the next worker ran it."""
+    Code a worker wrote and died before checking is stored (a checkpoint) and judged by the next worker's first verification. A repair
+    in the same place is lost with its worker, so nothing judges it."""
+    rows = list(rows)
+    verdicts = iter(_verdicts(rows, rounds))
     units: list[dict] = []
-    waiting: list[dict] = []                    # answered, but the check broke or never ran
-    for run in _worker_runs(list(rows)):
+    unchecked_code: list[dict] = []
+    for run in _worker_runs(rows):
         open_calls: dict[str, list] = {}
 
-        def close(check):
-            fresh = [_unit(stage, calls, _verdict(check)) for stage, calls in open_calls.items()]
+        def close(result, checked):
+            fresh = [_unit(stage, calls, result) for stage, calls in open_calls.items()]
             open_calls.clear()
             units.extend(fresh)
-            if fresh:
-                waiting[:] = fresh
-            elif check is not None:
-                for unit in waiting:
-                    unit['result'] = _verdict(check)
-            waiting[:] = [u for u in waiting if u['result'] in (CHECK_BROKE, NOT_CHECKED)]
+            for unit in () if fresh else unchecked_code:
+                unit.update(result=result, checked=checked)
+            unchecked_code.clear()
+            for unit in fresh:
+                unit['checked'] = checked
+            if not checked:
+                unchecked_code.extend(u for u in fresh if u['stage'] == 'codegen' and u['result'] != NO_ANSWER)
 
         for row in run:
             if row.get('kind') == 'verification':
-                close(row)
-            elif not _refused(row):                     # refused before any service: nothing was asked, nothing to judge
+                close(next(verdicts), True)
+            elif not _refused(row):                     # nothing was asked and nothing was held for it: nothing to judge
                 stage = stage_of(row.get('task_type'), row.get('selection_reason'))
                 if stage in CHECKED_STAGES:
                     open_calls.setdefault(stage, []).append(row)
@@ -134,7 +154,8 @@ def work_units(rows: Iterable[dict]) -> list[dict]:
                         units[-1][key] += part[key]
                 else:
                     units.append(_unit(stage, [row], None))
-        close(None)
+        if open_calls:
+            close(NOT_JUDGED, False)
     return units
 
 
@@ -142,38 +163,48 @@ def _money(value: Decimal | None) -> str | None:
     return None if value is None else format(value.quantize(Decimal('0.000001')), 'f')
 
 
-def _row(units: list[dict], completed: int) -> dict:
-    cost, ms = sum((u['cost'] for u in units), Decimal('0')), sum(u['ms'] for u in units)
+def _row(units: list[dict], completed: int, priced: list[dict] | None = None) -> dict:
+    """`priced`: the tasks whose cost and time are spread over the completed ones (default: all). A build nobody could judge has no
+    completed task by definition, so its cost there would only make the others look dearer."""
+    priced = units if priced is None else priced
+    cost, ms = sum((u['cost'] for u in priced), Decimal('0')), sum(u['ms'] for u in priced)
     return {'tasks': len(units), 'completed': completed, 'calls': sum(u['calls'] for u in units),
             'calls_per_task': round(sum(u['calls'] for u in units) / len(units), 2),
-            'known_cost_usd': _money(cost), 'cost_complete': not any(u['unknown_costs'] for u in units),
+            'known_cost_usd': _money(sum((u['cost'] for u in units), Decimal('0'))),
+            'cost_complete': not any(u['unknown_costs'] for u in priced),
             'cost_per_completed_usd': _money(cost / completed) if completed else None,
-            'seconds': round(ms / 1000, 1), 'time_complete': not any(u['unknown_times'] for u in units),
+            'seconds': round(sum(u['ms'] for u in units) / 1000, 1), 'time_complete': not any(u['unknown_times'] for u in priced),
             'seconds_per_completed': round(ms / 1000 / completed, 1) if completed else None}
 
 
-def quality_report(builds: dict[str, tuple[str, list[dict]]]) -> dict:
-    """{build id: (status, its rows)} -> the report. A build that has not finished is left out and counted: its last task has not
-    been judged yet. A build with no recorded call is counted too."""
+def quality_report(builds: dict[str, tuple]) -> dict:
+    """{build id: (status, its rows, its round_snapshots)} -> the report. A build that has not finished is left out and counted: its
+    last task has not been judged yet. A build with no recorded call is counted too."""
     by_model, writers = defaultdict(list), defaultdict(list)
     left_out = {'unfinished_builds': 0, 'builds_without_calls': 0}
-    counted = 0
-    for status, rows in builds.values():
-        if str(status).lower() not in _TERMINAL_STATUSES:
+    counted = unmatched = 0
+    for status, rows, rounds in builds.values():
+        status = str(status).lower()
+        if status not in _TERMINAL_STATUSES:
             left_out['unfinished_builds'] += 1
             continue
-        units = work_units(rows)
+        units = work_units(rows, rounds)
         if not units:
             left_out['builds_without_calls'] += 1
             continue
         counted += 1
+        checked = [r for r in rows if r.get('kind') == 'verification']
+        no_record = bool(checked) and NOT_JUDGED in _verdicts(rows, rounds)
+        unmatched += no_record
         for unit in units:
+            unit['priced'] = not no_record
             by_model[unit['stage'], unit['model']].append(unit)
         written = [u for u in units if u['stage'] == 'codegen' and u['result'] != NO_ANSWER]
         if written:
-            writers[written[0]['model']].append({
-                'passed': any(u['result'] == PASSED for u in units), 'first': written[0]['result'] == PASSED,
-                'repairs': sum(u['stage'] == 'repair' for u in units),
+            shipped = next((u for u in written if u.get('checked')), written[-1])      # code lost with its worker was written again
+            writers[shipped['model']].append({
+                'ready': status == 'ready', 'first': status == 'ready' and shipped['result'] == PASSED,
+                'unknown': shipped['result'] in (NOT_JUDGED, CHECK_BROKE), 'repairs': sum(u['stage'] == 'repair' for u in units),
                 'units': [u for u in units if u['stage'] in PRODUCT_STAGES]})
     rows = []
     for (stage, model), units in sorted(by_model.items()):
@@ -182,28 +213,28 @@ def quality_report(builds: dict[str, tuple[str, list[dict]]]) -> dict:
         judged = results[PASSED] + results[FAILED] + results[RETURNED]
         completed = results[PASSED] if checked else len(units) - results[NO_ANSWER]
         rows.append({'stage': stage, 'model': model, 'judged_by': 'verification' if checked else 'answer only',
-                     **_row(units, completed),
+                     **_row(units, completed, [u for u in units if u['priced']] if checked else None),
                      **({'results': results, 'judged': judged,
                          'pass_rate': round(results[PASSED] / judged, 4) if judged else None} if checked
                         else {'results': {NO_ANSWER: results[NO_ANSWER]}, 'judged': 0, 'pass_rate': None})})
     products = []
     for model, items in sorted(writers.items()):
-        passed = sum(i['passed'] for i in items)
+        passed = sum(i['ready'] for i in items)
         figures = _row([u for i in items for u in i['units']], passed)
-        products.append({'model': model, 'products': len(items), 'passed': passed,
-                         'passed_first_check': sum(i['first'] for i in items),
+        products.append({'model': model, 'products': len(items), 'ready': passed,
+                         'passed_first_check': sum(i['first'] for i in items), 'first_check_unknown': sum(i['unknown'] for i in items),
                          'repairs_per_product': round(sum(i['repairs'] for i in items) / len(items), 2),
                          **{k: figures[k] for k in ('known_cost_usd', 'cost_complete', 'cost_per_completed_usd', 'seconds',
                                                     'time_complete', 'seconds_per_completed')}})
-    return {'schema': 'model-quality/1', 'builds': counted, **left_out, 'per_model_task': rows, 'per_writer': products}
+    return {'schema': 'model-quality/1', 'builds': counted, **left_out, 'builds_not_judged': unmatched, 'per_model_task': rows, 'per_writer': products}
 
 
-def report_from_rows(statuses: dict[str, str], rows: Iterable) -> dict:
-    """quality_report over ATTEMPTS_SQL tuples of the builds in `statuses` ({build id: status})."""
+def report_from_rows(builds: dict[str, tuple], rows: Iterable) -> dict:
+    """quality_report over ATTEMPTS_SQL tuples of the builds in `builds` ({build id: (status, round_snapshots)})."""
     by_build = defaultdict(list)
     for row in rows:
         by_build[row[0]].append(dict(zip(COLUMNS, row, strict=True)))
-    return quality_report({bid: (status, by_build[bid]) for bid, status in statuses.items()})
+    return quality_report({bid: (status, by_build[bid], rounds) for bid, (status, rounds) in builds.items()})
 
 
 # ---- the owner's page (owner_costs.render_html) -----------------------------------------------------------------------
@@ -232,13 +263,13 @@ def render_html(report: dict | None) -> str:
     name = lambda r: _STAGE_HE.get(r['stage'], r['stage'])
     return (
         f"<h2>איכות לפי מודל וסוג משימה</h2><p>{report['builds']} בניות שהסתיימו. עלות וזמן הם למשימה שהושלמה, כולל מה שעלו הניסיונות שנכשלו. "
-        f"לא נספרו: {report['unfinished_builds']} שעוד לא הסתיימו, {report['builds_without_calls']} בלי קריאות.</p>"
+        f"לא נספרו: {report['unfinished_builds']} שעוד לא הסתיימו, {report['builds_without_calls']} בלי קריאות. ב-{report['builds_not_judged']} בניות רישום הסבבים חסר או לא תואם, והמשימות שלהן לא נשפטו.</p>"
         + table(('משימה', 'מודל', 'משימות', 'עברו בדיקה', 'נכשלו בבדיקה', 'חזרו מהמבקר', 'בלי תוצאת בדיקה', 'קריאות למשימה', 'עלות למשימה שהושלמה', 'זמן'),
                 [(name(r), r['model'], r['tasks'], r['results'][PASSED], r['results'][FAILED], r['results'][RETURNED],
-                  r['results'][CHECK_BROKE] + r['results'][NOT_CHECKED] + r['results'][NO_ANSWER], r['calls_per_task'], *figures(r)) for r in checked])
-        + '<h3>מי כתב את הקוד, ומה עלה מוצר שעבר</h3>'
-        + table(('מודל', 'מוצרים', 'עברו', 'עברו בבדיקה הראשונה', 'תיקונים למוצר', 'עלות למוצר שעבר', 'זמן מודלים'),
-                [(r['model'], r['products'], r['passed'], r['passed_first_check'], r['repairs_per_product'], *figures(r)) for r in report['per_writer']])
+                  r['results'][CHECK_BROKE] + r['results'][NOT_JUDGED] + r['results'][NO_ANSWER], r['calls_per_task'], *figures(r)) for r in checked])
+        + '<h3>מי כתב את הקוד, ומה עלה מוצר מוכן</h3>'
+        + table(('מודל', 'מוצרים', 'הסתיימו מוכנים', 'מוכנים כבר בבדיקה הראשונה', 'בדיקה ראשונה לא ידועה', 'תיקונים למוצר', 'עלות למוצר מוכן', 'זמן מודלים'),
+                [(r['model'], r['products'], r['ready'], r['passed_first_check'], r['first_check_unknown'], r['repairs_per_product'], *figures(r)) for r in report['per_writer']])
         + '<h3>משימות בלי בדיקה משלהן (נספר רק אם המודל ענה)</h3>'
         + table(('משימה', 'מודל', 'קריאות', 'ענה', 'עלות לתשובה', 'זמן'),
                 [(name(r), r['model'], r['tasks'], r['completed'], *figures(r)) for r in other]))

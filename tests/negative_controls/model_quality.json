@@ -7,22 +7,24 @@
   "controls": [
     {
       "id": "NC1",
-      "what": "a failed check is counted as a pass",
+      "what": "a round an outer gate refused is a pass, because the ledger row says PASS",
       "mutations": [
         {
           "file": "omni_prod/model_quality.py",
-          "old": "        return RETURNED if check.get('reviewer_return') is True else FAILED",
-          "new": "        return PASSED  # NEGATIVE CONTROL"
+          "old": "    if entry.get('decision') == 'passed':",
+          "new": "    if entry.get('decision') in ('passed', 'adopted', 'initial'):"
         }
       ],
       "targets": [
         "tests/test_model_quality.py"
       ],
       "expect_failed": [
-        "test_a_restarted_worker_judges_the_work_left_unchecked",
-        "test_a_verdict_already_given_is_not_overwritten_by_a_later_check",
+        "test_a_broken_check_is_left_out_of_the_pass_rate",
+        "test_a_restarted_worker_judges_stored_code_and_never_a_lost_repair",
+        "test_a_round_an_outer_gate_refused_is_not_a_pass_though_the_ledger_row_says_so",
         "test_cost_and_time_are_per_completed_task_and_include_the_failed_ones",
-        "test_each_task_is_judged_by_the_check_that_follows_it"
+        "test_each_task_is_judged_by_the_round_that_follows_it",
+        "test_what_refused_the_round"
       ]
     },
     {
@@ -31,39 +33,56 @@
       "mutations": [
         {
           "file": "omni_prod/model_quality.py",
-          "old": "        return RETURNED if check.get('reviewer_return') is True else FAILED",
-          "new": "        return FAILED  # NEGATIVE CONTROL"
+          "old": "    return RETURNED if ran and set(ran) <= REVIEW_IDS else FAILED",
+          "new": "    return FAILED  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
         "tests/test_model_quality.py"
       ],
       "expect_failed": [
-        "test_a_restarted_worker_judges_the_work_left_unchecked",
-        "test_a_verdict_already_given_is_not_overwritten_by_a_later_check",
         "test_cost_and_time_are_per_completed_task_and_include_the_failed_ones",
-        "test_each_task_is_judged_by_the_check_that_follows_it"
+        "test_each_task_is_judged_by_the_round_that_follows_it",
+        "test_what_refused_the_round"
       ]
     },
     {
       "id": "NC3",
-      "what": "a verification without a class is counted as a pass",
+      "what": "a check that could not run counts against the model",
       "mutations": [
         {
           "file": "omni_prod/model_quality.py",
-          "old": "    return CHECK_BROKE if kind == 'RETRYABLE_FAIL' else NOT_CHECKED ",
-          "new": "    return CHECK_BROKE if kind == 'RETRYABLE_FAIL' else PASSED "
+          "old": "    if failing and not ran:",
+          "new": "    if False:  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
         "tests/test_model_quality.py"
       ],
       "expect_failed": [
-        "test_a_verification_without_a_class_is_not_a_pass"
+        "test_a_broken_check_is_left_out_of_the_pass_rate",
+        "test_what_refused_the_round"
       ]
     },
     {
       "id": "NC4",
+      "what": "rounds and checks that do not match are paired anyway",
+      "mutations": [
+        {
+          "file": "omni_prod/model_quality.py",
+          "old": "    if len(runs) != len(results) or any(",
+          "new": "    if len(runs) > len(results) or False and any("
+        }
+      ],
+      "targets": [
+        "tests/test_model_quality.py"
+      ],
+      "expect_failed": [
+        "test_when_the_two_records_do_not_match_nothing_is_guessed"
+      ]
+    },
+    {
+      "id": "NC5",
       "what": "the cost of a failed try is dropped from the task",
       "mutations": [
         {
@@ -82,7 +101,7 @@
       ]
     },
     {
-      "id": "NC5",
+      "id": "NC6",
       "what": "cost per CALL is shown as cost per completed task",
       "mutations": [
         {
@@ -95,19 +114,22 @@
         "tests/test_model_quality.py"
       ],
       "expect_failed": [
+        "test_a_build_nobody_could_judge_does_not_make_the_others_dearer",
+        "test_a_product_carries_its_reviews_and_its_game_playtest",
         "test_a_stage_without_a_check_is_never_called_passed",
         "test_an_unknown_cost_makes_the_figure_a_minimum_and_never_a_zero",
-        "test_cost_and_time_are_per_completed_task_and_include_the_failed_ones"
+        "test_cost_and_time_are_per_completed_task_and_include_the_failed_ones",
+        "test_the_product_belongs_to_the_model_whose_code_was_checked"
       ]
     },
     {
-      "id": "NC6",
+      "id": "NC7",
       "what": "an unknown cost is hidden: the minimum is shown as the full cost",
       "mutations": [
         {
           "file": "omni_prod/model_quality.py",
-          "old": "'cost_complete': not any(u['unknown_costs'] for u in units),",
-          "new": "'cost_complete': True,"
+          "old": "            'cost_complete': not any(u['unknown_costs'] for u in priced),",
+          "new": "            'cost_complete': True,"
         }
       ],
       "targets": [
@@ -118,7 +140,7 @@
       ]
     },
     {
-      "id": "NC7",
+      "id": "NC8",
       "what": "a continuation's time is added on top of the call that already contains it",
       "mutations": [
         {
@@ -135,30 +157,64 @@
       ]
     },
     {
-      "id": "NC8",
-      "what": "a broken check that ran again never gives its verdict",
+      "id": "NC9",
+      "what": "a repair lost with its worker is judged by a check that never saw it",
       "mutations": [
         {
           "file": "omni_prod/model_quality.py",
-          "old": "            elif check is not None:\n",
-          "new": "            elif False:  # NEGATIVE CONTROL\n"
+          "old": "for u in fresh if u['stage'] == 'codegen' and u['result'] != NO_ANSWER)",
+          "new": "for u in fresh if u['result'] != NO_ANSWER)"
         }
       ],
       "targets": [
         "tests/test_model_quality.py"
       ],
       "expect_failed": [
-        "test_a_broken_check_is_no_verdict_until_it_runs_again",
-        "test_a_restarted_worker_judges_the_work_left_unchecked"
+        "test_a_restarted_worker_judges_stored_code_and_never_a_lost_repair"
       ]
     },
     {
-      "id": "NC9",
+      "id": "NC10",
+      "what": "the product is credited to code that was never checked",
+      "mutations": [
+        {
+          "file": "omni_prod/model_quality.py",
+          "old": "next((u for u in written if u.get('checked')), written[-1])",
+          "new": "written[0]"
+        }
+      ],
+      "targets": [
+        "tests/test_model_quality.py"
+      ],
+      "expect_failed": [
+        "test_the_product_belongs_to_the_model_whose_code_was_checked"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "a failed build counts as a product that passed",
+      "mutations": [
+        {
+          "file": "omni_prod/model_quality.py",
+          "old": "                'ready': status == 'ready', 'first': status == 'ready' and",
+          "new": "                'ready': True, 'first':"
+        }
+      ],
+      "targets": [
+        "tests/test_model_quality.py"
+      ],
+      "expect_failed": [
+        "test_a_product_is_ready_only_when_its_build_is",
+        "test_cost_and_time_are_per_completed_task_and_include_the_failed_ones"
+      ]
+    },
+    {
+      "id": "NC12",
       "what": "a build still running is counted as finished",
       "mutations": [
         {
           "file": "omni_prod/model_quality.py",
-          "old": "        if str(status).lower() not in _TERMINAL_STATUSES:",
+          "old": "        if status not in _TERMINAL_STATUSES:",
           "new": "        if False:  # NEGATIVE CONTROL"
         }
       ],
@@ -170,7 +226,7 @@
       ]
     },
     {
-      "id": "NC10",
+      "id": "NC13",
       "what": "a file read twice counts its build again without a word",
       "mutations": [
         {
@@ -187,47 +243,87 @@
       ]
     },
     {
-      "id": "NC11",
-      "what": "the offline export does not say which failures the review returned",
-      "envs": [
-        "pg"
-      ],
-      "mutations": [
-        {
-          "file": "omni_prod/evidence_export.py",
-          "old": "starts_with(COALESCE(failure_reason, ''), 'REVIEW:') FROM task_attempts",
-          "new": "false FROM task_attempts"
-        }
-      ],
-      "targets": [
-        "tests/test_owner_costs_pg.py"
-      ],
-      "expect_failed": [
-        "test_quality_per_model_is_read_back_the_same_by_the_page_and_by_the_offline_export"
-      ]
-    },
-    {
-      "id": "NC12",
-      "what": "the owner's page reads no reviewer return",
+      "id": "NC14",
+      "what": "on the real engine: a round the outer gate refused counts as a pass",
       "envs": [
         "pg"
       ],
       "mutations": [
         {
           "file": "omni_prod/model_quality.py",
-          "old": "starts_with(COALESCE(failure_reason, ''), 'REVIEW:') FROM task_attempts",
-          "new": "false FROM task_attempts"
+          "old": "    if entry.get('decision') == 'passed':",
+          "new": "    if entry.get('decision') in ('passed', 'adopted', 'initial'):"
         }
       ],
       "targets": [
         "tests/test_owner_costs_pg.py"
       ],
       "expect_failed": [
-        "test_quality_per_model_is_read_back_the_same_by_the_page_and_by_the_offline_export"
+        "test_quality_per_model_on_the_real_engine_with_a_gate_outside_the_recorder"
       ]
     },
     {
-      "id": "NC13",
+      "id": "NC15",
+      "what": "the owner's page reads no round record",
+      "envs": [
+        "pg"
+      ],
+      "mutations": [
+        {
+          "file": "omni_prod/owner_costs.py",
+          "old": "(_json(b[9]) or {}).get('round_snapshots')",
+          "new": "None"
+        }
+      ],
+      "targets": [
+        "tests/test_owner_costs_pg.py"
+      ],
+      "expect_failed": [
+        "test_quality_per_model_on_the_real_engine_with_a_gate_outside_the_recorder"
+      ]
+    },
+    {
+      "id": "NC16",
+      "what": "the export lists the workers of a recovered build by id and not by time",
+      "envs": [
+        "pg"
+      ],
+      "mutations": [
+        {
+          "file": "omni_prod/evidence_export.py",
+          "old": "ORDER BY min(created_at) OVER (PARTITION BY trace_id), trace_id, attempt_seq",
+          "new": "ORDER BY trace_id, attempt_seq"
+        }
+      ],
+      "targets": [
+        "tests/test_owner_costs_pg.py"
+      ],
+      "expect_failed": [
+        "test_quality_reads_the_workers_of_a_recovered_build_in_the_order_they_started"
+      ]
+    },
+    {
+      "id": "NC17",
+      "what": "the page lists the workers of a recovered build by id and not by time",
+      "envs": [
+        "pg"
+      ],
+      "mutations": [
+        {
+          "file": "omni_prod/model_quality.py",
+          "old": "ORDER BY build_id, min(created_at) OVER (PARTITION BY build_id, trace_id), trace_id, attempt_seq",
+          "new": "ORDER BY build_id, trace_id, attempt_seq"
+        }
+      ],
+      "targets": [
+        "tests/test_owner_costs_pg.py"
+      ],
+      "expect_failed": [
+        "test_quality_reads_the_workers_of_a_recovered_build_in_the_order_they_started"
+      ]
+    },
+    {
+      "id": "NC18",
       "what": "the owner's page loses the quality section",
       "envs": [
         "pg"

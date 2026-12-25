@@ -363,58 +363,97 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
         self.assertGreater(Decimal(unpriced['stand_in_charged_usd']), Decimal('0'))     # labelled as the stand-in
         self.assertIsNone(unpriced['recorded']['ai_cost'])
 
-    def test_quality_per_model_is_read_back_the_same_by_the_page_and_by_the_offline_export(self):
-        """E04. The real gateway, recorder, verification recorder and ledger write one repaired build; the owner's page and the
-        offline script over its export give the same report, and the failure text (it quotes the product) is in neither."""
-        import pathlib as paths
-        import tempfile
-        from omni_prod import evidence_export
-        from omni_prod.attempt_ledger import RecordingExecutor, TaskTaggedGateway, persist_attempts
-        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
-        from omni_prod.model_quality import quality_report, render_html
-        from omni_prod.product_review import REVIEW_FAILURE_ID
-        from scripts.model_quality_report import load
-        failed = lambda i: ExecutionReport(False, (AcceptanceFailure(i, 'the page of Ronit Example is wrong', ''),), '')
-        reports = [failed('A1'), failed(REVIEW_FAILURE_ID), ExecutionReport(True, (), '', tests_executed=1)]
-        build_id = f'bld_{uuid.uuid4().hex}'
+    def finished_build(self, build_id, status, rounds):
         with self.pool.connection() as conn:
-            conn.execute("INSERT INTO build_jobs (id, project_id, status) VALUES (%s, 'tenant_q', 'ready')", (build_id,))
+            conn.execute("INSERT INTO build_jobs (id, project_id, status, evidence_json) VALUES (%s, 'tenant_q', %s, %s)",
+                         (build_id, status, json.dumps({'round_snapshots': rounds})))
             conn.commit()
-        try:
-            _Provider.out = 1000
-            for worker in range(2):                    # a recovered build: the second worker's attempt_seq starts at 0 again
-                gateway = _gateway(_catalog())
-                executor = RecordingExecutor(SimpleNamespace(execute=lambda **kw: reports.pop(0)), gateway.recorder)
-                for task in (('codegen', 'repair') if worker == 0 else ('repair',)):
-                    TaskTaggedGateway(gateway, task).complete_json(system='s', user='u', max_tokens=1000)
-                    executor.execute(repository={}, spec=None)
-                persist_attempts(self.pool, gateway.recorder.records, build_id=build_id, tenant_id=None, project_id='tenant_q',
-                                 reservation_id=None)
-            page = self.report()['model_quality']
-            with self.pool.connection() as conn:
-                exported = evidence_export.export(conn, build_id, {})
-                conn.rollback()
-            rows = {r['stage']: r for r in quality_report({build_id: ('ready', exported['model_attempts'])})['per_model_task']}
-            self.assertEqual(rows['codegen']['results']['failed_check'], 1)
-            self.assertEqual((rows['repair']['results']['returned_by_review'], rows['repair']['results']['passed']), (1, 1))
-            self.assertEqual(rows['repair']['cost_per_completed_usd'], '0.022000')     # two repairs of $0.011, one passed
-            # the same builds, all of them, through the export and the script
-            with tempfile.TemporaryDirectory() as folder, self.pool.connection() as conn:
-                for i, b in enumerate(self.report()['builds']):
-                    out = evidence_export.export(conn, b['build_id'], {})
-                    conn.rollback()
-                    paths.Path(folder, f'{i}.json').write_text(json.dumps(out, default=str), encoding='utf-8')
-                builds, bad = load([folder])
-            self.assertEqual(bad, [])
-            self.assertEqual(quality_report(builds), page)
-            self.assertIn('writer-1', render_html(page))
-            for text in (json.dumps(page), json.dumps(exported['model_attempts'])):
-                self.assertNotIn('Ronit', text)
-        finally:                                    # the other tests count exactly the three real-path builds
+
+        def remove():                                   # the other tests count exactly the three real-path builds
             with self.pool.connection() as conn:
                 conn.execute('DELETE FROM task_attempts WHERE build_id=%s', (build_id,))
                 conn.execute('DELETE FROM build_jobs WHERE id=%s', (build_id,))
                 conn.commit()
+        self.addCleanup(remove)
+
+    def exported(self, build_id):
+        from omni_prod import evidence_export
+        with self.pool.connection() as conn:
+            out = evidence_export.export(conn, build_id, {})
+            conn.rollback()
+        return json.loads(json.dumps(out, default=str))
+
+    def test_quality_per_model_on_the_real_engine_with_a_gate_outside_the_recorder(self):
+        """E04. The real engine, gateway, recorder, round record and ledger, with the real G10 gate installed around the recorded chain as
+        the worker does: the first page has placeholder text, so the gate refuses a round whose ledger row says PASS. The owner's
+        page and the offline script over the export give the same report."""
+        import pathlib as paths
+        import tempfile
+        from omni_prod.attempt_ledger import RecordingExecutor, TaskTaggedGateway, persist_attempts
+        from omni_prod.autonomous_core import AutonomousProductEngine, ExecutionReport
+        from omni_prod.model_quality import quality_report, render_html
+        from omni_prod.repository_patch import FilePatch
+        from omni_prod.skill_units.gate import install
+        from omni_prod.worker_tasks import install_round_snapshots
+        from scripts.model_quality_report import load
+        from tests.test_first_pass_requires_a_passed_build import Architect
+        _Provider.out = 1000
+        gateway = _gateway(_catalog())
+
+        def page(task, words):
+            TaskTaggedGateway(gateway, task).complete_json(system='s', user='u', max_tokens=1000)
+            html = f'<!doctype html><html lang="en"><head><title>Ronit Example</title></head><body><h1>Bakery</h1><p>{words}</p></body></html>'
+            return (FilePatch('index.html', html),)
+        engine = AutonomousProductEngine(
+            architect=Architect(), generator=SimpleNamespace(generate=lambda spec: page('codegen', 'Lorem ipsum dolor sit amet')),
+            repairer=SimpleNamespace(repair=lambda **kw: page('repair', 'Fresh bread every morning')), max_repair_rounds=1,
+            executor=RecordingExecutor(SimpleNamespace(execute=lambda **kw: ExecutionReport(True, (), '', tests_executed=1)), gateway.recorder))
+        install(engine, 'G10')
+        rounds = []
+        install_round_snapshots(engine, SimpleNamespace(), 'x', rounds)
+        with mock.patch.dict(os.environ, {'OMNI_ROUND_PREFLIGHT': '0'}):
+            result = engine.build('synthetic')
+        self.assertEqual((result.status, result.repair_rounds, engine.first_pass), ('ready', 1, False))
+        ledger = [r.verification_class for r in gateway.recorder.records if r.kind == 'verification']
+        self.assertEqual(ledger, ['PASS', 'PASS'])           # the seam: the refused round's own row says PASS
+        build_id = f'bld_{uuid.uuid4().hex}'
+        self.finished_build(build_id, 'ready', rounds)
+        persist_attempts(self.pool, gateway.recorder.records, build_id=build_id, tenant_id=None, project_id='tenant_q', reservation_id=None)
+        out = self.exported(build_id)
+        one = quality_report({build_id: ('ready', out['model_attempts'], out['repair']['snapshots'])})
+        rows = {r['stage']: r for r in one['per_model_task']}
+        self.assertEqual((rows['codegen']['results']['failed_check'], rows['codegen']['pass_rate']), (1, 0.0))
+        self.assertEqual((rows['repair']['results']['passed'], rows['repair']['cost_per_completed_usd']), (1, '0.011000'))
+        self.assertEqual((one['per_writer'][0]['ready'], one['per_writer'][0]['passed_first_check']), (1, 0))
+        report = self.report()
+        with tempfile.TemporaryDirectory() as folder:        # every build of the page, through the export and the script
+            for i, b in enumerate(report['builds']):
+                paths.Path(folder, f'{i}.json').write_text(json.dumps(self.exported(b['build_id'])), encoding='utf-8')
+            builds, bad = load([folder])
+        self.assertEqual(bad, [])
+        self.assertEqual(quality_report(builds), report['model_quality'])
+        self.assertIn('writer-1', render_html(report['model_quality']))
+        for text in (json.dumps(report['model_quality']), json.dumps(out['model_attempts'])):
+            self.assertNotIn('Ronit', text)
+
+    def test_quality_reads_the_workers_of_a_recovered_build_in_the_order_they_started(self):
+        """The first worker writes the code and dies; the second, whose trace id sorts first, checks it."""
+        from omni_prod.attempt_ledger import AttemptRecord, AttemptRecorder, persist_attempts
+        from omni_prod.model_quality import quality_report
+        build_id = f'bld_{uuid.uuid4().hex}'
+        self.finished_build(build_id, 'ready', [{'round': 0, 'decision': 'passed', 'failing': [], 'failing_all': []}])
+        for trace, record in (('trace_z', dict(task_type='codegen', kind='provider_call', provider='labs', model='writer-1')),
+                              ('trace_a', dict(task_type='verification', kind='verification', provider='sandbox', verification_class='PASS'))):
+            recorder = AttemptRecorder(trace_id=trace)
+            recorder.add(AttemptRecord(attempt_seq=recorder.next_seq(), outcome='ok', **record))
+            persist_attempts(self.pool, recorder.records, build_id=build_id, tenant_id=None, project_id='tenant_q', reservation_id=None)
+        out = self.exported(build_id)
+        self.assertEqual([r['kind'] for r in out['model_attempts']], ['provider_call', 'verification'])
+        one = quality_report({build_id: ('ready', out['model_attempts'], out['repair']['snapshots'])})
+        self.assertEqual(one['per_model_task'][0]['results']['passed'], 1)
+        with self.pool.connection() as conn:
+            from omni_prod.model_quality import ATTEMPTS_SQL
+            self.assertEqual([r[3] for r in conn.execute(ATTEMPTS_SQL, ([build_id],)).fetchall()], ['provider_call', 'verification'])
 
     def test_the_report_carries_no_personal_data(self):
         text = json.dumps(self.report())

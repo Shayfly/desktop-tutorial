@@ -114,7 +114,8 @@ def cost_report(pool, *, days: int = 14, scope: str = 'all', founder_ids: set[st
             "WHERE br.public_project_id = ANY(%s) ORDER BY bj.created_at", (projects,)).fetchall()
     report = _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, days=days, scope=scope,
                      since=since, now=now)
-    report['model_quality'] = model_quality.report_from_rows({b[0]: b[1] for b in builds}, quality)
+    report['model_quality'] = model_quality.report_from_rows(
+        {b[0]: (b[1], (_json(b[9]) or {}).get('round_snapshots')) for b in builds}, quality)
     return report
 
 

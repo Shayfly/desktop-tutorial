@@ -152,14 +152,14 @@ def _default_store(env):
 
 
 # E04: the build's call records, for scripts/model_quality_report.py. The columns and the order are model_quality.ATTEMPTS_SQL's (this
-# file runs alone and cannot import it; tests/test_owner_costs_pg.py compares the two). No failure text: only whether it was the review's.
+# file runs alone and cannot import it; tests/test_owner_costs_pg.py compares the two). No failure text is read. The rounds that judge
+# these calls are `repair.snapshots`.
 def model_attempts(conn, build_id: str) -> list[dict]:
     keys = ('trace_id', 'attempt_seq', 'kind', 'task_type', 'model', 'selection_reason', 'outcome', 'latency_ms', 'metered_cost_usd',
-            'provider_reported_cost_usd', 'authorized_cost_usd', 'verification_class', 'reviewer_return')
+            'provider_reported_cost_usd', 'authorized_cost_usd', 'verification_class')
     rows = conn.execute(
         "SELECT trace_id, attempt_seq, kind, task_type, COALESCE(model, provider), selection_reason, outcome, latency_ms, "
-        "metered_cost_usd::text, provider_reported_cost_usd::text, authorized_cost_usd::text, verification_class, "
-        "starts_with(COALESCE(failure_reason, ''), 'REVIEW:') FROM task_attempts WHERE build_id = %s "
+        "metered_cost_usd::text, provider_reported_cost_usd::text, authorized_cost_usd::text, verification_class FROM task_attempts WHERE build_id = %s "
         "ORDER BY min(created_at) OVER (PARTITION BY trace_id), trace_id, attempt_seq", (build_id,)).fetchall()
     return [_clean(dict(zip(keys, row)), 300) for row in rows]
 
