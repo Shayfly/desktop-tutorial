@@ -817,7 +817,7 @@ class TheTeamOfTheProduct(Live):
     stands in is the sandbox: its answers are written here. The
     first version fails its behaviour check. The model is the scripted one, so this is a mocked build and not a product."""
 
-    def built(self, flag, *, languages=('he',), complexity='standard') -> tuple[dict, dict]:
+    def built(self, flag, *, languages=('he',), complexity='standard', api_flag=None) -> tuple[dict, dict]:
         from omni_prod import attempt_ledger, investor_app
         from omni_prod.intake import contract as C
         from omni_prod.planning.architect import ChiefArchitect
@@ -825,13 +825,15 @@ class TheTeamOfTheProduct(Live):
         from tests.test_behavior_acceptance_in_build import repository
         contract = C.build(complete_brief())
         contract.languages, contract.complexity = list(languages), complexity
-        with mock.patch.dict(os.environ, {'OMNI_PLAN_DRIVEN': flag or 'off'}):
+        with mock.patch.dict(os.environ, {'OMNI_PLAN_DRIVEN': api_flag or flag or 'off'}):
             plan = ChiefArchitect().plan(contract, account_id=OWNER_ACCOUNT_ID)
         held = {}
         recording, real_answer, real_gateway = attempt_ledger.RecordingExecutor, H.answer, H.scripted_gateway
         passed = {'status': 'PASS', 'summary': 'ok', 'covered_kinds': ['data_create', 'data_read'], 'missing_kinds': [],
                   'checks': [{'id': 's1', 'passed': True, 'kind': 'data_create', 'detail': 'POST returned 201'}]}
-        said = {'behavior-acceptance': 'BEHAVIOR-ACCEPTANCE ' + json.dumps(passed), 'browser-probe': V.BROWSER_OK, 'preview-smoke': ''}
+        wrong_dir = {'pages': [{'path': '/', 'applicable': True, 'findings': [{'kind': 'RTL_DOC_DIR', 'at': 'html', 'detail': 'no dir'}]}]}
+        said = {'behavior-acceptance': 'BEHAVIOR-ACCEPTANCE ' + json.dumps(passed), 'browser-probe': V.BROWSER_OK, 'preview-smoke': '',
+                'rtl-verify': 'OMNI_RTL ' + json.dumps(wrong_dir)}
 
         class Sandbox:
             def __init__(self, config, **_):
@@ -884,8 +886,15 @@ class TheTeamOfTheProduct(Live):
         self.assertEqual({t[k]['agent'] for k in ('T16', 'T17', 'T18')}, {m['agent'] for m in plan['team']['members']})
         for k, agent in (('T17', 'ux_ui_design_agent'), ('T18', 'database_agent')):
             self.assertEqual((t[k]['agent'], t[k]['state'], t[k]['verified_by']), (agent, 'SUCCEEDED', 'quality_gate_agent'), t[k])
-        # no right-to-left check ran in this mocked sandbox: its task says so, and does not claim that it passed
-        self.assertEqual((t['T16']['state'], t['T16']['evidence']['note']), ('CANCELLED', 'its check did not judge this version'))
+        # the right-to-left run (the worker's own gate, warning) found a fault: its task says so, and the build is still delivered
+        self.assertEqual((t['T16']['state'], t['T16']['evidence']['said']), ('FAILED', 'RTL_DOC_DIR'), t['T16'])
+        self.assertNotIn('team', shown)
+
+    def test_a_driven_plan_made_where_the_flag_was_off_says_that_it_has_no_team(self):
+        run, plan = self.built('owner', api_flag='off')
+        shown = run['evidence']['plan_execution']
+        self.assertEqual((run['status'], len(run['tasks']), 'team' in plan), ('ready', 15, False), run['error'])
+        self.assertIn('the API reads its own environment', shown.get('team', ''))
 
     def test_the_same_build_with_the_flag_off_has_mains_tasks_and_calls(self):
         driven, _ = self.built('owner')

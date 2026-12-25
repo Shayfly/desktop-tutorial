@@ -1890,7 +1890,7 @@
    "mutations": [
     {
      "file": "omni_prod/agent_os/recorder.py",
-     "old": "        for stage in ('app_states', 'data'):          #",
+     "old": "        for stage in ('rtl', 'app_states', 'data'):   #",
      "new": "        for stage in ():          #"
     }
    ],
@@ -1902,6 +1902,46 @@
    ],
    "expect_failed": [
     "test_the_worker_closes_the_products_team_and_another_agent_verifies_it"
+   ]
+  },
+  {
+   "id": "TL-PG3",
+   "what": "the right-to-left result is not written on its task",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "for stage in ('rtl', 'app_states', 'data'):   #",
+     "new": "for stage in ('app_states', 'data'):   #"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheTeamOfTheProduct::test_the_worker_closes_the_products_team_and_another_agent_verifies_it"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_worker_closes_the_products_team_and_another_agent_verifies_it"
+   ]
+  },
+  {
+   "id": "TL-PG4",
+   "what": "a driven plan without a team says nothing of it",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "**({'team': NO_TEAM} if alone else {}),",
+     "new": "**{},"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheTeamOfTheProduct::test_a_driven_plan_made_where_the_flag_was_off_says_that_it_has_no_team"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_driven_plan_made_where_the_flag_was_off_says_that_it_has_no_team"
    ]
   }
  ]

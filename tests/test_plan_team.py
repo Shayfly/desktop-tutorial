@@ -100,7 +100,13 @@ class TheTeam(unittest.TestCase):
     def test_what_a_member_says_is_what_its_check_said(self):
         acceptance = lambda **last: {'behavior_acceptance': {'last': last}}
         for stage, evidence, expected in (
-                ('app_states', {'app_states': {'last': {'status': 'pass'}}}, True),
+                ('app_states', {'app_states': {'last': {'status': 'pass', 'data_screens': 2}}}, True),
+                ('app_states', {'app_states': {'last': {'status': 'pass', 'data_screens': 0}}}, None),
+                ('rtl', {'rtl_verify': {'last': {'status': 'pass', 'findings': []}}}, True),
+                ('rtl', {'rtl_verify': {'last': {'status': 'fail', 'findings': [{'kind': 'RTL_DOC_DIR'}]}}}, False),
+                ('rtl', {'rtl_verify': {'last': {'status': 'NOT_RUN', 'reason': 'no report'}}}, None),
+                ('rtl', {'rtl_verify': {'last': {'status': 'NOT_APPLICABLE'}}}, None),
+                ('rtl', {'rtl_verify': {'last': None}}, None),
                 ('app_states', {'app_states': {'last': {'status': 'fail', 'findings_total': 2}}}, False),
                 ('app_states', {'app_states': {'last': {'status': 'NOT_RUN', 'reason': 'no page'}}}, None),
                 ('app_states', {}, None),
