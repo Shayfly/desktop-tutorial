@@ -683,6 +683,23 @@
    "expect_failed": [
     "test_a_body_the_game_moves_and_one_who_looks_at_someone_head_that_way"
    ]
+  },
+  {
+   "id": "GA41",
+   "what": "a guard does not stop a blow from straight beside him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "target.dir.y * dy <= 0 }",
+     "new": "target.dir.y * dy < 0 }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_seen_from_above_what_is_beside_him_is_not_behind_him"
+   ],
+   "expect_failed": [
+    "test_seen_from_above_what_is_beside_him_is_not_behind_him"
+   ]
   }
  ]
 }

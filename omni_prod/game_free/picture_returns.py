@@ -229,11 +229,16 @@ def returnable(look: dict, measures) -> list[dict]:
     return out
 
 
-def kit_finding(measures, request: str = '') -> list[dict]:
-    """The probe's own line about characters moved outside the kit, in the shape of a finding; [] when it measured none, and in a game that is neither a fight nor a ball game: there
-    the hero may be a ship, a car or a bird, and a repair would teach it to walk. The genre is the build's own guess (game_motion.genre_of)."""
+def _on_legs(request: str) -> bool:
+    """The people of a fight or a ball game walk; the hero of any other game may be a ship, a car or a bird. The genre is the build's own guess from the request (game_motion.genre_of)."""
     from ..game_motion import genre_of
-    if genre_of(request) not in ('fight', 'sport'):
+    return genre_of(request) in ('fight', 'sport')
+
+
+def kit_finding(measures, request: str = '') -> list[dict]:
+    """The probe's own line about characters moved outside the kit, in the shape of a finding; [] when it measured none, and in a game whose characters
+    may not walk at all (_on_legs): a repair would teach a ship to walk."""
+    if not _on_legs(request):
         return []
     for _where, m in _where_rows(measures):
         for line in m.get('kit_info') or []:
@@ -492,6 +497,8 @@ class PictureReturns(CR.ReviewStage):
             return 'the revision changed the picture files of the game'
         after = self._measures()
         added = sorted(f'{k} ({w})' for w, k in advice(after) - advice(before))
+        if any(a.startswith(KIT) for a in added) and not _on_legs(self.stage.state.request or ''):
+            added = [a for a in added if not a.startswith(KIT)]          # a ship that is not on the kit is no reason to throw a repair away
         if added:
             return 'the probe measured something new on the revision: ' + ', '.join(added[:8])
         worse = chain_worse(chain, chain_after)
