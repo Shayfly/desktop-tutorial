@@ -2,11 +2,13 @@
 
 The processes here are real ones and the road is game_motion.draw_videos with the real ffmpeg cut; only Google is a stand-in (the
 FakeVideo of tests/test_game_motion.py)."""
+import errno
 import json
 import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -53,6 +55,19 @@ with L.cutting(until=time.monotonic() + 30):
 """
 
 
+# A build with twenty clips ready to be cut, one straight after the other.
+TURNS = """
+import time
+from omni_prod import video_cut_lock as L
+for n in range(20):
+    with L.cutting(until=time.monotonic() + 30):
+        if n == 0:
+            print('cutting', flush=True)
+        time.sleep(0.2)
+print(time.monotonic())
+"""
+
+
 def start(code):
     return subprocess.Popen([sys.executable, '-c', code], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
@@ -91,6 +106,19 @@ def test_two_builds_never_cut_at_once(lock_dir):
     cuts = sorted(done[0]['cuts'] + done[1]['cuts'])
     assert max(d['began'] for d in done) < cuts[0][1], 'both builds wanted to cut while the first clip was being cut'
     assert all(before[1] <= after[0] for before, after in zip(cuts, cuts[1:]))
+
+
+def test_a_build_with_a_row_of_ready_clips_gives_way_to_one_that_waits(lock_dir):
+    other = start(TURNS)
+    try:
+        assert other.stdout.readline() == 'cutting\n'
+        with L.cutting(until=time.monotonic() + 10):
+            assert other.poll() is None
+            got = time.monotonic()
+        last = float(other.communicate(timeout=30)[0].splitlines()[-1])
+    finally:
+        other.kill()
+    assert got < last - 1, 'the turn came while the other build still had clips to cut'
 
 
 def test_a_build_that_is_killed_leaves_the_lock_free_even_while_its_ffmpeg_still_runs(holder):
@@ -134,6 +162,32 @@ def test_without_a_lock_nothing_is_bought(monkeypatch, tmp_path):
     GM.draw_videos('studio', art, looks={}, backgrounds=[])
     assert p.calls == [] and 'not-mounted' in art.report['video']['blocked'] and L.ENV in art.report['video']['blocked']
     assert not (tmp_path / 'not-mounted').exists()          # a directory made here would be this container's own, a lock for nobody else
+
+
+def test_a_lock_that_does_not_work_here_is_found_before_a_clip_is_bought(monkeypatch, lock_dir):
+    def refused(fd, how):
+        raise OSError(errno.ENOLCK, 'No locks available')
+    monkeypatch.setattr(L.fcntl, 'flock', refused)
+    art, p = art_of(('pilot', 'hero'), stages=0), use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks={}, backgrounds=[])
+    assert p.calls == [] and 'No locks available' in art.report['video']['blocked']
+
+
+def test_a_step_that_ends_with_an_error_leaves_no_cut_waiting(holder, monkeypatch):
+    use(monkeypatch, FakeVideo())
+    monkeypatch.setattr(GM, 'PROGRESS_EVERY_S', 0.2)
+    ticks = []
+
+    def progress():
+        ticks.append(1)
+        if len(ticks) > 3:
+            raise RuntimeError('the claim was lost')
+    with pytest.raises(RuntimeError, match='the claim was lost'):
+        GM.draw_videos('studio', art_of(('pilot', 'hero'), stages=0), looks={}, backgrounds=[], parallel=3, progress=progress)
+    end = time.monotonic() + 10
+    while any(t.name.startswith('game-video') for t in threading.enumerate()):
+        assert time.monotonic() < end, 'a cut still waits for the lock'
+        time.sleep(0.05)
 
 
 def test_every_service_that_builds_mounts_the_same_lock():

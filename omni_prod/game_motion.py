@@ -854,6 +854,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     if collect_only is not None:
         collect, until = False, collect_only          # the clips are waited for, and may_buy refuses every purchase
     halted: list = []
+    over: list = []                 # this call has ended, however it ended: a cut that still waits for the server's lock gives up
 
     def stopped() -> bool:
         with lock:                      # one thread asks at a time, and after the first refusal no one asks again (the live log says "stopped" once)
@@ -877,7 +878,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         raise halted[0]
 
     def cutting():
-        return video_cut_lock.cutting(until=until, stopped=lambda: bool(halted))
+        return video_cut_lock.cutting(until=until, stopped=lambda: bool(halted or over))
 
     def tick_of_a_clip():
         return 'the build was stopped' if stopped() else None
@@ -923,7 +924,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                     capped['cap'] = f'{exc.code}: {exc.reason}'
             return job, {'cap': 'cap', 'held': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
         except (video_cut_lock.CutLockBusy, video_cut_lock.CutLockError) as exc:
-            return job, 'timeout', f'{exc}: the clip is paid for and is collected by a later round', None          # None: the round that cuts it counts its price
+            return job, 'timeout', f'{exc}: the clip is paid for and stays in the build journal, where a later round or a continued build can collect it', None          # None: the round that cuts it counts its price
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
@@ -1006,6 +1007,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             else:
                 absorb(futures[f], 'timeout', f'{late}: what the provider may still have charged is in the build journal', None)
     finally:
+        over.append(True)
         pool.shutdown(wait=False, cancel_futures=True)
         if not collect:
             art.video_seconds += time.monotonic() - started
