@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_art_browser.py",
+ "deleted_sha256": "b83fce0d0d161960cc24ed0342604bdc5ba78b22b27e68b740a81b91eaf79f62",
+ "reason": "One line of a test rewritten: the game that must be warned now draws its floor over the picture, because the fill it had lay under a picture where nobody sees it. What the test asserts is unchanged.",
+ "pr": "claude/e09-world-code-measure",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
