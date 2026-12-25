@@ -201,23 +201,76 @@ class QualityRouting(unittest.TestCase):
         reason = [r.selection_reason for r in gw.recorder.records if r.task_type == 'repair'][-1]
         self.assertNotIn('quality routing', reason)
 
-    def test_the_money_cap_holds_and_a_smaller_answer_is_asked_before_giving_the_strong_model_up(self):
-        gw = self.gateway(cost_class='light')
-        gw.bind_budget(Decimal('0.60'))                       # the light class's cap: 32,000 tokens of the strong model cost 0.64
-        self.ask(gw, 'codegen')
+    def test_the_money_cap_holds_and_the_usual_repair_is_always_left(self):
+        def repaired(spent):
+            gw = self.gateway()
+            gw.bind_budget(Decimal('1.00'))
+            self.ask(gw, 'codegen')
+            gw.state.external_spend_usd = Decimal(spent)
+            gw.begin_repair_round(1)
+            models = self.ask(gw, 'repair')
+            record = [r for r in gw.recorder.records if r.task_type == 'repair'][-1]
+            return models, _Provider.calls[-1][1], Decimal(str(record.authorized_cost_usd))
+        self.assertEqual(repaired('0')[:2], ([OPUS], 32000))              # $0.64 of it and $0.32 of Sonnet's own repair fit
+        models, tokens, authorized = repaired('0.30')
+        self.assertEqual(models, [OPUS])
+        self.assertTrue(6000 <= tokens < 32000, tokens)
+        self.assertLessEqual(authorized, Decimal('1.00') - Decimal('0.30') - Decimal('0.32'))
+        self.assertEqual(repaired('0.60')[0], [SONNET])                   # what is left over does not buy 6,000 tokens of it
+
+    def test_a_timeout_of_the_strong_model_never_costs_the_build_the_repair_it_had_without_the_flag(self):
+        """A call that times out keeps its whole reservation. The real engine and budget."""
+        class Slow(_Files):
+            def complete_json(self, **kw):
+                if self.endpoint.name == OPUS:
+                    _Provider.calls.append((self.endpoint.name, kw.get('max_tokens')))
+                    raise TimeoutError('timed out')
+                return super().complete_json(**kw)
+        for budget in ('1.00', '0.80', '0.60'):
+            for flag in ('off', 'on'):
+                gw = self.gateway(flag)
+                gw.gateway_factory = Slow
+                gw.bind_budget(Decimal(budget))
+                result, models = self.build(gw, [_fail(), PASS])
+                self.assertEqual((result.status, models[-1]), ('ready', SONNET), (budget, flag, models))
+                self.assertLessEqual(gw.state.external_spend_usd, Decimal(budget))
+
+    def test_a_class_whose_price_ceiling_bars_the_strong_model_keeps_it_out_of_repairs(self):
+        for name, allowed in (('light', False), ('standard', False), ('advanced', False), ('heavy', True), ('extreme', True)):
+            gw = self.gateway(cost_class=name)
+            self.ask(gw, 'codegen')
+            for number in (1, 2):
+                gw.begin_repair_round(number)
+                routes = gw.ranked_routes({'max_tokens': 32000}, 'repair')
+                self.assertEqual(OPUS in [r[0].endpoint.name for r in routes], allowed, (name, number))
+        off, on = self.gateway('off', cost_class='advanced'), self.gateway(cost_class='advanced', difficulty='complex')
+        for gw in (off, on):
+            self.ask(gw, 'codegen')                           # the plan's approval of the strong model for hard code still stands
+            gw.begin_repair_round(1)
+        self.assertEqual([r[0].endpoint.name for r in on.ranked_routes({'max_tokens': 32000}, 'repair')],
+                         [r[0].endpoint.name for r in off.ranked_routes({'max_tokens': 32000}, 'repair')])
+
+    def test_a_model_whose_answer_was_rejected_is_not_the_writer(self):
+        from omni_prod.model_gateway import ModelGatewayError
+        gw, answers = self.gateway(), []
+
+        def first_is_unusable(answer):
+            answers.append(answer)
+            if len(answers) == 1:
+                raise ModelGatewayError('the code lost its indentation')
+        self.ask(gw, 'codegen', validate=first_is_unusable)
+        wrote = _Provider.calls[-1][0]
         gw.begin_repair_round(1)
-        self.assertEqual(self.ask(gw, 'repair'), [OPUS])
+        self.assertEqual(gw._refused_writers, {wrote})
+        self.assertNotEqual(wrote, SONNET)
+
+    def test_a_writer_whose_answer_was_cut_to_fit_the_budget_is_known(self):
+        gw = self.gateway()
+        gw.bind_budget(Decimal('0.30'))                       # 32,000 tokens of Sonnet cost 0.32
+        self.assertEqual(self.ask(gw, 'codegen'), [SONNET])
         self.assertLess(_Provider.calls[-1][1], 32000)
-        self.assertGreaterEqual(_Provider.calls[-1][1], 6000)
-        record = [r for r in gw.recorder.records if r.task_type == 'repair'][-1]
-        self.assertLessEqual(Decimal(str(record.authorized_cost_usd)), Decimal('0.60'))
-        poor = self.gateway(cost_class='light')
-        poor.bind_budget(Decimal('0.60'))
-        self.ask(poor, 'codegen')
-        poor.state.external_spend_usd = Decimal('0.55')       # what is left does not buy 6,000 tokens of it
-        poor.begin_repair_round(1)
-        self.assertNotIn(OPUS, self.ask(poor, 'repair'))
-        self.assertLessEqual(poor.state.external_spend_usd, Decimal('0.60'))
+        gw.begin_repair_round(1)
+        self.assertEqual(gw._refused_writers, {SONNET})
 
     def test_a_class_that_admits_no_paid_model_gets_no_strong_model(self):
         from omni_prod.pricing import CostClass

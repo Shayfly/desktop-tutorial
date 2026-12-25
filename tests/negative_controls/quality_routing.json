@@ -44,7 +44,7 @@
       "mutations": [
         {
           "file": "omni_prod/routed_gateway.py",
-          "old": "        if self._quality_escalates(task):      # E04, OMNI_QUALITY_ROUTING: off by default\n            return True\n",
+          "old": "        if self._quality_escalates(task):      # E04, OMNI_QUALITY_ROUTING (off by default): the one exception to 'never'\n            return True\n",
           "new": ""
         }
       ],
@@ -53,10 +53,11 @@
       ],
       "expect_failed": [
         "test_a_cheaper_writer_goes_one_step_up_and_not_straight_to_the_strong_model",
+        "test_a_class_whose_price_ceiling_bars_the_strong_model_keeps_it_out_of_repairs",
         "test_an_unknown_writer_changes_nothing_in_round_one_and_goes_up_from_round_two",
         "test_the_decision_holds_for_the_whole_round",
         "test_the_engines_repairs_go_to_the_strong_model_after_a_failed_check_and_after_the_reviewer",
-        "test_the_money_cap_holds_and_a_smaller_answer_is_asked_before_giving_the_strong_model_up",
+        "test_the_money_cap_holds_and_the_usual_repair_is_always_left",
         "test_the_strongest_refused_writer_counts_and_not_the_last",
         "test_when_the_strong_model_fails_the_usual_one_repairs",
         "test_work_of_the_strong_model_stays_with_it"
@@ -87,8 +88,8 @@
       "mutations": [
         {
           "file": "omni_prod/routed_gateway.py",
-          "old": "task == 'repair' and not self._staged(task) and bool(self._quality_round)",
-          "new": "task == 'repair' and bool(self._quality_round)"
+          "old": "        if self._staged(task):      # the owner's stage plan decides",
+          "new": "        if self._staged(task) and not self._quality_escalates(task):      # the owner's stage plan decides"
         }
       ],
       "targets": [
@@ -151,23 +152,92 @@
     },
     {
       "id": "NC9",
-      "what": "the strong model is dropped when its full answer does not fit the budget",
+      "what": "the strong model may use the money of the usual repair: one timeout ends the build",
       "mutations": [
         {
           "file": "omni_prod/routed_gateway.py",
-          "old": "            minimum = self.MIN_FITTED_OUTPUT.get(task)      # its quality 0",
-          "new": "            pass      # its quality 0"
+          "old": "                - estimated_cost(usual[0][2], input_tokens=sent, output_tokens=asked))",
+          "new": "                )  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
         "tests/test_quality_routing.py"
       ],
       "expect_failed": [
-        "test_the_money_cap_holds_and_a_smaller_answer_is_asked_before_giving_the_strong_model_up"
+        "test_a_timeout_of_the_strong_model_never_costs_the_build_the_repair_it_had_without_the_flag",
+        "test_the_money_cap_holds_and_the_usual_repair_is_always_left"
       ]
     },
     {
       "id": "NC10",
+      "what": "the strong model is dropped when its full answer does not fit, instead of asked for less",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "        if fits < max(min(asked, self.MIN_FITTED_OUTPUT['repair']), self._model_floor(route)):",
+          "new": "        if True:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_the_money_cap_holds_and_the_usual_repair_is_always_left"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the class's price ceiling no longer bars the strong model from repairs",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "            if self.cost_class is not None and not m5_model_allowed(self.cost_class, model.option.output_per_million):",
+          "new": "            if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_a_class_whose_price_ceiling_bars_the_strong_model_keeps_it_out_of_repairs"
+      ]
+    },
+    {
+      "id": "NC12",
+      "what": "a model whose answer was rejected counts as the writer",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "        if accepted:\n            self._note_writer",
+          "new": "        if True:\n            self._note_writer"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_a_model_whose_answer_was_rejected_is_not_the_writer"
+      ]
+    },
+    {
+      "id": "NC13",
+      "what": "a writer whose answer was cut to fit the budget is forgotten",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "                                                         accepted=True,\n",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_a_writer_whose_answer_was_cut_to_fit_the_budget_is_known"
+      ]
+    },
+    {
+      "id": "NC14",
       "what": "the attempt record does not say why the strong model repaired",
       "mutations": [
         {
@@ -185,7 +255,7 @@
       ]
     },
     {
-      "id": "NC11",
+      "id": "NC15",
       "what": "the record claims an escalation that did not happen",
       "mutations": [
         {
@@ -202,7 +272,7 @@
       ]
     },
     {
-      "id": "NC12",
+      "id": "NC16",
       "what": "a wrong value is found by the first build and not by the worker",
       "mutations": [
         {
