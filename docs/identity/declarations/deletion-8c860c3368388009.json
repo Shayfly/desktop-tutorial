@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "tests/phone_chat_browser.cjs",
- "deleted_sha256": "a54c08ff79831c1858e7aee4dc67fb5db1620771054805ce6af3f072664ea730",
- "reason": "The mocked conversation answer is rewritten over several lines so it can be delayed, fail and change the language, for the new checks. No check and no fault is removed.",
+ "deleted_sha256": "de1684d9dcf6c3d78ba43927fff2dfa96e3fb5fa61ff29b642c1b6515670ff4f",
+ "reason": "The mocked conversation answer is rewritten over several lines so it can be delayed, fail and change the language, and a planted fault may now change visual-edit.js too. No check and no fault is removed.",
  "pr": "claude/chat-confirm-fixes",
  "author": "Claude Code",
  "reviewer": "pending",
