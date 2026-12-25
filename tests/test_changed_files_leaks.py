@@ -4,6 +4,7 @@ Every credential here is put together at run time, so this file holds none (the 
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -101,6 +102,19 @@ class Repository(unittest.TestCase):
         self.assertNotIn(person, out)
         self.assertNotIn(phone, out)
 
+    def test_a_file_name_is_read_and_withheld(self):
+        key, person = SECRETS['_GOOGLE_KEY'], 'dana.' + 'levi@' + 'gmail.com'
+        self.commit({f'{key}.json': '{', f'docs/evidence/{person}.txt': 'x'})
+        code, out = self.scan()
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count('name withheld'), 3, out)          # the broken json, the key, the person
+        self.assertNotIn(BODY[:8], out)
+        self.assertNotIn(person, out)
+
+    def test_a_nul_byte_does_not_hide_personal_data(self):
+        self.commit({'smoke/l.log': b'a\x00b\n' + b'dana.' + b'levi@' + b'gmail.com\n'})
+        self.assertIn('smoke/l.log:2: personal data (email)', self.scan()[1])
+
 
 class Shapes(unittest.TestCase):
     def kinds(self, text, path='x.md'):
@@ -118,12 +132,31 @@ class Shapes(unittest.TestCase):
         for text in ('{"password": "%s"}', '{\\"api_key\\": \\"%s\\"}', "token = '%s'"):
             self.assertEqual(self.kinds(text % BODY, 'a.py'), {'named'}, text)
 
+    def test_a_quoted_header_and_a_value_before_markup(self):
+        for text, kind in (('{"Authorization": "Bearer %s"}', 'bearer'), ("'Authorization': 'Basic %s'", 'auth_other'),
+                           ('<code>password: %s</code>', 'named'), ('Cookie: lang=he; sid=%s', 'cookie')):
+            self.assertEqual(self.kinds(text % BODY, 'a.html'), {kind}, text)
+
+    def test_a_literal_in_code_that_is_not_plainly_quoted(self):
+        for text in ('# password: %s', 'u = "https://a.co/?token=%s"', 'TOKEN = b"%s"', 'os.environ["API_KEY"] = "%s"'):
+            self.assertEqual(self.kinds(text % BODY, 'a.py'), {'named'}, text)
+
+    def test_one_very_long_line_is_read_quickly(self):
+        started = time.monotonic()
+        for unit in ('a1b2c3d4-e5_f6', 'a.b-', 'deadbeef01'):
+            line = unit * (300_000 // len(unit))
+            self.assertEqual((self.kinds(line), self.personal(line)), (set(), []))
+        self.assertLess(time.monotonic() - started, 20)
+
     def test_what_cannot_be_a_credential(self):
         for path, text in (('a.py', 'token = request.headers2.authorization'), ('a.py', 'secret = secrets.token_hex(32)'),
                            ('a.yml', 'API_KEY: ${{ secrets.API_KEY_2026_LONG }}'), ('a.sh', 'password=$DB_PASSWORD_2026_X'),
                            ('a.md', 'password: example-' + BODY), ('a.md', 'the token: ' + 'x1' + 'x' * 30),
                            ('a.md', 'postgresql://postgres:postgres@localhost/db'), ('a.md', 'Authorization: Bearer <token>'),
-                           ('a.md', 'the header -----BEGIN ' + 'PRIVATE KEY----- starts a key'), ('a.css', '.sk-button-primary-large {}')):
+                           ('a.md', 'the header -----BEGIN ' + 'PRIVATE KEY----- starts a key'), ('a.css', '.sk-button-primary-2xl {}'),
+                           ('a.json', '{"token": "color-primary-500-dark"}'), ('a.md', 'token: tests/test_x2_long_name.py'),
+                           ('a.md', 'password: Short1pass'), ('a.py', 'secret = make2secret_value(x)'),
+                           ('a.py', '"session_token": base64.b64encode((x).encode())')):
             self.assertEqual(self.kinds(text, path), set(), text)
 
     def test_personal_shapes(self):
@@ -132,8 +165,14 @@ class Shapes(unittest.TestCase):
         self.assertEqual(self.personal(f'card {card}'), ['payment card'])
         self.assertEqual(self.personal(f'ת.ז. {ident}'), ['identity number'])
 
+    def test_other_ways_to_write_a_phone_and_an_id(self):
+        local, ident = '738' + '4916', '31827' + '4651'
+        for text in ('wa.me/97252' + local, '(052) 738-' + '4916'):
+            self.assertEqual(self.personal(text), ['phone'], text)
+        self.assertEqual(self.personal(f'ת"ז {ident}'), ['identity number'])
+
     def test_what_is_not_personal(self):
-        for text in ('noreply@anthropic.com', 'a@shop.example', 'x@demo.test', 'logo@2x.png', 'git@github.com', '050-0000000',
+        for text in ('noreply@anthropic.com', 'a@shop.example', 'x@demo.test', 'logo@2x.png', 'git@github.com', '050-0000000', '0.031234567', 'a@2x.avif',
                      'sha a05212' + '34567b', 'build 1766187800', 'card 4539 5787 6362 1487', '318274651', '2026-12-25T10:20:30'):
             self.assertEqual(self.personal(text), [], text)
 
