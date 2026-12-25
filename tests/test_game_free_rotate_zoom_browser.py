@@ -482,6 +482,12 @@ class TurningThePhone(unittest.TestCase):
             r = page.evaluate(script)
             self.assertAlmostEqual(r['line'], r['far'], places=3, msg='the floor meets the buttons')
             self.assertAlmostEqual(r['got'], r['far'], places=3)
+        own = two.replace("c.fillStyle = '#fc4';", "if (g.stage(0)) c.drawImage(g.stage(0), 0, 0, g.W, g.H); c.fillStyle = '#fc4';")
+        with with_stage(DECLARED_BAND, (844, 390), own) as page:                       # a game that draws its stage itself is not raised: there Math.min alone would float the feet, the max keeps them down
+            page.wait_for_timeout(300)
+            r = page.evaluate(script)
+            self.assertLess(r['line'], r['far'], 'the button line is above the floor')
+            self.assertAlmostEqual(r['got'], r['far'], places=3)
 
     def test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing(self):
         art = {'stages': ['assets/148ai-stage-1.png', 'assets/148ai-stage-2.png', 'assets/148ai-stage-3.png'], 'walk': [GROUND_ART['walk'][0]] * 3}
