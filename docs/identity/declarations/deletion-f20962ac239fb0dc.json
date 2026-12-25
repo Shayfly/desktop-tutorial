@@ -5,7 +5,7 @@
  "reason": "the document names the condition the two gate jobs run with; it is now !cancelled()",
  "pr": "e16-cancel-frees-queue",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 2 declarations of #956 and the 8 of #981 and push them, he answered \"כן, מאשר לחתום ולהעלות את #956 ו-#981\" (this one: #981)"
 }
