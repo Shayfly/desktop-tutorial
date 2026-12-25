@@ -1,0 +1,129 @@
+{
+ "pr": "slow-led-call",
+ "sha256": [
+  "tests/test_slow_led_call.py"
+ ],
+ "controls": [
+  {
+   "id": "SL1",
+   "what": "each led call is waited for only the configured wait, as before",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            source.wait_until = source.clock() + ML.LED_TURN_WAIT_SECONDS",
+     "new": "            source.wait_until = None"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_a_an_answer_after_the_configured_wait_is_the_reply_and_is_paid_once"
+   ],
+   "expect_failed": [
+    "test_a_an_answer_after_the_configured_wait_is_the_reply_and_is_paid_once"
+   ]
+  },
+  {
+   "id": "SL2",
+   "what": "a call that is still running is asked again beside itself",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    if getattr(interp, 'cost_state', None) == 'PENDING':\n        return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_b_a_call_that_never_ends_is_bounded_said_loudly_and_opens_no_second_call"
+   ],
+   "expect_failed": [
+    "test_b_a_call_that_never_ends_is_bounded_said_loudly_and_opens_no_second_call"
+   ]
+  },
+  {
+   "id": "SL3",
+   "what": "a retry starts a new wait of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            again.wait_until = getattr(source, 'wait_until', None) ",
+     "new": "            again.wait_until = again.clock() + ML.LED_TURN_WAIT_SECONDS "
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_c_a_real_failure_is_asked_again_within_the_same_wait",
+    "tests/test_slow_led_call.py::ASlowLedCall::test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call"
+   ],
+   "expect_failed": [
+    "test_c_a_real_failure_is_asked_again_within_the_same_wait",
+    "test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call"
+   ]
+  },
+  {
+   "id": "SL4",
+   "what": "a wait that ended without an answer is silent",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": ".error('INTAKE_REPLY_NOT_IN_TIME",
+     "new": ".debug('INTAKE_REPLY_NOT_IN_TIME"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_b_a_call_that_never_ends_is_bounded_said_loudly_and_opens_no_second_call"
+   ],
+   "expect_failed": [
+    "test_b_a_call_that_never_ends_is_bounded_said_loudly_and_opens_no_second_call"
+   ]
+  },
+  {
+   "id": "SL5",
+   "what": "a new paid call is opened with no time left for its answer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if left is not None and left < ML.LED_RETRY_MIN_SECONDS:",
+     "new": "if left is not None and left < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call"
+   ],
+   "expect_failed": [
+    "test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call"
+   ]
+  },
+  {
+   "id": "SL6",
+   "what": "the old step of 0.3 s from the start",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/budget.py",
+     "old": "POLL_SLOW_SECONDS = 0.1, 10.0, 0.3",
+     "new": "POLL_SLOW_SECONDS = 0.3, 10.0, 0.3"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ThePollOfAReservation::test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ],
+   "expect_failed": [
+    "test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ]
+  },
+  {
+   "id": "SL7",
+   "what": "the quick step for the whole wait (a load on the database)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/budget.py",
+     "old": "if waited < POLL_QUICK_FOR_SECONDS else",
+     "new": "if True else"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ThePollOfAReservation::test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ],
+   "expect_failed": [
+    "test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ]
+  }
+ ]
+}

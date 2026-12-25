@@ -289,6 +289,25 @@ _COLS = ('id, idempotency_key, account_id, project_id, lane, campaign_id, quoted
          'failure_reason, claim_token, provider, model, result, quote')
 
 
+# How often a waiting reply reads its own reservation row (one read by primary key). It was 0.3 s for the whole wait, and an answer that was ready
+# waited 217 ms (median of 30 local turns, 2026-12-25) to be noticed. The quick step covers the time an answer usually takes; after it the old step
+# returns, so a long wait does not load the database: a wait of 80 s makes about 333 reads (267 before).
+POLL_SECONDS, POLL_QUICK_FOR_SECONDS, POLL_SLOW_SECONDS = 0.1, 10.0, 0.3
+
+
+def wait_until_final(service, reservation_id: str, *, account_id: str, seconds: float, sleep, clock) -> 'Reservation | None':
+    """The reservation once it is SETTLED, UNKNOWN or RELEASED, or as it stands after `seconds` (the caller says that loudly)."""
+    start = clock()
+    current = service.get(reservation_id, account_id=account_id)
+    while current is not None and current.state not in (SETTLED, UNKNOWN, RELEASED):
+        waited = clock() - start
+        if waited >= seconds:
+            break
+        sleep(POLL_SECONDS if waited < POLL_QUICK_FOR_SECONDS else POLL_SLOW_SECONDS)
+        current = service.get(reservation_id, account_id=account_id)
+    return current
+
+
 def _res(row) -> Reservation:
     (rid, key, acct, proj, lane, camp, quoted, state, cstate, actual, why, token, prov, model, result, q) = row
     return Reservation(rid, key, acct, proj, lane, camp, Decimal(quoted), state, cstate,

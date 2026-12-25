@@ -2126,6 +2126,7 @@ class ConversationSupervisor:
                 if attachments:                           # what each attached picture shows (its one reading), or why it was not read
                     led_ctx['attachments'] = ML.attachment_facts(attachments)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
+                self._led_wait(source)
                 # the owner, 2026-12-17: "אני חושב שצריך לבטל כרגע את ההצעת מחיר הזאת ... אם זה משהו שמונע את הבנייה ... תבטל את זה": the quote taken
                 # before a led call neither refuses the call nor sets its output allowance (no `max_quote_usd`). The cost of the call is still measured
                 # (settled after it, INTAKE_CONVERSATION_USAGE) and the reservation's own budgets and the conversation's bound (`ML.led_bound`, above)
@@ -2774,6 +2775,7 @@ class ConversationSupervisor:
             led_ctx = self._led_state(row, messages, lang, '')
             led_ctx['attachments'] = ML.attachment_facts(attachments)
             source.led = led_ctx
+            self._led_wait(source)
         interp = source.interpret('', row.brief if row else None)
         if not closed and not capped:
             interp = self._led_retry(project_id, account_id, request_key, {'task': 'conversation'}, source, interp, '', row.brief if row else None, messages)
@@ -2821,6 +2823,12 @@ class ConversationSupervisor:
                               cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
                               streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages), excluded=excluded)
 
+    @staticmethod
+    def _led_wait(source) -> None:
+        """The calls of a led turn share ONE wait (ML.LED_TURN_WAIT_SECONDS), counted from here: a slow answer is waited for, not asked for again."""
+        if hasattr(source, 'wait_until'):                  # the worker route; a source that never waits has no such time
+            source.wait_until = source.clock() + ML.LED_TURN_WAIT_SECONDS
+
     def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
         """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT
         answered with a ready-made text: the model is asked again, silently, up to `len(ML.LED_RETRY_TOKENS)` more times, each time with a higher output
@@ -2842,6 +2850,11 @@ class ConversationSupervisor:
                 break                                          # the same route object (no key of its own) or a route that cannot take an allowance
             again.history, again.platform, again.led = source.history, source.platform, getattr(source, 'led', None)
             again.led_max_tokens = tokens
+            again.wait_until = getattr(source, 'wait_until', None)         # what is left of the turn's one wait, never a new one
+            left = None if again.wait_until is None else again.wait_until - again.clock()
+            if left is not None and left < ML.LED_RETRY_MIN_SECONDS:
+                log.error('LED_RETRY_NO_TIME project=%s attempt=%s left_s=%.1f', project_id, n, left)
+                break
             kind, note = _model_failure(tries[-1])
             log.warning('LED_RETRY project=%s attempt=%s after=%s max_tokens=%s note=%s', project_id, n, kind, tokens, note)
             tries.append(again.interpret(message, brief))

@@ -586,6 +586,66 @@ class EndToEndTests(PG):
         self.assertTrue(all(t.interpretation['interpreter'] == 'deterministic' for t in fallback))
 
 
+class LedTransport(Transport):
+    """The mock provider of a led turn: an answer after `sleep` seconds, or (`fail_first`) one real failure and then an answer."""
+
+    def __init__(self, reply, fail_first=False, **kw):
+        super().__init__(**kw)
+        self.reply, self.fail_first, self.done = reply, fail_first, 0
+
+    def complete_json(self, **kw):
+        self.done += 1
+        self.mode = 'http500_no_usage' if self.fail_first and self.done == 1 else 'ok'
+        return {**super().complete_json(**kw), 'reply': self.reply, 'ready': False, 'asks': [], 'changes': []}
+
+
+class SlowLedCallTests(PG):
+    """2026-12-25: a led call that is only SLOW was read as a failed one, and the model was asked again on a new reservation while the first call
+    was still running: up to three paid calls for one message. Supervisor -> reservation (real PG) -> ONE worker thread behind a queue, as the
+    one intake-worker of production -> settle -> reply. The provider is the only stand-in, and nothing is paid."""
+    REPLY = 'הבנתי: אתר למסעדה בית הזית. איזה סגנון תרצו?'
+    MESSAGE = 'אתר למסעדה בית הזית עם תפריט ושעות פתיחה'
+
+    def turn(self, transport, **env):
+        import queue
+        from unittest import mock
+        from omni_prod.conversation.store import MemoryConversationStore
+        from omni_prod.conversation.supervisor import ConversationSupervisor
+        from omni_prod.pricing import OWNER_ACCOUNT_ID
+        from tests.test_conversation_os import MemoryBriefs
+        jobs, project = queue.Queue(), f'led-{uuid.uuid4().hex[:8]}'
+
+        def worker():
+            while (rid := jobs.get()) is not None:
+                RW.execute_reservation(self.pool, rid, gateway_factory=gateway_with(transport))
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+        sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), reservations=self.svc, enqueue=jobs.put)
+        try:
+            with mock.patch.dict(os.environ, {**EndToEndTests.AUTH, 'OMNI_INTAKE_AGENT': '1', 'OMNI_INTAKE_CONVERSATION': 'owner_led',
+                                              'OMNI_INTAKE_WAIT_SECONDS': '0.5', **env}):
+                out = sup.turn(project_id=project, account_id=OWNER_ACCOUNT_ID, message=self.MESSAGE, request_key='rk', lang='he')
+        finally:
+            jobs.put(None)
+            thread.join(30)
+        rows = self.sql('SELECT idempotency_key, state FROM intake_reservations WHERE project_id = %s ORDER BY reserved_at', (project,))
+        return out, rows
+
+    def test_a_slow_led_call_opens_one_paid_reservation_and_its_own_answer_is_the_reply(self):
+        transport = LedTransport(self.REPLY, sleep=2.0, reported=Decimal('0.001'))      # four times the configured wait
+        out, rows = self.turn(transport)
+        self.assertEqual([state for _k, state in rows], [B.SETTLED], rows)
+        self.assertEqual(transport.done, 1)
+        self.assertEqual(out.reply, self.REPLY)
+
+    def test_a_led_call_that_really_failed_is_still_asked_again(self):
+        transport = LedTransport(self.REPLY, fail_first=True, sleep=0.8, reported=Decimal('0.001'))
+        out, rows = self.turn(transport)
+        self.assertEqual(len(rows), 2, rows)
+        self.assertTrue(rows[1][0].count(':retry1:') == 1, rows)
+        self.assertEqual((transport.done, out.reply), (2, self.REPLY))
+
+
 class MigrationPathTests(unittest.TestCase):
     """036 -> 037 upgrade on a database that already has conversation data."""
 

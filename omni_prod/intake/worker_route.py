@@ -55,6 +55,7 @@ class ReservedWorkerInterpreter:
         self.account_id, self.project_id, self.request_key = account_id, project_id, request_key
         self.caps, self.lane, self.campaign_id = caps, lane, campaign_id
         self.wait = float(os.getenv('OMNI_INTAKE_WAIT_SECONDS', '8')) if wait_seconds is None else wait_seconds
+        self.wait_until = None          # a led turn: the time (of `clock`) until which its calls may be waited for, in place of `wait` for each call
         self.sleep, self.clock = sleep, clock
         self.fallback = DeterministicInterpreter()
 
@@ -122,14 +123,12 @@ class ReservedWorkerInterpreter:
                 base.dropped.append('model not used: intake queue unavailable')
                 base.reservation_id = r.id
                 return base
-        deadline = self.clock() + self.wait
-        current = self.svc.get(r.id, account_id=self.account_id)
-        while current is not None and current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED) and \
-                self.clock() < deadline:
-            self.sleep(0.3)
-            current = self.svc.get(r.id, account_id=self.account_id)
+        seconds = self.wait if self.wait_until is None else max(0.0, self.wait_until - self.clock())
+        current = B.wait_until_final(self.svc, r.id, account_id=self.account_id, seconds=seconds, sleep=self.sleep, clock=self.clock)
         base.reservation_id = r.id
         if current is None or current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED):
+            logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=%s waited_s=%.1f', r.id,
+                                              None if current is None else current.state, seconds)
             base.dropped.append('model reply not available in time; cost settles on the reservation')
             base.cost_usd, base.cost_state = None, 'PENDING'
             return base

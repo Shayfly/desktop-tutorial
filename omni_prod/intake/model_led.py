@@ -44,6 +44,13 @@ LED_MAX_CALLS = 60                   # was 24 (a bound on the loop, whatever the
 # before anything else is said: at most this many more calls in one turn, each with a higher output allowance than the one before. Every attempt is a
 # call of its own (its own reservation, its own settled cost) and is counted against the conversation's bound like any other.
 LED_RETRY_TOKENS = (8000, 16000)
+# A SLOW call is not a failed one (2026-12-25, reproduced with a mock provider): each led call was waited for OMNI_INTAKE_WAIT_SECONDS (8 s by default),
+# then read as a failure and the model was asked again on a new reservation while the first call still ran. One slow answer became three paid calls, and
+# the customer was told that the model did not answer. Now the turn keeps waiting for the SAME reservation, and only a call that ended without a usable
+# answer is asked again. The one bound of all the calls of a turn: the worker ends a call 75 s after it took it (provider_chain.CHAIN_DEADLINE_SECONDS),
+# and the request itself is cut at 120 s (vercel.json maxDuration), of which the reading of a picture may take 25 s before this wait starts.
+LED_TURN_WAIT_SECONDS = 80.0
+LED_RETRY_MIN_SECONDS = 10.0         # with less than this left of the turn's wait, a new paid call would not be answered in time: it is not made
 LED_PROMPT_VERSION = 'intake-prompt/9-led-b'
 MAX_CHANGES = 6                      # quotes of one message that change the request
 MAX_CHANGE_CHARS = 400
@@ -82,10 +89,13 @@ def attempts_record(interps) -> dict | None:
 def retry_wanted(interp) -> bool:
     """Did a led call end with nothing to use, so that the model should be asked again (silently, before any text is said)? A call that was made
     (a reservation exists) and gave no usable reply, whose failure is not a refusal of the provider (no credit, a refused key: asking again
-    cannot help) and not a limit of the conversation (a budget, a turn cap, the call bound)."""
+    cannot help) and not a limit of the conversation (a budget, a turn cap, the call bound). A call that has not ended yet (PENDING) did not fail:
+    its answer is still coming and is already being paid for, so a second call is never opened beside it."""
     if interp is None or getattr(interp, 'limit', None) is not None or not getattr(interp, 'reservation_id', None):
         return False
     if str(getattr(interp, 'interpreter', '')).startswith('model') and str(getattr(interp, 'reply', '') or '').strip():
+        return False
+    if getattr(interp, 'cost_state', None) == 'PENDING':
         return False
     notes = [str(n) for n in getattr(interp, 'dropped', None) or ()]
     return not any('above the bound' in n for n in notes)

@@ -1,0 +1,122 @@
+"""A slow led call is waited for, never paid for twice (2026-12-25).
+
+Reproduced with a mock provider on real PostgreSQL (`tests/test_intake_budget_pg.py::SlowLedCallTests`): a led call that took longer than
+OMNI_INTAKE_WAIT_SECONDS was read as a failed one, the model was asked again on two more reservations, all three were settled and paid, and the customer
+still read "המודל לא ענה הפעם". These tests hold the rules without a database: the real supervisor and the real `ReservedWorkerInterpreter`, a
+reservation service whose call ends at a given second, and a clock that only the waiting moves. No provider is called.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from decimal import Decimal
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(__file__))
+import test_led_conversation as L  # noqa: E402
+
+from omni_prod.intake import budget as B  # noqa: E402
+from omni_prod.intake import model_led as ML  # noqa: E402
+from omni_prod.intake import provider_chain as PC  # noqa: E402
+from omni_prod.intake import worker_route as W  # noqa: E402
+
+REPLY = L.reply('הבנתי: אתר למסעדה בית הזית. איזה סגנון תרצו?')
+
+
+class Service(L.LedService):
+    """The n-th reservation ends `ends[n]` seconds after it was made: with the model's answer, or (`ok` False) as a real failure."""
+
+    def __init__(self, *calls):
+        super().__init__([])
+        self.calls, self.now, self.made, self.reads = calls, 0.0, {}, 0
+
+    def reserve(self, **kw):
+        row = super().reserve(**kw)
+        self.made.setdefault(row.id, self.now)
+        return row
+
+    def get(self, rid, account_id=None):
+        self.reads += 1
+        ends, ok = self.calls[min(int(rid.replace('irs_led', '')), len(self.calls) - 1)]
+        if ends is None or self.now < self.made[rid] + ends:
+            return B.Reservation(rid, 'k', 'a', 'p', 'production', None, Decimal('0.004'), B.EXECUTING)
+        if ok:
+            return L._settled_as(rid, '0.012', REPLY)
+        return B.Reservation(rid, 'k', 'a', 'p', 'production', None, Decimal('0.004'), B.SETTLED, B.ESTIMATED, Decimal('0.012'), None, None, 'x', 'x',
+                             {'ok': False, 'raw': None, 'error': 'ModelGatewayError: the provider failed'})
+
+
+class ASlowLedCall(unittest.TestCase):
+    def turn(self, *calls):
+        from omni_prod.conversation import supervisor as S
+        svc = Service(*calls)
+
+        def sleep(seconds):
+            svc.now += seconds
+
+        class Route(W.ReservedWorkerInterpreter):
+            def __init__(self, *a, **kw):
+                super().__init__(*a, **{**kw, 'sleep': sleep, 'clock': lambda: svc.now})
+        with L.T._env('owner_led', **L.ENV, **L.H_TheMoney.MODEL_ON), mock.patch.object(W, 'ReservedWorkerInterpreter', Route):
+            base = L.R._Supervisor(L.H.ScriptedModel())
+            sup = S.ConversationSupervisor(briefs=base.briefs, store=base.store, reservations=svc, enqueue=lambda rid: None)
+            with self.assertLogs('omni_prod', 'INFO') as logs:
+                out = sup.turn(project_id=L.PROJECT, account_id=L.OWNER_ACCOUNT_ID, message=L.SITE, lang='he', request_key='rk')
+        return out, svc, '\n'.join(logs.output)
+
+    def test_a_an_answer_after_the_configured_wait_is_the_reply_and_is_paid_once(self):
+        out, svc, logs = self.turn((40.0, True))
+        self.assertEqual((len(svc.reserved), out.reply), (1, REPLY['reply']))
+        self.assertNotIn('LED_RETRY', logs)
+
+    def test_b_a_call_that_never_ends_is_bounded_said_loudly_and_opens_no_second_call(self):
+        out, svc, logs = self.turn((None, True))
+        self.assertEqual(len(svc.reserved), 1)
+        self.assertEqual(out.reply, ML.NO_ANSWER['he'][0])
+        self.assertLessEqual(svc.now, ML.LED_TURN_WAIT_SECONDS + 1)
+        self.assertIn('INTAKE_REPLY_NOT_IN_TIME reservation=irs_led0 state=EXECUTING', logs)
+        self.assertIn('INTAKE_MODEL_FALLBACK led=1', logs)
+        self.assertEqual(out.cost_state, 'PENDING')                  # the cost of the call is unknown yet, never a silent zero
+
+    def test_c_a_real_failure_is_asked_again_within_the_same_wait(self):
+        out, svc, _logs = self.turn((20.0, False), (30.0, True))
+        self.assertEqual((len(svc.reserved), out.reply), (2, REPLY['reply']))
+        out, svc, _logs = self.turn((40.0, False), (None, True))     # the second call has only what is left of the turn's one wait
+        self.assertEqual(len(svc.reserved), 2)
+        self.assertLessEqual(svc.now, ML.LED_TURN_WAIT_SECONDS + 1)
+
+    def test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call(self):
+        _out, svc, logs = self.turn((ML.LED_TURN_WAIT_SECONDS - 5, False), (1.0, True))
+        self.assertEqual(len(svc.reserved), 1)
+        self.assertIn('LED_RETRY_NO_TIME', logs)
+
+    def test_e_the_wait_covers_a_whole_call_of_the_worker_and_ends_before_the_request_is_cut(self):
+        import json
+        from pathlib import Path
+        cut = json.loads((Path(__file__).resolve().parent.parent / 'vercel.json').read_text())['functions']['app.py']['maxDuration']
+        self.assertGreater(ML.LED_TURN_WAIT_SECONDS, PC.CHAIN_DEADLINE_SECONDS)
+        self.assertLess(ML.LED_TURN_WAIT_SECONDS + 25, cut)          # 25 s: the default wait of a picture's reading, before the led call
+
+
+class ThePollOfAReservation(unittest.TestCase):
+    def wait(self, ends, seconds):
+        svc = Service((ends, True))
+        svc.made['irs_led0'] = 0.0
+
+        def sleep(s):
+            svc.now += s
+        row = B.wait_until_final(svc, 'irs_led0', account_id='a', seconds=seconds, sleep=sleep, clock=lambda: svc.now)
+        return row, svc
+
+    def test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step(self):
+        row, svc = self.wait(5.05, 80.0)
+        self.assertEqual(row.state, B.SETTLED)
+        self.assertLess(svc.now - 5.05, 0.11)
+        row, svc = self.wait(None, 80.0)
+        self.assertEqual(row.state, B.EXECUTING)
+        self.assertLessEqual(svc.reads, 340)                         # 267 with the old step; a tenth of a second throughout would be 800
+
+
+if __name__ == '__main__':
+    unittest.main()
