@@ -625,6 +625,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC26",
+   "what": "the render check counts its 300ms from now while the hero animations have not started (CI job 160018476780): the hero is read half-faded",
+   "mutations": [
+    {
+     "file": "tests/test_section_library.py",
+     "old": "document.getAnimations().some(a => a.pending); i++",
+     "new": "document.getAnimations().some(a => false); i++"
+    }
+   ],
+   "targets": [
+    "tests/test_section_library.py"
+   ],
+   "expect_failed": [
+    "test_the_render_check_sees_every_element_settled_after_300ms"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
