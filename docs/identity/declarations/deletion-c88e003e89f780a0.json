@@ -5,7 +5,7 @@
  "reason": "The poll loop with its fixed 0.3 s step moves into budget.wait_until_final (0.1 s for the first 10 s, then 0.3 s). The rule is unchanged: stop at SETTLED, UNKNOWN or RELEASED, or at the end of the wait.",
  "pr": "claude/e06-slow-led-call",
  "author": "Claude Code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "NOT SIGNED: draft pull request. The owner's signature is still needed; the date is the day the record was written."
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #972)"
 }
