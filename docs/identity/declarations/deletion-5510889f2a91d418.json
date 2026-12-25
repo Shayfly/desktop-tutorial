@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/visual_qa.py",
+ "deleted_sha256": "e8e615239df8882f9e06a283174cbf2519e9e83fbe4bd38bbdffa310e16e53ec",
+ "reason": "the colour reader and the contrast loop are replaced: color(srgb) channels are read as 0..1 and text that is not judged is counted; no rule is removed",
+ "pr": "fix-contrast-reading",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}

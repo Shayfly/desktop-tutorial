@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_visual_qa.py",
+ "deleted_sha256": "ceaf307c5801d6279da52580328e1376411f018e96a53164e7e233f36010e5ea",
+ "reason": "the browser helper is split so a test can read the whole report; every existing test and assertion stays",
+ "pr": "fix-contrast-reading",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}

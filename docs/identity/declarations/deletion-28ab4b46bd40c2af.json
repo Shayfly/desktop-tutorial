@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "486c7f9cfb12d5a97390013905b1c30f311508d92acda7493cae97b6a317951a",
+ "reason": "the flag-off baseline digest moves with visual_qa.py; bound by the identity entry contrast-colour-reading",
+ "pr": "fix-contrast-reading",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}
