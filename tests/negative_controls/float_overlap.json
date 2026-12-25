@@ -766,6 +766,46 @@
    ]
   },
   {
+   "id": "LT1",
+   "what": "the footer's links are 39 px high again",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }",
+     "new": "display: inline-flex; align-items: center; min-width: 2.75rem; }"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::TheLibrarysLinksOnAPhone"
+   ],
+   "expect_failed": [
+    "test_they_are_44_px_and_the_desktop_is_as_it_was"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "LT2",
+   "what": "the rule reaches the desktop",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "@media (max-width: 767px) {",
+     "new": "@media (min-width: 0px) {"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::TheLibrarysLinksOnAPhone"
+   ],
+   "expect_failed": [
+    "test_they_are_44_px_and_the_desktop_is_as_it_was"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
    "id": "FO40",
    "what": "the replay's skipped_pages is never summed",
    "mutations": [

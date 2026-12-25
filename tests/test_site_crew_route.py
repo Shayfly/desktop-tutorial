@@ -36,6 +36,7 @@ from omni_prod.site_content import page_developer as PD
 from omni_prod.site_content import page_reviewer as PR
 from omni_prod.site_content import render as R
 from tests import site_crew_stub as stub
+from tests.library_touch import before_touch
 from tests.test_site_content_agents import NO_OUTLINE, Passing, routed
 from tests.test_site_content_engine import CONTENT, PROMPT, ScriptedGateway
 from tests.test_site_crew_brief import OWNER_ID, QUOTE, good_brief
@@ -164,6 +165,8 @@ class WithTheFlagOffNothingChanges(unittest.TestCase):
             d = json.loads(text)
             d['binds'].pop('renderer')
             text = json.dumps(d, sort_keys=True, ensure_ascii=False)
+        if path.endswith('.html'):          # the page and the legal page carry the library's stylesheet
+            text = before_touch(text)
         return hashlib.sha256(text.encode()).hexdigest()
 
     def files(self, prompt, content, **env):

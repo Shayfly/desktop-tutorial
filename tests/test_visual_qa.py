@@ -564,5 +564,40 @@ class FloatOverlapPolicyTests(unittest.TestCase):
         self.assertIn('counts as incomplete', visual_qa.FLOAT_PROMOTION)
 
 
+@unittest.skipUnless(CHROMIUM, 'chromium not available')
+class TheLibrarysLinksOnAPhone(unittest.TestCase):
+    """The library's own small links (the brand, the footer's, the map's) in real Chromium: at least 44x44 px at 390, and no box moved at 1440."""
+    READ = """<script>addEventListener('load', () => {document.getAnimations().forEach(a => a.finish());
+      const box = e => {const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => +v.toFixed(2))};
+      parent.postMessage([location.hash, [...document.querySelectorAll('.brand, .site-footer a, .directions a')].map(box), [...document.body.querySelectorAll('*')].map(box)], '*')})</script>"""
+    ALL = """<!DOCTYPE html><pre id="out"></pre><script>const all = {}; addEventListener('message', e => {all[e.data[0]] = e.data.slice(1);
+      document.getElementById('out').textContent = JSON.stringify(all)})</script>"""
+
+    def test_they_are_44_px_and_the_desktop_is_as_it_was(self):
+        import copy
+        from omni_prod import section_library as L
+        from tests.library_touch import before_touch
+        from tests.test_section_library_conformance import FULL, contract_for
+        with tempfile.TemporaryDirectory() as d:
+            frames = []
+            for palette in ('counsel', 'hearth', 'trade', 'blush'):
+                page = L.page(dict(copy.deepcopy(FULL), direction=L.direction_for(palette)['direction']), contract_for(palette))[0]
+                for name, html in ((palette, page), (palette + '-before', before_touch(page))):
+                    (Path(d) / f'{name}.html').write_text(html.replace('</body>', self.READ + '</body>'), encoding='utf-8')
+                    frames += [f'<iframe src="{name}.html#{name}@{w}" width="{w}" height="900" style="border:0"></iframe>' for w in (390, 1440)]
+            (Path(d) / 'all.html').write_text(self.ALL + ''.join(frames), encoding='utf-8')
+            out = subprocess.run([CHROMIUM, '--headless', '--no-sandbox', '--disable-gpu', f'--user-data-dir={d}/profile', '--window-size=1600,1000', '--hide-scrollbars',
+                                  '--host-resolver-rules=MAP * ~NOTFOUND', '--virtual-time-budget=15000', '--dump-dom', f'file://{d}/all.html'],
+                                 capture_output=True, text=True, timeout=120).stdout
+        got = json.loads(out.partition('<pre id="out">')[2].partition('</pre>')[0] or '{}')
+        self.assertEqual(len(got), len(frames), 'a page did not answer')
+        small = lambda name: [b for b in got[f'#{name}@390'][0] if b[2] < 43.99 or b[3] < 43.99]
+        for palette in ('counsel', 'hearth', 'trade', 'blush'):
+            with self.subTest(palette=palette):
+                self.assertGreater(len(small(palette + '-before')), 5)
+                self.assertEqual(small(palette), [])
+                self.assertEqual(got[f'#{palette}@1440'][1], got[f'#{palette}-before@1440'][1])
+
+
 if __name__ == '__main__':
     unittest.main()

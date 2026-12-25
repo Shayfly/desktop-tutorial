@@ -34,6 +34,7 @@ from omni_prod.site_content import owners as O
 from omni_prod.site_content import page_developer as PD
 from omni_prod.site_content import render as R
 from tests import site_crew_stub as stub
+from tests.library_touch import before_touch
 from tests.test_site_crew_brief import good_brief
 from tests.test_site_crew_route import (OWNER_ID, PROMPT, Provider, brief_for, build, content_for, crew_engine)
 from tests.test_section_library_conformance import FULL, contract_for
@@ -106,7 +107,7 @@ class WithoutDesignCssThePageIsToday(unittest.TestCase):
         for palette, digest in GOLDEN.items():
             with self.subTest(palette=palette):
                 html, _ = self.page(palette)
-                self.assertEqual(hashlib.sha256(html.encode()).hexdigest(), digest)
+                self.assertEqual(hashlib.sha256(before_touch(html).encode()).hexdigest(), digest)
                 html_none, _ = self.page(palette, design_css=None)
                 self.assertEqual(html_none, html)
 

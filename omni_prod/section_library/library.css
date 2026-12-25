@@ -276,6 +276,12 @@ bdi, .hours-seg { white-space: nowrap; }
 .site-footer nav { display: grid; gap: 0; align-content: start; }
 .site-footer a { color: var(--color-text); }
 .site-footer nav a, .site-footer p a, .directions a { display: inline-block; padding-block: var(--space-8); }
+/* a finger needs 44px on a phone: the footer's links were 39px high, the map links 34px and as little as 30px wide, the brand 41px */
+@media (max-width: 767px) {
+  .brand { min-height: 2.75rem; }
+  .brand:not(.brand--logo) { justify-content: center; }
+  .site-footer nav a, .site-footer p a, .directions a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
+}
 .site-footer .legal { flex-basis: 100%; max-width: none; padding-block-start: var(--space-24); border-block-start: 1px solid var(--color-border); }
 
 /* ---------- motion: the hero settles in within --motion-base; nothing waits for a scroll ---------- */

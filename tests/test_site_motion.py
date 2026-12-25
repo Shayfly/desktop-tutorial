@@ -18,6 +18,7 @@ from omni_prod.section_library import demo_law_firm as D
 from omni_prod.site_content import agents as A
 from omni_prod.site_content import render as R
 from omni_prod.skill_units.gate import WORKER_GATES, check as gate_check
+from tests.library_touch import before_touch
 from tests.test_site_content_render import PROMPT, contract as prod_contract, render as prod_render, visible
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -105,11 +106,11 @@ class TestOtherAccountsAreMain(unittest.TestCase):
         for name, content in variants():
             with self.subTest(name):
                 self.assertNotIn('motion_pack', content)
-                self.assertEqual(sha(L.page(content, ct)[0]), MAIN['library_pages'][name])
+                self.assertEqual(sha(before_touch(L.page(content, ct)[0])), MAIN['library_pages'][name])
 
     def test_the_owners_production_row_renders_as_main_without_the_pack(self):
         html, _ = prod_render()
-        self.assertEqual(sha(html), MAIN['production_row_render'])
+        self.assertEqual(sha(before_touch(html)), MAIN['production_row_render'])
         for needle in ('data-mp', 'mp-kb', 'data-stagger', 'data-count', 'mp-tick', 'mp-final'):
             self.assertNotIn(needle, html)
 
