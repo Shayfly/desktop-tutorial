@@ -1,10 +1,9 @@
 """A game whose worker was lost right after its code was written continues from the save point 'code'.
 
-The worker's own job, the real engine, the real checkpoint writer and loader, scripted model and picture answers (no network, no money). The save point
-'code' is written only when a plan drives the build, so the engine carries a hook that records nothing: the plan's own recorder is not under test here
-(tests/test_plan_drives_build_pg.py continues a site from 'code' with it). Mutations: tests/negative_controls/continue_from_code.json."""
+The worker's own job, the real engine, the real checkpoint writer and loader, scripted model and picture answers (no network, no money). No plan drives
+a game (worker_tasks.plan_recorder_arguments), so the engine here has no plan either: the game itself is what makes it write 'code'. A site writes it
+only when a plan drives it (tests/test_plan_drives_build_pg.py). Mutations: tests/negative_controls/continue_from_code.json."""
 import unittest
-from types import SimpleNamespace
 from unittest import mock
 
 from omni_prod import game_studio_art as GA
@@ -14,14 +13,10 @@ from tests import test_game_free_picture_returns as P
 from tests import test_game_free_sprites as F
 
 SAME, NEWER = 'c' * 40, 'd' * 40
-HOOK = SimpleNamespace(on_output=lambda *a, **k: None, on_return=lambda *a, **k: None, on_kept=lambda *a, **k: None)
 
 
 class AGameContinuesFromItsCode(unittest.TestCase):
     def setUp(self):
-        patched = mock.patch.object(AutonomousProductEngine, 'task_hook', HOOK)
-        patched.start()
-        self.addCleanup(patched.stop)
         self.worker = P.TheWorkerDied()
 
     def lost(self, first=P.V1, source='bld_src'):
@@ -37,6 +32,17 @@ class AGameContinuesFromItsCode(unittest.TestCase):
 
     def delivered(self, done):
         return done.workspace.commit.call_args.kwargs['repository']
+
+    def test_the_code_is_kept_before_the_first_check_of_it(self):
+        stages, real = [], AutonomousProductEngine._checkpoint
+
+        def kept(engine, stage, payload):
+            stages.append((stage, len(self.worker.play.played)))
+            return real(engine, stage, payload)
+        with mock.patch.object(AutonomousProductEngine, '_checkpoint', kept):
+            self.lost()
+        self.assertIsNone(self.worker.engine.task_hook)
+        self.assertEqual(stages, [('spec', 0), ('code', 0), ('round', 1), ('finished', 1)])
 
     def test_a_game_that_fails_its_first_check_is_repaired_from_the_stored_code(self):
         for road in ({}, {'epoch': 1}, {'commit': NEWER}):       # the customer's "try again", the janitor's recovery of the same build, a deploy in between
@@ -56,6 +62,23 @@ class AGameContinuesFromItsCode(unittest.TestCase):
             model, done = self.go_on(saved, commit=NEWER)
         self.assertEqual((self.worker.outcome, self.worker.play.played, model.repair_calls), ('ready', [1], []), done.final.get('error_message'))
         self.assertIn('// the kit of today', self.delivered(done)['index.html'])
+
+    def test_the_page_made_again_goes_through_the_platforms_own_page_changes(self):
+        saved = self.lost()
+
+        def platform(repo):
+            return {**repo, 'index.html': repo['index.html'] + '<!-- the platform -->'}
+        with mock.patch.object(assemble, 'STUDIO', assemble.STUDIO + '\n// the kit of today'), \
+                mock.patch.object(AutonomousProductEngine, 'repository_transform', staticmethod(platform), create=True):
+            _, done = self.go_on(saved, commit=NEWER)
+        self.assertIn('<!-- the platform -->', self.delivered(done)['index.html'], done.final.get('error_message'))
+
+    def test_a_passed_round_that_newer_code_refuses_and_cannot_read_back_ends_failed_too(self):
+        self.worker.job(P.Model([P.CLEAN]), P.OFF, record_at='round')
+        self.assertTrue(self.worker.saved[1]['report_passed'])
+        with mock.patch.object(B, 'restore_state', side_effect=ValueError('.omni/design.json is not readable')):
+            model, done = self.go_on(self.worker.saved, commit=NEWER, play=P.Play(fails=(1,)))
+        self.assertEqual((self.worker.outcome, done.final['evidence_json']['repair_stop_reason'], model.repair_calls), ('failed', 'resumed_not_repairable', []))
 
     def test_a_version_that_cannot_be_read_back_ends_failed_and_says_why(self):
         saved = self.lost()

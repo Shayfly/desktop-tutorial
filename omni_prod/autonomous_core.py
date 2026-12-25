@@ -666,6 +666,9 @@ class AutonomousProductEngine:
             if self.task_hook is not None:
                 self.task_hook.on_output('codegen', repository=repo, spec=spec)
                 self._checkpoint('code', {'spec': spec, 'repository': repo})
+            elif callable(getattr(self.repairer, 'can_repair', None)):
+                # a game, which no plan drives: its code and pictures are paid for, so a worker lost in the first check must not write it again
+                self._checkpoint('code', {'spec': spec, 'repository': dict(repo)})
             report = self.executor.execute(repository=repo, spec=spec)
             observed = self._observed_failures(report)        # the round's full list, read right after its own execute
             self._taxonomy_rounds = [(0, observed)]
