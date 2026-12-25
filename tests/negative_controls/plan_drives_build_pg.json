@@ -1943,6 +1943,26 @@
    "expect_failed": [
     "test_a_driven_plan_made_where_the_flag_was_off_says_that_it_has_no_team"
    ]
+  },
+  {
+   "id": "TL-PG5",
+   "what": "a pass over no data screen is recorded as a verified success by the worker",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/team.py",
+     "old": "and not last.get('data_screens'):",
+     "new": "and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_drives_build_pg.py::TheTeamOfTheProduct::test_the_worker_closes_the_products_team_and_another_agent_verifies_it"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_worker_closes_the_products_team_and_another_agent_verifies_it"
+   ]
   }
  ]
 }

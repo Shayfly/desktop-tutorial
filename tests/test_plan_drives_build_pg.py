@@ -817,7 +817,7 @@ class TheTeamOfTheProduct(Live):
     stands in is the sandbox: its answers are written here. The
     first version fails its behaviour check. The model is the scripted one, so this is a mocked build and not a product."""
 
-    def built(self, flag, *, languages=('he',), complexity='standard', api_flag=None) -> tuple[dict, dict]:
+    def built(self, flag, *, languages=('he',), complexity='standard', api_flag=None, reads='') -> tuple[dict, dict]:
         from omni_prod import attempt_ledger, investor_app
         from omni_prod.intake import contract as C
         from omni_prod.planning.architect import ChiefArchitect
@@ -867,7 +867,7 @@ class TheTeamOfTheProduct(Live):
             page = ("<!doctype html><html lang='he' dir='rtl'><head><title>Loans</title><style>body{font-family:sans-serif;margin:2rem;"
                     "color:#222}input{padding:.7rem}</style></head><body><main><h1>Equipment loans</h1><p>Every loan of the team, who "
                     "has it and until when.</p><form method='post' action='/api/items'><label for='n'>Item</label><input id='n' "
-                    "name='n'><button>Add</button></form></main></body></html>")
+                    "name='n'><button>Add</button></form></main>" + reads + "</body></html>")
             app = re.sub(r'<!doctype html>.*?</html>', lambda m: page, files['app.py'])
             return {'files': [{'path': 'app.py', 'content': f"VERSION = {3 if role == 'generator' else 4}\n" + app},
                               {'path': '.omni/project.json', 'content': files['.omni/project.json']}]}
@@ -884,11 +884,21 @@ class TheTeamOfTheProduct(Live):
         self.assertEqual((shown['driven'], shown['violation'], len(shown['tasks'])), (True, None, 18))
         t = run['tasks']
         self.assertEqual({t[k]['agent'] for k in ('T16', 'T17', 'T18')}, {m['agent'] for m in plan['team']['members']})
-        for k, agent in (('T17', 'ux_ui_design_agent'), ('T18', 'database_agent')):
-            self.assertEqual((t[k]['agent'], t[k]['state'], t[k]['verified_by']), (agent, 'SUCCEEDED', 'quality_gate_agent'), t[k])
+        self.assertEqual((t['T18']['agent'], t['T18']['state'], t['T18']['verified_by']),
+                         ('database_agent', 'SUCCEEDED', 'quality_gate_agent'), t['T18'])
+        # this page reads no data: the screen-state check passes over nothing, and its task does not claim a success
+        self.assertEqual((run['evidence']['app_states']['last']['status'], run['evidence']['app_states']['last']['data_screens']),
+                         ('pass', 0))
+        self.assertEqual((t['T17']['state'], t['T17']['verified_by'], t['T17']['evidence']['note']),
+                         ('CANCELLED', None, 'its check did not judge this version'), t['T17'])
         # the right-to-left run (the worker's own gate, warning) found a fault: its task says so, and the build is still delivered
         self.assertEqual((t['T16']['state'], t['T16']['evidence']['said']), ('FAILED', 'RTL_DOC_DIR'), t['T16'])
         self.assertNotIn('team', shown)
+
+    def test_a_data_screen_without_its_states_is_said_on_its_task(self):
+        run, _ = self.built('owner', reads="<script>fetch('/api/items').then(r=>r.json()).then(x=>document.body.append(x.length))</script>")
+        task = run['tasks']['T17']
+        self.assertEqual((run['status'], task['state']), ('ready', 'FAILED'), (run['error'], task))
 
     def test_a_driven_plan_made_where_the_flag_was_off_says_that_it_has_no_team(self):
         run, plan = self.built('owner', api_flag='off')
