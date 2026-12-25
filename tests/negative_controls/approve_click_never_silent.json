@@ -6,6 +6,8 @@
   "omni_prod/assets/app.js"
  ],
  "controls": [
+  {"id": "NC9", "what": "a part of the phone chat check that ends quietly before its work is done fails the whole check", "mutations": [{"file": "tests/phone_chat_browser.cjs", "old": "    if (bad || ran[0] !== wanted[0] || ran[1] !== wanted[1]) {", "new": "    if (bad) {"}], "targets": ["tests/test_phone_chat_in_ci.py"], "expect_failed": ["test_a_part_that_ends_quietly_without_its_work_fails_the_check"]},
+  {"id": "NC10", "what": "a part of the phone chat check that fails fails the whole check, whatever it printed", "mutations": [{"file": "tests/phone_chat_browser.cjs", "old": "    const bad = results.filter(r => r.code !== 0).length;", "new": "    const bad = 0;"}], "targets": ["tests/test_phone_chat_in_ci.py"], "expect_failed": ["test_a_part_that_fails_fails_the_check"]},
   {
    "id": "NC1",
    "what": "the browser check keeps its fault for a silent click while the chat is busy (the fault itself is caught in real Chromium by tests/phone_chat_browser.cjs)",

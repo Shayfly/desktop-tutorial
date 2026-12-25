@@ -642,18 +642,54 @@ const CHECKS = {
   },
 };
 
+// 2026-12-25: 38 planted faults one after another took 184 s in CI, and the step stops at 3 minutes. The same work runs in
+// PARTS processes at once, each with its own browser: every part runs its share of the checks and of the faults, and the
+// parent fails when a part fails, dies, or when the shares do not add up to all of them.
+// PHONE_CHAT_PARTS=1 runs everything in one process, one after another (to look into a failure).
+const PARTS = Number(process.env.PHONE_CHAT_PARTS || 4);
+const PART = process.env.PHONE_CHAT_PART === undefined ? null : Number(process.env.PHONE_CHAT_PART);
+if (!Number.isInteger(PARTS) || PARTS < 1 || PARTS > 8) throw new Error(`PHONE_CHAT_PARTS must be 1 to 8, not ${process.env.PHONE_CHAT_PARTS}`);
+const share = (list, part) => list.filter((_, i) => i % PARTS === (part || 0));
+function inParts() {
+  const { spawn } = require('child_process');
+  const run = part => new Promise(done => {
+    const child = spawn(process.execPath, [__filename], { env: { ...process.env, PHONE_CHAT_PART: String(part) } });
+    let out = '';
+    child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
+    child.on('error', e => done({ code: 1, out: String(e) }));
+    child.on('close', code => done({ code, out }));
+  });
+  return Promise.all(Array.from({ length: PARTS }, (_, part) => run(part))).then(results => {
+    const count = word => results.reduce((n, r) => n + (r.out.match(new RegExp(`^part done: .*\\b(\\d+) ${word}`, 'm')) || [0, 0])[1] * 1, 0);
+    for (const r of results) process.stdout.write(r.out);
+    const wanted = [Object.keys(CHECKS).length * 2, FAULTS.length], ran = [count('checks'), count('faults')];
+    const bad = results.filter(r => r.code !== 0).length;
+    if (bad || ran[0] !== wanted[0] || ran[1] !== wanted[1]) {
+      console.log(`::error title=phone chat::${bad} of ${PARTS} parts failed; ran ${ran[0]}/${wanted[0]} checks and ${ran[1]}/${wanted[1]} faults`);
+      process.exit(1);
+    }
+    console.log(`::notice title=phone chat::${wanted[0] / 2} checks hold on the phone and the computer; ${ran[1]}/${wanted[1]} faults caught, in ${PARTS} parts`);
+    process.exit(0);
+  });
+}
+
 (async () => {
+  if (PART === null && PARTS > 1) return inParts();
+  const mine = new Set(share([true, false].flatMap(phone => Object.keys(CHECKS).map(name => `${name}/${phone}`)), PART));
+  const myFaults = new Set(share(FAULTS, PART).map(f => f.id));
   const browser = await chromium.launch(browserOptions);
   const failures = [];
   try {
     const real = served(null);
     for (const phone of [true, false]) for (const [name, check] of Object.entries(CHECKS)) {
+      if (!mine.has(`${name}/${phone}`)) continue;
       const page = await open(browser, real, phone);
       const problem = await check(page, phone);
       await page.context().close();
       if (problem) failures.push(`${name} (${phone ? 'phone' : 'computer'}): ${problem}`);
     }
     for (const f of FAULTS) {
+      if (!myFaults.has(f.id)) continue;
       const page = await open(browser, served(f), true);
       const problem = await CHECKS[f.check](page, true);
       await page.context().close();
@@ -662,6 +698,7 @@ const CHECKS = {
     }
   } finally { await browser.close(); }
   if (failures.length) { for (const f of failures) console.log(`::error title=phone chat::${f}`); process.exit(1); }
+  if (PART !== null) return console.log(`part done: ${mine.size} checks ${myFaults.size} faults`);
   console.log(`::notice title=phone chat::${Object.keys(CHECKS).length} checks hold on the phone and the computer; `
     + `${FAULTS.length}/${FAULTS.length} faults caught`);
 })().catch(e => { console.error(e); process.exit(1); });
