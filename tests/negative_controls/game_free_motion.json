@@ -520,8 +520,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (VIDEO_ON && MOTION_STATES[state] && !POSE_STATES[state]) return base;",
-     "new": "if (false && VIDEO_ON && MOTION_STATES[state] && !POSE_STATES[state]) return base;"
+     "old": "if (VIDEO_ON && !POSE_STATES[state]) return base;",
+     "new": "if (false && VIDEO_ON && !POSE_STATES[state]) return base;"
     }
    ],
    "targets": [
@@ -1534,6 +1534,8 @@
    "expect_failed": [
     "test_a_game_built_over_the_ceiling_can_still_be_edited"
    ]
-  }
+  },
+  {"id": "GV-HM6", "what": "a strike named on one step disappears at once", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "motionRuns(by, tr.state, g.time - tr.t0)", "new": "false"}], "targets": ["tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once"], "expect_failed": ["test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once"], "envs": ["browser"]},
+  {"id": "GV-HM15", "what": "a blow taken is carried across the ground for its whole length", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "(st === 'idle' || g.time - tr.t0 < MOVING_HOLD_S)) st", "new": "(true)) st"}], "targets": ["tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_a_hit_named_once_gives_way_to_the_walk"], "expect_failed": ["test_a_hit_named_once_gives_way_to_the_walk"], "envs": ["browser"]}
  ]
 }

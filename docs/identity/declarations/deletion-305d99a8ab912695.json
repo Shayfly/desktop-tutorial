@@ -5,7 +5,7 @@
  "reason": "Two lines rewritten: the pattern (and its docstring) that finds the roles a game draws also reads Studio.actor(g, 'role'). It still matches every call it matched before.",
  "pr": "pending",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "UNSIGNED: prepared by Claude Code on 2026-12-25 for the owner to sign; the date is the day it was prepared, nobody has reviewed or signed it."
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #973)"
 }

@@ -83,7 +83,11 @@ def has_hebrew_word(text: str, *terms: str) -> bool:
 MOBILE_APP_PHRASE = (
     r"(?<![a-z0-9])(?:mobile|native|smartphone|phone|iphone|ipad|ios|android|flutter|react[\s\-]+native)"
     r"[\s\-]+app(?:lication)?s?(?![a-z0-9])"
-    r"|אפליקציה (?:לנייד|לטלפון|לסמארטפון|לאייפון|לאנדרואיד|סלולרית)|אפליקצי[הת] מובייל"
+    r"|אפליקציה (?:לנייד|לטלפון|לסמארטפון|לאייפון|לאנדרואיד|סלולרית)|אפליקצי(?:ה|י?ת|ות) ל?מובייל(?![א-ת])"
+    # "mobile booking app": one word between. A site or a game played on a phone is no app order ("mobile web app"), and neither
+    # is "works on mobile and app ...".
+    r"|(?<![a-z0-9])mobile (?!(?:web|website|site|browser|pwa|html5?|responsive|friendly|first|gam(?:e|es|ing)|and|or|in|to|the|a|an|this|our|my|your)[\s\-])"
+    r"[a-z]+ app(?:lication)?s?(?![a-z0-9])"
 )
 _MOBILE_APP_PHRASE = re.compile(MOBILE_APP_PHRASE)
 
@@ -94,15 +98,17 @@ def mobile_intent(text: str) -> bool:
     Owner decision 2026-12-07: the bare word "app" / Hebrew "אפליקציה" no longer adds an
     Android target. It used to, and a Hebrew-letters web app for first graders was blocked
     on "Android source target" the customer never asked for. Explicit words only:
-    android / ios / iphone / ipad / mobile, Hebrew "אנדרואיד" / "מובייל", an app store, or an
+    android / ios / iphone / ipad, Hebrew "אנדרואיד", an app store, or an
     explicit "<kind> app" phrase (MOBILE_APP_PHRASE: "אפליקציה לנייד", "smartphone app",
     "native app", "Flutter app" ...). Intake classification does not use these.
     """
     low = " ".join(str(text).lower().split())
     if _MOBILE_APP_PHRASE.search(low):
         return True
-    return has_term(low, "android", "ios", "iphone", "ipad", "mobile", "app store", "play store",
-                    "אנדרואיד", "מובייל", "חנות אפליקציות")
+    # 2026-12-24, the owner: "mobile" / "מובייל" alone is how people say "played on a phone" ("a mobile fighting game"). It
+    # ordered an Android target and locked his build. Only the explicit app phrases above make those words mean an app.
+    return has_term(low, "android", "ios", "iphone", "ipad", "app store", "play store",
+                    "אנדרואיד", "חנות אפליקציות")
 
 
 # Human roles that use the word "agent" ("travel-agent users", "real estate agents").
