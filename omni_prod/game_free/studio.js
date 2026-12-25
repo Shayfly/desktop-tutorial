@@ -351,7 +351,7 @@
     g.poseRole = function (base, state, t) {
       var pm = poseMark(base); if (pm) base = pm[0];      // the answer of an earlier g.poseRole is a base role too
       if (motionImgs[base] && MOTION_STATES[state]) return base + '@' + state + '@' + base;      // a role with Google's videos: the state goes with the answer, g.drawSprite plays its motion
-      if (VIDEO_ON && MOTION_STATES[state] && !POSE_STATES[state]) return base;      // the model was told these states: a character none of whose motions survived is drawn standing, never an error
+      if (VIDEO_ON && !POSE_STATES[state]) return base;      // with videos the model was told more states (and moves a validation or a repair may have dropped): what is not there is drawn standing, never an error
       if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
       var role = state === 'idle' ? base : state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
       role = ready(spriteImgs[role]) ? role : base;
@@ -360,7 +360,20 @@
     // g.drawSprite plays the motion of the state the GAME says (g.poseRole(role, state, g.time)): a looping motion (idle, walk) from the game clock, any other from its first frame at each
     // new state and holds its last one until the state changes. A role with motions is drawn by these frames ONLY: no sx, sy, rot or bob (nothing is animated in code); a state with no video
     // shows the idle video, or the standing picture when there is none. Every motion is drawn at one scale: src_h is the height of its box in the video's own pixels, against the idle one's.
-    var VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1, block: 1 };
+    var MOVING_HOLD_S = 0.35, VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1, block: 1, run: 1, crouch: 1, 'get-up': 1, punch: 1, kick: 1 };
+    (ART.moves || []).forEach(function (n) { MOTION_STATES[n] = 1; });      // a role's own moves (game_moves): the game names them as states
+    // The motion a state plays for a role: "punch"/"kick" are the two strikes, a move is its "move-" motion, and what is missing takes the nearest thing that does not slide (run and walk for each other).
+    function motionName(by, state) {
+      var s = state === 'punch' ? 'strike-a' : state === 'kick' ? 'strike-b' : state;
+      if (s === 'action') return by['strike-a'] ? 'strike-a' : 'attack';
+      if (by[s]) return s;
+      if (by['move-' + s]) return 'move-' + s;
+      if (s === 'run' && by.walk) return 'walk';
+      if (s === 'walk' && by.run) return 'run';
+      if (s === 'attack' && by['strike-a']) return 'strike-a';
+      return s; }
+    // A strike, a blow taken, a get-up or a move is played to its end when the game goes back to standing or moving at once (a button read on one step only): a press is always seen.
+    function motionRuns(by, name, since) { var e = by[name]; return !!e && (/^(strike-|move-)/.test(name) || name === 'attack' || name === 'special' || name === 'hit' || name === 'get-up') && since < e.d.frames / e.d.fps; }
     // A fighting game (ART.roster) has 8 fighters and more, seven strips each: they are NOT all loaded with the page. A strip is loaded when its fighter is about to be drawn (the choosing screen: the
     // standing motion of the fighter under the cursor; the "versus" screen: every motion of the two who fight), and a fighter who was not drawn for ROSTER_KEEP_FRAMES gives its strips back when more
     // than two are held. While the probe has the game frozen nothing is loaded or given back and only what was loaded at the freeze is drawn: two replays give one picture.
@@ -390,7 +403,7 @@
     var clipsWaiting = !ROSTER && VIDEO_ON;       // the clips of a game without a roster are made once the page has its body (the first frame)
     function motionOf(role, state) {
       var by = motionImgs[role]; if (!by) return null;
-      var want = state === 'action' ? (by['strike-a'] ? 'strike-a' : 'attack') : state;
+      var want = motionName(by, state);
       if (ROSTER) return by[want] && motionHere(by[want]) ? { e: by[want], own: true } : by.idle && motionHere(by.idle) ? { e: by.idle, own: false } : null;
       if (by[want] && ready(by[want].im)) return { e: by[want], own: true };
       return by.idle && ready(by.idle.im) ? { e: by.idle, own: false } : null; }
@@ -490,13 +503,15 @@
     function clipSweep() {      // after a frame is drawn: a video nobody drew stops and goes back to its first frame, ready for the next press
       Object.keys(clips).forEach(function (k) { var c = clips[k]; if (c.used >= g.frames - 1 || c.owner === null || frozen) return; c.owner = null; try { if (!c.v.paused) c.v.pause(); if (c.v.readyState) clipSeek(c, 0); } catch (e) { /* not loaded yet */ } c.keyed = false; }); }
     function drawMotion(c, role, state, x, y, h, o) {
-      var k = role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
+      var k = o && o.id !== undefined ? role + '#id:' + o.id : role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
       if (!tr) { tr = { x: x, y: y, moved: -9, face: 1, step: g.steps, state: state, t0: g.time }; if (!passive) motionTrack[k] = tr; }
       else if (!passive && g.steps !== tr.step) {
         var mx = x - tr.x, my = y - tr.y;
         if (Math.abs(mx) + Math.abs(my) > 0.25) { tr.moved = g.time; if (Math.abs(mx) > 0.25) { tr.face = (mx < 0) ? -1 : 1; } }
         tr.x = x; tr.step = g.steps; tr.y = y; }
-      var st = state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle');
+      var by = motionImgs[role], st = motionName(by, state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle'));
+      if (tr.state && tr.state !== st && (st === 'idle' || st === 'walk' || st === 'run') && motionRuns(by, tr.state, g.time - tr.t0)
+          && (st === 'idle' || g.time - tr.t0 < MOVING_HOLD_S)) st = tr.state;      // a strike, a blow taken or a move is not carried across the ground: once the character walks on, it is shown briefly and left
       if (tr.state !== st) { tr.state = st; tr.t0 = g.time; }
       if (o && typeof o.since === 'number' && isFinite(o.since) && o.since !== tr.since) { tr.since = o.since; tr.t0 = o.since; }          // the same motion started again (a second strike in a row): the game says when
       if (ROSTER) wantMotions(role, [st, 'idle']);
@@ -513,7 +528,7 @@
       try { c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, -dw * (d.ax == null ? 0.5 : d.ax), -hh, dw, hh); } finally { c.restore(); }
       use(role).animated += 1; return true; }
     // What a motion is, for a game that times itself by it: { frames, fps, seconds, loop, hit (the frame of a strike's contact, or null), hitAt (seconds after the motion began), own } or null
-    g.motionInfo = function (role, state) { var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
+    g.motionInfo = function (role, state) { if (motionImgs[role]) state = motionName(motionImgs[role], state); var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
@@ -1014,5 +1029,6 @@
 
   window.Studio = { game: game, counter: function (n, total) { return '\u2066' + n + ' / ' + total + '\u2069'; }, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
                     tiles: window.StudioPhysics.tiles, moveBody: window.StudioPhysics.moveBody, platformer: window.StudioPhysics.platformer, stepBody: window.StudioPhysics.stepBody,
+                    actor: window.StudioPhysics.actor,
                     ball: window.StudioPhysics.ball, overlap: window.StudioPhysics.overlap };
 })();
