@@ -63,7 +63,12 @@ A rule without enforcement is a wish. Each rule says what is forbidden, how it i
    - *Enforced today:* **PARTIAL.** These tests cross the real boundary:
      - `tests/test_sandbox_callers_real_policy.py`: the real `RemoteSandboxRepositoryExecutor._run` and `validate_command`;
      - `tests/test_verification_group.py` and `tests/test_round_preflight.py`: the real `investor_app._verification_executor` chain.
-   - *Missing:* five fakes still bypass the real validator. They are `tests/test_preview_smoke.py`, `tests/test_browser_probe.py`, `tests/test_visual_qa.py`, `tests/test_behavior_acceptance_in_build.py` (`LocalSandbox`) and `tests/test_acceptance_coverage.py` (`_OkSandbox`). No check rejects a new one.
+     - `tests/sandbox_double.py` (2026-12-25) replaces only the HTTP transport of the real `RemoteSandboxRepositoryExecutor`; the five fakes
+       this rule named (`test_preview_smoke.py`, `test_browser_probe.py`, `test_visual_qa.py`, `test_behavior_acceptance_in_build.py`,
+       `test_acceptance_coverage.py`) use it;
+     - `scripts/sandbox_doubles.py` (job `light`) fails a change that adds a `_run` double without the policy. It reads the older ones from main.
+   - *Missing:* 25 older doubles in 15 other test files still answer without the policy (the script prints the count on every run). The check
+     does not see a fake `execute` or a double under another method name, and `light` is not a required check.
 
 3. **Status is derived, never hand-written.**
    - *Forbidden:* editing a registry, matrix or status file by hand.

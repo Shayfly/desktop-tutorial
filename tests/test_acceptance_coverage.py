@@ -9,7 +9,7 @@ import unittest
 
 from omni_prod.product_spec import ProductSpec
 from omni_prod.project_manifest import ProjectManifest, uncovered_acceptance_failures
-from omni_prod.remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositoryExecutor
+from tests.sandbox_double import RealPolicySandbox, printed
 
 
 def _spec():
@@ -26,14 +26,6 @@ def _repo(ids):
     return {'.omni/project.json': json.dumps(manifest), 'app.py': 'x = 1\n'}
 
 
-class _OkSandbox(RemoteSandboxRepositoryExecutor):
-    def __init__(self):
-        super().__init__(RemoteSandboxConfig('http://sandbox.invalid', 's' * 32))
-
-    def _run(self, repository, argv, build_id):
-        return {'returncode': 0, 'stdout': 'ok', 'stderr': ''}
-
-
 class CoverageTests(unittest.TestCase):
     def test_helper_lists_only_uncovered_ids_with_actionable_instruction(self):
         spec = _spec()
@@ -44,12 +36,12 @@ class CoverageTests(unittest.TestCase):
         self.assertIn('acceptance_ids', failures[0].evidence)
 
     def test_remote_executor_fails_when_a_criterion_has_no_check(self):
-        report = _OkSandbox().execute(repository=_repo(['A1', 'A2']), spec=_spec())
+        report = RealPolicySandbox(printed('ok')).execute(repository=_repo(['A1', 'A2']), spec=_spec())
         self.assertFalse(report.passed)
         self.assertEqual([f.acceptance_id for f in report.failures], ['A3'])
 
     def test_remote_executor_passes_with_full_coverage(self):
-        report = _OkSandbox().execute(repository=_repo(['A1', 'A2', 'A3']), spec=_spec())
+        report = RealPolicySandbox(printed('ok')).execute(repository=_repo(['A1', 'A2', 'A3']), spec=_spec())
         self.assertTrue(report.passed)
         self.assertEqual(report.failures, ())
 

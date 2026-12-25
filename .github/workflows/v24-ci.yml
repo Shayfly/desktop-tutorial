@@ -83,6 +83,15 @@ jobs:
           set -euo pipefail
           anchor="$(python3 scripts/deletions_declared.py --anchor "${PR_BASE:-}")"
           python3 scripts/weakening_declared.py "$anchor"
+      - name: No new test double answers for the sandbox without its request policy (scripts/sandbox_doubles.py)
+        # AGENTS.md rule 2 (the seam rule, 2026-12-25). The older doubles are read from main, never from a list in the branch.
+        if: ${{ !cancelled() }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          anchor="$(python3 scripts/deletions_declared.py --anchor "${PR_BASE:-}")"
+          python3 scripts/sandbox_doubles.py "$anchor"
       - name: Changed JSON parses and no conflict marker is left
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}

@@ -1,0 +1,279 @@
+{
+ "pr": "sandbox-doubles",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a `_run` of its own is not read",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "and child.name == '_run':",
+     "new": "and child.name == '_never':"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_new_double_fails_and_says_what_to_use",
+    "test_a_run_of_its_own_is_one_at_any_depth",
+    "test_a_second_one_of_the_same_name_is_new",
+    "test_main_is_read_and_not_the_branch",
+    "test_one_validator_of_the_two_is_not_enough",
+    "test_the_doubles_main_holds_are_not_failed"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "one validator of the two counts as the policy",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "VALIDATORS <= called",
+     "new": "VALIDATORS & called"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_one_validator_of_the_two_is_not_enough"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a helper that validates is not followed",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "called |= _called(functions[name])",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_the_policy_itself_a_helper_or_the_real_run_is_none"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a `_run` assigned from outside is not read",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "target.attr == '_run' \\",
+     "new": "target.attr == '_never' \\"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_run_replaced_from_outside_is_one"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a `_run` patched from outside is not read",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "child.args[1].value == '_run' \\",
+     "new": "child.args[1].value == '_never' \\"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_run_replaced_from_outside_is_one"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "any object's `_run` counts as the sandbox's",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "_answers(child.value) and not through",
+     "new": "not through"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_another_kind_of_run_is_none",
+    "test_the_five_fakes_of_rule_2_are_gone"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a second double of the same name passes",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "if len(lines) > before[(path, place)]:",
+     "new": "if not before[(path, place)]:"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_second_one_of_the_same_name_is_new"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the older doubles are read from the branch, not from main",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "at(base, cwd).items()",
+     "new": "at('HEAD', cwd).items()"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_new_double_fails_and_says_what_to_use",
+    "test_a_second_one_of_the_same_name_is_new",
+    "test_main_is_read_and_not_the_branch"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a file that does not parse is skipped",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "        raise Unreadable(f'{path} does not parse: {exc}') from exc",
+     "new": "        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_nothing_measured_is_never_a_pass"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a new double is only printed",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "    if failed:\n        return 1",
+     "new": "    if failed:\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_new_double_fails_and_says_what_to_use",
+    "test_a_second_one_of_the_same_name_is_new",
+    "test_main_is_read_and_not_the_branch"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the light job does not run the check",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "python3 scripts/sandbox_doubles.py \"$anchor\"",
+     "new": "echo \"$anchor\""
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_the_light_job_runs_the_check_and_its_exit_code_decides"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the double's transport does not validate the command again",
+   "mutations": [
+    {
+     "file": "tests/sandbox_double.py",
+     "old": "        validate_command(payload['argv'], build_id=payload['build_id'], profile=payload.get('profile', 'default'),\n                         repository=payload['repository'])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_the_transport_validates_again_as_the_service_does"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the double's transport takes any signature",
+   "mutations": [
+    {
+     "file": "tests/sandbox_double.py",
+     "old": "if req.get_header('X-omni-signature') != sign_body(SECRET, req.data):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_request_signed_with_another_secret_is_refused"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the double answers in place of the real _run",
+   "mutations": [
+    {
+     "file": "tests/sandbox_double.py",
+     "old": "    def execute(self, *, repository, spec):\n",
+     "new": "    def _run(self, repository, argv, build_id, profile='default'):\n        return self.transport.answer({'repository': repository, 'argv': list(argv), 'build_id': build_id})\n\n    def execute(self, *, repository, spec):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_command_the_sandbox_refuses_is_refused_before_the_transport",
+    "test_the_command_really_runs_and_its_answer_is_checked",
+    "test_the_five_fakes_of_rule_2_are_gone"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the in-sandbox scripts are sent as `python -c <many lines>` again (2026-10-19): the former fakes of these files accepted it",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_script.py",
+     "old": "    return staged, ('python', path, *args)",
+     "new": "    return dict(repository), ('python', '-c', source, *args)"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_smoke.py",
+    "tests/test_behavior_acceptance_in_build.py"
+   ],
+   "expect_failed": [
+    "test_a_real_400_becomes_a_repairable_failure_with_evidence",
+    "test_app_that_crashes_reports_why",
+    "test_app_that_starts_and_answers_passes",
+    "test_dropping_a_criterion_from_the_plan_does_not_pass",
+    "test_health_string_instead_of_a_user_interface_fails",
+    "test_without_a_contract_the_strict_floor_applies",
+    "test_working_product_passes_without_auth_checks_for_a_no_login_contract"
+   ]
+  }
+ ]
+}
