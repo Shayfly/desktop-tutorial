@@ -58,6 +58,9 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              also chooses the project's design language (type steps, density, corners, surface,
                                              motion; design_system.LANGUAGE), and the contract writes it as the values of its
                                              own tokens. Read only on a build the crew works on; it never fails one.
+  OMNI_SITE_TABLET = off | owner           (default off; any other value raises) -- track E08, 2026-12-25: after a crew build passed every
+                                             gate, its page is also looked at at 768x1024 and layout findings go back to the
+                                             developer at most twice (site_content/tablet_returns.py); it never fails a build.
   OMNI_SITE_PAGE_WRITER_CEILING = owner | off (default owner; any other value raises) -- the page developer's cost ceiling per
                                              build: 8 USD on the owner's account (the owner, 2026-12-22), 4 USD on every other
                                              account and, with 'off', on his (page_developer.OWNER_MAX_COST_USD, MAX_COST_USD).
@@ -225,6 +228,18 @@ def design_language_mode() -> str:
     value = os.environ.get(DESIGN_LANGUAGE_FLAG, 'off').strip().lower()
     if value not in DESIGN_LANGUAGE_MODES:
         raise ValueError(f'{DESIGN_LANGUAGE_FLAG} must be one of {DESIGN_LANGUAGE_MODES}, not {value!r}')
+    return value
+
+
+TABLET_FLAG = 'OMNI_SITE_TABLET'
+TABLET_MODES = ('off', 'owner')
+
+
+def tablet_mode() -> str:
+    """OMNI_SITE_TABLET: off | owner. Any other value raises; never a silent default. Read as design_language_mode() is: on the crew's builds only."""
+    value = os.environ.get(TABLET_FLAG, 'off').strip().lower()
+    if value not in TABLET_MODES:
+        raise ValueError(f'{TABLET_FLAG} must be one of {TABLET_MODES}, not {value!r}')
     return value
 
 
@@ -539,6 +554,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
     crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
     language = (crew or crew_code) and design_language_mode() == 'owner'     # ... and a bad OMNI_SITE_DESIGN_LANGUAGE value, for the crew's builds only
+    tablet = (crew or crew_code) and tablet_mode() == 'owner'     # ... and a bad OMNI_SITE_TABLET value, likewise
     owner_ceiling = page_writer_owner_ceiling(_account(request))     # ... and a bad OMNI_SITE_PAGE_WRITER_CEILING value
     from ..site_motion import site_motion_enabled
     motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
@@ -557,6 +573,9 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
                 # ... and its reviewer looks at the built product after every gate passed (crew_review.py; run by the worker)
                 from . import crew_review as review_stage
                 review_stage.install(engine, gateway=gateway)
+            if tablet:
+                from . import tablet_returns
+                tablet_returns.install(core, gateway=gateway)
         return route
     # Everything that can raise is resolved before the engine is touched (a bad OMNI_GATE_SITE_PARITY value raises
     # here, and the engine stays exactly as it was: never a half-installed route); then all parts are set together.
@@ -598,6 +617,9 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     core.site_report, core.site_feedback, core.site_sheet = {}, [], None
     core.site_legal_written = {}                 # path -> sha256 of the legal page this route wrote (read by the review)
     core.site_rendered = None                    # the last render of a multi-page site (its plan), for the structure gate
+    if crew and tablet:
+        from . import tablet_returns
+        tablet_returns.install(core, gateway=gateway)
     from ..product_review import ProductReviewExecutor
     review = find_in_chain(core.executor, ProductReviewExecutor)
     if review is not None:
@@ -636,7 +658,11 @@ def review_crew(engine, result, *, resumed_stage: str | None = None):
     product and may return it to the developer (crew_review.run). The same result object back when the reviewer is not
     installed on this build; otherwise the result, replaced only by a revision that passed every gate again."""
     from .crew_review import run
-    return run(engine, result, resumed_stage=resumed_stage)
+    result = run(engine, result, resumed_stage=resumed_stage)
+    if getattr(getattr(engine, 'core', engine), 'site_tablet', None) is None:
+        return result
+    from .tablet_returns import run as run_tablet          # OMNI_SITE_TABLET: last, on the version the reviewer left
+    return run_tablet(engine, result, resumed_stage=resumed_stage)
 
 
 def on_route(engine) -> bool:
@@ -665,6 +691,9 @@ def report(engine) -> dict | None:
     if not isinstance(route, Route):
         return None
     out = route.to_dict()
+    if getattr(core, 'site_tablet', None) is not None:
+        from .tablet_returns import report as tablet_report
+        out['tablet'] = tablet_report(core)
     if route.route != ROUTE:
         from .crew_stage import report as crew_code_report
         crew = crew_code_report(core)          # None unless the crew was installed on this code-builder build
