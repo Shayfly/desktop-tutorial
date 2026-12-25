@@ -73,7 +73,7 @@ def test_the_input_of_a_build_with_pictures_teaches_no_drawing_in_code():
     on = json.loads(first_call(GA.ArtPlan(photo_provider(PhotoTransport()), lambda x: x, PHOTO, CONSENT), photos=two)['user'])
     use = on['customer_photos'][0]['use']
     assert use.endswith('var p = g.photo(0); if (p) { var q = Math.min(p.width, p.height); c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); '
-                        'c.drawImage(p, (p.width - q) / 2, (p.height - q) / 2, q, q, x - r, y - r, 2 * r, 2 * r); c.restore(); }') and 'Studio.art.character' not in json.dumps(on)          # a whole photo, never a rectangle standing in the world
+                        'c.drawImage(p, (p.width - q) / 2, (p.height - q) / 4, q, q, x - r, y - r, 2 * r, 2 * r); c.restore(); } (a logo or a drawing is shown whole instead, not cut round)') and 'Studio.art.character' not in json.dumps(on)          # a head stands high in an upright photo (a quarter, as art.js focusY); a whole photo, never a rectangle standing in the world
 
 
 def test_a_build_with_no_pictures_reads_what_it_always_did():

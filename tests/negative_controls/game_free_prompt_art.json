@@ -115,7 +115,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "c.restore(); }' if state.art_plan is not None else",
+     "old": "not cut round)' if state.art_plan is not None else",
      "new": "c.restore(); }' if False else"
     }
    ],
@@ -192,6 +192,23 @@
    ],
    "expect_failed": [
     "test_no_word_that_teaches_drawing_in_code_is_left_and_the_rest_of_the_kit_is"
+   ]
+  },
+  {
+   "id": "PA12",
+   "what": "the photo is cut from its middle: the head of an upright photo is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "(p.height - q) / 4",
+     "new": "(p.height - q) / 2"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_prompt_art.py::test_the_input_of_a_build_with_pictures_teaches_no_drawing_in_code"
+   ],
+   "expect_failed": [
+    "test_the_input_of_a_build_with_pictures_teaches_no_drawing_in_code"
    ]
   }
  ]
