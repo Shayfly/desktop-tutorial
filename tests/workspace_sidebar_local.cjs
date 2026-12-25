@@ -138,6 +138,9 @@ async function createByFirstMessage(page, text, title) {
 
       await page.locator('#newProjectTopBtn').click();
       await createByFirstMessage(page, 'אוורסט', 'אוורסט');
+      // This server answers the conversation 503, so the first words were not sent and come back to the box (#724: they used
+      // to be lost when something was already written there). The draft below is written after that, as a customer would.
+      await page.waitForFunction(() => document.getElementById('chatInput').value === 'אוורסט', null, { timeout: 15000 });
       await page.locator('#chatInput').fill('טיוטה ששייכת לאוורסט');
       await openSidebar();
       await page.locator('#sbTemplates').click();
