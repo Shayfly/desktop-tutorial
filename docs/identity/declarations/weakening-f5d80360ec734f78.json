@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_visual_qa.py",
+ "line_sha256": "5a6f80d23044539cd8fdcea4d5b1b1d045ef1879f99b27075b750aeddaab044b",
+ "count": 1,
+ "reason": "a new browser test class skips where no Chromium is installed; browser-python installs one, runs this file and fails on a skip. No existing test is skipped",
+ "pr": "e08-tablet",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}
