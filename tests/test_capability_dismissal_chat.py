@@ -241,7 +241,7 @@ class ChatRemoval(unittest.TestCase):
             self.assertIsNone(sup._chat_removal('prj_1', 'usr_1', row, text, 'he'), text)
         self.assertEqual(calls, [], 'a plan was computed for a sentence that cannot be a removal')
         self.assertIsNotNone(sup._chat_removal('prj_1', 'usr_1', row, 'תבנה בלי', 'he'))
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)       # the plan, and once more to check that the approval the answer promises is really open
 
     def test_what_was_removed_is_listed_among_what_is_not_built(self):
         self.start(WEB_HE)

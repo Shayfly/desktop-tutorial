@@ -46,7 +46,6 @@ WORDS: dict[str, str] = {
     'outbound': r'ה?שליחה ה?החוצה(?: \(מייל / הודעות\))?|שליחת (?:ה?מיילים?|ה?הודעות)|ה?מיילים?|ה?ניוזלטר|sending out|outbound|e-?mails?|newsletter|الإرسال|البريد',
     'database': r'מסד ה?נתונים|בסיס ה?נתונים|שמירת ה?נתונים|(?:the )?database|قاعدة البيانات',
     'integration.database': r'מסד ה?נתונים|בסיס ה?נתונים|(?:the )?database|قاعدة البيانات',
-    'auth_session': r'ה?התחברות|ה?הרשמה|ה?כניסה|חשבונות ה?משתמשים|sign-?in|log-?in|accounts?|تسجيل الدخول',
     'integration.oauth': r'התחברות עם (?:גוגל|פייסבוק|אפל)|sign-?in with \w+|oauth',
     'object_storage': r'העלאת ה?קבצים|אחסון ה?קבצים|ה?קבצים|file (?:uploads?|storage)|uploads?|رفع الملفات',
     'integration.storage': r'אחסון ה?קבצים|file storage|تخزين الملفات',
@@ -74,15 +73,25 @@ class Reading:
     named_found: bool = True                        # the word they named is in the request ("also because of"); False: it is not ("because of")
 
 
+# "בלי הרשמה" and "בלי התחברות" are the customer's answer about sign-in itself (the login question owns those words and changes the request).
+# Read here they said "removed" while sign-in stayed as asked (review of #979, 3). The managed sign-in service is released by a sentence that
+# names nothing, by the button, and brought back by its name.
+NOT_BY_NAME = frozenset({'auth_session'})
+
+
 def _words(key: str) -> str:
     from ..build_readiness import display_name
     from ..discovery import _DECLINED_WORDS
-    return WORDS.get(key) or _DECLINED_WORDS.get(key) or '|'.join(re.escape(display_name(key, lang)) for lang in ('he', 'en'))
+    # the name the chat itself shows is always read back: "תחזיר את שמירת מידע מנוהלת" is the sentence the chat prints (review of #979, 5)
+    shown = [re.escape(display_name(key, lang)) for lang in ('he', 'en')]
+    return '|'.join(dict.fromkeys([w for w in (WORDS.get(key) or _DECLINED_WORDS.get(key),) if w] + shown))
 
 
 def _named(text: str, candidates) -> list[str]:
     out = []
     for key in candidates:
+        if key in NOT_BY_NAME:
+            continue
         # "אין צורך ב" is glued to its word ("אין צורך במשימות מתוזמנות"); every other cue is followed by a space
         rx = re.compile(_YES + r'(?:' + _BUILD + r'\s+)?' + _NAMED_CUE + r'(?:(?<=צורך ב)|\s+)(?:את\s+|על\s+|the\s+)?ה?(?:' + _words(key) + r')'
                         + _AND_UPDATE + r'[,.!\s]*', re.I)
@@ -185,12 +194,13 @@ def _with_dependents(registry, present, key, candidates) -> list[str]:
 
 
 def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: list[str], own: list[str] | None = None,
-         causes: dict[str, list[str]] | None = None, built: bool = False) -> Reading | None:
+         causes: dict[str, list[str]] | None = None, built: bool = False, only: list[str] | None = None) -> Reading | None:
     """What the customer's message means for the plan, or None when it is not this kind of sentence (it then goes on as it always did).
     `plan_keys`: every capability and infrastructure kind of the plan now; `blocked`: those that block it (no price, or not ready on our side);
     `dismissed`: what the customer already removed; `own`: the keys the request's own words asked for (the others are in the plan only because
     another capability needs them, and leave with it). None: nothing is known, every dependency is taken to leave with its capability.
-    `causes`: for a key, the request's own words that ordered it (scheduled work only). `built`: a version of the product exists."""
+    `causes`: for a key, the request's own words that ordered it (scheduled work only). `built`: a version of the product exists.
+    `only`: with a sentence that names nothing, the keys it may take (the led model said which of the blocking parts the customer drops)."""
     from ..capability_registry import CapabilityRegistry
     text = (message or '').strip()
     if not text or len(text) > MAX_CHARS or '?' in text or '؟' in text:
@@ -250,6 +260,10 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
         if not blocked:
             return Reading('nothing') if strong else None     # "skip", "remove": with nothing blocked it is not for this to answer
         roots = can_go(blocked, present)
+        if only is not None:            # the customer named which to drop and which to keep: nothing else leaves (review of #979, 7)
+            roots = [k for k in roots if k in only]
+            left, still = unresolved(roots)
+            return Reading('remove', roots, left, still) if roots else None
         left, _ = unresolved(roots)
         return Reading('remove', roots, left) if roots else Reading('nothing', [], left)
     return None
@@ -259,7 +273,9 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
 # The approval sentence is said only when nothing blocks any more (review of #878, S5): a protected item that still blocks gets its name
 # and no promise of a button. Arabic does not read Arabic phrases (no new detection): it points to the button on the plan screen.
 _SAID = {
-    'he': {'removed': 'הסרתי מהתוכנית: {names}. המחיר עודכן.',
+    'he': {'own': 'שחררתי את השירות המנוהל של {names}: מה שהמוצר צריך מזה נבנה בתוך המוצר עצמו. המחיר עודכן.',
+           'held': ' הבנייה עדיין לא נפתחה: נשאר עוד דבר שעוצר אותה.',
+           'removed': 'הסרתי מהתוכנית: {names}. המחיר עודכן.',
            'approve': ' כדי להתחיל לבנות צריך לאשר את התוכנית שוב: הכפתור למטה.',
            'back': ' לא ביקשתם את זה? אפשר להחזיר: כתבו "תחזיר את {first}", או לחצו "החזר" במסך התוכנית.',
            'left': ' את {names} לא הסרתי, כי זה חייב להישאר בתוכנית, ולכן התוכנית עדיין חסומה.',
@@ -268,7 +284,9 @@ _SAID = {
            'nothing_left': 'לא הסרתי כלום: את {names} אי אפשר להסיר, כי זה חייב להישאר בתוכנית.',
            'also': 'לא הסרתי כלום: {name} נמצאות בתוכנית {too}בגלל {words} בבקשה שלכם. כדי להסיר אותן לגמרי כתבו "בלי {name}".',
            'restored': 'החזרתי לתוכנית: {names}. המחיר עודכן.'},
-    'en': {'removed': 'I removed from the plan: {names}. The price is updated.',
+    'en': {'own': 'I released the managed service for {names}: what the product needs of it is built inside the product itself. The price is updated.',
+           'held': ' The build is not open yet: something else still holds it.',
+           'removed': 'I removed from the plan: {names}. The price is updated.',
            'approve': ' To start building, approve the plan again: the button below.',
            'back': ' Did you not ask for this? You can bring it back: write "bring back {first}", or press "Bring back" on the plan screen.',
            'left': ' I did not remove {names}: it has to stay in the plan, so the plan is still blocked.',
@@ -278,7 +296,9 @@ _SAID = {
            'nothing_left': 'I removed nothing: {names} cannot be removed, it has to stay in the plan.',
            'also': 'I removed nothing: {name} are in the plan {too}because your request says {words}. To remove them altogether write "without {name}".',
            'restored': 'I brought back to the plan: {names}. The price is updated.'},
-    'ar': {'removed': 'أزلتُ من الخطة: {names}. تم تحديث السعر.',
+    'ar': {'own': 'حرّرتُ الخدمة المُدارة لـ {names}: ما يحتاجه المنتج منها يُبنى داخل المنتج نفسه. تم تحديث السعر.',
+           'held': ' لم يُفتح البناء بعد: ما زال شيء آخر يوقفه.',
+           'removed': 'أزلتُ من الخطة: {names}. تم تحديث السعر.',
            'approve': ' لبدء البناء، وافقوا على الخطة مرة أخرى: الزر في الأسفل.',
            'back': ' لم تطلبوا هذا؟ يمكن إعادته بالضغط على "أعيدوه" في شاشة الخطة.',
            'left': ' لم أُزل {names} لأنه يجب أن يبقى في الخطة، لذلك ما زالت الخطة محجوبة.',
@@ -290,20 +310,29 @@ _SAID = {
 }
 
 
-def say(reading: Reading, lang: str) -> str:
+_OWN_NAMES = {'database': {'he': 'מסד הנתונים', 'en': 'the database', 'ar': 'قاعدة البيانات'},
+              'auth_session': {'he': 'ההתחברות', 'en': 'sign-in', 'ar': 'تسجيل الدخول'}}
+
+
+def say(reading: Reading, lang: str, *, held: bool = False) -> str:
+    """`held`: after the removal the plan is still not open for approval for a reason this reading does not name: no button is promised."""
     from ..build_readiness import display_name
     t = _SAID.get(lang) or _SAID['en']
     names = lambda keys: ', '.join(dict.fromkeys(display_name(k, lang) for k in keys))     # noqa: E731
     if reading.action == 'restore':
         return t['restored'].format(names=names(reading.keys))
     if reading.action == 'remove':
-        out = t['removed'].format(names=names(reading.keys))
+        gone = [k for k in reading.keys if k not in CD.BUILT_IN]
+        own = [k for k in reading.keys if k in CD.BUILT_IN]     # not removed: built inside the product itself, and said so
+        out = t['removed'].format(names=names(gone)) if gone else ''
+        if own:
+            out += (' ' if out else '') + t['own'].format(names=', '.join((_OWN_NAMES[k].get(lang) or _OWN_NAMES[k]['en']) for k in own))
         if reading.left:
             out += t['left'].format(names=names(reading.left))
         if reading.still:
             out += t['still'].format(names=names(reading.still))
         if not reading.left and not reading.still:
-            out += t['approve']
+            out += t['held'] if held else t['approve']
         return out + t['back'].format(first=display_name(reading.keys[0], lang))
     if reading.also:
         too = {'he': 'גם ', 'ar': 'أيضًا '}.get(lang, 'also ') if reading.named_found else ''

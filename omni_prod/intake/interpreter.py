@@ -77,7 +77,7 @@ class Interpretation:
     game_look: dict | None = None                     # the look of a game's pictures the message asks for, with its quote (game_look_choice.valid)
     # the owner, 2026-12-24 ("זה כאילו שיחה חופשית"): the model read the message as "go on without what holds the build". It decides nothing by
     # itself: the supervisor then removes only what blocks and may be released (capability_dismissal), and says it by name
-    release: bool | None = None
+    release: bool | list | None = None
 
     def to_dict(self):
         return {'schema': SCHEMA, 'language': self.language, 'product_family': self.product_family,
@@ -787,7 +787,9 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
             dropped.append(f'changes: {len(changes) if isinstance(changes, list) else 1 } quoted, {len(quoted)} found in the message')
         led_fields = {'ready': ready, 'asks': [x for x in asks if isinstance(x, str)][:8], 'changes': quoted}
         release = raw.get('release')
-        if release is not None and not isinstance(release, bool):
+        if isinstance(release, list) and 0 < len(release) <= 6 and all(isinstance(n, str) and 0 < len(n) <= 80 for n in release):
+            pass                                                        # the names of context.led.blocking the customer drops (the supervisor checks them)
+        elif release is not None and not isinstance(release, bool):
             dropped.append(f'release {str(release)[:20]!r}')            # "true" as text releases nothing: read as not said
             release = None
         led_fields['release'] = release

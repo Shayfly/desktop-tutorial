@@ -90,6 +90,13 @@ WHEN_BLOCKING = {
     'publish.android': 'the Android store', 'publish.ios': 'the App Store', 'publish.asset': 'publishing an asset',
     'database': 'a database', 'auth_session': 'sign-in', 'object_storage': 'file storage', 'outbound': 'sending out',
 }
+# A second form of the product, beside the one that is built: an app for the phone or the desktop next to a website. While it blocks and the
+# product's own target works, it may go like any feature (the owner's own brief said "מותאם למובייל" about a website, the plan added an
+# Android app we do not build, and nothing could take it out). Alone in the plan it IS the product, and stays.
+SECOND_TARGET = {
+    'target.android.source': 'an Android app', 'target.android.build': 'an Android install file',
+    'target.ios.source': 'an iPhone app', 'target.ios.build': 'an iPhone install file', 'target.desktop.source': 'a desktop program',
+}
 NOT_A_FEATURE = {
     'floor': 'a build step: without it nothing is built',
     'product': 'the product itself: without it this is another product',
@@ -98,31 +105,55 @@ NOT_A_FEATURE = {
 }
 
 
+# The kinds every product has inside itself. Releasing one while its managed version blocks does not remove it: the product is built with
+# its own built-in version (product_architect._infer_infrastructure). The chat and the build prompt say exactly that, never "not built":
+# the prompt told the builder "do not build sign-in" for a site that keeps customers' details (review of #979, blocker 2).
+BUILT_IN = ('database', 'auth_session')
+
+
 def releasable(key, blocking=()) -> bool:
     """May this key leave the plan now: decided dismissible, or it blocks the build right now and is a feature (WHEN_BLOCKING)."""
-    return dismissible(key) or (key in WHEN_BLOCKING and key in blocking)
+    if dismissible(key):
+        return True
+    if key not in blocking:
+        return False
+    if key in WHEN_BLOCKING:
+        return True
+    # a second target: only where the plan is known and another target, the product's own, is in it and works (a plain list knows no plan)
+    return key in SECOND_TARGET and any(isinstance(k, str) and k.startswith('target.') and k not in SECOND_TARGET and k not in blocking
+                                        for k in getattr(blocking, 'plan', ()))
 
 
 def recorded(key) -> bool:
     """A key the record may hold: it was releasable when the customer released it (a later plan does not bring it back)."""
-    return dismissible(key) or key in WHEN_BLOCKING
+    return dismissible(key) or key in WHEN_BLOCKING or key in SECOND_TARGET
+
+
+class Blocking(list):
+    """What blocks a plan now, with the keys of that plan (`plan`): the rule of a second target needs to know what else is built."""
+
+    def __init__(self, keys=(), plan=()):
+        super().__init__(keys)
+        self.plan = tuple(plan)
 
 
 def not_releasable() -> dict[str, str]:
     """key -> reason, for every capability and infrastructure kind that no sentence and no button ever releases."""
-    return {k: NOT_A_FEATURE.get(r, r) for k, (ok, r) in {**DECISIONS, **INFRASTRUCTURE}.items() if not ok and k not in WHEN_BLOCKING}
+    return {k: NOT_A_FEATURE.get(r, r) for k, (ok, r) in {**DECISIONS, **INFRASTRUCTURE}.items()
+            if not ok and k not in WHEN_BLOCKING and k not in SECOND_TARGET}
 
 
 # The blockers that say "we do not build this yet" about a part of the product. Every other blocker (the customer's credit, our own
 # configuration, an approval that is missing) is about no feature, and removing a feature does not answer it.
-def blocking(preview) -> list[str]:
+def blocking(preview) -> Blocking:
     """The capability keys and infrastructure kinds that block this plan now because we do not build them yet."""
     blockers = (preview or {}).get('blockers') or []
     keys = [k for b in blockers if b.get('code') in ('cost_quote_unknown', 'capability_not_feasible') for k in b.get('capability_keys') or []]
     codes = [str(b.get('code') or '') for b in blockers]
     kinds = [i['kind'] for i in (preview or {}).get('infrastructure') or [] if i.get('kind') and i.get('required')]
     keys += [k for k in kinds if any(c.startswith(f'infrastructure_{k}_') for c in codes)]
-    return list(dict.fromkeys(k for k in keys if isinstance(k, str)))
+    plan = [c.get('key') for c in (preview or {}).get('capabilities') or [] if isinstance(c, dict)] + kinds
+    return Blocking(dict.fromkeys(k for k in keys if isinstance(k, str)), plan=[k for k in plan if isinstance(k, str)])
 
 
 DEPENDENCY_PURPOSE = 'dependency required by capability DAG'
@@ -218,7 +249,7 @@ def with_dismissed(brief, keys, blocking=()):
     keys = [k for k in dict.fromkeys(keys)]
     had = set(dismissed_keys(brief))
     for k in keys:
-        require_dismissible(k, tuple(blocking) + tuple(x for x in had if x == k))
+        require_dismissible(k, blocking if k in blocking else Blocking([k] if k in had else [], plan=getattr(blocking, 'plan', ())))
     if keys:
         new.hints['dismissed'] = ','.join(keys)
     else:

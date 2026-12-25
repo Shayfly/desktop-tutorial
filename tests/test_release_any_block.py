@@ -51,42 +51,58 @@ NOT_RELEASES = (
     'למה זה חסום?', 'למה זה חסום', 'מה חוסם', 'תבנה את זה', 'אני רוצה את זה', 'אל תבטל', 'לא לבטל את זה', 'תשנה את הצבע לכחול', 'תוסיף תשלום',
     'תבטל את ההזמנה של הלקוח', 'לבטל את ההזמנה', 'תמשיך', 'תבנה', 'עזוב', 'לא משנה', 'תודה', 'כן', 'build it', 'why is it blocked',
     'do not remove it', 'change the title', 'never mind', 'ما الذي يمنع البناء؟',
+    # what the product DOES contain, a quote of somebody else's word, a short answer to another question (review of #979)
+    'האתר כולל גלריה, טופס ותשלום', 'יש באתר תשלום, מיילים והרשמה', 'הלקוח כתב לי "תבטל" ולא הבנתי למה', 'כתוב שם "תבנה בלי", מה זה אומר',
+    'לא', 'כן, פשוטה', 'מובייל', 'גם למובייל', 'the site has payment, mail and sign-in', 'he wrote "cancel" and I did not get it',
 )
 
 
+# A second form of the product beside the one that is built (an app next to a website): it has the exit while the product's own target works.
+SECOND_TARGETS = ('target.android.source', 'target.android.build', 'target.ios.source', 'target.ios.build', 'target.desktop.source')
+
+
 def _reason(key):
+    if key in SECOND_TARGETS:
+        return None
     return next((why for prefix, why in NOT_A_FEATURE.items() if key == prefix or (prefix.endswith('.') and key.startswith(prefix))), None)
+
+
+def _blocks(key):
+    """`key` blocks a plan whose own product, a website, works (a second target has its exit only there)."""
+    return CD.Blocking([key], plan=list(dict.fromkeys(['target.web', key])))
 
 
 class EveryKeyHasAnExitOrAReason(unittest.TestCase):
     def test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason(self):
         never = CD.not_releasable()
+        self.assertEqual(sorted(CD.SECOND_TARGET), sorted(SECOND_TARGETS))
+        self.assertEqual(len(never), 21)       # 10 build steps, 8 products, 2 deliveries, the agent's core
         self.assertEqual(CD.unclassified(k for k in EVERY_KEY if k not in INFRASTRUCTURE_KINDS), [])
         self.assertEqual(CD.unclassified_infrastructure(INFRASTRUCTURE_KINDS), [])
         for key in EVERY_KEY:
             with self.subTest(key=key):
                 if key in never:
                     self.assertEqual(never[key], _reason(key))                       # on the list, with exactly its reason
-                    self.assertFalse(CD.releasable(key, [key]))
+                    self.assertFalse(CD.releasable(key, _blocks(key)))
                     with self.assertRaises(CD.DismissalError):
-                        CD.require_dismissible(key, [key])
+                        CD.require_dismissible(key, _blocks(key))
                     for sentence in ('תשחרר', 'תעשה מה שאתה יכול', 'release it'):       # the chat leaves it, names it and promises no approval
-                        reading = CR.read(sentence, plan_keys=[key], blocked=[key], dismissed=[])
+                        reading = CR.read(sentence, plan_keys=list(_blocks(key).plan), blocked=_blocks(key), dismissed=[])
                         self.assertEqual((reading.keys, reading.left), ([], [key]), sentence)
                         self.assertIn('אי אפשר להסיר', CR.say(reading, 'he'))
                         self.assertNotIn('לאשר את התוכנית שוב', CR.say(reading, 'he'))
                 else:
                     self.assertIsNone(_reason(key))                                  # not on the list: it has the exit
-                    self.assertTrue(CD.releasable(key, [key]))
-                    CD.require_dismissible(key, [key])                               # the button's own check
+                    self.assertTrue(CD.releasable(key, _blocks(key)))
+                    CD.require_dismissible(key, _blocks(key))                               # the button's own check
                     for sentence in ('תשחרר', 'תעשה מה שאתה יכול', 'release it'):       # and the chat sentence
-                        reading = CR.read(sentence, plan_keys=[key], blocked=[key], dismissed=[])
+                        reading = CR.read(sentence, plan_keys=list(_blocks(key).plan), blocked=_blocks(key), dismissed=[])
                         self.assertEqual((reading.action, reading.keys, reading.left), ('remove', [key], []), sentence)
 
     def test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list(self):
         for key in (k for k in EVERY_KEY if k not in INFRASTRUCTURE_KINDS):
             rows = [{'key': key, 'purpose': 'asked'}]
-            CD.row_flags(CapabilityRegistry(), rows, [], blocking=[key])
+            CD.row_flags(CapabilityRegistry(), rows, [], blocking=_blocks(key))
             self.assertEqual(rows[0]['can_dismiss'], key not in CD.not_releasable(), key)
 
     def test_what_must_stay_while_it_works_has_no_exit_while_it_works(self):
@@ -154,9 +170,12 @@ class OnTheRealChat(scheduled.Chat):
         self.assertEqual(sorted(CD.blocking(before)), ['database', 'game.matchmaking', 'game.multiplayer', 'object_storage'])
         turn = self.say('תעשה מה שאתה יכול')
         self.assertEqual(sorted(self.dismissed()), ['database', 'game.matchmaking', 'object_storage'])
-        for name in ('שמירת מידע מנוהלת', 'אחסון קבצים', 'שידוך שחקנים'):      # what the product is built without, by name
+        for name in ('אחסון קבצים', 'שידוך שחקנים'):      # what the product is built without, by name
             self.assertIn(name, turn.reply)
         self.assertIn('הסרתי מהתוכנית', turn.reply)
+        # the database is not gone: the managed service is released and the product keeps its own (never "removed": review of #979, blocker 2)
+        self.assertIn('שחררתי את השירות המנוהל של מסד הנתונים: מה שהמוצר צריך מזה נבנה בתוך המוצר עצמו', turn.reply)
+        self.assertNotIn('שמירת מידע מנוהלת,', turn.reply.split('.')[0])
         self.assertIn('לאשר את התוכנית שוב', turn.reply)
         self.assertNotIn('עדיין חסומה', turn.reply)
         after = self.plan()
@@ -210,6 +229,147 @@ class OnTheRealChat(scheduled.Chat):
         self.assertEqual(rows['database']['readiness'], 'SELF_CONTAINED')
         self.assertNotIn('infrastructure_database_not_configured', blocker_codes(after))
         self.assertFalse(rows['database']['can_dismiss'])                            # it works now: it stays
+
+
+MAIL = 'אתר למספרה בשם גזית: גלריה וטופס להזמנת תור. בלי הרשמה למבקרים. שליחת ניוזלטר שבועי במייל ללקוחות.'
+LEADS = 'אתר לקליניקת פיזיותרפיה בחיפה בשם תנועה: דף בית, שירותים וטופס יצירת קשר עם שם וטלפון. בלי הרשמה למבקרים. הפניות נשמרות ב-Postgres מנוהל.'
+LOGIN = 'מערכת לניהול לקוחות של מוסך: רשימת לקוחות, הזמנות עבודה וכניסה עם סיסמה לעובדים. הנתונים נשמרים ב-Postgres מנוהל.'
+MOBILE = 'אתר לחדר כושר בשם פיט, מותאם למובייל: מערכת שעות, מחירון וטופס יצירת קשר. בלי הרשמה.'
+
+
+class WhatTheReviewFound(scheduled.Chat):
+    """The cases of the review of #979 and the owner's own briefs, on the real chat, the real planner and the real build prompt."""
+
+    def contract(self):
+        from omni_prod import discovery as d
+        from omni_prod.product_architect import ProductArchitect
+        prompt = d.build_prompt(self.h.repo.latest('prj_1').brief)[0]
+        return prompt, ProductArchitect().compile(prompt, project_id='x', contract_version=1).to_dict()
+
+    def test_released_sending_out_leaves_no_mail_in_the_contract(self):
+        self.start(MAIL)
+        self.assertIn('email', self.contract()[1]['required_integrations'])
+        self.say('תשחרר')
+        self.assertIn('outbound', self.dismissed())
+        prompt, contract = self.contract()
+        self.assertEqual(contract['required_integrations'], [])        # the build is not asked for the mail step it was told not to build
+        self.assertNotIn('outbound', [i['kind'] for i in contract['infrastructure']])
+        self.assertTrue(self.plan()['can_build'])
+
+    def test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone(self):
+        self.start(LEADS)
+        turn = self.say('תשחרר')
+        self.assertEqual(sorted(self.dismissed()), ['auth_session', 'database'])
+        said = turn.reply.split('\n\n')[0]
+        self.assertIn('שחררתי את השירות המנוהל של ההתחברות, מסד הנתונים', said)
+        self.assertIn('נבנה בתוך המוצר עצמו', said)
+        self.assertNotIn('הסרתי מהתוכנית', said)
+        prompt, contract = self.contract()
+        self.assertIn('Built inside the product itself, with no managed service (the customer released the managed one): '
+                      'sign-in and sessions, the database.', prompt)
+        self.assertFalse([line for line in prompt.splitlines() if line.startswith('Removed by the customer') and 'sign-in' in line])
+        self.assertEqual({i['kind']: i['connection_mode'] for i in contract['infrastructure']},
+                         {'database': 'SELF_CONTAINED', 'auth_session': 'SELF_CONTAINED'})
+
+    def test_the_built_in_kinds_are_the_ones_the_planner_can_build_inside_the_product(self):
+        from omni_prod.product_architect import SELF_CONTAINED_WEB_V1
+        self.assertEqual(sorted(CD.BUILT_IN), sorted(r.kind for r in SELF_CONTAINED_WEB_V1.requirements))
+
+    def test_no_approval_is_promised_while_something_else_still_holds_the_build(self):
+        self.start(LOGIN)        # sign-in for the workers is asked for, and is not built here at all: releasing the managed services does not open it
+        turn = self.say('תשחרר')
+        said = turn.reply.split('\n\n')[0]
+        self.assertIn('הבנייה עדיין לא נפתחה', said)
+        self.assertNotIn('לאשר את התוכנית שוב', said)
+        self.assertNotIn('approve_spec', [a['type'] for a in turn.actions])
+
+    def test_one_plan_more_is_computed_only_to_check_the_promise(self):
+        self.start(MAIL)
+        sup, calls = self._sup(), []
+        real = sup.admission
+        sup.admission = lambda *a, **k: calls.append(a) or real(*a, **k)
+        self.assertIsNotNone(sup._chat_removal('prj_1', self.account, self.h.repo.latest('prj_1'), 'תשחרר', 'he'))
+        self.assertEqual(len(calls), 2)
+
+    def test_the_words_about_sign_in_itself_go_to_the_sign_in_question(self):
+        for sentence in ('בלי הרשמה', 'בלי התחברות'):
+            with self.subTest(sentence=sentence):
+                self.setUp()
+                self.start(LOGIN)
+                turn = self.say(sentence)
+                self.assertEqual(self.dismissed(), [])
+                self.assertNotIn('הסרתי', turn.reply)
+                self.assertNotIn('שחררתי', turn.reply)
+                self.assertIn('מה נכון?', turn.reply)        # the question about sign-in itself, as before this change
+
+    def test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays(self):
+        self.start(MOBILE)
+        before = self.plan()
+        self.assertEqual(list(CD.blocking(before)), ['target.android.source'])
+        row = {c['key']: c for c in before['capabilities']}
+        self.assertTrue(row['target.android.source']['can_dismiss'])
+        self.assertFalse(row['target.web']['can_dismiss'])
+        turn = self.say('תעשה מה שאתה יכול')
+        self.assertIn('הסרתי מהתוכנית: אפליקציית אנדרואיד', turn.reply)
+        self.assertIn('לאשר את התוכנית שוב', turn.reply)
+        after = self.plan()
+        self.assertTrue(after['can_build'])
+        self.assertEqual([c['key'] for c in after['capabilities'] if c['key'].startswith('target.')], ['target.web'])
+        self.say('תוסיפו עמוד על המאמנים')
+        self.assertEqual(self.dismissed(), ['target.android.source'])
+        self.assertTrue(self.plan()['can_build'])
+        with self.assertRaises(HTTPException) as refused:       # the website is the product: no button takes it
+            self.h.dismiss('target.web')
+        self.assertEqual(refused.exception.detail['error'], 'capability_not_dismissible')
+
+    def test_a_second_target_alone_in_the_plan_is_the_product_and_stays(self):
+        for key in CD.SECOND_TARGET:
+            alone = CD.Blocking([key], plan=['software.build', key])
+            beside = CD.Blocking([key], plan=['software.build', 'target.web', key])
+            both = CD.Blocking([key, 'target.web'], plan=['target.web', key])
+            self.assertFalse(CD.releasable(key, alone), key)
+            self.assertFalse(CD.releasable(key, [key]), key)             # a plain list knows no plan: refused
+            self.assertFalse(CD.releasable(key, both), key)              # the product's own target does not work either
+            self.assertTrue(CD.releasable(key, beside), key)
+            self.assertFalse(CD.releasable('target.web', beside))
+
+    def test_the_planner_honours_exactly_what_the_record_may_hold(self):
+        from omni_prod.build_readiness import excludable
+        from omni_prod.semantic_capabilities import overrides
+        for key in sorted(k for k in CD.DECISIONS):
+            got = overrides([{'key': key, 'decision': 'not_required', 'customer': True, 'dismissed': True}], prompt='אתר')
+            if key in CD.not_releasable():
+                if not excludable(key):       # (the unpriced gate's own "build without it" is another record, as on main)
+                    self.assertNotIn(key, got, key)                          # a build step or the product itself never leaves by the record
+            elif key in CD.WHEN_BLOCKING or key in CD.SECOND_TARGET:
+                self.assertEqual(got.get(key), 'not_required', key)          # released while it blocked: the next plan does not bring it back
+
+    def test_an_answer_to_an_open_question_is_not_a_release(self):
+        from omni_prod import discovery as d
+        sup = self._sup()
+        sup.turn(project_id='prj_1', account_id=self.account, message=MAIL.replace(' בלי הרשמה למבקרים.', ''), lang='he')
+        row = self.h.repo.latest('prj_1')
+        if row is not None and not row.complete:                             # a question is open: the short answer belongs to it
+            self.assertIsNone(sup._chat_removal('prj_1', self.account, row, 'לא צריך', 'he'))
+        turn = self.say('לא צריך')
+        self.assertEqual(self.dismissed(), [])
+        self.assertNotIn('הסרתי', turn.reply)
+
+    def test_every_name_the_chat_shows_is_read_back(self):
+        from omni_prod.build_readiness import display_name
+        for key in list(CD.WHEN_BLOCKING) + list(CD.SECOND_TARGET):
+            plan = ['target.web', key]
+            blocked = CD.Blocking([key], plan=plan)
+            for lang, without, back in (('he', 'בלי {}', 'תחזיר את {}'), ('en', 'without {}', 'bring back {}')):
+                name = display_name(key, lang)
+                with self.subTest(key=key, lang=lang):
+                    restored = CR.read(back.format(name), plan_keys=['target.web'], blocked=[], dismissed=[key])
+                    self.assertEqual((restored.action, restored.keys), ('restore', [key]), name)      # the sentence the chat itself prints
+                    removed = CR.read(without.format(name), plan_keys=plan, blocked=blocked, dismissed=[])
+                    if key in CR.NOT_BY_NAME:
+                        self.assertIsNone(removed, name)                     # sign-in's own words belong to the sign-in question
+                    else:
+                        self.assertIn(key, removed.keys, name)
 
 
 # ---- by meaning: the model that already answers in the led chat says only THAT the message means "go on without it" ---------------------
@@ -267,6 +427,23 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         turn, dismissed, _ctx = self._run({**led.reply('זה חסום כי אין לנו עדיין שליחה.'), 'release': True}, said='למה המיילים חוסמים את הבנייה?')
         self.assertEqual(dismissed, [])
         self.assertNotIn('הסרתי מהתוכנית', turn.reply)
+
+    def test_the_model_names_which_to_drop_and_only_those_leave(self):
+        import tests.test_led_conversation as led
+        both = ('outbound', 'integration.payment')
+        turn, dismissed, ctx = self._run({**led.reply('בסדר, בלי המיילים. התשלום נשאר.'), 'release': ['שליחה החוצה (מייל / הודעות)']},
+                                         said='תוריד את המיילים, את התשלום אני חייב', blocked=both)
+        self.assertEqual(sorted(ctx['blocking']), sorted(['שליחה החוצה (מייל / הודעות)', 'תשלום באתר']))
+        self.assertEqual(dismissed, ['outbound'])                            # payment was kept by name: it does not leave
+        self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
+        self.assertNotIn('לאשר את התוכנית שוב', turn.reply.split('\n\n')[0])   # payment still holds the build
+
+    def test_a_name_the_model_made_up_releases_nothing(self):
+        import tests.test_led_conversation as led
+        for said in (['משהו אחר'], [], ['שליחה החוצה (מייל / הודעות)'] * 7, [5], ['x' * 81]):
+            turn, dismissed, _ctx = self._run({**led.reply('הבנתי.'), 'release': said})
+            self.assertEqual(dismissed, [], said)
+            self.assertNotIn('הסרתי מהתוכנית', turn.reply)
 
     def test_the_model_cannot_release_what_is_not_a_feature_and_is_not_told_it_blocks(self):
         import tests.test_led_conversation as led

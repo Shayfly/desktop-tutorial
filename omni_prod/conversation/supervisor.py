@@ -2847,9 +2847,23 @@ class ConversationSupervisor:
         """The model read the message as "go on without what holds the build" (rule 11). The model decides nothing: the removal is the one the words
         "תשחרר" make (`_chat_removal`: only what blocks and may be released, the same record, the same sentence that names it). A question is never a
         release, whatever the model says. Returns the row to go on with."""
-        if row is None or getattr(interp, 'release', None) is not True or _RELEASED.get() or '?' in (message or '') or '؟' in (message or ''):
+        said = getattr(interp, 'release', None)
+        if row is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get() or '?' in (message or '') or '؟' in (message or ''):
             return row
-        released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang)
+        only = None
+        if isinstance(said, list):          # the names the model was given, and only those: a name it made up releases nothing
+            from .. import capability_dismissal as CD
+            from ..build_readiness import display_name
+            try:
+                blocked = CD.blocking(self.admission(project_id, row, lang) or {})
+            except Exception:
+                logging.getLogger(__name__).warning('led release check failed for %s', project_id, exc_info=True)
+                return row
+            wanted = {str(n).strip().casefold() for n in said}
+            only = [k for k in blocked if display_name(k, lang).strip().casefold() in wanted]
+            if not only:
+                return row
+        released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=only)
         if released is None:
             return row
         _RELEASED.set(released[1])
@@ -3399,7 +3413,7 @@ class ConversationSupervisor:
         return {'he': 'בחרו למטה, או כתבו כאן "בלי זה".', 'ar': 'اختاروا في الأسفل، أو اكتبوا هنا "بدون هذا".'}.get(
             lang, 'Choose below, or write "without it" here.')
 
-    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None):
+    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None, only=None):
         """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
         screen's button (capability_dismissal.with_dismissed); a model is never called. While "build without it?" is open (#753) the plan is read as
         it will be once that is answered; `decided`: this very message answered it, so only what else it removes is added here."""
@@ -3430,7 +3444,7 @@ class ConversationSupervisor:
         from ..product_architect import scheduled_words
         reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own,
                           causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))},
-                          built=bool((self.context(project_id) or {}).get('latest_version_id')))
+                          built=bool((self.context(project_id) or {}).get('latest_version_id')), only=only)
         if reading is None or (open_items and not reading.keys):
             return None
         if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised
@@ -3439,7 +3453,16 @@ class ConversationSupervisor:
             keys = have + reading.keys if reading.action == 'remove' else [k for k in have if k not in reading.keys]
             row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys, blocking=blocked),
                                    expected_revision=row.revision)
-        return row, CR.say(reading, lang)
+        held = False
+        if reading.action == 'remove' and reading.keys and not reading.left and not reading.still:
+            # the approval is promised only when the plan really opens: with sign-in asked for and not buildable the chat said "approve: the
+            # button below" over a plan whose only action was to edit the request (review of #979, 4). A failed check promises nothing.
+            try:
+                held = bool((self.admission(project_id, row, lang) or {}).get('blockers')) or self._feasibility(row).get('buildable') is False
+            except Exception:
+                logging.getLogger(__name__).warning('chat removal re-check failed for %s', project_id, exc_info=True)
+                held = True
+        return row, CR.say(reading, lang, held=held)
 
     def _led_unpriced(self, project_id, account_id, row, lang):
         """The capabilities the admission check finds unpriced and the conversation may exclude are declared excluded (the same exclusion the

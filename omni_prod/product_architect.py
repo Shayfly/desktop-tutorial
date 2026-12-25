@@ -326,6 +326,17 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
     return tuple(out)
 
 
+# What the contract may not ask for once the customer released the kind that carries it: the contract kept `email` after "תשחרר" released
+# sending out, the prompt said "do not build outbound email", and the build was asked for an integration step it was told not to build
+# (review of #979, blocker 1).
+_RELEASED_WITH = {"outbound": ("email", "messaging", "webhook"), "object_storage": ("storage",)}
+
+
+def _without_released(integrations, dismissed) -> tuple[str, ...]:
+    gone = {i for kind in dismissed or () for i in _RELEASED_WITH.get(kind, ())}
+    return tuple(i for i in integrations if i not in gone)
+
+
 def scheduled_words(text: str | None) -> list[str]:
     """The customer's own words that ask for scheduled work, read as compile() reads the request: what they said to build without is not
     a request. [] when nothing asks. The blocked message quotes them, and the chat removes the item by them."""
@@ -514,6 +525,7 @@ class ProductArchitect:
         declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
         from .capability_dismissal import infrastructure_from_prompt
         dismissed_infra = infrastructure_from_prompt(prompt)                 # the customer's own removal of a kind only their words asked for
+        pre_integrations = _without_released(pre_integrations, dismissed_infra)
         pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined, declined=declined,
                                           dismissed=dismissed_infra)
         # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
@@ -538,6 +550,7 @@ class ProductArchitect:
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
+        integrations_found = _without_released(integrations_found, dismissed_infra)
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
             no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined, dismissed=dismissed_infra)

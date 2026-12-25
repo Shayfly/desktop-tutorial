@@ -128,8 +128,9 @@ LED_PROMPT_VERSION = 'intake-prompt/9-led-c'          # rule 10 (attachments) wa
 LED_SYSTEM = LED_SYSTEM + (
     ' 11. RELEASE: context.led.blocking (when present) names the parts that are not built here yet and hold the build. Add "release": true when the '
     'CURRENT message means, in any words, slang or typos, in any language: go on without them, drop or cancel what holds, build what you can. "release": '
-    'false when it asks about them, wants one of them kept or built, or changes something else. The app then removes them and says which; your reply '
-    'must not say they are still required. Omit the key when context.led.blocking is absent.')
+    'false when it asks about them, wants them kept or built, or changes something else. When the customer drops some and keeps others, "release" is the '
+    'list of the dropped names, copied exactly from context.led.blocking. The app then removes them and says which; your reply must not say they are '
+    'still required. Omit the key when context.led.blocking is absent.')
 LED_PROMPT_VERSION = 'intake-prompt/9-led-d'          # rule 11 (release by meaning) was added to the led text
 
 ATTACH_MAX = 3                       # pictures given to the model in one turn (the rest are listed as not_read: over_limit)

@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/capability_dismissal.py",
-     "old": "    return dismissible(key) or (key in WHEN_BLOCKING and key in blocking)",
-     "new": "    return dismissible(key)"
+     "old": "    if key in WHEN_BLOCKING:\n        return True\n    # a second target",
+     "new": "    if key in WHEN_BLOCKING:\n        return False\n    # a second target"
     }
    ],
    "targets": [
@@ -19,13 +19,19 @@
    ],
    "expect_failed": [
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
+    "test_every_name_the_chat_shows_is_read_back",
     "test_every_way_of_saying_it_releases_all_that_blocks",
+    "test_no_approval_is_promised_while_something_else_still_holds_the_build",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_one_plan_more_is_computed_only_to_check_the_promise",
+    "test_released_sending_out_leaves_no_mail_in_the_contract",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
     "test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list",
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
     "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
+    "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
@@ -35,8 +41,8 @@
    "mutations": [
     {
      "file": "omni_prod/capability_dismissal.py",
-     "old": "    return dismissible(key) or (key in WHEN_BLOCKING and key in blocking)",
-     "new": "    return dismissible(key) or key in WHEN_BLOCKING"
+     "old": "    if key not in blocking:\n        return False\n    if key in WHEN_BLOCKING:",
+     "new": "    if key in WHEN_BLOCKING:\n        return True\n    if key not in blocking:\n        return False\n    if key in WHEN_BLOCKING:"
     }
    ],
    "targets": [
@@ -54,14 +60,15 @@
    "mutations": [
     {
      "file": "omni_prod/capability_dismissal.py",
-     "old": "    return dismissible(key) or (key in WHEN_BLOCKING and key in blocking)",
-     "new": "    return dismissible(key) or key in blocking"
+     "old": "    if key in WHEN_BLOCKING:\n        return True\n    # a second target",
+     "new": "    if key in blocking:\n        return True\n    # a second target"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_second_target_alone_in_the_plan_is_the_product_and_stays",
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
     "test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list",
     "test_the_model_cannot_release_what_is_not_a_feature_and_is_not_told_it_blocks"
@@ -84,7 +91,8 @@
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
     "test_every_way_of_saying_it_releases_all_that_blocks",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
-    "test_the_block_text_is_never_the_answer_to_a_release_sentence"
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence",
+    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
    ]
   },
   {
@@ -102,7 +110,8 @@
    ],
    "expect_failed": [
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
-    "test_the_block_text_is_never_the_answer_to_a_release_sentence"
+    "test_the_block_text_is_never_the_answer_to_a_release_sentence",
+    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
    ]
   },
   {
@@ -137,7 +146,9 @@
    ],
    "expect_failed": [
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_released_sending_out_leaves_no_mail_in_the_contract",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
     "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature"
@@ -157,6 +168,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one"
    ]
@@ -167,8 +179,8 @@
    "mutations": [
     {
      "file": "omni_prod/capability_dismissal.py",
-     "old": "    return dismissible(key) or key in WHEN_BLOCKING\n\n\ndef not_releasable",
-     "new": "    return dismissible(key)\n\n\ndef not_releasable"
+     "old": "    return dismissible(key) or key in WHEN_BLOCKING or key in SECOND_TARGET",
+     "new": "    return dismissible(key)"
     }
    ],
    "targets": [
@@ -176,11 +188,16 @@
    ],
    "expect_failed": [
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_released_sending_out_leaves_no_mail_in_the_contract",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
     "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
-    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays",
+    "test_the_planner_honours_exactly_what_the_record_may_hold"
    ]
   },
   {
@@ -215,7 +232,8 @@
    ],
    "expect_failed": [
     "test_the_button_on_a_kind_that_has_a_built_in_replacement_leaves_the_built_in_one",
-    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature"
+    "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
+    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
    ]
   },
   {
@@ -233,9 +251,15 @@
    ],
    "expect_failed": [
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
+    "test_no_approval_is_promised_while_something_else_still_holds_the_build",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
+    "test_one_plan_more_is_computed_only_to_check_the_promise",
+    "test_released_sending_out_leaves_no_mail_in_the_contract",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
-    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
    ]
   },
   {
@@ -287,6 +311,7 @@
    ],
    "expect_failed": [
     "test_a_block_that_is_about_no_feature_releases_nothing",
+    "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
@@ -296,14 +321,15 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if row is None or getattr(interp, 'release', None) is not True or _RELEASED.get()",
-     "new": "        if True or row is None or getattr(interp, 'release', None) is not True or _RELEASED.get()"
+     "old": "        if row is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get()",
+     "new": "        if True or row is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get()"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
@@ -313,8 +339,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": " or '?' in (message or '') or '؟' in (message or ''):\n            return row\n        released = self._chat_removal(",
-     "new": ":\n            return row\n        released = self._chat_removal("
+     "old": " or '?' in (message or '') or '؟' in (message or ''):\n            return row\n        only = None",
+     "new": ":\n            return row\n        only = None"
     }
    ],
    "targets": [
@@ -330,19 +356,20 @@
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "        if release is not None and not isinstance(release, bool):\n",
-     "new": "        if False:  # NEGATIVE CONTROL\n"
+     "old": "        elif release is not None and not isinstance(release, bool):\n",
+     "new": "        elif False:  # NEGATIVE CONTROL\n"
     },
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "getattr(interp, 'release', None) is not True or _RELEASED.get()",
-     "new": "not getattr(interp, 'release', None) or _RELEASED.get()"
+     "old": "not (said is True or (isinstance(said, list) and said))",
+     "new": "not said"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_name_the_model_made_up_releases_nothing",
     "test_the_model_not_saying_it_or_saying_it_as_text_releases_nothing"
    ]
   },
@@ -360,7 +387,220 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "released sending out keeps mail in the contract: the build is asked for a step it was told not to build",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    return tuple(i for i in integrations if i not in gone)",
+     "new": "    return tuple(integrations)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_released_sending_out_leaves_no_mail_in_the_contract"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the build prompt says \"removed: sign-in\" about a kind that is built inside the product",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "for k in customer_exclusions(brief) + dismissed_keys(brief) if k not in _built_in))",
+     "new": "for k in customer_exclusions(brief) + dismissed_keys(brief)))"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the chat says \"removed\" about a managed service whose built-in version stays",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        gone = [k for k in reading.keys if k not in CD.BUILT_IN]",
+     "new": "        gone = list(reading.keys)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
+    "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the approval is promised without checking that the plan opened",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        return row, CR.say(reading, lang, held=held)",
+     "new": "        return row, CR.say(reading, lang, held=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_no_approval_is_promised_while_something_else_still_holds_the_build"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "what the product cannot be built with at all is not looked at before the approval is promised",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " or self._feasibility(row).get('buildable') is False\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_no_approval_is_promised_while_something_else_still_holds_the_build"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the words about sign-in itself are read as a removal of the managed service",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        if key in NOT_BY_NAME:\n            continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_every_name_the_chat_shows_is_read_back",
+    "test_the_words_about_sign_in_itself_go_to_the_sign_in_question"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the name the chat itself shows is not read back",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "if w] + shown))",
+     "new": "if w] or shown))"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_every_name_the_chat_shows_is_read_back"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a second target is released also when it is the only product of the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "k.startswith('target.') and k not in SECOND_TARGET and k not in blocking",
+     "new": "k.startswith('target.')"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_second_target_alone_in_the_plan_is_the_product_and_stays"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "an app that blocks beside a website that works has no exit (the owner's brief that said \"mobile\")",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "    return key in SECOND_TARGET and any(",
+     "new": "    return False and key in SECOND_TARGET and any("
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_second_target_alone_in_the_plan_is_the_product_and_stays",
+    "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
+    "test_every_name_the_chat_shows_is_read_back",
+    "test_the_button_is_on_every_row_that_blocks_and_has_an_exit_and_on_no_row_of_the_short_list",
+    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the planner does not honour a key released while it blocked: the next plan brings it back",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "decision.get(\"dismissed\") is True and recorded(str(key))",
+     "new": "decision.get(\"dismissed\") is True and recorded(str(key)) and str(key) not in __import__(\"omni_prod.capability_dismissal\", fromlist=[\"x\"]).SECOND_TARGET"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_brief_that_said_mobile_about_a_website_is_released_and_the_website_stays",
+    "test_the_planner_honours_exactly_what_the_record_may_hold"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the model named one part and everything that blocks leaves",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "            roots = [k for k in roots if k in only]",
+     "new": "            roots = list(roots)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_model_names_which_to_drop_and_only_those_leave"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a name the model made up releases what blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            only = [k for k in blocked if display_name(k, lang).strip().casefold() in wanted]",
+     "new": "            only = list(blocked)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_name_the_model_made_up_releases_nothing",
+    "test_the_model_names_which_to_drop_and_only_those_leave"
    ]
   }
  ]

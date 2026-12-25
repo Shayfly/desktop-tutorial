@@ -1711,7 +1711,12 @@ def requirements_text(brief: Brief) -> str:
     from .capability_dismissal import dismissed_keys, prompt_line as _dismissed_line
     if _dismissed_line(brief):      # 2026-12-21: what the customer removed with "I did not ask for this" on the plan screen
         lines.append(_dismissed_line(brief))
-    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief) + dismissed_keys(brief)))
+    from .capability_dismissal import BUILT_IN as _built_in
+    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief) + dismissed_keys(brief) if k not in _built_in))
+    own_version = [k for k in dismissed_keys(brief) if k in _built_in]
+    if own_version:     # released while the managed service blocked: it is still built, inside the product itself
+        lines.append('Built inside the product itself, with no managed service (the customer released the managed one): '
+                     + ', '.join({'database': 'the database', 'auth_session': 'sign-in and sessions'}[k] for k in own_version) + '.')
     if removed:     # the customer's own words above stay as they wrote them; this says what they took out of them
         lines.append('Removed by the customer (do not build, show or mention): ' + ', '.join(removed) + '.')
     later = list(dict.fromkeys(display_name(k, 'en') for k in deferred_items(brief)))
