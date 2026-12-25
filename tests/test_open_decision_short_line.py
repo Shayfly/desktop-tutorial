@@ -101,15 +101,15 @@ class TheLoop(Chat):
         self.assertEqual([q.id for q in sup._quiet_decisions('p', brief, both, 'תוסיף מפה')], ['content_only'])
 
     def test_a_list_holds_the_other_questions_and_the_line_holds_this_one(self):
-        self.talk('חנות לקעקועים עם תמונה לכל פריט ועם קטלוג')
+        self.talk('חנות פרחים')
         brief = self.briefs.latest('p').brief
-        for _ in range(2):
+        for asked in (['content_only'], ['content_only'], ['login', 'personal_data', 'content_only']):
             self.sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
-                                       interpretation={'asked': ['content_only'], 'asked_when': self.sup._decision_stamps(brief)})
+                                       interpretation={'asked': asked, 'asked_when': self.sup._decision_stamps(brief)})
         self.sup.turn(project_id='p', account_id='a', lang='he', message='תוסיף מפה')
         last = self.sup.store.messages[-1]
-        self.assertIn(d.BY_ID['personal_data'].text('he'), last['content'])
-        self.assertNotIn(d.BY_ID['content_only'].text('he'), last['content'])
+        self.assertIn('האם צריך התחברות עם סיסמה?', last['content'])
+        self.assertNotIn('תוכן בלבד', last['content'])                     # the words its line in the list has
         self.assertTrue(last['content'].endswith(CONTENT_LINES), last['content'])
         self.assertEqual((last['interpretation']['asked'][-1], last['interpretation']['still_open']), ('content_only', ['content_only']))
 
@@ -131,8 +131,8 @@ class AskedInFullAgain(Chat):
         when = sup._decision_stamps(brief)
         for _ in range(5):
             sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
-                                  interpretation={'asked': ['access_scope'], 'asked_when': when})
-        ask = [d.BY_ID['access_scope']]
+                                  interpretation={'asked': ['access_scope', 'content_only'], 'asked_when': when})
+        ask = [d.BY_ID['access_scope'], d.BY_ID['content_only']]
         self.assertEqual(sup._quiet_decisions('p', brief, ask, 'תוסיף מפה'), ask)
         changed = d.answer(d.Brief.from_dict(brief.to_dict()), {'personal_data': 'no'})
         self.assertEqual(sup._quiet_decisions('p', changed, ask, 'תוסיף מפה'), [])   # the field decides, not the words

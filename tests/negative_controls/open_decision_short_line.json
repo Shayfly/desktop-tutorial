@@ -96,7 +96,9 @@
    "targets": [
     "tests/test_open_decision_short_line.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_when_the_customer_changes_their_mind"
+   ]
   },
   {
    "id": "OD5",
@@ -234,6 +236,7 @@
     "tests/test_open_decision_short_line.py"
    ],
    "expect_failed": [
+    "test_a_list_holds_the_other_questions_and_the_line_holds_this_one",
     "test_the_access_question_is_written_out_twice_and_not_twelve_times",
     "test_the_line_is_in_the_language_of_the_conversation"
    ]
@@ -330,7 +333,9 @@
    "targets": [
     "tests/test_open_decision_short_line.py"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_list_holds_the_other_questions_and_the_line_holds_this_one"
+   ]
   }
  ]
 }
