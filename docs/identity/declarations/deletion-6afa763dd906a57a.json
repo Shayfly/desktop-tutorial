@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_workflow_concurrency.py",
+ "deleted_sha256": "aa9d9941569802967a1cb8cd2f015e515531d01c5ab029e0966e7edea69b9474",
+ "reason": "three gate jobs that are not required run on !cancelled() instead of always(), so a cancelled pull request run ends; they still run and fail when a needed job failed, and the matching assertion or control text moves with them",
+ "pr": "e16-cancel-frees-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

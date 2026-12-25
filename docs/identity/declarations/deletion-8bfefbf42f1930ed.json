@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "ae59579710ac88294040ee5291f618ade66a4596f71b0c5be876bb7998d42209",
+ "reason": "three gate jobs that are not required run on !cancelled() instead of always(), so a cancelled pull request run ends; they still run and fail when a needed job failed, and the matching assertion or control text moves with them",
+ "pr": "e16-cancel-frees-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
