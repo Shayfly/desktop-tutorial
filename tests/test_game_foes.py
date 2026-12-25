@@ -113,6 +113,16 @@ class TheyFightInTurns(unittest.TestCase):
         r = node("""const g = world(M); g.rand = () => 0.5; const o = { y: 0, tall: 100, left: 0, right: 500 }, p = A(g, 'hero', Object.assign({ x: 400 }, o)), f = A(g, 'foe', Object.assign({ x: 480, face: -1 }, o)), t = window.StudioPhysics.foes(g, { rest: 100, hold: 0.3 }); let walked = 0; for (let i = 0; i < 180; i++) { g.time += DT; p.go(1); t.step(DT, [f], p); p.update(DT); f.update(DT); if (i > 90 && p.state === 'walk') walked++; } out.walked = walked; for (let i = 0; i < 30; i++) { g.time += DT; p.go(-1); t.step(DT, [f], p); p.update(DT); f.update(DT); } out.free = p.x < 440;""")
         self.assertEqual(r, {'walked': 0, 'free': True})
 
+    def test_the_answer_waits_for_who_gets_up(self):
+        r = node("""const g = world(M); g.rand = () => 0.5; const o = { y: 0, tall: 150, left: 0, right: 2000 }, p = A(g, 'hero', Object.assign({ x: 300 }, o)), f = A(g, 'foe', Object.assign({ x: 400, face: -1 }, o)), t = window.StudioPhysics.foes(g, { rest: 4 }); let up = null, s = null; t.step(0, [f], p);
+          for (let i = 0; i < 400 && s === null; i++) { g.time += DT; if (i < 60 && i % 20 === 0) f.hurt({ push: 0 }); if (i === 45) p.hurt({ down: true, push: 0 }); if (i > 50 && up === null && !p.down) up = i; t.step(DT, [f], p); p.update(DT); if (f.update(DT).began && up !== null) s = i - up; } out.soon = s !== null && s < 60;""")
+        self.assertTrue(r['soon'])
+
+    def test_the_wall_is_forgotten_and_who_strikes_holds_his_ground(self):
+        r = node("""const g = world(M); g.rand = () => 0.5; const o = { y: 0, tall: 100, left: 0, right: 900 }, p = A(g, 'hero', Object.assign({ x: 440 }, o)), f = A(g, 'foe', Object.assign({ x: 480, face: -1, right: 480 }, o, { right: 480 })), t = window.StudioPhysics.foes(g, { rest: 100, hold: 0.3 }); for (let i = 0; i < 60; i++) { g.time += DT; p.go(1); t.step(DT, [f], p); p.update(DT); f.update(DT); } const x = p.x; for (let i = 0; i < 30; i++) { g.time += DT; p.go(1); p.update(DT); } out.on = p.x > x + 40;
+          const q = A(g, 'hero', Object.assign({ x: 300 }, o)), h = A(g, 'foe', Object.assign({ x: 340, face: -1 }, o)), u = window.StudioPhysics.foes(g, { rest: 100, hold: 0.3 }); u.step(0, [h], q); h.act('kick', { windup: 1 }); const at = h.x; let walked = 0; for (let i = 0; i < 50; i++) { g.time += DT; q.go(1); u.step(DT, [h], q); q.update(DT); h.update(DT); if (i > 20 && q.state === 'walk') walked++; } out.stands = h.x === at; out.apart = h.x - q.x >= 25; out.walked = walked;""")
+        self.assertEqual(r, {'on': True, 'stands': True, 'apart': True, 'walked': 0})
+
     def test_he_uses_every_strike_he_was_given_and_looks_at_the_player(self):
         r = node(FIGHT.replace("if (ev.began) { ", "if (ev.began) { (log.words = log.words || {})[ev.began] = 1; if (f.face !== (p.x > f.x ? 1 : -1)) log.away = true; ") + "const l = fight(2, { words: ['punch', 'kick', 'special'], around: true }, 40); out.words = Object.keys(l.words).sort(); out.away = !!l.away;")
         self.assertEqual(r, {'words': ['kick', 'punch', 'special'], 'away': False})
