@@ -21,8 +21,8 @@ import tempfile
 import time
 
 ENV = 'OMNI_VIDEO_CUT_LOCK_DIR'
-POLL_S = 0.1             # flock has no timeout of its own: a taken lock is asked for again this often
-GIVE_WAY_S = 0.25        # a process that has just cut lets this much pass before its next cut, so a build that waits (it asks every
+POLL_S = 0.02            # flock has no timeout of its own: a taken lock is asked for again this often
+GIVE_WAY_S = 0.05        # a process that has just cut lets this much pass before its next cut, so a build that waits (it asks every
 #                          POLL_S) gets its turn between two clips. Without it one build with a row of ready clips held the lock from
 #                          its first clip to its last
 _released = float('-inf')          # when this process last gave the lock up
