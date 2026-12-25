@@ -31,17 +31,15 @@
    "mutations": [
     {
      "file": "omni_prod/queueing.py",
-     "old": "        idle_gate.mark(q.connection)\n",
-     "new": "        pass\n"
+     "old": "    idle_gate.mark(q.connection)\n",
+     "new": "    pass\n"
     }
    ],
    "targets": [
     "tests/test_idle_costs_nothing.py"
    ],
    "expect_failed": [
-    "test_every_enqueue_marks_the_activity",
-    "test_an_enqueue_that_failed_marks_the_activity_too",
-    "test_a_mark_needs_redis_and_a_later_status_poll_makes_it"
+    "test_every_enqueue_marks_the_activity"
    ]
   },
   {
@@ -114,20 +112,19 @@
   },
   {
    "id": "NC7",
-   "what": "a failed enqueue leaves no mark: its row waits for the idle sweep",
+   "what": "a failed enqueue waits on a hung Redis a second time",
    "mutations": [
     {
      "file": "omni_prod/queueing.py",
-     "old": "    try:\n        return q.enqueue(\n            func_path,\n            *args,\n            job_timeout=timeout,\n            job_id=job_id,\n            result_ttl=86400,\n            failure_ttl=604800,\n        )\n    finally:\n        # A failed enqueue left a row in the database too, so this also runs then. It only lands if Redis answers;\n        # when it does not, see idle_gate.note_waiting.\n        idle_gate.mark(q.connection)\n",
-     "new": "    job = q.enqueue(func_path, *args, job_timeout=timeout, job_id=job_id, result_ttl=86400, failure_ttl=604800)\n    idle_gate.mark(q.connection)\n    return job\n"
+     "old": "    job = q.enqueue(\n        func_path,\n        *args,\n        job_timeout=timeout,\n        job_id=job_id,\n        result_ttl=86400,\n        failure_ttl=604800,\n    )\n    # Only after a success: a second round of timeouts on a hung Redis would be spent inside the customer's request.\n    # A build or change whose enqueue failed is marked by its status poll (idle_gate.note_waiting).\n    idle_gate.mark(q.connection)\n    return job\n",
+     "new": "    try:\n        return q.enqueue(func_path, *args, job_timeout=timeout, job_id=job_id, result_ttl=86400, failure_ttl=604800)\n    finally:\n        idle_gate.mark(q.connection)\n"
     }
    ],
    "targets": [
     "tests/test_idle_costs_nothing.py"
    ],
    "expect_failed": [
-    "test_an_enqueue_that_failed_marks_the_activity_too",
-    "test_a_mark_needs_redis_and_a_later_status_poll_makes_it"
+    "test_a_failed_enqueue_does_not_wait_on_redis_a_second_time"
    ]
   },
   {
@@ -178,7 +175,8 @@
     "tests/test_idle_costs_nothing.py"
    ],
    "expect_failed": [
-    "test_a_mark_needs_redis_and_a_later_status_poll_makes_it"
+    "test_a_status_poll_marks_a_waiting_job_at_most_once_a_minute",
+    "test_a_status_poll_never_fails_on_a_redis_that_is_down"
    ]
   },
   {

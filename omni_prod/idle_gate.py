@@ -5,7 +5,7 @@ worker host's two maintenance loops (omni_prod.maintenance, omni_prod.intake.res
 database every 30 minutes each, work or no work. They recover what a crash left behind, and work only comes into being
 when something is enqueued, so:
 
-  * every enqueue (also a failed one), and the worker when it takes and ends a job, writes the time to one Redis key
+  * a successful enqueue_build, and the worker when it takes and ends a job, writes the time to one Redis key
     (`mark`); reading it does not touch the database;
   * a loop passes every tick (its own interval) while that key is younger than ACTIVE_WINDOW_SECONDS, or after a pass
     that did something or failed;
@@ -15,8 +15,8 @@ when something is enqueued, so:
 
 A missing key counts as activity. A key that cannot be read or parsed means the pass runs, and says so.
 
-A mark needs Redis: an enqueue that failed because Redis was down left none. The API marks again while the customer's
-status poll finds the job still QUEUED (`note_waiting`); if nobody polls, the job waits for the idle sweep.
+A failed enqueue leaves no mark. The API marks while the customer's status poll finds the build or change still QUEUED
+(`note_waiting`); if nobody polls, it waits for the idle sweep.
 """
 from __future__ import annotations
 
@@ -56,8 +56,9 @@ _noted: dict = {}
 
 
 def note_waiting(redis_url: str, *, connect=None, clock=time.time) -> None:
-    """The API saw a job still waiting to start (a status poll). Mark again, at most once a minute per process: when the
-    enqueue failed because Redis was down, its own mark failed too, and this one lands once Redis is back."""
+    """The API saw a job still waiting to start (a status poll). Mark, at most once a minute per process: a failed
+    enqueue left no mark, and this one lands once Redis answers. On a hung Redis it can hold that one poll for about 4 s
+    (the client's retry and handshake on top of the 1 s timeouts)."""
     now = clock()
     if not redis_url or now - _noted.get(redis_url, float('-inf')) < NOTE_EVERY_SECONDS:
         return

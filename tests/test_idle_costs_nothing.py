@@ -129,27 +129,26 @@ class Callers(unittest.TestCase):
         self.assertIs(job, q.enqueue.return_value)
         self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
 
-    def test_an_enqueue_that_failed_marks_the_activity_too(self):
+    def test_a_failed_enqueue_does_not_wait_on_redis_a_second_time(self):
         redis = Redis(None)
         q = mock.Mock(connection=redis)
         q.enqueue.side_effect = ConnectionError('down')
         with mock.patch.object(queueing, 'queue', return_value=q), self.assertRaises(ConnectionError):
             queueing.enqueue_build('redis://x', 'a.b', 'bld_1')
-        self.assertIn(idle_gate.ACTIVITY_KEY, redis.values)
+        self.assertEqual(redis.values, {})
 
-    def test_a_mark_needs_redis_and_a_later_status_poll_makes_it(self):
+    def test_a_status_poll_marks_a_waiting_job_at_most_once_a_minute(self):
         clock, seen = Clock(), Redis(None)
-        dead = queueing.redis_connection('redis://127.0.0.1:1/0', socket_timeout_seconds=0.2, connect_timeout_seconds=0.2)
-        with mock.patch.object(queueing, 'queue', return_value=mock.Mock(connection=dead, **{
-                'enqueue.side_effect': ConnectionError('down')})), self.assertLogs('omni_prod.idle_gate', 'WARNING'), \
-                self.assertRaises(ConnectionError):
-            queueing.enqueue_build('redis://x', 'a.b', 'bld_1')      # the real client cannot mark either
         with mock.patch.dict(idle_gate._noted, clear=True):
             idle_gate.note_waiting('redis://x', connect=lambda _u: seen, clock=clock)
-            self.assertEqual(seen.values, {idle_gate.ACTIVITY_KEY: int(clock.t)})
+            self.assertEqual(seen.values, {idle_gate.ACTIVITY_KEY: int(T0)})
             clock.t += idle_gate.NOTE_EVERY_SECONDS - 1
             idle_gate.note_waiting('redis://x', connect=lambda _u: seen, clock=clock)
-            self.assertEqual(seen.values[idle_gate.ACTIVITY_KEY], int(T0))        # at most once a minute
+            self.assertEqual(seen.values[idle_gate.ACTIVITY_KEY], int(T0))
+
+    def test_a_status_poll_never_fails_on_a_redis_that_is_down(self):
+        with mock.patch.dict(idle_gate._noted, clear=True), self.assertLogs('omni_prod.idle_gate', 'WARNING'):
+            idle_gate.note_waiting('redis://127.0.0.1:1/0')       # the real client, a closed port
 
     def test_both_status_polls_note_a_job_that_still_waits(self):
         tree = ast.parse((ROOT / 'omni_prod/investor_app.py').read_text(encoding='utf-8'))

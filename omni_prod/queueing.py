@@ -146,19 +146,18 @@ def enqueue_build(
     # M3 Rev2: optional queue_name (default unchanged) for host-scoped
     # preview cleanup -- see preview_host_queue().
     q = queue(redis_url, queue_name, **redis_kwargs)
-    try:
-        return q.enqueue(
-            func_path,
-            *args,
-            job_timeout=timeout,
-            job_id=job_id,
-            result_ttl=86400,
-            failure_ttl=604800,
-        )
-    finally:
-        # A failed enqueue left a row in the database too, so this also runs then. It only lands if Redis answers;
-        # when it does not, see idle_gate.note_waiting.
-        idle_gate.mark(q.connection)
+    job = q.enqueue(
+        func_path,
+        *args,
+        job_timeout=timeout,
+        job_id=job_id,
+        result_ttl=86400,
+        failure_ttl=604800,
+    )
+    # Only after a success: a second round of timeouts on a hung Redis would be spent inside the customer's request.
+    # A build or change whose enqueue failed is marked by its status poll (idle_gate.note_waiting).
+    idle_gate.mark(q.connection)
+    return job
 
 def ping(redis_url: str, **redis_kwargs) -> bool:
     try:
