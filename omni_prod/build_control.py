@@ -304,7 +304,7 @@ class ControlledExecutor:
         if getattr(report, 'passed', False):
             self._control.log('check', f'סבב בדיקות {n}: כל הבדיקות עברו')
         elif _ends_not_run(report):
-            self._control.log('check', f'סבב בדיקות {n}: בדיקה לא רצה, כי שרת הבדיקות היה עסוק.')
+            self._control.log('check', f'סבב בדיקות {n}: בדיקה לא רצה, כי מערכת הבדיקות הייתה עסוקה.')
         elif not self.failure_unsaid:
             first = failures[0] if failures else None
             reason = plain_reason(first)

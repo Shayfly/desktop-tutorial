@@ -110,7 +110,7 @@ class ACheckThatDidNotRun(unittest.TestCase):
                 result = self.build(Runner(busy={name: FOREVER}))
                 self.assertEqual((result.status, result.stop_reason, self.repairer.received), ('failed', 'check_not_run', []))
                 self.assertEqual([(f.acceptance_id, G.NEVER_RAN in f.message) for f in result.full_failures], [(f'{layer}_UNVERIFIED', True)])
-                self.assertTrue(any('שרת הבדיקות היה עסוק' in line for line in self.jobs.said))
+                self.assertTrue(any('מערכת הבדיקות הייתה עסוקה' in line for line in self.jobs.said))
                 self.assertFalse(any('מתקן' in line for line in self.jobs.said))
 
     def test_unless_the_owner_switched_it_on_such_a_build_goes_to_repair_as_it_always_did(self):
