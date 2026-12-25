@@ -91,7 +91,7 @@
     var C = Object.assign({}, ACTOR, o || {}); ['x', 'y'].concat(Object.keys(ACTOR)).forEach(function (k) { number(C[k], k, ['x', 'y', 'left', 'right', 'top', 'bottom'].indexOf(k) < 0 ? 0 : -Infinity); });
     if (C.tall && (!o || o.jump === undefined)) C.jump = Math.sqrt(2 * C.gravity * JUMP * C.tall);
     if (C.left > C.right || C.top > C.bottom) no('left must not be beyond right, nor top beyond bottom');
-    var a = { role: role, limits: C, strikes: 0, blows: 0 }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
+    var a = { role: role, limits: C, strikes: 0, blows: 0, wall: 0 }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
 
     // a new round, a respawn: standing at (x, y), nothing begun, nothing kept
     a.place = function (x, y, face) {
@@ -171,6 +171,7 @@
       if (want && !act) { strike(want); act.said = true; ev.began = want.word; want = null; } else if (want && (want.left -= dt) <= 0) want = null;
       if (held && (!held.now || a.air || a.lift > 0)) held = null;          // nobody crouches or guards in the air
       var share = act ? (act.kind === 'strike' ? act.moving : 0) : held ? 0 : 1, top = (fast && C.run ? C.run : C.walk) * share, k = (goX || goY) && share ? C.accel : C.friction;
+      if (a.wall && goX * a.wall > 0) goX = 0; a.wall = 0;          // somebody stands there: he does not walk on the spot against him
       var steered = !went && !a.vx && !a.vy, dx = a.x - lastX, dy = a.y - lastY;          // steered: the game moves him itself (a body of Studio.platformer, a team-mate): the ground since the last step
       if (steered) { if (Math.hypot(dx, dy) > JUMP_CUT) dx = dy = 0; if (airSince !== null) dy = 0; }                      // put somewhere else, not walked there
       else { a.vx = approach(a.vx, goX * top, k * dt); a.vy = approach(a.vy, goY * top, k * dt); dx = a.x; dy = a.y;
@@ -200,7 +201,7 @@
   // ---- the opponents the game plays (2026-12-25): each a Studio.actor. They come near, stand off out of reach, strike one after the other and step back; those who wait stand apart, unless a wall leaves them no room. It only decides:
   // the actor moves and strikes, and the game asks foe.hits(target) on ev.contact as it does for the player. Its chance is g.rand, so a play can be played again. Seen from the side only.
   // The numbers are choices, not measured on real players. Tests: tests/test_game_foes.py. Mutations: tests/negative_controls/game_foes.json.
-  var FOES = { turns: 1, windup: 0.45, rest: 0.7, back: 0.55, hold: 1.1, guard: 0.25, answer: 3 }, FLINCH = 0.15, GIVE_UP = 3, SPACE = 0.45, SLACK = 0.12;
+  var FOES = { turns: 1, windup: 0.45, rest: 0.7, back: 0.55, hold: 1.1, guard: 0.25, answer: 3 }, FLINCH = 0.15, APART = 900, GIVE_UP = 3, SPACE = 0.45, SLACK = 0.12;
   function foes(g, o) {
     function no(m) { throw new Error('Studio.foes: ' + m); }
     if (!g || typeof g.rand !== 'function') no('call Studio.foes(g, {turns, windup, rest, back, hold, guard, answer, words})');
@@ -210,17 +211,18 @@
     if (C.turns < 1 || C.turns % 1) no('turns must be a whole number from 1'); if (!Array.isArray(C.words) || !C.words.length) no('words must be a list of strikes');
     C.words.forEach(function (w) { if (typeof w !== 'string' || !w || NOT_A_STRIKE.indexOf(w) >= 0) no('words: ' + w + ' is not a strike'); });
     function anyWord() { return C.words[Math.floor(g.rand() * C.words.length)]; }
-    // nobody stands inside the one he fights: the opponent gives way, and at the edge of his place the other one does. In a jump he goes over
-    function apart(a, target) {
-      var room = BODY * (a.limits.tall + target.limits.tall), far = Math.abs(a.x - target.x), away = a.x === target.x ? -a.face : a.x > target.x ? 1 : -1, L = a.limits, T = target.limits, x = a.x;
-      if (a.down || target.down || far >= room || Math.abs(a.lift - target.lift) > room) return;
-      a.x = away > 0 ? Math.max(a.x, Math.min(L.right, target.x + room)) : Math.min(a.x, Math.max(L.left, target.x - room)); far += Math.abs(a.x - x);
-      if (far < room - 1e-6) target.x = away > 0 ? Math.min(target.x, Math.max(T.left, a.x - room)) : Math.max(target.x, Math.min(T.right, a.x + room)); }
+    // nobody stands inside the one he fights: the opponent gives way, and at the edge of his place or in his own strike the other one is stopped. In a jump he goes over
+    function apart(a, target, most) {
+      var room = BODY * (a.limits.tall + target.limits.tall), far = Math.abs(a.x - target.x), away = a.x === target.x ? -a.face : a.x > target.x ? 1 : -1, L = a.limits, T = target.limits, x = a.x, firm = a.state === 'strike';
+      if (a.down || target.down || far >= room + 1 || Math.abs(a.lift - target.lift) > room) return;
+      if (firm || (away > 0 ? a.x >= L.right : a.x <= L.left)) target.wall = away; if (far >= room) return;
+      if (!firm) { a.x = away > 0 ? Math.max(a.x, Math.min(L.right, target.x + room, a.x + most)) : Math.min(a.x, Math.max(L.left, target.x - room, a.x - most)); far += Math.abs(a.x - x); }          // a little in each step: nobody jumps aside in one picture
+      if (far < room - 1e-6 && (firm || (away > 0 ? a.x >= L.right : a.x <= L.left))) target.x = away > 0 ? Math.min(target.x, Math.max(T.left, a.x - room, target.x - most)) : Math.max(target.x, Math.min(T.right, a.x + room, target.x + most)); }
     // once in every update, before each foe.update(dt): list is the array of actors still in the fight, target the actor they fight
     function step(dt, list, target) {
       if (typeof dt !== 'number' || !(dt >= 0) || !Array.isArray(list) || !target || typeof target.body !== 'function') no('step(dt, the array of the opponents, the actor they fight)');
       minds = list.map(function (a) { if (!a || typeof a.hits !== 'function') no('an opponent is a Studio.actor'); return minds.filter(function (m) { return m.a === a; })[0] || { a: a, mode: 'wait', t: 0, waited: 0, word: null, guards: false, blows: a.blows, felt: a.blows, since: 0 }; });
-      list.forEach(function (a) { apart(a, target); });
+      list.forEach(function (a) { apart(a, target, APART * dt); });
       var threat = target.state === 'strike', seen = threat && target.strikes !== watched; if (threat) watched = target.strikes;          // each of his strikes is another chance to guard, also when he chains them
       minds.forEach(function (m) {
         var a = m.a; m.t += dt; m.since = a.blows === m.felt ? m.since + dt : 0; m.felt = a.blows;
@@ -238,10 +240,11 @@
       [-1, 1].forEach(function (side) {      // who waits stands in a row on his side, the nearest first
         minds.filter(function (m) { return m.mode === 'wait' && sideOf(m) === side; }).sort(function (p, q) { return Math.abs(p.a.x - target.x) - Math.abs(q.a.x - target.x); }).forEach(function (m, i) { m.row = i; }); });
       function reaches(m) { var a = m.a, L = a.limits; return a.face === (a.x > target.x ? -1 : 1) && a.x >= L.left && a.x <= L.right && !!a.hits(target, { word: m.word }); }      // never from outside his limits, where nobody sees him
+      function free(m) { var on = minds.filter(function (n) { return n !== m && (n.mode === 'come' || n.mode === 'strike'); }); return on.length < C.turns && on.map(sideOf).indexOf(sideOf(m)) < 0; }
       minds.forEach(function (m) {
         var a = m.a, way = a.x > target.x ? -1 : 1, far = Math.abs(a.x - target.x), tall = a.limits.tall; a.lookAt(target.x);
         // hit again and again he would never have his turn, and a player who only walks on and presses would win untouched: after so many blows he strikes through the next one
-        if (C.answer && a.blows - m.blows >= C.answer && m.since >= FLINCH && m.mode !== 'strike' && !a.down && !target.down && minds.filter(function (n) { return n !== m && (n.mode === 'come' || n.mode === 'strike'); }).length < C.turns) {
+        if (C.answer && a.blows - m.blows >= C.answer && m.since >= FLINCH && m.mode !== 'strike' && !a.down && !target.down && free(m)) {
           m.word = m.mode === 'come' && m.word || anyWord();
           if (reaches(m)) { a.act(m.word, { windup: C.windup, firm: true }); m.mode = 'strike'; m.blows = a.blows; return; }
           if (!a.busy && m.mode !== 'come') { m.mode = 'come'; m.t = 0; } }
