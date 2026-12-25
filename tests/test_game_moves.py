@@ -159,3 +159,30 @@ def test_the_builder_declares_the_cartoon_of_the_customers_photo_a_person(monkey
     state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={}, request='a game', backgrounds=[], photos=())
     B._ensure_videos(state)
     assert MV.wanted(art.report, 'hero', 'hero', 'action')[:len(MV.BASE)] == MV.BASE
+
+
+def test_a_repair_answer_keeps_the_moves_already_bought():
+    first = MV.parse_characters([{'role': 'keeper', 'human': True, 'moves': [{'name': 'dive', 'what': 'dives to the side after the ball'}]}])
+    again = MV.parse_characters([{'role': 'keeper', 'human': True}, {'role': 'striker', 'human': True}])
+    merged = MV.merge(first, again)
+    assert [m['name'] for m in merged['keeper']['moves']] == ['dive'] and merged['striker']['human']
+
+
+def test_a_button_whose_only_clips_are_blows_taken_shows_nothing_and_a_button_name_is_not_a_use(google):
+    art = football()
+    code = "controls: { buttons: [{ name: 'action' }] }"
+    assert any('never names an action motion' in x for x in MV.gaps(art, code))
+    assert not any('button' in x for x in MV.gaps(art, code + " g.poseRole('striker', 'punch', g.time)"))
+    for m in list(art.motions['striker']):
+        if m not in ('idle', 'walk', 'hit', 'fall', 'get-up'):
+            del art.motions['striker'][m]
+    assert any('a press shows NO movement' in x for x in MV.gaps(art, code))
+
+
+def test_the_moving_background_is_asked_before_the_later_motions_of_people(google):
+    art = art_of(*((x['role'], x['kind']) for x in FOOTBALL), stages=1)
+    art.report['characters'] = MV.parse_characters(FOOTBALL)
+    GM.draw_videos(SimpleNamespace(), art, looks={}, genre='sport', chars_limit=20_000_000, parallel=1, backgrounds=['the crowd waves'])
+    asked = [c['role'] for c in google.calls]
+    at = next(i for i, r in enumerate(asked) if r.startswith('stage'))
+    assert asked[at - 1].endswith('strike-b') and any(r.endswith('-jump') for r in asked[at:])
