@@ -3,7 +3,7 @@
  "path": "tests/test_site_restaurant.py",
  "line_sha256": "5c84a8ebda7e75b4042abfebda932d6992fb6b9e2df3b5d1278db9c3e633996b",
  "count": 1,
- "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): the real-browser class skips without Python Playwright or Chromium, with OMNI_TESTS_NO_BROWSER=1 and in the nested acceptance run; the job restaurant-browser runs it and fails on any skip.",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): the class TheRestaurantInARealBrowser (the folded menu, the cards, the logo, print, no script, the link landing, the click-through gate). It runs with a real Chromium in CI job restaurant-browser (.github/workflows/browser-python.yml): pytest tests/test_click_flow_drawer.py tests/test_site_restaurant.py, then the step 'No test may be skipped' fails the job on any skipped case. It skips only where no browser is meant to run: v24-ci's test job (no Python Playwright installed), the negative-controls runner outside the browser job (OMNI_TESTS_NO_BROWSER=1), and the nested acceptance run (OMNI_M4_ACCEPTANCE_W_NESTED=1). The click-through case inside it also skips when tests/test_click_flow.HAVE_BROWSER is false, which on that job it is not (Chromium is installed by the job's own step).",
  "pr": "999",
  "author": "claude",
  "reviewer": "pending",
