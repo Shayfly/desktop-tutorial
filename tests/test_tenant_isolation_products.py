@@ -81,6 +81,16 @@ def read(name, path, **more):
     return {'id': name, 'kind': 'data_read', 'path': path, **more}
 
 
+SHIP, WAIT = tenants.ship, 'time.sleep(1.1) '
+
+
+def ship_without_the_wait(*args):
+    """The check as it runs, with a short wait between the owner's two first reads: only a page that shows a clock needs a second."""
+    source, script = SHIP(*args)
+    assert source.count(WAIT) == 1
+    return source.replace(WAIT, 'time.sleep(0.05)'), script
+
+
 def run(routes, steps, before='', personas=None):
     """The step ids of the check that failed ({} when the build passed), and the report."""
     def lines(text):
@@ -104,9 +114,10 @@ def run(routes, steps, before='', personas=None):
 
 class Shapes(unittest.TestCase):
     def setUp(self):
-        flag = mock.patch.dict(os.environ, {tenants.TENANT_FLAG: 'on'})
-        flag.start()
-        self.addCleanup(flag.stop)
+        self.wait = mock.patch.object(tenants, 'ship', ship_without_the_wait)
+        for patch in (mock.patch.dict(os.environ, {tenants.TENANT_FLAG: 'on'}), self.wait):
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def check(self, *cases):
         """(name, step ids that must fail or none, the arguments of run)."""
@@ -316,6 +327,7 @@ if p == "/api/home" and me:
         self.check(*((f'at read {n}', [], page % n, steps) for n in range(4)))
 
     def test_a_page_that_counts_the_seconds(self):
+        self.wait.stop()
         page = 'if M != "GET": time.sleep(1.1)\nif p == "/api/home": return s.out(200, {"up": int(time.monotonic()) % 1000, "tasks": [t["title"] for t in tasks.values() if t["org"] == org]})\n' + SAFE
         self.check(('correct', [], page, [*FULL[:-1], read('home', '/api/home'), DELETE]))
 
