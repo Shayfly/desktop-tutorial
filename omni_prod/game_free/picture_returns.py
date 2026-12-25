@@ -428,6 +428,10 @@ class PictureReturns(CR.ReviewStage):
                 if isinstance(exc.__cause__, NewPictureRefused):
                     self.record['not_handled'] = [dict(f, why=str(exc.__cause__)[:300]) for f in agreed]
                 raise
+            except BaseException:          # a stop goes through _return before it writes the spend: it is written here (every other way out, _return writes it)
+                for paid in self.record['returns'][returns_before:]:
+                    paid.setdefault('spent', self._ledger_since(mark))
+                raise
             entry = self.record['returns'][-1]
             entry['findings'] = agreed
             if not passed:
@@ -443,8 +447,6 @@ class PictureReturns(CR.ReviewStage):
             entry['adopted'] = taken = True
             return candidate, report, look
         finally:
-            for paid in self.record['returns'][returns_before:]:
-                paid.setdefault('spent', self._ledger_since(mark))          # a stop goes through _return before it writes the spend: it is written here
             calls = state.model_calls
             if not taken:
                 CR._restore(chain)
