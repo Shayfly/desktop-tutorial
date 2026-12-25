@@ -43,7 +43,7 @@ Lines and controls are of what moves. "Patches" is the number of test files that
 
 | Step | What moves | Lines | Controls | Patches | Waits for |
 |---|---|---|---|---|---|
-| 0 | Nothing. The stages get names and times (`build_stages.py`) | - | 11 new | - | #951 |
+| 0 | Nothing. The stages get names and times (`build_stages.py`) | - | 12 new | - | #951 |
 | 1 | Preview launch and stop, to `preview_jobs.py` | 297 | 1 | 3 | - |
 | 2 | Changes to an existing product, to `modification_job.py` | 385 | 37 | 4 | - |
 | 3 | Money: budget binding, metering, settlement, to `build_billing.py` | 504 | 17 | 3 | - |
@@ -83,8 +83,8 @@ VERIFYING has no control on its own lines, so its PR adds some before it moves a
   and their order are pinned to the source, so a stage that is lost, doubled or moved fails there. A step that moves a stage has to
   carry that check to the new place.
 - **After the deploy:** `scripts/build_timing_report.py` shows each stage's time. A step that moved code should leave the median of its
-  stage where it was. Builds are compared only with builds that have the same stages: #951 and step 0 must reach production in one
-  release, or builds between the two hold a GENERATING that also covers checks and repairs. This needs enough builds: with fewer than 20 there is no P95, and a handful of builds shows only a gross change.
+  stage where it was. Builds are compared only with builds of the same `stage_timing.version`: 1 is #951 alone, where
+  GENERATING also covers checks and repairs, and 2 is step 0. The report (E13's) does not separate the two yet. This needs enough builds: with fewer than 20 there is no P95, and a handful of builds shows only a gross change.
 
 ## Not in this plan
 

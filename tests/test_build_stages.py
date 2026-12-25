@@ -100,6 +100,7 @@ class StagesOfARealBuild(unittest.TestCase):
         self.assertEqual(said['CHECKING'], rounds * CHECK * 1000)
         self.assertEqual(said['REPAIRING'], (rounds - 1) * REPAIR * 1000)
         self.assertEqual(sum(said.values()), final['evidence_json']['stage_timing']['run_ms'])
+        self.assertEqual(final['evidence_json']['stage_timing']['version'], 2)      # 1 is #951 alone: the same names, other work
 
     def test_a_first_version_that_passes_has_no_repair_stage(self):
         final, _, sandbox, raised, _ = real_build(first='good = 1\n')

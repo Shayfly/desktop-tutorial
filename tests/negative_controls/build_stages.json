@@ -206,6 +206,23 @@
    "expect_failed": [
     "test_an_error_the_crew_review_survives_goes_back_to_it"
    ]
+  },
+  {
+   "id": "BS12",
+   "what": "times with the new meaning are stored as version 1",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "return {'version': 2, ",
+     "new": "return {'version': 1, "
+    }
+   ],
+   "targets": [
+    "tests/test_build_stages.py"
+   ],
+   "expect_failed": [
+    "test_writing_checking_and_repairing_are_apart"
+   ]
   }
  ]
 }
