@@ -1443,6 +1443,26 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-23",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a build resumed by another worker no longer starts the code writer's tools with a new money limit when the checkpoint could not be stored; the flag is off by default in code and this pull request turns it on (OMNI_CODEGEN_TOOLS=owner) for the owner's account only, as he approved."
+  },
+  {
+    "id": "log-redaction-patterns-source-only",
+    "kind": "source_only",
+    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "to_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/secret_redaction.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/secret_redaction.py": "cb1ab7a2d541e9524ed2f98fbcbf3e8a360438de538af753f93aab76dad9adc8"
+    },
+    "reason": "The log redaction layer reads more forms of a named credential. The committed logs and evidence do not change; an ordinary text value under a credential's name can be removed too. The digest does not move.",
+    "author": "claude",
+    "reviewer": "pending",
+    "reviewed_at": "2026-12-25",
+    "signature_note": "UNSIGNED: prepared by Claude Code on 2026-12-25 for the owner to sign. The date is the date it was prepared."
   }
  ]
 }
