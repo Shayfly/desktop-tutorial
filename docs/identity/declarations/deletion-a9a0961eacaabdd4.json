@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": "tests/test_game_free_hud_browser.py",
- "deleted_sha256": "7b8f589c40dce712fbf62c908e846d2dd290ae36161d9548b63c885149d27bdf",
+ "deleted_sha256": "aa6b9e95ce0c7739fc5c17cd7e641387f03c38141d6c789a240c22ff92134a85",
  "reason": "Landscape only (owner 2026-12-24): rects and canvas pixels are read in page coordinates. The long-HUD wrap test moves to a narrow window without touch: a touch phone no longer has a narrow page.",
  "pr": "landscape-only",
  "author": "claude-code",

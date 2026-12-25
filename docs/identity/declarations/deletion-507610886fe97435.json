@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_playtest_browser.py",
+ "deleted_sha256": "192e283e32bc665bb8c98b68406abb3a57499cc3b3ea0c24452a9f102f488358",
+ "reason": "Landscape only (owner 2026-12-24): no turn notice on a phone (asserted absent; a planted notice is still tapped); the outside-object fixture no longer depends on the portrait world.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
