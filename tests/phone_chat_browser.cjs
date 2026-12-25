@@ -93,7 +93,7 @@ const FAULTS = [
   { id: 'line_continued_with_a_comma_doubled', check: 'nextMessage',
     js: ["rest => /^[\\s\\p{P}]/u.test(rest)", "rest => /^\\s/.test(rest)"] },
   { id: 'first_words_sent_in_another_project', check: 'pictureMoves',
-    js: ["    if (S.projectId !== created) {", "    if (false) {"] },
+    js: ["    if (S.projectId !== S.createdProject) {", "    if (false) {"] },
   { id: 'picture_lands_in_another_project', check: 'pictureMoves',
     ve: ["if (st.visit !== visit) {", "if (false) {"] },
   { id: 'empty_message_after_a_removal', check: 'pictureMoves',
@@ -387,7 +387,7 @@ const CHECKS = {
     await page.waitForTimeout(200);
     const seen = await page.evaluate(() => {
       const el = document.getElementById('chatAnswering'), r = el.getBoundingClientRect();
-      renderChat(); renderChat();                    // redraws while waiting are not said again
+      renderChat(); applyLang();                     // redraws while waiting are not said again
       return { role: el.getAttribute('role'), shown: r.height > 0 && r.bottom <= window.innerHeight, text: el.textContent };
     });
     if (seen.text !== 'עונה...' || !seen.shown || seen.role !== 'status') return `while waiting the line is ${JSON.stringify(seen)}`;
@@ -415,7 +415,7 @@ const CHECKS = {
     if (await line()) return 'the line stayed after an error';
     await page.evaluate(() => { submitChat(); });
     await page.waitForTimeout(150);
-    await page.evaluate(() => { S.projectId = 'p2'; renderChat(); });
+    await page.evaluate(() => { selectProject('p2'); });
     if (await line()) return 'the line of one project is shown in another';
     await page.waitForTimeout(1100);
     return null;

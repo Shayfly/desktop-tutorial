@@ -1285,6 +1285,7 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-label]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nLabel)); el.title = t(el.dataset.i18nLabel); });
   if ($('chatForm') && $('chatExpand')) updateComposerExpandButton($('chatForm').classList.contains('composerExpanded'));
+  showAnswering();                    // another project or another language
   if ($('passwordToggle')) { const label = t($('password').type === 'password' ? 'showPassword' : 'hidePassword'); $('passwordToggle').setAttribute('aria-label', label); $('passwordToggle').title = label; }
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   for (const pick of [$('langBtn'), $('langBtn2')]) {
@@ -1631,11 +1632,11 @@ function openWorkspaceDialog(view) {
 async function createProject(title) {
   const p = await api('/api/v28/projects', { method: 'POST', body: { title: title || t('untitled') } });
   S.projectId = p.id;
+  S.createdProject = p.id;            // submitChat asks whether the customer is still in it
   await loadProjects();
   // A new project starts with an empty conversation (selectProject cleared the
   // box before loading); never clear again here -- the user may already be typing.
   $('chatInput').focus();
-  return p.id;
 }
 // A new project is an empty conversation, as in every product of its kind (the owner, 2026-11-22): no name is asked.
 // The first message creates the project and names it; the name can be changed later under "Options". An idea from
@@ -3148,12 +3149,11 @@ async function submitChat(e) {
     // the attached images stay attached through the switch to the new project (VE.reset)
     if (S.creatingProject) return;
     S.creatingProject = true; S.keepAttachments = true;
-    let created = '';
-    try { created = await createProject(titleFrom(text)); }
+    try { await createProject(titleFrom(text)); }
     catch (err) { $('chatInput').value = text; autoGrow(); $('composerMsg').textContent = explain(err); return; }
     finally { S.creatingProject = false; S.keepAttachments = false; }
-    if (S.projectId !== created) {        // moved to another project while the new one loaded: its first words are its draft, and nothing is sent here
-      if (text) projectDrafts.set(created, text);
+    if (S.projectId !== S.createdProject) {        // moved to another project while the new one loaded: its first words are its draft, and nothing is sent here
+      if (text) projectDrafts.set(S.createdProject, text);
       if (window.VE) VE.clearPending();
       return;
     }
@@ -3859,7 +3859,6 @@ function failureSuperseded(m, build) {
 function ledChat() { return Boolean(S.chat && (S.chat.messages || []).some(m => m && m.led)); }   // the owner's led conversation: the model is the conversation, no mode line
 function renderChat() {
   const box = $('thread'); if (!box) return;
-  showAnswering();                    // another project or another language
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
   const kids = [];
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)
