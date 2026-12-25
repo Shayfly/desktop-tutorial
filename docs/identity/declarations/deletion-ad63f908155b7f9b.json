@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_dismissal.py",
+ "deleted_sha256": "2ff214d8fc6ff9a31d1ecf9366d868c34c3475c6df7e85bf83fef5e26e9f6a29",
+ "reason": "Edited in place for the owner's rule of 2026-12-24 (a feature that must stay while it works may be released while it blocks): require_dismissible, with_dismissed and row_flags take what blocks now; the record and the prompt line honour a key released that way (recorded()). The two decision tables are unchanged: no key was moved between them.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}
