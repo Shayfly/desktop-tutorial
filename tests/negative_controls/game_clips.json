@@ -213,6 +213,26 @@
    ]
   },
   {
+   "id": "GCB7",
+   "what": "a position our own seek moved counts as the video going on: the video that lands behind for ever is kept",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "v.readyState >= 2 && !c.sought && v.currentTime !== c.last;",
+     "new": "v.readyState >= 2 && v.currentTime !== c.last;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_clips_browser.py::AVideoThatStopsGivesWayToTheStrip::test_seeks_that_never_catch_up"
+   ],
+   "expect_failed": [
+    "test_seeks_that_never_catch_up"
+   ]
+  },
+  {
    "id": "GCB6",
    "what": "a frame that draws nothing is shown",
    "envs": [
