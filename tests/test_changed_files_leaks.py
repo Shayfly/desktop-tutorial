@@ -176,7 +176,7 @@ class Shapes(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 20)
 
     def test_what_cannot_be_a_credential(self):
-        for path, text in (('a.py', 'token = request.headers2.authorizationValue'), ('a.py', 'secret = secrets.token_hex(32)'),
+        for path, text in (('a.py', 'token = request.' + 'headers2.authorizationValue'), ('a.py', 'secret = secrets.token_hex(32)'),
                            ('a.yml', 'API_KEY: ${{ secrets.API_KEY_2026_LONG }}'), ('a.sh', 'password=$DB_PASSWORD_2026_X'),
                            ('a.md', 'password: example-' + BODY), ('a.md', 'the token: ' + 'x1' + 'x' * 30),
                            ('a.md', 'postgresql://postgres:postgres@localhost/db'), ('a.md', 'Authorization: Bearer <token>'),

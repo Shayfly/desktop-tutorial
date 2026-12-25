@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/changed_files_sane.py",
+ "deleted_sha256": "31432ef3950b33fe10d1551e5a90189fb077954de6c960a204fcb164476f09ae",
+ "reason": "Seven lines rewritten, no check removed: the last docstring line continues; the changed-file list is read with -z so a path with a space or a Hebrew name is not split; the problems found now also hold the law 8 leak scan; JSON nested too deep to parse is reported instead of raising; a message is cut to length after a name in it is withheld, not before.",
+ "pr": "changed-files-leaks",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED. Prepared by Claude Code on 2026-12-25 for the owner's signature; the date is the date of preparation, nobody has reviewed it"
+}
