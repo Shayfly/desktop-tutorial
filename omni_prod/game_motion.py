@@ -708,6 +708,7 @@ def _role_name(*parts) -> str:
 RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the same role again, nothing is paid twice
 RETRIES = 2
 RATE_WAIT_S = 20.0                  # a request refused by the rate limit charged nothing: it is asked again after this long, then twice this (an estimate)
+RATE_BUDGET_S = 180.0               # all the waiting on the rate limit of the WHOLE build, over its rounds; once a refusal finds it used up, no new clip is asked in that round (an estimate)
 OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
@@ -773,6 +774,14 @@ def _paid_and_known(studio, role: str) -> bool:
     return bool(row is not None and row.provider_task_id)
 
 
+def _has_paid(studio, role: str) -> bool:
+    """A clip already bought is still collected: the rate limit only stops new purchases. False when the studio keeps no journal."""
+    try:
+        return _paid_and_known(studio, role)
+    except AttributeError:
+        return False
+
+
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
                 budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
                 chars_limit: int | None = None, before_asking=None, collect_only: float | None = None, clips: bool = False) -> None:
@@ -794,6 +803,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
+    if before.get('rate_waited_s'):
+        rep['video']['rate_waited_s'] = before['rate_waited_s']
     if before.get('build_spent_usd') is not None:
         rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
     try:
@@ -824,10 +835,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     if any(MV.is_person(rep, role) for role in sources):          # with people in the game, rounds: everybody's standing, walk and run before anybody's kick (a stable sort keeps hero, enemy, boss)
         jobs.sort(key=lambda j: MV.rank(j[3]))
     live = [('live', n, 'stage', moving) for n, moving in enumerate(backgrounds or []) if moving and n < len(art.stages)]
-    at = len(jobs)
-    if any(MV.is_person(rep, role) for role in sources):          # a person has ten motions: the moving backgrounds come after standing, walk, run and the strikes, not after all of them
-        at = sum(MV.rank(j[3]) <= MV.rank('strike-b') for j in jobs)
-    jobs[at:at] = live
+    later = [j for j in jobs if MV.is_person(rep, j[1]) and MV.rank(j[3]) > MV.rank('strike-b')]          # a person has ten motions: the moving backgrounds come before the rest of them, after everything else
+    jobs = [j for j in jobs if j not in later] + live + later
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
     if collect_only is not None:
         jobs = [j for j in jobs if _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
@@ -901,6 +910,18 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def tick_of_a_clip():
         return 'the build was stopped' if stopped() else None
 
+    limited: list = []          # set once the limit did not lift within RATE_BUDGET_S: no new clip is asked
+
+    def wait_for_the_limit(seconds: float) -> bool:
+        with lock:
+            waited = rep['video'].get('rate_waited_s', 0.0)
+            if waited + seconds > RATE_BUDGET_S:
+                limited.append(True)
+                return False
+            rep['video']['rate_waited_s'] = waited + seconds
+        time.sleep(seconds)
+        return True
+
     def ask(**kw):
         for attempt in range(RETRIES + 1):
             try:
@@ -908,8 +929,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             except ProviderError as exc:
                 if exc.code in RETRY_CODES and attempt < RETRIES and not collect:
                     continue
-                if exc.code == 'rate_limited' and attempt < RETRIES and not collect and until - time.monotonic() > floor + RATE_WAIT_S * (attempt + 1) and not stopped():
-                    time.sleep(RATE_WAIT_S * (attempt + 1))
+                if exc.code == 'rate_limited' and attempt < RETRIES and not collect and until - time.monotonic() > floor + RATE_WAIT_S * (attempt + 1) and not stopped() and wait_for_the_limit(RATE_WAIT_S * (attempt + 1)):
                     continue
                 raise
 
@@ -918,6 +938,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         clip = None
         if capped['cap']:
             return job, 'skipped', capped['cap'], None
+        if limited and not _has_paid(studio, _role_name(key, extra) if what == 'motion' else _role_name('stage', key, 'loop')):
+            return job, 'skipped', f'not asked: the rate limit did not lift within {RATE_BUDGET_S:.0f} s of waiting', None
         try:
             if what == 'motion':
                 role, motion = key, extra
@@ -925,7 +947,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 p = person(role, kind)
                 cartoon_only, (about, described) = _for_a_person(art.look, p, english, looks.get(role) or role)
                 looping = motion in LOOPING
-                mine = MV.describe(rep, role, motion)
+                mine = MV.describe(rep, role, motion, genre)
                 if mine:
                     _c, (mine,) = _for_a_person(art.look, p, mine)
                 clip = ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None or ((first, 'image/png') if motion == 'get-up' else None), references=(),

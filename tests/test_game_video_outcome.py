@@ -65,3 +65,23 @@ def test_a_step_that_broke_says_so_for_every_clip_it_owed():
 
 def test_a_game_that_asked_for_no_video_has_no_outcome():
     assert L.video_outcome(art_of(('pilot', 'hero'), stages=0)) is None and L.outcome_sentence(None) == ''
+
+
+def test_a_limit_that_never_lifts_is_waited_for_once_for_the_whole_build(monkeypatch):
+    calls, slept = [], []
+
+    class Exhausted(People):
+        def __call__(self, studio, *, role, **kw):
+            calls.append(role)
+            raise GM.ProviderError('rate_limited', 'too many requests')
+
+    monkeypatch.setattr(GM.time, 'sleep', slept.append)
+    monkeypatch.setattr(GM, 'RATE_BUDGET_S', 60.0)
+    use(monkeypatch, Exhausted())
+    art = art_of(('pilot', 'hero'), stages=0)
+    art.report['characters'] = {'pilot': {'human': True, 'moves': []}}
+    GM.draw_videos(types.SimpleNamespace(), art, looks={'pilot': 'a pilot'}, parallel=1)
+    first = len(calls)
+    assert sum(slept) <= 60 and first <= 5 and any(x['reason'].startswith('not asked: the rate limit did not lift') for x in art.report['motions_failed'])
+    GM.draw_videos(types.SimpleNamespace(), art, looks={'pilot': 'a pilot'}, parallel=1)
+    assert sum(slept) <= 60 and len(calls) - first == 1          # the next round asks once, finds the limit still there, and stops

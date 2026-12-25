@@ -511,7 +511,7 @@
         tr.x = x; tr.step = g.steps; tr.y = y; }
       var by = motionImgs[role], st = motionName(by, state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle'));
       if (tr.state && tr.state !== st && (st === 'idle' || st === 'walk' || st === 'run') && motionRuns(by, tr.state, g.time - tr.t0)
-          && (st === 'idle' || g.time - tr.t0 < MOVING_HOLD_S || !/^(strike-|attack)/.test(tr.state))) st = tr.state;      // a strike is not carried across the ground: once the character walks on, it is shown briefly and left
+          && (st === 'idle' || g.time - tr.t0 < MOVING_HOLD_S)) st = tr.state;      // a strike, a blow taken or a move is not carried across the ground: once the character walks on, it is shown briefly and left
       if (tr.state !== st) { tr.state = st; tr.t0 = g.time; }
       if (o && typeof o.since === 'number' && isFinite(o.since) && o.since !== tr.since) { tr.since = o.since; tr.t0 = o.since; }          // the same motion started again (a second strike in a row): the game says when
       if (ROSTER) wantMotions(role, [st, 'idle']);

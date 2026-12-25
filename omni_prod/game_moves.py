@@ -55,8 +55,24 @@ def parse_characters(raw) -> dict:
 
 def merge(old: dict, new: dict) -> dict:
     """The characters after another answer of the model (a repair round). A character who was declared a person with moves stays that: its clips are bought under those names and the game may
-    already call them, so a later answer that drops or renames a move neither loses it nor buys it again."""
-    return {**old, **{role: old[role] if old.get(role, {}).get('moves') else rec for role, rec in new.items()}}
+    already call them, so a later answer never loses one. A move the later answer adds is taken while there is room for it (MAX_MOVES); one there is no room for is reported as refused."""
+    out = dict(old)
+    for role, rec in new.items():
+        was = old.get(role) or {}
+        if not was.get('moves'):
+            out[role] = rec
+            continue
+        moves, refused = list(was['moves']), list(was.get('refused', []))
+        for m in rec.get('moves', []):
+            if m['name'] in {x['name'] for x in moves}:
+                continue
+            if len(moves) < MAX_MOVES:
+                moves.append(m)
+            else:
+                refused.append(f'move {m["name"]!r}: added in a later answer, and a character has at most {MAX_MOVES} moves of its own')
+        refused = list(dict.fromkeys(refused + rec.get('refused', [])))[:8]
+        out[role] = {'human': True, 'moves': moves, **({'refused': refused} if refused else {})}
+    return out
 
 
 def record(report: dict, role: str) -> dict | None:
@@ -74,20 +90,21 @@ def wanted(report: dict, role: str, kind, genre: str) -> tuple:
     from .game_motion import motions_for
     old = motions_for(kind, genre)
     rec = record(report, role)
-    if not (rec or {}).get('human') or kind == 'pose':
+    if not (rec or {}).get('human') or kind not in PEOPLE_KINDS:
         return old
     more = tuple(m for m in old if m not in BASE and m != 'attack')
     return BASE + more + tuple(MOVE_PREFIX + m['name'] for m in rec['moves'])
 
 
-def describe(report: dict, role: str, motion: str) -> str | None:
-    """The words Google is asked with for this person's motion, or None: the ones of the genre."""
+def describe(report: dict, role: str, motion: str, genre: str = '') -> str | None:
+    """The words Google is asked with for this person's motion, or None: the ones of the genre (a fighting genre's own words for its strikes, jump and fall stay: they say what a fighter does)."""
     rec = record(report, role)
     if not (rec or {}).get('human'):
         return None
     if motion.startswith(MOVE_PREFIX):
         return next((m['what'] for m in rec['moves'] if MOVE_PREFIX + m['name'] == motion), None)
-    return DESCRIBE.get(motion)
+    from .game_roster import GENRES
+    return None if motion in GENRES.get(genre, {}).get('describe', {}) else DESCRIBE.get(motion)
 
 
 def rank(motion: str) -> int:
@@ -109,9 +126,10 @@ _PLAYS = re.compile(r"""['"](punch|kick|strike-a|strike-b|attack|special|action|
 
 
 def slides(art) -> bool:
-    """A declared person with a picture and no walk or no run video: the game will move that picture over the ground."""
+    """A declared person with a picture and neither a walk nor a run video: the game will move that picture over the ground (the page plays one of the two for the other)."""
     pictured = set(art.sprites) | ({'hero'} if art.hero else set())
-    return any(is_person(art.report, r) and not {'walk', 'run'} <= set(art.motions.get(r, {})) for r in pictured)
+    kinds = {r['role']: r.get('kind') for r in art.report.get('roles') or ()} | ({'hero': 'hero'} if art.hero else {})
+    return any(is_person(art.report, r) and kinds.get(r) in PEOPLE_KINDS and not {'walk', 'run'} & set(art.motions.get(r, {})) for r in pictured)
 
 
 def dead_button(art, code: str) -> bool:
@@ -134,12 +152,12 @@ def gaps(art, code: str) -> list:
         rec = record(art.report, role)
         for why in (rec or {}).get('refused', []):
             out.append(f'{role}: {why}')
-        if rec and rec.get('human'):
+        if rec and rec.get('human') and kind in PEOPLE_KINDS:
             missing = [m for m in wanted(art.report, role, kind, genre) if m not in has]
             if missing:
                 slides = [m for m in ('walk', 'run') if m in missing]
-                out.append(f'{role} is a person and has no video for: {", ".join(said(m) for m in missing)}' + (f' (it will SLIDE: no {" and no ".join(slides)})' if slides else ''))
-        elif rec is None and kind in PEOPLE_KINDS and 'walk' not in has:
+                out.append(f'{role} is a person and has no video for: {", ".join(said(m) for m in missing)}' + (' (it will SLIDE: no walk and no run)' if len(slides) == 2 else ''))
+        elif rec is None and kind in PEOPLE_KINDS and not {'walk', 'run'} & has:
             out.append(f'{role} has no walk video and was not declared a person or not: if it is a person it will SLIDE')
     if _BUTTON.search(code or ''):
         if dead_button(art, code):

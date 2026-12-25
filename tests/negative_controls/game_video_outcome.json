@@ -6,6 +6,7 @@
     {"id": "VO2", "what": "a rate limit is not waited out", "mutations": [{"file": "omni_prod/game_motion.py", "old": "time.sleep(RATE_WAIT_S * (attempt + 1))\n                    continue", "new": "time.sleep(RATE_WAIT_S * (attempt + 1))\n                    raise"}],
      "targets": ["tests/test_game_video_outcome.py::test_a_rate_limit_is_waited_out_and_the_walk_is_bought"], "expect_failed": ["test_a_rate_limit_is_waited_out_and_the_walk_is_bought"]},
     {"id": "VO3", "what": "a crashed video step leaves no reason", "mutations": [{"file": "omni_prod/game_lines.py", "old": "str(video.get('error') or video.get('blocked') or 'no reason was recorded')", "new": "str(video.get('blocked') or 'no reason was recorded')"}],
-     "targets": ["tests/test_game_video_outcome.py::test_a_step_that_broke_says_so_for_every_clip_it_owed"], "expect_failed": ["test_a_step_that_broke_says_so_for_every_clip_it_owed"]}
-  ]
+     "targets": ["tests/test_game_video_outcome.py::test_a_step_that_broke_says_so_for_every_clip_it_owed"], "expect_failed": ["test_a_step_that_broke_says_so_for_every_clip_it_owed"]},
+  {"id": "VO4", "what": "a limit that never lifts is waited for without end", "mutations": [{"file": "omni_prod/game_motion.py", "old": "            if waited + seconds > RATE_BUDGET_S:", "new": "            if False:"}], "targets": ["tests/test_game_video_outcome.py::test_a_limit_that_never_lifts_is_waited_for_once_for_the_whole_build"], "expect_failed": ["test_a_limit_that_never_lifts_is_waited_for_once_for_the_whole_build"]}
+ ]
 }
