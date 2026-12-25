@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_hud.json",
+ "deleted_sha256": "5e1690ad0ab037bd49e651f3bda5c5380a6f55687534d81a5b0930970b14822e",
+ "reason": "NCH4 no longer expects the never-overdrawn test: no world is narrower than 800 units, the long-HUD test catches the missing wrap.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
