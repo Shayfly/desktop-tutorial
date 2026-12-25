@@ -57,7 +57,7 @@ class WorkflowConcurrencyTests(unittest.TestCase):
             self.assertIn(gate, commands)
         self.assertTrue(any(s.get('name') == 'No test may be skipped' for s in pg['steps']))
         for gate, heavy_job in ((jobs['customer-ui'], 'browser-tests'), (pg_jobs['pg'], 'pg-tests')):
-            self.assertEqual(gate['if'], 'always()')
+            self.assertEqual(gate['if'], '${{ !cancelled() }}')   # 2026-12-25: a cancelled run ends (GateJobsOfACancelledRun)
             self.assertEqual(gate['needs'], ['changes', heavy_job])
             step = gate['steps'][-1]
             self.assertEqual(step['run'], 'python scripts/ci_scope.py --verify-gate')
@@ -89,6 +89,35 @@ class WorkflowConcurrencyTests(unittest.TestCase):
         for name in ('deploy-worker.yml', 'backup-restore.yml', 'postdeploy-checks.yml', 'golden-rehearsal.yml', '148ai-registry-refresh.yml', 'registry-snapshot-review.yml'):
             d = yaml.safe_load((ROOT / '.github/workflows' / name).read_text(encoding='utf-8'))
             self.assertFalse(d['concurrency']['cancel-in-progress'], name)
+
+
+class GateJobsOfACancelledRun(unittest.TestCase):
+    """2026-12-25: 9 of the last 9 cancelled runs of v24-ci and of intake-budget-pg stayed alive for a queued `if: always()` job
+    (51694357561: every other job done at 03:31, `pg` queued until 04:34), and the concurrency group held the new head back."""
+    REQUIRED = {('v24-ci.yml', 'test'), ('v11-overlay-ci.yml', 'validate')}   # a skipped required check reads as passing: never risked
+
+    def jobs(self):
+        for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
+            d = yaml.safe_load(path.read_text(encoding='utf-8'))
+            events = d.get('on', d.get(True))
+            if 'pull_request' in events and 'cancel-in-progress' in (d.get('concurrency') or {}):
+                for name, job in d['jobs'].items():
+                    yield path.name, name, job
+
+    def test_only_the_required_gates_outlive_a_cancelled_pull_request_run(self):
+        alive = {(f, n) for f, n, job in self.jobs() if 'always()' in str(job.get('if', ''))
+                 and "github.event_name == 'push'" not in job['if']}
+        self.assertEqual(alive, self.REQUIRED)
+
+    def test_the_other_gates_still_run_and_decide_when_a_job_they_need_failed(self):
+        """A job with `needs` and no status function in its `if` is skipped when a needed job failed: !cancelled() must stay."""
+        gates = {(f, n): job for f, n, job in self.jobs() if 'cancelled()' in str(job.get('if', ''))}
+        self.assertEqual(set(gates), {('v24-ci.yml', 'customer-ui'), ('intake-budget-pg.yml', 'pg'), ('browser-python.yml', 'game-free')})
+        for key, job in gates.items():
+            self.assertEqual(job['if'], '${{ !cancelled() }}', key)
+            self.assertNotIn('continue-on-error', job, key)
+            for step in job['steps']:
+                self.assertFalse({'if', 'continue-on-error'} & set(step), key)
 
 
 if __name__ == '__main__':

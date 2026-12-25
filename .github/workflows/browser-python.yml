@@ -569,9 +569,12 @@ jobs:
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom game_free_poses
 
-  # The old job's name, kept: it is red unless the four parts above all succeeded (a failed, a cancelled and a skipped part each fail it). It runs even when a part failed (`if: always()`).
+  # The old job's name, kept: it is red unless the four parts above all succeeded (a failed, a cancelled and a skipped part each fail it). It runs even when a part failed.
   game-free:
-    if: always()
+    # 2026-12-25: `!cancelled()`, not `always()`. It still runs, and fails, when a job it needs failed, was skipped or was cancelled on its own;
+    # only a cancelled RUN stops it. With always() a superseded run stayed alive up to 110 minutes for this job alone, and the
+    # new head's run waited behind it. Not a required check: `test` and `validate` keep always().
+    if: ${{ !cancelled() }}
     needs: [game-free-tests-a, game-free-tests-b, game-free-controls-a, game-free-controls-b]
     runs-on: ubuntu-latest
     timeout-minutes: 5
