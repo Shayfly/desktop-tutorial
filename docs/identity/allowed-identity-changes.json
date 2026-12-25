@@ -1467,7 +1467,7 @@
   {
    "id": "preview-reads-the-whole-page",
    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
-   "to_digest": "6d0ee3414d453cf29a18dfea69e8b218b84df2c6c979a3d3ba2e15000dc8da12",
+   "to_digest": "820bf41df9ac2df38db1d04c1e15215324f874324ece4d157005208051a19402",
    "added": [
     "omni_prod/game_parts.py"
    ],
@@ -1483,7 +1483,7 @@
    "data_changed": [
     "omni_prod/game_free/studio.js"
    ],
-   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) reads a page, a script and a stylesheet whole instead of their first 200000 bytes, and checks every picture a page names instead of the first 50. A game's page had grown past that length and a missing picture named after it passed. What the check asks of a page is the same; it asks it of all of the page, so a fault it used to miss now fails. It stops only for a server that never stops sending, says so in the evidence, and fails no build for its size. That script is the only thing that moves the flag-off digest; the other paths are the rest of this pull request (#1010, the picture frames), which leave it as it was.",
+   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) reads a page, a script and a stylesheet whole instead of their first 200000 bytes, and checks every picture a page names instead of the first 50. A game's page had grown past that length and a missing picture named after it passed. What the check asks of a page is the same; it asks it of all of the page, so a fault it used to miss now fails. The first 200000 bytes are read exactly as before. After them it stops for a server that never stops sending (25 MB in all), is too slow (20 seconds in all) or goes silent; then what came is checked and the evidence says what was not read. That script is the only thing that moves the flag-off digest; the other paths are the rest of this pull request (#1010, the picture frames), which leave it as it was.",
    "author": "claude",
    "reviewer": "pending",
    "reviewed_at": "2026-12-25",
