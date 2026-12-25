@@ -178,6 +178,21 @@ class QuotedNamesAndTheKeyFamily(unittest.TestCase):
         line = json.dumps({'msg': 'SIGNING_KEY=' + self.VALUE, 'n': 2})
         self.assertEqual(json.loads(redact(line)), {'msg': 'SIGNING_KEY=[REDACTED]', 'n': 2})
 
+    def test_a_name_at_the_end_of_a_json_string_keeps_the_json(self):
+        import json
+        for msg in ('"token":', "SESSION_KEY':", 'MASTER_KEY=', "bad SESSION_KEY='" + self.VALUE, 'MASTER_KEY="' + self.VALUE + '"'):
+            line = json.dumps({'msg': msg, 'n': '= long enough to be a value', 'z': 'kept'})
+            out = redact(line)
+            self.assertNotIn(self.VALUE, out)
+            self.assertEqual((json.loads(out)['n'], json.loads(out)['z']), ('= long enough to be a value', 'kept'), msg)
+
+    def test_what_a_form_says_stays(self):
+        for text in ('Password must be between 8 and 64 characters', 'Password must be 8-64 characters', "Passwords don't match",
+                     "Password can't be empty", 'Your token has expired', 'This password is too common',
+                     'Password must contain at least 1 number and 1 symbol'):
+            line = '{"password": "%s"}' % text
+            self.assertEqual(redact(line), line)
+
     def test_a_value_is_not_taken_for_a_message(self):
         """Only a sentence a form says about the field stays: not a passphrase, not `the password is ...`."""
         for value in ('tulip mango river stone key 42', 'secret-tulip-mango-river-stone-42', 'the password is ' + 'QwRtYpSd' + 'FgHjKl',
