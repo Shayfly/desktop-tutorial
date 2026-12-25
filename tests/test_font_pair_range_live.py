@@ -102,7 +102,7 @@ class Retries:
         return now + wait < self.until
 
 
-REQUEST_SECONDS = 30
+REQUEST_SECONDS = 20                                  # the budget starts at the first failure, which may itself come this late
 RETRIES = Retries()
 
 

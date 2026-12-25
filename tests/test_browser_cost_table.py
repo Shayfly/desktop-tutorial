@@ -57,8 +57,9 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
                 self.assertEqual({k for k in ('if', 'needs', 'continue-on-error', 'env', 'strategy') if k in job}, set(), name)
                 self.assertNotIn('defaults', job, name)
                 self.assertNotIn('continue-on-error', step, name)
-                self.assertNotIn('shell', step, name)
-                self.assertEqual([s['with'].get('ref') for s in job['steps'] if 'actions/checkout@' in s.get('uses', '')],
+                self.assertEqual({k for k in ('shell', 'working-directory') if k in step}, set(), name)
+                self.assertEqual([s for s in job['steps'] if 'repository' in s.get('with', {}) or 'git ' in str(s.get('run', ''))], [], name)
+                self.assertEqual([s.get('with', {}).get('ref') for s in job['steps'] if 'actions/checkout@' in s.get('uses', '')],
                                  ['${{ github.event.pull_request.head.sha || github.sha }}'], name)      # the change itself, not main
                 self.assertEqual(step.get('if'), 'always()' if name == self.SPLIT[prefix][0] else None, name)
                 self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'], name)
@@ -98,15 +99,21 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
     @staticmethod
     def what_to_write(table, have):
         lines = [f'"{s}": {have[s]}' for s in sorted(have) if table['controls'].get(s) != have[s]]
+        costs = [f'"{s}"' for s in sorted(have) if table['controls'].get(s) != have[s] or s not in table['costs']]
         gone = sorted((set(table['controls']) | set(table['costs'])) - set(have))
-        return ('A browser control of game_kit* or visual_motion* was added or removed. In scripts/nc_browser_costs_2vcpu.json write under '
-                f'"controls": {", ".join(lines) or "nothing"}; remove: {", ".join(gone) or "nothing"}. Under "costs" write the seconds each '
-                'of these specs takes in the CI log of its control step (before the first run: its old seconds times new count / old count).')
+        return ('The table does not hold the browser controls that game_kit* and visual_motion* have. In scripts/nc_browser_costs_2vcpu.json write under '
+                f'"controls": {", ".join(lines) or "nothing"}; remove: {", ".join(gone) or "nothing"}. Under "costs" write '
+                f'the seconds of {", ".join(costs) or "nothing"} from the CI log of the control step. Before the first run: old seconds times '
+                'new count / old count; for a new spec, the seconds per control of the listed spec most like it, times its count.')
 
     def test_the_message_says_which_line_to_write(self):
         said = self.what_to_write({'controls': {'game_kit.json': 16, 'game_kit_old.json': 2}, 'costs': {'game_kit.json': 346}},
                                   {'game_kit.json': 17, 'game_kit_new.json': 3})
         self.assertIn('"controls": "game_kit.json": 17, "game_kit_new.json": 3; remove: game_kit_old.json.', said)
+        self.assertIn('the seconds of "game_kit.json", "game_kit_new.json" from the CI log', said)
+        self.assertIn('for a new spec', said)
+        said = self.what_to_write({'controls': {'game_kit.json': 17}, 'costs': {}}, {'game_kit.json': 17})
+        self.assertIn('the seconds of "game_kit.json" from the CI log', said)               # counted, but its seconds are missing
 
     def test_each_half_is_planned_at_no_more_than_half_of_its_step(self):
         for prefix in self.SPLIT:

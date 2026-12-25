@@ -48,9 +48,11 @@ class EveryRunHasItsOwnPort(unittest.TestCase):
             results = list(pool.map(lambda _: smoke(), range(3)))
         self.assertEqual([r['returncode'] for r in results], [0, 0, 0], results)
 
-    def test_a_manifest_without_a_port_is_left_alone(self):
-        result = smoke({k: v for k, v in MANIFEST.items() if k != 'port'})
-        self.assertNotEqual(result['returncode'], 0)     # the script's own refusal, not a port invented by the test harness
+    def test_a_missing_or_impossible_port_is_left_alone(self):
+        self.assertNotEqual(smoke({k: v for k, v in MANIFEST.items() if k != 'port'})['returncode'], 0)
+        for port in (70000, 'abc', None):
+            with self.subTest(port):
+                self.assertNotEqual(smoke(dict(MANIFEST, port=port))['returncode'], 0)     # the script's own refusal
 
 
 if __name__ == '__main__':

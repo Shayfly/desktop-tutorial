@@ -69,7 +69,8 @@ def use_a_free_port(root: str) -> None:
     path = Path(root) / '.omni' / 'project.json'
     if path.is_file():
         manifest = json.loads(path.read_text(encoding='utf-8'))
-        if 'port' in manifest:
+        port = manifest.get('port')
+        if type(port) is int and 0 < port < 65536:       # a port the platform refuses stays as it is
             with socket.socket() as probe:
                 probe.bind(('127.0.0.1', 0))
                 manifest['port'] = probe.getsockname()[1]

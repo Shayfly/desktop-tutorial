@@ -132,6 +132,8 @@ class ABusyServerIsAskedAgain(unittest.TestCase):
         # A minute more for the browser test and the start.
         worst = live.Retries().budget + 2 * live.REQUEST_SECONDS
         self.assertLessEqual(worst + 60, step['timeout-minutes'] * 60)
+        # and the budget starts only when the first request has failed, which takes one more request's time
+        self.assertLessEqual(worst + live.REQUEST_SECONDS + 60, step['timeout-minutes'] * 60)
 
 
 class WhatBreaksAPageFails(unittest.TestCase):
