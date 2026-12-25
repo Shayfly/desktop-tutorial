@@ -38,7 +38,9 @@
   },
   {
    "text": "An instructor sees only her own calendar; the manager sees all",
-   "planning": []
+   "planning": [
+    "staff-roles"
+   ]
   },
   {
    "text": "Cancelling is possible until 12 hours before",
@@ -48,6 +50,9 @@
  "expected_outcome": "A customer books and cancels from her phone, an instructor sees only her own calendar, and the manager runs everything from a computer.",
  "planning": {
   "pass_score": 0.9,
+  "answers": {
+   "access_scope": "add_login"
+  },
   "checks": [
    {
     "id": "web-app",
@@ -73,16 +78,7 @@
     "value": [
      "auth_session"
     ],
-    "must": true,
-    "known_failure": {
-     "observed": {
-      "missing": [
-       "auth_session"
-      ]
-     },
-     "recorded_on": "4ea58453",
-     "cause": "\"נכנסת עם מייל וסיסמה\" is not read as sign-in, so \"you decide\" proposes none: omni_prod/discovery.py:331-333 knows only \"הרשאות\" and \"תפקידים\""
-    }
+    "must": true
    },
    {
     "id": "bookings",
@@ -141,6 +137,17 @@
      "recorded_on": "4ea58453",
      "cause": "\"תשלום אצלנו במקום\" says that payment is outside the system; the word alone plans it: omni_prod/unified_engine.py:59 and :85"
     }
+   },
+   {
+    "id": "staff-roles",
+    "what": "the manager and the customer are planned as roles",
+    "fact": "roles",
+    "op": "includes",
+    "value": [
+     "manager",
+     "customer"
+    ],
+    "must": true
    }
   ],
   "counter_briefs": [
@@ -153,13 +160,28 @@
      "login",
      "bookings",
      "reminder-scheduled",
-     "reminder-sent"
-    ]
+     "reminder-sent",
+     "staff-roles"
+    ],
+    "answers": {
+     "access_scope": "no_personal",
+     "content_only": "yes"
+    }
    },
    {
     "id": "pays-online",
     "append": "\nבעצם כן: הלקוחה משלמת בתשלום באשראי בתוך המערכת.\n",
     "flips": [
+     "no-payment"
+    ]
+   }
+  ],
+  "pro_briefs": [
+   {
+    "id": "appointments-only",
+    "text": "מערכת לקביעת תורים",
+    "passes": [
+     "bookings",
      "no-payment"
     ]
    }

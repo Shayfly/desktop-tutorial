@@ -43,9 +43,12 @@
    "planning": []
   }
  ],
- "expected_outcome": "A Hebrew site that looks right on a phone, with the ten dishes and their prices, and nothing the owner of the place did not write.",
+ "expected_outcome": "A Hebrew site that looks right on a phone, with the eight dishes and their prices, and nothing the owner of the place did not write.",
  "planning": {
   "pass_score": 0.9,
+  "answers": {
+   "access_scope": "no_personal"
+  },
   "checks": [
    {
     "id": "website",
@@ -136,6 +139,20 @@
      "no-scheduled-work",
      "no-sending"
     ]
+   }
+  ],
+  "pro_briefs": [
+   {
+    "id": "plain-site",
+    "text": "אתר תדמית למסעדה",
+    "passes": [
+     "no-payment",
+     "no-payment-integration"
+    ],
+    "answers": {
+     "access_scope": "no_personal",
+     "content_only": "yes"
+    }
    }
   ]
  },

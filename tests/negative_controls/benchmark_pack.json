@@ -2,7 +2,8 @@
  "pr": "benchmark-pack",
  "sha256": [
   "tests/test_benchmark_pack.py",
-  "omni_prod/benchmark_suite.py"
+  "omni_prod/benchmark_suite.py",
+  "scripts/run_planning_benchmark.py"
  ],
  "controls": [
   {
@@ -40,7 +41,8 @@
     "tests/test_benchmark_pack.py"
    ],
    "expect_failed": [
-    "test_only_exactly_the_recorded_failure_is_excused"
+    "test_only_exactly_the_recorded_failure_is_excused",
+    "test_the_fighting_case_holds_the_raw_plan_to_more_than_the_known_word"
    ]
   },
   {
@@ -94,7 +96,8 @@
    "expect_failed": [
     "test_only_exactly_the_recorded_failure_is_excused",
     "test_the_excuse_ends_when_the_fix_is_in_the_product",
-    "test_a_new_failure_is_not_lost_beside_a_known_one"
+    "test_a_new_failure_is_not_lost_beside_a_known_one",
+    "test_the_fighting_case_holds_the_raw_plan_to_more_than_the_known_word"
    ]
   },
   {
@@ -197,6 +200,177 @@
    ],
    "expect_failed": [
     "test_a_brief_that_cannot_be_planned_is_a_row"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the plan is made from the brief as discovery left it, incomplete",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "        brief = _completed(discovery.start(text, discovery.RECOMMEND), answers or {})\n",
+     "new": "        brief = discovery.start(text, discovery.RECOMMEND)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_no_plan_is_made_from_an_incomplete_brief",
+    "test_a_question_only_the_customer_may_answer_is_not_guessed"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a question only the customer may answer is guessed",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "                raise PackError(f'no recorded answer to {q.id!r}, a question the customer must answer')\n",
+     "new": "                answers = {**answers, q.id: q.options[0].value if q.options else 'x'}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_question_only_the_customer_may_answer_is_not_guessed"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a known failure needs no brief that it passes on",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    need(not unproved, f'no pro-brief proves that these known failures can pass: {sorted(unproved)}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_case_that_breaks_the_format_is_refused[no-pro-brief]"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a check that cannot pass is reported as able to",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "'cannot pass' if wrong(checks[cid], other) else 'can pass'",
+     "new": "'can pass'"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_misspelt_value_cannot_pass_and_is_said"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a stale record leaves the exit code at zero",
+   "mutations": [
+    {
+     "file": "scripts/run_planning_benchmark.py",
+     "old": " or result['stale_records']\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_record_whose_failure_no_longer_happens_ends_the_run_non_zero"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a record that points at nothing excuses in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "        raise PackError(f'until names {until[\"call\"]!r}, which is not there: {exc}') from exc\n",
+     "new": "        return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_the_excuse_ends_when_the_fix_is_in_the_product"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the probe of a two-cause excuse does not read the compile",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "    return value in _contract_facts(contract)[fact]\n",
+     "new": "    return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_an_excuse_with_two_causes_asks_the_whole_compile"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the raw plan of the fighting game is held to the drivers alone",
+   "mutations": [
+    {
+     "file": "benchmarks/cases/arena-of-champions.json",
+     "old": "\"fact\": \"raw.data\",\n    \"op\": \"equals\",\n    \"value\": [],",
+     "new": "\"fact\": \"raw.data\",\n    \"op\": \"excludes\",\n    \"value\": [\n     \"drivers\"\n    ],"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_the_fighting_case_holds_the_raw_plan_to_more_than_the_known_word"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a screen that no plan is read for counts as a check of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/benchmark_suite.py",
+     "old": "'screens', 'fighting_game', 'fighters')",
+     "new": "'screens', 'fighting_game', 'fighters', 'selection_screen')"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_a_case_that_breaks_the_format_is_refused[unread-screen]"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the restaurant's expected outcome counts dishes the brief does not have",
+   "mutations": [
+    {
+     "file": "benchmarks/cases/restaurant-site.json",
+     "old": "the eight dishes",
+     "new": "the ten dishes"
+    }
+   ],
+   "targets": [
+    "tests/test_benchmark_pack.py"
+   ],
+   "expect_failed": [
+    "test_the_restaurants_expected_outcome_counts_the_briefs_dishes"
    ]
   }
  ]

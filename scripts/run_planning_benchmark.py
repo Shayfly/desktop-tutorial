@@ -5,8 +5,9 @@
     python scripts/run_planning_benchmark.py arena-of-champions --json out.json
 
 No build, no model, no payment: a PLANNING CHECK, never "the build succeeded". Exit code: 0 when nothing new is wrong
-(known failures are listed, and counted as failures in the score), 1 on a new failure, an error or a check that cannot
-fail. No workflow calls it: the pack measures, and it stops no build and no merge without the owner's decision.
+(known failures are listed, and counted as failures in the score), 1 on a new failure, an error, a check that cannot
+fail, a known failure that cannot pass, or a record whose failure no longer happens. No workflow calls it: the pack
+measures, and it stops no build and no merge without the owner's decision.
 """
 from __future__ import annotations
 
@@ -48,8 +49,13 @@ def main(argv=None) -> int:
     states = [p['state'] for r in result['results'] for p in r['proof']]
     print(f'proof that the checks can fail: {states.count("caught")} caught by a counter-brief, '
           f'{states.count("already failing")} already failing, {len(result["dead_checks"])} dead {result["dead_checks"] or ""}')
+    print(f'proof that the known failures can pass: {states.count("can pass")} by a pro-brief, '
+          f'{len(result["stuck_checks"])} cannot {result["stuck_checks"] or ""}')
+    if result['stale_records']:
+        print(f'stale records (remove them): {result["stale_records"]}')
     print(f'outcomes: {result["outcomes"]} | {result["wall_ms"]} ms')
-    return 1 if result['outcomes']['fail'] or result['outcomes']['error'] or result['dead_checks'] else 0
+    wrong = result['dead_checks'] or result['stuck_checks'] or result['stale_records']
+    return 1 if result['outcomes']['fail'] or result['outcomes']['error'] or wrong else 0
 
 
 if __name__ == '__main__':

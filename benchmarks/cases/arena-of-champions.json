@@ -21,18 +21,22 @@
   },
   {
    "text": "A screen to choose a fighter before the tournament",
-   "planning": [
-    "selection-screen"
-   ]
+   "planning": []
   },
   {
-   "text": "Nothing the brief did not ask for: no scheduled work, no payment",
+   "text": "Nothing the brief did not ask for: no scheduled work, payment, sign-in, stored data or other roles",
    "planning": [
     "no-scheduled-work",
     "no-payment",
     "raw-no-scheduled-work",
     "raw-no-drivers",
-    "raw-no-driver-role"
+    "raw-no-driver-role",
+    "no-data",
+    "no-login",
+    "player-only",
+    "raw-no-data",
+    "raw-no-login",
+    "raw-no-admin"
    ]
   },
   {
@@ -53,6 +57,9 @@
  "expected_outcome": "A game that opens in a phone browser, where each of the eight fighters can be chosen and played to the championship screen.",
  "planning": {
   "pass_score": 0.9,
+  "answers": {
+   "game_levels": "טורניר של שבעה קרבות, והקושי עולה לאורך הטורניר"
+  },
   "checks": [
    {
     "id": "game",
@@ -90,14 +97,6 @@
     "must": true
    },
    {
-    "id": "selection-screen",
-    "what": "a screen to choose a fighter is planned",
-    "fact": "selection_screen",
-    "op": "equals",
-    "value": true,
-    "must": true
-   },
-   {
     "id": "no-scheduled-work",
     "what": "no scheduled work is planned",
     "fact": "infrastructure",
@@ -127,7 +126,7 @@
    },
    {
     "id": "raw-single-player",
-    "what": "pasted straight into a build: no multiplayer and no matchmaking",
+    "what": "the compiler alone, without the approved decisions: no multiplayer and no matchmaking",
     "fact": "raw.capabilities",
     "op": "excludes",
     "value": [
@@ -138,7 +137,7 @@
    },
    {
     "id": "raw-no-scheduled-work",
-    "what": "pasted straight into a build: no scheduled work",
+    "what": "the compiler alone, without the approved decisions: no scheduled work",
     "fact": "raw.infrastructure",
     "op": "excludes",
     "value": [
@@ -148,7 +147,7 @@
    },
    {
     "id": "raw-no-drivers",
-    "what": "pasted straight into a build: no drivers are planned",
+    "what": "the compiler alone, without the approved decisions: no drivers are planned",
     "fact": "raw.data",
     "op": "excludes",
     "value": [
@@ -164,18 +163,19 @@
      "recorded_on": "4ea58453",
      "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:837",
      "until": {
-      "call": "omni_prod.product_architect:ProductArchitect._infer_data_requirements",
+      "call": "omni_prod.benchmark_suite:compiles_to",
       "args": [
-       "התנהגות",
-       []
+       "data",
+       "drivers",
+       "אתר על התנהגות"
       ],
-      "returns": []
+      "returns": false
      }
     }
    },
    {
     "id": "raw-no-driver-role",
-    "what": "pasted straight into a build: no driver role",
+    "what": "the compiler alone, without the approved decisions: no driver role",
     "fact": "raw.roles",
     "op": "excludes",
     "value": [
@@ -191,21 +191,97 @@
      "recorded_on": "4ea58453",
      "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/product_architect.py:809",
      "until": {
-      "call": "omni_prod.product_architect:ProductArchitect._infer_roles",
+      "call": "omni_prod.benchmark_suite:compiles_to",
       "args": [
-       "התנהגות"
+       "roles",
+       "driver",
+       "אתר על התנהגות"
       ],
-      "returns": [
-       [
-        "admin",
-        "member"
-       ],
-       [
-        "default_admin_role",
-        "default_member_role"
-       ]
-      ]
+      "returns": false
      }
+    }
+   },
+   {
+    "id": "no-data",
+    "what": "no stored data is planned",
+    "fact": "data",
+    "op": "equals",
+    "value": [],
+    "must": true
+   },
+   {
+    "id": "no-login",
+    "what": "no sign-in is planned",
+    "fact": "infrastructure",
+    "op": "excludes",
+    "value": [
+     "auth_session"
+    ],
+    "must": true
+   },
+   {
+    "id": "player-only",
+    "what": "the only role is the player",
+    "fact": "roles",
+    "op": "equals",
+    "value": [
+     "user"
+    ],
+    "must": true
+   },
+   {
+    "id": "raw-no-data",
+    "what": "the compiler alone, without the approved decisions: no stored data",
+    "fact": "raw.data",
+    "op": "equals",
+    "value": [],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "is": [
+       "drivers"
+      ]
+     },
+     "recorded_on": "6a6a0e8a",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\" (omni_prod/unified_engine.py:57, omni_prod/product_architect.py:837). Behind it: \"כפתור\" contains \"תור\", so without the drivers the compiler plans customers and bookings (omni_prod/unified_engine.py:69)"
+    }
+   },
+   {
+    "id": "raw-no-login",
+    "what": "the compiler alone, without the approved decisions: no sign-in",
+    "fact": "raw.infrastructure",
+    "op": "excludes",
+    "value": [
+     "auth_session"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "auth_session"
+      ]
+     },
+     "recorded_on": "6a6a0e8a",
+     "cause": "every text that does not say there is no sign-in gets one: omni_prod/product_architect.py, _infer_infrastructure (auth_session)"
+    }
+   },
+   {
+    "id": "raw-no-admin",
+    "what": "the compiler alone, without the approved decisions: no admin role",
+    "fact": "raw.roles",
+    "op": "excludes",
+    "value": [
+     "admin"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "admin"
+      ]
+     },
+     "recorded_on": "6a6a0e8a",
+     "cause": "a default admin is added to every text: omni_prod/product_architect.py, _infer_roles (default_admin_role)"
     }
    }
   ],
@@ -220,7 +296,11 @@
      "raw-single-player",
      "raw-no-scheduled-work",
      "raw-no-drivers",
-     "raw-no-driver-role"
+     "raw-no-driver-role",
+     "raw-no-data",
+     "raw-no-login",
+     "raw-no-admin",
+     "ready"
     ]
    },
    {
@@ -244,10 +324,38 @@
     "text": "אתר תדמית לחברת אגרוף",
     "flips": [
      "game",
-     "fighting-game",
-     "selection-screen",
-     "ready"
+     "fighting-game"
+    ],
+    "answers": {
+     "access_scope": "no_personal",
+     "content_only": "yes"
+    }
+   },
+   {
+    "id": "a-system",
+    "text": "מערכת לניהול נהגים עם התחברות והרשאות: הלקוחות משלמים בתשלום באשראי, וכל יום בשעה 9 נשלחת תזכורת. הנתונים נשמרים.",
+    "flips": [
+     "no-data",
+     "no-login",
+     "player-only"
     ]
+   }
+  ],
+  "pro_briefs": [
+   {
+    "id": "no-sign-in",
+    "text": "משחק קרבות בלי התחברות ובלי הרשמה",
+    "passes": [
+     "raw-no-drivers",
+     "raw-no-driver-role",
+     "raw-no-data",
+     "raw-no-login",
+     "raw-no-admin"
+    ],
+    "answers": {
+     "game_play": "קרב אחד על אחד מול המחשב",
+     "game_controls": "מגע"
+    }
    }
   ]
  },

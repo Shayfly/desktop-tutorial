@@ -52,6 +52,9 @@
  "expected_outcome": "A light Hebrew page with the four parts that were asked for, and none of the things that were refused.",
  "planning": {
   "pass_score": 0.9,
+  "answers": {
+   "access_scope": "no_personal"
+  },
   "checks": [
    {
     "id": "website",
@@ -174,12 +177,13 @@
      "recorded_on": "4ea58453",
      "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:837",
      "until": {
-      "call": "omni_prod.product_architect:ProductArchitect._infer_data_requirements",
+      "call": "omni_prod.benchmark_suite:compiles_to",
       "args": [
-       "התנהגות",
-       []
+       "data",
+       "drivers",
+       "אתר על התנהגות"
       ],
-      "returns": []
+      "returns": false
      }
     }
    }
@@ -204,14 +208,37 @@
     "text": "אתר תדמית למעצבת פנים עם טופס יצירת קשר",
     "flips": [
      "no-contact-form"
-    ]
+    ],
+    "answers": {
+     "content_only": "yes"
+    }
    },
    {
     "id": "an-online-game",
     "text": "משחק מרובה משתתפים אונליין עם לובי לשידוך שחקנים",
     "flips": [
      "no-game-parts"
-    ]
+    ],
+    "answers": {
+     "game_play": "יריות בזירה",
+     "game_levels": "שלב אחד",
+     "game_controls": "מקלדת"
+    }
+   }
+  ],
+  "pro_briefs": [
+   {
+    "id": "read-only-page",
+    "text": "דף נחיתה לקריאה בלבד, בלי התחברות, בלי שמירת נתונים",
+    "passes": [
+     "stores-nothing",
+     "no-contact-form",
+     "no-drivers"
+    ],
+    "answers": {
+     "access_scope": "no_personal",
+     "content_only": "yes"
+    }
    }
   ]
  },
