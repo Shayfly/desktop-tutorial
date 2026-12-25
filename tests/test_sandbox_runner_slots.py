@@ -194,6 +194,7 @@ class TheRunner(unittest.TestCase):
         with mock.patch.object(R, 'BUSY_PAUSE_SECONDS', 0.05), self.assertRaises(R.SandboxBusy):
             client._run({'a.py': 'x = 1\n'}, ('python', 'a.py'), 'b1')
         self.assertGreater(len(given), 2)
+        self.assertEqual(given[0], 1)                     # all of it, to the digit
         self.assertEqual(given, sorted(given, reverse=True))
         self.assertLess(given[-1], 0.7)
 

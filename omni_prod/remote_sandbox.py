@@ -99,8 +99,8 @@ class RemoteSandboxRepositoryExecutor:
     def _run(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str='default') -> dict:
         """One command in the sandbox. A runner that is busy is asked again while the call's own time lasts."""
         began=time.monotonic()
+        left=self.config.timeout_seconds                          # the first request gets all of it, as before
         while True:
-            left=self.config.timeout_seconds-(time.monotonic()-began)
             try:
                 return self._run_once(repository,argv,build_id,profile,left)
             except SandboxBusy as exc:
@@ -108,6 +108,7 @@ class RemoteSandboxRepositoryExecutor:
                     LOG.warning('sandbox runner busy for %.0f s: %s did not run',time.monotonic()-began,build_id)
                     raise SandboxBusy('the sandbox runner stayed busy; this command did not run') from exc   # the same words each time
                 time.sleep(BUSY_PAUSE_SECONDS)
+                left=self.config.timeout_seconds-(time.monotonic()-began)
     def _run_once(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str, seconds: float) -> dict:
         validate_snapshot(repository)
         validate_command(argv, build_id=build_id, profile=profile, repository=repository)
