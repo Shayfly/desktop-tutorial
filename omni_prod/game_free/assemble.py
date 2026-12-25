@@ -33,7 +33,6 @@ background:linear-gradient(180deg,#fff,#ffd166);-webkit-background-clip:text;bac
 .stat span{font-size:13px;opacity:.7}.stat b{font-size:26px}
 #screen-btn{font:inherit;font-size:22px;font-weight:800;min-width:200px;min-height:60px;border:0;border-radius:18px;padding:0 34px;cursor:pointer;color:#0b1020;
 background:linear-gradient(180deg,#fff,#ffd166);box-shadow:0 10px 30px rgba(255,209,102,.35),inset 0 -3px 0 rgba(0,0,0,.12);transition:transform .12s}
-#screen-fit{font:inherit;font-size:18px;font-weight:700;min-height:48px;border-radius:14px;padding:0 24px;cursor:pointer;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3)}#screen-fit[hidden]{display:none}
 body.rot .padside:not(.right)~.padside.right{flex-direction:row}
 body.rot #touch{padding:14px max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-top))}
 #screen-btn:active{transform:scale(.96)}#screen-btn:focus-visible{outline:4px solid #fff;outline-offset:4px}

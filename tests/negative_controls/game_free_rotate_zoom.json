@@ -5,44 +5,44 @@
  ],
  "controls": [
   {
-   "id": "NRZ1",
-   "what": "a turn changes the world of a running play: positions the game stored are left behind",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "(lock.W >= lock.H); W = lock.W; H = lock.H; }",
-     "new": "(lock.W >= lock.H); }"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_running_play_keeps_its_world_when_the_screen_turns"
-   ],
-   "expect_failed": [
-    "test_a_running_play_keeps_its_world_when_the_screen_turns"
-   ],
-   "envs": [
-    "browser"
-   ]
+    "id": "NRZ1",
+    "what": "a turn changes the world of a running play: positions the game stored are left behind",
+    "mutations": [
+      {
+        "file": "omni_prod/game_free/studio.js",
+        "old": "else { W = lock.W; H = lock.H; } }",
+        "new": "else { lock = { W: W, H: H }; } }"
+      }
+    ],
+    "targets": [
+      "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_running_play_keeps_its_world_when_the_window_changes_shape"
+    ],
+    "expect_failed": [
+      "test_a_running_play_keeps_its_world_when_the_window_changes_shape"
+    ],
+    "envs": [
+      "browser"
+    ]
   },
   {
-   "id": "NRZ2",
-   "what": "a new play keeps the old world: it is not laid out for the screen as it is",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "lock = null; noticed = false;",
-     "new": "noticed = false;"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_new_play_lays_out_for_the_screen_as_it_is"
-   ],
-   "expect_failed": [
-    "test_a_new_play_lays_out_for_the_screen_as_it_is"
-   ],
-   "envs": [
-    "browser"
-   ]
+    "id": "NRZ2",
+    "what": "a new play keeps the old world: it is not laid out for the screen as it is",
+    "mutations": [
+      {
+        "file": "omni_prod/game_free/studio.js",
+        "old": "lock = null; fit();",
+        "new": "fit();"
+      }
+    ],
+    "targets": [
+      "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_new_play_lays_out_for_the_screen_as_it_is"
+    ],
+    "expect_failed": [
+      "test_a_new_play_lays_out_for_the_screen_as_it_is"
+    ],
+    "envs": [
+      "browser"
+    ]
   },
   {
    "id": "NRZ3",
@@ -185,86 +185,6 @@
    ]
   },
   {
-   "id": "NRZ10",
-   "what": "a turn in a play does not stop it or say so",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "if (g.status === 'playing' && !noticed) { noticed = true;",
-     "new": "if (false) { noticed = true;"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_running_play_keeps_its_world_when_the_screen_turns"
-   ],
-   "expect_failed": [
-    "test_a_running_play_keeps_its_world_when_the_screen_turns"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ11",
-   "what": "fit to screen goes on in the old world instead of beginning again",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "function () { g.sound.unlock(); begin(); });",
-     "new": "function () { g.sound.unlock(); togglePause(); });"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_fit_to_screen_begins_again_in_the_new_shape_and_resume_goes_on_in_the_old"
-   ],
-   "expect_failed": [
-    "test_fit_to_screen_begins_again_in_the_new_shape_and_resume_goes_on_in_the_old"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ12",
-   "what": "any size change stops the play, not only a turn",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "turnedNow = (W >= H) !== (lock.W >= lock.H);",
-     "new": "turnedNow = true;"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_small_change_the_same_way_round_never_stops_a_play_on_a_phone_or_a_computer"
-   ],
-   "expect_failed": [
-    "test_a_small_change_the_same_way_round_never_stops_a_play_on_a_phone_or_a_computer"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ13",
-   "what": "the notice comes again after the player answered continue",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "if (g.status === 'playing' && !noticed) {",
-     "new": "if (g.status === 'playing') {"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_continue_holds_the_same_size_and_a_small_change_never_stops_the_play"
-   ],
-   "expect_failed": [
-    "test_continue_holds_the_same_size_and_a_small_change_never_stops_the_play"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
    "id": "NRZ14",
    "what": "a second touchend within 350 ms is not stopped",
    "mutations": [
@@ -347,186 +267,26 @@
    ]
   },
   {
-   "id": "NRZ18",
-   "what": "the fit button stays on the end screen",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "sProgress.hidden = true; fitBtn.hidden = true; screenEl.hidden = false;",
-     "new": "sProgress.hidden = true; screenEl.hidden = false;"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_end_screen_has_no_fit_button"
-   ],
-   "expect_failed": [
-    "test_the_end_screen_has_no_fit_button"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ19",
-   "what": "a pause by hand on a turned screen has no fit button",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "if (turnedNow && lock && !def.relayout) fitBtn.hidden = false; }",
-     "new": "}"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_pause_the_player_chose_offers_the_way_out_once_the_screen_is_turned"
-   ],
-   "expect_failed": [
-    "test_a_pause_the_player_chose_offers_the_way_out_once_the_screen_is_turned"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ20",
-   "what": "a turned screen paused by hand earlier gets no fit button",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "else if (g.status === 'paused' && !screenEl.hidden) fitBtn.hidden = false;",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_pause_the_player_chose_offers_the_way_out_once_the_screen_is_turned"
-   ],
-   "expect_failed": [
-    "test_a_pause_the_player_chose_offers_the_way_out_once_the_screen_is_turned"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ21",
-   "what": "turning back leaves the notice on the screen",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "if (turnedShown && g.status === 'paused') { if (document.hidden)",
-     "new": "if (false) { if (document.hidden)"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_turning_back_takes_the_notice_away_and_the_play_goes_on"
-   ],
-   "expect_failed": [
-    "test_turning_back_takes_the_notice_away_and_the_play_goes_on"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ22",
-   "what": "fit to screen leaves the notice flag set: turning back shows no notice",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "lock = null; noticed = false; turnedShown = false; fit();",
-     "new": "lock = null; turnedShown = false; fit();"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_turn_fit_to_screen_and_turn_back_shows_the_notice_again"
-   ],
-   "expect_failed": [
-    "test_turn_fit_to_screen_and_turn_back_shows_the_notice_again"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ23",
-   "what": "a manual pause keeps the old turned flag: turning back resumes it",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "screenEl.hidden = true; turnedShown = false; }\n    }",
-     "new": "screenEl.hidden = true; }\n    }"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_pause_chosen_after_a_turn_does_not_resume_by_itself_when_turned_back"
-   ],
-   "expect_failed": [
-    "test_a_pause_chosen_after_a_turn_does_not_resume_by_itself_when_turned_back"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ24",
-   "what": "turned back while hidden still runs the play",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "if (document.hidden) show(L.paused, '', L.resume); else {",
-     "new": "if (false) show(L.paused, '', L.resume); else {"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
-   ],
-   "expect_failed": [
-    "test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ25",
-   "what": "the hidden-page branch does nothing: the pause stays but the screen still says the phone is turned",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "if (document.hidden) show(L.paused, '', L.resume); else {",
-     "new": "if (document.hidden) {} else {"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
-   ],
-   "expect_failed": [
-    "test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ26",
-   "what": "the ground ignores the bottom anchor: it is laid out centred",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "return g.H - h + h * (w.walk_top",
-     "new": "return (g.H - h) / 2 + h * (w.walk_top"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_line_follows_the_picture_upright_and_sideways",
-    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_after_a_fit_to_screen_the_line_follows_the_new_shape"
-   ],
-   "expect_failed": [
-    "test_the_line_follows_the_picture_upright_and_sideways",
-    "test_after_a_fit_to_screen_the_line_follows_the_new_shape"
-   ],
-   "envs": [
-    "browser"
-   ]
+    "id": "NRZ26",
+    "what": "the ground ignores the bottom anchor: it is laid out centred",
+    "mutations": [
+      {
+        "file": "omni_prod/game_free/studio.js",
+        "old": "return g.H - h + h * (w.walk_top",
+        "new": "return (g.H - h) / 2 + h * (w.walk_top"
+      }
+    ],
+    "targets": [
+      "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_line_follows_the_picture_upright_and_sideways",
+      "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_after_a_new_play_in_another_shape_the_line_follows_it"
+    ],
+    "expect_failed": [
+      "test_the_line_follows_the_picture_upright_and_sideways",
+      "test_after_a_new_play_in_another_shape_the_line_follows_it"
+    ],
+    "envs": [
+      "browser"
+    ]
   },
   {
    "id": "NRZ27",
@@ -894,6 +654,7 @@
   {"id": "LS4", "what": "the page view of a turned page reads screen pixels", "mutations": [{"file": "omni_prod/game_free/probe.py", "old": "if (!rot) return r; const l", "new": "return r; const l"}], "targets": ["tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_every_control_is_on_the_screen_and_under_the_safe_line"], "expect_failed": ["test_every_control_is_on_the_screen_and_under_the_safe_line"], "envs": ["browser"]},
   {"id": "LS5", "what": "the start screen of an upright phone is not turned, so init sees a layout no play has", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "rot = isTouchScreen() && vh > vw;", "new": "rot = g.status !== 'title' && isTouchScreen() && vh > vw;"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_init_behind_the_start_screen_sees_the_layout_of_the_play_on_an_upright_phone"], "expect_failed": ["test_init_behind_the_start_screen_sees_the_layout_of_the_play_on_an_upright_phone"], "envs": ["browser"]},
   {"id": "LS6", "what": "a turned page reads the screen's bottom inset as its own bottom", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "parseFloat(view.rot ? cs.paddingLeft : cs.paddingBottom) || 0;", "new": "parseFloat(cs.paddingBottom) || 0;"}], "targets": ["tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"], "expect_failed": ["test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"], "envs": ["browser"]},
-  {"id": "LS7", "what": "any touch support turns the page, so a touch laptop's tall window is rotated", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "function isTouchScreen() { return !!(window.matchMedia", "new": "function isTouchScreen() { return (navigator.maxTouchPoints || 0) > 0 || !!(window.matchMedia"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_laptop_with_a_touch_screen_is_not_turned_in_a_tall_window"], "expect_failed": ["test_a_laptop_with_a_touch_screen_is_not_turned_in_a_tall_window"], "envs": ["browser"]}
+  {"id": "LS7", "what": "any touch support turns the page, so a touch laptop's tall window is rotated", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "function isTouchScreen() { return !!(window.matchMedia", "new": "function isTouchScreen() { return (navigator.maxTouchPoints || 0) > 0 || !!(window.matchMedia"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_laptop_with_a_touch_screen_is_not_turned_in_a_tall_window"], "expect_failed": ["test_a_laptop_with_a_touch_screen_is_not_turned_in_a_tall_window"], "envs": ["browser"]},
+  {"id": "LS8", "what": "a tall window without touch draws a tall world", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "asp = Math.max(vw, vh) / Math.min(vw, vh);", "new": "asp = vw / vh;"}], "targets": ["tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_tall_window_without_touch_shows_the_wide_world_fitted_and_centred"], "expect_failed": ["test_a_tall_window_without_touch_shows_the_wide_world_fitted_and_centred"], "envs": ["browser"]}
 ]
 }

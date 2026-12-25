@@ -137,7 +137,7 @@ class TheHudIsItsOwnLayer(unittest.TestCase):
                 chips = page.evaluate(_CHIPS)
                 for c in chips:      # the HUD never runs under the pause and sound buttons
                     self.assertTrue(c['rect'][2] <= box['x'] or c['rect'][0] >= box['x'] + box['w'], (size, c['id'], c['rect'], box))
-                band = st['safe']['top'] * st['scale']
+                band = page.evaluate('() => window.__studio.world().voy') + st['safe']['top'] * st['scale']          # where the reserved band ends on the screen
                 self.assertGreaterEqual(band + 0.5, box['y'] + box['h'], (size, 'g.safe.top covers the HUD', st['safe']))
                 self.assertGreaterEqual(band + 0.5, max(c['rect'][3] for c in chips), (size, 'and the pause and sound buttons', st['safe']))
 
@@ -148,7 +148,8 @@ class TheHudIsItsOwnLayer(unittest.TestCase):
         with opened(code, PHONE, touch=False) as page:
             st = page.evaluate('() => window.__studio.stats()')
             self.assertGreaterEqual(st['hud']['box']['rows'], 2, st['hud'])
-            self.assertGreaterEqual(st['safe']['top'] * st['scale'] + 0.5, st['hud']['box']['y'] + st['hud']['box']['h'])
+            voy = page.evaluate('() => window.__studio.world().voy')          # a wide world in a tall window: it begins below the top of the screen
+            self.assertGreaterEqual(voy + st['safe']['top'] * st['scale'] + 0.5, st['hud']['box']['y'] + st['hud']['box']['h'])
 
     def test_the_kits_buttons_stay_on_top_and_their_backdrop_is_solid_enough_to_read(self):
         for size, touch in ((PHONE, True), (DESKTOP, False)):
