@@ -375,6 +375,23 @@
    "expect_failed": [
     "test_no_combination_changes_a_colour_or_which_text_counts_as_large"
    ]
+  },
+  {
+   "id": "NC22",
+   "what": "the renderer version does not cover how a design language draws a box",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    h.update((HERE.parent / 'design_system.py').read_bytes())",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_change_to_how_a_language_draws_a_box_is_another_version"
+   ]
   }
  ]
 }

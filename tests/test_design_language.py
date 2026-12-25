@@ -15,6 +15,7 @@ import copy
 import itertools
 import json
 import os
+import pathlib
 import re
 import unittest
 from unittest import mock
@@ -264,6 +265,15 @@ class TheGateNeverGetsStricter(unittest.TestCase):
             return {f['code'] for f in static.check(f'<style>{c["css"]}{css}</style>', c)}
         self.assertFalse(codes(contract) & {'PX_OFF_SCALE', 'RADIUS_OFF'})
         self.assertLessEqual({'PX_OFF_SCALE', 'RADIUS_OFF'}, codes(self.contract))
+
+
+class TheRendererVersion(unittest.TestCase):
+    def test_a_change_to_how_a_language_draws_a_box_is_another_version(self):
+        real = pathlib.Path.read_bytes
+        with mock.patch.object(pathlib.Path, 'read_bytes', lambda p: real(p) + (b'x' if p.name == 'design_system.py' else b'')):
+            changed = R.renderer_version()
+        self.assertEqual(R.renderer_version(), R.RENDERER_VERSION)
+        self.assertNotEqual(changed, R.RENDERER_VERSION)
 
 
 class WithTheFlagOff(unittest.TestCase):
