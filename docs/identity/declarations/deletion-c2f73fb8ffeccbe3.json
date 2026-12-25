@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/font_range.json",
+ "deleted_sha256": "b454c654b303fda21e6ae9f35a12fff7955425a7323bd6f556e016dcfb1504ce",
+ "reason": "FB1, FB2 and FB5 run the page test only, not the test that asks an outside server; the mutations and the test expected to fail are unchanged",
+ "pr": "e16-port-and-font-fetch",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

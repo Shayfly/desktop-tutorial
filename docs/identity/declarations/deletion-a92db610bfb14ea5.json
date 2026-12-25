@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_browser_cost_table.py",
+ "deleted_sha256": "10a7c9a6d89beb609cfbaf0d755cec6f48c36dd41a95ed23efdae28e89213153",
+ "reason": "the comparison of the cost table is one line instead of two, with a message that says which line to write; the job check covers one more key",
+ "pr": "e16-port-and-font-fetch",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

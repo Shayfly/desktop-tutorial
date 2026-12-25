@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/font_range_upstream.json",
+ "deleted_sha256": "d50bafc5d54044672a011a1df088b72fce2f243aad08a45b8ff1563315beb26d",
+ "reason": "three controls quote the line with the waits, which changed; what they break is unchanged",
+ "pr": "e16-port-and-font-fetch",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
