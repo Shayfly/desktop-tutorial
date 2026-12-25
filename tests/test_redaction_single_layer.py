@@ -190,7 +190,9 @@ class QuotedNamesAndTheKeyFamily(unittest.TestCase):
         """Container x name x value x nesting: the value never stays, whole JSON stays JSON, a second pass changes nothing."""
         import json
         v = self.VALUE
-        values = (v, "it's " + v, 'a"b ' + v, v + '"', v + "'", "'" + v, 'ab\\' + v, v + '\\', 'a\\"b' + v, "a\\'b" + v, '{' + v)
+        values = (v, "it's " + v, 'a"b ' + v, v + '"', v + "'", "'" + v, 'ab\\' + v, v + '\\', 'a\\"b' + v, "a\\'b" + v, '{' + v,
+                  json.dumps({'kty': 'oct', 'k': v, 'alg': 'x'}), json.dumps(['old', v]), 'prefs={"a":"1","b":"2"}; sid=' + v,
+                  "ab'}" + v, "p://u:ab'," + v + '@h/d')
         texts = {'json': lambda n, x: json.dumps({'a': 1, n: x, 'z': 'kept'}), 'repr': lambda n, x: str({'a': 1, n: x, 'z': 'kept'}),
                  'error': lambda n, x: repr(ValueError(str({n: x}))), 'shell': lambda n, x: f'export {n}={x!r}',
                  'double': lambda n, x: n + '="' + x.replace('\\', '\\\\').replace('"', '\\"') + '" next'}
@@ -204,8 +206,20 @@ class QuotedNamesAndTheKeyFamily(unittest.TestCase):
                         out = redact(line)
                         self.assertNotIn(v, out, (value, text, how))
                         self.assertEqual(redact(out), out, (value, text, how))
-                        if how not in ('none', 'repr') and (text, how) != ('error', 'repr in json'):   # four encodings: removed, not whole
+                        # four encodings, or a cut right after a backslash: removed, but not whole JSON
+                        broken = (text, how) == ('error', 'repr in json') or how == 'cut' and out.endswith('\\", "n": 1}')
+                        if how not in ('none', 'repr') and not broken:
                             json.loads(out)
+
+    def test_a_second_value_on_the_line(self):
+        for line in ('export SERVICE_KEY="C:\\\\keys\\\\" PASSWD="%s"', "{'SERVICE_KEY': 'C:\\\\keys\\\\', 'password': \"it's %s\"}"):
+            for text in (line % self.VALUE, repr(line % self.VALUE)):
+                self.assertNotIn(self.VALUE, redact(text), text)
+
+    def test_a_cut_value_in_a_list_keeps_the_next_item(self):
+        import json
+        out = redact(json.dumps([json.dumps({'password': self.VALUE})[:-4], 'kept']))
+        self.assertEqual(json.loads(out), ['{"password": "[REDACTED]', 'kept'])
 
     def test_what_a_form_says_stays(self):
         for text in ('Password must be between 8 and 64 characters', 'Password must be 8-64 characters', "Passwords don't match",

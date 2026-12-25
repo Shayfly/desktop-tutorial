@@ -20,20 +20,23 @@ _NAMED = re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|password|token)\
 # needs 8 characters, so a status word (NAME: ok) stays. secrets_private_key is a gate's id (skill_gates G6), not a name.
 _KEY_FAMILY = (r'(?:secret|private(?<!(?-i:secrets_private))|signing|encryption|session|service|master|auth|role|admin|anon|review)'
                r'[_-]?key')
-# The value after its opening quote: `c` is the escape in front of that quote, `q` the quote. A quote after
-# more escapes than that is inside the value, unless a list or an object goes on after it (repr of JSON and JSON of repr differ).
-_TO_ITS_QUOTE = (r'(?:%s(?:(?P=c)(?P=c)\\(?:\\(?P=c)(?P=q)(?!\s{0,8}(?:[,}\])]|$))|\\|(?P=q))'
-                 r'|(?!(?P=c)(?P=q)|(?<!\\)(?P=q))[^\r\n]))+')   # a bare quote of that kind ends the string around a cut value
-# A value cut in the middle: the JSON around it goes on with its next name, or ends.
+# The value after its opening quote: `c` is the escape in front of that quote, `q` the quote. It ends at its own closing quote,
+# and only a value without one (cut text) ends where the JSON around it goes on. A quote after more escapes than `c` is inside
+# the value, unless a list, an object or another NAME= goes on after it (repr of JSON and JSON of repr differ).
+_GOES_ON = (r'\s{0,8}(?:,\s{0,8}(?:(?P=c)["\']|\\{0,8}(?!(?P=q))["\'])'
+            r'|[}\])]{1,9}(?!(?P=c)(?P=q))(?:[\s,\\"\']|$)|$|(?:,\s{0,8})?[\w.-]{1,60}=)')
+_CHARACTER = (r'(?:(?P=c)(?P=c)\\(?:\\(?P=c)(?P=q)(?!' + _GOES_ON + r')|\\|(?P=q))'
+              r'|(?!(?P=c)(?P=q)|(?<!\\)(?P=q))[^\r\n])')   # a bare quote of that kind ends the string around a cut value
+_VALUE = r'(?P<value>(?>' + _CHARACTER + r'+)(?=(?P=c)(?P=q))|(?:%s' + _CHARACTER + ')+)'
 _JSON_GOES_ON = r'(?!(?<!\\)"\s{0,4}(?:,\s{0,4}"[\w.-]{0,60}"\s{0,4}:|[}\]]{1,9}\s{0,8}$))'
 _KEY_ASSIGNED = r'(?i)(?P<name>(?:(?:api|access)[_-]?key\d{1,3}|' + _KEY_FAMILY + r'(?:[_-]?base)?\d{0,3}|passwd)\s{0,8}[=:]\s{0,8})'
 _QUOTED = (re.compile(r'(?i)(?<!\?)(?<!\?\s)(?P<name>(?P<b>\\{0,8})(?P<k>["\'])[\w.-]{0,40}?(?:api[_-]?key|access[_-]?key|' + _KEY_FAMILY
                       + r'|secret|password|passwd|token|authorization|cookie)\d{0,3}(?P=b)(?P=k)\s{0,8}:\s{0,8})'
                       # the name's own escape, or another before the other kind of quote: str({'password': "it's"}) as JSON
-                      r'(?P<c>(?P=b)(?=["\'])|\\{0,8}(?=["\'])(?!(?P=k)))(?P<q>["\'])(?P<value>' + _TO_ITS_QUOTE % _JSON_GOES_ON + ')'),
-           # it may stand inside a JSON string: a quote with , } or ] after it ends that string, and the value too
-           re.compile(_KEY_ASSIGNED + r'(?P<c>\\{0,8})(?P<q>["\'])(?!\s{0,8}[,}\]:])(?P<value>'
-                      + _TO_ITS_QUOTE % r'(?!\\{0,8}["\'](?:\s{0,8}[,}\]]|$))' + ')'))
+                      r'(?P<c>(?P=b)(?=["\'])|\\{0,8}(?=["\'])(?!(?P=k)))(?P<q>["\'])' + _VALUE % _JSON_GOES_ON),
+           # it may stand inside a JSON string: a quote with , } or ] after it ends that string, and a cut value too
+           re.compile(_KEY_ASSIGNED + r'(?P<c>\\{0,8})(?P<q>["\'])(?!\s{0,8}[,}\]:])'
+                      + _VALUE % (_JSON_GOES_ON + r'(?!\\{0,8}["\']$)')))
 # The next two are bound methods and not patterns: scripts/changed_files_sane.py reads every pattern here as a credential.
 _key_named = re.compile(_KEY_ASSIGNED + r'([^\s,;"\'\\]{8,})').sub
 # A sentence about the field ("Password must be at least 8 characters") is what a form or a failed test says, not a value:
