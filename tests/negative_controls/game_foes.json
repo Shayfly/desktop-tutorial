@@ -428,6 +428,57 @@
    "expect_failed": [
     "test_who_walks_against_an_opponent_at_the_wall_stands"
    ]
+  },
+  {
+   "id": "GO26",
+   "what": "he loses his answer when the player falls",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "!a.down && !target.down && free(m)",
+     "new": "!a.down && free(m)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_answer_waits_for_who_gets_up"
+   ],
+   "expect_failed": [
+    "test_the_answer_waits_for_who_gets_up"
+   ]
+  },
+  {
+   "id": "GO27",
+   "what": "a wall that is gone still stops him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "goX = 0; a.wall = 0;",
+     "new": "goX = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_wall_is_forgotten_and_who_strikes_holds_his_ground"
+   ],
+   "expect_failed": [
+    "test_the_wall_is_forgotten_and_who_strikes_holds_his_ground"
+   ]
+  },
+  {
+   "id": "GO28",
+   "what": "who strikes is pushed aside",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "firm = a.state === 'strike';",
+     "new": "firm = false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_wall_is_forgotten_and_who_strikes_holds_his_ground"
+   ],
+   "expect_failed": [
+    "test_the_wall_is_forgotten_and_who_strikes_holds_his_ground"
+   ]
   }
  ]
 }
