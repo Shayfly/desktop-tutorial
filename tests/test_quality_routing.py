@@ -235,6 +235,47 @@ class QualityRouting(unittest.TestCase):
                 self.assertEqual((result.status, models[-1]), ('ready', SONNET), (budget, flag, models))
                 self.assertLessEqual(gw.state.external_spend_usd, Decimal(budget))
 
+    def test_the_retries_of_the_strong_model_do_not_spend_the_usual_repairs_money(self):
+        """A 503 in the middle of an answer is retried and keeps its reservation (it was served)."""
+        from omni_prod.model_gateway import ModelHTTPError
+
+        class Broken(_Files):
+            def complete_json(self, **kw):
+                if self.endpoint.name == OPUS:
+                    _Provider.calls.append((self.endpoint.name, kw.get('max_tokens')))
+                    error = ModelHTTPError('overloaded in the middle of the answer', status=503)
+                    error.served = True
+                    raise error
+                return super().complete_json(**kw)
+        for budget in ('0.80', '1.45', '2.00', '2.50'):
+            gw = self.gateway()
+            gw.gateway_factory, gw.transient_retries, gw.sleep = Broken, 2, lambda seconds: None
+            gw.bind_budget(Decimal(budget))
+            self.ask(gw, 'codegen')
+            gw.begin_repair_round(1)
+            models = self.ask(gw, 'repair')
+            self.assertEqual((models[0], models[-1], set(models)), (OPUS, SONNET, {OPUS, SONNET}), (budget, models))
+            self.assertLessEqual(gw.state.external_spend_usd, Decimal(budget))
+
+    def test_every_request_of_the_strong_model_leaves_the_set_aside_and_no_other_model_does(self):
+        """_call_policy is what a first request, a retry and a continuation are all authorized against."""
+        gw, seen = self.gateway(), []
+
+        class Watched(_Files):
+            def complete_json(self, **kw):
+                seen.append((self.endpoint.name, gw._call_policy().external_budget_usd))
+                return super().complete_json(**kw)
+        gw.gateway_factory = Watched
+        gw.bind_budget(Decimal('3.00'))
+        self.ask(gw, 'codegen')
+        gw.begin_repair_round(1)
+        self.ask(gw, 'repair')
+        self.ask(gw, 'review')
+        self.assertEqual([name for name, _ in seen[:2]], [SONNET, OPUS])
+        self.assertEqual(seen[0][1], Decimal('3.00'))
+        self.assertLessEqual(seen[1][1], Decimal('3.00') - Decimal('0.32'))
+        self.assertEqual(seen[2][1], Decimal('3.00'))
+
     def test_a_class_whose_price_ceiling_bars_the_strong_model_keeps_it_out_of_repairs(self):
         for name, allowed in (('light', False), ('standard', False), ('advanced', False), ('heavy', True), ('extreme', True)):
             gw = self.gateway(cost_class=name)

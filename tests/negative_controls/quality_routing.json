@@ -55,9 +55,11 @@
         "test_a_cheaper_writer_goes_one_step_up_and_not_straight_to_the_strong_model",
         "test_a_class_whose_price_ceiling_bars_the_strong_model_keeps_it_out_of_repairs",
         "test_an_unknown_writer_changes_nothing_in_round_one_and_goes_up_from_round_two",
+        "test_every_request_of_the_strong_model_leaves_the_set_aside_and_no_other_model_does",
         "test_the_decision_holds_for_the_whole_round",
         "test_the_engines_repairs_go_to_the_strong_model_after_a_failed_check_and_after_the_reviewer",
         "test_the_money_cap_holds_and_the_usual_repair_is_always_left",
+        "test_the_retries_of_the_strong_model_do_not_spend_the_usual_repairs_money",
         "test_the_strongest_refused_writer_counts_and_not_the_last",
         "test_when_the_strong_model_fails_the_usual_one_repairs",
         "test_work_of_the_strong_model_stays_with_it"
@@ -156,20 +158,38 @@
       "mutations": [
         {
           "file": "omni_prod/routed_gateway.py",
-          "old": "                - estimated_cost(usual[0][2], input_tokens=sent, output_tokens=asked))",
-          "new": "                )  # NEGATIVE CONTROL"
+          "old": "self.state.external_spend_usd - self._set_aside\n",
+          "new": "self.state.external_spend_usd\n"
         }
       ],
       "targets": [
         "tests/test_quality_routing.py"
       ],
       "expect_failed": [
-        "test_a_timeout_of_the_strong_model_never_costs_the_build_the_repair_it_had_without_the_flag",
-        "test_the_money_cap_holds_and_the_usual_repair_is_always_left"
+        "test_the_money_cap_holds_and_the_usual_repair_is_always_left",
+        "test_the_retries_of_the_strong_model_do_not_spend_the_usual_repairs_money"
       ]
     },
     {
       "id": "NC10",
+      "what": "retries and continuations of the strong model spend the money of the usual repair",
+      "mutations": [
+        {
+          "file": "omni_prod/routed_gateway.py",
+          "old": "        self._held = self._set_aside if route.endpoint.name == self.strong_lead else Decimal('0')",
+          "new": "        self._held = Decimal('0')  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_quality_routing.py"
+      ],
+      "expect_failed": [
+        "test_every_request_of_the_strong_model_leaves_the_set_aside_and_no_other_model_does",
+        "test_the_retries_of_the_strong_model_do_not_spend_the_usual_repairs_money"
+      ]
+    },
+    {
+      "id": "NC11",
       "what": "the strong model is dropped when its full answer does not fit, instead of asked for less",
       "mutations": [
         {
@@ -182,11 +202,12 @@
         "tests/test_quality_routing.py"
       ],
       "expect_failed": [
-        "test_the_money_cap_holds_and_the_usual_repair_is_always_left"
+        "test_the_money_cap_holds_and_the_usual_repair_is_always_left",
+        "test_the_retries_of_the_strong_model_do_not_spend_the_usual_repairs_money"
       ]
     },
     {
-      "id": "NC11",
+      "id": "NC12",
       "what": "the class's price ceiling no longer bars the strong model from repairs",
       "mutations": [
         {
@@ -203,7 +224,7 @@
       ]
     },
     {
-      "id": "NC12",
+      "id": "NC13",
       "what": "a model whose answer was rejected counts as the writer",
       "mutations": [
         {
@@ -220,7 +241,7 @@
       ]
     },
     {
-      "id": "NC13",
+      "id": "NC14",
       "what": "a writer whose answer was cut to fit the budget is forgotten",
       "mutations": [
         {
@@ -237,7 +258,7 @@
       ]
     },
     {
-      "id": "NC14",
+      "id": "NC15",
       "what": "the attempt record does not say why the strong model repaired",
       "mutations": [
         {
@@ -255,7 +276,7 @@
       ]
     },
     {
-      "id": "NC15",
+      "id": "NC16",
       "what": "the record claims an escalation that did not happen",
       "mutations": [
         {
@@ -272,7 +293,7 @@
       ]
     },
     {
-      "id": "NC16",
+      "id": "NC17",
       "what": "a wrong value is found by the first build and not by the worker",
       "mutations": [
         {

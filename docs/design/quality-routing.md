@@ -21,7 +21,7 @@ In heavy and extreme builds Sonnet usually writes the code, so there **most repa
 - The owner's own builds while his stage plan is on: the plan decides them. So **turning the flag on affects customers' builds, not his**.
 - Architecture, first code, review, conversation; a repair before the first check.
 - Changes to a finished product: that engine names no round. Not covered in this version.
-- Budgets and limits. The build's money ceiling, the call limit, provider health and the cost class still decide. Before Opus is asked, the price of the usual model's own repair is set aside, because a call that times out keeps its whole reservation. Opus gets a shorter answer when the rest does not cover a full one (at least 6,000 tokens), and is skipped when it does not cover that.
+- Budgets and limits. The build's money ceiling, the call limit, provider health and the cost class still decide. Before Opus is asked, the price of the usual model's own repair is set aside, because a call that times out keeps its whole reservation. It stays set aside through Opus's retries and the continuations of a cut answer. Opus gets a shorter answer when the rest does not cover a full one (at least 6,000 tokens), and is skipped when it does not cover that.
 - A model whose answer the build rejected (unusable code) is not counted as the writer.
 - A new worker that continues a build does not know who wrote it: round 1 routes as before, from round 2 it goes up.
 

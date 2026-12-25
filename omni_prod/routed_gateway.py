@@ -226,6 +226,7 @@ class RoutedModelGateway:
         self._writers: set[str] = set()              # who wrote the work the next check will judge
         self._refused_writers: set[str] = set()      # who wrote the work that sent the build into this repair round
         self._quality_round: int | None = None
+        self._set_aside = self._held = Decimal('0')  # the usual repair's money (_leave_a_usual_repair); held while the strong model is asked
         if self.quality_routing and self.strong_lead is None and (not only or ARCHITECT_LEAD_MODEL in only):
             known = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
             if ARCHITECT_LEAD_MODEL in known and known[ARCHITECT_LEAD_MODEL].option.enabled:
@@ -392,8 +393,8 @@ class RoutedModelGateway:
             return routes
         asked = int(kwargs.get('max_tokens', 4096))
         sent = len(f"{kwargs.get('system', '')}{kwargs.get('user', '')}".encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
-        room = (self._call_policy().external_budget_usd - self.state.external_spend_usd
-                - estimated_cost(usual[0][2], input_tokens=sent, output_tokens=asked))
+        self._set_aside = estimated_cost(usual[0][2], input_tokens=sent, output_tokens=asked)
+        room = self._call_policy().external_budget_usd - self.state.external_spend_usd - self._set_aside
         if route.max_estimated_cost_usd <= room:
             return routes
         price = Decimal(str(option.output_per_million)) / Decimal(1_000_000)
@@ -516,6 +517,9 @@ class RoutedModelGateway:
     stage_ceiling_usd: Decimal | None = None
 
     def _call_policy(self) -> ModelUsePolicy:
+        if self._held:      # E04: every request of the strong model's repair, its retries and continuations too, leaves this much
+            ceiling = self.policy.external_budget_usd if self.stage_ceiling_usd is None else min(self.stage_ceiling_usd, self.policy.external_budget_usd)
+            return dataclasses.replace(self.policy, external_budget_usd=max(Decimal('0'), ceiling - self._held))
         if self.stage_ceiling_usd is None or self.stage_ceiling_usd >= self.policy.external_budget_usd:
             return self.policy
         return dataclasses.replace(self.policy, external_budget_usd=max(Decimal('0'), self.stage_ceiling_usd))
@@ -598,6 +602,7 @@ class RoutedModelGateway:
         if not call_id:
             raise ValueError('an attempt without a call id cannot be priced per call')
         from .model_policy import ModelPolicyViolation as _Refused
+        self._held = self._set_aside if route.endpoint.name == self.strong_lead else Decimal('0')
         try:
             authorize_model_call(
                 endpoint=route.endpoint,
@@ -829,6 +834,7 @@ class RoutedModelGateway:
 
         Returns (route, call_kwargs, option) tuples in selection order.
         """
+        self._set_aside = self._held = Decimal('0')
         if self._staged(task):      # the owner's stage plan decides the models of this task (omni_prod.stage_routing)
             return self._staged_routes(kwargs, task)
         text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
