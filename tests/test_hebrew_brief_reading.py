@@ -478,3 +478,21 @@ def test_a_sale_through_the_site_keeps_the_payment(text):
 def test_something_else_done_outside_the_site_stores_nothing():
     _brief, _full, contract = plan('אתר תדמית לעורך דין. פניות בטלפון, לא דרך האתר.')
     assert contract.persistence == 'none'
+
+
+# ---- the fifth review of 2026-12-25 ---------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'אתר למסעדה עם הזמנת שולחן. אי אפשר לשלם באתר באשראי, רק במקום.',
+    'אתר לפיצרייה עם הזמנות. שלא יהיה אפשר לשלם באתר באשראי.',
+    'אתר לפיצרייה עם הזמנות. סליקה לא נדרשת.',
+    'חנות לעוגות. את הסליקה נוסיף אחר כך.',
+    'אתר לקוסמטיקאית. הזמנת תור באתר. האתר לא גובה כסף, הלקוחה משלמת באשראי בסוף הטיפול.',
+])
+def test_card_words_add_nothing_beside_a_no_or_a_later(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' not in keys(contract)
+
+
+def test_a_sale_from_the_site_keeps_the_payment():
+    _brief, _full, contract = plan('אתר לאמנית. תשלום על ציורים מקוריים בהעברה בנקאית, לא דרך האתר. הדפסים נמכרים ישירות מהאתר.')
+    assert 'integration.payment' in keys(contract)

@@ -10,6 +10,8 @@ attaches prefixes (ה, ב, ל, ו, ש) directly to the word.
 from __future__ import annotations
 
 from functools import lru_cache
+import contextvars
+import functools
 import re
 
 __all__ = ["has_term", "mobile_intent", "ai_agent_intent", "MOBILE_APP_PHRASE"]
@@ -222,7 +224,7 @@ _NOT_ABOUT_THE_BUILD = re.compile(r"(?<![א-ת])ו?(?:היום|כיום|כרגע
 
 # another sentence that buys, donates or names the site keeps the payment, whatever word it uses for paying
 _BUYING = re.compile(r"(?<![א-ת])[ובהלמשכ]{0,3}(?:קונה|קונים|קונות|לקנות|קנייה|קניה|רוכשים|רוכשות|לרכוש|רכישה|רכישות|תרומה|תרומות|לתרום|תורמים|"
-                     r"מקדמה|גובים|גובה|מוכרים|מוכרת|מכירה|רוכש|רוכשת|רכישת|עגלה|עגלת|קופה|קניות|סליקה|אונליין|באתר|באפליקציה|פייפאל|paypal)(?![א-ת])"
+                     r"מקדמה|גובים|גובה|מוכרים|מוכרת|מכירה|נמכר|נמכרים|נמכרת|נמכרות|מהאתר|רוכש|רוכשת|רכישת|עגלה|עגלת|קופה|קניות|סליקה|אונליין|באתר|באפליקציה|פייפאל|paypal)(?![א-ת])"
                      r"|דרך\s+(?:ה)?(?:אתר|אפליקציה)(?![א-ת])|(?<![a-z])(?:buy|buys|bought|purchase\w*|donat\w*|online|paypal)(?![a-z])", re.I)
 
 
@@ -286,22 +288,39 @@ _NOT_THE_PRODUCT = re.compile(r"(?<![א-ת])[ובהלש]{0,2}(?:(?:אצלי|אצ
 _REFUSED_THERE = re.compile(r"(?<![א-ת])ו?לא\s+(?:באתר|דרך\s+(?:ה)?(?:אתר|אפליקציה))(?![א-ת])")
 
 
-# Any refusal of paying beside a card paid by verb: the card words then add nothing and the request is read as before
-# them ("אין תשלום באתר ... משלם באשראי כשהוא מגיע"). This only takes away what the card reading itself would add.
-_REFUSES_PAYING = re.compile(r"(?<![א-ת])ו?ש?(?:בלי|ללא|אין|לא|אי|אל)\s+(?:[^\s.,;!?]+\s+){0,2}?ה?ב?(?:תשלום|תשלומים|לשלם|משלמים|משלם|סליקה)(?![א-ת])"
-                             r"|(?<![a-z])no\s+(?:online\s+)?payments?(?![a-z])", re.I)
-_CARD_ON_SITE = re.compile(r"(?<!לא )(?<![א-ת])(?:משלמים|לשלם|ישלמו)\s+באתר\s+ב(?:כרטיס\s+)?אשראי|אשראי\s+(?:באתר|אונליין)(?![א-ת])")
+# Refusals and deferrals are worded in too many ways to list beside a card. So the card words add a payment only when the
+# customer's own words hold no "no" and no "later" at all; otherwise the request is read as before these words existed.
+_NO_OR_LATER = re.compile(r"(?<![א-ת])(?:ו?ש?ה?(?:לא|אין|אינו|אינה|אי|אל)|ו?ש?[בל]לי|ו?ללא|בהמשך|בעתיד|בשלב|עדיין|כרגע|אחר\s+כך)(?![א-ת])"
+                          r"|(?<![a-z])(?:no|not|none|never|without|later|yet)(?![a-z])|n't(?![a-z])", re.I)
 
 
-def _without_in_person_card(text: str) -> str:
-    if not _REFUSES_PAYING.search(text) or _CARD_ON_SITE.search(text):
-        return text
-    return _CARD_PAID.sub(lambda m: m.group()[:-len("אשראי")], text)
+# the request as the customer wrote it, for the length of one compile: the detectors there read a text whose "no"s are
+# already cut out, and the gate above must see them
+_CUSTOMER_WORDS: contextvars.ContextVar[str | None] = contextvars.ContextVar("customer_words", default=None)
+
+
+def hears_the_customer(compile_fn):
+    @functools.wraps(compile_fn)
+    def compiled(self, prompt, **kw):
+        token = _CUSTOMER_WORDS.set(str(prompt))
+        try:
+            return compile_fn(self, prompt, **kw)
+        finally:
+            _CUSTOMER_WORDS.reset(token)
+    return compiled
+
+
+_CASH_OFF_SITE = re.compile(r"במזומן\s+ו?לא\s+דרך\s+ה?(?:אתר|אפליקציה)(?![א-ת])")       # that "no" is about the cash
 
 
 def card_payment(text: str) -> bool:
     """True when the request says the product takes a card ("משלם באשראי", "סליקה"), and not under a refusal."""
-    for sentence in re.split(r"(?<=[.!?])\s+", " ".join(str(text).split())):
+    said = " ".join(str(text).partition("--- Approved project brief")[0].split())
+    heard = _CUSTOMER_WORDS.get()
+    whole = said if heard is None else " ".join(heard.partition("--- Approved project brief")[0].split())
+    if _NO_OR_LATER.search(_CASH_OFF_SITE.sub(" ", whole)):
+        return False
+    for sentence in re.split(r"(?<=[.!?])\s+", said):
         elsewhere = _REFUSED_THERE.search(sentence) and not re.search(r"באתר|באפליקציה", _REFUSED_THERE.sub(" ", sentence))
         if elsewhere or _NOT_THE_PRODUCT.search(sentence):
             continue
@@ -450,7 +469,6 @@ def without_non_requests(prompt: str) -> str:
     refused = _payment_refused(head)
     # "do not send SMS" beside a requested e-mail: cutting the only sending verb would drop the e-mail with it
     nothing_else = not _CHANNEL.search(_NOT_SENDING.sub(" ", head))
-    head = _without_in_person_card(head)
     return "\n".join(_cut_refusals(_cut_line(line, game), refused, nothing_else) for line in head.split("\n")) + marker + block
 
 
