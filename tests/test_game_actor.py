@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # as long as Google's clips are: a punch whose fist arrives 0.9 s into the clip
 MOTIONS = {'idle': [16, 8, True, None], 'walk': [12, 12, True, None], 'strike-a': [16, 10, False, 9], 'strike-b': [16, 10, False, 12], 'hit': [8, 8, False, None], 'fall': [16, 8, False, None]}
 HARNESS = r"""
-global.window = {}; require(process.argv[1]); const A = window.StudioPhysics.actor, DT = 1 / 60, out = {};
-const KIT = ['idle', 'walk', 'jump', 'action', 'strike-a', 'strike-b', 'hit', 'win', 'attack', 'special', 'fall', 'block', 'run', 'crouch', 'get-up'];
+global.window = { __art: {} }; require(process.argv[1]); const A = window.StudioPhysics.actor, DT = 1 / 60, out = {};
+const KIT = %s;          // MOTION_STATES of studio.js itself, plus what a test says a later kit knows
 function world(motions) { const g = { time: 0, drawn: null,
   motionInfo(role, s) { const d = motions && (motions[s] || motions.idle); if (!d) return null; return { frames: d[0], fps: d[1], seconds: d[0] / d[1], loop: d[2], hitAt: d[3] == null ? null : d[3] / d[1], own: !!motions[s] }; },
   poseRole(role, s) { if (KIT.indexOf(s) < 0) throw new Error('g.poseRole: ' + s); return role + '@' + s; },
@@ -31,8 +31,13 @@ console.log(JSON.stringify(out));
 """
 
 
-def node(body: str, motions: dict | None = None) -> dict:
-    r = subprocess.run(['node', '-e', HARNESS % (json.dumps(MOTIONS if motions is None else motions), body), str(ROOT / 'omni_prod/game_free/physics.js')], capture_output=True, text=True, timeout=60)
+def kit_states() -> list:
+    line = re.search(r'MOTION_STATES = \{([^}]*)\}', (ROOT / 'omni_prod/game_free/studio.js').read_text(encoding='utf-8')).group(1)
+    return [x.split(':')[0].strip().strip("'") for x in line.split(',')]
+
+
+def node(body: str, motions: dict | None = None, later: tuple = ()) -> dict:
+    r = subprocess.run(['node', '-e', HARNESS % (json.dumps(kit_states() + list(later)), json.dumps(MOTIONS if motions is None else motions), body), str(ROOT / 'omni_prod/game_free/physics.js')], capture_output=True, text=True, timeout=60)
     if r.returncode:
         raise AssertionError(r.stderr[-1500:])
     return json.loads(r.stdout)
@@ -54,7 +59,7 @@ class TheMotionIsWhatHeReallyDoes(unittest.TestCase):
     def test_he_runs_only_when_he_is_fast_and_a_role_with_no_run_video_walks(self):
         body = """const g = world(M), a = A(g, 'hero', { x: 0, y: 0, walk: 190, run: 330 }); const go = (n, run) => { for (let i = 0; i < n; i++) step(g, a, b => b.go(1, 0, run)); return a.state + ' ' + a.pose().state; };
           out.walk = go(30, false); out.run = go(30, true); out.again = go(30, false);"""
-        self.assertEqual(node(body, {**MOTIONS, 'run': [12, 12, True, None]}), {'walk': 'walk walk', 'run': 'run run', 'again': 'walk walk'})
+        self.assertEqual(node(body, {**MOTIONS, 'run': [12, 12, True, None]}, later=('run',)), {'walk': 'walk walk', 'run': 'run run', 'again': 'walk walk'})
         self.assertEqual(node(body)['run'], 'run walk')
 
     def test_a_character_the_game_moves_by_itself_walks_by_the_ground_he_covered(self):
@@ -75,7 +80,7 @@ class TheMotionIsWhatHeReallyDoes(unittest.TestCase):
 
 class AStrikeLandsWhenTheArmIsThere(unittest.TestCase):
     PRESS = """const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }); step(g, a); const t0 = g.time; out.took = a.act('%s'%s); out.log = [];
-      for (let i = 0; i < 80; i++) { const ev = i ? step(g, a) : a.update(DT); if (ev.began || ev.contact || ev.ended) out.log.push([ev.began, ev.contact, ev.ended, +(g.time - t0).toFixed(3), frame(g, a, M), a.pose().state]); }"""
+      for (let i = 0; i < 130; i++) { const ev = i ? step(g, a) : a.update(DT); if (ev.began || ev.contact || ev.ended) out.log.push([ev.began, ev.contact, ev.ended, +(g.time - t0).toFixed(3), frame(g, a, M), a.pose().state]); }"""
 
     def test_a_press_is_answered_at_once_and_contact_is_said_once_on_googles_frame_of_contact(self):
         for word, state, hit in (('punch', 'strike-a', 9), ('kick', 'strike-b', 12)):
@@ -91,12 +96,13 @@ class AStrikeLandsWhenTheArmIsThere(unittest.TestCase):
                 self.assertAlmostEqual(ended[3], 0.42, delta=0.02)
                 self.assertEqual(ended[5], 'idle')
 
-    def test_an_opponent_may_be_given_a_longer_windup_and_a_short_clip_is_never_stretched(self):
+    def test_an_opponent_may_be_given_a_longer_windup_even_than_the_clips_own(self):
         slow = node(self.PRESS % ('punch', ', { windup: 0.5 }'))['log']
         self.assertAlmostEqual(slow[1][3], 0.5, delta=0.02)
         self.assertEqual(slow[1][4], 9)
-        short = node(self.PRESS % ('punch', ', { windup: 5 }'))['log']
-        self.assertAlmostEqual(short[1][3], 0.9, delta=0.02)                  # the clip's own time to the contact
+        held = node(self.PRESS % ('punch', ', { windup: 1.5 }'))['log']               # the fist arrives 0.9 s into the clip: its first frame is held for 0.6 s, never a frame before it
+        self.assertAlmostEqual(held[1][3], 1.5, delta=0.02)
+        self.assertEqual((held[0][4], held[1][4]), (0, 9))
 
     def test_a_character_with_no_video_of_the_strike_still_lands_it(self):
         for motions, state in (({'idle': MOTIONS['idle']}, 'idle'), ({}, 'action'), ({'idle': MOTIONS['idle'], 'attack': [16, 10, False, None]}, 'attack')):
@@ -124,13 +130,13 @@ class ABlowTaken(unittest.TestCase):
         self.assertEqual((r['took'], r['state'], r['busy'], r['log'], r['after']), (True, 'hit', True, [], 'walk'))
         self.assertTrue(250 < r['x'] < 280, r)
         # a stun shorter than the time a press is kept (0.2 s): the press he made before the blow is gone too, he does not strike back out of his own hurt
-        short = node("""const g = world(M), a = A(g, 'hero', { x: 300, y: 0 }); a.act('punch'); step(g, a); a.act('kick'); a.hurt({ stun: 0.05 }); out.log = []; for (let i = 0; i < 60; i++) { const ev = step(g, a); if (ev.began || ev.contact) out.log.push(ev); } out.after = a.state;""")
+        short = node("""const g = world(M), a = A(g, 'hero', { x: 300, y: 0 }); a.act('punch'); step(g, a); a.act('kick'); a.hurt({ stun: 0.05, push: 0 }); out.log = []; for (let i = 0; i < 60; i++) { const ev = step(g, a); if (ev.began || ev.contact) out.log.push(ev); } out.after = a.state;""")
         self.assertEqual(short, {'log': [], 'after': 'idle'})
 
     def test_he_falls_lies_gets_up_and_cannot_be_hit_meanwhile(self):
         body = """const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }); a.hurt({ dir: 1, down: true%s }); out.seen = []; out.hits = 0; for (let i = 0; i < 400; i++) { step(g, a); if (i < 60 && a.hurt({})) out.hits += 1; const s = a.state + ' ' + a.pose().state; if (out.seen[out.seen.length - 1] !== s) out.seen.push(s); if (!a.down && !out.up) out.up = g.time; }
           out.act = a.act('punch');"""
-        with_video = node(body % '', {**MOTIONS, 'get-up': [24, 8, False, None]})
+        with_video = node(body % '', {**MOTIONS, 'get-up': [24, 8, False, None]}, later=('get-up',))
         self.assertEqual((with_video['seen'], with_video['hits'], with_video['act']), (['down fall', 'up get-up', 'idle idle'], 0, True))
         self.assertAlmostEqual(with_video['up'], 1.6 + 0.6 + 1.2, delta=0.05)
         self.assertEqual(node(body % '')['seen'], ['down fall', 'up idle', 'idle idle'])          # no video of getting up: he stands, he is not left on the ground
@@ -142,6 +148,54 @@ class ABlowTaken(unittest.TestCase):
         self.assertEqual(r, {'a': [500, 10, -1, 'idle', False, False, None], 'act': True})
 
 
+class WhatTheReviewFound(unittest.TestCase):
+    """The separate review of 2026-12-25: what was wrong, and what no test would have noticed."""
+    def test_who_is_pushed_back_is_not_shown_standing_while_he_still_moves(self):
+        for blow in ("{ dir: 1, push: 900 }", "{ dir: 1, push: 300, stun: 0.1 }", "{ dir: -1, push: 600, stun: 0 }"):
+            with self.subTest(blow=blow):
+                r = node("const g = world(M), a = A(g, 'hero', { x: 500, y: 0 }); a.hurt(%s); out.slid = 0; for (let i = 0; i < 120; i++) { const x = a.x; step(g, a); if (Math.abs(a.x - x) > 0.05 && a.pose().state === 'idle') out.slid++; } out.x = a.x; out.free = !a.busy;" % blow)
+                self.assertEqual((r['slid'], r['free']), (0, True))
+                if 'push: 900' in blow:
+                    self.assertAlmostEqual(r['x'], 500 + 900 ** 2 / 2400, delta=10)            # a push is seen to its end, not cut when the stun is over
+                self.assertEqual(r['x'] > 500, 'dir: 1' in blow)                       # and he goes the way the blow pushes, whichever way he looks
+
+    def test_a_push_stops_at_the_edge_and_so_does_a_walk_up_or_down(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 90, y: 50, right: 100, top: 40, bottom: 60 }); a.hurt({ dir: 1, push: 900 }); for (let i = 0; i < 90; i++) step(g, a); out.x = a.x;
+          for (let i = 0; i < 60; i++) step(g, a, b => b.go(0, 1)); out.low = a.y; for (let i = 0; i < 60; i++) step(g, a, b => b.go(0, -1)); out.high = a.y;""")
+        self.assertEqual(r, {'x': 100, 'low': 60, 'high': 40})
+
+    def test_a_diagonal_is_not_faster_and_a_trembling_stick_moves_nobody(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }); for (let i = 0; i < 30; i++) step(g, a, b => b.go(0.05, 0.05)); out.x = a.x; for (let i = 0; i < 60; i++) step(g, a, b => b.go(1, 1)); out.v = Math.round(Math.hypot(a.vx, a.vy));""")
+        self.assertEqual(r, {'x': 0, 'v': 190})
+
+    def test_between_a_walk_and_a_run_he_does_not_flicker(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0, walk: 200, run: 300 }); const at = v => { a.x += v * DT; step(g, a); return a.state; }; out.s = [240, 255, 240, 230, 220, 240].map(at);""")
+        self.assertEqual(r['s'], ['walk', 'run', 'run', 'run', 'walk', 'walk'])
+
+    def test_he_does_not_turn_in_the_middle_of_a_strike_and_a_strike_is_seen_over_a_held_word(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }); a.act('punch', { follow: 0.8 }); for (let i = 0; i < 20; i++) step(g, a, b => { b.lookAt(-100); b.hold('block'); }); out.face = a.face; out.state = a.state; out.shown = a.pose().state;
+          for (let i = 0; i < 30; i++) step(g, a); out.busy = a.busy; for (let i = 0; i < 12; i++) step(g, a); out.free = !a.busy;""")
+        self.assertEqual(r, {'face': 1, 'state': 'strike', 'shown': 'strike-a', 'busy': True, 'free': True})          # free 0.8 s after it landed, not 0.26
+
+    def test_after_a_strike_the_kit_is_given_another_track_so_no_old_clip_plays_on_under_his_walk(self):
+        """The motions of #957 play a strike to its end when the game says idle or walk, by the track of the character's id: the actor's strike is over when it says so."""
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }), b = A(g, 'hero', { x: 9, y: 0 }); const id = z => { z.draw({}, 1); return g.drawn.o.id; }; out.two = id(a) !== id(b); const first = id(a); step(g, a); out.walks = id(a) === first; a.act('punch'); step(g, a); out.during = id(a) === first;
+          for (let i = 0; i < 60; i++) step(g, a); out.after = id(a) !== first; const seen = new Set(); for (let n = 0; n < 40; n++) { a.act('punch'); for (let i = 0; i < 40; i++) step(g, a); seen.add(id(a)); } out.tracks = seen.size;""")
+        self.assertEqual(r, {'two': True, 'walks': True, 'during': True, 'after': True, 'tracks': 8})
+
+    def test_a_jump_rises_and_lands_on_the_ground_he_stood_on_and_he_may_strike_in_it(self):
+        r = node("""const g = world(Object.assign({ jump: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 100, y: 300, top: 290 }); out.took = [a.jump(), a.jump()]; out.high = 0; out.n = 0; for (let i = 0; i < 90; i++) { step(g, a, b => b.go(1)); out.high = Math.max(out.high, a.lift); if (a.lift > 0) { out.n++; out.state = a.state; } if (i === 10) { a.draw({}, 1); out.drawn = g.drawn.y < 300 - 50; } }
+          out.y = a.y; out.lift = a.lift; out.end = a.state; out.x = a.x > 200; a.jump(); step(g, a); a.act('kick'); out.kick = 0; for (let i = 0; i < 30; i++) { const ev = step(g, a); if (ev.contact && a.lift > 0) out.kick++; }""")
+        self.assertAlmostEqual(r.pop('high'), 113, delta=4)
+        self.assertAlmostEqual(r.pop('n'), 44, delta=2)
+        self.assertEqual(r, {'took': [True, False], 'state': 'jump', 'drawn': True, 'y': 300, 'lift': 0, 'end': 'walk', 'x': True, 'kick': 1})
+
+    def test_a_game_without_generated_pictures_must_say_how_he_is_drawn(self):
+        r = node("""const g = world(null), a = A(g, 'hero', { x: 1, y: 2 }); delete window.__art; try { a.draw({}, 100); out.threw = false; } catch (e) { out.threw = /no generated pictures/.test(e.message); }
+          g.drawSprite = (c, role, x, y, h, o, f) => { f(c); return false; }; a.draw({}, 100, {}, () => { out.drawn = true; }); out.told = true;""")
+        self.assertEqual(r, {'threw': True, 'drawn': True, 'told': True})
+
+
 class TheWordsAreHeld(unittest.TestCase):
     def test_a_guard_lasts_while_it_is_held_and_stops_him(self):
         r = node("""const g = world(Object.assign({ block: [8, 8, false, null], jump: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 0, y: 0 }); step(g, a); for (let i = 0; i < 20; i++) step(g, a, b => { b.hold('block'); b.go(1); }); out.x = a.x; out.held = [a.state, a.pose().state, a.pose().since < 0.05];
@@ -150,7 +204,7 @@ class TheWordsAreHeld(unittest.TestCase):
 
     def test_a_wrong_word_option_or_number_is_an_error_at_once(self):
         for call in ("a.act('dance')", "a.hold('dance')", "a.act('punch', { wind: 1 })", "a.act('punch', { windup: -1 })", 'a.go(NaN)', 'a.hurt({ dir: 2 })', 'a.hurt({ power: 3 })', "A(g, 'hero', { x: 1 })",
-                     "A(g, 'hero', { x: 1, y: 1, speed: 3 })", "A(g, '', { x: 1, y: 1 })", "a.act('constructor')"):
+                     "A(g, 'hero', { x: 1, y: 1, speed: 3 })", "A(g, '', { x: 1, y: 1 })", "a.act('constructor')", "a.act('walk')", "a.hold('punch')", 'a.update()', "A(g, 'hero', { x: 1, y: 1, windup: -1 })", "A(g, 'hero', { x: 1, y: 1, left: 9, right: 3 })"):
             with self.subTest(call=call):
                 self.assertTrue(node(f"const g = world(M), a = A(g, 'hero', {{ x: 0, y: 0 }}); try {{ {call}; out.threw = false; }} catch (e) {{ out.threw = true; }}")['threw'])
 
@@ -174,6 +228,10 @@ class AStrikeReachesOrItDoesNot(unittest.TestCase):
         r = node(self.TWO + """const hold = w => { step(g, b, z => z.hold(w)); return b.state; }; out.duck = hold('crouch'); out.punch = a.hits(b, { word: 'punch' }); out.kick = a.hits(b, { word: 'kick' }) !== null;
           b.hurt({ down: true }); out.down = a.hits(b, { word: 'kick' }); out.himself = a.hits(a, { word: 'kick' });""")
         self.assertEqual(r, {'duck': 'crouch', 'punch': None, 'kick': True, 'down': None, 'himself': None})
+
+    def test_who_jumps_over_a_low_kick_is_not_hit(self):
+        r = node(self.TWO + """const low = { word: 'kick', high: 60 }; out.ground = a.hits(b, low) !== null; b.jump(); for (let i = 0; i < 15; i++) step(g, b); out.lift = b.lift > 60; out.air = a.hits(b, low);""")
+        self.assertEqual(r, {'ground': True, 'lift': True, 'air': None})
 
     def test_a_guard_stops_what_comes_from_the_front_only(self):
         r = node(self.TWO + """step(g, b, z => z.hold('block')); out.front = a.hits(b, { word: 'punch' }).blocked; a.place(440, 500, -1); step(g, b, z => z.hold('block')); out.back = a.hits(b, { word: 'punch' }).blocked;""")
@@ -203,6 +261,7 @@ class TheModelIsTold(unittest.TestCase):
         code = "Studio.game({ init: function (g) { g.state.p = Studio.actor(g, 'fighter-1', {x: 1, y: 2}); } });"
         self.assertEqual(check_code(code), [])
         self.assertEqual(GA.sprite_roles_in(code), {'fighter-1'})
+        self.assertEqual(GA.sprite_roles_in("x = Studio.actor(this.g, 'foe', {}); actor('Dana Cohen');"), {'foe'})          # a function of the game's own that is called actor names no role
 
 
 if __name__ == '__main__':
