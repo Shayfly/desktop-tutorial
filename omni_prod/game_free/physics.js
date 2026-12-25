@@ -79,21 +79,23 @@
   var SPORT_KICK = ['strike-a', 'strike-b', 'attack'];      // in a ball game Google is asked for a kick as strike-a and for a throw as strike-b (game_motion.SPORT_STRIKES): the option sport
   var NOT_A_STRIKE = ['idle', 'walk', 'run', 'jump', 'block', 'crouch', 'win', 'hit', 'fall', 'get-up'], HELD = ['block', 'crouch', 'win'];
   // where a body is and what a strike covers, in shares of the character's height (`tall`): [how far in front of his feet, from this high, to this high]. Choices, not measured on Google's pictures
-  var BODY = 0.15, LOW = 0.54, REACH = { punch: [0.5, 0.55, 0.88], 'strike-a': [0.5, 0.55, 0.88], action: [0.5, 0.55, 0.88], 'throw': [0.5, 0.55, 0.88], kick: [0.6, 0, 0.7], 'strike-b': [0.6, 0, 0.7], attack: [0.6, 0.2, 0.9], special: [0.75, 0.1, 0.95] };
+  // JUMP: how high he jumps, so that at the top he is over a kick (0.7) and a punch (0.88)
+  var BODY = 0.15, LOW = 0.54, JUMP = 0.95, REACH = { punch: [0.5, 0.55, 0.88], 'strike-a': [0.5, 0.55, 0.88], action: [0.5, 0.55, 0.88], 'throw': [0.5, 0.55, 0.88], kick: [0.6, 0, 0.7], 'strike-b': [0.6, 0, 0.7], attack: [0.6, 0.2, 0.9], special: [0.75, 0.1, 0.95] };
   function actor(g, role, o) {
     function no(m) { throw new Error('Studio.actor: ' + m); }
     function number(v, name, least) { if (typeof v !== 'number' || v !== v || v < least) no(name + ' must be a number' + (least === 0 ? ' from 0' : '')); return v; }
     function options(p, names, where) { Object.keys(p).forEach(function (k) { if (names.indexOf(k) < 0) no(where + ': unknown option ' + k + '; options: ' + names.join(', ')); }); }
     if (!g || typeof g.poseRole !== 'function' || typeof role !== 'string' || !role) no('call Studio.actor(g, "the role of a sprite", {x, y})');
-    options(o || {}, ['x', 'y', 'face', 'id', 'sport'].concat(Object.keys(ACTOR)), 'Studio.actor');
+    options(o || {}, ['x', 'y', 'face', 'id', 'sport', 'above'].concat(Object.keys(ACTOR)), 'Studio.actor');
     var C = Object.assign({}, ACTOR, o || {}); ['x', 'y'].concat(Object.keys(ACTOR)).forEach(function (k) { number(C[k], k, ['x', 'y', 'left', 'right', 'top', 'bottom'].indexOf(k) < 0 ? 0 : -Infinity); });
+    if (C.tall && (!o || o.jump === undefined)) C.jump = Math.sqrt(2 * C.gravity * JUMP * C.tall);
     if (C.left > C.right || C.top > C.bottom) no('left must not be beyond right, nor top beyond bottom');
     var a = { role: role, limits: C }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
 
     // a new round, a respawn: standing at (x, y), nothing begun, nothing kept
     a.place = function (x, y, face) {
       a.x = number(x, 'x', -Infinity); a.y = number(y, 'y', -Infinity); a.vx = a.vy = a.lift = rise = 0; if (face !== undefined && face !== 1 && face !== -1) no('face is 1 or -1');
-      a.face = face || a.face || 1; a.state = gait = 'idle'; a.busy = a.down = a.air = false; act = want = held = airSince = null; still = STILL; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; };
+      a.face = face || a.face || 1; a.dir = { x: a.face, y: 0 }; a.state = gait = 'idle'; a.busy = a.down = a.air = false; act = want = held = airSince = null; still = STILL; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; ends = (ends + 1) % TRACKS; };          // another track of the kit's: a strike he was in is not played on
     a.place(C.x, C.y, C.face);
 
     // the motion a word plays on this character: { state, own, seconds, hitAt }. Without one he is shown standing, or in the still pose of a game that has no videos (`pose`)
@@ -133,14 +135,20 @@
     function tall(where) { if (!(C.tall > 0)) no(where + ' needs the option tall: how tall he is drawn, in units'); return C.tall; }
     // where he can be hit: a box around him, lower while he crouches, higher in a jump; null on the ground and while he gets up
     a.body = function () { var t = tall('body'), h = a.state === 'crouch' ? t * LOW : t; return a.down ? null : { x: a.x - BODY * t, y: a.y - a.lift - h, w: 2 * BODY * t, h: h }; };
+    // seen from above: how far the target's place on the ground is, in the half circle he heads to; what is at his feet is reached whichever way he heads
+    function ground(target, b, ball, reach, near) {
+      var r = ball ? b.r : typeof target.body === 'function' ? BODY * target.limits.tall : 0, x = ball ? b.x : r ? target.x : clamp(a.x, b.x, b.x + b.w), y = ball ? b.y : r ? target.y : clamp(a.y, b.y, b.y + b.h), dx = x - a.x, dy = y - a.y, d = Math.hypot(dx, dy);
+      if (d >= reach + r || dx * a.dir.x + dy * a.dir.y < 0 && d >= near + r) return null; var k = d ? Math.max(0, d - r) / d : 0;
+      return { x: a.x + dx * k, y: a.y + dy * k, blocked: target.state === 'block' && target.dir.x * dx + target.dir.y * dy < 0 }; }
     // does this strike reach the target (an actor, a box {x, y, w, h} from its top-left corner, or a ball {x, y, r})? Asked on the step of ev.contact. null, or { x, y: where they meet, blocked }
     a.hits = function (target, p) {
       p = p || {}; options(p, ['word', 'reach', 'low', 'high'], 'hits'); var word = p.word || act && act.word, t = tall('hits'); if (!word) no('hits is asked on the step of ev.contact, or with {word}'); known(word); if (NOT_A_STRIKE.indexOf(word) >= 0) no('hits: ' + word + ' is not a strike');
       var R = Object.prototype.hasOwnProperty.call(REACH, word) ? REACH[word] : REACH.attack, reach = number(p.reach === undefined ? R[0] * t : p.reach, 'reach', 0), low = number(p.low === undefined ? R[1] * t : p.low, 'low', 0), high = number(p.high === undefined ? R[2] * t : p.high, 'high', 0);
-      if (high <= low) no('hits: high must be above low');
+      if (high <= low) no('hits: high must be above low'); if (C.above && (p.low !== undefined || p.high !== undefined)) no('hits: low and high are for a game seen from the side');
       if (!target || typeof target !== 'object') no('hits(target): an actor, a box {x, y, w, h} or a ball {x, y, r}'); if (target === a) return null;
       var arm = { x: a.face > 0 ? a.x : a.x - reach, y: a.y - a.lift - high, w: reach, h: high - low }, b = typeof target.body === 'function' ? target.body() : target, ball = b && b.r !== undefined; if (!b) return null;
       number(b.x, 'the target x', -Infinity); number(b.y, 'the target y', -Infinity); if (ball) number(b.r, 'the target r', 0); else { number(b.w, 'the target w', 0); number(b.h, 'the target h', 0); }
+      if (C.above) return ground(target, b, ball, reach, BODY * t);
       var x, y; if (ball) { x = clamp(b.x, arm.x, arm.x + arm.w); y = clamp(b.y, arm.y, arm.y + arm.h); if (Math.hypot(b.x - x, b.y - y) >= b.r) return null; }
       else { if (!overlap(arm, b)) return null; x = a.face > 0 ? Math.min(arm.x + arm.w, Math.max(b.x, a.x)) : Math.max(arm.x, Math.min(b.x + b.w, a.x)); y = (Math.max(arm.y, b.y) + Math.min(arm.y + arm.h, b.y + b.h)) / 2; }
       return { x: x, y: y, blocked: target.state === 'block' && target.face === -a.face }; };
@@ -166,6 +174,7 @@
       if (pushX) { a.x = clamp(a.x + pushX * dt, Math.min(C.left, a.x), Math.max(C.right, a.x)); pushX = approach(pushX, 0, PUSH_FRICTION * dt); }
       lastX = a.x; lastY = a.y; var speed = dt ? Math.hypot(dx, dy) / dt : 0;
       if (a.lift > 0) { a.lift = Math.max(0, a.lift + rise * dt - C.gravity * dt * dt / 2); rise -= C.gravity * dt; }
+      if (!act) { var l = Math.hypot(goX, goY); if (looked) a.dir = { x: a.face, y: 0 }; else if (l) a.dir = { x: goX / l, y: goY / l }; else if (steered && speed > SLOW) a.dir = { x: dx / speed / dt, y: dy / speed / dt }; }      // the way he heads: what a kick on a pitch seen from above goes by
       if (!act && !looked && Math.abs(dx) > SLOW * dt) a.face = dx > 0 ? 1 : -1;
       if (speed > SLOW) { still = 0; gait = C.run > C.walk && speed > C.walk + (C.run - C.walk) * (gait === 'run' ? 0.25 : 0.5) ? 'run' : 'walk'; }      // a band between them, so that they do not flicker
       else if ((still += dt) >= STILL) gait = 'idle';
