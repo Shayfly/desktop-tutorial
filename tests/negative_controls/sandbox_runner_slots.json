@@ -99,7 +99,7 @@
    "mutations": [
     {
      "file": "omni_prod/remote_sandbox.py",
-     "old": "if self.config.timeout_seconds-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:",
+     "old": "if limit-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:",
      "new": "if time.monotonic()-began>=20:"
     }
    ],
@@ -184,8 +184,8 @@
    "mutations": [
     {
      "file": "omni_prod/remote_sandbox.py",
-     "old": "left=self.config.timeout_seconds-(time.monotonic()-began)",
-     "new": "left=self.config.timeout_seconds"
+     "old": "left=limit-(time.monotonic()-began)",
+     "new": "left=limit"
     }
    ],
    "targets": [
@@ -218,8 +218,8 @@
    "mutations": [
     {
      "file": "omni_prod/remote_sandbox.py",
-     "old": "SandboxBusy('the sandbox runner stayed busy; this command did not run')",
-     "new": "SandboxBusy(f'the sandbox runner stayed busy {time.monotonic()}; this command did not run')"
+     "old": "raise SandboxBusy(BUSY_WORDS) from exc",
+     "new": "raise SandboxBusy(f'{BUSY_WORDS} {time.monotonic()}') from exc"
     }
    ],
    "targets": [

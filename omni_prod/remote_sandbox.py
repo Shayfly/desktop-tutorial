@@ -107,8 +107,8 @@ class RemoteSandboxRepositoryExecutor:
         if ends<LEAST_LEFT_SECONDS:
             self._gave_up()
             raise SandboxBusy(BUSY_WORDS)
+        left=limit                          # the first request gets all of it, as before
         while True:
-            left=limit-(time.monotonic()-began)
             try:
                 return self._run_once(repository,argv,build_id,profile,left)
             except SandboxBusy as exc:
@@ -117,6 +117,7 @@ class RemoteSandboxRepositoryExecutor:
                     self._gave_up()
                     raise SandboxBusy(BUSY_WORDS) from exc
                 time.sleep(BUSY_PAUSE_SECONDS)
+                left=limit-(time.monotonic()-began)
     def _mine(self):
         """What belongs to the check running in this thread: how many of its commands found the runner busy to the end, and when it
         must be over (VerificationGroup, when it runs a check again)."""

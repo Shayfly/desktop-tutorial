@@ -879,12 +879,12 @@ class AutonomousProductEngine:
                 # S4.2: repair round `rounds` is done; a worker that dies from here on continues from this state
                 checkpointed = rounds
                 self._checkpoint('round', payload())
+            if _never_ran(report):
+                stop_reason = 'check_not_run'      # the runner was busy each time: nothing was found, so there is nothing to pay a repair for
+                break
             if callable(out_of_time) and out_of_time():
                 # the owner 2026-11-16: a build ends itself, on its best version, before the queue kills the worker
                 stop_reason = 'time_budget'
-                break
-            if _never_ran(report):
-                stop_reason = 'check_not_run'      # the runner was busy each time: nothing was found, so there is nothing to pay a repair for
                 break
             if missing_input is not None:
                 self.needs_input = list(missing_input([getattr(f, 'message', '') for f in report.failures]) or ())
@@ -1033,7 +1033,9 @@ class AutonomousProductEngine:
             new_report = self.executor.execute(repository=candidate, spec=spec)
             observed = self._observed_failures(new_report)
             self._taxonomy_rounds.append((rounds, observed))
-            worse, best_now = (False, True) if new_report.passed or _never_ran(new_report) else self.judge(observed, best_failures)
+            worse, best_now = (False, True) if new_report.passed else self.judge(observed, best_failures)
+            if _never_ran(new_report):             # every check that ran passed
+                worse, best_now = False, True
             self._snapshot(rounds, candidate, new_report,
                            'passed' if new_report.passed else ('discarded' if worse else 'adopted'), observed)
             if new_report.passed:
