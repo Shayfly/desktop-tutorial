@@ -405,6 +405,40 @@
    "expect_failed": [
     "test_the_word_password_excuses_a_named_sample_only"
    ]
+  },
+  {
+   "id": "NC23",
+   "what": "the rest of the *_KEY family is not read",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "|signing|encryption|session|service|master|auth|role|admin|review)",
+     "new": "|signing|encryption)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_name_of_the_key_family"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a type runs on over a comma to the next parameter",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "{0,8}[\\w. |]{0,40}(?:",
+     "new": "{0,8}[\\w., |:]{0,40}(?:"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_what_cannot_be_a_credential"
+   ]
   }
  ]
 }

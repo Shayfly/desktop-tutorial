@@ -157,7 +157,7 @@ class Shapes(unittest.TestCase):
     def test_a_header_set_in_code_and_a_name_with_a_space_or_a_slash(self):
         for text, kind in (('h["Authorization"] = "Bearer %s"', 'bearer'), ('h.set("Authorization", "Bearer %s")', 'bearer'),
                            ('{"Authorization": b"Bearer %s"}', 'bearer'), ('{"db password": "%s"}', 'named'), ('{"prod/api_key": "%s"}', 'named'),
-                           ('password: str = "%s"', 'named'), ('t = process.env.TOKEN || "%s"', 'named'), ('<p>password: %s</p>', 'named')):
+                           ('password: str = "%s"', 'named'), ('password: Union[str, None] = "%s"', 'named'), ('t = process.env.TOKEN || "%s"', 'named'), ('<p>password: %s</p>', 'named')):
             self.assertEqual(self.kinds(text % BODY, 'a.tsx'), {kind}, text)
         for text in ('**password:** %s', 'password: <code class="x">%s</code>'):
             self.assertEqual(self.kinds(text % BODY), {'named'}, text)
@@ -177,7 +177,8 @@ class Shapes(unittest.TestCase):
             self.assertEqual(self.kinds(text % BODY), {kind}, text)
 
     def test_every_name_of_the_key_family(self):
-        for name in ('SESSION_KEY', 'MASTER_KEY', 'PASSWD', 'VENICE_API_KEY2', 'SECRET_KEY_BASE', 'SERVICE_ROLE_KEY'):
+        for name in ('SESSION_KEY', 'MASTER_KEY', 'PASSWD', 'VENICE_API_KEY2', 'SECRET_KEY_BASE', 'SERVICE_ROLE_KEY',
+                     'SERVICE_KEY', 'ADMIN_KEY', 'REVIEW_KEY', 'AUTH_KEY', 'session_key = private_key'):
             self.assertEqual(self.kinds(f'{name}={BODY}'), {'key_name'}, name)
 
     def test_the_word_password_excuses_a_named_sample_only(self):

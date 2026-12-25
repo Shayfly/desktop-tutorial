@@ -37,7 +37,7 @@ _MIN = {'_PGURL': 8, '_URL_CREDENTIALS': 8}                       # a database p
 _PATTERNS = {n: p for n, p in vars(secret_redaction).items() if isinstance(p, re.Pattern)}
 # The *_KEY names
 _PATTERNS['_KEY_NAME'] = re.compile(r'(?i)((?:(?:secret|private|signing|encryption|session|service|master|auth|role|admin|review)[_-]?key'
-                                     r'(?:[_-]?base)?\d{0,3}|(?:api|access)[_-]?key\d{1,3}|passwd)\s*[=:]\s*)([^\s,;]+)')
+                                     r'(?:[_-]?base)?\d{0,3}|(?:api|access)[_-]?key\d{1,3}|passwd)\s*[=:]\s*)(?=([^\s,;]+))')
 _MARKED = re.compile(r'example|fixture|placeholder|dummy|fake|sample|change[_-]?me|redacted|your[_-]|not[_-]?a[_-]?real', re.I)
 _SAMPLE = re.compile(r'[a-z-]{0,40}password[a-z-]{0,40}\d{0,3}')      # a-long-password-123: how the tests write a named one, never a URL's
 _CODE = ('.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx')
@@ -46,7 +46,7 @@ _JSON_KEY = re.compile(r'\\?["\']([^"\'\\]{1,80})\\?["\']\]?\s{0,8}([:=])')     
 _AUTH_QUOTE = re.compile(r'(?i)\b(authorization)\\?["\'`]?\]?\s{0,8}[:=,]\s{0,8}[bfru]{0,2}\\?["\'`]')
 # password: str = "v", env.TOKEN || "v"
 _TYPED = re.compile(r'(?i)((?:key|secret|password|token)\w{0,20})'
-                    r'(?:\s{0,8}:\s{0,8}[\w\[\]. |]{1,40}?=|["\']?[\])]?\s{0,8}(?:\|\||\?\?))\s{0,8}(?=["\'`])')
+                    r'(?:\s{0,8}:\s{0,8}[\w. |]{0,40}(?:\[[\w\[\]., |]{0,60}\][\w. |]{0,20})?=|["\']?[\])]?\s{0,8}(?:\|\||\?\?))\s{0,8}(?=["\'`])')
 _MARKUP = re.compile(r'\*\*|</?(?:code|b|i|em|strong|kbd|span|pre)(?:\s[^<>]{0,120})?>')                       # **password:** v
 _URLS = ('_PGURL', '_URL_CREDENTIALS')
 _STRING_START = re.compile(r'(?:[bBrRfFuU]{0,2}|\\)["\'`]+')
