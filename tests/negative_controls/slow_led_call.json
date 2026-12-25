@@ -294,6 +294,23 @@
    "expect_failed": [
     "test_m_not_being_able_to_ask_about_the_worker_is_no_reason_to_give_up_early"
    ]
+  },
+  {
+   "id": "SL18",
+   "what": "the question about the workers waits for a hung Redis as long as any other request",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "socket_timeout=1.0, socket_connect_timeout=1.0, retry=Retry(NoBackoff(), 0)",
+     "new": "socket_timeout=5.0, socket_connect_timeout=5.0"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_n_a_redis_that_hangs_holds_the_turn_for_a_moment_only"
+   ],
+   "expect_failed": [
+    "test_n_a_redis_that_hangs_holds_the_turn_for_a_moment_only"
+   ]
   }
  ]
 }

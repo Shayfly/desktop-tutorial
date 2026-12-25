@@ -191,15 +191,26 @@ class ReservedWorkerInterpreter:
 
 
 def intake_worker_alive(redis_url: str, *, now=None) -> bool:
-    """Is a worker of the intake queue registered with a recent beat? (WORKER_BEAT_MAX_AGE_SECONDS)"""
+    """Has a worker registered for the intake queue beaten lately? (WORKER_BEAT_MAX_AGE_SECONDS)
+
+    Read from RQ's own set of the queue's workers and from their beats, not through `Worker.all`: after a long cut from Redis a live worker's record comes
+    back with its beat alone, without its queues, and it would read as dead until its next restart. Two requests, one second each and no retries, so
+    that a Redis that hangs cannot carry the turn past the end of its request."""
     from datetime import datetime, timezone
-    from rq import Worker
-    from ..queueing import redis_connection
+    from redis import Redis
+    from redis.backoff import NoBackoff
+    from redis.retry import Retry
+    from rq.utils import utcparse
+    from rq.worker_registration import WORKERS_BY_QUEUE_KEY
     now = now or datetime.now(timezone.utc)
-    for w in Worker.all(connection=redis_connection(redis_url)):
-        beat = w.last_heartbeat
-        if INTAKE_QUEUE not in w.queue_names() or beat is None:
-            continue
+    with Redis.from_url(redis_url, socket_timeout=1.0, socket_connect_timeout=1.0, retry=Retry(NoBackoff(), 0)) as conn:
+        workers = list(conn.smembers(WORKERS_BY_QUEUE_KEY % INTAKE_QUEUE))
+        with conn.pipeline(transaction=False) as pipe:
+            for key in workers:
+                pipe.hget(key, 'last_heartbeat')
+            beats = pipe.execute()
+    for raw in filter(None, beats):
+        beat = utcparse(raw.decode())
         beat = beat if beat.tzinfo else beat.replace(tzinfo=timezone.utc)
         if (now - beat).total_seconds() <= WORKER_BEAT_MAX_AGE_SECONDS:
             return True

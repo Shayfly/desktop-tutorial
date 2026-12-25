@@ -185,6 +185,19 @@ class ASlowLedCall(unittest.TestCase):
         self.assertEqual(len(taken), 1)                              # and the turn's own wait still ends it, unpaid
         self.assertLessEqual(svc.now, ML.LED_TURN_WAIT_SECONDS + 1)
 
+    def test_n_a_redis_that_hangs_holds_the_turn_for_a_moment_only(self):
+        import socket
+        import time
+        with socket.socket() as hung:                                # accepts the connection and never answers
+            hung.bind(('127.0.0.1', 0))
+            hung.listen(5)
+            began = time.monotonic()
+            with self.assertRaises(Exception):
+                W.rq_enqueue(f'redis://127.0.0.1:{hung.getsockname()[1]}/0').worker_alive()
+        took = time.monotonic() - began
+        self.assertLess(took, 4)
+        self.assertLess(ML.LED_TURN_WAIT_SECONDS + took + 10, 120)   # the last question asked just before the end of the wait
+
     def test_i_a_call_the_worker_has_taken_is_waited_for_past_that_time(self):
         out, svc, _logs = self.turn((W.NOT_TAKEN_SECONDS + 40, True))
         self.assertEqual((len(svc.reserved), out.reply), (1, REPLY['reply']))

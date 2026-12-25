@@ -500,6 +500,10 @@ class OutboxAndQueueTests(PG):
             mine.register_birth()
             try:
                 self.assertTrue(alive())
+                conn.delete(mine.key)                                             # a long cut from Redis: the record expires ...
+                self.assertFalse(alive())
+                mine.heartbeat()                                                  # ... and comes back with the beat alone, without the queues
+                self.assertTrue(alive())
                 later = datetime.now(timezone.utc) + timedelta(seconds=W.WORKER_BEAT_MAX_AGE_SECONDS + 1)
                 self.assertFalse(W.intake_worker_alive(REDIS_URL, now=later))     # killed: still registered, and its beat is old
                 mine.register_death()
