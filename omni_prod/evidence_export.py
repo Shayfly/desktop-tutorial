@@ -37,6 +37,7 @@ NON_SECRET_FLAGS = (
 )
 NON_SECRET_FLAGS += ('OMNI_VISUAL_MOTION',)        # visual_qa.motion (PR-1, 2026-12-04): off | warn
 NON_SECRET_FLAGS += ('OMNI_PROJECT_MEMORY',)       # project memory M2 (#834): off | record | inject
+NON_SECRET_FLAGS += ('OMNI_QUALITY_ROUTING',)     # E04 (docs/design/quality-routing.md): off | on
 
 
 # Copies of STRIPE_KEY and SLACK_TOKEN of omni_prod/secret_redaction.py (this file runs alone): the test compares
@@ -151,6 +152,19 @@ def _default_store(env):
                            access_key=env['OMNI_S3_ACCESS_KEY'], secret_key=env['OMNI_S3_SECRET_KEY'])
 
 
+# E04: the build's call records, for scripts/model_quality_report.py. The columns and the order are model_quality.ATTEMPTS_SQL's (this
+# file runs alone and cannot import it; tests/test_owner_costs_pg.py compares the two). No failure text is read. The rounds that judge
+# these calls are `repair.snapshots`.
+def model_attempts(conn, build_id: str) -> list[dict]:
+    keys = ('trace_id', 'attempt_seq', 'kind', 'task_type', 'model', 'selection_reason', 'outcome', 'latency_ms', 'metered_cost_usd',
+            'provider_reported_cost_usd', 'authorized_cost_usd', 'verification_class')
+    rows = conn.execute(
+        "SELECT trace_id, attempt_seq, kind, task_type, COALESCE(model, provider), selection_reason, outcome, latency_ms, "
+        "metered_cost_usd::text, provider_reported_cost_usd::text, authorized_cost_usd::text, verification_class FROM task_attempts WHERE build_id = %s "
+        "ORDER BY min(created_at) OVER (PARTITION BY trace_id), trace_id, attempt_seq", (build_id,)).fetchall()
+    return [_clean(dict(zip(keys, row)), 300) for row in rows]
+
+
 def export(conn, build_id: str, env: dict[str, str] | None = None, store: Any = None, files_dir: str | None = None) -> dict:
     try:
         from omni_prod.web_saas_acceptance import acceptance_scope  # the code deployed on this host
@@ -259,6 +273,7 @@ def export(conn, build_id: str, env: dict[str, str] | None = None, store: Any = 
                 out['generated_files']['artifact_key'] = key
             except Exception as exc:
                 out['generated_files'] = f'MISSING: the artifact could not be read ({type(exc).__name__})'
+    out['model_attempts'] = model_attempts(conn, bid)
     out['schema_versions'] = [r[0] for r in conn.execute('SELECT version FROM schema_migrations ORDER BY version').fetchall()]
     return out
 
