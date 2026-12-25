@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/art_director.py",
+ "deleted_sha256": "1920bd855e403cd8b8a2ebcf4c3f16b584e61f92dc93ae1794e7c562d11c2cfd",
+ "reason": "the brief is completed with its design language before the check; a correction still shows the director its own words; direct() takes the approved request, read only when the flag is on",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
+}
