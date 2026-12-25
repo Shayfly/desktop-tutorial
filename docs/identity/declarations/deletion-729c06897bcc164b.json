@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/guard.py",
+ "deleted_sha256": "cedd40dcae7f4db2a0841551a00347970c1e396a631de4123ae098af2fa5ada9",
+ "reason": "One line rewritten: the list of kit handles a game may call gains 'actor'. No handle is removed.",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code on 2026-12-25 for the owner to sign; the date is the day it was prepared, nobody has reviewed or signed it."
+}
