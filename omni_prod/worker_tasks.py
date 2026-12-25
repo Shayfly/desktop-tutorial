@@ -190,7 +190,7 @@ class RoundEvidence:
                 'browser_check': getattr(chain, 'last_probe', None),
                 'visual_qa': getattr(find(VisualQAExecutor), 'last_visual', None)}
 
-    def capture(self, index: int, sha256: str) -> None:
+    def capture(self, index: int, sha256: str, decision: str | None = None) -> None:
         ev = {}
         for name, obj in self._current().items():
             ev[name] = obj if obj is not None and obj is not self._seen.get(name) else None
@@ -198,7 +198,7 @@ class RoundEvidence:
         reviews = list(getattr(getattr(self._engine, 'executor', None), 'reviews', None) or [])
         ev['product_review'] = reviews if len(reviews) > self._reviews_seen else []   # this round's review is the last
         self._reviews_seen = len(reviews)
-        self.rounds[sha256] = {'round': index, 'evidence': ev}
+        self.rounds[sha256] = {'round': index, 'evidence': ev, 'decision': decision}      # what the loop did with it (skill_effect)
 
     def for_version(self, sha256: str) -> dict | None:
         return self.rounds.get(sha256)
@@ -234,7 +234,7 @@ def install_round_snapshots(engine, workspace, build_id: str, sink: list, contro
         full = (getattr(engine, 'round_failures', None) or {}).get(index)
         if full is not None:                     # every failing check of the round, the summary line expanded
             entry['failing_all'] = sorted({getattr(f, 'acceptance_id', '?') for f in full})
-        tracker.capture(index, entry['sha256'])  # before any storage write: a failed upload never loses the pairing
+        tracker.capture(index, entry['sha256'], decision)  # before any storage write: a failed upload never loses the pairing
         if store is not None and zip_repo is not None:
             key = f'build-rounds/{build_id}/{index:02d}-{entry["sha256"][:12]}.zip'
             store.put_bytes(key, zip_repo(repo))
@@ -511,6 +511,20 @@ def _skills_evidence(reviews: list) -> dict:
     except Exception as exc:  # evidence must never fail a build
         return {'skills_applied': [], 'skills_not_executed': [], 'skills_effect': {},
                 'skills_effect_error': type(exc).__name__}
+
+
+def _gate_effect_evidence(engine, result, skills: dict) -> dict:
+    """The gates' part of `skills_effect`, beside the review's: read from this worker's rounds (a build that another worker
+    continued has only the rounds its checkpoint kept, so an effect may be missing and is never invented)."""
+    from .skill_effect import gate_effects
+    try:
+        tracker = getattr(engine, 'round_evidence', None)
+        if not isinstance(tracker, RoundEvidence) or not tracker.rounds:
+            return skills
+        effects, cleared = gate_effects(tracker.rounds.values(), (kept_round(engine, result) or {}).get('round'))
+        return {**skills, 'skills_effect': {**skills['skills_effect'], **effects}, 'gate_findings_cleared': cleared}
+    except Exception as exc:  # evidence must never fail a build
+        return {**skills, 'gate_effect_error': type(exc).__name__}
 
 
 def _skill_loading_evidence(engine) -> dict:
@@ -2107,7 +2121,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # Agent OS §11: which skills shaped the build and what QA review found.
             # Law 4 (owner 2026-12-12): `skills_applied` lists only skills a review round actually executed; the rest
             # are in `skills_not_executed` with why (guidance only / not run), and `skills_effect` has each status.
-            **_skills_evidence(list(getattr(getattr(engine, 'executor', None), 'reviews', None) or [])),
+            **_gate_effect_evidence(engine, result, _skills_evidence(list(getattr(getattr(engine, 'executor', None), 'reviews', None) or []))),
             # Dynamic skill orchestration: which skills each prompt-writing agent was given for this build's product kind, and why
             # any was left out. kind 'unknown' (fallback true) means every skill was loaded as before.
             'skill_loading': _skill_loading_evidence(engine),

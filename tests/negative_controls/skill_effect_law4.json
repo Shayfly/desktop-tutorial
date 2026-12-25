@@ -73,7 +73,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "**_skills_evidence(list(getattr(getattr(engine, 'executor', None), 'reviews', None) or [])),",
+     "old": "**_gate_effect_evidence(engine, result, _skills_evidence(list(getattr(getattr(engine, 'executor', None), 'reviews', None) or []))),",
      "new": "'skills_applied': _skills_applied(),"
     }
    ],

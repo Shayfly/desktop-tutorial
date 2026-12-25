@@ -80,6 +80,71 @@ def skill_effects(reviews: Iterable[dict], skills: Iterable[dict]) -> dict[str, 
     return out
 
 
+# A gate that ran is no effect (law 4). What a gate found and the delivered version no longer has, is. One finding belongs to
+# one skill, by the gate's own name for it: (where RoundEvidence keeps the gate's result, the screen, the kinds of finding).
+# Not here, because nothing stored would show it: `browser_acceptance_test` (the whole of the browser rows below, so the same
+# finding twice), `touch_target_test` (advisory: no repair is asked for), `table_generation` (APP_DESIGN keeps its last result
+# only, and it warns) and `repair_verification` (it is the comparison itself and has no finding of its own).
+GATE_SKILLS: dict[str, tuple] = {
+    'page_load_test': ('preview_smoke', None, None),
+    'click_test': ('browser_check', None, ('dead_form',)),
+    'form_test': ('browser_check', None, ('feedback_disappears',)),
+    'javascript_error_detection': ('browser_check', None, ('page_error',)),
+    'network_error_detection': ('browser_check', None, ('server_error',)),
+    'mobile_view_test': ('visual_qa', 'mobile', None),
+    'desktop_view_test': ('visual_qa', 'desktop', None),
+}
+
+
+def _gate_found(source: str, screen: str | None, kinds: tuple | None, result) -> set | None:
+    """The kinds of finding of this skill that failed the round, or None: the gate reached no verdict in it."""
+    if not isinstance(result, dict):
+        return None
+    status = result.get('status')
+    if source == 'preview_smoke':
+        if status == 'PASS':
+            return set()
+        # 'could not run' is the sandbox's failure, not the product's
+        return {'not_previewable'} if status == 'FAIL' and not str(result.get('reason') or '').startswith('could not run') else None
+    if source == 'browser_check':
+        found = {f.get('kind') for f in result.get('findings') or ()} & set(kinds)
+        return found if status in ('passed', 'failed') else None
+    shown = (result.get('viewports') or {}).get(screen) or {}
+    if status not in ('PASS', 'FINDINGS', 'FAIL') or shown.get('status') not in ('PASS', 'FINDINGS'):
+        return None
+    return {f.get('kind') for f in shown.get('findings') or ()} & set(result.get('enforced_rules') or ())
+
+
+def _built_on(rounds: list[dict], kept: int) -> list[dict]:
+    """The rounds the delivered version was certainly built on. A discarded candidate is thrown away, and a discard also sends
+    the loop back to its best version: an adopted candidate before one may have been left behind, so it does not count."""
+    back = [r['round'] for r in rounds if r.get('decision') == 'discarded' and r['round'] < kept]
+    return [r for r in rounds if r['round'] < kept and (
+        r.get('decision') == 'initial' or (r.get('decision') == 'adopted' and not any(b > r['round'] for b in back)))]
+
+
+def gate_effects(rounds: Iterable[dict], kept: int | None) -> tuple[dict[str, str], list[dict]]:
+    """({skill: status}, the cleared findings) from the rounds of worker_tasks.RoundEvidence ({'round', 'decision', 'evidence'})
+    and the number of the round whose version was delivered (None: no round recorded it)."""
+    rounds = sorted((r for r in rounds if isinstance(r, dict) and isinstance(r.get('round'), int)), key=lambda r: r['round'])
+    last = next((r for r in rounds if r['round'] == kept), None)
+    out, cleared = {}, []
+    for skill, gate in GATE_SKILLS.items():
+        verdict = lambda r: _gate_found(*gate, (r.get('evidence') or {}).get(gate[0]))
+        now = verdict(last) if last else None
+        before = [(r['round'], kind) for r in (_built_on(rounds, kept) if last else rounds) for kind in sorted(verdict(r) or ())]
+        if now or (now is None and before):
+            out[skill] = FINDING_OPEN                  # still there, or the gate did not judge the delivered version
+        elif before:
+            out[skill] = FINDING_CLEARED
+            cleared += [{'skill': skill, 'finding': kind, 'found_in_round': n, 'gone_in_round': kept} for n, kind in before]
+        elif now is not None or any(verdict(r) is not None for r in rounds):
+            out[skill] = CHECKS_RAN_CLEAN
+        else:
+            out[skill] = NOT_RUN
+    return out, cleared
+
+
 def split_applied(reviews: Iterable[dict], skills: list[dict]) -> dict:
     """Evidence block: the skills that ran, the skills that are guidance only or not run, and each one's status."""
     effects = skill_effects(reviews, skills)

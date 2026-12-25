@@ -1,0 +1,206 @@
+{
+ "pr": "skill-gate-effect",
+ "sha256": [
+  "tests/test_skill_gate_effect.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "A gate that ran is called an effect.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "            out[skill] = CHECKS_RAN_CLEAN\n        else:\n            out[skill] = NOT_RUN\n    return out, cleared",
+     "new": "            out[skill] = FINDING_CLEARED\n        else:\n            out[skill] = NOT_RUN\n    return out, cleared"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_dead_form_repaired_in_production_rounds_is_an_effect",
+    "test_a_defect_only_a_discarded_candidate_had_is_no_effect",
+    "test_a_gate_that_only_ran_changed_nothing",
+    "test_a_round_whose_decision_is_not_known_is_no_source",
+    "test_a_sandbox_that_could_not_run_is_not_a_defect_of_the_product",
+    "test_an_adopted_version_left_behind_by_a_discard_is_not_what_was_delivered",
+    "test_each_screen_has_its_own_skill_and_an_advisory_finding_is_none",
+    "test_one_finding_belongs_to_one_skill"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "Every earlier round counts, a discarded one too.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "    return [r for r in rounds if r['round'] < kept and (\n        r.get('decision') == 'initial' or (r.get('decision') == 'adopted' and not any(b > r['round'] for b in back)))]",
+     "new": "    return [r for r in rounds if r['round'] < kept]"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_round_whose_decision_is_not_known_is_no_source",
+    "test_an_adopted_version_left_behind_by_a_discard_is_not_what_was_delivered"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "An adopted version before a discard counts.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": " and not any(b > r['round'] for b in back)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_an_adopted_version_left_behind_by_a_discard_is_not_what_was_delivered"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "A gate that did not judge the delivered version clears its finding.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "        if now or (now is None and before):",
+     "new": "        if now:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_delivered_version_no_round_recorded_clears_nothing",
+    "test_a_gate_that_did_not_judge_the_delivered_version_clears_nothing"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "An unavailable browser is a clean one.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "        return found if status in ('passed', 'failed') else None",
+     "new": "        return found"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_gate_that_did_not_judge_the_delivered_version_clears_nothing"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "An advisory layout finding counts.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": " & set(result.get('enforced_rules') or ())",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_each_screen_has_its_own_skill_and_an_advisory_finding_is_none"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "A sandbox that could not run is a finding.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": " and not str(result.get('reason') or '').startswith('could not run')",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_sandbox_that_could_not_run_is_not_a_defect_of_the_product"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "The worker does not record what the loop decided.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "tracker.capture(index, entry['sha256'], decision)",
+     "new": "tracker.capture(index, entry['sha256'])"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_dead_form_repaired_in_production_rounds_is_an_effect"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "The evidence is not written.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return {**skills, 'skills_effect': {**skills['skills_effect'], **effects}, 'gate_findings_cleared': cleared}",
+     "new": "        return skills"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_dead_form_repaired_in_production_rounds_is_an_effect",
+    "test_a_defect_only_a_discarded_candidate_had_is_no_effect"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "A failure of the derivation is silent.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return {**skills, 'gate_effect_error': type(exc).__name__}",
+     "new": "        return skills"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_evidence_that_cannot_be_read_never_fails_the_build_and_is_said"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "One finding is given to two skills.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "    'form_test': ('browser_check', None, ('feedback_disappears',)),",
+     "new": "    'form_test': ('browser_check', None, ('feedback_disappears', 'dead_form')),"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_dead_form_repaired_in_production_rounds_is_an_effect",
+    "test_one_finding_belongs_to_one_skill"
+   ]
+  }
+ ]
+}
