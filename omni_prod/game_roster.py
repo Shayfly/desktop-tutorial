@@ -16,6 +16,9 @@ from functools import lru_cache
 from itertools import islice
 from decimal import Decimal
 
+from . import game_moves as MV
+from .game_moves import PRIORITY
+
 ROSTER_MIN, ROSTER_MAX = 8, 12
 FIGHTER_KINDS = ('hero', 'enemy', 'boss')            # the kinds that get motions: in a fighting game each of them is a fighter with the same set
 FIGHTER_RE = re.compile(r'fighter-([1-9][0-9]?)')
@@ -309,12 +312,13 @@ def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid) -> t
     a round that does not fit no later round is taken, so no fighter is ahead of another. `room`: characters left in the repository, `chars(job)` the most a job may take of them. `money`: what is
     left under the build's cap (None: not known here, the journal's own cap still holds), `usd(job)` its price (None: unknown), `paid(job)`: bought by an earlier attempt of this build, costs nothing now."""
     motions = [j for j in jobs if j[0] == 'motion']
-    order = {m: i for i, m in enumerate(CORE + MORE)}
+    order = {m: i for i, m in enumerate(PRIORITY)}          # without a declared person this is CORE then MORE, as ever
     by_motion: dict = {}
-    for j in sorted(motions, key=lambda j: (order[j[3]], _order(j[1]))):
+    for j in sorted(motions, key=lambda j: (order.get(j[3], len(order)), j[3], _order(j[1]))):
         by_motion.setdefault(j[3], []).append(j)
     rounds = list(by_motion.values())
-    groups = [('round', g) for g in rounds if g[0][3] in CORE] + [('arena', [j]) for j in jobs if j[0] == 'live'] + [('round', g) for g in rounds if g[0][3] not in CORE]
+    first = (*CORE, 'run')
+    groups = [('round', g) for g in rounds if g[0][3] in first] + [('arena', [j]) for j in jobs if j[0] == 'live'] + [('round', g) for g in rounds if g[0][3] not in first]
     kept, left, used, closed = [], [], 0, None
     for what, group in groups:
         size = sum(chars(j) for j in group)
@@ -372,8 +376,9 @@ def summary(art) -> dict:
     for role in roster_of(rep.get('roles')):
         if role in gone:                                 # no picture, so no clip was asked: the reason is the picture's
             why.update({(role, m): f'no picture of this fighter: {rows[role].get("reason") or "no reason was recorded"}' for m in motions})
-        has = [m for m in motions if m in art.motions.get(role, {})]
-        fighters[role] = {'has': has, 'missing': {m: str(why.get((role, m)) or 'not made: no reason was recorded')[:200] for m in motions if m not in has}}
+        mine = MV.wanted(rep, role, (rows.get(role) or {}).get('kind') or 'hero', 'fight')
+        has = [m for m in mine if m in art.motions.get(role, {})]
+        fighters[role] = {'has': has, 'missing': {m: str(why.get((role, m)) or 'not made: no reason was recorded')[:200] for m in mine if m not in has}}
     counts = [len(f['has']) for f in fighters.values()]
     return {'motions': list(motions), 'fighters': fighters, 'least': min(counts, default=0), 'most': max(counts, default=0), 'not_offered': gone}
 
