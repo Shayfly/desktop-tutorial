@@ -665,7 +665,7 @@
       // buttons and screens turn together). Turning the phone then changes nothing in the world. The start screen is turned too: init() runs behind it and must see the layout the play will have
       // (unturned, the wide world was drawn at 30% and the fixed pixel bands left less than nothing between g.safe.top and g.safe.bottom: a game that sized an array by it died before the start).
       var vw = window.innerWidth, vh = window.innerHeight, rot = isTouchScreen() && vh > vw;
-      var cw = rot ? vh : vw, ch = rot ? vw : vh, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = Math.max(vw, vh) / Math.min(vw, vh);      // never a tall world: a tall window that is not turned shows the wide one fitted and centred
+      var cw = rot ? vh : vw, ch = rot ? vw : vh, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = rot ? vh / vw : (vw < vh ? 16 / 9 : vw / vh);      // never a tall world: a tall window that is not turned shows the whole 16:9 world, centred (no narrower: a narrower screen must not make it smaller still)
       turnBody(rot, vw, vh);
       var W, H;
       H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500);
@@ -673,7 +673,8 @@
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
       view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr, vw: vw, vh: vh, rot: rot };
       g.W = W; g.H = H; g.scale = view.s;
-      g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(ch, H * view.s)) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
+      var bar = Math.max(0, (ch - H * view.s) / 2);      // the letterbox bar under the world: what of the controls' room lies there covers nothing
+      g.safe = { top: 0, bottom: Math.ceil(Math.max((padOn ? 124 : 0) - bar, (ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0) - bar, controlsCover(ch, H * view.s), 0) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
       if (onResize) onResize(g);
       if (pendingPrev) { var pv = pendingPrev; pendingPrev = null; if (g.status === 'playing' || g.status === 'paused') def.relayout(g, { W: pv.W, H: pv.H }); }
     }

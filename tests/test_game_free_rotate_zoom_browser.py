@@ -132,7 +132,7 @@ class TurningThePhone(unittest.TestCase):
         """Never a tall world (the owner: games are built and drawn for landscape only): the workspace's phone preview on a computer is such a window."""
         with opened(game(), touch=False) as page:
             w = world(page)
-            self.assertEqual((w['H'], w['W']), (600, round(600 * 844 / 390)))
+            self.assertEqual((w['H'], w['W']), (600, round(600 * 16 / 9)), 'the whole 16:9 world, not a longer and smaller strip')
             self.assertAlmostEqual(w['s'], 390 / w['W'], places=4)
             self.assertAlmostEqual(w['vox'], 0, delta=1)
             self.assertAlmostEqual(w['voy'], (844 - 600 * w['s']) / 2, delta=1)
@@ -211,7 +211,7 @@ class TurningThePhone(unittest.TestCase):
                     browser.close()
 
     def test_a_pause_the_player_chose_stays_a_pause_however_the_screen_turns(self):
-        with opened(game(), touch=False) as page:
+        with opened(game()) as page:          # a phone, so the turned page is really turned
             page.click('#pausebtn')
             for size in (SIDEWAYS, PHONE):
                 turn(page, size)
@@ -222,7 +222,7 @@ class TurningThePhone(unittest.TestCase):
 
     def test_the_end_screen_stays_when_the_screen_turns(self):
         code = game().replace("update: function (g) {", "update: function (g) { g.state.n = (g.state.n || 0) + 1; if (g.state.n > 90) g.lose();")
-        with opened(code, touch=False) as page:
+        with opened(code) as page:
             page.evaluate('() => window.__studio.advance(100)')
             page.wait_for_timeout(700)
             turn(page, SIDEWAYS)
@@ -242,6 +242,22 @@ class TurningThePhone(unittest.TestCase):
                     self.assertLessEqual(buttons, w['voy'], 'the buttons sit in the bar above the world')
                     self.assertLessEqual(reserve, hud * 1.2, 'nothing is kept for them: only the score')
                     self.assertGreaterEqual(reserve + 0.5, hud)
+
+    def test_two_buttons_beside_a_cross_stay_on_a_small_split_screen(self):
+        code = game().replace("controls: { move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'a' }] }", "controls: { move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'a' }, { name: 'action2', label: 'B', aria: 'b' }] }")
+        for size in ((390, 400), (390, 440), PHONE):
+            with self.subTest(size=size), opened(code, size) as page:
+                self._nothing_is_cut(page, size)
+
+    def test_the_room_for_the_controls_is_not_kept_twice_where_a_bar_lies_under_the_world(self):
+        with opened(game(), (390, 400)) as page:          # a split screen: the turned world is letterboxed, the controls partly lie in the bar
+            w, st = world(page), page.evaluate('() => window.__studio.stats()')
+            top_of_controls = page.evaluate("() => Math.min(...[...document.querySelectorAll('#touch .tb')].map(b => 390 - b.getBoundingClientRect().right))")
+            covered = w['voy'] + w['H'] * w['s'] - top_of_controls + 8
+            bar = (390 - w['H'] * w['s']) / 2
+            self.assertGreater(bar, 20)
+            self.assertLessEqual(st['safe']['bottom'] * w['s'], max(124 - bar, covered, 0) + 1.5)
+            self.assertGreaterEqual(st['safe']['bottom'] * w['s'] + 0.5, covered, 'what the controls cover stays reserved')
 
     def test_a_running_play_keeps_its_world_when_the_window_changes_shape(self):
         with opened(game(), (1200, 600), touch=False) as page:

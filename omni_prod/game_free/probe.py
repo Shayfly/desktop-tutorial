@@ -737,8 +737,6 @@ def floor_report(draws: dict, art: dict | None, *, tolerance: float = PLAYTEST_F
             'characters': len(rows), 'above': above, 'below': below, 'rows': rows[:PLAYTEST_FLOOR_ROWS]}
 
 
-_FIT_VISIBLE = "() => { const b = document.getElementById('screen-fit'); return !!b && !b.hidden && b.offsetParent !== null; }"
-_FIT_CENTRE = "() => { const r = document.getElementById('screen-fit').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"
 _PT_STATE = """() => { const v = window.visualViewport, S = window.__studio, w = S.world(), st = S.stats(), d = S.declared(), r = document.getElementById('game').getBoundingClientRect();
   return { scale: v ? v.scale : 1, iw: innerWidth, ih: innerHeight, sx: scrollX, sy: scrollY, W: w.W, H: w.H, s: w.s, status: st.status, frames: st.frames,
            cw: r.width, ch: r.height, tracked: d.tracked, play: d.play }; }"""
@@ -807,12 +805,6 @@ def playtest(browser, url: str, art: dict | None = None) -> dict:
         for label, vp in (('sideways', PHONE_SIDEWAYS), ('upright_again', PHONE)):
             page.set_viewport_size(vp)
             page.wait_for_timeout(700)
-            if page.evaluate(_FIT_VISIBLE):
-                # the kit (2026-12-21) keeps a running world whole when the phone turns and asks the player to fit it to the screen: the player taps it, so the pass does, and
-                # measures the game as the player then has it. That the notice came up is a measure, not a fault.
-                out['measures'].setdefault('turn_notice', []).append(label)
-                page.touchscreen.tap(*page.evaluate(_FIT_CENTRE))
-                page.wait_for_timeout(700)
             f0 = page.evaluate('() => window.__studio.stats().frames')
             page.wait_for_timeout(400)
             now = page.evaluate(_PT_STATE)
