@@ -34,11 +34,11 @@ def game(extra=''):
 
 
 @contextlib.contextmanager
-def opened(code, size=PHONE):
+def opened(code, size=PHONE, touch=True):
     with sync_playwright() as p:
         browser = P._launch(p)
         try:
-            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True, device_scale_factor=1).new_page()
+            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch, device_scale_factor=1).new_page()
             with mock.patch.object(assemble, 'check_code', lambda c: []):
                 page.set_content(assemble.build_page(code, title='t', lang='en'))
             page.wait_for_function('() => window.__studio')
@@ -61,51 +61,237 @@ def world(page):
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class TurningThePhone(unittest.TestCase):
-    def test_a_running_play_keeps_its_world_when_the_screen_turns(self):
+    """LANDSCAPE ONLY (the owner 2026-12-24): no screen gets a portrait world. A phone held upright is turned; a tall window that is not turned shows the wide world fitted and centred."""
+
+    def test_a_phone_held_upright_plays_a_wide_world_turned_and_turning_it_changes_nothing(self):
         with opened(game()) as page:
+            w0 = world(page)
+            self.assertGreater(w0['W'], w0['H'])
+            self.assertEqual(page.evaluate("() => document.body.style.transform"), 'rotate(90deg)')
+            box = page.evaluate("() => { const r = document.getElementById('game').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
+            self.assertEqual([round(v) for v in box], [0, 0, 390, 844], 'the turned canvas fills the upright screen')
+            turn(page, SIDEWAYS)
+            w1 = world(page)
+            self.assertEqual(page.evaluate('() => window.__studio.status()'), 'playing', 'no notice: nothing changed for the game')
+            self.assertEqual(page.evaluate("() => document.body.style.transform"), '')
+            self.assertEqual((w1['W'], w1['H'], w1['s']), (w0['W'], w0['H'], w0['s']))
+            turn(page, PHONE)
+            self.assertEqual(world(page), w0)
+
+    def test_init_behind_the_start_screen_sees_the_layout_of_the_play_on_an_upright_phone(self):
+        code = game().replace("init: function (g) {", "init: function (g) { window.__first = window.__first || [g.H - g.safe.top - g.safe.bottom, g.W]; new Array(Math.floor((g.H - g.safe.top - g.safe.bottom) / 60));", 1)
+        with sync_playwright() as p:
+            browser = P._launch(p)
+            try:
+                page = browser.new_context(viewport={'width': PHONE[0], 'height': PHONE[1]}, has_touch=True, is_mobile=True).new_page()
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+                with mock.patch.object(assemble, 'check_code', lambda c: []):
+                    page.set_content(assemble.build_page(code, title='t', lang='en'))
+                page.wait_for_function('() => window.__studio')
+                page.wait_for_timeout(200)
+                between, width = page.evaluate('() => window.__first')
+                self.assertEqual(errors, [])
+                self.assertGreater(between, 120, 'there is room between the HUD and the controls')
+                self.assertEqual(width, round(600 * PHONE[1] / PHONE[0]), 'the start screen is turned too: the world is as wide as the phone is long')
+                page.evaluate('() => window.__studio.start()')
+                self.assertEqual(page.evaluate('() => window.__studio.stats().W'), width, 'and it is the width of the play')
+            finally:
+                browser.close()
+
+    def test_a_touch_lands_where_it_is_seen_on_the_turned_page(self):
+        code = game().replace("update: function (g) { ", "update: function (g) { if (g.input.pointer.down) { g.state.f.x = g.input.pointer.x; g.state.f.y = g.input.pointer.y; } ")
+        with opened(code) as page:
+            w = world(page)
+            # three quarters along the world and 0.4 down it, as the upright screen shows it turned: x runs down the screen, y from its right edge
+            lx, ly = w['vox'] + 0.75 * w['W'] * w['s'], w['voy'] + 0.4 * w['H'] * w['s']
+            page.mouse.move(390 - ly, lx)
+            page.mouse.down()
+            page.wait_for_timeout(300)
+            f = page.evaluate('() => window.__studio.declared().tracked[0]')
+            page.mouse.up()
+            self.assertAlmostEqual(f['x'] / w['W'], 0.75, places=2)
+            self.assertAlmostEqual(f['y'] / w['H'], 0.4, places=2)
+
+    def test_a_laptop_with_a_touch_screen_is_not_turned_in_a_tall_window(self):
+        with sync_playwright() as p:
+            browser = P._launch(p)
+            try:
+                page = browser.new_context(viewport={'width': 900, 'height': 1000}).new_page()
+                page.add_init_script("Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 10 }); window.ontouchstart = null;")
+                page.goto('about:blank')          # an init script runs on a navigation, not on set_content
+                with mock.patch.object(assemble, 'check_code', lambda c: []):
+                    page.set_content(assemble.build_page(game(), title='t', lang='en'))
+                page.wait_for_function('() => window.__studio')
+                self.assertEqual(page.evaluate("() => [navigator.maxTouchPoints > 0, matchMedia('(pointer: coarse)').matches]"), [True, False])
+                self.assertEqual(page.evaluate("() => document.body.style.transform"), '')
+            finally:
+                browser.close()
+
+    def test_a_tall_window_without_touch_shows_the_wide_world_fitted_and_centred(self):
+        """Never a tall world (the owner: games are built and drawn for landscape only): the workspace's phone preview on a computer is such a window."""
+        with opened(game(), touch=False) as page:
+            w = world(page)
+            self.assertEqual((w['H'], w['W']), (600, round(600 * 16 / 9)), 'the whole 16:9 world, not a longer and smaller strip')
+            self.assertAlmostEqual(w['s'], 390 / w['W'], places=4)
+            self.assertAlmostEqual(w['vox'], 0, delta=1)
+            self.assertAlmostEqual(w['voy'], (844 - 600 * w['s']) / 2, delta=1)
+            self.assertEqual(page.evaluate("() => document.body.style.transform"), '')
+
+    def test_turning_a_window_without_touch_never_stops_the_play_or_changes_the_world(self):
+        with opened(game(), touch=False) as page:
             w0 = world(page)
             turn(page, SIDEWAYS)
             w1 = world(page)
-            self.assertEqual(page.evaluate('() => window.__studio.status()'), 'paused', 'a turn in a play stops it and says so')
-            self.assertFalse(page.evaluate("() => document.getElementById('screen-fit').hidden"))
-            self.assertEqual((w1['W'], w1['H']), (w0['W'], w0['H']), 'the play began upright: its world stays that size')
-            self.assertLess(w1['s'], w0['s'], 'the same world is drawn smaller on the shorter side, whole and centred')
-            self.assertAlmostEqual(w1['vox'] + w1['W'] * w1['s'] / 2, 844 / 2, delta=1)
-            # the fighter is where the game put it, at the same share of the world
+            self.assertEqual(self._status(page), 'playing')
+            self.assertEqual((w1['W'], w1['H']), (w0['W'], w0['H']))
+            self.assertTrue(page.evaluate("() => document.getElementById('screen').hidden"))
+
+    def _nothing_is_cut(self, page, say):
+        got = page.evaluate("""() => { const w = window.__studio.world(), rot = document.body.style.transform !== '', vw = innerWidth, vh = innerHeight;
+          const r = document.getElementById('game').getBoundingClientRect();
+          const cut = [].slice.call(document.querySelectorAll('button')).filter(b => b.offsetParent !== null && !b.closest('[hidden]')).map(b => [b.id || b.className, b.getBoundingClientRect()])
+            .filter(([n, q]) => q.width > 0 && (q.left < -1 || q.top < -1 || q.right > vw + 1 || q.bottom > vh + 1)).map(([n]) => n);
+          return { w, cw: rot ? vh : vw, ch: rot ? vw : vh, canvas: [r.left, r.top, r.width, r.height], vw, vh, cut }; }""")
+        w = got['w']
+        self.assertGreater(w['W'], w['H'], (say, 'a wide world'))
+        self.assertGreaterEqual(w['vox'], -0.5, say)
+        self.assertGreaterEqual(w['voy'], -0.5, say)
+        self.assertLessEqual(w['vox'] + w['W'] * w['s'], got['cw'] + 0.5, (say, 'the whole world is inside the screen'))
+        self.assertLessEqual(w['voy'] + w['H'] * w['s'], got['ch'] + 0.5, (say, 'the whole world is inside the screen'))
+        self.assertEqual([round(v) for v in got['canvas']], [0, 0, got['vw'], got['vh']], say)
+        self.assertEqual(got['cut'], [], (say, 'no button is cut'))
+
+    def test_no_screen_needs_a_fit_button_the_whole_game_is_seen_on_every_shape(self):
+        """"Fit to screen" began a play again in the screen's shape. With a world that is always wide nothing is ever cut, on a screen met at the start or changed in a play."""
+        for touch, sizes in ((False, ((450, 974), (500, 1400), (974, 450), (450, 974))), (True, ((820, 1180), (1180, 820), (820, 1180))),
+                             (True, (PHONE, (390, 420), (420, 390), SIDEWAYS, PHONE)), (True, ((390, 380), (320, 700)))):
+            with self.subTest(touch=touch, sizes=sizes), opened(game(), sizes[0], touch=touch) as page:
+                for size in sizes:
+                    turn(page, size)
+                    self._nothing_is_cut(page, size)
+                    self.assertEqual(self._status(page), 'playing', size)
+
+    def test_a_stick_on_the_left_and_a_button_on_the_right_answer_a_finger_on_a_phone_held_both_ways(self):
+        code = game().replace("controls: { move: 'lr',", "controls: { move: 'stick',").replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }")
+        for size in (PHONE, SIDEWAYS):
+            with self.subTest(size=size), sync_playwright() as p:
+                browser = P._launch(p)
+                try:
+                    context = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True)
+                    page = context.new_page()
+                    with mock.patch.object(assemble, 'check_code', lambda c: []):
+                        page.set_content(assemble.build_page(code, title='t', lang='en'))
+                    page.wait_for_function('() => window.__studio')
+                    finger = context.new_cdp_session(page)
+                    def touch(kind, at=None):
+                        finger.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if at is None else [{'x': at[0], 'y': at[1]}]})
+                        page.wait_for_timeout(200)
+                    centre = lambda sel: page.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", sel)
+                    turned = size == PHONE
+                    local = lambda q: (q[1], size[0] - q[0]) if turned else (q[0], q[1])          # the page's own coordinates of a point of the screen
+                    width = max(size)
+                    page.touchscreen.tap(*centre('#screen-btn'))
+                    page.wait_for_timeout(500)
+                    self.assertEqual(self._status(page), 'playing', 'the start screen answers a finger')
+                    stick, action = centre('.stick'), centre('#touch .padside.right .tb')
+                    self.assertLess(local(stick)[0], width / 2, 'the stick is on the left of the game')
+                    self.assertGreater(local(action)[0], width / 2, 'the button is on the right of the game')
+                    touch('touchStart', action)
+                    self.assertTrue(page.evaluate('() => window.__probeG.input.action'))
+                    touch('touchEnd')
+                    for name, (dx, dy) in (('right', (60, 0)), ('left', (-60, 0)), ('up', (0, -60))):
+                        to = (stick[0] - dy, stick[1] + dx) if turned else (stick[0] + dx, stick[1] + dy)          # a drag in the game's direction, as the screen shows it
+                        touch('touchStart', stick)
+                        touch('touchMove', to)
+                        got = page.evaluate('() => { const i = window.__probeG.input; return ["left", "right", "up", "down"].filter(k => i[k]); }')
+                        self.assertEqual(got, [name], (size, name))
+                        touch('touchEnd')
+                finally:
+                    browser.close()
+
+    def test_a_pause_the_player_chose_stays_a_pause_however_the_screen_turns(self):
+        with opened(game()) as page:          # a phone, so the turned page is really turned
+            page.click('#pausebtn')
+            for size in (SIDEWAYS, PHONE):
+                turn(page, size)
+                self.assertEqual(self._status(page), 'paused', size)
+                self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"), size)
+            page.click('#screen-btn')
+            self.assertEqual(self._status(page), 'playing')
+
+    def test_the_end_screen_stays_when_the_screen_turns(self):
+        code = game().replace("update: function (g) {", "update: function (g) { g.state.n = (g.state.n || 0) + 1; if (g.state.n > 90) g.lose();")
+        with opened(code) as page:
+            page.evaluate('() => window.__studio.advance(100)')
+            page.wait_for_timeout(700)
+            turn(page, SIDEWAYS)
+            self.assertEqual(self._status(page), 'lost')
+            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
+
+    def test_room_for_the_buttons_is_kept_only_where_they_lie_over_the_world(self):
+        for size, over in (((450, 974), False), ((974, 450), True)):
+            with self.subTest(size=size), opened(game(), size, touch=False) as page:
+                w, st = world(page), page.evaluate('() => window.__studio.stats()')
+                buttons = page.evaluate("() => Math.max(...['mute', 'pausebtn'].map(id => document.getElementById(id).getBoundingClientRect().bottom))")
+                hud = st['hud']['box']['y'] + st['hud']['box']['h'] - w['voy']          # the score's own lines, inside the world
+                reserve = st['safe']['top'] * w['s']
+                if over:
+                    self.assertGreaterEqual(w['voy'] + reserve + 0.5, buttons, 'the buttons lie over the world: their room stays')
+                else:
+                    self.assertLessEqual(buttons, w['voy'], 'the buttons sit in the bar above the world')
+                    self.assertLessEqual(reserve, hud * 1.2, 'nothing is kept for them: only the score')
+                    self.assertGreaterEqual(reserve + 0.5, hud)
+
+    def test_two_buttons_beside_a_cross_stay_on_a_small_split_screen(self):
+        code = game().replace("controls: { move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'a' }] }", "controls: { move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'a' }, { name: 'action2', label: 'B', aria: 'b' }] }")
+        for size in ((390, 400), (390, 440), PHONE):
+            with self.subTest(size=size), opened(code, size) as page:
+                self._nothing_is_cut(page, size)
+
+    def test_a_hud_at_its_limit_never_takes_the_room_under_the_floor(self):
+        lines = ''.join(f"g.hud.line('{k}', 'a line of the game that is long, forty.'); " for k in 'abcd')
+        code = game('lives: 3, timeLimit: 90, ').replace("update: function (g) { ", "update: function (g) { " + lines + "g.goal(0.5, 'to the finish'); "
+                                                        "window.__room = Math.min(window.__room === undefined ? 1e9 : window.__room, g.H - g.safe.top - g.safe.bottom); new Array(Math.floor((g.H - g.safe.top - g.safe.bottom) / 60)); ")
+        for size, touch in ((PHONE, False), ((390, 400), True)):
+            with self.subTest(size=size, touch=touch), opened(code, size, touch=touch) as page:
+                page.wait_for_timeout(600)
+                self.assertGreaterEqual(page.evaluate('() => window.__room'), 200)
+                self.assertGreater(page.evaluate('() => window.__studio.stats().frames'), 10, 'the game goes on')
+
+    def test_two_buttons_beside_two_arrows_stay_in_one_row_on_a_small_split_screen(self):
+        code = game().replace("buttons: [{ name: 'action', label: 'A', aria: 'a' }] }", "buttons: [{ name: 'action', label: 'A', aria: 'a' }, { name: 'action2', label: 'B', aria: 'b' }] }")
+        with opened(code, (390, 400)) as page:
+            self._nothing_is_cut(page, (390, 400))
+            lefts = page.evaluate("() => [...document.querySelectorAll('#touch .padside.right .tb')].map(b => b.getBoundingClientRect().left)")          # on the turned page a row runs down the screen: the same screen x
+            self.assertEqual(len(lefts), 2)
+            self.assertLess(abs(lefts[0] - lefts[1]), 20, 'side by side, not stacked')
+
+    def test_the_room_for_the_controls_is_not_kept_twice_where_a_bar_lies_under_the_world(self):
+        with opened(game(), (390, 400)) as page:          # a split screen: the turned world is letterboxed, the controls partly lie in the bar
+            w, st = world(page), page.evaluate('() => window.__studio.stats()')
+            top_of_controls = page.evaluate("() => Math.min(...[...document.querySelectorAll('#touch .tb')].map(b => 390 - b.getBoundingClientRect().right))")
+            covered = w['voy'] + w['H'] * w['s'] - top_of_controls + 8
+            bar = (390 - w['H'] * w['s']) / 2
+            self.assertGreater(bar, 20)
+            self.assertLessEqual(st['safe']['bottom'] * w['s'], max(124 - bar, covered, 0) + 1.5)
+            self.assertGreaterEqual(st['safe']['bottom'] * w['s'] + 0.5, covered, 'what the controls cover stays reserved')
+
+    def test_a_running_play_keeps_its_world_when_the_window_changes_shape(self):
+        with opened(game(), (1200, 600), touch=False) as page:
+            w0 = world(page)
+            turn(page, (800, 600))
+            w1 = world(page)
+            self.assertEqual(self._status(page), 'playing')
+            self.assertEqual((w1['W'], w1['H']), (w0['W'], w0['H']))
+            self.assertAlmostEqual(w1['s'], 800 / w0['W'], places=4)
             f = page.evaluate('() => window.__studio.declared().tracked[0]')
             self.assertAlmostEqual(f['x'] / w1['W'], 0.3, places=2)
             self.assertAlmostEqual(f['y'] / w1['H'], 0.8, places=2)
 
-    def test_fit_to_screen_begins_again_in_the_new_shape_and_resume_goes_on_in_the_old(self):
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
-            page.click('#screen-fit')
-            w = world(page)
-            self.assertEqual(page.evaluate('() => window.__studio.status()'), 'playing')
-            self.assertEqual((w['W'], w['H'] < w['W']), (page.evaluate('() => window.__studio.stats().W'), True))
-            self.assertEqual(page.evaluate("() => document.getElementById('screen').hidden"), True)
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
-            page.click('#screen-btn')
-            self.assertEqual(page.evaluate('() => window.__studio.status()'), 'playing')
-            self.assertEqual(world(page)['H'], 974, 'resume goes on in the world the play began in')
-
     def _status(self, page):
         return page.evaluate('() => window.__studio.status()')
-
-    def test_continue_holds_the_same_size_and_a_small_change_never_stops_the_play(self):
-        """Review of #875, B1: after "continue", a resize event of the same size, or a toolbar's 20 px, must not stop the play again (that is the owner's fault: the game cannot be played on)."""
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
-            self.assertEqual(self._status(page), 'paused')
-            page.click('#screen-btn')
-            self.assertEqual(self._status(page), 'playing')
-            page.evaluate("() => window.dispatchEvent(new Event('resize'))")
-            page.wait_for_timeout(300)
-            self.assertEqual(self._status(page), 'playing', 'a resize event of the same size')
-            turn(page, (864, 410))
-            self.assertEqual(self._status(page), 'playing', 'a few pixels more, the same way round')
-            self.assertEqual(world(page)['H'], 974, 'the world is still the one the play began in')
 
     def test_a_small_change_the_same_way_round_never_stops_a_play_on_a_phone_or_a_computer(self):
         for size, bigger in ((PHONE, (410, 864)), ((1000, 600), (1020, 620))):
@@ -116,101 +302,24 @@ class TurningThePhone(unittest.TestCase):
                 self.assertEqual((world(page)['W'], world(page)['H']), (before['W'], before['H']))
                 self.assertTrue(page.evaluate("() => document.getElementById('screen').hidden"))
 
-    def test_a_pause_the_player_chose_offers_the_way_out_once_the_screen_is_turned(self):
-        """S2: paused by hand, then turned (or turned, continued, then paused by hand): fit to screen is on the pause screen."""
-        with opened(game()) as page:
-            page.click('#pausebtn')
-            turn(page, SIDEWAYS)
-            self.assertEqual(self._status(page), 'paused')
-            self.assertFalse(page.evaluate("() => document.getElementById('screen-fit').hidden"))
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
-            page.click('#screen-btn')
-            page.click('#pausebtn')
-            self.assertFalse(page.evaluate("() => document.getElementById('screen-fit').hidden"))
-        with opened(game()) as page:
-            page.click('#pausebtn')
-            self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"), 'an ordinary pause has no fit button')
-
-    def test_turning_back_takes_the_notice_away_and_the_play_goes_on(self):
-        """S3."""
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
-            self.assertEqual(self._status(page), 'paused')
-            turn(page, PHONE)
-            self.assertEqual(self._status(page), 'playing')
-            self.assertTrue(page.evaluate("() => document.getElementById('screen').hidden"))
-            self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"))
-            turn(page, SIDEWAYS)
-            self.assertEqual(self._status(page), 'paused', 'turned again: a new notice')
-
-    def test_turn_fit_to_screen_and_turn_back_shows_the_notice_again(self):
-        """M9: fit to screen begins a new play with a new lock; turning back is a turn again, and the notice must come again."""
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
-            self.assertEqual(self._status(page), 'paused')
-            page.click('#screen-fit')
-            self.assertEqual(self._status(page), 'playing')
-            turn(page, PHONE)
-            self.assertEqual(self._status(page), 'paused', 'the new play began sideways: held upright it is turned, with a notice')
-            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
-
-    def test_a_pause_chosen_after_a_turn_does_not_resume_by_itself_when_turned_back(self):
-        """M10: turned, continued, paused by hand, turned back: still paused."""
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
-            page.click('#screen-btn')
-            self.assertEqual(self._status(page), 'playing')
-            page.click('#pausebtn')
-            self.assertEqual(self._status(page), 'paused')
-            turn(page, PHONE)
-            self.assertEqual(self._status(page), 'paused', 'the player paused it; turning back is not a resume')
-            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
-
-    def test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen(self):
-        """R14: the notice is up, the page goes to the background, the phone is turned back: the play waits on an ordinary pause."""
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
-            self.assertEqual(self._status(page), 'paused')
-            page.evaluate("() => Object.defineProperty(document, 'hidden', { get: function () { return true; }, configurable: true })")
-            turn(page, PHONE)
-            self.assertEqual(self._status(page), 'paused')
-            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
-            self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"))
-            self.assertEqual(page.evaluate("() => document.getElementById('screen-title').textContent"), 'Paused', 'the ordinary pause is shown, not the turned notice')
-            self.assertNotIn('fit', page.evaluate("() => document.getElementById('screen-text').textContent").lower(), 'no words about a fit button that is gone')
-            page.evaluate("() => { delete document.hidden; }")
-            page.click('#screen-btn')
-            self.assertEqual(self._status(page), 'playing')
-
-    def test_the_end_screen_has_no_fit_button(self):
-        code = game().replace("update: function (g) {", "update: function (g) { g.state.n = (g.state.n || 0) + 1; if (g.state.n > 90) g.lose();")
-        with opened(code) as page:
-            turn(page, SIDEWAYS)
-            page.click('#screen-btn')
-            page.evaluate('() => window.__studio.advance(100)')
-            page.wait_for_timeout(700)
-            self.assertEqual(self._status(page), 'lost')
-            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
-            self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"))
-
     def test_a_new_play_lays_out_for_the_screen_as_it_is(self):
-        with opened(game()) as page:
-            turn(page, SIDEWAYS)
+        with opened(game(), (1200, 600), touch=False) as page:
+            self.assertEqual(world(page)['W'], 1200)
+            turn(page, (800, 600))
+            self.assertEqual(world(page)['W'], 1200, 'the play that runs keeps its world')
             page.evaluate('() => window.__studio.start()')
             w = world(page)
-            self.assertLess(w['H'], w['W'], 'a play begun sideways has a wide world')
-            self.assertEqual(page.evaluate('() => window.__studio.stats().H'), 600)
+            self.assertEqual((w['W'], w['H']), (800, 600))
 
     def test_relayout_is_called_once_with_the_old_size_and_the_world_takes_the_new_one(self):
         code = game("relayout: function (g, prev) { g.state.calls = (g.state.calls || 0) + 1; g.state.prev = prev; g.state.f.x = g.W * 0.3; g.state.f.y = g.H * 0.8; },")
         code = code.replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }")
-        with opened(code) as page:
-            turn(page, SIDEWAYS)
+        with opened(code, (1200, 600), touch=False) as page:
+            turn(page, (800, 600))
             r = page.evaluate('() => ({ calls: window.__probeG.state.calls, prev: window.__probeG.state.prev, W: window.__probeG.W, H: window.__probeG.H })')
             self.assertEqual(r['calls'], 1)
             self.assertEqual(r['prev']['H'], page.evaluate('() => window.__probeG.state.H0'))
-            self.assertEqual(r['H'], 600)
+            self.assertEqual((r['W'], r['H'], r['prev']['W']), (800, 600, 1200))
 
     def test_of_play_is_a_share_of_the_playing_area(self):
         code = game().replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }")
@@ -229,11 +338,11 @@ class TurningThePhone(unittest.TestCase):
                     self.assertGreater(r['got'], 0)
                 self.assertNotEqual(page.evaluate(GROUND, [0, 1, 7])['got'], 7)
 
-    def test_after_a_fit_to_screen_the_line_follows_the_new_shape(self):
-        with with_stage(GROUND_ART, PHONE) as page:
+    def test_after_a_new_play_in_another_shape_the_line_follows_it(self):
+        with with_stage(GROUND_ART, (800, 600), touch=False) as page:
             before = page.evaluate(GROUND, [0, 1, 7])['got']
-            turn(page, SIDEWAYS)
-            page.click('#screen-fit')
+            turn(page, (1500, 600))          # wider than the picture: it is taller than the world, so where it is anchored shows
+            page.evaluate('() => window.__studio.start()')
             r = page.evaluate(GROUND, [0, 1, 7])
             self.assertAlmostEqual(r['got'], r['want'], places=3)
             self.assertNotAlmostEqual(r['got'], before, places=1, msg='another shape of the world, another line')
@@ -287,7 +396,7 @@ class TurningThePhone(unittest.TestCase):
         from omni_prod.game_free import builder as B
         two = game().replace("move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'a' }]", "move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'a' }, { name: 'action2', label: 'B', aria: 'b' }]")
         script = "() => { const g = window.__probeG, i = 0, yourLine = 7; return { got: %s, far: g.groundY(0, 0, 7), near: g.groundY(0, 1, 7), line: g.H - g.safe.bottom, bottom: g.safe.bottom }; }" % B.GROUND_FORMULA
-        for size in ((844, 390), (568, 320), (667, 375), (740, 360), PHONE):
+        for size in ((844, 390), (568, 320), (667, 375), (740, 360), PHONE, (800, 600), (1024, 768)):      # the last two: tablets, where the button line lies ON the floor
             with self.subTest(size=size), with_stage(DECLARED_BAND, size, two) as page:
                 r = page.evaluate(script)
                 self.assertGreater(r['bottom'], 0, 'the buttons are on the screen: the test is not vacuous')
@@ -378,7 +487,7 @@ def _png(w, h):
 
 
 @contextlib.contextmanager
-def with_stage(art, size, code=None):
+def with_stage(art, size, code=None, touch=True):
     """The page over HTTP with one stage picture (200 x 100) and the given art manifest, started, in a phone of `size`."""
     import tempfile
     from pathlib import Path
@@ -391,7 +500,7 @@ def with_stage(art, size, code=None):
         server, url = P.serve_dir(d)
         browser = P._launch(p)
         try:
-            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True).new_page()
+            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch).new_page()
             page.goto(url, wait_until='load')
             page.wait_for_function('() => window.__studio && window.__probeG')
             page.wait_for_function("() => window.__probeG.stage(0) !== null")

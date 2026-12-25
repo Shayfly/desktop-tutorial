@@ -241,10 +241,10 @@ class TheChoosingScreen(unittest.TestCase):
             pg.tap('#screen-btn')
             until(pg, 'choose')
             pg.wait_for_timeout(500)
-            pg.touchscreen.tap(243, 548)                                                 # the card of the seventh fighter, second row
+            pg.touchscreen.tap(169, 619)                                                 # the card of the seventh fighter, second row (the play is turned: a point (x, y) of the page is at (390 - y, x))
             pg.wait_for_timeout(200)
             self.assertEqual((state(pg)['screen']['phase'], state(pg)['screen']['at']), ('choose', 'fighter-7'))
-            pg.touchscreen.tap(300, 316)                                                 # the button
+            pg.touchscreen.tap(152, 131)                                                 # the button
             pg.wait_for_timeout(200)
             self.assertEqual((state(pg)['screen']['phase'], state(pg)['screen']['match']['player']), ('versus', 'fighter-7'))
             self.assertEqual(errors, [])
@@ -255,7 +255,7 @@ class TheChoosingScreen(unittest.TestCase):
             until(pg, 'choose')
             pg.wait_for_timeout(500)
             for _ in range(2):
-                pg.touchscreen.tap(150, 548)
+                pg.touchscreen.tap(169, 474)
                 pg.wait_for_timeout(200)
             self.assertEqual((state(pg)['screen']['phase'], state(pg)['screen']['match']['player']), ('versus', 'fighter-6'))
 
