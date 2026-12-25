@@ -465,6 +465,49 @@ class WhatTheCustomerDecided(unittest.TestCase):
         again = {'corners': {'choices': ['soft'], 'quote': 'x y'}, 'motion': {'choices': ['still'], 'quote': 'a b'}}
         self.assertEqual(DS.carry_language({'language_wishes': first}, {'language_wishes': again})['language_wishes'], again)
 
+    def test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads(self):
+        rounded = {'corners': {'choices': L.ROUND, 'quote': 'just kidding, rounded'}}
+        for picks in ({}, {'corners': 'square'}, {'corners': 'soft'}):
+            got, source = self.settled(L.TAKEN_BACK, {'language': picks, 'language_wishes': rounded})
+            self.assertIn(got['corners'], L.ROUND)
+        for text, quote in L.TAKEN_BACK_TOO:
+            self.assertIn(self.settled(text, {'language_wishes': {'corners': {'choices': L.ROUND, 'quote': quote}}})[0]['corners'], L.ROUND, text)
+        for wishes in ({}, {'corners': {'choices': L.ROUND, 'quote': 'rounded corners please'}}):       # silent, or words that are not theirs
+            self.assertEqual(self.settled(L.TAKEN_BACK, {'language_wishes': wishes})[0]['corners'], 'square')
+        for shared in L.ROUND:
+            got, _ = self.settled('A website with rounded corners.', {'language': {'corners': 'square'}, 'language_wishes': {
+                'corners': {'choices': [shared, 'square'], 'quote': 'rounded corners'}}})
+            self.assertEqual(got['corners'], shared)                # the one name both readings leave open
+
+    def test_a_wrong_director_does_not_turn_a_clear_wish_round(self):
+        for text, quote in L.WRONG_DIRECTOR:
+            for picks in ({}, {'corners': 'round'}):
+                with self.subTest(text=text, picks=picks):
+                    wish = {'corners': {'choices': ['round'], 'quote': quote}}
+                    self.assertEqual(W.quoted({'language_wishes': wish}, asking(B.GYM, text))['corners']['allowed'], ['round'])      # their words, wrongly used
+                    self.assertEqual(self.settled(text, {'language': picks, 'language_wishes': wish})[0]['corners'], 'square')
+
+    def test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director(self):
+        for request, line in (('A bakery in Haifa. A website with sharp corners.', 'Initial content: New text: fresh bread daily. And rounded corners, not sharp'),
+                              ('מאפייה בחיפה. אתר עם פינות חדות.', 'Screens: דף אחד, ובסוף החלטנו על פינות עגולות')):
+            prompt = f'{request}\n\n{W.Fx.BRIEF_MARKER} (binding; fingerprint 0123456789abcdef) ---\n'
+            self.assertEqual(W.decided({}, prompt)['corners']['allowed'], ['square'])
+            self.assertEqual(W.decided({}, prompt + line + '\n'), {}, line)                       # the director's own pick stands, right or wrong
+            said = {'language_wishes': {'corners': {'choices': ['round'], 'quote': line.rpartition(' ')[0].partition(': ')[2]}}}
+            self.assertEqual(W.quoted(said, prompt + line + '\n'), {})                             # and it is still no quote
+
+    def test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words(self):
+        brief = f'{L.CLEAR}\n\n{W.Fx.BRIEF_MARKER} (binding; fingerprint 0123456789abcdef) ---\n'
+        ours = 'Audience: Customers / the public\nMain action: Actually rounded buttons\nScreens: One soft page\nInitial content: Actually rounded cards\n'
+        for prompt in (brief + ours, brief.replace(L.CLEAR, 'A bakery.') + ours):
+            for quote in ('main action', 'customers / the public', 'actually rounded buttons', 'one soft page', 'initial content', 'actually rounded cards'):
+                self.assertEqual(W.quoted({'language_wishes': {'corners': {'choices': ['round'], 'quote': quote}}}, prompt), {}, quote)
+        theirs = brief.replace(L.CLEAR, 'A bakery.') + 'Visual references (inspiration only): soft rounded shapes\n'
+        said = {'language_wishes': {'corners': {'choices': ['round'], 'quote': 'soft rounded shapes'}}}
+        self.assertEqual(W.quoted(said, theirs)['corners']['allowed'], ['round'])
+        self.assertEqual(W.quoted(said, theirs + "Chosen by 148AI on the user's behalf (recommended defaults): references, style.\n"), {})
+        self.assertEqual(W.decided(said, brief + 'Visual references (inspiration only): actually soft rounded shapes\n')['corners']['allowed'], ['square'])
+
     def test_an_axis_named_twice_is_read_only_when_both_agree(self):
         for text, wanted in (('A site with sharp corners, no shadows. I hate rounded corners', {'surface': L.NO_SHADOW}),
                              ('A site with sharp corners, no shadows.\nA website with rounded corners', {'surface': L.NO_SHADOW}),
