@@ -99,6 +99,9 @@ def retry_wanted(interp) -> bool:
     if getattr(interp, 'cost_state', None) == 'PENDING':
         return False
     notes = [str(n) for n in getattr(interp, 'dropped', None) or ()]
+    from .worker_route import NOT_TAKEN
+    if any(NOT_TAKEN in n for n in notes):               # no worker took the call: another one would wait in the same queue
+        return False
     return not any('above the bound' in n for n in notes)
 
 

@@ -37,6 +37,11 @@ def execute(message: str, **_ignored) -> dict:
     """Legacy unreserved job (Wave A2). Refuses: every paid call needs a reservation."""
     return {'ok': False, 'error': 'unreserved intake model calls are disabled (Issue #12); use reservations'}
 
+# A led turn's call that no worker has taken for this long is taken back and the customer is told (2026-12-25): with the worker down there is nothing to
+# wait the whole turn for, and a call that was not taken costs nothing. An estimate: the one worker may also be busy with another call for up to 75 s.
+NOT_TAKEN_SECONDS = 30.0
+NOT_TAKEN = 'not taken by the worker in time'
+
 
 class ReservedWorkerInterpreter:
     name = 'model-via-worker'
@@ -123,14 +128,16 @@ class ReservedWorkerInterpreter:
                 base.dropped.append('model not used: intake queue unavailable')
                 base.reservation_id = r.id
                 return base
+        started = self.clock()
         seconds = self.wait if self.wait_until is None else max(0.0, self.wait_until - self.clock())
-        current = B.wait_until_final(self.svc, r.id, account_id=self.account_id, seconds=seconds, sleep=self.sleep, clock=self.clock)
+        current = B.wait_until_final(self.svc, r.id, account_id=self.account_id, seconds=seconds, sleep=self.sleep, clock=self.clock,
+                                     queued_for=None if self.wait_until is None else NOT_TAKEN_SECONDS)
         base.reservation_id = r.id
         if self.wait_until is not None and (current is None or current.state in (B.RESERVED, B.CLAIMED)) and self.svc.release(
-                r.id, reason='not taken by the worker within the wait of the turn'):
+                r.id, reason=NOT_TAKEN):
             # nobody will read this answer: a call the provider has not seen is taken back, so it is not paid for beside the customer's next one
-            logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=RELEASED waited_s=%.1f', r.id, seconds)
-            base.dropped.append('model not used: not taken by the worker within the wait of the turn')
+            logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=RELEASED waited_s=%.1f', r.id, self.clock() - started)
+            base.dropped.append('model not used: ' + NOT_TAKEN)
             return base
         if current is None or current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED):
             logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=%s waited_s=%.1f', r.id,

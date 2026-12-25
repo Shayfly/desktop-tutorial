@@ -111,9 +111,14 @@ class ASlowLedCall(unittest.TestCase):
             return B.Reservation(rid, 'k', 'a', 'p', 'production', None, Decimal('0.004'), B.RESERVED) if row.state == B.EXECUTING else row
         with mock.patch.object(Service, 'release', release, create=True), mock.patch.object(Service, 'get', queued):
             out, svc, logs = self.turn((None, True))
-        self.assertEqual(taken, [('irs_led0', 'not taken by the worker within the wait of the turn')])
+        self.assertEqual(taken, [('irs_led0', W.NOT_TAKEN)])
         self.assertEqual((len(svc.reserved), out.reply), (1, ML.NO_ANSWER['he'][0]))
-        self.assertIn('state=RELEASED', logs)
+        self.assertIn('state=RELEASED waited_s=30', logs)            # said after 30 s, not after the whole wait of the turn
+        self.assertLess(svc.now, W.NOT_TAKEN_SECONDS + 1)
+
+    def test_i_a_call_the_worker_has_taken_is_waited_for_past_that_time(self):
+        out, svc, _logs = self.turn((W.NOT_TAKEN_SECONDS + 40, True))
+        self.assertEqual((len(svc.reserved), out.reply), (1, REPLY['reply']))
 
     def test_g_a_call_that_has_not_ended_is_not_a_failure_and_one_that_ended_without_an_answer_is(self):
         from types import SimpleNamespace as N

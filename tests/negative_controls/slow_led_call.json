@@ -141,6 +141,57 @@
    "expect_failed": [
     "test_h_a_call_the_worker_never_took_is_taken_back"
    ]
+  },
+  {
+   "id": "SL9",
+   "what": "with no worker the customer waits the whole turn before being told",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "else NOT_TAKEN_SECONDS)",
+     "new": "else None)"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_h_a_call_the_worker_never_took_is_taken_back"
+   ],
+   "expect_failed": [
+    "test_h_a_call_the_worker_never_took_is_taken_back"
+   ]
+  },
+  {
+   "id": "SL10",
+   "what": "a call no worker took is asked again into the same queue",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    if any(NOT_TAKEN in n for n in notes):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_h_a_call_the_worker_never_took_is_taken_back"
+   ],
+   "expect_failed": [
+    "test_h_a_call_the_worker_never_took_is_taken_back"
+   ]
+  },
+  {
+   "id": "SL11",
+   "what": "a call that is already being answered is given up on early",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/budget.py",
+     "old": "current.state == RESERVED and waited",
+     "new": "waited"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_i_a_call_the_worker_has_taken_is_waited_for_past_that_time"
+   ],
+   "expect_failed": [
+    "test_i_a_call_the_worker_has_taken_is_waited_for_past_that_time"
+   ]
   }
  ]
 }

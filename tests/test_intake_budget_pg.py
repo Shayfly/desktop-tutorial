@@ -641,8 +641,9 @@ class SlowLedCallTests(PG):
     def test_a_call_the_worker_never_took_is_taken_back_and_is_not_paid_for_later(self):
         from unittest import mock
         from omni_prod.intake import model_led as ML
+        from omni_prod.intake import worker_route as W
         transport = LedTransport(self.REPLY, reported=Decimal('0.001'))
-        with mock.patch.object(ML, 'LED_TURN_WAIT_SECONDS', 1.0), mock.patch.object(RW, 'execute_reservation', lambda *a, **k: None):
+        with mock.patch.object(W, 'NOT_TAKEN_SECONDS', 1.0), mock.patch.object(RW, 'execute_reservation', lambda *a, **k: None):
             out, rows = self.turn(transport)                                     # the worker is busy with other jobs for the whole wait
         self.assertEqual([state for _k, state in rows], [B.RELEASED], rows)
         self.assertEqual(out.reply, ML.NO_ANSWER['he'][0])
