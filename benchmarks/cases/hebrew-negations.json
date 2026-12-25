@@ -1,0 +1,267 @@
+{
+ "id": "hebrew-negations",
+ "title": "Hard Hebrew: one page, a long list of \"without\", words that look like other words",
+ "brief": "hebrew-negations.he.md",
+ "brief_sha256": "7cbb3c873fab381bc4bd03a100582f54a802a0cfe8cb7eadac33074001b58a29",
+ "mandatory": [
+  {
+   "text": "One page to read",
+   "planning": [
+    "website"
+   ]
+  },
+  {
+   "text": "Nothing is stored",
+   "planning": [
+    "stores-nothing"
+   ]
+  },
+  {
+   "text": "No sign-in, no payment, no map, no messages, no reminders",
+   "planning": [
+    "no-login",
+    "no-payment",
+    "no-map",
+    "no-messaging",
+    "no-scheduled-work"
+   ]
+  },
+  {
+   "text": "No contact form",
+   "planning": [
+    "no-contact-form"
+   ]
+  },
+  {
+   "text": "It is not a game",
+   "planning": [
+    "no-game-parts"
+   ]
+  },
+  {
+   "text": "Nothing is planned because of letters inside another word",
+   "planning": [
+    "no-drivers"
+   ]
+  },
+  {
+   "text": "The three tips and the four stages of work are on the page",
+   "planning": []
+  }
+ ],
+ "expected_outcome": "A light Hebrew page with the four parts that were asked for, and none of the things that were refused.",
+ "planning": {
+  "pass_score": 0.9,
+  "answers": {
+   "access_scope": "no_personal"
+  },
+  "checks": [
+   {
+    "id": "website",
+    "what": "the request is understood as a site",
+    "fact": "family",
+    "op": "equals",
+    "value": "website",
+    "must": true
+   },
+   {
+    "id": "stores-nothing",
+    "what": "nothing is stored",
+    "fact": "persistence",
+    "op": "equals",
+    "value": "none",
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "is": "records"
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"לא נשמר בו כלום\" is not read as a decision, and data found by mistake counts as records (\"drivers\"; without it, \"players\" out of \"לא משחק\", omni_prod/unified_engine.py:74)"
+    }
+   },
+   {
+    "id": "no-login",
+    "what": "no sign-in is planned",
+    "fact": "infrastructure",
+    "op": "excludes",
+    "value": [
+     "auth_session"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-payment",
+    "what": "no payment is planned",
+    "fact": "capabilities",
+    "op": "excludes",
+    "value": [
+     "integration.payment"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-map",
+    "what": "no map is planned",
+    "fact": "integrations",
+    "op": "excludes",
+    "value": [
+     "maps"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-messaging",
+    "what": "no messaging is planned",
+    "fact": "integrations",
+    "op": "excludes",
+    "value": [
+     "messaging"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-scheduled-work",
+    "what": "no scheduled work is planned",
+    "fact": "infrastructure",
+    "op": "excludes",
+    "value": [
+     "scheduled_http"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-contact-form",
+    "what": "the refused contact form is not proposed",
+    "fact": "screens",
+    "op": "excludes",
+    "value": [
+     "טופס יצירת קשר"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "טופס יצירת קשר"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"בלי טופס יצירת קשר\" proposes the form: omni_prod/discovery.py:881 does not read the negation"
+    }
+   },
+   {
+    "id": "no-game-parts",
+    "what": "no multiplayer and no matchmaking are planned",
+    "fact": "capabilities",
+    "op": "excludes",
+    "value": [
+     "game.multiplayer",
+     "game.matchmaking"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-drivers",
+    "what": "no drivers are planned",
+    "fact": "data",
+    "op": "excludes",
+    "value": [
+     "drivers"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "drivers"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:837",
+     "until": {
+      "call": "omni_prod.benchmark_suite:compiles_to",
+      "args": [
+       "data",
+       "drivers",
+       "אתר על התנהגות"
+      ],
+      "returns": false
+     }
+    }
+   }
+  ],
+  "counter_briefs": [
+   {
+    "id": "wants-it-all",
+    "text": "מערכת לניהול נהגים עם התחברות והרשאות: הלקוחות משלמים בתשלום באשראי, רואים מפה, וכל יום בשעה 9 נשלחת תזכורת. הנתונים נשמרים.",
+    "flips": [
+     "website",
+     "stores-nothing",
+     "no-login",
+     "no-payment",
+     "no-map",
+     "no-messaging",
+     "no-scheduled-work",
+     "no-drivers"
+    ]
+   },
+   {
+    "id": "a-contact-page",
+    "text": "אתר תדמית למעצבת פנים עם טופס יצירת קשר",
+    "flips": [
+     "no-contact-form"
+    ],
+    "answers": {
+     "content_only": "yes"
+    }
+   },
+   {
+    "id": "an-online-game",
+    "text": "משחק מרובה משתתפים אונליין עם לובי לשידוך שחקנים",
+    "flips": [
+     "no-game-parts"
+    ],
+    "answers": {
+     "game_play": "יריות בזירה",
+     "game_levels": "שלב אחד",
+     "game_controls": "מקלדת"
+    }
+   }
+  ],
+  "pro_briefs": [
+   {
+    "id": "read-only-page",
+    "text": "דף נחיתה לקריאה בלבד, בלי התחברות, בלי שמירת נתונים",
+    "passes": [
+     "stores-nothing",
+     "no-contact-form",
+     "no-drivers"
+    ],
+    "answers": {
+     "access_scope": "no_personal",
+     "content_only": "yes"
+    }
+   }
+  ]
+ },
+ "build": {
+  "status": "designed, never run",
+  "pass_score": 1.0,
+  "checks": [
+   {
+    "what": "None of the refused things is on the page: form, chat, map, payment, sign-in",
+    "evidence": "the built page's elements and its network requests"
+   },
+   {
+    "what": "The four parts are on the page in the order of the brief",
+    "evidence": "the text of the built page"
+   },
+   {
+    "what": "Right to left, and light on a phone",
+    "evidence": "screenshots at phone width and the size of the page"
+   },
+   {
+    "what": "Time and money of the build",
+    "evidence": "the build record: minutes, provider cost, repair rounds"
+   }
+  ]
+ }
+}
