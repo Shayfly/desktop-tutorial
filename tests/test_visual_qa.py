@@ -73,6 +73,13 @@ class ExecutorTests(unittest.TestCase):
             overflow = _Inner({'mobile': [{'kind': 'h_overflow', 'detail': '600px', 'at': ''}]})
             self.assertFalse(VisualQAExecutor(overflow).execute(repository={}, spec=None).passed)
 
+    def test_the_evidence_says_how_many_texts_were_judged_for_contrast(self):
+        counted = {'measured': 5, 'not_measured': {'image': 2, 'colour': 0, 'see_through': 0}}
+        out = _stdout([]).replace('"controls": 3', '"contrast": ' + json.dumps(counted) + ', "controls": 3')
+        qa = VisualQAExecutor(SimpleNamespace(execute=lambda **k: ExecutionReport(True, (), ''), _run=lambda *a, **k: {'stdout': out, 'returncode': 0}))
+        self.assertTrue(qa.execute(repository={}, spec=None).passed)
+        self.assertEqual({v: e['contrast'] for v, e in qa.last_visual['viewports'].items()}, {'desktop': counted, 'mobile': counted})
+
     def test_no_runner_is_not_run_not_pass(self):
         ex = VisualQAExecutor(SimpleNamespace(execute=lambda **k: ExecutionReport(True, (), '')))
         r = ex.execute(repository={}, spec=None)              # T4: NOT_RUN is not PASS (and never was meant to be)
@@ -137,7 +144,7 @@ class RealBrowserTests(unittest.TestCase):
                       '<a class="skip-link" href="#main">דלג לתוכן</a><main id="main"><h1>מספרה בעיר</h1>'
                       '<p>תורים בטלפון ובוואטסאפ</p></main></body></html>')
 
-    def _findings(self, page, viewport, port):
+    def _report(self, page, viewport):
         port = _free_port()
         with tempfile.TemporaryDirectory() as d:
             shutil.copy(FIXTURES / 'offscreen_app.py', Path(d) / 'app.py')
@@ -149,7 +156,36 @@ class RealBrowserTests(unittest.TestCase):
                                   timeout=90, env=dict(os.environ, OMNI_CHROMIUM=CHROMIUM))
         report, _ = parse(proc.stdout)
         self.assertIsNotNone(report, proc.stderr[-800:])
-        return {f['kind']: f for f in report['findings'] if f['kind'] in ('h_overflow', 'no_mobile_viewport')}
+        return report
+
+    def _findings(self, page, viewport, port):
+        return {f['kind']: f for f in self._report(page, viewport)['findings'] if f['kind'] in ('h_overflow', 'no_mobile_viewport')}
+
+    # 2026-12-25 (track E08): the browser gives a color-mix() background as "color(srgb 0.95 0.96 0.97)"; read as 0..255 a near-white section was
+    # black, and this page (the library's own, from test doubles) had 29 low_contrast findings, none of them real. The code writer reads these findings.
+    PLAIN = ('<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'
+             'body{margin:0;font-family:sans-serif;color:#111;background:#fff}%s</style></head><body><h1>מאפייה</h1><p>לחם</p><p>עוגה</p><p>חלה</p></body></html>')
+
+    def _contrast(self, page, viewport='desktop'):
+        found = self._report(page, viewport)
+        return sum(f['kind'] == 'low_contrast' for f in found['findings']), found['contrast']
+
+    def test_a_tinted_section_is_not_read_as_black(self):
+        law = (FIXTURES / 'law_page.html').read_text(encoding='utf-8')
+        for viewport in ('desktop', 'mobile'):
+            low, contrast = self._contrast(law, viewport)
+            self.assertEqual(low, 0, viewport)
+            self.assertGreater(contrast['measured'], 80)
+            self.assertEqual(contrast['not_measured']['colour'], 0)
+
+    def test_real_low_contrast_is_still_found_on_white_and_on_a_tint(self):
+        for css in ('p{color:#999}', 'body{background:color-mix(in srgb, #1e3a5f 5%, #fff)}p{color:#999}', 'p{color:color-mix(in srgb, #999 99%, #fff)}'):
+            self.assertEqual(self._contrast(self.PLAIN % css)[0], 3, css)
+
+    def test_text_that_was_not_judged_is_counted_and_never_a_pass(self):
+        for css, why in (('body{background:linear-gradient(#fff,#eee)}p{color:#aaa}', 'image'), ('p{color:oklch(0.7 0.1 200)}', 'colour'), ('p{color:rgba(0,0,0,.3)}', 'see_through')):
+            low, contrast = self._contrast(self.PLAIN % css)
+            self.assertEqual((low, contrast['not_measured'][why]), (0, 4 if why == 'image' else 3), css)
 
     def test_the_element_that_widens_the_page_is_named(self):
         desktop = self._findings(self.OFFSCREEN_PAGE, 'desktop', 18734)

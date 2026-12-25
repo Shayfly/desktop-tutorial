@@ -18,7 +18,8 @@ a DOM audit runs. Findings are measured, never inferred from pixels alone:
   broken_image      an <img> that failed to load
   unnamed_control   a button/link with no accessible name
   unlabelled_field  a form field with no label / aria-label / title
-  low_contrast      text below WCAG AA contrast (4.5:1, 3:1 for large text)
+  low_contrast      text below WCAG AA contrast (4.5:1, 3:1 for large text); text over a gradient or a picture, see-through
+                    text and a colour the script does not read are counted in `contrast.not_measured`, never as a pass
   tiny_text         mobile: text under 12px
   missing_lang      <html> has no lang
   rtl_mismatch      mostly-Hebrew page not rendered right-to-left
@@ -169,11 +170,15 @@ AUDIT = r"""(mobile) => {
     if (w > 4 && h > 4) add('overlap', a, 'overlaps ' + b.tagName.toLowerCase() + ' by ' + Math.round(w) + 'x' + Math.round(h));
   }
   for (const img of document.querySelectorAll('img')) if (img.complete && img.naturalWidth === 0 && vis(img)) add('broken_image', img, img.getAttribute('src') || '');
-  const lum = (c) => { const m = c.match(/[\d.]+/g); if (!m) return null; const [r, g, b] = m.slice(0, 3).map(v => { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  // A computed colour is rgb()/rgba() with channels 0..255, or color(srgb r g b / a) with channels 0..1 (what color-mix() gives). Any other is not read.
+  const rgba = (c) => { const m = /^(?:(rgba?)\(|color\(srgb )([^()]*)\)$/.exec(c); const n = m ? (m[2].match(/-?[\d.]+(?:e[-+]?\d+)?/gi) || []).map(Number) : [];
+    return n.length < 3 ? null : {ch: n.slice(0, 3).map(v => Math.min(1, Math.max(0, m[1] ? v / 255 : v))), a: n.length > 3 ? n[3] : 1}; };
+  const lum = (k) => { const [r, g, b] = k.ch.map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const alpha = (c) => { const m = c.match(/[\d.]+/g); return m && m.length > 3 ? parseFloat(m[3]) : 1; };
   const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e);
-      if (s.backgroundImage && s.backgroundImage !== 'none') return null; if (alpha(s.backgroundColor) > 0.9) return s.backgroundColor; } return 'rgb(255, 255, 255)'; };
+      if (s.backgroundImage && s.backgroundImage !== 'none') return 'image'; const k = rgba(s.backgroundColor); if (!k) return 'colour'; if (k.a > 0.9) return k; } return {ch: [1, 1, 1], a: 1}; };
+  // text whose contrast is not judged, by reason: over a gradient or picture, a colour that is not read, see-through text. Never read as a pass.
+  const contrast = {measured: 0, not_measured: {image: 0, colour: 0, see_through: 0}};
   let checked = 0;
   for (const el of document.querySelectorAll('body *')) {
     if (checked > 300) break;
@@ -183,13 +188,15 @@ AUDIT = r"""(mobile) => {
     const s = getComputedStyle(el), size = parseFloat(s.fontSize), bold = parseInt(s.fontWeight, 10) >= 700;
     if (mobile && size < 12) add('tiny_text', el, size + 'px');
     if (el.scrollWidth > el.clientWidth + 2 && ['hidden', 'clip'].includes(s.overflowX) && el.children.length === 0) add('clipped_text', el, el.innerText.slice(0, 60));
-    const bg = bgOf(el); if (!bg) continue;
-    const L1 = lum(s.color), L2 = lum(bg); if (L1 === null || L2 === null || alpha(s.color) < 0.5) continue;
+    const bg = bgOf(el), ink = rgba(s.color), why = typeof bg === 'string' ? bg : !ink ? 'colour' : ink.a < 0.5 ? 'see_through' : '';
+    if (why) { contrast.not_measured[why]++; continue; }
+    contrast.measured++;
+    const L1 = lum(ink), L2 = lum(bg);
     const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
     const need = (size >= 24 || (bold && size >= 18.66)) ? 3 : 4.5;
     if (ratio < need) add('low_contrast', el, ratio.toFixed(2) + ':1 (needs ' + need + ')');
   }
-  return {findings: F, text_elements: checked, controls: controls.length, scroll_width: doc.scrollWidth};
+  return {findings: F, contrast, text_elements: checked, controls: controls.length, scroll_width: doc.scrollWidth};
 }"""
 LIM = @FLOAT_LIMITS@
 EXEMPT = @FLOAT_EXEMPT@
@@ -1254,6 +1261,7 @@ class VisualQAExecutor:
             entry = {'status': 'PASS' if not data['findings'] else 'FINDINGS', 'findings': data['findings'][:40],
                      'float_scan': scan,
                      'counts': _counts(data['findings']), 'controls': data.get('controls'),
+                     'contrast': data.get('contrast'),          # how many texts were judged, and how many were not and why
                      'text_elements': data.get('text_elements'), 'screenshot_bytes': len(shot) if shot else 0}
             if shot:
                 shots[name] = shot

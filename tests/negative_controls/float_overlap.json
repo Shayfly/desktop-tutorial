@@ -4,7 +4,8 @@
   "tests/test_visual_qa.py",
   "tests/fixtures/visual/pages_app.py",
   "omni_prod/visual_qa.py",
-  "omni_prod/gate_replay.py"
+  "omni_prod/gate_replay.py",
+  "tests/fixtures/visual/law_page.html"
  ],
  "controls": [
   {
@@ -780,6 +781,107 @@
    ],
    "expect_failed": [
     "test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
+   ]
+  },
+  {
+   "id": "CR1",
+   "what": "a color(srgb) channel is read as 0..255 again: a near-white section is black",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "m[1] ? v / 255 : v)",
+     "new": "v / 255)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::RealBrowserTests::test_a_tinted_section_is_not_read_as_black",
+    "tests/test_visual_qa.py::RealBrowserTests::test_real_low_contrast_is_still_found_on_white_and_on_a_tint"
+   ],
+   "expect_failed": [
+    "test_a_tinted_section_is_not_read_as_black",
+    "test_real_low_contrast_is_still_found_on_white_and_on_a_tint"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "CR2",
+   "what": "a color(srgb) background is not read at all, so real low contrast on a tint is missed",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "|color\\(srgb )([^()]*)",
+     "new": "|colour\\(srgb )([^()]*)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::RealBrowserTests::test_a_tinted_section_is_not_read_as_black",
+    "tests/test_visual_qa.py::RealBrowserTests::test_real_low_contrast_is_still_found_on_white_and_on_a_tint"
+   ],
+   "expect_failed": [
+    "test_a_tinted_section_is_not_read_as_black",
+    "test_real_low_contrast_is_still_found_on_white_and_on_a_tint"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "CR3",
+   "what": "text over a gradient is judged against the page behind it",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "return 'image'; const k",
+     "new": "; const k"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::RealBrowserTests::test_text_that_was_not_judged_is_counted_and_never_a_pass"
+   ],
+   "expect_failed": [
+    "test_text_that_was_not_judged_is_counted_and_never_a_pass"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "CR4",
+   "what": "text that was not judged is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "contrast.not_measured[why]++; continue;",
+     "new": "continue;"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::RealBrowserTests::test_text_that_was_not_judged_is_counted_and_never_a_pass"
+   ],
+   "expect_failed": [
+    "test_text_that_was_not_judged_is_counted_and_never_a_pass"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "CR5",
+   "what": "the evidence drops the counts",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "                     'contrast': data.get('contrast'),",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::ExecutorTests::test_the_evidence_says_how_many_texts_were_judged_for_contrast"
+   ],
+   "expect_failed": [
+    "test_the_evidence_says_how_many_texts_were_judged_for_contrast"
    ]
   }
  ]

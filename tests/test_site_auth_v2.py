@@ -54,7 +54,9 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # to docs/identity/allowed-identity-changes.json): the prompts of the generator, the repairer, the art director and the page developer state what their gates check,
 # plan_floor keeps a date corrected to a placeholder, quality_gate names the file of a secret blocker, and a refused sandbox
 # file is a repairable failure (ten files of the gates' closure).
-BASELINE_DIGEST = '8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76'
+# 2026-12-25 (track E08, contrast-colour-reading; its identity entry is unsigned until the owner signs): visual_qa's script reads a color(srgb) channel
+# as 0..1 and counts the text whose contrast it does not judge (visual_qa.py is in the gates' closure).
+BASELINE_DIGEST = 'eed2950f2bb2ec03482c4dbc21666d011e089925cb7a8e548b821359baa3c4a8'
 
 
 def _digest(flag: str) -> str:
