@@ -215,7 +215,7 @@
     function mid(n) { var v = list.map(function (a) { return a[n]; }); return (Math.min.apply(null, v) + Math.max.apply(null, v)) / 2; }
     function axis(at, first, size, from, to, now) {
       if (to - from <= size) return (from + to - size) / 2;
-      var goal = Math.max(from, Math.min(to - size, Math.max(first - size * (1 - SIGHT), Math.min(first - size * SIGHT, at - size / 2)))), s = fresh || Math.abs(goal - now) > size / 2 ? 1 : share;
+      var goal = Math.max(from, Math.min(to - size, Math.max(first - size * (1 - SIGHT), Math.min(first - size * SIGHT, at - size / 2)))), s = fresh || first < now || first > now + size ? 1 : share;
       now += (goal - now) * s; now = Math.max(first - size * (1 - SIGHT / 2), Math.min(first - size * SIGHT / 2, now)); return Math.max(from, Math.min(to - size, now)); }
     var x = list ? mid('x') : num(who, 'x'), v = list ? mid('y') : flat ? g.H : num(y, 'y');          // only sideways: the ground, at the foot of the screen, stays in sight also when the camera is near
     g.cam.x = axis(x, list ? list[0].x : x, W, w.left, w.right, g.cam.x); g.cam.y = axis(v, list ? list[0].y : v, H, w.top, w.bottom, g.cam.y); }
