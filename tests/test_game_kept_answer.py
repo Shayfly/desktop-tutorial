@@ -4,6 +4,7 @@ The worker's own job, the real engine, save points, picture and video providers 
 (no network, no money). Mutations: tests/negative_controls/game_kept_answer.json."""
 import io
 import json
+import urllib.error
 from threading import Event, Lock
 from types import SimpleNamespace
 from unittest import mock
@@ -179,6 +180,31 @@ def test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_r
     assert road.worker.outcome == 'ready', done.final.get('error_message')
 
 
+def refused_with(code):
+    def do():
+        raise urllib.error.HTTPError('https://google.invalid', code, 'refused', {}, io.BytesIO(b'{}'))
+    return do
+
+
+@pytest.mark.parametrize('do', [refused_with(400), refused_with(403), refused_with(404)], ids=['400', '403', '404'])
+def test_a_refused_key_or_model_is_not_the_fault_of_the_picture(road, do):
+    with pictures_do(road, LOOK, do):
+        road.build(first=said(), record_at='spec')
+        road.build(resume=road.worker.saved, build='second', record_at='spec')
+    assert road.worker.outcome == 'failed'
+    kept = written(road.worker.saved)
+    assert (kept['failed'], kept['stops']) == ({}, 2)
+
+
+def test_a_fault_of_our_own_in_the_picture_step_is_not_counted_on_every_picture(road):
+    from omni_prod import game_studio_art as GA
+    with mock.patch.object(GA, 'run_sprites', side_effect=TimeoutError('db pool timeout')):
+        road.build(first=said(), record_at='spec')
+        road.build(resume=road.worker.saved, build='second', record_at='spec')
+    kept = written(road.worker.saved)
+    assert road.worker.outcome == 'failed' and (kept['failed'], kept['stops']) == ({}, 2)
+
+
 def test_an_outage_does_not_cost_the_code_until_the_fifth_stop(road, monkeypatch):
     from omni_prod import game_studio_art as GA
     monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
@@ -244,7 +270,8 @@ def test_a_kept_answer_that_cannot_be_read_is_said_and_the_plan_still_serves(roa
         _, done = road.build(resume=(store, {**record, 'written': bad}), first={**said(), 'title': 'Written again'})
         assert road.worker.outcome == 'ready', done.final.get('error_message')
         assert 'Written again' in road.files(done)['index.html']
-        assert ('written_unusable' in json.dumps(done.final['evidence_json'], default=str)) is said_in_evidence
+        evidence = json.dumps(done.final['evidence_json'], default=str)
+        assert ("written_unusable" in evidence) is said_in_evidence and 'could not be read' not in evidence        # the detail is for the log only
 
 
 def test_a_game_with_no_generated_art_keeps_no_answer():

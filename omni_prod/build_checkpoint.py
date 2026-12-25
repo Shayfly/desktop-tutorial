@@ -723,7 +723,7 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
             written = json.loads(_read(store, ref['key'], ref['sha256'], 'written answer').decode('utf-8'))
         except (CheckpointUnusable, ValueError, KeyError) as exc:
             _LOG.error('GAME_ANSWER_UNREADABLE %s: the game is written again from the plan', exc)
-            return Loaded(ResumePoint('spec', spec), {**record, 'written_unusable': f'{type(exc).__name__}: {exc}'[:300]}, {}, [])
+            return Loaded(ResumePoint('spec', spec), {**record, 'written_unusable': type(exc).__name__}, {}, [])
         return Loaded(ResumePoint('spec', spec, written=written), record, {}, [])
     if record['stage'] == 'spec':
         return Loaded(ResumePoint('spec', spec), record, {}, [])

@@ -41,8 +41,12 @@
     "tests/test_game_kept_answer.py"
    ],
    "expect_failed": [
+    "test_a_fault_of_our_own_in_the_picture_step_is_not_counted_on_every_picture",
     "test_a_kept_answer_that_todays_checker_refuses_goes_back_to_the_model_with_what_is_wrong",
     "test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes",
+    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[400]",
+    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[403]",
+    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[404]",
     "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
     "test_an_outage_does_not_cost_the_code_until_the_fifth_stop",
     "test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
@@ -69,11 +73,11 @@
   },
   {
    "id": "KA4",
-   "what": "a lost request, an outage or a rate limit counts as a refused picture",
+   "what": "any failure in the picture step counts as the fault of the picture",
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": "if not any(p in str(f.get('reason')).split(' (after one retry')[0] for p in PASSING)",
+     "old": "if any(p in str(f.get('reason')).split(' (after one retry')[0] for p in THE_PICTURE)",
      "new": "if True"
     }
    ],
@@ -81,6 +85,10 @@
     "tests/test_game_kept_answer.py"
    ],
    "expect_failed": [
+    "test_a_fault_of_our_own_in_the_picture_step_is_not_counted_on_every_picture",
+    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[400]",
+    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[403]",
+    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[404]",
     "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
     "test_an_outage_does_not_cost_the_code_until_the_fifth_stop"
    ]

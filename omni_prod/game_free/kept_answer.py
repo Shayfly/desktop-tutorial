@@ -6,9 +6,9 @@ save point of the plan (stage 'spec', `written`). A build that continues from it
 checked again by today's checker, and pictures and clips are read back by their keys, as in every restart from the plan.
 
 A picture that cannot be drawn stops the build (GameArtFailed), and the customer's next try asks for it again with the same answer. The failures are counted with the
-answer, so that it does not hold the customer for ever: when the same picture failed twice for a reason that does not pass by itself (Google drew nothing, the picture
-cannot be used), or after MAX_STOPS stops for any reason, the answer is let go and the next try writes the game anew. A lost worker, an outage, a rate limit or a
-refused key says nothing about the picture and counts only as a stop.
+answer, so that it does not hold the customer for ever: when Google said twice of the same picture that it drew nothing, or drew it unusable (THE_PICTURE), or after
+MAX_STOPS stops for any reason, the answer is let go and the next try writes the game anew. Everything else (a lost worker, an outage, a refused key, spending switched
+off, a reason nobody thought of) says nothing about the game and counts only as a stop: a new game would meet the same wall after its code was paid for again.
 
 Not covered: an answer that the REPAIRER got accepted after the first ones were refused. A worker lost during the pictures of that round pays for that repair again."""
 from __future__ import annotations
@@ -16,12 +16,13 @@ from __future__ import annotations
 import copy
 import logging
 
+from .. import game_studio_art as GA
+
 _LOG = logging.getLogger(__name__)
 VERSION = 1
 MAX_STOPS = 5
 SAME_PICTURE = 2
-# Reasons (game_studio_art writes them with the exception's name) that pass by themselves or are no fault of the picture that was asked.
-PASSING = ('AmbiguousSubmission', 'CapabilityOutcomeUnknown', 'RateLimited', '(HTTP 401)', '(HTTP 403)', '(HTTP 429)')
+THE_PICTURE = ('Google returned no image', GA.NOT_TRANSPARENT)          # in the reason of a failed picture: the only failures that are about what was asked
 
 
 class AnswerGateway:
@@ -74,7 +75,7 @@ def count_failures(generator, spec) -> None:
     if not bad:
         return
     gateway.stops += 1
-    for role in sorted({str(f.get('role')) for f in bad if not any(p in str(f.get('reason')).split(' (after one retry')[0] for p in PASSING)}):
+    for role in sorted({str(f.get('role')) for f in bad if any(p in str(f.get('reason')).split(' (after one retry')[0] for p in THE_PICTURE)}):
         gateway.failed[role] = int(gateway.failed.get(role) or 0) + 1
     if gateway.stops < MAX_STOPS and max(gateway.failed.values(), default=0) < SAME_PICTURE:
         keep(generator, spec)
