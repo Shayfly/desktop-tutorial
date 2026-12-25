@@ -33,6 +33,7 @@ OWNER = 'usr_GCWlMxENgr9vpwph'
 ORDER = ['hero', 'services', 'about', 'process', 'pricelist', 'contact']
 TITLES = {'services': 'מה אנחנו עושים', 'about': 'הסיפור שלנו', 'process': 'איך זה עובד', 'pricelist': 'תפריט', 'contact': 'צור קשר'}
 DISHES = [n for _g, items in MENU_GROUPS for n, _p in items]
+from tests.test_site_content_engine import PROMPT as PROMPT_LAW   # noqa: E402 -- the law-firm production row
 
 
 def fish_doc() -> dict:
@@ -228,9 +229,25 @@ class TheMenuAccordion(unittest.TestCase):
         dishes = re.findall(r'<h4>', self.fold)
         self.assertEqual(len(dishes), len(re.findall(r'<h4>', self.flat)))
 
-    def test_the_text_of_the_page_is_the_text_without_the_accordion(self):
+    def test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title(self):
+        # the orchestrator's review, 2026-12-25: "תפריט" stood twice, the small line and the title under it; on the owner's account a small line that
+        # says the title again is left out, in every section; any other text is exactly main's
         from tests.test_site_content_render import visible
-        self.assertEqual(visible(self.fold), visible(self.flat))
+        repeats = re.findall(r'<p class="eyebrow">([^<]*)</p>\s*<h2[^>]*>\1</h2>', self.flat)
+        self.assertEqual(len(repeats), 5, repeats)                                        # services, about, process, menu, contact
+        flat = re.sub(r'<p class="eyebrow">([^<]*)</p>(\s*<h2[^>]*>\1</h2>)', r'\2', self.flat)
+        self.assertEqual(visible(self.fold), visible(flat))
+        self.assertIn('<p class="eyebrow">נמל יפו</p>', self.fold)                         # a small line that says something else stays
+        self.assertNotRegex(self.fold, r'<p class="eyebrow">([^<]*)</p>\s*<h2[^>]*>\1</h2>')
+
+    def test_a_price_list_of_one_group_is_not_folded(self):
+        doc = fish_doc()
+        doc['sections']['pricelist']['groups'] = doc['sections']['pricelist']['groups'][:1]
+        ct = contract()
+        html = R.render(doc, fish_sheet(), ct, expect_fp=ct['fingerprint'], direction='warm', year='2026', outline_titles=TITLES, order=ORDER, windows=(),
+                        menu_accordion=True)[0]
+        self.assertNotIn('price-group--fold', html)
+        self.assertIn('<div class="price-group"><h3>ראשונות</h3>', html)
 
     def test_it_needs_no_script(self):
         body = self.fold.split('id="pricelist"', 1)[1].split('</section>', 1)[0]
@@ -298,6 +315,18 @@ class TheRouteDecidesByAccount(unittest.TestCase):
         self.assertEqual(A._pack(r), {'menu_accordion': True})
         r.menu_accordion = 'yes'
         self.assertEqual(A._pack(r), {})
+
+    def test_the_content_engine_says_dishes_first_only_for_a_food_palette_category(self):
+        # the real content route (tests/test_site_content_agents.routed) on the law-firm production row: its palette category is 'lawyers'
+        from tests.test_site_content_agents import routed
+        from tests.test_site_content_engine import ScriptedGateway
+        for food, expect in ((SA.FOOD_CATEGORIES, False), (SA.FOOD_CATEGORIES + ('lawyers',), True)):
+            with self.subTest(expect=expect), mock.patch.object(SA, 'FOOD_CATEGORIES', food):
+                calls = []
+                engine = routed(ScriptedGateway())
+                engine.generator.core.site_item_art = lambda doc, sheet, **kw: calls.append(kw)
+                engine.generator.generate(engine.architect.create_spec(PROMPT_LAW))
+                self.assertEqual(calls[:1], [{'dishes_first': expect}])
 
     def test_the_owner_with_the_flag_and_no_one_else(self):
         from tests.test_site_motion import install_for
@@ -444,21 +473,21 @@ class TheRestaurantInARealBrowser(unittest.TestCase):
                     self.assertGreaterEqual(m['section_top'], m['header_bottom'] - 1, m)      # the section itself starts below the header (scroll-padding)
                 self.assertLessEqual(m['title_bottom'], m['vh'] / 2, m)                       # and it is at the top of the screen, where the link went
 
-    def test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name(self):
+    def test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name(self):
         # the orchestrator's review of the 1280 px screenshot: one narrow row per dish left ~700 px between a dish and its price
         CARDS = """() => [...document.querySelector('.price-group--fold[open]').querySelectorAll(':scope > .items > li')].map(li => {
           const r = li.getBoundingClientRect(), n = li.querySelector('h4').getBoundingClientRect(), p = li.querySelector('.price').getBoundingClientRect();
           const f = li.querySelector('.item-img'); const fr = f && f.getBoundingClientRect();
           return {left: Math.round(r.left), top: Math.round(r.top), width: r.width, gap: Math.max(n.left - p.right, p.left - n.right),
                   picture: fr ? fr.width : 0}; })"""
-        for width, columns in ((1280, 2), (900, 2), (390, 1), (320, 1)):
+        for width, columns in ((1280, 3), (1180, 3), (1100, 2), (900, 2), (390, 1), (320, 1)):
             for direction, html in (('rtl', self.rtl), ('ltr', ltr(self.rtl))):
                 with self.subTest(width=width, direction=direction):
                     page = self.open(html, width)
                     cards = page.evaluate(CARDS)
                     self.assertEqual(len({c['left'] for c in cards}), columns, cards)
                     self.assertLessEqual(page.evaluate(MEASURE)['overflow'], 0)
-                    if columns == 2:
+                    if columns > 1:
                         self.assertTrue(all(c['gap'] <= 48 for c in cards), cards)              # the price right after the name
                         self.assertTrue(all(c['picture'] >= 0.9 * c['width'] for c in cards), cards)   # the picture across the card
 

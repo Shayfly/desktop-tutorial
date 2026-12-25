@@ -902,7 +902,8 @@ class ContentSiteGenerator:
             if item_art is not None:
                 # the owner's account only (site_art.ItemArt): a picture for each step and service, from its real title, once the copy stands;
                 # it never raises, and an item without a picture is rendered without one
-                item_art(doc, sheet)
+                from ..site_art import FOOD_CATEGORIES
+                item_art(doc, sheet, dishes_first=getattr(route, 'palette_category', None) in FOOD_CATEGORIES)    # dishes first: a food business only
             site = self._render_site(doc, sheet, route)
             if self.developer is not None:
                 # the website crew: the developer reads the page the platform rendered and writes its design layer (once per

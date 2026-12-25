@@ -11,8 +11,9 @@ window, not of an element.
   - the menu title below the header;
   - the first category open, with one row per dish.
 - `desktop-1280-menu.png`: 1280 x 800, scale 1. Shown:
-  - the dishes as two columns of cards, each picture above its dish;
-  - the price right after the name.
+  - the dishes as cards, three a row from 1180 px (two from 900 px), each picture above its dish;
+  - the price right after the name;
+  - the section title alone: the small line that said the title again is left out.
 
 Revised after the orchestrator's review of the first pair:
 - the desktop rows had about 700 px between the name and the price;
@@ -32,5 +33,5 @@ Found on the way and NOT changed here (main, every account): with the motion scr
 stops after 2 px. `vendor/motion.js` arm() calls `ScrollTrigger.refresh()` on the first scroll event, which cancels the smooth scroll.
 
 sha256:
-- desktop-1280-menu.png 3b74be7e0fe0997e92a6cd0d12d3699956e551116b97d6a9340bbc2b97dadb4d
-- phone-390-menu.png 2a3204f21dc6351c429c736f41905ac5375299c4823f15da49fd43b3b775b894
+- desktop-1280-menu.png 0708bf9474c5dc68603f79ec8a775e3ba2c4f1ceeb17a2eb9bb85c3ff4127ce0
+- phone-390-menu.png 6c6e6aca8aa0683857b973ee13583232c41dff987725e8023a3b52495d4e09ea

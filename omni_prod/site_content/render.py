@@ -267,7 +267,18 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
         except CH.ChannelError as exc:
             raise SiteRenderDefect(f'the fact sheet holds a channel the registry refuses: {exc}') from exc
     c['nav'] = [(k, outline_titles.get(k) or _sub(sec[k]['nav'], sheet)) for k in keys if k in sec and k in _NAV]
+    if menu_accordion:      # the owner's account (OMNI_SITE_ART=owner): a small line that says the title again is left out (2026-12-25)
+        for key, value in list(c.items()):
+            if isinstance(value, dict) and value.get('eyebrow') and value.get('title') and _same_words(value['eyebrow'], value['title']):
+                c[key] = {k: v for k, v in value.items() if k != 'eyebrow'}
     return c
+
+
+def _same_words(a: str, b: str) -> bool:
+    """The eyebrow and the title say the same: equal after case, spaces and punctuation are put aside ("תפריט" and "תפריט:")."""
+    def norm(s: str) -> str:
+        return ' '.join(re.sub(r'[^\w\s]', ' ', s or '').lower().split())
+    return bool(norm(a)) and norm(a) == norm(b)
 
 
 _NAV = ('services', 'pricelist', 'about', 'process', 'testimonials', 'faq', 'contact')

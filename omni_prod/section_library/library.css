@@ -203,6 +203,7 @@ bdi, .hours-seg { white-space: nowrap; }
   .price-group--fold > .items > li .item-head .price { margin-inline-start: 0; }
   .price-group--fold > .items > li p { margin: 0; }
 }
+@media (min-width: 73.75rem) { .price-group--fold > .items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }   /* 1180 px: three cards a row */
 
 /* ---------- gallery ---------- */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: var(--space-16); }

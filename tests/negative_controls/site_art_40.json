@@ -15,10 +15,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+    "tests/test_site_art_items.py::test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
    ],
    "expect_failed": [
-    "test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
    ]
   },
   {
@@ -50,11 +50,11 @@
    ],
    "targets": [
     "tests/test_site_art_items.py::test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once",
-    "tests/test_site_art_items.py::test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+    "tests/test_site_art_items.py::test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
    ],
    "expect_failed": [
     "test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once",
-    "test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said"
    ]
   },
   {
@@ -68,12 +68,12 @@
     }
    ],
    "targets": [
-    "tests/test_site_art_items.py::test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
-    "tests/test_site_art_items.py::test_item_list_takes_the_dishes_then_the_services_then_the_first_three_steps_and_skips_an_item_with_no_title"
+    "tests/test_site_art_items.py::test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
+    "tests/test_site_art_items.py::test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title"
    ],
    "expect_failed": [
-    "test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
-    "test_item_list_takes_the_dishes_then_the_services_then_the_first_three_steps_and_skips_an_item_with_no_title"
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
+    "test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title"
    ]
   },
   {

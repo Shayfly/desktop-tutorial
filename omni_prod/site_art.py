@@ -1077,24 +1077,32 @@ def item_prompt(business: str, item: str, exclusions: tuple = ()) -> str:
             + never + ' ' + NEGATIVE)
 
 
-def item_list(doc: dict) -> list:
-    """[(kind, place, title)] of the second pass, in the order of priority when there are more items than pictures: the dishes of the price list in
-    the customer's order, then the services in the customer's order (up to MAX_SERVICE_PICTURES), then the process steps (the first STEP_ROLES). The
-    dishes came after the services until 2026-12-25 (a menu of a real restaurant: a picture for each dish first, in the same pool and caps). A service and a dish are one kind ('service': one pool of roles, a title that appears in both is one picture). A title is the item's
-    real title (not a template); an item with none is left out."""
+# The palette categories whose price list is a menu of dishes (vertical_palettes): there a dish's picture comes before a service's (2026-12-25, the
+# orchestrator relaying the owner: dishes first only for a food business, read from the route's palette category, never from a model call).
+FOOD_CATEGORIES = ('restaurants', 'cafes', 'bakeries', 'delis', 'butcher', 'catering')
+
+
+def item_list(doc: dict, *, dishes_first: bool = False) -> list:
+    """[(kind, place, title)] of the second pass, in the order of priority when there are more items than pictures (the owner, 2026-12-22): the
+    services in the customer's order (up to MAX_SERVICE_PICTURES), then the dishes of the price list in the customer's order, then the process steps
+    (the first STEP_ROLES). With `dishes_first` (a food business: FOOD_CATEGORIES, 2026-12-25) the dishes come before the services, in the SAME pool
+    and the same caps. A service and a dish are one kind ('service': one pool of roles, a title that appears in both is one picture). A title is the
+    item's real title (not a template); an item with none is left out."""
     sec = (doc or {}).get('sections') or {}
 
     def title(item, field):
         return (item.get(field) or '').strip() if isinstance(item, dict) else ''
-    out = []
-    # the dishes first (2026-12-25, the orchestrator relaying the owner's restaurant ask): inside the SAME pool and the same caps, only the order changes
+    services, dishes = [], []
+    for n, item in enumerate(((sec.get('services') or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):
+        if title(item, 'title'):
+            services.append(('service', f'service{n + 1}', title(item, 'title')))
     for gi, group in enumerate((sec.get('pricelist') or {}).get('groups') or ()):
         for ii, item in enumerate((group.get('items') if isinstance(group, dict) else None) or ()):
             if title(item, 'name'):
-                out.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))
-    for n, item in enumerate(((sec.get('services') or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):
-        if title(item, 'title'):
-            out.append(('service', f'service{n + 1}', title(item, 'title')))
+                dishes.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))
+    out = []
+    for part in ((dishes, services) if dishes_first is True else (services, dishes)):
+        out.extend(part)
     for n, item in enumerate(((sec.get('process') or {}).get('steps') or ())[:len(STEP_ROLES)]):
         if title(item, 'title'):
             out.append(('step', f'step{n + 1}', title(item, 'title')))
@@ -1188,7 +1196,11 @@ class ItemArt:
         self.made: dict = {}                      # title digest -> the picture made for that title in this process (placed again, by its title, when the document is written again)
         self.local_titles: dict = {}              # role -> title digest, kept when there is no store
 
-    def __call__(self, doc: dict, sheet) -> None:
+    dishes_first = False          # a food business (FOOD_CATEGORIES): the content engine says so on each call; a repair round keeps the last word
+
+    def __call__(self, doc: dict, sheet, *, dishes_first: bool | None = None) -> None:
+        if dishes_first is not None:
+            self.dishes_first = dishes_first is True
         self._guarded(doc, sheet, ask=True)
 
     def _guarded(self, doc: dict, sheet, ask: bool) -> None:
@@ -1233,7 +1245,7 @@ class ItemArt:
         for place in [k for k in list(sheet.images) if PLACE_RX.fullmatch(k)]:
             sheet.images.pop(place, None)               # nothing a run before this one put in the sheet stays: a picture is placed again, by its title, or not at all
         groups: dict = {}                               # title digest -> ONE picture: its kind, every place that shows it (a service and a dish of one name share it), what each place shows
-        for kind, place, raw in item_list(doc):
+        for kind, place, raw in item_list(doc, dishes_first=self.dishes_first):
             shown, prompt_title = item_titles(raw, sheet)
             if prompt_title:
                 g = groups.setdefault(title_digest(place, raw), {'kind': kind, 'places': [], 'shown': {}, 'title': prompt_title})

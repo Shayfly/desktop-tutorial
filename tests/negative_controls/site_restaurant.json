@@ -182,7 +182,8 @@
    ],
    "expect_failed": [
     "test_every_group_folds_and_only_the_first_is_open",
-    "test_every_render_path_of_a_build_folds_the_menu"
+    "test_every_render_path_of_a_build_folds_the_menu",
+    "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
    ]
   },
   {
@@ -239,12 +240,12 @@
   },
   {
    "id": "SR14",
-   "what": "the dishes go after the services again (a big menu loses its pictures to the services)",
+   "what": "every business gets the dishes before the services (not only a food business)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    for gi, group in enumerate((sec.get('pricelist') or {}).get('groups') or ()):\n        for ii, item in enumerate((group.get('items') if isinstance(group, dict) else None) or ()):\n            if title(item, 'name'):\n                out.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))\n    for n, item in enumerate(((sec.get('services') or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):\n        if title(item, 'title'):\n            out.append(('service', f'service{n + 1}', title(item, 'title')))\n",
-     "new": "    for n, item in enumerate(((sec.get('services') or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):\n        if title(item, 'title'):\n            out.append(('service', f'service{n + 1}', title(item, 'title')))\n    for gi, group in enumerate((sec.get('pricelist') or {}).get('groups') or ()):\n        for ii, item in enumerate((group.get('items') if isinstance(group, dict) else None) or ()):\n            if title(item, 'name'):\n                out.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))\n"
+     "old": "    for part in ((dishes, services) if dishes_first is True else (services, dishes)):",
+     "new": "    for part in (dishes, services):"
     }
    ],
    "targets": [
@@ -252,8 +253,8 @@
    ],
    "expect_failed": [
     "test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once",
-    "test_every_dish_then_the_services_the_pool_still_holds_get_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
-    "test_item_list_takes_the_dishes_then_the_services_then_the_first_three_steps_and_skips_an_item_with_no_title"
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
+    "test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title"
    ]
   },
   {
@@ -451,10 +452,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
    ],
    "expect_failed": [
-    "test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+    "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
    ]
   },
   {
@@ -471,10 +472,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
    ],
    "expect_failed": [
-    "test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+    "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
    ]
   },
   {
@@ -491,10 +492,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
    ],
    "expect_failed": [
-    "test_from_900_px_the_dishes_are_two_columns_of_cards_with_the_price_beside_the_name"
+    "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
    ]
   },
   {
@@ -515,6 +516,131 @@
    ],
    "expect_failed": [
     "test_a_menu_link_lands_with_the_section_title_below_the_header_at_390_and_1280"
+   ]
+  },
+  {
+   "id": "SR29",
+   "what": "a food business gets the services first",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    for part in ((dishes, services) if dishes_first is True else (services, dishes)):",
+     "new": "    for part in (services, dishes):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_like_a_service_is_placed_dish_first_in_a_food_business_and_asked_once",
+    "test_a_food_business_draws_every_dish_then_the_services_the_pool_still_holds",
+    "test_item_list_with_dishes_first_takes_the_dishes_then_the_services_then_the_steps"
+   ]
+  },
+  {
+   "id": "SR30",
+   "what": "the item pass ignores the content engine's word",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        for kind, place, raw in item_list(doc, dishes_first=self.dishes_first):",
+     "new": "        for kind, place, raw in item_list(doc):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_like_a_service_is_placed_dish_first_in_a_food_business_and_asked_once",
+    "test_a_food_business_draws_every_dish_then_the_services_the_pool_still_holds"
+   ]
+  },
+  {
+   "id": "SR31",
+   "what": "the content engine never says dishes first",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "item_art(doc, sheet, dishes_first=getattr(route, 'palette_category', None) in FOOD_CATEGORIES)",
+     "new": "item_art(doc, sheet, dishes_first=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_the_content_engine_says_dishes_first_only_for_a_food_palette_category"
+   ]
+  },
+  {
+   "id": "SR32",
+   "what": "every account loses the small line that repeats a title (main's page changes)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if menu_accordion:      # the owner's account (OMNI_SITE_ART=owner): a small line",
+     "new": "    if True:      # the owner's account (OMNI_SITE_ART=owner): a small line"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
+   ]
+  },
+  {
+   "id": "SR33",
+   "what": "the small line that repeats a title stays",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "            if isinstance(value, dict) and value.get('eyebrow') and value.get('title') and _same_words(value['eyebrow'], value['title']):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
+   ]
+  },
+  {
+   "id": "SR34",
+   "what": "a price list of one group is folded",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    if c.get('menu_accordion') and len(p['groups']) >= 2:",
+     "new": "    if c.get('menu_accordion'):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_price_list_of_one_group_is_not_folded"
+   ]
+  },
+  {
+   "id": "SR35",
+   "what": "the cards stay two a row on a wide screen",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "@media (min-width: 73.75rem) { .price-group--fold > .items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ],
+   "expect_failed": [
+    "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
    ]
   }
  ]
