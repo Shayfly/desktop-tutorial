@@ -1,0 +1,265 @@
+{
+ "pr": "e07-preview-network",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the preview is started without the isolation options",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_runtime.py",
+     "old": "                argv = preview_network.isolate_argv(argv)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_on_the_guard_runs_before_the_preview_and_the_preview_joins_the_network",
+    "test_the_container_name_is_one_per_preview_and_does_not_tell_its_id"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the network and the firewall are not prepared before the start",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_runtime.py",
+     "old": "            preview_network.prepare(self._run)  #",
+     "new": "            pass  #"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_network_is_created_without_container_to_container_traffic",
+    "test_no_preview_starts_when_the_isolation_is_not_in_place",
+    "test_on_the_guard_runs_before_the_preview_and_the_preview_joins_the_network"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a guard that failed is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "    if guard.returncode != 0:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_no_preview_starts_when_the_isolation_is_not_in_place"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an existing network with other settings is used as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "    if problems:\n        raise",
+     "new": "    if False:\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_no_preview_starts_when_the_isolation_is_not_in_place"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the network is created with container-to-container traffic",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "'com.docker.network.bridge.enable_icc=false',\n",
+     "new": "'com.docker.network.bridge.enable_icc=true',\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_network_is_created_without_container_to_container_traffic"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "one private range is no longer refused",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "'169.254.0.0/16', '172.16.0.0/12',",
+     "new": "'169.254.0.0/16',"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_every_non_public_target_is_refused_and_a_public_one_is_not"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the host itself is no longer refused",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "        f'-A {INPUT_CHAIN} -j REJECT --reject-with icmp-admin-prohibited',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_answers_and_dns_come_before_the_refusals"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the jump is added at the end of the chain instead of first",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "[f'-I {chain} 1 {rest}']",
+     "new": "[f'-A {chain} {rest}']"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_our_jumps_are_moved_to_the_top_and_other_rules_are_left_alone"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "an unknown value of the flag means off",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "    raise ValueError(f'{FLAG} must be",
+     "new": "    return False\n    raise ValueError(f'{FLAG} must be"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_is_a_red_result_and_not_a_traceback",
+    "test_an_unknown_value_starts_no_container",
+    "test_off_by_default_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "rules the kernel refused count as applied",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "        if result.returncode == 0:\n            return\n",
+     "new": "        return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_refused_rules_are_retried_a_bounded_number_of_times_and_then_raise"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the self-test passes with an open path",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "and all(v is False for k, v in seen.items() if k != 'router_path')",
+     "new": "and True"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_one_open_path_or_a_dead_router_path_is_a_failure"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a probe that did not run counts as blocked",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "    if r.returncode != 0 or word not in ('OPEN', 'BLOCKED'):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_a_probe_that_did_not_run_is_an_error_not_blocked"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the container name tells the preview id",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "return PREVIEW_WORKDIR_PREFIX + hashlib.sha256(name.encode()).hexdigest()[:24] + suffix",
+     "new": "return name"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_the_container_name_is_one_per_preview_and_does_not_tell_its_id"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a kernel that does not filter between containers is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "bridge_switch.read_text().strip() != '1':",
+     "new": "False:"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_a_kernel_that_does_not_filter_between_containers_is_refused"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the host is closed for TCP only",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_network.py",
+     "old": "-j REJECT --reject-with icmp-admin-prohibited',\n        *jumps",
+     "new": "-p tcp -j REJECT --reject-with icmp-admin-prohibited',\n        *jumps"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_network.py"
+   ],
+   "expect_failed": [
+    "test_answers_and_dns_come_before_the_refusals"
+   ]
+  }
+ ]
+}
