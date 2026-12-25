@@ -239,6 +239,9 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         strip = 'g.play = { x: 0, y: g.H * 0.5, w: g.W, h: g.H * 0.26 };'
         r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=strip), passes=('phone',))
         self.assertIn('play_area_small', kinds(r))
+        # on a computer the bands are small, so a strip of 30% of the height is refused for its shape alone (a phone is always wide now, and its bands hide that)
+        r = self.probe(pitch_game(controls=STICK, update=MOVES, play='g.play = { x: 0, y: g.H * 0.4, w: g.W, h: g.H * 0.3 };'), passes=('computer',))
+        self.assertIn('play_area_small', kinds(r))
 
     def test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused(self):
         board = 'var side = Math.min(g.W * 0.92, g.H * 0.8); g.play = { x: (g.W - side) / 2, y: g.H * 0.15, w: side, h: side };'
@@ -326,6 +329,11 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         r = self.probe(pitch_game(controls=DPAD, update=MOVES + ' if (input.action) p.y -= 2;'), passes=UPRIGHT_AND_SIDEWAYS)
         self.assertNotIn('no_touch_controls', kinds(r), r['findings'])
         self.assertEqual(self.real(r), [])
+        # a narrow screen that is not upright is not turned: the d-pad and the button must fit 390 px there
+        with phone_page(390, 380, pitch_game(controls=DPAD, update=MOVES)) as page:
+            got = page.evaluate(_UNDER_SAFE)
+        for c in got['controls']:
+            self.assertTrue(c['left'] >= 0 and c['right'] <= got['vw'], c)
 
     def test_a_dpad_game_whose_button_jumps_while_moving_is_not_warned_about(self):
         r = self.probe(pitch_game(controls=DPAD, update=MOVES + ' if (input.action) p.y -= 2;'), passes=('phone',))
@@ -566,6 +574,11 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
             page.wait_for_timeout(400)
             self.assertEqual(page.evaluate("() => document.getElementById('game').style.width"), '844px')
             self.assertEqual(page.evaluate("() => document.getElementById('game').style.height"), '390px')
+            # an upright phone is already turned to 844 x 390, so only a size that differs shows the frame refitting
+            page.evaluate("() => { Object.defineProperty(window, 'innerWidth', { get: () => 900, configurable: true }); Object.defineProperty(window, 'innerHeight', { get: () => 500, configurable: true }); }")
+            page.wait_for_timeout(400)
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.width"), '900px')
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.height"), '500px')
 
     def test_a_canvas_that_covers_half_of_the_window_is_a_small_play_area(self):
         """What the player sees is measured, not only the world the kit declares: a canvas drawn at half the window's height is a strip."""
@@ -979,7 +992,7 @@ LAYOUTS = {      # every kind of on-screen control the kit lays out, with one or
     'stick, one button': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }",
     'stick, two buttons': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
 }
-SCREENS = [(390, 844), (360, 780), (844, 390), (640, 360)]
+SCREENS = [(390, 844), (360, 780), (844, 390), (640, 360), (390, 380)]          # the last: narrow and not upright, so not turned
 _UNDER_SAFE = """() => { """ + P.PAGE_VIEW + """ const st = window.__studio.stats(), s = st.scale, ch = IH, line = (ch + st.H * s) / 2 - st.safe.bottom * s;
   const els = [...document.querySelectorAll('#touch .tb'), ...document.querySelectorAll('.stick.rest')];
   return { line, vw: IW, vh: IH, controls: els.map(e => { const r = box(e); return { name: e.getAttribute('aria-label') || e.className, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; }) }; }"""

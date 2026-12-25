@@ -31,6 +31,12 @@ OUTSIDE = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'tap to play',
            " draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); c.fillStyle = '#fc0'; c.fillRect(g.state.p.x - 10, g.state.p.y - 10, 20, 20); } });")
 
 
+# the kit asks a phone to fit the screen no more (landscape only, the owner 2026-12-24); the pass still answers a page that does, so one is planted: the button shows after the first turn
+ASKS = ("<script>window.addEventListener('resize', function once() { window.removeEventListener('resize', once); setTimeout(function () { "
+        "var old = document.getElementById('screen-fit'); if (old) old.id = 'screen-fit-kit'; var b = document.createElement('button'); b.id = 'screen-fit'; "
+        "b.style.cssText = 'position:absolute;left:40px;top:40px;width:120px;height:60px;z-index:999'; b.onclick = function () { b.remove(); }; document.body.appendChild(b); }, 100); });</script>")
+
+
 def played(html: str) -> dict:
     return P.probe_html(html, passes=('phone',), bot=False, play=True)
 
@@ -56,6 +62,10 @@ class ThePlaytestOnRealGames(unittest.TestCase):
             self.assertEqual(pt['measures']['sideways']['cw'], 844, n)
             self.assertEqual(pt['measures']['upright_again']['cw'], 390, n)
             self.assertEqual(pt['measures']['after_pinch']['scale'], 1, n)
+        # a page that asks to fit the screen is answered: the pass taps the button once
+        planted = self.pages['ski'].replace('</body>', ASKS + '</body>')
+        self.assertNotEqual(planted, self.pages['ski'])
+        self.assertEqual(played(planted)['measures']['playtest']['measures'].get('turn_notice'), ['sideways'])
 
     def test_the_pass_is_not_run_unless_asked_for(self):
         r = P.probe_html(self.pages['ski'], passes=('phone',), bot=False)
@@ -230,8 +240,9 @@ class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
         import tempfile
         import time
         page = assemble.build_page(SAMPLES['ski'], title='ski', lang='en')
-        stuck = "<script>window.addEventListener('resize', function () { for (;;) {} });</script></body>"      # the game locks up when the pass turns the phone (only the pass changes the screen)
-        page = page.replace('</body>', stuck)
+        stuck = ("<script>['pointerdown', 'touchstart', 'click'].forEach(function (n) { document.addEventListener(n, function (e) { "
+                 "if (e.target && e.target.closest && e.target.closest('#screen-fit')) { for (;;) {} } }, true); });</script></body>")      # the game locks up when the turn's notice is tapped
+        page = page.replace('</body>', ASKS + stuck)
         self.assertIn('for (;;)', page)
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / 'index.html').write_text(page, encoding='utf-8')

@@ -122,8 +122,9 @@ class TheHudIsItsOwnLayer(unittest.TestCase):
     def test_the_hud_is_never_overdrawn_by_what_the_game_draws(self):
         """Fault 2: the game paints the whole top of the screen white and yellow, in draw and in drawUI. The HUD's backdrop must still be dark there and its words
         bright, on a phone held both ways and on a computer; the band it takes, with the pause and sound buttons, is reserved as g.safe.top."""
-        for size, touch in ((PHONE, True), (PHONE_SIDEWAYS, True), (DESKTOP, False)):
-            with self.subTest(size=size), opened(ship_game(), size, touch=touch) as page:
+        # (PHONE, False): a narrow upright window, the one layout where the planted sprites sit behind the words
+        for size, touch in ((PHONE, True), (PHONE, False), (PHONE_SIDEWAYS, True), (DESKTOP, False)):
+            with self.subTest(size=size, touch=touch), opened(ship_game(), size, touch=touch) as page:
                 st = page.evaluate('() => window.__studio.stats()')
                 box = st['hud']['box']
                 self.assertIsNotNone(box, 'the HUD was drawn')
