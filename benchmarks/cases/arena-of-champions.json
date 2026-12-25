@@ -1,0 +1,396 @@
+{
+ "id": "arena-of-champions",
+ "title": "Fighting game for one player, the owner's own brief (2026-12-24)",
+ "brief": "arena-of-champions.he.md",
+ "brief_sha256": "2a165330ac5d29533b53ce78a8edc4125ad7d629f7e79135a42cb9ad0228850f",
+ "mandatory": [
+  {
+   "text": "A game for one player against the computer, in the browser",
+   "planning": [
+    "game",
+    "single-player",
+    "raw-single-player"
+   ]
+  },
+  {
+   "text": "A fighting game with eight fighters, all open from the start",
+   "planning": [
+    "fighting-game",
+    "eight-fighters"
+   ]
+  },
+  {
+   "text": "A screen to choose a fighter before the tournament",
+   "planning": []
+  },
+  {
+   "text": "Nothing the brief did not ask for: no scheduled work, payment, sign-in, stored data or other roles",
+   "planning": [
+    "no-scheduled-work",
+    "no-payment",
+    "raw-no-scheduled-work",
+    "raw-no-drivers",
+    "raw-no-driver-role",
+    "no-data",
+    "no-login",
+    "player-only",
+    "raw-no-data",
+    "raw-no-login",
+    "raw-no-admin"
+   ]
+  },
+  {
+   "text": "Can be planned without another question from the contract",
+   "planning": [
+    "ready"
+   ]
+  },
+  {
+   "text": "Eight special moves, 20 animation states for each fighter, a tournament to the final",
+   "planning": []
+  },
+  {
+   "text": "Hebrew screens, touch joystick and three buttons, sound with separate volumes",
+   "planning": []
+  }
+ ],
+ "expected_outcome": "A game that opens in a phone browser, where each of the eight fighters can be chosen and played to the championship screen.",
+ "planning": {
+  "pass_score": 0.9,
+  "answers": {
+   "game_levels": "טורניר של שבעה קרבות, והקושי עולה לאורך הטורניר"
+  },
+  "checks": [
+   {
+    "id": "game",
+    "what": "the request is understood as a game",
+    "fact": "family",
+    "op": "equals",
+    "value": "game",
+    "must": true
+   },
+   {
+    "id": "single-player",
+    "what": "no multiplayer and no matchmaking are planned",
+    "fact": "capabilities",
+    "op": "excludes",
+    "value": [
+     "game.multiplayer",
+     "game.matchmaking"
+    ],
+    "must": true
+   },
+   {
+    "id": "fighting-game",
+    "what": "the game is understood as a fighting game",
+    "fact": "fighting_game",
+    "op": "equals",
+    "value": true,
+    "must": true
+   },
+   {
+    "id": "eight-fighters",
+    "what": "eight fighters are read from the brief",
+    "fact": "fighters",
+    "op": "equals",
+    "value": 8,
+    "must": true
+   },
+   {
+    "id": "no-scheduled-work",
+    "what": "no scheduled work is planned",
+    "fact": "infrastructure",
+    "op": "excludes",
+    "value": [
+     "scheduled_http"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-payment",
+    "what": "no payment is planned",
+    "fact": "capabilities",
+    "op": "excludes",
+    "value": [
+     "integration.payment"
+    ],
+    "must": true
+   },
+   {
+    "id": "ready",
+    "what": "the contract is ready, with no open question",
+    "fact": "status",
+    "op": "equals",
+    "value": "READY",
+    "must": false
+   },
+   {
+    "id": "raw-single-player",
+    "what": "the compiler alone, without the approved decisions: no multiplayer and no matchmaking",
+    "fact": "raw.capabilities",
+    "op": "excludes",
+    "value": [
+     "game.multiplayer",
+     "game.matchmaking"
+    ],
+    "must": true
+   },
+   {
+    "id": "raw-no-scheduled-work",
+    "what": "the compiler alone, without the approved decisions: no scheduled work",
+    "fact": "raw.infrastructure",
+    "op": "excludes",
+    "value": [
+     "scheduled_http"
+    ],
+    "must": true
+   },
+   {
+    "id": "raw-no-drivers",
+    "what": "the compiler alone, without the approved decisions: no drivers are planned",
+    "fact": "raw.data",
+    "op": "excludes",
+    "value": [
+     "drivers"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "drivers"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/unified_engine.py:57, omni_prod/product_architect.py:837",
+     "until": {
+      "call": "omni_prod.benchmark_suite:compiles_to",
+      "args": [
+       "data",
+       "drivers",
+       "אתר על התנהגות"
+      ],
+      "returns": false
+     }
+    }
+   },
+   {
+    "id": "raw-no-driver-role",
+    "what": "the compiler alone, without the approved decisions: no driver role",
+    "fact": "raw.roles",
+    "op": "excludes",
+    "value": [
+     "driver"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "driver"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\": omni_prod/product_architect.py:809",
+     "until": {
+      "call": "omni_prod.benchmark_suite:compiles_to",
+      "args": [
+       "roles",
+       "driver",
+       "אתר על התנהגות"
+      ],
+      "returns": false
+     }
+    }
+   },
+   {
+    "id": "no-data",
+    "what": "no stored data is planned",
+    "fact": "data",
+    "op": "equals",
+    "value": [],
+    "must": true
+   },
+   {
+    "id": "no-login",
+    "what": "no sign-in is planned",
+    "fact": "infrastructure",
+    "op": "excludes",
+    "value": [
+     "auth_session"
+    ],
+    "must": true
+   },
+   {
+    "id": "player-only",
+    "what": "the only role is the player",
+    "fact": "roles",
+    "op": "equals",
+    "value": [
+     "user"
+    ],
+    "must": true
+   },
+   {
+    "id": "raw-no-data",
+    "what": "the compiler alone, without the approved decisions: no stored data",
+    "fact": "raw.data",
+    "op": "equals",
+    "value": [],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "is": [
+       "drivers"
+      ]
+     },
+     "recorded_on": "6a6a0e8a",
+     "cause": "\"התנהגות\" contains the letters of \"נהג\" (omni_prod/unified_engine.py:57, omni_prod/product_architect.py:837). Behind it: \"כפתור\" contains \"תור\", so without the drivers the compiler plans customers and bookings (omni_prod/unified_engine.py:69)"
+    }
+   },
+   {
+    "id": "raw-no-login",
+    "what": "the compiler alone, without the approved decisions: no sign-in",
+    "fact": "raw.infrastructure",
+    "op": "excludes",
+    "value": [
+     "auth_session"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "auth_session"
+      ]
+     },
+     "recorded_on": "6a6a0e8a",
+     "cause": "every text that does not say there is no sign-in gets one: omni_prod/product_architect.py, _infer_infrastructure (auth_session)"
+    }
+   },
+   {
+    "id": "raw-no-admin",
+    "what": "the compiler alone, without the approved decisions: no admin role",
+    "fact": "raw.roles",
+    "op": "excludes",
+    "value": [
+     "admin"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "admin"
+      ]
+     },
+     "recorded_on": "6a6a0e8a",
+     "cause": "a default admin is added to every text: omni_prod/product_architect.py, _infer_roles (default_admin_role)"
+    }
+   }
+  ],
+  "counter_briefs": [
+   {
+    "id": "online-paid",
+    "append": "\nהמשחק מרובה משתתפים אונליין, עם לובי לשידוך שחקנים. כל יום בשעה 20:00 נשלחת תזכורת לטורניר. קונים דמויות בתשלום באשראי. יש כניסה לנהגים.\n",
+    "flips": [
+     "single-player",
+     "no-scheduled-work",
+     "no-payment",
+     "raw-single-player",
+     "raw-no-scheduled-work",
+     "raw-no-drivers",
+     "raw-no-driver-role",
+     "raw-no-data",
+     "raw-no-login",
+     "raw-no-admin",
+     "ready"
+    ]
+   },
+   {
+    "id": "six-fighters",
+    "replace": [
+     [
+      "שמונת",
+      "ששת"
+     ],
+     [
+      "שמונה",
+      "שש"
+     ]
+    ],
+    "flips": [
+     "eight-fighters"
+    ]
+   },
+   {
+    "id": "a-site",
+    "text": "אתר תדמית לחברת אגרוף",
+    "flips": [
+     "game",
+     "fighting-game"
+    ],
+    "answers": {
+     "access_scope": "no_personal",
+     "content_only": "yes"
+    }
+   },
+   {
+    "id": "a-system",
+    "text": "מערכת לניהול נהגים עם התחברות והרשאות: הלקוחות משלמים בתשלום באשראי, וכל יום בשעה 9 נשלחת תזכורת. הנתונים נשמרים.",
+    "flips": [
+     "no-data",
+     "no-login",
+     "player-only"
+    ]
+   }
+  ],
+  "pro_briefs": [
+   {
+    "id": "no-sign-in",
+    "text": "משחק קרבות בלי התחברות ובלי הרשמה",
+    "passes": [
+     "raw-no-drivers",
+     "raw-no-driver-role",
+     "raw-no-data",
+     "raw-no-login",
+     "raw-no-admin"
+    ],
+    "answers": {
+     "game_play": "קרב אחד על אחד מול המחשב",
+     "game_controls": "מגע"
+    }
+   }
+  ]
+ },
+ "build": {
+  "status": "designed, never run",
+  "pass_score": 1.0,
+  "checks": [
+   {
+    "what": "The first screen leads to the fighter selection, and each of the eight can be chosen",
+    "evidence": "one screenshot per fighter in the ring, from a real phone-size browser"
+   },
+   {
+    "what": "A whole tournament of seven fights ends on the championship screen",
+    "evidence": "a recording of the run and its log of rounds"
+   },
+   {
+    "what": "An attack out of range changes no health, and a hit takes health and shows a reaction",
+    "evidence": "health values before and after, read from the running game"
+   },
+   {
+    "what": "Each of the eight special moves works and spends the energy bar",
+    "evidence": "one recording per move with the energy value before and after"
+   },
+   {
+    "what": "The joystick and an attack button work at the same time",
+    "evidence": "a multi-touch browser run"
+   },
+   {
+    "what": "Feet meet the floor and both fighters stay visible",
+    "evidence": "screenshots at the closest and the farthest distance"
+   },
+   {
+    "what": "Time and money of the build",
+    "evidence": "the build record: minutes, provider cost, repair rounds"
+   }
+  ]
+ }
+}

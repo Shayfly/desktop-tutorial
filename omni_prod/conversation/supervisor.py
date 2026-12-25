@@ -1567,6 +1567,7 @@ class ConversationSupervisor:
             T = {**T, 'attached_note': T['attached_bound' if intent in ('answer', 'requirements')
                                          and _bindable_images(attachments) else 'attached_kept']}
         if attachments and intent != 'attachment':
+            self._label_carries_its_question(turn, lang)          # before the note: after it, a label with no question is no longer the last words
             turn.reply = (turn.reply + ' ' + T['attached_note'].format(n=T['images'](len(attachments)))).strip()
             unread = ML.unread_note(attachments, lang) if getattr(turn, 'led', False) else ''
             if unread:                    # a picture with no reading is said so by the platform, whatever the model wrote
@@ -1910,15 +1911,37 @@ class ConversationSupervisor:
         history, after a reload, or read aloud, the customer saw a label with no question (production 2026-11-16
         11:05-11:09: five such messages in one conversation). The message now carries the question in words; the card
         adds the buttons and does not repeat the text (app.js quickReplies). A label with no question to carry is a
-        bug said in the log, and the label is not shown."""
+        bug said in the log, and the label is not shown.
+
+        2026-12-11 (production prj_7Z0MdTxNBwh32w, 2026-12-07 20:50-20:53): the "decision" label was never checked, and a
+        question put in words leaves `turn.questions` empty (its id is in `asked_in_words`). Two stored messages (rows
+        3118 and 3124) ended with "יש החלטה אחת לפני שממשיכים:" and nothing after it, both with access_scope recorded as
+        asked. Row 3124 had asked it in the model's own words before the label; row 3118 had not asked it at all (its one
+        "?" was the phone question, and the block in `_requirements` that puts a question in words skips it on any "?";
+        that block is not changed here, see the pull request's open items). The access question was asked in words in rows 3120, 3124, 3126 and 3128, and the customer answered other
+        things each time, so the default of row 3130 is not caused by this label. And a reply that already asked the
+        question (row 3122: the conflict check quotes it) logged ASK_LABEL_WITHOUT_QUESTION although nothing was
+        missing. Now: a question already in the reply word for word only loses the label; otherwise the question the turn records as asked follows its label; a label with no
+        question at all is the bug.
+        A question the model asked in words of its own is asked once more under the label. Two reviews of #724 showed that
+        judging it by its words drops a decision the customer never saw, and asking twice is the smaller harm."""
         for key, T in _TXT.items():
-            label = T['ask_one']
             reply = (turn.reply or '').rstrip()
-            if not reply.endswith(label):
+            # the decision label before a card is a lead-in the card answers (test_one_question_per_field); with no card
+            # (the question was put in words, or none) it must carry its question like the other label
+            labels = (T['ask_one'],) if turn.questions else (T['ask_one'], T['decide'])
+            label = next((x for x in labels if reply.endswith(x)), None)
+            if label is None:
                 continue
             q = turn.questions[0] if turn.questions else None
-            text = (q.text(lang or key) or '').strip() if q is not None else ''
-            if text:
+            if q is None:
+                q = next((d.BY_ID[x] for x in getattr(turn, 'asked_in_words', None) or () if x in d.BY_ID), None)
+            # in the language of the label's own table, which is the reply's: a conversation in a language without a
+            # table (ru) is answered from the English one, and its question must be English too (q.text('ru') is Hebrew)
+            text = (q.text(key) or '').strip() if q is not None else ''
+            if text and text in reply:
+                turn.reply = reply[:-len(label)].rstrip()             # asked already: the label alone goes
+            elif text:
                 turn.reply = reply + ' ' + text
             else:
                 logging.getLogger(__name__).error('ASK_LABEL_WITHOUT_QUESTION questions=%s',
@@ -2126,6 +2149,7 @@ class ConversationSupervisor:
                 if attachments:                           # what each attached picture shows (its one reading), or why it was not read
                     led_ctx['attachments'] = ML.attachment_facts(attachments)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
+                self._led_wait(source)
                 # the owner, 2026-12-17: "אני חושב שצריך לבטל כרגע את ההצעת מחיר הזאת ... אם זה משהו שמונע את הבנייה ... תבטל את זה": the quote taken
                 # before a led call neither refuses the call nor sets its output allowance (no `max_quote_usd`). The cost of the call is still measured
                 # (settled after it, INTAKE_CONVERSATION_USAGE) and the reservation's own budgets and the conversation's bound (`ML.led_bound`, above)
@@ -2774,6 +2798,7 @@ class ConversationSupervisor:
             led_ctx = self._led_state(row, messages, lang, '')
             led_ctx['attachments'] = ML.attachment_facts(attachments)
             source.led = led_ctx
+            self._led_wait(source)
         interp = source.interpret('', row.brief if row else None)
         if not closed and not capped:
             interp = self._led_retry(project_id, account_id, request_key, {'task': 'conversation'}, source, interp, '', row.brief if row else None, messages)
@@ -2821,6 +2846,12 @@ class ConversationSupervisor:
                               cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
                               streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages), excluded=excluded)
 
+    @staticmethod
+    def _led_wait(source) -> None:
+        """The calls of a led turn share ONE wait (ML.LED_TURN_WAIT_SECONDS), counted from here: a slow answer is waited for, not asked for again."""
+        if hasattr(source, 'wait_until'):                  # the worker route; a source that never waits has no such time
+            source.wait_until = source.clock() + ML.LED_TURN_WAIT_SECONDS
+
     def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
         """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT
         answered with a ready-made text: the model is asked again, silently, up to `len(ML.LED_RETRY_TOKENS)` more times, each time with a higher output
@@ -2842,6 +2873,11 @@ class ConversationSupervisor:
                 break                                          # the same route object (no key of its own) or a route that cannot take an allowance
             again.history, again.platform, again.led = source.history, source.platform, getattr(source, 'led', None)
             again.led_max_tokens = tokens
+            again.wait_until = getattr(source, 'wait_until', None)         # what is left of the turn's one wait, never a new one
+            left = None if again.wait_until is None else again.wait_until - again.clock()
+            if left is not None and left < ML.LED_RETRY_MIN_SECONDS:
+                log.error('LED_RETRY_NO_TIME project=%s attempt=%s left_s=%.1f', project_id, n, left)
+                break
             kind, note = _model_failure(tries[-1])
             log.warning('LED_RETRY project=%s attempt=%s after=%s max_tokens=%s note=%s', project_id, n, kind, tokens, note)
             tries.append(again.interpret(message, brief))

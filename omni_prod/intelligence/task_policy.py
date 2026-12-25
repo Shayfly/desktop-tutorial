@@ -116,6 +116,20 @@ def architect_mode() -> str:
         raise ValueError(f'OMNI_ARCHITECT_MODEL must be one of {list(ARCHITECT_MODES)}, not {mode!r}')
     return mode
 
+
+QUALITY_ROUTING_MODES = ('off', 'on')
+
+
+def quality_routing_mode() -> str:
+    """OMNI_QUALITY_ROUTING: `off` (default: nothing changes) or `on` (E04, docs/design/quality-routing.md: a repair round goes first
+    to an approved model stronger than the one whose work failed the check or came back from the reviewer). The owner decides
+    whether to turn it on. Any other value raises; it is never read as one of the two."""
+    import os
+    mode = (os.getenv('OMNI_QUALITY_ROUTING') or 'off').strip().lower()
+    if mode not in QUALITY_ROUTING_MODES:
+        raise ValueError(f'OMNI_QUALITY_ROUTING must be one of {list(QUALITY_ROUTING_MODES)}, not {mode!r}')
+    return mode
+
 TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
     TaskClass('general', 'unclassified call (strict default)', 70, 70),
     TaskClass('classification', 'route a change request / intent', 70, 70),
