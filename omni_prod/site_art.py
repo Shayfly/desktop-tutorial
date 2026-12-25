@@ -518,6 +518,8 @@ def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, st
             w, h = r['original_size']
             top = min(floor, MAX_ART_SIDE * min(w, h) // max(w, h))
             for lower in (top, top * 9 // 10, top * 3 // 4, top * 5 // 8, 0):
+                if lower == floor:          # tried above: the same conversion would give the same answer
+                    continue
                 r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=lower)
                 if not r['over_budget']:
                     break

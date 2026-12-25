@@ -68,6 +68,9 @@ MAX_SIDE = PLACE_SIDE['hero']
 # below the source's own short side when that is smaller. Over its byte budget it loses quality before size. Opt-in
 # (rendition(min_short=...)): never for an icon or logo; uploads and games do not ask for it.
 MIN_SHORT_SIDE = 780
+# A wide source this large (a 2K picture: 2752x1536) is delivered AT the floor (about 1398x780), not at its place's long
+# side, so that the page stays light. No 1K source reaches it (the widest is 1584).
+LARGE_WIDE_LONG, LARGE_WIDE_RATIO = 2400, 1.7
 QUALITY_FLOOR = 60              # the lowest quality a search may choose (SSIM is blind below it: the docstring, point 4)
 MAX_SEARCH_ENCODES = 7          # per format: a binary search over [QUALITY_FLOOR, 100] needs 6
 LOSSLESS_COLOURS = 16_384       # at most this many colours: a lossless WebP is a candidate too
@@ -351,6 +354,8 @@ def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = B
     img = _open(data, mime)
     original_size, facts = list(img.size), _facts(img)
     side = max(PLACE_SIDE[place], _floor_side(img.size, min_short))
+    if min_short and max(img.size) >= LARGE_WIDE_LONG and max(img.size) >= LARGE_WIDE_RATIO * min(img.size):
+        side = _floor_side(img.size, min_short)
     sized, icc_note = _source(img, side)
     tried = _Tried()
     lossy = 'jpeg' if keep_mime == 'image/jpeg' else 'webp'

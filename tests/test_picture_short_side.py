@@ -30,7 +30,7 @@ def shape(size, place, **kw):
     ((1376, 768), 'story', (1376, 768)),
     ((1200, 896), 'products', (1045, 780)),      # 4:3: was 1024x765
     ((2048, 2048), 'products', (1024, 1024)),    # already above the floor: the place still sizes it
-    ((2752, 1536), 'gallery', (1398, 780)),
+    ((2752, 1536), 'hero', (1398, 780)),
     ((640, 480), 'hero', (640, 480)),            # never enlarged
 ])
 def test_the_short_side_is_kept(source, place, want):
@@ -73,7 +73,7 @@ def test_site_art_still_holds_its_byte_bound(caplog):
 
 
 @pytest.mark.parametrize('purpose,source,want', [
-    ('hero/brand visual', (2752, 1536), (1600, 893)),
+    ('hero/brand visual', (2752, 1536), (1398, 780)),     # a 2K source: delivered at the floor
     ('hero/brand visual', (1800, 1200), (1600, 1067)),
     ('hero/brand visual', (2400, 900), (2080, 780)),     # wider than 2:1: the floor wins over the hero's long side
     ('Product icon / logo', (1024, 1024), (512, 512)),
@@ -97,3 +97,66 @@ def test_site_art_lowers_the_floor_only_as_far_as_the_side_bound_forces():
 def test_the_floor_has_a_top_and_the_quality_is_measured_at_that_size():
     assert shape((12000, 700), 'hero', min_short=W.MIN_SHORT_SIDE)[1] == (4096, 239)
     assert W.SSIM_MAX_SIDE >= W.MAX_FLOOR_SIDE
+
+
+def test_site_art_steps_the_floor_down_and_never_repeats_a_conversion(monkeypatch):
+    real, floors = W.rendition, []
+
+    def spy(*a, **kw):
+        floors.append(kw.get('min_short'))
+        r = real(*a, **kw)
+        return {**r, 'over_budget': kw.get('min_short', 0) > 600}
+
+    monkeypatch.setattr(W, 'rendition', spy)
+    SA.checked(png((1376, 768)), 'image/png', role='hero', place='hero')
+    assert floors == [780, 702, 585]
+
+
+def google(**env):
+    from omni_prod.providers import google_image as GI
+    p = GI.GoogleImageProvider.__new__(GI.GoogleImageProvider)
+    p.env = {'OMNI_GOOGLE_IMAGE_MODEL': 'gemini-nano-banana-2.1', 'GEMINI_API_KEY': 'x', **env}
+    p.model, p.name, p.price_source = p.env['OMNI_GOOGLE_IMAGE_MODEL'], 'g', 'https://p'
+    p.maximum, p.transparent_model = GI.Decimal('0.0336'), ''
+    p._validate = lambda requirement: None
+    return GI, p
+
+
+@pytest.mark.parametrize('setting,ratio,size,price', [
+    ('', '16:9', '1K', '0.0336'), ('1K', '16:9', '1K', '0.0336'),
+    ('2K', '16:9', '2K', '0.0504'), ('2K', '4:3', '1K', '0.0336'),
+])
+def test_one_setting_asks_2k_for_wide_pictures_only_and_quotes_its_price(setting, ratio, size, price):
+    from types import SimpleNamespace
+    _, p = google(OMNI_GOOGLE_IMAGE_SIZE=setting)
+    req = SimpleNamespace(key='media.image.generate', quantity=2, constraints={'aspect_ratio': ratio})
+    q = p.quote(req)
+    assert p._size(req) == size
+    assert f':{size}:' in repr(q) and str(2 * p.maximum.__class__(price)) in repr(q)
+
+
+@pytest.mark.parametrize('env', [{'OMNI_GOOGLE_IMAGE_SIZE': '4K'},
+                                 {'OMNI_GOOGLE_IMAGE_SIZE': '2K', 'OMNI_GOOGLE_IMAGE_MODEL': 'gemini-nano-banana-3'}])
+def test_an_unknown_size_or_an_unpriced_2k_is_refused(env):
+    GI, p = google(**env)
+    assert GI.readiness(p.env)['status'] == 'BLOCKED'
+
+
+def test_the_request_to_google_carries_the_size_of_the_setting():
+    import json
+
+    GI, p = google(OMNI_GOOGLE_IMAGE_SIZE='2K', OMNI_EXTERNAL_SPEND='1')
+    sent = []
+
+    def urlopen(request, timeout=None):
+        sent.append(json.loads(request.data)['generationConfig']['imageConfig'])
+        raise KeyboardInterrupt                     # the request body is all this reads: nothing is sent anywhere
+
+    p.urlopen = urlopen
+    GI_spend, GI.external_spend_enabled = GI.external_spend_enabled, lambda env: True
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            p._generate('a shop', '16:9')
+    finally:
+        GI.external_spend_enabled = GI_spend
+    assert sent == [{'imageSize': '2K', 'aspectRatio': '16:9'}]
