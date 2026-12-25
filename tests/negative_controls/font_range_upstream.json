@@ -227,6 +227,23 @@
    "expect_failed": [
     "test_the_waits_outlast_a_minute_and_fit_the_budget"
    ]
+  },
+  {
+   "id": "NC14",
+   "what": "one request may take 30 s: the first failure, the waits and the last two requests no longer fit the step",
+   "mutations": [
+    {
+     "file": "tests/test_font_pair_range_live.py",
+     "old": "REQUEST_SECONDS = 20                                  # the budget starts at the first failure, which may itself come this late\n",
+     "new": "REQUEST_SECONDS = 30                                  # the budget starts at the first failure, which may itself come this late\n"
+    }
+   ],
+   "targets": [
+    "tests/test_font_range_upstream.py"
+   ],
+   "expect_failed": [
+    "test_a_network_that_is_down_fails_before_the_step_is_cut"
+   ]
   }
  ]
 }
