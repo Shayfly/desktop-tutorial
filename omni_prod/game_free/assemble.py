@@ -2,6 +2,7 @@
 deployment the same way, on a phone and on a computer. The game's code goes in its own script block after the kit's."""
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
@@ -187,6 +188,48 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         + (f'<script>window.__art = {json.dumps({k: v for k, v in {**art, **video}.items() if v})};</script>\n' if any({**art, **video}.values()) else '') +
         (ROSTER_BLOCK if video.get('roster') else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
+
+
+KIT_RECORD = 'kit_sha256'          # .omni/design.json: the digest of the kit the page was assembled with, written by whatever assembles it
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def kit_record(*, roster: bool) -> dict:
+    """The digests of the kit that build_page puts into a page now. Taken from the kit's own text, never from a page."""
+    return {'studio': _digest(STUDIO), **({'roster': _digest(ROSTER_KIT)} if roster else {})}
+
+
+def _script_before(page: str, end: int, digest: str) -> int | None:
+    """Where the script element that closes right before `end` starts, when its text has this digest; None otherwise."""
+    close = end - len('</script>\n')
+    if close < 0 or page[close:end] != '</script>\n':
+        return None
+    start = page.rfind('<script>', 0, close)
+    while start >= 0:
+        block = page[start + len('<script>'):close]
+        if _digest(block) == digest:
+            return start
+        start = page.rfind('<script>', 0, start)
+    return None
+
+
+def stored_page_problem(page: str, code: str, record, *, roster: bool) -> str | None:
+    """Why a STORED page, assembled with an earlier kit, may not be played by the daily replay; None when it may. The game's script block
+    must hold game.js exactly, and the kit right before it must be the one the build recorded."""
+    if not isinstance(record, dict) or not isinstance(record.get('studio'), str) or (roster and not isinstance(record.get('roster'), str)):
+        return 'no recorded kit digest: built before the kit digest was recorded'
+    game = page.find('<script>\n' + code + '\n</script>\n')
+    if game < 0:
+        return 'the game script of index.html is not game.js: the page was edited by hand'
+    start = _script_before(page, game, record['studio'])
+    if start is None:
+        return 'the kit in index.html is not the kit the build recorded: the page was edited by hand'
+    if roster and _script_before(page, start, record['roster']) is None:
+        return 'the choosing screen in index.html is not the one the build recorded: the page was edited by hand'
+    return None
 
 
 def core(page: str) -> str | None:
