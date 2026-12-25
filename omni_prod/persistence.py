@@ -15,7 +15,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from .intent_terms import has_term, lead_form, must_be_kept, orders_paid_elsewhere
+from .intent_terms import has_term, lead_form, must_be_kept, paid_elsewhere
 
 NONE, RECORDS, STALE = 'none', 'records', 'stale'
 PAGE, APP = 'page', 'app'
@@ -76,7 +76,7 @@ def strong_cues(customer_text: str) -> tuple[str, ...]:
     cues = tuple(t for t in STRONG_TERMS if has_term(text, t))
     # 2026-12-25: "ושיישמר" and a form that takes a phone, which no term above holds
     cues += ('יישמר',) if must_be_kept(text) else ()
-    cues += ('הזמנות',) if orders_paid_elsewhere(customer_text or '') else ()      # before the refusal is stripped
+    cues += ('תשלום מחוץ לאתר',) if paid_elsewhere(customer_text or '') else ()      # before the refusal is stripped
     return cues + (('טופס פרטים',) if lead_form(text) else ())
 
 

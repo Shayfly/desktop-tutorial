@@ -101,6 +101,9 @@
     "tests/test_hebrew_brief_reading.py"
    ],
    "expect_failed": [
+    "test_bookings_paid_elsewhere_are_still_kept[Yoga studio. People book a class. Payment in cash, not through the site.]",
+    "test_bookings_paid_elsewhere_are_still_kept[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d5\\u05e1\\u05de\\u05d8\\u05d9\\u05e7\\u05d0\\u05d9\\u05ea. \\u05d4\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea \\u05e7\\u05d5\\u05d1\\u05e2\\u05d5\\u05ea \\u05ea\\u05d5\\u05e8. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8.]",
+    "test_bookings_paid_elsewhere_are_still_kept[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d9\\u05d9\\u05d8\\u05e0\\u05d4. \\u05d4\\u05d5\\u05e8\\u05d9\\u05dd \\u05e8\\u05d5\\u05e9\\u05de\\u05d9\\u05dd \\u05d9\\u05dc\\u05d3\\u05d9\\u05dd. \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d4\\u05e2\\u05d1\\u05e8\\u05d4 \\u05d1\\u05e0\\u05e7\\u05d0\\u05d9\\u05ea, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8]",
     "test_orders_paid_elsewhere_are_still_kept",
     "test_paying_outside_the_site_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d4\\u05d6\\u05de\\u05e0\\u05ea \\u05e2\\u05d5\\u05d2\\u05d5\\u05ea. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d1\\u05d9\\u05d8 \\u05d0\\u05d5 \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df \\u05d1\\u05e2\\u05ea \\u05d4\\u05d0\\u05d9\\u05e1\\u05d5\\u05e3, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8.]",
     "test_paying_outside_the_site_plans_no_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e1\\u05e4\\u05e8\\u05d4. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05de\\u05e1\\u05e4\\u05e8\\u05d4 \\u05d1\\u05dc\\u05d1\\u05d3, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8.]"
@@ -409,8 +412,8 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "    return not any(_PAYING.search(s) for s in",
-     "new": "    return True or not any(_PAYING.search(s) for s in"
+     "old": "    return not any(_PAYING.search(s) or",
+     "new": "    return True or not any(_PAYING.search(s) or"
     }
    ],
    "targets": [
@@ -418,7 +421,10 @@
    ],
    "expect_failed": [
     "test_a_payment_asked_anywhere_in_the_request_stays[Online shop. Payment by bank transfer, not through the website. Subscriptions pay with Stripe.]",
-    "test_a_payment_asked_anywhere_in_the_request_stays[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d9\\u05d9\\u05d8\\u05e8\\u05d9\\u05e0\\u05d2. \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d4\\u05de\\u05e7\\u05d3\\u05de\\u05d4 \\u05d1\\u05d4\\u05e2\\u05d1\\u05e8\\u05d4, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8. \\u05d0\\u05ea \\u05d4\\u05d9\\u05ea\\u05e8\\u05d4 \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e9\\u05dc\\u05dd \\u05d1\\u05d0\\u05ea\\u05e8.]"
+    "test_a_payment_asked_anywhere_in_the_request_stays[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d9\\u05d9\\u05d8\\u05e8\\u05d9\\u05e0\\u05d2. \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d4\\u05de\\u05e7\\u05d3\\u05de\\u05d4 \\u05d1\\u05d4\\u05e2\\u05d1\\u05e8\\u05d4, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8. \\u05d0\\u05ea \\u05d4\\u05d9\\u05ea\\u05e8\\u05d4 \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e9\\u05dc\\u05dd \\u05d1\\u05d0\\u05ea\\u05e8.]",
+    "test_buying_or_donating_on_the_site_keeps_the_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05d0\\u05e4\\u05d9\\u05d9\\u05d4. \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05e2\\u05dc \\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea \\u05d2\\u05d3\\u05d5\\u05dc\\u05d5\\u05ea \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8. \\u05e2\\u05d5\\u05d2\\u05d5\\u05ea \\u05e7\\u05d8\\u05e0\\u05d5\\u05ea \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e7\\u05e0\\u05d5\\u05ea \\u05d1\\u05d0\\u05ea\\u05e8 \\u05d1\\u05d1\\u05d9\\u05d8.]",
+    "test_buying_or_donating_on_the_site_keeps_the_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e1\\u05d8\\u05d5\\u05d3\\u05d9\\u05d5 \\u05d9\\u05d5\\u05d2\\u05d4. \\u05e9\\u05d9\\u05e2\\u05d5\\u05e8 \\u05d1\\u05d5\\u05d3\\u05d3 \\u05d1\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8. \\u05db\\u05e8\\u05d8\\u05d9\\u05e1\\u05d9\\u05d5\\u05ea \\u05e8\\u05d5\\u05db\\u05e9\\u05d9\\u05dd \\u05d1\\u05d0\\u05ea\\u05e8.]",
+    "test_buying_or_donating_on_the_site_keeps_the_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e2\\u05de\\u05d5\\u05ea\\u05d4. \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d3\\u05de\\u05d9 \\u05d7\\u05d1\\u05e8 \\u05d1\\u05d4\\u05e2\\u05d1\\u05e8\\u05d4 \\u05d1\\u05e0\\u05e7\\u05d0\\u05d9\\u05ea, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8. \\u05ea\\u05e8\\u05d5\\u05de\\u05d5\\u05ea \\u05d1\\u05d0\\u05ea\\u05e8.]"
    ]
   },
   {
@@ -445,7 +451,7 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "    return bool(_payment_refused(low) and _ORDERS_TAKEN.search(low))",
+     "old": "    return _payment_refused(low)",
      "new": "    return False"
     }
    ],
@@ -453,6 +459,9 @@
     "tests/test_hebrew_brief_reading.py"
    ],
    "expect_failed": [
+    "test_bookings_paid_elsewhere_are_still_kept[Yoga studio. People book a class. Payment in cash, not through the site.]",
+    "test_bookings_paid_elsewhere_are_still_kept[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d5\\u05e1\\u05de\\u05d8\\u05d9\\u05e7\\u05d0\\u05d9\\u05ea. \\u05d4\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea \\u05e7\\u05d5\\u05d1\\u05e2\\u05d5\\u05ea \\u05ea\\u05d5\\u05e8. \\u05d4\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8.]",
+    "test_bookings_paid_elsewhere_are_still_kept[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e7\\u05d9\\u05d9\\u05d8\\u05e0\\u05d4. \\u05d4\\u05d5\\u05e8\\u05d9\\u05dd \\u05e8\\u05d5\\u05e9\\u05de\\u05d9\\u05dd \\u05d9\\u05dc\\u05d3\\u05d9\\u05dd. \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d4\\u05e2\\u05d1\\u05e8\\u05d4 \\u05d1\\u05e0\\u05e7\\u05d0\\u05d9\\u05ea, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8]",
     "test_orders_paid_elsewhere_are_still_kept"
    ]
   },
@@ -525,6 +534,45 @@
    "expect_failed": [
     "test_a_refused_or_unrelated_sign_in_is_not_added[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e6\\u05d9\\u05de\\u05e8, \\u05db\\u05e0\\u05d9\\u05e1\\u05d4 \\u05d3\\u05e8\\u05da \\u05d7\\u05e9\\u05d1\\u05d5\\u05df \\u05d2\\u05d5\\u05d2\\u05dc \\u05d0\\u05d9\\u05e0\\u05d4 \\u05e0\\u05d3\\u05e8\\u05e9\\u05ea]",
     "test_a_sign_in_that_is_optional_or_somewhere_else_is_not_added[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d4\\u05d6\\u05de\\u05e0\\u05ea \\u05e2\\u05d5\\u05d2\\u05d5\\u05ea. \\u05d4\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea \\u05de\\u05d6\\u05de\\u05d9\\u05e0\\u05d9\\u05dd \\u05db\\u05d0\\u05d5\\u05e8\\u05d7\\u05d9\\u05dd, \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05d0\\u05ea\\u05e8 \\u05d4\\u05d9\\u05d0 \\u05d0\\u05d5\\u05e4\\u05e6\\u05d9\\u05d5\\u05e0\\u05dc\\u05d9\\u05ea]"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "buying or donating on the site does not keep the payment",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": " or _BUYING.search(s) for s in",
+     "new": " for s in"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_buying_or_donating_on_the_site_keeps_the_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05d0\\u05e4\\u05d9\\u05d9\\u05d4. \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05e2\\u05dc \\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea \\u05d2\\u05d3\\u05d5\\u05dc\\u05d5\\u05ea \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8. \\u05e2\\u05d5\\u05d2\\u05d5\\u05ea \\u05e7\\u05d8\\u05e0\\u05d5\\u05ea \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e7\\u05e0\\u05d5\\u05ea \\u05d1\\u05d0\\u05ea\\u05e8 \\u05d1\\u05d1\\u05d9\\u05d8.]",
+    "test_buying_or_donating_on_the_site_keeps_the_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e1\\u05d8\\u05d5\\u05d3\\u05d9\\u05d5 \\u05d9\\u05d5\\u05d2\\u05d4. \\u05e9\\u05d9\\u05e2\\u05d5\\u05e8 \\u05d1\\u05d5\\u05d3\\u05d3 \\u05d1\\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8. \\u05db\\u05e8\\u05d8\\u05d9\\u05e1\\u05d9\\u05d5\\u05ea \\u05e8\\u05d5\\u05db\\u05e9\\u05d9\\u05dd \\u05d1\\u05d0\\u05ea\\u05e8.]",
+    "test_buying_or_donating_on_the_site_keeps_the_payment[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e2\\u05de\\u05d5\\u05ea\\u05d4. \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d3\\u05de\\u05d9 \\u05d7\\u05d1\\u05e8 \\u05d1\\u05d4\\u05e2\\u05d1\\u05e8\\u05d4 \\u05d1\\u05e0\\u05e7\\u05d0\\u05d9\\u05ea, \\u05dc\\u05d0 \\u05d3\\u05e8\\u05da \\u05d4\\u05d0\\u05ea\\u05e8. \\u05ea\\u05e8\\u05d5\\u05de\\u05d5\\u05ea \\u05d1\\u05d0\\u05ea\\u05e8.]"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a card in person overrides no payment on the site",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "        head = _CARD.sub(\" \", head)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hebrew_brief_reading.py"
+   ],
+   "expect_failed": [
+    "test_no_payment_on_the_site_is_not_overridden_by_a_card_in_person[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d4\\u05e1\\u05e2\\u05d5\\u05ea. \\u05d4\\u05e0\\u05d5\\u05e1\\u05e2 \\u05de\\u05e9\\u05dc\\u05dd \\u05dc\\u05e0\\u05d4\\u05d2 \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9. \\u05d0\\u05d9\\u05df \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d0\\u05ea\\u05e8.]",
+    "test_no_payment_on_the_site_is_not_overridden_by_a_card_in_person[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05e0\\u05d5\\u05ea \\u05e4\\u05e8\\u05d7\\u05d9\\u05dd. \\u05d1\\u05dc\\u05d9 \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d0\\u05ea\\u05e8, \\u05d4\\u05dc\\u05e7\\u05d5\\u05d7 \\u05de\\u05e9\\u05dc\\u05dd \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9 \\u05db\\u05e9\\u05d4\\u05d5\\u05d0 \\u05d0\\u05d5\\u05e1\\u05e3.]",
+    "test_no_payment_on_the_site_is_not_overridden_by_a_card_in_person[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e1\\u05e2\\u05d3\\u05d4. \\u05dc\\u05d0 \\u05de\\u05e9\\u05dc\\u05de\\u05d9\\u05dd \\u05d1\\u05d0\\u05ea\\u05e8. \\u05d1\\u05de\\u05e1\\u05e2\\u05d3\\u05d4 \\u05de\\u05e9\\u05dc\\u05de\\u05d9\\u05dd \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9 \\u05d0\\u05d5 \\u05d1\\u05de\\u05d6\\u05d5\\u05de\\u05df.]",
+    "test_no_payment_on_the_site_is_not_overridden_by_a_card_in_person[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e1\\u05e4\\u05e8\\u05d4. \\u05d0\\u05d9\\u05df \\u05ea\\u05e9\\u05dc\\u05d5\\u05dd \\u05d1\\u05d0\\u05ea\\u05e8. \\u05d4\\u05dc\\u05e7\\u05d5\\u05d7 \\u05de\\u05e9\\u05dc\\u05dd \\u05d1\\u05d0\\u05e9\\u05e8\\u05d0\\u05d9 \\u05db\\u05e9\\u05d4\\u05d5\\u05d0 \\u05de\\u05d2\\u05d9\\u05e2.]"
    ]
   }
  ]

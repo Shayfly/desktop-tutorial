@@ -21,7 +21,7 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
-from .intent_terms import asks_sign_in, orders_paid_elsewhere, card_payment, has_exact_word, has_hebrew_word, lead_form, shop_orders, technician_works
+from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, card_payment, has_exact_word, has_hebrew_word, lead_form, shop_orders, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
 # stdlib-only dependency policy #25): real embedded persistence, verified by
@@ -520,10 +520,10 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
-        # orders whose money is taken elsewhere: `intent` no longer holds the refusal, so it is read from the prompt
-        elsewhere = orders_paid_elsewhere(prompt)
-        if elsewhere and 'הזמנות' not in strong:
-            strong += ('הזמנות',)
+        # money taken elsewhere: `intent` no longer holds the refusal, so it is read from the prompt
+        elsewhere = paid_elsewhere(prompt)
+        if elsewhere and 'תשלום מחוץ לאתר' not in strong:
+            strong += ('תשלום מחוץ לאתר',)
         pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
         declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
         from .capability_dismissal import infrastructure_from_prompt
@@ -541,7 +541,8 @@ class ProductArchitect:
             P.read_decision(clean, legacy_content_only=no_login_early and content_only_approved(clean)),
             strong=strong,
             keyword_requirements=tuple(dict.fromkeys(self._infer_data_requirements(intent, decision.plan.modules)
-                                                       + (('customers', 'orders') if elsewhere else ()))),
+                                                       + (('customers',) if elsewhere else ())
+                                                       + (('orders',) if elsewhere and orders_taken(intent) else ()))),
             capabilities=P.storing_capabilities(roles=roles, infrastructure_kinds=[r.kind for r in pre_infra],
                                                 integrations=pre_integrations, strong=strong_for_storing))
         # Only a CUSTOMER decision makes a content-only site (never defaulted, never delegated -- the rule since

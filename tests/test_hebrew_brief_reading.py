@@ -419,3 +419,36 @@ def test_a_sign_in_that_is_optional_or_somewhere_else_is_not_added(text):
 def test_cards_as_a_subject_plan_no_payment(text):
     _brief, _full, contract = plan(text)
     assert 'integration.payment' not in keys(contract)
+
+
+# ---- the third review of 2026-12-25 ---------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'אתר למאפייה. תשלום על הזמנות גדולות במזומן, לא דרך האתר. עוגות קטנות אפשר לקנות באתר בביט.',
+    'אתר לעמותה. תשלום דמי חבר בהעברה בנקאית, לא דרך האתר. תרומות באתר.',
+    'אתר לסטודיו יוגה. שיעור בודד בתשלום במזומן, לא דרך האתר. כרטיסיות רוכשים באתר.',
+])
+def test_buying_or_donating_on_the_site_keeps_the_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' in keys(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'אתר למספרה. אין תשלום באתר. הלקוח משלם באשראי כשהוא מגיע.',
+    'אתר לחנות פרחים. בלי תשלום באתר, הלקוח משלם באשראי כשהוא אוסף.',
+    'אתר למסעדה. לא משלמים באתר. במסעדה משלמים באשראי או במזומן.',
+    'אתר להסעות. הנוסע משלם לנהג באשראי. אין תשלום באתר.',
+])
+def test_no_payment_on_the_site_is_not_overridden_by_a_card_in_person(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' not in keys(contract)
+
+
+@pytest.mark.parametrize('text', [
+    'אתר לקוסמטיקאית. הלקוחות קובעות תור. התשלום במזומן, לא דרך האתר.',
+    'אתר לקייטנה. הורים רושמים ילדים. תשלום בהעברה בנקאית, לא דרך האתר',
+    'Yoga studio. People book a class. Payment in cash, not through the site.',
+])
+def test_bookings_paid_elsewhere_are_still_kept(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' not in keys(contract)
+    assert contract.persistence == 'records'

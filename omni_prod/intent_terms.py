@@ -220,21 +220,30 @@ _NOT_ABOUT_THE_BUILD = re.compile(r"(?<![א-ת])ו?(?:היום|כיום|כרגע
                                   r"|(?<![a-z])(?:currently|today|button|link|old|existing)(?![a-z])", re.I)
 
 
+# another sentence that buys, donates or names the site keeps the payment, whatever word it uses for paying
+_BUYING = re.compile(r"(?<![א-ת])[ובהלמשכ]{0,3}(?:קונה|קונים|קונות|לקנות|קנייה|קניה|רוכשים|רוכשות|לרכוש|רכישה|רכישות|תרומה|תרומות|לתרום|תורמים|"
+                     r"אונליין|באתר|פייפאל|paypal)(?![א-ת])|(?<![a-z])(?:buy|buys|bought|purchase\w*|donat\w*|online|paypal)(?![a-z])", re.I)
+
+
 def _payment_refused(text: str) -> bool:
     """True when the request takes its money elsewhere and says nothing else about paying."""
     if not _NOT_THROUGH_THE_SITE.search(text) or _NOT_ABOUT_THE_BUILD.search(text):
         return False
-    return not any(_PAYING.search(s) for s in re.split(r"(?<=[.!?;])\s+|\n", text) if not _NOT_THROUGH_THE_SITE.search(s))
+    return not any(_PAYING.search(s) or _BUYING.search(s) for s in re.split(r"(?<=[.!?;])\s+|\n", text) if not _NOT_THROUGH_THE_SITE.search(s))
 
 
 _ORDERS_TAKEN = re.compile(r"(?<![א-ת])[ובהל]{0,3}(?:הזמנה|הזמנות|הזמנת|מזמינים|להזמין|משלוח|משלוחים)(?![א-ת])"
                            r"|(?<![a-z])(?:orders?|delivery)(?![a-z])", re.I)
 
 
-def orders_paid_elsewhere(text: str) -> bool:
-    """Orders are still taken and kept when only their payment is taken elsewhere."""
+def orders_taken(text: str) -> bool:
+    return bool(_ORDERS_TAKEN.search(str(text)))
+
+
+def paid_elsewhere(text: str) -> bool:
+    """Bookings, orders and registrations are still kept when only their payment is taken elsewhere."""
     low = _own_words(text)
-    return bool(_payment_refused(low) and _ORDERS_TAKEN.search(low))
+    return _payment_refused(low)
 
 
 def _without_refused_payment(sentence: str) -> str:
@@ -272,6 +281,17 @@ _NEGATED_AFTER = re.compile(r"\s*(?:לא\s+(?:צריך|נדרש)|אין\s+צור
 # a till, a courier, or a page that explains how: not a card the product takes
 _NOT_THE_PRODUCT = re.compile(r"(?<![א-ת])[ובהלש]{0,2}(?:(?:אצלי|אצלנו|לשליח|איך|תדמית|חברת|מסופי|מאמר|מאמרים|עמלות|בלוג|רושמים|קישור|חיצוני|חיצונית)(?![א-ת])|ו?ב?מזומן\s+(?:בחנות|בקופה|במקום|בעסק)(?![א-ת]))")
 _REFUSED_THERE = re.compile(r"(?<![א-ת])ו?לא\s+(?:באתר|דרך\s+(?:ה)?(?:אתר|אפליקציה))(?![א-ת])")
+
+
+# "אין תשלום באתר ... משלם באשראי כשהוא מגיע": the card is taken in person
+_NO_SITE_PAYMENT = re.compile(r"(?<![א-ת])ו?ש?(?:בלי|ללא|אין|לא)\s+(?:צורך\s+ב)?(?:תשלום|תשלומים|סליקה|משלמים|לשלם|משלם)\s+(?:באתר|אונליין)(?![א-ת])"
+                              r"|(?<![a-z])(?:no\s+(?:online\s+)?payments?\s+(?:on|through|via)\s+the\s+(?:site|website)|no\s+online\s+payments?)(?![a-z])", re.I)
+
+
+def _site_payment_refused(text: str) -> bool:
+    if not _NO_SITE_PAYMENT.search(text):
+        return False
+    return not re.search(r"באתר|אונליין|(?<![a-z])online(?![a-z])", _NO_SITE_PAYMENT.sub(" ", text), re.I)
 
 
 def card_payment(text: str) -> bool:
@@ -422,10 +442,12 @@ def without_non_requests(prompt: str) -> str:
     head, marker, block = str(prompt).partition("--- Approved project brief")
     # a game request says so outside its "use ..." sentences: those alone never make it one
     game = any(_GAME.search(s) for s in re.split(r"(?<=[.!?;])\s+|\n", head) if not _USE.search(s))
-    paid_elsewhere = _payment_refused(head)
+    refused = _payment_refused(head)
     # "do not send SMS" beside a requested e-mail: cutting the only sending verb would drop the e-mail with it
     nothing_else = not _CHANNEL.search(_NOT_SENDING.sub(" ", head))
-    return "\n".join(_cut_refusals(_cut_line(line, game), paid_elsewhere, nothing_else) for line in head.split("\n")) + marker + block
+    if _site_payment_refused(head):
+        head = _CARD.sub(" ", head)
+    return "\n".join(_cut_refusals(_cut_line(line, game), refused, nothing_else) for line in head.split("\n")) + marker + block
 
 
 _CONDITION = re.compile(r"(?<![א-ת])ו?(?:ב?שבת|ב?חג|ב?לילה|בלילות|אחרי|לפני|אם|למי|מי\s+ש|כש[א-ת]*|כאשר)(?![א-ת])"
