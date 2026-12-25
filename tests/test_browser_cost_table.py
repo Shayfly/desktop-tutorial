@@ -43,7 +43,10 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
         from unittest import mock
 
         import yaml
-        jobs = yaml.safe_load((ROOT / '.github/workflows/browser-python.yml').read_text(encoding='utf-8'))['jobs']
+        workflow = yaml.safe_load((ROOT / '.github/workflows/browser-python.yml').read_text(encoding='utf-8'))
+        self.assertNotIn('defaults', workflow)
+        self.assertEqual([k for k in workflow.get('env') or {} if k.startswith('NC_')], [])
+        jobs = workflow['jobs']
         out = []
         for name, job in jobs.items():
             for step in job['steps']:
@@ -51,8 +54,11 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
                 if not m or m.group(2) != prefix:
                     continue
                 # nothing around the step may switch it off, let it fail quietly or change what it runs
-                self.assertEqual({k for k in ('if', 'needs', 'continue-on-error', 'env', 'strategy') if k in job}, set(), name)
+                self.assertEqual({k for k in ('if', 'needs', 'continue-on-error', 'env', 'strategy', 'defaults') if k in job}, set(), name)
                 self.assertNotIn('continue-on-error', step, name)
+                self.assertNotIn('shell', step, name)
+                self.assertEqual([s['with'].get('ref') for s in job['steps'] if 'actions/checkout@' in s.get('uses', '')],
+                                 ['${{ github.event.pull_request.head.sha || github.sha }}'], name)      # the change itself, not main
                 self.assertEqual(step.get('if'), 'always()' if name == self.SPLIT[prefix][0] else None, name)
                 self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'], name)
                 env = {'NC_SCOPE': m.group(1) or 'all', 'NC_SHARD': '', 'NC_COSTS': '', **step['env']}
@@ -84,8 +90,20 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
         for prefix in self.SPLIT:
             for spec, _ in self.shares(prefix)[0][4]:
                 have[spec] = have.get(spec, 0) + 1
-        self.assertEqual(table['controls'], have, 'measure the step again in CI and write its seconds and its number of controls')
-        self.assertEqual(set(table['costs']), set(have))
+        self.assertEqual((table['controls'], set(table['costs'])), (have, set(have)), self.what_to_write(table, have))
+
+    @staticmethod
+    def what_to_write(table, have):
+        lines = [f'"{s}": {have[s]}' for s in sorted(have) if table['controls'].get(s) != have[s]]
+        gone = sorted((set(table['controls']) | set(table['costs'])) - set(have))
+        return ('A browser control of game_kit* or visual_motion* was added or removed. In scripts/nc_browser_costs_2vcpu.json write under '
+                f'"controls": {", ".join(lines) or "nothing"}; remove: {", ".join(gone) or "nothing"}. Under "costs" write the seconds each '
+                'of these specs takes in the CI log of its control step (before the first run: its old seconds times new count / old count).')
+
+    def test_the_message_says_which_line_to_write(self):
+        said = self.what_to_write({'controls': {'game_kit.json': 16, 'game_kit_old.json': 2}, 'costs': {'game_kit.json': 346}},
+                                  {'game_kit.json': 17, 'game_kit_new.json': 3})
+        self.assertIn('"controls": "game_kit.json": 17, "game_kit_new.json": 3; remove: game_kit_old.json.', said)
 
     def test_each_half_is_planned_at_no_more_than_half_of_its_step(self):
         for prefix in self.SPLIT:
