@@ -245,6 +245,66 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "DR13",
+   "what": "a character drawn as one shape is not looked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (one) out.single = one;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_one_shape_of_a_characters_size_is_said_and_is_not_called_a_character"
+   ],
+   "expect_failed": [
+    "test_one_shape_of_a_characters_size_is_said_and_is_not_called_a_character"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR14",
+   "what": "a hat on a picture is a single shape",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": ">= 0.5 * (a.x1 - a.x0) * W",
+     "new": "> 99 * (a.x1 - a.x0) * W"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_ball_a_hat_letters_and_a_card_are_no_single_shape"
+   ],
+   "expect_failed": [
+    "test_a_ball_a_hat_letters_and_a_card_are_no_single_shape"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR15",
+   "what": "a drawing made off the screen passes as a picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "function isPicture(im) { return ",
+     "new": "function isPicture(im) { return !(im instanceof HTMLImageElement) || "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_world_made_off_the_screen_is_no_picture"
+   ],
+   "expect_failed": [
+    "test_a_world_made_off_the_screen_is_no_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

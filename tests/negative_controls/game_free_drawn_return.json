@@ -156,6 +156,23 @@
    "expect_failed": [
     "test_a_world_in_code_goes_back_once_with_the_picture_to_use"
    ]
+  },
+  {
+   "id": "DN10",
+   "what": "a game with a shape nobody can name is said to be clean",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "UNSURE if not look['findings'] and look['not_sure'] else CLEAN",
+     "new": "CLEAN"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::NothingToAsk::test_one_shape_that_may_be_a_character_is_said_not_repaired_and_not_called_clean"
+   ],
+   "expect_failed": [
+    "test_one_shape_that_may_be_a_character_is_said_not_repaired_and_not_called_clean"
+   ]
   }
  ]
 }

@@ -18,6 +18,8 @@ from . import picture_returns as X
 
 ACCEPTANCE_ID = 'GAME-DRAWN'
 PICTURE = 'computer'
+CLEAN = 'in this play no world and no character drawn with code was seen (what the measure cannot see is listed in drawn.py)'
+UNSURE = 'no world and no character of several shapes was seen, but one shape of a character\'s size is drawn with code and the measure cannot tell what it is'
 
 
 def _part(w: dict) -> str:
@@ -44,6 +46,13 @@ def findings(seen: dict, pictures: dict) -> list[dict]:
                     f"({c['shapes']} shapes, {c['tall']:.0%} of the screen's height). " + (f"Draw it with g.drawSprite and a role that has a picture ({', '.join(have[:12])}), and delete the code that draws the shapes."
                                                                                         if have else 'The game has no picture of a character.')})
     return [dict(f, picture=PICTURE, certainty='sure') for f in out]
+
+
+def not_sure(seen: dict) -> list[dict]:
+    """What the measure sees and cannot name. Never sent back; it is in the evidence, and a game that has it is not said to be clean."""
+    one = seen.get('single')
+    return [{'kind': 'single_shape', 'picture': PICTURE, 'note': f"one shape of {one['tall']:.0%} of the screen's height is drawn with code as one "
+             f"{'drawing made off the screen' if one.get('off_screen') else 'path'}: it may be a character and it may be an object, the measure cannot tell. Look at the game."}] if one else []
 
 
 def failures_for(verdict: dict) -> list:
@@ -89,8 +98,8 @@ class DrawnReturn(X.PictureReturns):
                 reraise_control(exc)
             seen = {'status': 'NOT_RUN', 'reason': X.R._redacted(f'{type(exc).__name__}: {exc}')[:300]}
         ok = seen.get('status') == 'measured'
-        look = {'status': 'REVIEWED' if ok else 'NOT_RUN', 'reason': str(seen.get('reason') or ''), 'findings': findings(seen, B.art_paths(repo)) if ok else [], 'not_sure': []}
-        self.record['looks'].append({'purpose': purpose, 'repository_sha256': sha, 'measure': seen})
+        look = {'status': 'REVIEWED' if ok else 'NOT_RUN', 'reason': str(seen.get('reason') or ''), 'findings': findings(seen, B.art_paths(repo)) if ok else [], 'not_sure': not_sure(seen) if ok else []}
+        self.record['looks'].append({'purpose': purpose, 'repository_sha256': sha, 'measure': seen, 'not_sure': [n['note'] for n in look['not_sure']]})
         return look
 
     def _return(self, core, spec, repo, verdict, result):
@@ -125,16 +134,16 @@ class DrawnReturn(X.PictureReturns):
             return
         self._keep(look)
         back = [f for f in look['findings'] if f['returnable']]
-        why = ('' if back else 'nothing is drawn with code' if not look['findings'] else 'the game has no picture for what it draws with code') or \
+        why = ('' if back else UNSURE if not look['findings'] and look['not_sure'] else CLEAN if not look['findings'] else 'the game has no picture for what it draws with code') or \
               ('the build used all its repair rounds' if int(result.repair_rounds or 0) >= int(core.max_repair_rounds) else '') or self._no_time(core)
         if why:
-            self.record.update(status='stopped' if look['findings'] else 'passed', reason=why)
+            self.record.update(status='stopped' if look['findings'] else 'not_sure' if look['not_sure'] else 'passed', reason=why)
             return
         self.record['status'] = 'revision_rejected'
         adopted = self._one_return(core, result, repo, back, look['findings'], self._measures())
         if adopted:
             self._keep(adopted[2])
-            self.record['status'] = 'partly_repaired' if self.kinds else 'repaired'
+            self.record['status'] = 'partly_repaired' if self.kinds else 'repaired_not_sure' if adopted[2]['not_sure'] else 'repaired'
             yield adopted[0], adopted[1]
 
     def _keep(self, look: dict) -> None:

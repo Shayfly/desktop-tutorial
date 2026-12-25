@@ -22,8 +22,8 @@ WORLD = {'share': 0.31, 'x0': 0, 'x1': 1, 'y0': 0.69, 'y1': 1, 'looks': 90}
 MAN = {'count': 1, 'shapes': 12, 'tall': 0.2, 'library': False, 'looks': 90}
 
 
-def seen(world=None, character=None, scenery=()):
-    return {'status': 'measured', 'looks': 90, 'world': world, 'character': character, 'scenery': list(scenery), 'pieces': 0}
+def seen(world=None, character=None, scenery=(), **more):
+    return {**more, 'status': 'measured', 'looks': 90, 'world': world, 'character': character, 'scenery': list(scenery), 'pieces': 0}
 
 
 CLEAN = seen()
@@ -141,6 +141,19 @@ class NothingToAsk(Case):
         result = self.build([CLEAN])
         self.assertIs(result, self.passed)
         self.assertEqual((self.ev['status'], self.model.repair_calls, self.lines), ('passed', [], []))
+
+    def test_one_shape_that_may_be_a_character_is_said_not_repaired_and_not_called_clean(self):
+        """The case the owner complains about most, a character as one path: the measure sees a shape and cannot say what it is."""
+        for off, word in ((False, 'path'), (True, 'drawing made off the screen')):
+            with self.subTest(off=off):
+                self.assertIs(self.build([seen(single={'tall': 0.3, 'off_screen': off, 'looks': 90})]), self.passed)
+                self.assertEqual((self.ev['status'], self.model.repair_calls, self.lines), ('not_sure', [], []))
+                self.assertIn('cannot tell what it is', self.ev['reason'])
+                self.assertIn(f'30% of the screen\'s height is drawn with code as one {word}: it may be a character', self.ev['looks'][0]['not_sure'][0])
+
+    def test_a_repair_that_leaves_one_such_shape_is_not_said_to_be_clean(self):
+        self.build([seen(WORLD), seen(single={'tall': 0.3, 'off_screen': False, 'looks': 90})])
+        self.assertEqual(self.ev['status'], 'repaired_not_sure')
 
     def test_no_repair_is_paid_for_without_a_picture_a_round_or_time(self):
         for kw in ({'stages': 0}, {'used': 2}, {'left': 900}):

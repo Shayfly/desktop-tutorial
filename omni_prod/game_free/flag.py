@@ -129,4 +129,4 @@ def drawn_return_enabled(is_owner: bool, env=None) -> bool:
     raw = ((os.environ if env is None else env).get('OMNI_GAME_DRAWN_RETURN') or 'off').strip().lower()
     if raw not in MODES:
         raise ValueError(f'OMNI_GAME_DRAWN_RETURN must be one of {list(MODES)}, not {raw!r}')
-    return raw == 'owner' and bool(is_owner)
+    return raw != 'off' and bool(is_owner)

@@ -123,6 +123,31 @@ class TheTable(unittest.TestCase):
                 self.assertIsNone(out['world'])
                 self.assertEqual((out['character'] or {}).get('library'), library, out)
 
+    def test_one_shape_of_a_characters_size_is_said_and_is_not_called_a_character(self):
+        body = "[[-20, 0], [-8, -70], [-34, -120], [-14, -130], [-16, -170], [16, -170], [14, -130], [34, -120], [8, -70], [20, 0]]"
+        for name, draw, off in (
+                ('a path', "c.fillStyle = '#c33'; c.beginPath(); " + body + ".forEach(function (p, i) { c[i ? 'lineTo' : 'moveTo'](x + p[0], y + p[1]); }); c.fill();", False),
+                ('a Path2D', "var p2 = new Path2D(); " + body + ".forEach(function (p, i) { p2[i ? 'lineTo' : 'moveTo'](x + p[0], y + p[1]); }); c.fillStyle = '#c33'; c.fill(p2);", False),
+                ('made off the screen', "s.cv = s.cv || new OffscreenCanvas(80, 180); var q = s.cv.getContext('2d'); q.fillStyle = '#c33'; q.fillRect(20, 40, 40, 140); q.fillStyle = '#fc9'; q.fillRect(25, 0, 30, 40); "
+                 "c.drawImage(s.cv, x - 40, y - 180);", True)):
+            with self.subTest(name):
+                out = measured(game(STAGED + draw))
+                self.assertEqual((out['world'], out['character']), (None, None), out)
+                self.assertEqual((out['single'] or {}).get('off_screen'), off, out)
+                self.assertAlmostEqual(out['single']['tall'], {'made off the screen': 180}.get(name, 170) / 540, delta=0.05)
+
+    def test_a_ball_a_hat_letters_and_a_card_are_no_single_shape(self):
+        for name in ('pictures only', 'the score, a question and a button', 'two health bars', 'a hat on a character that is a picture', 'the lines of a pitch on the picture', 'coins and a ball of the library', 'a floor in drawUI', 'bursts of the kit'):
+            with self.subTest(name):
+                parts = NOTHING[name]
+                self.assertIsNone(measured(game(*((parts,) if isinstance(parts, str) else parts)))['single'])
+
+    def test_a_world_made_off_the_screen_is_no_picture(self):
+        """OffscreenCanvas stays a name a game may use: refusing it would refuse games that were delivered with it. What it draws is measured as what it is, the game's own drawing, also as an ImageBitmap."""
+        for name, how in (('the canvas', 's.cv'), ('an ImageBitmap', 's.cv.transferToImageBitmap()')):
+            with self.subTest(name):
+                self.assertAlmostEqual(measured(game(CLEAN + OFF_SCREEN + "c.drawImage(" + how + ", 0, H * 0.6, W, H * 0.4);"))['world']['share'], 0.4, delta=0.02)
+
     def test_a_character_that_stands_on_a_ground_of_code_is_seen_beside_it(self):
         out = measured(game(GRASS + MAN))
         self.assertEqual(out['character']['shapes'], 6)

@@ -10,8 +10,10 @@ gradients, many small shapes, a drawing made off the screen first. The game, the
   * Either must be seen in at least HALF of the moments looked at, so a flash, an explosion or a splash is none.
   * NOT counted: letters, a panel or a button (a shape with letters on it), a bar with letters at the top edge, everything see-through (a shadow, a glow, a night tint), what the kit
     draws after draw() (particles, the score), a ball, a coin, a star or a flag of the library, and drawUI.
+  * ONE SHAPE, `single`: one path, one Path2D or one drawing made off the screen (OffscreenCanvas, an ImageBitmap of it), of a character's size and with no picture under it. It may be a character
+    and it may be a rock: this measure cannot tell, so it is never sent back for a repair, and a game that has one is never said to be clean.
   * BLIND, and said in the result as `pieces`: separate pieces that do not touch (platforms, bricks). Not seen at all: a part of the game that this short play never reaches, a
-    character that touches a crowd drawn in code or is drawn as one single path, letters used as a picture.
+    character that touches a crowd drawn in code, letters used as a picture.
 
 Used by drawn_return.py only (OMNI_GAME_DRAWN_RETURN). Tests: tests/test_game_free_drawn_browser.py."""
 from __future__ import annotations
@@ -28,7 +30,7 @@ OP_MS = 60_000                         # one page operation
 
 SCRIPT = r"""(function () {
   var WORLD_SHARE = 0.08, SPAN = 0.5, SEEN = 178, SW = 320, HALF = 0.5;
-  var FIGURE_CALLS = 5, FIGURE_COLOURS = 3, FIGURE_LOW = 0.08, FIGURE_HIGH = 0.7, FIGURE_WIDE = 0.4, FIGURE_FLAT = 2.2, PIECE = 0.08, NEAR = 8;
+  var LONE_STEPS = 6, FIGURE_CALLS = 5, FIGURE_COLOURS = 3, FIGURE_LOW = 0.08, FIGURE_HIGH = 0.7, FIGURE_WIDE = 0.4, FIGURE_FLAT = 2.2, PIECE = 0.08, NEAR = 8;
   var SCENERY = { sky: 1, hills: 1, tree: 1, cloud: 1, block: 1 }, PERSON = { character: 1, blob: 1 }, THING = { ball: 1, coin: 1, star: 1, flag: 1 };
   var X = CanvasRenderingContext2D.prototype, raw = {}, on = false, main = null, ops = [], path = null, lib = '', call = 0, looks = [];
   var gradients = new WeakMap(), pictures = new WeakSet(), plain = { 'source-over': 1, 'source-atop': 1 };
@@ -110,10 +112,20 @@ SCRIPT = r"""(function () {
       // a hat, a sword or an aura on a character that is a picture is no character
       return !ops.some(function (o) { return o.k === 'erase' && o.n === 'drawImage' && o.x1 - o.x0 <= 0.5 * W && Math.max(0, Math.min(o.x1, g.x1) - Math.max(o.x0, g.x0)) * Math.max(0, Math.min(o.y1, g.y1) - Math.max(o.y0, g.y0)) >= 0.5 * w * h; }); })
       .sort(function (a, b) { return b.ops.length - a.ops.length; }).slice(0, 4).filter(function (g) { var s = replay(function (o) { return g.ops.indexOf(o) >= 0; }); g.share = s.share; return s.share >= 0.0015; }); }
+  function lone(W, H, used) {          // one shape of a character's size: a path of LONE_STEPS steps or more, a Path2D, or a drawing made off the screen. A round spot, a card and a bar are none
+    var found = null, tries = 0; ops.slice().reverse().forEach(function (o) {
+      var own = o.k === 'add' && o.n === 'drawImage', p2 = o.n === 'fill' && o.a[0] instanceof Path2D; if (tries >= 12 || o.k !== 'add' || o.panel || o.lib || used.indexOf(o) >= 0 || !own && !p2 && (o.n !== 'fill' || o.path.n < LONE_STEPS)) return;
+      function size(w, h) { return h >= FIGURE_LOW * H && h <= FIGURE_HIGH * H && w <= FIGURE_WIDE * W && w <= FIGURE_FLAT * h; }
+      if (!p2 && !size(o.x1 - o.x0, o.y1 - o.y0)) return; tries += 1;
+      var a = areas(replay(function (q) { return q === o; }))[0]; if (!a || a.share < 0.0015 || !size((a.x1 - a.x0) * W, (a.y1 - a.y0) * H)) return;
+      if (ops.some(function (q) { return q.k === 'erase' && q.n === 'drawImage' && q.x1 - q.x0 <= 0.5 * W && Math.max(0, Math.min(q.x1, a.x1 * W) - Math.max(q.x0, a.x0 * W)) * Math.max(0, Math.min(q.y1, a.y1 * H) - Math.max(q.y0, a.y0 * H)) >= 0.5 * (a.x1 - a.x0) * W * (a.y1 - a.y0) * H; })) return;
+      if (!found || a.y1 - a.y0 > found.tall) found = { tall: a.y1 - a.y0, off: own }; });
+    return found; }
   function look() {
     var W = main.canvas.width, H = main.canvas.height, out = { scenery: [] }; panels(W, H);
     var people = figures(W, H), used = []; people.forEach(function (g) { used = used.concat(g.ops); });
     if (people.length) out.figure = { n: people.length, shapes: people[0].ops.length, tall: (people[0].y1 - people[0].y0) / H, library: people.some(function (g) { return g.ops.some(function (o) { return PERSON[o.lib]; }); }) };
+    var one = lone(W, H, used); if (one) out.single = one;
     var rest = replay(function (o) { return !o.panel && used.indexOf(o) < 0; }), all = areas(rest); out.painted = rest.share;
     var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) out.world = big; out.pieces = rest.share - (big ? big.share : 0);
     Object.keys(SCENERY).forEach(function (n) { if (ops.some(function (o) { return o.lib === n; }) && replay(function (o) { return o.lib === n; }).share >= 0.005) out.scenery.push(n); });
@@ -121,10 +133,11 @@ SCRIPT = r"""(function () {
   function half(n) { return looks.length > 0 && n >= looks.length * HALF; }
   function middle(rows, key) { var v = rows.map(function (r) { return r[key]; }).sort(function (a, b) { return a - b; }); return Math.round(v[Math.floor(v.length / 2)] * 1000) / 1000; }
   function result() {
-    var worlds = looks.filter(function (l) { return l.world; }).map(function (l) { return l.world; }), people = looks.filter(function (l) { return l.figure; }).map(function (l) { return l.figure; });
+    var worlds = looks.filter(function (l) { return l.world; }).map(function (l) { return l.world; }), people = looks.filter(function (l) { return l.figure; }).map(function (l) { return l.figure; }), alone = looks.filter(function (l) { return l.single; }).map(function (l) { return l.single; });
     var scenery = Object.keys(SCENERY).filter(function (n) { return half(looks.filter(function (l) { return l.scenery.indexOf(n) >= 0; }).length); });
     return { looks: looks.length, world: half(worlds.length) ? { share: middle(worlds, 'share'), x0: middle(worlds, 'x0'), x1: middle(worlds, 'x1'), y0: middle(worlds, 'y0'), y1: middle(worlds, 'y1'), looks: worlds.length } : null, scenery: scenery,
              character: half(people.length) ? { count: middle(people, 'n'), shapes: middle(people, 'shapes'), tall: middle(people, 'tall'), library: people.some(function (p) { return p.library; }), looks: people.length } : null,
+             single: half(alone.length) ? { tall: middle(alone, 'tall'), off_screen: alone.some(function (a) { return a.off; }), looks: alone.length } : null,
              pieces: looks.length ? middle(looks, 'pieces') : 0 }; }
 
   var studio, armed = false;
