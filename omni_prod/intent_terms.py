@@ -247,8 +247,14 @@ def orders_taken(text: str) -> bool:
 _ONE_LEAD = re.compile(r"(?<![א-ת])(?:להוסיף|הוספת|נכנס|מנהלת|ניהול|לנהל)\s+ליד(?![א-ת])|(?<![א-ת])ו?ליד(?=\s+(?:ש(?:מגיע|נכנס|נשמר)|נשמר)|\s*,)")
 
 
+# in a sales system "ליד" is a lead, except before "ה..." ("ליד הכניסה")
+_SALES = re.compile(r"(?<![a-z])crm(?![a-z])|מכירות|(?<![א-ת])ו?[הל]?(?:סוכן|סוכנים|נציג|נציגים)(?![א-ת])", re.I)
+_LEAD_WORD = re.compile(r"(?<![א-ת])ו?ליד(?![א-ת])(?!\s+ה(?!וא|יא))")
+
+
 def has_lead(text: str) -> bool:
-    return bool(_ONE_LEAD.search(str(text)))
+    low = str(text)
+    return bool(_ONE_LEAD.search(low) or (_SALES.search(low) and _LEAD_WORD.search(low)))
 
 
 def paid_elsewhere(text: str) -> bool:
@@ -281,13 +287,14 @@ def _without_refused_payment(sentence: str) -> str:
 
 
 # A card taken by the product: a paying verb and "אשראי", or clearing. A till, the shop or the phone is not the product.
+# What may follow the card words. Anything else ("בקופה", "אחרי הטיפול", "בחודש הבא") says where or when, and is not the
+# product's payment; listing those never ended, so only an end or an explicit "on the site" counts.
+_HERE = r"(?=\s*(?:$|[.,!?;:)]|(?:ישירות\s+)?(?:ו?באתר|דרך\s+האתר|באונליין|אונליין|באפליקציה|מראש|בהזמנה)(?![א-ת])))"
 _CARD_PAID = re.compile(
     r"(?<![א-ת])[ושהכ]{0,2}(?:משלם|משלמת|משלמים|ישלם|ישלמו|תשלם|תשלמו|לשלם|לחייב|מחייבים)(?:\s+[^\s.,;!?]+){0,2}?"
-    r"\s+(?:ב|בכרטיס\s+|בכרטיסי\s+)אשראי(?![א-ת])"
-    r"(?!\s+(?:בקופה|בחנות(?!\s+(?:ה)?(?:אונליין|מקוונת|וירטואלית))|בעסק|במקום|בבית\s+העסק|בטלפון|טלפונית|באיסוף|"
-    r"בעת\s+(?:ה)?(?:איסוף|משלוח|קבלה)|כשמגיעים|אחרי\s+שיחה|בקליניקה|במרפאה|בסטודיו|במסעדה|במספרה|בדלפק|בסוף|לנהג|לשליח|אצל))")
+    r"\s+(?:ב|בכרטיס\s+|בכרטיסי\s+)אשראי(?![א-ת])" + _HERE)
 _CLEARING = re.compile(
-    r"(?<![א-ת])ו?(?:עם|כולל|כוללת|צריך|צריכה|צריכים|רוצה|רוצים|יש|להוסיף|לחבר)\s+(?:(?:גם|אפשרות\s+ל)\s*){0,2}סליק(?:ה|ת\s+אשראי)(?![א-ת])")
+    r"(?<![א-ת])ו?(?:עם|כולל|כוללת|צריך|צריכה|צריכים|רוצה|רוצים|להוסיף|לחבר)\s+(?:(?:גם|אפשרות\s+ל)\s*){0,2}סליק(?:ה|ת\s+אשראי)(?![א-ת])" + _HERE)
 _CARD = re.compile(_CARD_PAID.pattern + "|" + _CLEARING.pattern)
 _NEGATED_BEFORE = re.compile(r"(?<![א-ת])ו?(?:בלי|ללא|אין|לא|אל)(?:\s+(?!אבל|אלא|רק)[^\s.,;!?]+){0,2}\s*$")
 _NEGATED_AFTER = re.compile(r"\s*(?:לא\s+(?:צריך|נדרש)|אין\s+צורך)(?![א-ת])")
@@ -299,7 +306,7 @@ _REFUSED_THERE = re.compile(r"(?<![א-ת])ו?לא\s+(?:באתר|דרך\s+(?:ה)?
 # Refusals and deferrals are worded in too many ways to list beside a card. So the card words add a payment only when the
 # customer's own words hold no "no" and no "later" at all; otherwise the request is read as before these words existed.
 _NO_OR_LATER = re.compile(r"(?<![א-ת])(?:ו?ש?ה?(?:לא|אין|אינו|אינה|אי|אל)|ו?ש?[בל]לי|ו?ללא|בהמשך|ב?עתיד[א-ת]*|ב?שלב|מאוחר\s+יותר|ב?ה?גרס[א-ת]+|אחרי\s+ה?השקה|בקרוב|בינתיים|"
-                          r"במקום\s+סליקה|למעט|מבלי|מיותר[א-ת]*|עדיין|כרגע|אחר[\s-]+כך)(?![א-ת])"
+                          r"במקום\s+סליקה|למעט|מבלי|מיותר[א-ת]*|עדיין|כרגע|ו?אחר[\s-]+כך|קודם|ואז|בהתחלה)(?![א-ת])"
                           r"|(?<![a-z])(?:no|not|none|never|without|later|yet)(?![a-z])|n't(?![a-z])", re.I)
 
 

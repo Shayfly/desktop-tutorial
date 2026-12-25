@@ -60,8 +60,7 @@ class UnifiedPromptPlanner:
             ('payments', ('payment', 'payments', 'checkout', 'תשלום', 'תשלומים')),
         )
         for name, terms in rules:
-            if (_contains(clean, *terms) or (name == 'drivers' and has_exact_word(clean, 'driver'))
-                    or (name == 'payments' and card_payment(clean))):
+            if (_contains(clean, *terms) or (name == 'drivers' and has_exact_word(clean, 'driver'))):
                 modules.append(name)
         if technician_works(clean):
             modules += [m for m in ('customers', 'jobs', 'team') if m not in modules]
@@ -79,6 +78,9 @@ class UnifiedPromptPlanner:
                 modules = ['players', 'matches', 'progression']
             else:
                 modules = ['users', 'items', 'activity']
+        # card words are added after the fallback, so asking to pay by card does not drop the bookings it supplies
+        if card_payment(clean) and 'payments' not in modules:
+            modules.append('payments')
 
         caps = set(BASE_CAPABILITIES)
         if _contains(clean, 'gps', 'map', 'maps', 'מפה', 'מפות'):

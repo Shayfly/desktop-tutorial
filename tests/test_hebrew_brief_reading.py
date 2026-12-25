@@ -516,3 +516,27 @@ def test_a_deferred_clearing_or_a_card_in_person_plans_no_payment(text):
 def test_one_lead_is_still_a_lead(text):
     _brief, _full, contract = plan(text)
     assert 'leads' in contract.data_requirements
+
+
+# ---- the seventh review of 2026-12-25 -------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'אתר לספר עם קביעת תורים, הלקוח משלם באשראי אחרי הטיפול',
+    'צימר: טופס הזמנה. האורח משלם באשראי בהגעה',
+    'חנות לתכשיטים. להוסיף סליקה רק בחודש הבא',
+    'חנות לתכשיטים. בהתחלה קטלוג בלבד ואחר כך להוסיף סליקה',
+    'אתר למסעדה. יש סליקה בחנות. צריך רק תפריט',
+])
+def test_card_words_about_another_place_or_time_plan_no_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' not in keys(contract)
+
+
+def test_asking_to_pay_by_card_keeps_the_bookings():
+    _brief, _full, contract = plan('סלון יופי: קביעת תורים. משלמים באשראי באתר')
+    assert 'integration.payment' in keys(contract)
+    assert {'bookings', 'availability', 'customers'} <= set(contract.data_requirements)
+
+
+def test_a_lead_in_a_sales_system_is_still_a_lead():
+    _brief, _full, contract = plan('CRM לסוכנות ביטוח. ליד נכנס, משויך לסוכן ומקבל סטטוס')
+    assert 'leads' in contract.data_requirements
