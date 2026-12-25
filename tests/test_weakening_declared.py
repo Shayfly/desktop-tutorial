@@ -173,6 +173,10 @@ _wf('ignore_glob', "        run: python -m pytest -q tests --ignore-glob 'tests/
 _wf('deselect', '        run: python -m pytest -q --deselect tests/test_a.py::T::test_x', '--deselect')
 _wf('k_not', '        run: python -m pytest -q -k "not test_x"', '-k/-m not')
 _wf('m_and_not', "        run: python -m pytest -q -m 'slow and not flaky'", '-k/-m not')
+_wf('ignore_in_a_list', "        run: python -c 'x([\"--ignore\", \"tests/a.py\"])'", '--ignore')
+_wf('deselect_ends_the_line', '          --deselect', '--deselect')
+_wf('k_not_in_brackets', '        run: python -m pytest -q -k "not(test_x)"', '-k/-m not')
+_wf('k_and_brackets', '        run: python -m pytest -q -k "test_a[1] and (not flaky)"', '-k/-m not')
 _wf('then_true', '        run: python -m pytest -q; true', '; true')
 _wf('then_colon', '        run: python -m pytest -q; :', '; :')
 _wf('paths_ignore', "    paths-ignore: ['omni_prod/**']", 'paths-ignore')
@@ -217,6 +221,7 @@ QUIET = {
     '.github/workflows/s_near.yml': WORKFLOW + '      - run: npm ci --ignore-scripts; git status --ignored\n'
                                     '      - run: while true; do git commit -m "is not a test filter"; exit 0; done\n'
                                     '      - run: if test -f a; then :; fi; python -m pytest -q -k "notes" -m slow; truer\n',
+    'tests/fixtures/s_clip.mp4': '\x01a; : \x02;:\n',
     'tests/negative_controls/s_spec.json': '{"new": "        run: pytest || true"}\n',
 }
 BROKEN = ('tests/test_s_broken.py', 'x = """never closed\n@unittest.skip("x")\n', '@unittest.skip("x")')
@@ -250,7 +255,7 @@ class EverySpellingIsRead(unittest.TestCase):
     def test_the_run_fails_and_reads_every_file(self):
         shared = shared_run()
         self.assertEqual(shared['rc'], 1, shared['out'])
-        self.assertEqual(len(SPELLINGS), 59)
+        self.assertEqual(len(SPELLINGS), 63)
 
     def test_python_mentions_in_strings_comments_and_docstrings_are_not_read(self):
         self.assertNotIn('tests/test_mentions.py', shared_run()['flagged'])
@@ -263,6 +268,9 @@ class EverySpellingIsRead(unittest.TestCase):
 
     def test_lines_that_only_look_like_a_removed_test_are_not_read(self):
         self.assertNotIn('.github/workflows/s_near.yml', shared_run()['flagged'])
+
+    def test_the_bytes_of_a_media_file_are_no_shell_line(self):
+        self.assertNotIn('tests/fixtures/s_clip.mp4', shared_run()['flagged'])
 
     def test_a_python_file_that_does_not_tokenize_is_read_as_raw_text(self):
         path, _, line = BROKEN

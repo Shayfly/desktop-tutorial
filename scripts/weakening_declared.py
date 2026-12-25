@@ -17,7 +17,7 @@ How each file is read (family(); SCOPE is the git pathspec of all of them):
             any pytest.ini, tox.ini, setup.cfg or pyproject.toml, scripts/test_fast.sh, tests/needs_env.txt and
             tests/browser_not_yet_run.txt (every added line that is not blank or a comment): each such line is a
             weakening of its own kind.
-  text      any other file under tests/: every kind, on the raw line.
+  text      any other file under tests/: every kind but `; :` (three bytes that turn up in an mp4 or a png), on the raw line.
   not read  tests/negative_controls/*.json: mutation text the runner applies to a throw-away copy; nothing there runs
             in the tree (a .py file in that directory IS read). Measured over the last 80 first-parent merges of main.
 
@@ -89,9 +89,9 @@ SHELL = (
     ('|| exit 0', re.compile(r'\|\|\s*exit\s+0\b')),
     ('if: false', re.compile(r'(?<![\w-])[\'"]?if[\'"]?\s*:\s*[\'"]?(?:false|\$\{\{\s*false\s*\}\})[\'"]?\s*(?:[,}#]|$)')),
     # 2026-12-25: a test that leaves the run without a skip in its own file, and a check that no longer starts
-    ('--ignore', re.compile(r'(?<![\w-])--ignore(?:-glob)?(?=[=\s])')),
-    ('--deselect', re.compile(r'(?<![\w-])--deselect(?=[=\s])')),
-    ('-k/-m not', re.compile(r'(?<![\w-])-[km]\s*=?\s*[\'"]\s*(?:\w+\s+(?:and|or)\s+)*not\s')),
+    ('--ignore', re.compile(r'(?<![\w-])--ignore(?:-glob)?(?=[=\s\'",]|$)')),
+    ('--deselect', re.compile(r'(?<![\w-])--deselect(?=[=\s\'",]|$)')),
+    ('-k/-m not', re.compile(r'(?<![\w-])-[km]\s*=?\s*[\'"](?:[^\'"]*\b(?:and|or)\b)?[\s(]*not[\s(]')),
     ('; true', re.compile(r';\s*(?:(?:/usr)?/bin/)?true\b')),
     ('; :', re.compile(r';\s*:(?=\s|;|\)|$)')),
     ('paths-ignore', re.compile(r'\b(?:paths|branches)-ignore[\'"]?\s*:')),
@@ -325,7 +325,7 @@ def flagged(fam: str, rev: str, path: str, numbered: list[tuple[int, str]], cwd:
         elif fam == 'js':
             names = [name for name, rx in JS if rx.search(text)]
         else:
-            names = [name for name, rx in WEAKENINGS if rx.search(text)]
+            names = [name for name, rx in WEAKENINGS if name != '; :' and rx.search(text)]
         out.append((number, text, names))
     return out
 

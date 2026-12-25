@@ -944,30 +944,34 @@
    ],
    "expect_failed": [
     "test_spelling_branches_ignore",
-    "test_spelling_deselect",
-    "test_spelling_ignore",
-    "test_spelling_ignore_glob",
-    "test_spelling_k_not",
-    "test_spelling_m_and_not",
-    "test_spelling_paths_ignore",
-    "test_spelling_then_colon",
-    "test_spelling_then_true",
     "test_spelling_continue_on_error",
     "test_spelling_continue_on_error_double_quoted_key",
     "test_spelling_continue_on_error_expression",
     "test_spelling_continue_on_error_single_quoted_key",
+    "test_spelling_deselect",
+    "test_spelling_deselect_ends_the_line",
     "test_spelling_if_false",
     "test_spelling_if_false_expression",
+    "test_spelling_ignore",
+    "test_spelling_ignore_glob",
+    "test_spelling_ignore_in_a_list",
+    "test_spelling_k_and_brackets",
+    "test_spelling_k_not",
+    "test_spelling_k_not_in_brackets",
+    "test_spelling_m_and_not",
     "test_spelling_or_bin_true",
     "test_spelling_or_colon",
     "test_spelling_or_echo",
     "test_spelling_or_exit_0",
     "test_spelling_or_true",
     "test_spelling_or_true_in_a_subshell",
+    "test_spelling_paths_ignore",
     "test_spelling_python_kind_in_a_workflow",
     "test_spelling_set_e",
     "test_spelling_set_eux",
-    "test_spelling_set_o_errexit"
+    "test_spelling_set_o_errexit",
+    "test_spelling_then_colon",
+    "test_spelling_then_true"
    ]
   },
   {
@@ -1045,7 +1049,7 @@
    "mutations": [
     {
      "file": "scripts/weakening_declared.py",
-     "old": "            names = [name for name, rx in WEAKENINGS if rx.search(text)]",
+     "old": "            names = [name for name, rx in WEAKENINGS if name != '; :' and rx.search(text)]",
      "new": "            names = []  # NEGATIVE CONTROL"
     }
    ],
@@ -1670,7 +1674,8 @@
    ],
    "expect_failed": [
     "test_spelling_ignore",
-    "test_spelling_ignore_glob"
+    "test_spelling_ignore_glob",
+    "test_spelling_ignore_in_a_list"
    ]
   },
   {
@@ -1704,7 +1709,8 @@
     "tests/test_weakening_declared.py::EverySpellingIsRead"
    ],
    "expect_failed": [
-    "test_spelling_deselect"
+    "test_spelling_deselect",
+    "test_spelling_deselect_ends_the_line"
    ]
   },
   {
@@ -1721,7 +1727,9 @@
     "tests/test_weakening_declared.py::EverySpellingIsRead"
    ],
    "expect_failed": [
+    "test_spelling_k_and_brackets",
     "test_spelling_k_not",
+    "test_spelling_k_not_in_brackets",
     "test_spelling_m_and_not"
    ]
   },
@@ -1731,14 +1739,15 @@
    "mutations": [
     {
      "file": "scripts/weakening_declared.py",
-     "old": "(?:\\w+\\s+(?:and|or)\\s+)*not\\s",
-     "new": "not\\s"
+     "old": "(?:[^\\'\"]*\\b(?:and|or)\\b)?[\\s(]*not[\\s(]",
+     "new": "[\\s(]*not[\\s(]"
     }
    ],
    "targets": [
     "tests/test_weakening_declared.py::EverySpellingIsRead"
    ],
    "expect_failed": [
+    "test_spelling_k_and_brackets",
     "test_spelling_m_and_not"
    ]
   },
@@ -1834,7 +1843,7 @@
    "mutations": [
     {
      "file": "scripts/weakening_declared.py",
-     "old": "--ignore(?:-glob)?(?=[=\\s])",
+     "old": "--ignore(?:-glob)?(?=[=\\s\\'\",]|$)",
      "new": "--ignore"
     }
    ],
@@ -1843,6 +1852,23 @@
    ],
    "expect_failed": [
     "test_lines_that_only_look_like_a_removed_test_are_not_read"
+   ]
+  },
+  {
+   "id": "NC105",
+   "what": "law 5: the bytes of a media file read as `; :`",
+   "mutations": [
+    {
+     "file": "scripts/weakening_declared.py",
+     "old": "if name != '; :' and rx.search(text)]",
+     "new": "if rx.search(text)]"
+    }
+   ],
+   "targets": [
+    "tests/test_weakening_declared.py::EverySpellingIsRead"
+   ],
+   "expect_failed": [
+    "test_the_bytes_of_a_media_file_are_no_shell_line"
    ]
   }
  ]
