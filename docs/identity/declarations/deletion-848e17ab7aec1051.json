@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "689d663aee5d8705fa24bc1ba14d13610cd1a05ac37434426e551c5b308d782b",
+ "reason": "the one-line readers of a flag now include planning/architect.py: the same check covers one more file",
+ "pr": "claude/e02-agent-runtime",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "not signed: waits for the owner"
+}

@@ -813,6 +813,107 @@ class TheReleasePolicyIsEnforced(Live):
             self.assertIn(words, '; '.join(spec_problems(ProductSpec.from_dict(d), asked)))
 
 
+class TheTeamOfTheProduct(Live):
+    """The production chain (investor_app._verification_executor: the real group and its real checks) on the worker's path. What
+    stands in is the sandbox: its answers are written here. The
+    first version fails its behaviour check. The model is the scripted one, so this is a mocked build and not a product."""
+
+    def built(self, flag, *, languages=('he',), complexity='standard', api_flag=None, reads='') -> tuple[dict, dict]:
+        from omni_prod import attempt_ledger, investor_app
+        from omni_prod.intake import contract as C
+        from omni_prod.planning.architect import ChiefArchitect
+        from tests import test_verification_group as V
+        from tests.test_behavior_acceptance_in_build import repository
+        contract = C.build(complete_brief())
+        contract.languages, contract.complexity = list(languages), complexity
+        with mock.patch.dict(os.environ, {'OMNI_PLAN_DRIVEN': api_flag or flag or 'off'}):
+            plan = ChiefArchitect().plan(contract, account_id=OWNER_ACCOUNT_ID)
+        held = {}
+        recording, real_answer, real_gateway = attempt_ledger.RecordingExecutor, H.answer, H.scripted_gateway
+        passed = {'status': 'PASS', 'summary': 'ok', 'covered_kinds': ['data_create', 'data_read'], 'missing_kinds': [],
+                  'checks': [{'id': 's1', 'passed': True, 'kind': 'data_create', 'detail': 'POST returned 201'}]}
+        wrong_dir = {'pages': [{'path': '/', 'applicable': True, 'findings': [{'kind': 'RTL_DOC_DIR', 'at': 'html', 'detail': 'no dir'}]}]}
+        said = {'behavior-acceptance': 'BEHAVIOR-ACCEPTANCE ' + json.dumps(passed), 'browser-probe': V.BROWSER_OK, 'preview-smoke': '',
+                'rtl-verify': 'OMNI_RTL ' + json.dumps(wrong_dir)}
+
+        class Sandbox:
+            def __init__(self, config, **_):
+                pass
+
+            def execute(self, *, repository, spec):
+                return held['checks'].execute(repository=repository, spec=spec)
+
+            def _run(self, repository, argv, build_id, profile='default'):
+                if build_id == 'behavior-acceptance' and 'VERSION = 3' in repository['app.py']:
+                    return {'returncode': 0, 'stdout': V.BEHAVIOUR_FAIL, 'stderr': ''}
+                shot = '\nOMNI_VISUAL_SHOT aGk=' if build_id.startswith('visual') else ''
+                return {'returncode': 0, 'stdout': said.get(build_id, V.VISUAL_OK) + shot, 'stderr': ''}
+
+        def gateway(url):
+            held['gateway'] = real_gateway(url)
+            return held['gateway']
+
+        def chain(checks, recorder):
+            held['checks'] = recording(checks, recorder)
+            env = {'OMNI_SANDBOX_RUNNER_URL': 'http://sandbox.invalid', 'OMNI_SANDBOX_SHARED_SECRET': 'x' * 40}
+            with mock.patch.dict(os.environ, env), mock.patch.object(investor_app, 'RemoteSandboxRepositoryExecutor', Sandbox):
+                return investor_app._verification_executor(held['gateway'])._inner    # the quality score passes in this harness
+
+        def answer(role, user):
+            if role == 'architect':
+                return real_answer(role, user)
+            if role == 'other':                                # the design critic and the review
+                return {'score': 90, 'summary': 'fine', 'findings': []}
+            files = repository(False)
+            page = ("<!doctype html><html lang='he' dir='rtl'><head><title>Loans</title><style>body{font-family:sans-serif;margin:2rem;"
+                    "color:#222}input{padding:.7rem}</style></head><body><main><h1>Equipment loans</h1><p>Every loan of the team, who "
+                    "has it and until when.</p><form method='post' action='/api/items'><label for='n'>Item</label><input id='n' "
+                    "name='n'><button>Add</button></form></main>" + reads + "</body></html>")
+            app = re.sub(r'<!doctype html>.*?</html>', lambda m: page, files['app.py'])
+            return {'files': [{'path': 'app.py', 'content': f"VERSION = {3 if role == 'generator' else 4}\n" + app},
+                              {'path': '.omni/project.json', 'content': files['.omni/project.json']}]}
+        bound = binding(plan['execution_graph'])
+        with mock.patch.object(attempt_ledger, 'RecordingExecutor', chain), mock.patch.object(H, 'answer', answer), \
+                mock.patch.object(H, 'scripted_gateway', gateway):
+            run = self.build(flag=flag, plan={**bound, 'acceptance_criteria': []})
+        return run, plan
+
+    def test_the_worker_closes_the_products_team_and_another_agent_verifies_it(self):
+        run, plan = self.built('owner')
+        self.assertEqual((run['status'], run['rounds']), ('ready', 1), run['error'] or run['said'][-3000:])
+        shown = run['evidence']['plan_execution']
+        self.assertEqual((shown['driven'], shown['violation'], len(shown['tasks'])), (True, None, 18))
+        t = run['tasks']
+        self.assertEqual({t[k]['agent'] for k in ('T16', 'T17', 'T18')}, {m['agent'] for m in plan['team']['members']})
+        self.assertEqual((t['T18']['agent'], t['T18']['state'], t['T18']['verified_by']),
+                         ('database_agent', 'SUCCEEDED', 'quality_gate_agent'), t['T18'])
+        # this page reads no data: the screen-state check passes over nothing, and its task does not claim a success
+        self.assertEqual((run['evidence']['app_states']['last']['status'], run['evidence']['app_states']['last']['data_screens']),
+                         ('pass', 0))
+        self.assertEqual((t['T17']['state'], t['T17']['verified_by'], t['T17']['evidence']['note']),
+                         ('CANCELLED', None, 'its check did not judge this version'), t['T17'])
+        # the right-to-left run (the worker's own gate, warning) found a fault: its task says so, and the build is still delivered
+        self.assertEqual((t['T16']['state'], t['T16']['evidence']['said']), ('FAILED', 'RTL_DOC_DIR'), t['T16'])
+        self.assertNotIn('team', shown)
+
+    def test_a_data_screen_without_its_states_is_said_on_its_task(self):
+        run, _ = self.built('owner', reads="<script>fetch('/api/items').then(r=>r.json()).then(x=>document.body.append(x.length))</script>")
+        task = run['tasks']['T17']
+        self.assertEqual((run['status'], task['state']), ('ready', 'FAILED'), (run['error'], task))
+
+    def test_a_driven_plan_made_where_the_flag_was_off_says_that_it_has_no_team(self):
+        run, plan = self.built('owner', api_flag='off')
+        shown = run['evidence']['plan_execution']
+        self.assertEqual((run['status'], len(run['tasks']), 'team' in plan), ('ready', 15, False), run['error'])
+        self.assertIn('the API reads its own environment', shown.get('team', ''))
+
+    def test_the_same_build_with_the_flag_off_has_mains_tasks_and_calls(self):
+        driven, _ = self.built('owner')
+        run, plan = self.built('off')
+        self.assertEqual((run['status'], run['rounds'], run['calls']), ('ready', 1, driven['calls']), run['error'])
+        self.assertEqual((len(run['tasks']), 'team' in plan, 'plan_execution' in run['evidence']), (15, False, False))
+
+
 class OffIsMain(Live):
     def test_off_unset_and_another_account_leave_the_build_as_it_was(self):
         """Nothing of the plan runs: no hook on the engine, no code checkpoint, no new evidence, as many model calls."""
