@@ -58,7 +58,7 @@ _BACK = tuple((axis, re.compile(rf'{_CHANGED},? {_ASK}(?:{look})(?: please| inst
 _LOOKS = {('round', 'soft'): re.compile(r'\b(?:round(?:ed)?|soft|curved)\b|(?<![א-ת])[ובהל]?(?:עגול|מעוגל|רכות|רך)'),
           ('square',): re.compile(r'\b(?:sharp|square)\b|(?<![א-ת])[ובהל]?(?:חד|ישר)(?:ות|ה|ים)?(?![א-ת])')}
 # a look they refuse ("not sharp", "sharp feels too cold") is no wish for it; "not sharp enough" and "why not sharp" are
-_REFUSED = {side: re.compile(rf"(?<!why )\b(?:not|no|never|don't|without|less|too|לא|בלי|ללא|פחות) (?:(?:more|want|so|too|the|any|רוצה|רוצים|כל כך) ){{0,2}}(?:{look.pattern})(?! enough| ?[א-ת]* מספיק)"
+_REFUSED = {side: re.compile(rf"(?<!why )(?<!למה )\b(?:not|no|never|don't|without|less|too|לא|בלי|ללא|פחות) (?:(?:more|want|so|too|the|any|רוצה|רוצים|כל כך) ){{0,2}}(?:{look.pattern})(?! enough| ?[א-ת]* מספיק)"
                              rf"|(?:{look.pattern})[א-ת]*(?: (?:edges|is|are|feels?|looks?|זה|נראה|מרגיש)){{0,2}} (?:too \w+|[א-ת]+ מדי)") for side, look in _LOOKS.items()}
 _NEVER_MIND = re.compile(r"(?:no,? wait|wait,? no|scratch that|forget (?:it|that)|never ?mind|(?:just )?kidding|סתם|לא משנה|תשכחו מזה|עזבו|בעצם לא)")
 

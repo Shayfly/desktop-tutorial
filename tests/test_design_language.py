@@ -481,7 +481,7 @@ class WhatTheCustomerDecided(unittest.TestCase):
 
     def test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not(self):
         for text, quote, wanted in (('A website with rounded corners. Actually sharp. {}', 'actually sharp', (('Not rounded', True), ('Soft looks too childish', True), ('No wait, rounded', False))),
-                                    ('אתר עם פינות עגולות. בעצם ישרות. {}', 'בעצם ישרות', (('לא עגול', True), ('עגול נראה ילדותי מדי', True), ('לא, עגול', False)))):
+                                    ('אתר עם פינות עגולות. בעצם ישרות. {}', 'בעצם ישרות', (('לא עגול', True), ('עגול נראה ילדותי מדי', True), ('לא, עגול', False), ('למה לא עגול', False)))):
             for said, square in wanted:
                 got = self.settled(text.format(said), {'language_wishes': {'corners': {'choices': ['square'], 'quote': quote}}})[0]['corners']
                 self.assertEqual(got == 'square', square, said)

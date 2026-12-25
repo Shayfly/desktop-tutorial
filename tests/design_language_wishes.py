@@ -74,7 +74,7 @@ WRONG_DIRECTOR = (
     (f'{CLEAR} Actually rounded. {CLEAR}', 'actually rounded'),
     # a look they ask for, though a "not" or a "too" is near it
     *((f'{CLEAR} Actually rounded. {said}', 'actually rounded') for said in ('Not rounded, sharp', 'Why not sharp', 'It is not sharp enough', 'Rounded is too soft, sharp please')),
-    *((f'אתר עם פינות חדות. בעצם עגול. {said}', 'בעצם עגול') for said in ('לא, חד', 'לא עגול, חד', 'זה לא חד מספיק', 'עגול זה רך מדי, תשאירו חד')),
+    *((f'אתר עם פינות חדות. בעצם עגול. {said}', 'בעצם עגול') for said in ('למה לא חד', 'אז למה לא חד?', 'לא, חד', 'לא עגול, חד', 'זה לא חד מספיק', 'עגול זה רך מדי, תשאירו חד')),
     ('אתר עם פינות חדות. בעצם עגול. לא משנה, תשאירו חד', 'בעצם עגול'), ('אתר עם פינות חדות. לא, עגול. סתם', 'לא, עגול'),
 )
 # ... and what does not change it back: other words, the same look, a "never mind" about something else

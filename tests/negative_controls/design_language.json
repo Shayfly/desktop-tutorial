@@ -1156,6 +1156,24 @@
    "expect_failed": [
     "test_a_wrong_director_does_not_turn_a_clear_wish_round"
    ]
+  },
+  {
+   "id": "NC65",
+   "what": "\"למה לא חד\" is read as a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "(?<!למה )",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided"
+   ],
+   "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
   }
  ]
 }
