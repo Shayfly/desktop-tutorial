@@ -470,7 +470,7 @@ class WhatTheCustomerDecided(unittest.TestCase):
         for picks in ({}, {'corners': 'square'}, {'corners': 'soft'}):
             got, source = self.settled(L.TAKEN_BACK, {'language': picks, 'language_wishes': rounded})
             self.assertIn(got['corners'], L.ROUND)
-        for text, quote in L.TAKEN_BACK_TOO:
+        for text, quote in (*L.TAKEN_BACK_TOO, *L.STILL_BACK):
             self.assertIn(self.settled(text, {'language_wishes': {'corners': {'choices': L.ROUND, 'quote': quote}}})[0]['corners'], L.ROUND, text)
         for wishes in ({}, {'corners': {'choices': L.ROUND, 'quote': 'rounded corners please'}}):       # silent, or words that are not theirs
             self.assertEqual(self.settled(L.TAKEN_BACK, {'language_wishes': wishes})[0]['corners'], 'square')
@@ -478,6 +478,13 @@ class WhatTheCustomerDecided(unittest.TestCase):
             got, _ = self.settled('A website with rounded corners.', {'language': {'corners': 'square'}, 'language_wishes': {
                 'corners': {'choices': [shared, 'square'], 'quote': 'rounded corners'}}})
             self.assertEqual(got['corners'], shared)                # the one name both readings leave open
+
+    def test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not(self):
+        for text, quote, wanted in (('A website with rounded corners. Actually sharp. {}', 'actually sharp', (('Not rounded', True), ('Soft looks too childish', True), ('No wait, rounded', False))),
+                                    ('אתר עם פינות עגולות. בעצם ישרות. {}', 'בעצם ישרות', (('לא עגול', True), ('עגול נראה ילדותי מדי', True), ('לא, עגול', False), ('למה לא עגול', False)))):
+            for said, square in wanted:
+                got = self.settled(text.format(said), {'language_wishes': {'corners': {'choices': ['square'], 'quote': quote}}})[0]['corners']
+                self.assertEqual(got == 'square', square, said)
 
     def test_a_wrong_director_does_not_turn_a_clear_wish_round(self):
         for text, quote in L.WRONG_DIRECTOR:
