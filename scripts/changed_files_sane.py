@@ -4,7 +4,8 @@ The same rule as scripts/commit_resolved.sh, for the `light` CI job. One ::error
 
 Law 8 (AGENTS.md; 2026-12-25): every ADDED line of every changed file, whatever its suffix or folder (.md, tests/, a
 file with no suffix, the text inside a binary), is also read for
-- a credential, by every pattern of omni_prod/secret_redaction.py (a pattern added there is used here with no change);
+- a credential, by every pattern of omni_prod/secret_redaction.py (a pattern added there is used here with no change; its rules for
+  names stand in _KEY_NAME and the _JSON_KEY rewriting);
 - personal data (email, phone, payment card, Israeli identity number) in docs/evidence/ and smoke/.
 A finding is FILE:LINE and a kind. THE VALUE IS NEVER PRINTED: the repository and its logs are public.
 Only added lines, so an old fixture does not fail the pull request that touches its file. The redactor is generous (it
@@ -35,16 +36,17 @@ _VALUE = {'_BEARER': 2, '_NAMED': 2, '_KEY_NAME': 2, '_PGURL': 2, '_URL_CREDENTI
 _MIN = {'_PGURL': 8, '_URL_CREDENTIALS': 8}                       # a database password; everything else 16, as secret_scan
 _PATTERNS = {n: p for n, p in vars(secret_redaction).items() if isinstance(p, re.Pattern)}
 # The *_KEY names
-_PATTERNS['_KEY_NAME'] = re.compile(r'(?i)((?:secret|private|signing|encryption)[_-]?key\s*[=:]\s*)([^\s,;]+)')
-_MARKED = re.compile(r'(?-i:^[a-z-]{0,40}password[a-z-]{0,40}\d{0,3}$)|example|fixture|'
-                     r'placeholder|dummy|fake|sample|change[_-]?me|redacted|your[_-]|not[_-]?a[_-]?real', re.I)
+_PATTERNS['_KEY_NAME'] = re.compile(r'(?i)((?:(?:secret|private|signing|encryption|session|service|master|auth|role|admin|review)[_-]?key'
+                                     r'(?:[_-]?base)?\d{0,3}|(?:api|access)[_-]?key\d{1,3}|passwd)\s*[=:]\s*)([^\s,;]+)')
+_MARKED = re.compile(r'example|fixture|placeholder|dummy|fake|sample|change[_-]?me|redacted|your[_-]|not[_-]?a[_-]?real', re.I)
+_SAMPLE = re.compile(r'[a-z-]{0,40}password[a-z-]{0,40}\d{0,3}')      # a-long-password-123: how the tests write a named one, never a URL's
 _CODE = ('.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx')
 _JSON_KEY = re.compile(r'\\?["\']([^"\'\\]{1,80})\\?["\']\]?\s{0,8}([:=])')      # "password": "x", env["password"] = "x" -> password: "x"
 # "Authorization": "Bearer x", h["Authorization"] = "Bearer x", set("Authorization", "Bearer x") -> Authorization: Bearer x
 _AUTH_QUOTE = re.compile(r'(?i)\b(authorization)\\?["\'`]?\]?\s{0,8}[:=,]\s{0,8}[bfru]{0,2}\\?["\'`]')
 # password: str = "v", env.TOKEN || "v"
 _TYPED = re.compile(r'(?i)((?:key|secret|password|token)\w{0,20})'
-                    r'(?:\s{0,8}:\s{0,8}[\w\[\]., |]{1,40}?=|["\']?[\])]?\s{0,8}(?:\|\||\?\?))\s{0,8}(?=["\'`])')
+                    r'(?:\s{0,8}:\s{0,8}[\w\[\]. |]{1,40}?=|["\']?[\])]?\s{0,8}(?:\|\||\?\?))\s{0,8}(?=["\'`])')
 _MARKUP = re.compile(r'\*\*|</?(?:code|b|i|em|strong|kbd|span|pre)(?:\s[^<>]{0,120})?>')                       # **password:** v
 _URLS = ('_PGURL', '_URL_CREDENTIALS')
 _STRING_START = re.compile(r'(?:[bBrRfFuU]{0,2}|\\)["\'`]+')
@@ -85,6 +87,8 @@ def _literal(value: str, path: str, least: int, before: str = '', digit: bool = 
         return False
     if least > 8 and _A_NAME.fullmatch(token) and _WORDS.fullmatch(token.lstrip('./')):
         return False
+    if least == 16 and _SAMPLE.fullmatch(token):
+        return False
     if start or not path.endswith(_CODE):
         return True
     if text[len(token):].startswith('</'):                        # <p>password: x</p>
@@ -111,12 +115,12 @@ def secrets_in(lines: list[tuple[int, str]], path: str) -> list[tuple[int, str]]
             text = _MARKUP.sub('', text)
         plain, text = text, _JSON_KEY.sub(r'\1\2', _TYPED.sub(r'\1=', _AUTH_QUOTE.sub(r'\1: ', text)))
         for name, pattern in _PATTERNS.items():
-            for text, m in [(t, m) for t in dict.fromkeys((text, plain)) for m in _matches(name, pattern, t)]:
+            for line, m in [(t, m) for t in dict.fromkeys((text, plain)) for m in _matches(name, pattern, t)]:
                 if name == '_PEM':                                # the header alone is a word in a doc or a regex
                     body = _PEM_BODY.search('\n'.join(t for _, t in lines[i:i + 8])[m.start():])
                     real = body is not None and not _is_filler(body.group())
                 elif name in ('_NAMED', '_KEY_NAME'):
-                    real = _literal(m.group(2), path, 16, text[:m.start(2)])
+                    real = _literal(m.group(2), path, 16, line[:m.start(2)])
                 elif name in _VALUE:                              # a URL or a header sits inside one string: literal text
                     value = m.group(_VALUE[name]) if _VALUE[name] else m.group()[len(m.group(1)):]
                     parts = [c.partition('=')[2] for c in value.split(';')] if name == '_COOKIE' else [value]

@@ -171,6 +171,19 @@ class Shapes(unittest.TestCase):
         self.assertEqual(self.kinds('token: color-' + 'a1-' * 25 + 'Z' + 'z'), {'named'})          # doubled in time with every word
         self.assertLess(time.monotonic() - started, 3)
 
+    def test_a_harmless_name_before_it_does_not_hide_a_quoted_one(self):
+        for text, kind in (('call(token=None, headers={"Authorization": "Basic %s"})', 'auth_other'), ('{"note": "password: none", "SECRET_KEY": "%s"}', 'key_name'),
+                           ('| token: see vault | "private_key": "%s" |', 'key_name')):
+            self.assertEqual(self.kinds(text % BODY), {kind}, text)
+
+    def test_every_name_of_the_key_family(self):
+        for name in ('SESSION_KEY', 'MASTER_KEY', 'PASSWD', 'VENICE_API_KEY2', 'SECRET_KEY_BASE', 'SERVICE_ROLE_KEY'):
+            self.assertEqual(self.kinds(f'{name}={BODY}'), {'key_name'}, name)
+
+    def test_the_word_password_excuses_a_named_sample_only(self):
+        self.assertEqual(self.kinds('password: Tk7' + 'passwordQz9Lm4'), {'named'})
+        self.assertIn('pgurl', self.kinds('postgres://app:my' + 'password123@db.shop.co.il/main'))
+
     def test_what_a_person_types_as_a_password(self):
         for value in ('Xk7' + '?mQ2)vL9:rT4|wZ8a', 'tulip-mango' + '-river-stone-42', 'xk4f-9q2m' + '-7hd3-p8wz'):
             self.assertEqual(self.kinds('"password": "%s"' % value), {'named'}, value)
@@ -195,7 +208,7 @@ class Shapes(unittest.TestCase):
                            ('a.md', 'postgresql://postgres:postgres@localhost/db'), ('a.md', 'Authorization: Bearer <token>'),
                            ('a.md', 'the header -----BEGIN ' + 'PRIVATE KEY----- starts a key'), ('a.css', '.sk-button-primary-2xl {}'),
                            ('a.json', '{"token": "color-primary-500-dark"}'), ('a.md', 'token: tests/test_x2_long_name.py'),
-                           ('a.md', 'password: Short1pass'), ('a.py', 'password="a-long-password-123"'), ('a.py', 'secret = make2secretValue(x)'), ('a.py', 'token = f"{prefix2}{make_a_token}"'),
+                           ('a.md', 'password: Short1pass'), ('a.py', 'password="a-long-password-123"'), ('a.py', 'def f(token: str, model="gemini-2.5-flash-image-preview")'), ('a.py', 'secret = make2secretValue(x)'), ('a.py', 'token = f"{prefix2}{make_a_token}"'),
                            ('a.html', '<p>token: "${user.token2.value}"</p>'),
                            ('a.py', '"session_token": base64.b64encode((x).encode())')):
             self.assertEqual(self.kinds(text, path), set(), text)
