@@ -170,6 +170,23 @@ class TurningThePhone(unittest.TestCase):
             page.evaluate("() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }")
             self.assertEqual(page.evaluate('() => window.__studio.status()'), 'paused', 'and it waits for the player')
 
+    def test_a_long_header_on_a_small_turned_phone_never_lies_over_the_play(self):
+        lines = ''.join(f"g.hud.line('{k}', 'a line of the game that is long, forty.'); " for k in 'abcd')
+        code = game('lives: 3, timeLimit: 90, ').replace("update: function (g) { ", "update: function (g) { " + lines + "g.goal(0.5, 'to the finish'); ")
+        code = code.replace("controls: { move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'a' }] }", "controls: { move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'a' }, { name: 'action2', label: 'B', aria: 'b' }] }")
+        for size in ((320, 568), (360, 640), (375, 667)):
+            with self.subTest(size=size), opened(code, size) as page:
+                page.wait_for_timeout(600)
+                w, st = world(page), page.evaluate('() => window.__studio.stats()')
+                self.assertLessEqual(st['hud']['box']['y'] + st['hud']['box']['h'], w['voy'] + st['safe']['top'] * w['s'] + 1, 'the header stays in its band')
+                self.assertGreaterEqual(w['H'] - st['safe']['top'] - st['safe']['bottom'], 120)
+                self.assertEqual(st['hud']['box']['rows'], 1)
+                self.assertIn('\u2665\u2665\u2665', st['hud']['rendered'][0], 'the lives are still read')
+                self.assertRegex(st['hud']['rendered'][0], r'^\W*Score 0\b.*Time \d+.*\u2665', 'the score, then the time, then the hearts')
+        with self.subTest('thirty lives'), opened(code.replace('lives: 3,', 'lives: 30,'), (320, 568)) as page:
+            page.wait_for_timeout(600)
+            self.assertRegex(page.evaluate('() => window.__studio.stats().hud.rendered[0]'), r'Score 0\b.*Time \d+', 'the hearts are cut, never the score or the time')
+
     def test_no_screen_needs_a_fit_button_the_whole_game_is_seen_on_every_shape(self):
         """"Fit to screen" began a play again in the screen's shape. With a world that is always wide nothing is ever cut, on a screen met at the start or changed in a play."""
         for touch, sizes in ((False, ((450, 974), (500, 1400), (974, 450), (450, 974))), (True, ((820, 1180), (1180, 820), (820, 1180))),

@@ -892,7 +892,7 @@
     // The HUD's lines in the width the sound and pause buttons leave (a long line wraps, it never runs under them), then a row of labelled bars (g.goal, and g.meter without touch).
     function hudLayout() {
       var size = Math.max(22, 17 / view.s), pad = size * 0.7, parts = hudParts(), extras = hudExtras(), bar = size * 4.5, sep = '   ·   ';
-      var key = [view.s, g.W, topInset, parts.join('|'), extras.map(function (r) { return r.label; }).join('|')].join('#');
+      var key = [view.s, g.W, topInset, kitBottom, parts.join('|'), extras.map(function (r) { return r.label; }).join('|')].join('#');
       if (hudCache.key === key) return hudCache.lay;
       var avail = Math.max(size * 6, g.W - CHIPS_PX / view.s - pad * 2), lines = [], cur = '', xrows = [], row = [], rw = 0;
       c2.save(); c2.font = '700 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; c2.direction = rtl ? 'rtl' : 'ltr';
@@ -916,9 +916,24 @@
         if (row.length && rw + size * 0.9 + w > avail) { xrows.push({ items: row, w: rw }); row = []; rw = 0; }
         row.push({ r: r, lw: w - size * 0.4 - bar }); rw += (row.length > 1 ? size * 0.9 : 0) + w; });
       if (row.length) xrows.push({ items: row, w: rw });
+      // A HEADER NEVER TAKES THE PLAY of a phone: where all of it would leave less than the floor (a small turned phone, four long lines), it is one line, the score, lives and time first and the
+      // rest cut with an ellipsis, and the bars are thin ones without words.
+      var thin = [];
+      if (isTouchScreen() && size * (1.2 + 1.4 * (lines.length + xrows.length - 1) + 1.15) > g.H - kitBottom - MIN_PLAY) {
+        c2.font = '700 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+        var one = '';
+        if (def.lives !== undefined && def.timeLimit) parts.splice(1, 2, parts[2], parts[1]);      // the time before the hearts: many lives never push it off the line
+        for (var k = 0; k < parts.length; k++) {
+          var p = parts[k], head = one ? one + sep : '';
+          if (c2.measureText(isolate(head + p)).width <= avail) { one = head + p; continue; }
+          var iso = p.charAt(0) === '\u2068', raw = iso ? p.slice(1, -1) : p, cut = function () { return head + (iso ? '\u2068' + raw + '\u2026\u2069' : raw + '\u2026'); };
+          while (raw.length > 1 && c2.measureText(isolate(cut())).width > avail) raw = raw.slice(0, -1);
+          one = cut(); break; }
+        lines = [{ t: isolate(one), w: c2.measureText(isolate(one)).width }]; xrows = []; thin = extras;
+      }
       c2.restore();
       var n = lines.length + xrows.length, width = Math.max.apply(null, lines.map(function (l) { return l.w; }).concat(xrows.map(function (x) { return x.w; })));
-      hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85) } };
+      hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, thin: thin, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85 + (thin.length ? 0.35 : 0)) } };
       return hudCache.lay; }
     var topProbe = document.createElement('div'); topProbe.setAttribute('aria-hidden', 'true');
     topProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)'; document.body.appendChild(topProbe);
@@ -941,6 +956,8 @@
       c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore();
       hudBox = { x: vox + bx * view.s, y: voy + by * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
       hl.lines.forEach(function (l, i) { gfx.text(c, l.t, x0, size * (1.2 + 1.4 * i), { size: size, align: rtl ? 'right' : 'left', color: theme.text }); });
+      hl.thin.forEach(function (r, i) { var w = (hl.width - size * 0.4 * (hl.thin.length - 1)) / hl.thin.length, l = (rtl ? x0 - hl.width : x0) + i * (w + size * 0.4), t = size * 1.9;
+        c.save(); c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(l, t, w, size * 0.18); c.fillStyle = theme.accent; c.fillRect(rtl ? l + w * (1 - r.v) : l, t, w * r.v, size * 0.18); c.restore(); });
       hl.xrows.forEach(function (xr, j) {
         var y = size * (1.2 + 1.4 * (hl.lines.length + j)), x = x0;
         xr.items.forEach(function (it) { var r = it.r;
