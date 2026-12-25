@@ -63,6 +63,18 @@ class OrdinaryMovesAreNotAWork(unittest.TestCase):
                      'an app that moves money like dash', 'a chat app with actions and stickers like kick', 'a kart game with moves like double dash',
                      'במהלך המשחק כמו קפיצה')
 
+    def test_moves_of_a_named_work_stop_the_build(self):
+        for tail in ('', BLOCK):
+            self.flagged(*(p + tail for p in (
+                'a game with Street Fighter moves like jump and punch', 'Subway Surfers moves like a jump', 'מהלכים של סאבווי סרפרס כמו קפיצה ובעיטה',
+                'משחק עם מהלכים של דרגון בול כמו קפיצה, אגרוף ובעיטה', 'התקפות של נארוטו כמו אגרוף או בעיטה באוויר', 'a game with street fighter moves like a jump',
+                'a scooter app that moves people like jump', 'the hero moves like the punch', 'a satire magazine that attacks politicians like punch', 'a car game where the car moves like kicks',
+                'Moves: a game like punch', 'special moves and a hero like punch')))
+
+    def test_a_weak_move_word_stays_flagged_next_to_a_strong_one(self):
+        self.flagged('a kart game with moves like double dash, jump', 'a streaming app with moves like kick, jump', 'a robot girl who has moves like roll, jump',
+                     'מהלכים כמו kick, קפיצה', 'moves like jump, double dash', 'moves like kicks')
+
     def test_the_block_skips_only_an_exact_copy_of_the_customers_sentence(self):
         said = 'A game with moves like a jump.'
         self.clear(said + '\n' + MARK + '\nGame: ' + said + ' You win at the end.',

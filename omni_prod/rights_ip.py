@@ -196,16 +196,19 @@ _GENERIC_DESCRIPTORS = frozenset({
 _GENERIC_FILLER = _GENERIC_FILLER | _GENERIC_DESCRIPTORS
 # Moves of a game (2026-12-25: a cartoon adventure brief said "מהלכים מיוחדים כמו קפיצה עם אגרוף או בעיטה באוויר", "special moves such as a jump
 # with a punch or a kick in the air", and the build stopped at REVIEW). Several of these words are also brands and titles (Kick, Dash, Double
-# Dash), so they are read as moves ONLY when the clause before "like" talks about moves (_MOVE_TALK), the phrase holds a move that is not one of
-# those words (_WEAK_MOVES), and nothing follows but more moves.
+# Dash), so they are read as moves ONLY when the clause before "like" talks about moves (_talks_about_moves), every item of the list holds a move
+# that is not one of those words (_WEAK_MOVES), and nothing follows but more moves.
 _MOVES = frozenset({
     'ריצה', 'קפיצה', 'קפיצות', 'אגרוף', 'אגרופים', 'בעיטה', 'בעיטות', 'גלגול', 'זינוק', 'התכופפות', 'החלקה', 'טיפוס',
     'jump', 'jumps', 'punch', 'punches', 'kick', 'kicks', 'dash', 'slide', 'roll', 'climb',
 })
 _MOVE_FILLER = frozenset({'עם', 'או', 'וגם', 'באוויר', 'כפולה', 'כפולות', 'a', 'an', 'the', 'with', 'or', 'and', 'in', 'air', 'double'})
-_WEAK_MOVES = frozenset({'kick', 'dash', 'slide', 'roll', 'climb'})       # brands, characters and titles too
+_WEAK_MOVES = frozenset({'kick', 'kicks', 'dash', 'slide', 'roll', 'climb'})       # brands, characters and titles too
 # plurals only: "במהלך" is "during", and "תנועה" is also "traffic"
 _MOVE_TALK = re.compile(r'(?<![א-ת])ו?ש?ל?ה?ב?(?:מהלכים|מהלכי|תנועות|התקפות)(?![א-ת])|(?<![a-z])(?:moves|attacks)(?![a-z])', re.I)
+# What may stand next to the word for moves. Anything else there may name whose moves they are ("Street Fighter moves", "מהלכים של נארוטו").
+_AFTER_TALK = frozenset({'מיוחדים', 'מיוחדות', 'חדשים', 'חדשות', 'שונים', 'שונות', 'מגניבים', 'בסיסיים', 'בסיסיות'})
+_BEFORE_MOVES = frozenset({'special', 'cool', 'new', 'basic', 'fun', 'simple', 'different', 'the', 'a', 'has', 'have', 'with', 'own'})
 # The line 148AI writes above the approved brief. A reference typed by the customer ends before it.
 _BRIEF_LINE = re.compile(r'--- Approved project brief \(binding; fingerprint [a-f0-9]{16}\) ---')
 _CAP = 80                                     # the {2,80} of the style patterns
@@ -326,6 +329,18 @@ def _ends_as_a_move_list(after: str) -> bool:
     return all(_only_moves(item) for item in after[1:].split(','))
 
 
+def _talks_about_moves(clause: str) -> bool:
+    """The clause before "like" speaks of moves in general, not of the moves of someone or something."""
+    talk = list(_MOVE_TALK.finditer(clause))
+    if not talk or _QUOTE.search(clause) or _HINTS.search(clause.lower()):
+        return False
+    last = talk[-1]
+    if not all(w in _AFTER_TALK for w in _words(clause[last.end():])):
+        return False
+    before = clause[:last.start()].split()
+    return not (last.group().isascii() and before and before[-1].lower() not in _BEFORE_MOVES)
+
+
 def _is_move_reference(clean: str, match, breaks: tuple = ()) -> bool:
     """"Special moves like a jump with a punch": moves named as examples of moves, not a work."""
     subject, start, end = match.group(1), match.start(1), match.end(1)
@@ -334,14 +349,15 @@ def _is_move_reference(clean: str, match, breaks: tuple = ()) -> bool:
     line_end = breaks[k] - 1 if k < len(breaks) else len(clean)
     if _STYLE_OF.match(clean, match.start()) or end > line_end or line_end > end + _AFTER:
         return False
-    if not _MOVE_TALK.search(re.split(r'[.,;!?]', clean[line_start:match.start()])[-1]):
+    if not _talks_about_moves(re.split(r'[.,;:!?]', clean[line_start:match.start()])[-1]):
         return False
     if len(subject) >= _CAP and end < len(clean) and clean[end] not in ',.;':
         return False
     if _risky(subject) or not _LETTERS.fullmatch(subject) or _CAPITALISED.search(subject) or not _only_moves(subject):
         return False
-    if all(w in _WEAK_MOVES for w in _move_words(clean[end - len(subject):line_end]) if w in _MOVES):
-        return False                                     # "moves like dash", "moves like double dash": may be the name itself
+    items = [subject] + [i for i in clean[end:line_end].rstrip(' .').split(',')[1:]]
+    if any(all(w in _WEAK_MOVES for w in _move_words(i) if w in _MOVES) for i in items):
+        return False                                     # "moves like dash", "moves like double dash, jump": may be the name itself
     return _ends_as_a_move_list(clean[end:line_end])
 
 

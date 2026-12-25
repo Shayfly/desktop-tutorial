@@ -66,7 +66,7 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    if not _MOVE_TALK.search(re.split(r'[.,;!?]', clean[line_start:match.start()])[-1]):\n",
+     "old": "    if not _talks_about_moves(re.split(r'[.,;:!?]', clean[line_start:match.start()])[-1]):\n",
      "new": "    if False:\n"
     }
    ],
@@ -75,7 +75,8 @@
    ],
    "expect_failed": [
     "test_a_move_word_that_is_not_talked_about_as_a_move_may_be_a_brand",
-    "test_during_traffic_and_weak_move_words_are_not_talk_about_moves"
+    "test_during_traffic_and_weak_move_words_are_not_talk_about_moves",
+    "test_moves_of_a_named_work_stop_the_build"
    ]
   },
   {
@@ -92,10 +93,7 @@
     "tests/test_rights_game_moves.py"
    ],
    "expect_failed": [
-    "test_a_different_reference_inside_the_block_is_not_a_copy",
-    "test_a_named_work_next_to_the_moves_still_stops_the_build",
-    "test_anything_after_the_moves_that_is_not_a_move_keeps_the_finding",
-    "test_the_block_skips_only_an_exact_copy_of_the_customers_sentence"
+    "test_anything_after_the_moves_that_is_not_a_move_keeps_the_finding"
    ]
   },
   {
@@ -122,7 +120,7 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "        return False                                     # \"moves like dash\", \"moves like double dash\": may be the name itself\n",
+     "old": "        return False                                     # \"moves like dash\", \"moves like double dash, jump\": may be the name itself\n",
      "new": "        pass\n"
     }
    ],
@@ -130,6 +128,7 @@
     "tests/test_rights_game_moves.py"
    ],
    "expect_failed": [
+    "test_a_weak_move_word_stays_flagged_next_to_a_strong_one",
     "test_during_traffic_and_weak_move_words_are_not_talk_about_moves"
    ]
   },
@@ -149,6 +148,57 @@
    "expect_failed": [
     "test_a_different_reference_inside_the_block_is_not_a_copy",
     "test_the_block_skips_only_an_exact_copy_of_the_customers_sentence"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the words between \"moves\" and \"like\" are not read: the moves of a named work (\"של נארוטו\") are cleared",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if not all(w in _AFTER_TALK for w in _words(clause[last.end():])):\n        return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_moves_of_a_named_work_stop_the_build"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the word before \"moves\" is not read: \"Street Fighter moves\" are cleared",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    return not (last.group().isascii() and before and before[-1].lower() not in _BEFORE_MOVES)\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_moves_of_a_named_work_stop_the_build"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "only the whole list is checked for a weak move: \"double dash, jump\" is cleared",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    items = [subject] + [i for i in clean[end:line_end].rstrip(' .').split(',')[1:]]\n",
+     "new": "    items = [clean[end - len(subject):line_end]]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_weak_move_word_stays_flagged_next_to_a_strong_one"
    ]
   }
  ]
